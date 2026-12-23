@@ -226,6 +226,16 @@ test('the live line names the beetle and the trail whose badge Enter would pick'
   assert.notEqual(p.sayAt(x + 3, y), 'the beetle');
 });
 
+test('the live line names a plug, marked or not', () => {
+  const p = fixture('?mission=crossing&seed=1', 'timid', { expose: 'sayNest' }), { sim } = p, { nw, nestBase } = sim.L;
+  const k = sim.room.findIndex((r, i) => !r && !sim.mark[i] && sim.owner(i) === 0 && sim.mat[nestBase + i] === war.actual.MAT.CLAY), x = k % nw, y = Math.floor(k / nw);
+  assert.equal(p.sayNest(x, y), 'earth, can be dug');
+  sim.room[k] = war.actual.PLUG;
+  assert.equal(p.sayNest(x, y), 'a plug');
+  sim.mark[k] = 1;
+  assert.equal(p.sayNest(x, y), 'a plug, to dig');
+});
+
 test('ending a room preserves a newer campaign in storage', () => {
   const key = 'cinderhill:war:campaign', latest = JSON.stringify({ v: 1, done: { crossing: { won: true, best: 40 } }, caste: 'warden', forks: {} });
   const room = fixture('?room=ABCD&mission=crossing');

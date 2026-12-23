@@ -90,6 +90,10 @@ export async function playByKeys(page, ok = assert.ok) {
   await press('Escape');
   ok(!/cells marked/.test(await said()), `Escape drops the stroke, and the line says so: "${await said()}"`);
   assert.equal(await page.evaluate(() => window.game.state().screen), 'play', 'Escape with a stroke does not pause');
+  await press('Enter'); await press('ArrowRight'); ok(/2 cells marked/.test(await said()), `a second stroke: "${await said()}"`);
+  await press('p'); await until(() => window.game.state().screen === 'paused', 'P pauses');
+  await press('p'); await until(() => window.game.state().screen === 'play' && document.activeElement?.id === 'nest', 'P goes back to the nest');
+  ok(!/cells marked/.test(await said()), `P drops the stroke, and the line says so: "${await said()}"`);
   await run(20); assert.equal(await logged(), sent, 'a dropped stroke gives no order');
   await move('nest', x, y);
   await press('Enter'); await press('ArrowRight'); await press('ArrowRight'); await press('Enter');
@@ -119,9 +123,17 @@ export async function playByKeys(page, ok = assert.ok) {
   await move('map', 27, 49); await order(27, 49);
   await move('map', 45, 66); await order(45, 66);
   await run(400); ok(await page.evaluate(() => window.game.state().loads > 0), 'food comes in on the first mission');
+  // Leave the nest view far from the door, for the next run.
+  await use('#nestBtn'); await go('#nest', { back: true });
+  for (let i = 0; i < 10; i++) { await press('Shift+ArrowDown'); await press('Shift+ArrowRight'); }
+  const far = await page.evaluate(() => window.game.nestCam()); assert.ok(far.y > 5, `the nest view went down: ${JSON.stringify(far)}`);
+  await use('#nestBtn');
   await page.evaluate(() => { for (let i = 0; i < 3000 && !window.game.state().result; i++) window.game.run(20); });
   await until(() => window.game.state().screen === 'over', 'the result');
   await use('#again'); await until(() => window.game.state().screen === 'play' && document.activeElement?.id === 'c', 'the mission again');
   await atDoor('again');
+  await use('#nestBtn'); await go('#nest', { back: true });
+  const ringIn = await page.evaluate(() => { const { nest } = window.game.keys(), [x, y] = window.game.nestXY(nest.x, nest.y), r = document.getElementById('nest').getBoundingClientRect(); return { x, y, in: x > r.left && x < r.right && y > r.top && y < document.getElementById('diet').getBoundingClientRect().top }; });
+  ok(ringIn.in, `again: the nest ring is in view before the first arrow: ${JSON.stringify(ringIn)}`);
   assert.equal(await page.evaluate(() => window.pointed), 0, 'no pointer was used');
 }

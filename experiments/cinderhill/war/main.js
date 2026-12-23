@@ -487,8 +487,8 @@ $('treeBtn').addEventListener('click', () => { const open = $('tree').hidden; $(
 let freshArmed = false;
 renderPath();
 function toMenu() { dropTouches(); if (running && !NET) { rec.end('left', summary()); running = false; } /* a room's match runs on: the menu's 'Back to the match' returns to it */ document.body.classList.remove('frost'); if (nestOpen) setNest(false); $('toast').classList.remove('on'); setScreen('menu'); renderPath(); }
-function dropTouches() { run(Gs.reset('pause')); strokeW = []; nestDrag = nestPinch = paint = null; keyPaint = false; nestPts.clear(); }
-/** Escape, or focus leaving the nest: the stroke is dropped, and the live line stops counting it. */
+function dropTouches() { dropKeyPaint(); run(Gs.reset('pause')); strokeW = []; nestDrag = nestPinch = paint = null; nestPts.clear(); }
+/** Escape, a pause, a finger on the nest, or focus leaving it: the keys' stroke is dropped, and the live line stops counting it. */
 function dropKeyPaint() { if (!keyPaint) return false; keyPaint = false; paint = null; $('keySay').textContent = sayNest(keyNest.x, keyNest.y); return true; }
 function pauseGame() { if (screen !== 'play') return; dropTouches(); redraw(); setScreen('paused'); snd.hold(); }
 function resume() { if (graphics.blocked() || renderer?.lost) return; $('idlePause').hidden = true; setScreen('play'); lastT = 0; snd.release(); startSong(); }
@@ -713,7 +713,7 @@ nestCanvas.addEventListener('contextmenu', e => e.preventDefault());
 nestCanvas.addEventListener('pointerdown', e => {
   if (screen !== 'play' || e.button !== 0 || !pointers.begin(nestCanvas, e)) return;
   if (homeChip && !nestPts.size) { const r = nestCanvas.getBoundingClientRect(); if (Math.abs(e.clientX - r.left - homeChip.x) <= 40 && e.clientY - r.top <= 34) { nestHome(); return; } } // the way home: no stroke starts under it
-  nestPts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (keyPaint) { keyPaint = false; paint = null; }
+  nestPts.set(e.pointerId, { x: e.clientX, y: e.clientY }); dropKeyPaint();
   if (nestPts.size === 2) { const [p, q] = [...nestPts.values()]; if (paint) rec.event('nestPinch', { cut: paint.cells.length / 2, at: sim.tick }); paint = null; nestDrag = null; nestPinch = { d: Math.hypot(p.x - q.x, p.y - q.y) || 1, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; return; }
   if (nestPts.size > 2 || nestDrag) return;
   nestDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
@@ -775,8 +775,17 @@ $('nestWrap').inert = true; ui.setAttribute('aria-label', 'The map'); nestCanvas
 keyBoard(ui, () => 'Keys: arrows move the ring, Shift moves it faster, Enter or Space gives the order of the tool in hand there.');
 keyBoard(nestCanvas, () => 'Keys: arrows move the ring. Enter or Space starts a dig with the room in hand, arrows carry it, Enter sends it, Escape drops it.');
 nestCanvas.addEventListener('blur', dropKeyPaint);
+nestCanvas.addEventListener('focus', () => { if (nestCanvas.matches(':focus-visible')) seeNestRing(); }); // by keys only: a finger never moves the view this way
 /** Each run starts with both rings at your own door and nothing said. */
 function keysHome() { const d = doorXY(ME); keyAt.x = keyNest.x = Math.floor(d.x); keyAt.y = Math.floor(d.y); keyNest.y = 2; $('keySay').textContent = ''; }
+/** Moves the nest view, if it must, so that the keys' ring is in it and above the room sheet. */
+function seeNestRing() {
+  const z = nestCam.z, cols = NW / 2 / z - 1, sheet = $('diet').getBoundingClientRect().top - nestCanvas.getBoundingClientRect().top;
+  const rows = ((sheet > 26 + z * 3 ? Math.min(NH, sheet) : NH) - 26) / z - 1;
+  if (Math.abs(keyNest.x + 0.5 - nestCam.x) > cols) nestCam.x = keyNest.x + 0.5;
+  if (keyNest.y < nestCam.y || keyNest.y > nestCam.y + rows) nestCam.y = keyNest.y - rows / 2;
+  nestPan(0, 0);
+}
 function sayAt(x, y) {
   const c = y * L0.sw + x, beetle = sim.beast[0] > 0 && Math.hypot(x - sim.beast[1] % L0.sw, y - Math.floor(sim.beast[1] / L0.sw)) < 3; // about its drawn size
   for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0 && sim.pileCell[p] === c) return `${sim.pileKind[p] === FOOD.PROTEIN ? 'meat' : 'seeds'}, ${sim.pileAmount[p]} left${beetle ? ', by the beetle' : ''}`;
@@ -789,7 +798,7 @@ function sayAt(x, y) {
 const ROOM_SAY = { [ROOM.STORE]: 'Store', [ROOM.NURSERY]: 'Nursery', [ROOM.REST]: 'Quarters', [ROOM.POST]: 'Guard post', [ROOM.GARDEN]: 'Garden', [ROOM.MESS]: 'Mess' };
 function sayNest(x, y) {
   const k = y * L0.nw + x, mat = sim.mat[L0.nestBase + k], mine = sim.owner(k) === ME, room = ROOM_SAY[sim.room[k]];
-  const here = mat === MAT.OPEN ? room ?? 'dug' : mat !== MAT.CLAY ? 'blocked' : !mine ? 'earth' : sim.mark[k] ? `${room ?? 'tunnel'}, to dig` : 'earth, can be dug';
+  const here = mat === MAT.OPEN ? room ?? 'dug' : mat !== MAT.CLAY ? 'blocked' : sim.room[k] === PLUG ? `a plug${mine && sim.mark[k] ? ', to dig' : ''}` : !mine ? 'earth' : sim.mark[k] ? `${room ?? 'tunnel'}, to dig` : 'earth, can be dug';
   return `${here}${mine ? '' : ', not your ground'}${keyPaint ? `, ${paint ? paint.cells.length / 2 : 0} cells marked` : ''}`;
 }
 addEventListener('keydown', e => {
@@ -810,11 +819,7 @@ addEventListener('keydown', e => {
         keyNest.x = Math.max(0, Math.min(L0.nw - 1, keyNest.x + Math.sign(dx))); keyNest.y = Math.max(0, Math.min(L0.nh - 1, keyNest.y + Math.sign(dy)));
         if (keyPaint && paint) paintCell(keyNest.x, keyNest.y);
       }
-      const z = nestCam.z, cols = NW / 2 / z - 1, sheet = $('diet').getBoundingClientRect().top - nestCanvas.getBoundingClientRect().top;
-      const rows = ((sheet > 26 + z * 3 ? Math.min(NH, sheet) : NH) - 26) / z - 1; // the ring stays above the room sheet
-      if (Math.abs(keyNest.x + 0.5 - nestCam.x) > cols) nestCam.x = keyNest.x + 0.5;
-      if (keyNest.y < nestCam.y || keyNest.y > nestCam.y + rows) nestCam.y = keyNest.y - rows / 2;
-      nestPan(0, 0); $('keySay').textContent = sayNest(keyNest.x, keyNest.y);
+      seeNestRing(); $('keySay').textContent = sayNest(keyNest.x, keyNest.y);
     }
     return;
   }
