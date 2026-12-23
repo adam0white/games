@@ -72,7 +72,7 @@ export function allChecks(dir = join(root, 'experiments'), out = []) {
   for (const name of readdirSync(dir)) {
     if (name === 'node_modules' || name.startsWith('.')) continue;
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) allChecks(p, out); else if (name === 'check.mjs') out.push(relative(root, p));
+    if (statSync(p).isDirectory()) allChecks(p, out); else if (name === 'check.mjs' || name.endsWith('.check.mjs')) out.push(relative(root, p));
   }
   return out.sort();
 }
