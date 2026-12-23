@@ -1,8 +1,8 @@
 // The game gate. Run: node experiments/substitute/check.mjs
 import assert from 'node:assert/strict';
-import { start, play, save, replay, teams, pieces, setPiece, council, swap, orders, advance, canScore, theyScore,
+import { start, play, save, replay, teams, setPiece, council, swap, orders, advance, canScore, theyScore,
   wanting, context, maxEnergy, season, scheme, covers, LANES, TOP, PLAYS, HALF, CLOCK } from './sim.js';
-import { choose, usual, lines, solve } from './bots.js';
+import { choose, usual } from './bots.js';
 import { briefing, fromKey, pack, askedLive, names, keyOf, memo } from './people.js';
 import { table } from './answers.js';
 import { ask } from '../kit/people/hf.js';
@@ -343,28 +343,7 @@ assert.ok(known.every(n => n <= 85), 'the known opening still works without look
 assert.ok(blind.every(([, , best]) => best <= 85), 'a script called blind still works');
 assert.equal(teams[0].first, 0);     // you kick off the first match, so the first play is a call with the ball
 
-// ----- set pieces: solvable, not by the usual play or by assuming obedience, and ordered -----
-assert.ok(pieces.length >= 12);
-const fails = (s, pick) => { while (!s.outcome) s = play(s, pick(s)); return s.outcome !== 'won'; };
-const shares = [];
-for (const n of pieces.keys()) {
-  const s = setPiece(n);
-  assert.deepEqual(start({ puzzle:n }), s);
-  assert.equal(s.side, 0);
-  assert.ok(fails(s, x => ({ sub:null, calls:usual(x) })), 'set piece ' + n + ' falls to the usual play');
-  assert.ok(fails(s, x => choose(x, 'obeys')), 'set piece ' + n + ' falls to assumed obedience');
-  const { wins, total } = lines(s);
-  assert.ok(wins > 0, 'set piece ' + n + ' cannot be solved');
-  shares.push(wins / total);
-  const done = solve(s).reduce(play, s);
-  assert.equal(done.outcome, 'won');
-  finish(done);
-  let lost = s;
-  while (!lost.outcome) lost = play(lost, { sub:null, calls:usual(lost) });
-  finish(lost);
-}
-for (let i = 1; i < shares.length; i++) assert.ok(shares[i] <= shares[i - 1], 'set pieces out of order at ' + i);
-console.log('\nset pieces, share of first plays that still score: ' + shares.map(x => Math.round(100 * x) + '%').join(' '));
+await import('./pieces-check.mjs');
 
 // ----- the daily fixture: one per UTC date, the same for everyone, fixed for past days -----
 const days = ['2027-01-01','2027-01-02','2027-01-03','2027-01-04','2027-01-05','2027-01-06','2027-01-07'];
@@ -384,7 +363,6 @@ for (let d = 0; d < 360; d++) {
 }
 const dayWins = dayRows.reduce((n, r) => n + r.w, 0);
 assert.ok(dayRows.every(r => r.w + r.d + r.l >= 30));       // every opponent turns up
-assert.equal(new Set(pieces.map(p => JSON.stringify(p.slice(3, 7)))).size, pieces.length);   // no two set pieces share a board and line-up
 // A season match that starts from carried trust, a grudge, earned traits and a changed line-up replays too.
 let carried = start({ team:3, seed:77, hearts:[2,1,2,1,2], sore:[1,-1,-1,-1,-1], traits:['wind','mend','brave'], on:[3,1,4] });
 while (!carried.outcome) carried = play(carried, choose(carried, 'careful'));

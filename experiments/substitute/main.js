@@ -10,9 +10,10 @@ import { hubLink } from '../kit/home.js';
 import { utcDay } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { start, save, replay, play, council, swap, advance, orders, step, wanting, points,
-  canScore, theyScore, teams, pieces, traitList, LANES, TOP, CLOCK } from './sim.js';
+  canScore, theyScore, teams, traitList, LANES, TOP, CLOCK } from './sim.js';
 import { names, squad, HEARTS } from './people.js';
-import { load, dropped, canPlay, nextPlace, merge, slotOf, bank, cupList, preset, restFree, keepCalls, heartChanges, flight, lastFlight, past, mayGo, oldDay, tipFor,
+import { gone as cannotSolve } from './bots.js';
+import { load, dropped, canPlay, nextPlace, aimOf, lists, solvedIn, winOpen, canSolve, firstLeft, nextPiece, merge, slotOf, bank, cupList, preset, restFree, keepCalls, heartChanges, flight, lastFlight, past, mayGo, oldDay, tipFor,
   nextMatch, placeOf, secondLeg, SIDES, PLACES, talks, giveTalk, dareOf } from './club.js';
 import { pitch, spot, hair, kits, theirs } from './pitch.js';
 import { tables, speech, callName, cardLabel, clockWarn, sceneText } from './words.js';
@@ -68,6 +69,7 @@ $('board').classList.toggle('flat', !view);
 let screen, previous, mode = 'season', level = nextPlace(data), piece = 0;
 let state, sub, armed, calls, kept, sel, said, base, anim, before = null, award = [];
 let still = null, dirty = true, goAt = -Infinity, sure = false;      // the picture kept for the end card; the pitch needs drawing; the last play or start; Start new was pressed once
+let over = false;                                                      // this puzzle cannot be solved any more, and the page has said so
 let teaching = false, seen = [], tip = '', lastLine = null;          // the first match's tips; the last play in words, when nothing moved
 const stir = () => { dirty = true; };
 // Redraws replace the pressed button. This puts the focus on the new one, or on `other` when it is gone.
@@ -97,7 +99,8 @@ const teamName = s => t(teams[s.team].id);
 const rematch = place => place >= SIDES ? t('rematch') + ' ' : '';
 const who = (s, l) => names[s.on[l]];
 const cupCount = () => data.cups.length;
-const nextPiece = () => { const i = pieces.findIndex((_, n) => !data.solved.includes(n)); return i < 0 ? 0 : i; };
+const placeIn = n => lists[aimOf(n)].indexOf(n);
+const pieceTitle = n => t(aimOf(n) === 'win' ? 'backName' : 'pieceName', { n:placeIn(n) + 1 });
 
 function fresh() {
   sync();
@@ -122,7 +125,9 @@ function drawMenu(note) {
   text('eyebrow', t('subtitle'));
   for (const id of ['season','pieces','daily']) pressed($(id), mode === id);
   $('prev').hidden = $('next').hidden = mode === 'daily';
-  const locked = mode === 'season' ? !canPlay(data, level) : mode === 'pieces' && piece > 0 && !data.solved.includes(piece - 1) && !data.solved.includes(piece);
+  const locked = mode === 'season' ? !canPlay(data, level) : mode === 'pieces' && !canSolve(data, piece);
+  // The second list shows once it is open, so a new player's menu stays as it is.
+  $('lists').hidden = mode !== 'pieces' || !winOpen(data);
   if (mode === 'season') {
     $('prev').disabled = level === 0;
     $('next').disabled = level === (secondLeg(data) ? PLACES : SIDES) - 1;
@@ -130,10 +135,15 @@ function drawMenu(note) {
     const id = teams[state.team].id, again = level >= SIDES, b = data.best[id + (again ? ':2' : '')];
     text('problem', locked ? t('locked') : (again ? t('rematchInfo') + ' ' + (data.stars.includes(id) ? '★ ' : '☆ ') + t(dareOf(level)) : t(id + 'Info')) + (b ? ' ' + t('best', { n:b }) : ''));
   } else if (mode === 'pieces') {
-    $('prev').disabled = piece === 0;
-    $('next').disabled = piece === pieces.length - 1;
-    text('where', t('pieceName', { n:piece + 1 }) + ' / ' + pieces.length);
-    text('problem', locked ? t('locked') : t('pieceGoal', { n:state.limit }) + (data.solved.includes(piece) ? ' ✓ ' + t('solved') : ''));
+    const aim = aimOf(piece), all = lists[aim];
+    text('listScore', t('listScore', { n:solvedIn(data, 'score'), m:lists.score.length }));
+    text('listWin', t('listWin', { n:solvedIn(data, 'win'), m:lists.win.length }));
+    pressed($('listScore'), aim === 'score');
+    pressed($('listWin'), aim === 'win');
+    $('prev').disabled = piece === all[0];
+    $('next').disabled = piece === all.at(-1);
+    text('where', pieceTitle(piece) + ' / ' + all.length);
+    text('problem', locked ? t('locked') : t(aim === 'win' ? 'backGoal' : 'pieceGoal', { n:state.limit }) + (data.solved.includes(piece) ? ' ✓ ' + t('solved') : ''));
   } else {
     text('where', state.day + ' UTC · ' + teamName(state));
     const b = data.best['day:' + state.day];
@@ -148,15 +158,17 @@ function drawMenu(note) {
   $('play').classList.toggle('primary', !open);
   if (open) {
     text('play', t('startNew'));
-    text('resume', t('resume') + ' · ' + (open.day ? open.day : open.puzzle >= 0 ? t('pieceName', { n:open.puzzle + 1 }) : (open.leg === 2 ? t('rematch') + ' ' : '') + t(teams[open.team]?.id ?? 'season')));
+    text('resume', t('resume') + ' · ' + (open.day ? open.day : open.puzzle >= 0 && lists.score.concat(lists.win).includes(open.puzzle) ? pieceTitle(open.puzzle) : (open.leg === 2 ? t('rematch') + ' ' : '') + t(teams[open.team]?.id ?? 'season')));
   }
   $('toast').hidden = true;
   $('tags').replaceChildren();
 }
 $('language').onclick = () => { setLang(targetOf(lang())); menu(); };
-$('prev').onclick = () => { if (mode === 'season') level--; else piece--; menu(); };
-$('next').onclick = () => { if (mode === 'season') level++; else piece++; menu(); };
-for (const id of ['season','pieces','daily']) $(id).onclick = () => { mode = id; if (id === 'pieces') piece = nextPiece(); menu(); };
+$('prev').onclick = () => { if (mode === 'season') level--; else piece = lists[aimOf(piece)][placeIn(piece) - 1]; menu(); };
+$('next').onclick = () => { if (mode === 'season') level++; else piece = lists[aimOf(piece)][placeIn(piece) + 1]; menu(); };
+for (const id of ['season','pieces','daily']) $(id).onclick = () => { mode = id; if (id === 'pieces') piece = nextPiece(data); menu(); };
+$('listScore').onclick = () => { piece = firstLeft(data, 'score'); menu(); };
+$('listWin').onclick = () => { piece = firstLeft(data, 'win'); menu(); };
 
 // ----- settings -----
 const preferences = set.panel($('prefs'), { label:id => t(id), name:(id, value) => t(value), only:['sound','motion','pace','arrows'] });
@@ -330,8 +342,10 @@ $('endingOn').onclick = () => {
 // ----- a play -----
 function header() {
   const s = state;
-  text('eyebrow', (s.day ? s.day + ' · ' : '') + (s.puzzle >= 0 ? t('pieceName', { n:s.puzzle + 1 }) + ' · ' + t('pieceGoal', { n:s.limit }) : (s.leg === 2 ? t('rematch') + ' · ' : '') + t('clock', { n:Math.min(s.limit, s.turn + 1), m:s.limit })));
-  text('title', t('us') + ' ' + s.goals[0] + ' – ' + s.goals[1] + ' ' + teamName(s));
+  text('eyebrow', (s.day ? s.day + ' · ' : '') + (s.puzzle >= 0 ? pieceTitle(s.puzzle) + ' · ' + (s.aim === 'win' ? t('clock', { n:Math.min(s.limit, s.turn + 1), m:s.limit }) : t('pieceGoal', { n:s.limit })) : (s.leg === 2 ? t('rematch') + ' · ' : '') + t('clock', { n:Math.min(s.limit, s.turn + 1), m:s.limit })));
+  // The score of a puzzle is always 0 – 0 while it runs, so the line says what to do.
+  const left = s.limit - s.turn;
+  text('title', s.aim === 'win' && !s.outcome ? left > 1 ? t('backIn', { n:left }) : t('backNow') : t('us') + ' ' + s.goals[0] + ' – ' + s.goals[1] + ' ' + teamName(s));
 }
 function nextPlay() {
   sub = armed = null;
@@ -340,11 +354,14 @@ function nextPlay() {
   calls = preset(base, said, teaching && base.turn === 0);
   sel = LANES.find(l => said[l][calls[l]].action !== calls[l]) ?? base.lane;
   // Someone who knew the game before the shot clock is told about it once.
-  tip = base.leg === 2 && !base.turn ? 'tipRematch' : teaching ? tipFor(base, seen) : base.puzzle < 0 && base.poss >= 2 && !data.clockTold ? 'tipClock' : '';
+  over = base.turn > 0 && cannotSolve(base);
+  tip = over ? '' : base.aim === 'win' ? (solvedIn(data, 'win') < 3 ? 'tipBack' : '') : base.leg === 2 && !base.turn ? 'tipRematch' : teaching ? tipFor(base, seen) : base.puzzle < 0 && base.poss >= 2 && !data.clockTold ? 'tipClock' : '';
   if (tip === 'tipClock') update(d => { d.clockTold = true; });
   if (tip) seen.push(tip);
   rec?.event('council', { turn:state.turn, answers:LANES.map(l => [calls[l], said[l][calls[l]].verdict, said[l][calls[l]].reason, said[l][calls[l]].action]) });
+  if (over) rec?.event('gone', { turn:base.turn });
   render();
+  if (over) $('goneText').focus({ preventScroll:true });
 }
 function change(to) {          // a change on the bench keeps the calls that are still legal; undoing it (null) brings back the ones from before it
   sub = to;
@@ -384,6 +401,7 @@ function foresee(next, past = false) {
     lines.push(t(why === 'gain' ? 'seeTrust' : why === 'unheard' ? 'seeUnheard' : why === 'fresh' ? 'seeFresh' : 'seeDoubt', { name:names[id], n }));
   }
   if (!lines.length) lines.push(say(next.side ? 'They' : 'Keep'));
+  if (next.puzzle >= 0 && next.outcome === 'lost') bad = true;
   if (!next.outcome && !next.events.some(e => e[0] === 'goal')) {
     const L = next.lane;
     if (next.side === 0 && canScore(next, L)) lines.push(t('nextShot', { name:names[next.on[L]] }));
@@ -406,6 +424,10 @@ function draw() {
   header();
   const s = base, busy = Boolean(anim);
   const next = busy ? null : advance(s, calls, said);
+  // No order can save this puzzle: the two ways on take the place of the orders.
+  $('gone').hidden = !over;
+  for (const id of ['cards','calls','benchrow','effect','go','voice']) $(id).hidden = over;
+  $('say').hidden = over && !lastLine;
   clock(s);
   // Player cards.
   $('cards').replaceChildren();
@@ -474,7 +496,7 @@ function draw() {
   tags();
 }
 function tapCard(l) {
-  if (anim) return;
+  if (anim || over) return;
   if (armed !== null) {
     change([l, armed]);
     armed = null;
@@ -483,6 +505,8 @@ function tapCard(l) {
   sel = l;
   render();
 }
+$('tryAgain').onclick = () => { rec?.end('gone', { turn:state.turn }); begin(start({ puzzle:state.puzzle })); };
+$('playOn').onclick = () => { over = false; render(); $('go').focus({ preventScroll:true }); };
 $('undo').onclick = () => { change(null); render(); };
 
 function tags() {
@@ -550,7 +574,7 @@ function paint(time = 0) {
       // Their carrier's ready moves, first choice drawn boldest. He takes the first one you leave open.
       for (const [i, o] of ready(s).entries()) spec.arrows.push({ from:o.from, to:o.to, color:o.act === 'pass' ? '#ff9aa5' : '#ff4d5e', thin:thin || i > 0 });
       if (I.act === 'shoot') spec.arrows.push({ from:spot(s.lane, s.opp[s.lane], 1), to:goalMouth(1), color:'#ff4d5e', thin });
-      const acts = LANES.map(l => said[l][calls[l]].action);
+      const acts = LANES.map(l => over ? 'hold' : said[l][calls[l]].action);
       const rows = LANES.map(l => Math.min(TOP, Math.max(0, s.row[l] + step(s, acts[l]))));
       for (const l of LANES) {
         const a = acts[l];
@@ -559,7 +583,7 @@ function paint(time = 0) {
         if (a === 'shoot') spec.arrows.push({ from:spot(l, s.row[l], 0), to:goalMouth(0), color:'#ffffff' });
         if (a === 'foul') spec.arrows.push({ from:spot(l, s.row[l], 0), to:spot(l, s.opp[l], 1), color:'#ff8a2a' });
       }
-      if (sel >= 0) spec.rings.push({ x:spec.mine[sel][0], z:spec.mine[sel][1], color:'#ffffff' });
+      if (sel >= 0 && !over) spec.rings.push({ x:spec.mine[sel][0], z:spec.mine[sel][1], color:'#ffffff' });
       for (const l of LANES) if (s.row[l] === s.opp[l]) spec.rings.push({ x:(spec.mine[l][0] + spec.opp[l][0]) / 2, z:spec.mine[l][1], color:'#ff4d5e', size:.82 });
     }
   }
@@ -575,7 +599,7 @@ function begin(s, resumed = false) {
   state = s;
   place(s);
   anim = still = before = lastLine = null;
-  teaching = mode === 'season' && !data.wins && !data.solved.length;
+  teaching = mode === 'season' && !data.wins && !solvedIn(data, 'score');
   seen = s.turn ? ['tip'] : [];
   goAt = performance.now();
   snd.unlock();
@@ -595,7 +619,7 @@ function toast(words, bad) {
 const loud = events => events.some(e => ['tackle','cut','block','foul','late'].includes(e[0]));
 const noise = events => events.some(e => e[0] === 'late') ? 'whistle' : loud(events) ? 'thud' : 'kick';
 function commit() {
-  if (anim || screen !== 'game' || !mayGo(performance.now(), goAt, auto)) return;
+  if (anim || over || screen !== 'game' || !mayGo(performance.now(), goAt, auto)) return;
   const from = base, move = { sub, calls:calls.slice() };
   const next = play(state, move);
   rec?.event('play', { turn:state.turn, sub, calls:move.calls, acts:next.acts, why:LANES.map(l => said[l][calls[l]].reason),
@@ -669,8 +693,15 @@ $('retry').onclick = () => { if (state.day || state.puzzle >= 0) begin(start(sta
 $('forward').onclick = () => {
   if (state.puzzle < 0) return toMatch(after(state));
   mode = 'pieces';
-  piece = state.puzzle + 1;
+  piece = lists[aimOf(state.puzzle)][placeIn(state.puzzle) + 1];
   begin(fresh());
+};
+// From the end of a season match to the first "Win it back" puzzle that is left. The talk waits meanwhile.
+$('practise').onclick = () => {
+  mode = 'pieces';
+  piece = firstLeft(data, 'win');
+  if (data.open.pieces?.moves.length) menu();      // one is half-played: the menu asks before it goes
+  else begin(fresh());
 };
 // The place after a won one, or the first side that is still to be beaten.
 const after = s => { const n = placeOf(s) + 1; return n < PLACES && canPlay(data, n) ? n : nextPlace(data); };
@@ -687,14 +718,19 @@ function finish() {
   show('end');
   header();
   $('tags').replaceChildren();
-  text('outcome', s.puzzle >= 0 ? t(won ? 'pieceWon' : 'pieceLost') : t(won ? 'win' : s.outcome === 'lost' ? 'loss' : 'draw'));
-  text('report', s.puzzle >= 0 ? t('pieceGoal', { n:s.limit }) : t('result', { us:s.goals[0], them:s.goals[1], points:Math.max(0, score) }));
+  text('outcome', s.puzzle >= 0 ? (s.aim === 'win' ? t(won ? 'backWon' : s.goals[1] ? 'backScored' : 'backLost') : t(won ? 'pieceWon' : 'pieceLost')) : t(won ? 'win' : s.outcome === 'lost' ? 'loss' : 'draw'));
+  text('report', s.puzzle >= 0 ? t(s.aim === 'win' ? 'backGoal' : 'pieceGoal', { n:s.limit }) : t('result', { us:s.goals[0], them:s.goals[1], points:Math.max(0, score) }));
   text('trustline', t('trust') + ' · ' + [...s.on, ...s.bench].map(id => names[id] + ' ' + heartsOf(s.hearts[id])).join('  '));
   text('award', award.join(' · '));
   // Not `hidden`: the other buttons must stay where they are from one result to the next.
-  const last = !won || Boolean(s.day) || (s.puzzle >= 0 ? s.puzzle === pieces.length - 1 : placeOf(s) === PLACES - 1 && !data.finale);
+  const last = !won || Boolean(s.day) || (s.puzzle >= 0 ? s.puzzle === lists[aimOf(s.puzzle)].at(-1) : placeOf(s) === PLACES - 1 && !data.finale);
   $('forward').disabled = last;
   $('forward').classList.toggle('gone', last);
+  // Offered until the first one is solved, and after any season match that was not won.
+  const done = solvedIn(data, 'win');
+  const no = slotOf(s) !== 'season' || Boolean(data.finale) || done === lists.win.length || (won && done > 0);
+  $('practise').disabled = no;
+  $('practise').classList.toggle('gone', no);
   $('retry').classList.toggle('primary', last && !won);
   tomorrow('#tomorrow', { on:Boolean(s.day), zone:'utc', day:s.day, lang });
 }

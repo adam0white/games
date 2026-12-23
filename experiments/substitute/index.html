@@ -24,6 +24,7 @@
   </div>
   <section id="menu">
     <div class="row" id="modes"><button id="season" data-i18n="season"></button><button id="pieces" data-i18n="pieces"></button><button id="daily" data-i18n="daily"></button></div>
+    <div class="row" id="lists" hidden><button id="listScore"></button><button id="listWin"></button></div>
     <div class="row"><button id="prev" data-i18n-aria="prev">‹</button><b id="where"></b><button id="next" data-i18n-aria="next">›</button></div>
     <p id="problem"></p>
     <div class="row"><button id="play" class="primary" data-i18n="play"></button><button id="resume" data-i18n="resume"></button></div>
@@ -35,6 +36,7 @@
     <div id="tip" hidden></div>
     <div id="say"><div id="voice" aria-live="polite"></div><small id="last" role="status" hidden></small><div id="toast" role="status" hidden></div></div>
     <p id="scene" class="sr"></p>
+    <div id="gone" hidden><p id="goneText" tabindex="-1" data-i18n="goneText"></p><div class="row"><button id="tryAgain" class="primary" data-i18n="tryAgain"></button><button id="playOn" data-i18n="playOn"></button></div></div>
     <div id="cards"></div>
     <div id="calls"></div>
     <div id="benchrow"><b data-i18n="bench"></b><span id="bench"></span><small id="subs"></small><button id="undo" data-i18n="undo" hidden></button></div>
@@ -57,7 +59,7 @@
     <div id="record"></div>
     <button id="leave" data-i18n="leave"></button>
     <h2 id="rulesTitle" tabindex="-1" data-i18n="rules"></h2>
-    <p data-i18n="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule8"></p><p data-i18n="rule4"></p><p data-i18n="rule5"></p><p data-i18n="rule6"></p><p data-i18n="rule7"></p><p data-i18n="rule9"></p>
+    <p data-i18n="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule10"></p><p data-i18n="rule8"></p><p data-i18n="rule4"></p><p data-i18n="rule5"></p><p data-i18n="rule6"></p><p data-i18n="rule7"></p><p data-i18n="rule9"></p>
   </section>
   <section id="dressing">
     <p id="nextUp"></p>
@@ -77,7 +79,7 @@
     <h2 id="outcome" tabindex="-1"></h2>
     <p id="report"></p>
     <div class="row"><button id="retry" data-i18n="retry"></button><button id="forward" class="primary" data-i18n="forward"></button></div>
-    <div class="row"><button id="home" data-i18n="menu"></button></div>
+    <div class="row"><button id="home" data-i18n="menu"></button><button id="practise" data-i18n="practise"></button></div>
     <b id="award"></b>
     <p id="trustline"></p>
     <div id="tomorrow"></div>

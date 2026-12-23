@@ -82,37 +82,49 @@ export function usual(s) {
   });
 }
 
-// Set pieces: every way to spend the plays that are left. Returns how many
-// first plays still lead to a goal, out of how many there are, and one that does.
-const every = function* (s) {
+// Set pieces: every way to spend the plays that are left. `lines` returns how many first plays
+// can still end well, out of how many there are, how many of those end it at once, and one that does.
+// `change`: false leaves the bench out.
+const every = function* (s, change = true) {
   const changes = [null];
-  if (s.subs) for (const l of LANES) for (const b of s.bench.keys()) changes.push([l, b]);
+  if (s.subs && change) for (const l of LANES) for (const b of s.bench.keys()) changes.push([l, b]);
   for (const sub of changes) {
     const t = swap(s, sub), said = council(t);
     const [A, B, C] = LANES.map(l => orders(t, l));
     for (const a of A) for (const b of B) for (const c of C) yield [{ sub, calls:[a, b, c] }, advance(t, [a, b, c], said)];
   }
 };
-const scores = s => {
+const works = (s, change) => {
   if (s.outcome) return s.outcome === 'won';
   s.intent = scheme(s);
-  for (const [, next] of every(s)) if (scores(next)) return true;
+  for (const [, next] of every(s, change)) if (works(next, change)) return true;
   return false;
 };
-export function lines(s) {
-  let wins = 0, total = 0, first = null;
-  for (const [move, next] of every(s)) {
+export function lines(s, change = true) {
+  let wins = 0, total = 0, once = 0, first = null;
+  for (const [move, next] of every(s, change)) {
     total++;
-    if (scores(next)) { wins++; first ??= move; }
+    if (works(next, change)) { wins++; once += next.outcome === 'won'; first ??= move; }
   }
-  return { wins, total, first };
+  return { wins, total, once, first };
+}
+// A puzzle that no order can save any more. It stops at the first way out it finds.
+export const gone = s => s.puzzle >= 0 && !s.outcome && !works({ ...s }, true);
+// Would the coach who assumes yes have been right, had everyone done as told?
+export function ifObeyed(s) {
+  while (!s.outcome) {
+    const move = choose(s, 'obeys'), t = swap(s, move.sub);
+    s = advance(t, move.calls, obeys(t));
+    if (!s.outcome) s.intent = scheme(s);
+  }
+  return s.outcome === 'won';
 }
 // One winning line for a set piece, as moves.
 export function solve(s) {
   const out = [];
   while (!s.outcome) {
     let found = null;
-    for (const [move, next] of every(s)) if (scores(next)) { found = move; break; }
+    for (const [move, next] of every(s)) if (works(next)) { found = move; break; }
     if (!found) return null;
     out.push(found);
     const t = swap(s, found.sub);

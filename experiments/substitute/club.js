@@ -6,7 +6,7 @@ import { HEARTS } from './people.js';
 // what is drawn for you before a play, and small timing rules. Pure, so check.mjs runs it in Node.
 
 // ----- the save -----
-export const cupList = ['cupSeason','cupClean','cupBench','cupHearts','cupPieces','cupDaily','cupPeace','cupFour','cupLeg'];
+export const cupList = ['cupSeason','cupClean','cupBench','cupHearts','cupPieces','cupDaily','cupPeace','cupFour','cupLeg','cupBack'];
 export const slotOf = record => record.day ? 'daily' : record.puzzle >= 0 ? 'pieces' : 'season';
 // The seed moves on when a season match ends, so a season match with a lower one was already ended in another tab.
 export const past = (data, record) => slotOf(record) === 'season' && record.seed < data.seed;
@@ -26,6 +26,19 @@ export const nextPlace = data => {
   const done = secondLeg(data) ? data.again : data.beaten, i = season.findIndex((_, n) => !done.includes(idAt(n)));
   return (i < 0 ? SIDES - 1 : i) + (secondLeg(data) ? SIDES : 0);
 };
+// Two lists of puzzles by what they ask for, each in its own order: places in `pieces`, which is also how a save names them.
+// `win` (take the ball off them) opens after the first season match, won or lost.
+export const aimOf = n => pieces[n][11] ?? 'score';
+export const lists = { score:[...pieces.keys()].filter(n => aimOf(n) === 'score'), win:[...pieces.keys()].filter(n => aimOf(n) === 'win') };
+export const solvedIn = (data, aim) => lists[aim].filter(n => data.solved.includes(n)).length;
+export const winOpen = data => data.seed > 1 || data.wins > 0 || solvedIn(data, 'win') > 0;
+export const canSolve = (data, n) => {
+  const all = lists[aimOf(n)], at = all.indexOf(n);
+  return (aimOf(n) === 'score' || winOpen(data)) && (at === 0 || data.solved.includes(all[at - 1]) || data.solved.includes(n));
+};
+export const firstLeft = (data, aim) => lists[aim].find(n => !data.solved.includes(n)) ?? lists[aim][0];
+// Where the Puzzles button leads: the first unsolved one, the older list first.
+export const nextPiece = data => firstLeft(data, solvedIn(data, 'score') === lists.score.length && winOpen(data) && solvedIn(data, 'win') < lists.win.length ? 'win' : 'score');
 const list = (v, ok, fallback) => Array.isArray(v) && ok(v) ? v : fallback;
 const count = v => Number.isInteger(v) && v > 0 ? v : 0;
 const five = v => Array.isArray(v) && v.length === 5;
@@ -173,7 +186,8 @@ export function bank(data, s, rule = carry) {
   if (held.mends) earn('cupPeace');
   if (s.puzzle >= 0) {
     if (won && !data.solved.includes(s.puzzle)) data.solved.push(s.puzzle);
-    if (pieces.every((_, n) => data.solved.includes(n))) earn('cupPieces');
+    if (solvedIn(data, 'score') === lists.score.length) earn('cupPieces');      // the first twelve, as before there was a second list
+    if (solvedIn(data, 'win') === lists.win.length) earn('cupBack');
     return got;
   }
   const key = s.day ? 'day:' + s.day : teams[s.team].id + (s.leg === 2 ? ':2' : '');

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { gunzipSync } from 'node:zlib';
 import { open } from './page-stub.mjs';
 import { start, play, replay, save, setPiece, swap, council, LANES } from './sim.js';
-import { choose, solve, usual } from './bots.js';
-import { preset, bank } from './club.js';
+import { choose, solve, usual, gone } from './bots.js';
+import { preset, bank, lists } from './club.js';
 
 const failed = [];
 let ran = 0;
@@ -537,6 +537,124 @@ await scene('a save with every side beaten opens the rematches, and the last one
   assert.deepEqual([q.screen(), q.$('title').textContent], ['ending', 'You beat them all twice']);
   q.click('endingOn');
   assert.equal(q.screen(), 'menu');
+});
+
+// ----- "win it back" and "this one is gone" -----
+const give = (p, move) => {
+  if (move.sub) { p.click('bench' + move.sub[1]); p.click('card' + move.sub[0]); }
+  for (const l of LANES) { p.click('card' + l); p.click('call-' + move.calls[l]); }
+  p.clock.now += 500; p.click('go');
+};
+const shows = (p, ...ids) => ids.map(id => !p.$(id).shut);
+// For a puzzle: a first play after which it can still be solved, and one after which it cannot.
+const firsts = n => {
+  const s = setPiece(n), said = council(s), out = {};
+  for (const a of Object.keys(said[0])) for (const b of Object.keys(said[1])) for (const c of Object.keys(said[2])) {
+    const move = { sub:null, calls:[a, b, c] }, next = play(s, move);
+    if (!next.outcome) out[gone(next) ? 'dead' : 'alive'] ??= move;
+  }
+  return out;
+};
+await scene('gone: said at once in both lists and both languages, and only then', async () => {
+  for (const [query, words] of [['', /^This one is gone\. Your first play decided it\.$/], ['?lang=tr', /^Bu bulmaca artık çözülmez\./]]) for (const aim of ['score','win']) {
+    const n = lists[aim].find(n => firsts(n).alive && firsts(n).dead), { alive, dead } = firsts(n);
+    for (const still of [true, false]) {
+      const p = await open({ query, still, storage:club({ seed:3, solved:lists[aim].filter(m => m < n) }) });
+      p.click('pieces'); if (aim === 'win') p.click('listWin');
+      p.click('play');
+      assert.deepEqual([slot(p, 'pieces').puzzle, ...shows(p, 'gone','cards','go')], [n, false, true, true]);
+      give(p, alive); await p.frames(60);
+      assert.deepEqual([stateOf(p, 'pieces').turn, ...shows(p, 'gone','cards','go')], [1, false, true, true], 'not while there is a way');
+      p.click('pause'); p.click('leave'); p.click('play'); p.click('play');
+      give(p, dead); await p.frames(60);
+      assert.deepEqual(shows(p, 'gone','tryAgain','playOn','cards','calls','benchrow','effect','go','tip'), [true, true, true, false, false, false, false, false, false]);
+      assert.match(p.$('goneText').textContent, words);
+      assert.equal(p.doc.activeElement.id, 'goneText');
+      p.clock.now += 500; p.$('go').click();
+      assert.equal(slot(p, 'pieces').moves.length, 1, 'no order goes through meanwhile');
+      p.click('pause'); p.click('return');
+      p.click('pause'); p.click('leave'); p.click('resume');
+      assert.deepEqual(shows(p, 'gone','go'), [true, false], 'it is said again after a break');
+      p.click('playOn');
+      assert.deepEqual([...shows(p, 'gone','go','cards'), p.doc.activeElement.id], [false, true, true, 'go']);
+      p.click('card0');
+      assert.equal(p.$('gone').hidden, true);
+      p.click('pause'); p.click('leave'); p.click('resume'); p.click('tryAgain');
+      assert.deepEqual([p.screen(), slot(p, 'pieces').puzzle, slot(p, 'pieces').moves, ...shows(p, 'gone','go')], ['game', n, [], false, true]);
+    }
+  }
+});
+await scene('gone: never in a match', async () => {
+  const p = await open({ still:true });
+  p.click('play');
+  for (let i = 0; i < 6; i++) { p.clock.now += 500; p.click('go'); assert.equal(p.$('gone').hidden, true); }
+});
+const lostFirst = (() => { let s = start({ team:0, seed:1 }); while (!s.outcome) s = play(s, choose(s, 'careless')); return s; })();
+await scene('win it back: opens after the first season match and is offered on its end card', async () => {
+  for (const [query, word, first] of [['', 'Practise winning it back', 'Win it back 1 / 12'], ['?lang=tr', 'Top kapma alıştırması', 'Topu kap 1 / 12']]) {
+    const p = await open({ query, still:true });
+    p.click('pieces');
+    assert.equal(p.$('lists').hidden, true, 'a new player sees one list');
+    p.click('season');
+    const q = await open({ query, still:true, storage:club({ open:{ season:save(lostFirst) } }) });
+    q.click('resume');
+    assert.deepEqual([q.screen(), q.$('practise').disabled, q.$('practise').className.includes('gone'), q.$('practise').textContent], ['end', false, false, word]);
+    q.click('practise');
+    assert.deepEqual([q.screen(), slot(q, 'pieces').puzzle, q.save().talk, q.$('tip').hidden], ['game', 12, true, false]);
+    q.click('pause'); q.click('leave');
+    assert.deepEqual([q.$('lists').hidden, q.$('where').textContent, q.$('listWin').getAttribute('aria-pressed')], [false, first, 'true']);
+    q.click('next');
+    assert.equal(q.$('play').disabled, true);
+    q.click('listScore');
+    assert.deepEqual([q.$('where').textContent.endsWith(' 1 / 12'), q.$('listScore').getAttribute('aria-pressed'), q.doc.activeElement.id], [true, 'true', 'listScore']);
+    q.click('season'); q.click('play');
+    assert.equal(q.screen(), 'dressing', 'the talk waited');
+    q.click('kickoff');
+    assert.equal(q.$('tip').hidden, false, 'the first-match tips go on');
+  }
+});
+await scene('win it back: the offer never drops a half-played puzzle, and goes away', async () => {
+  const half = save(play(setPiece(2), firsts(2).alive ?? firsts(2).dead));
+  const p = await open({ storage:club({ open:{ season:save(lostFirst), pieces:half } }) });
+  p.click('resume'); p.click('practise');
+  assert.deepEqual([p.screen(), slot(p, 'pieces'), p.$('resume').hidden], ['menu', half, false]);
+  assert.match(p.$('resume').textContent, /Puzzle 3$/);
+  const q = await open({ storage:club({ solved:[12], open:{ season:save(won) } }) });
+  q.click('resume'); assert.equal(q.$('practise').disabled, true, 'won, and it is known');
+  const t = await open({ storage:club({ solved:[12] }) });
+  t.click('play'); assert.equal(t.$('tip').hidden, false, 'practice does not end the first-match tips');
+  const r = await open({ storage:club({ solved:lists.win, open:{ season:save(lostFirst) } }) });
+  r.click('resume'); assert.equal(r.$('practise').disabled, true, 'nothing is left');
+});
+await scene('win it back: goal in the title, next one, own trophy', async () => {
+  for (const [query, title, now, done, kept, cup] of [['', 'Take the ball in 2 plays', 'Take the ball now', 'Ball won!', 'They kept it', /Win it back/], ['?lang=tr', '2 turda topu kap', 'Topu şimdi kap', 'Topu kaptın!', 'Top onlarda kaldı', /Topu kap/]]) {
+    const p = await open({ query, still:true, storage:club({ seed:3, solved:lists.win.slice(0, 7) }) });
+    p.click('pieces'); p.click('listWin'); p.click('play');
+    assert.equal(p.$('title').textContent, title);
+    const [a, b] = solve(setPiece(19));                              // the eighth takes both plays
+    give(p, a);
+    assert.equal(p.$('title').textContent, now);
+    give(p, b);
+    assert.deepEqual([p.screen(), p.$('outcome').textContent, p.save().solved.includes(19), p.$('forward').disabled], ['end', done, true, false]);
+    p.click('forward');
+    assert.equal(slot(p, 'pieces').puzzle, 20);
+    const q = await open({ query, still:true, storage:club({ seed:3, solved:lists.win.slice(0, -1) }) });
+    q.click('pieces'); q.click('listWin'); q.click('play');
+    for (const move of solve(setPiece(23))) give(q, move);
+    assert.deepEqual([q.save().cups.includes('cupBack'), q.save().cups.includes('cupPieces'), q.$('forward').disabled], [true, false, true]);
+    assert.match(q.$('award').textContent, cup);
+    const r = await open({ query, still:true, storage:club({ seed:3 }) });
+    r.click('pieces'); r.click('listWin'); r.click('play');
+    give(r, { calls:['hold','hold','hold'] });
+    if (r.screen() === 'game') { if (!r.$('gone').hidden) r.click('playOn'); r.$('go').click(); r.clock.now += 500; r.click('go'); }
+    assert.deepEqual([r.screen(), [kept, query ? 'Gol yedin' : 'They scored'].includes(r.$('outcome').textContent), r.save().solved], ['end', true, []]);
+  }
+});
+await scene('win it back: an old save with all twelve keeps its trophy and starts on the new list', async () => {
+  const p = await open({ storage:new Map([['substitute:club', JSON.stringify({ v:1, seed:9, wins:3, unlocked:3, solved:lists.score, cups:['cupPieces'] })]]) });
+  p.click('pieces');
+  assert.deepEqual([p.$('where').textContent, p.$('listScore').textContent, p.$('listWin').textContent], ['Win it back 1 / 12', 'Score 12/12', 'Win it back 0/12']);
+  assert.deepEqual([p.save()?.cups ?? ['cupPieces'], p.$('play').disabled], [['cupPieces'], false]);
 });
 
 assert.deepEqual(failed, []);

@@ -1,4 +1,4 @@
-// Written by build.mjs: Human Framework's own answers, as given. 2528 moments.
+// Written by build.mjs: Human Framework's own answers, as given. 2534 moments.
 export const table = {"0/0/0/0/-1/pass0,pass1,shoot,hold,rest//rest":"rest|assented|curiosity:unknown",
 "0/0/0/0/-1/pass0,pass1,shoot,hold//hold":"hold|assented|curiosity:unknown",
 "0/0/0/0/-1/pass0,pass1,shoot,hold//pass0":"pass0|assented|curiosity:unknown",
@@ -620,6 +620,7 @@ export const table = {"0/0/0/0/-1/pass0,pass1,shoot,hold,rest//rest":"rest|assen
 "1/0/0/0/-1/pass1,pass2,shoot,hold//pass1":"pass1|assented|curiosity:unknown",
 "1/0/0/0/-1/pass1,pass2,shoot,hold//pass2":"pass2|assented|curiosity:unknown",
 "1/0/0/0/-1/pass1,pass2,shoot,hold//shoot":"shoot|assented|curiosity:unknown",
+"1/0/0/0/-1/run,drop,hold,foul,rest//rest":"rest|assented|curiosity:unknown",
 "1/0/0/0/-1/run,drop,hold,foul//drop":"hold|refused|norm:spent",
 "1/0/0/0/-1/run,drop,hold,foul//foul":"hold|refused|norm:spent",
 "1/0/0/0/-1/run,drop,hold,foul//hold":"hold|assented|curiosity:unknown",
@@ -859,6 +860,10 @@ export const table = {"0/0/0/0/-1/pass0,pass1,shoot,hold,rest//rest":"rest|assen
 "1/1/1/1/0/pass0,pass2,shoot,dribble,hold//pass0":"dribble|refused|norm:snub",
 "1/1/1/1/0/pass0,pass2,shoot,dribble,hold//pass2":"dribble|deferred|need:autonomy",
 "1/1/1/1/0/pass0,pass2,shoot,dribble,hold//shoot":"dribble|deferred|need:autonomy",
+"1/1/1/1/2/pass0,pass2,dribble,hold//dribble":"dribble|assented|need:autonomy",
+"1/1/1/1/2/pass0,pass2,dribble,hold//hold":"dribble|deferred|need:autonomy",
+"1/1/1/1/2/pass0,pass2,dribble,hold//pass0":"dribble|deferred|need:autonomy",
+"1/1/1/1/2/pass0,pass2,dribble,hold//pass2":"dribble|refused|norm:snub",
 "1/2/0/0/-1/drop,hold,foul//drop":"hold|refused|norm:spent",
 "1/2/0/0/-1/drop,hold,foul//foul":"hold|refused|norm:spent",
 "1/2/0/0/-1/drop,hold,foul//hold":"hold|assented|curiosity:unknown",
@@ -1673,6 +1678,7 @@ export const table = {"0/0/0/0/-1/pass0,pass1,shoot,hold,rest//rest":"rest|assen
 "3/0/1/1/-1/run,drop,hold,foul//foul":"hold|deferred|need:leisure",
 "3/0/1/1/-1/run,drop,hold,foul//hold":"hold|assented|need:leisure",
 "3/0/1/1/-1/run,drop,hold,foul//run":"hold|deferred|need:leisure",
+"3/0/1/1/-1/run,drop,hold,rest//rest":"rest|assented|need:leisure",
 "3/0/1/1/-1/run,drop,hold//drop":"hold|deferred|need:leisure",
 "3/0/1/1/-1/run,drop,hold//hold":"hold|assented|need:leisure",
 "3/0/1/1/-1/run,drop,hold//run":"hold|deferred|need:leisure",

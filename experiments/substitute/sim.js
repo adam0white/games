@@ -325,7 +325,10 @@ export function advance(s0, calls, replies) {
   s.events = ev;
   s.acts = acts;
   s.their = { act, to, moves };
-  if (s.puzzle >= 0) s.outcome = s.goals[0] ? 'won' : s.goals[1] || s.turn === s.limit ? 'lost' : '';
+  if (s.puzzle >= 0) {
+    const done = s.aim === 'win' ? !s.goals[1] && s.side === 0 : s.goals[0] > 0;      // their goal gives us the kick-off: that is not winning the ball
+    s.outcome = done ? 'won' : s.goals[1] || s.turn === s.limit ? 'lost' : '';
+  }
   else if (s.turn === s.limit) s.outcome = s.goals[0] > s.goals[1] ? 'won' : s.goals[0] < s.goals[1] ? 'lost' : 'drew';
   return s;
 }
@@ -350,13 +353,13 @@ export function replay(record) {
   return record.moves.reduce(play, start(record));
 }
 
-// ----- set pieces: a fixed moment with the ball; score before the plays run out -----
-// [team, seed, plays, ball lane, our rows, their rows, on, legs, hearts, plays since each got their way, sore]
+// ----- set pieces: a fixed moment; before the plays run out, score, or with the aim 'win' take the ball off them -----
+// [team, seed, plays, ball lane, our rows, their rows, on, legs, hearts, plays since each got their way, sore, aim ('score' when left out)]
 export function setPiece(n, def = pieces[n]) {
   if (!def) throw Error('Bad set piece');
-  const [team, seed, limit, lane, row, opp, on, en, hearts, since, sore] = def;
+  const [team, seed, limit, lane, row, opp, on, en, hearts, since, sore, aim = 'score'] = def;
   const s = {
-    team, seed, day:'', puzzle:n, leg:1, traits:[], turn:0, limit, goals:[0,0], subs:1, side:0, lane,
+    team, seed, day:'', puzzle:n, aim, leg:1, traits:[], turn:0, limit, goals:[0,0], subs:1, side:aim === 'win' ? 1 : 0, lane,
     row:row.slice(), opp:opp.slice(), on:on.slice(), bench:IDS.filter(i => !on.includes(i)),
     hearts:hearts.slice(), sore:sore.slice(), en:en.slice(), since:since.slice(), booked:[0,0,0,0,0], read:[0,0,0,0,0], heard:[0,0,0,0,0], assist:-1,
     begin:{ hearts:hearts.slice(), sore:sore.slice(), on:on.slice() }, poss:0, moves:[], events:[], outcome:'',
