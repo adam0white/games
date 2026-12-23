@@ -201,7 +201,6 @@ body[data-screen=game] main:has(.hasGoals){--goals:31px}
 body[data-screen=game] main:has(.hasGuide){--coach:calc(46px + var(--gap))}
 body[data-screen=game] main:has(.hasNews){--news:34px}
 body[data-screen=game] main:has(.hasJobs){--jobs:calc(44px + var(--gap))}
-body[data-screen=game] main:has(.hasFilm){--coach:38px}
 body[data-screen=game] :is(#head,#head div,#game){display:contents!important}
 body[data-screen=game] #board,#warning,#game>*{grid-column:1/-1;min-width:0}
 #warning{grid-row:1}
@@ -251,7 +250,6 @@ body[data-screen=game] #board{grid-row:4;justify-self:center;width:min(100%,max(
 #guide #guideCalls button{width:92px;padding:3px 4px}
 #guide:has(#guideCalls:not([hidden]))>#skip,#guide:has(#guideCalls button+button)>#prompt{display:none!important}
 #game.hasGuide #calls{display:none!important}
-#filmNews{grid-row:6;height:34px;overflow-y:auto;color:var(--amber);font-size:13px;text-align:center}
 
 /* One control with a few jobs, not a row of buttons. */
 #jobs{grid-row:7;display:flex;height:44px;border-radius:12px;background:#0d212b}
@@ -279,6 +277,7 @@ body[data-screen=game] #board{grid-row:4;justify-self:center;width:min(100%,max(
 #calls{grid-row:8;justify-self:end;align-self:start;height:var(--say);display:flex;align-items:center;gap:4px;padding-right:7px;z-index:1}
 #calls button{width:clamp(78px,22vw,86px);padding:3px 4px;font-size:12px;line-height:1.15;background:#7a4a12;border-color:#7a4a12;color:var(--paper);box-shadow:none}
 #game:not(.hasGuide):has(#calls button) #reply{padding-right:98px}
+@media(max-width:380px){#game:not(.hasGuide):has(#calls button) #voice{font-size:13px}}
 #game:not(.hasGuide):has(#calls button+button) #reply{padding:3px calc(2*clamp(78px,22vw,86px) + 14px) 3px 9px}
 #game:not(.hasGuide):has(#calls button+button) #voice{font-size:clamp(12px,3.4vw,13px)}
 #game:not(.hasGuide):has(#calls button+button) #voice .portrait{display:none}
@@ -305,12 +304,15 @@ body[data-screen=game] #board{grid-row:4;justify-self:center;width:min(100%,max(
 /* What the order costs, then the two ways to end the turn. They stay on
    screen when a small phone has to scroll. */
 #bar{grid-row:10;align-self:end;position:sticky;bottom:0;z-index:2;margin:0 -10px;padding:var(--gap) 10px max(8px,env(safe-area-inset-bottom))}
-#tip,#effect,#nextEmbers{display:flex;align-items:safe center;justify-content:center;height:var(--line);overflow-y:auto;font-size:13px;line-height:1.25;font-weight:600;text-align:center}
+#tip,#effect,#nextEmbers,#filmNews{display:flex;align-items:safe center;justify-content:center;height:var(--line);overflow-y:auto;font-size:13px;line-height:1.25;font-weight:600;text-align:center}
 #tip{color:var(--foam)}
 #nextEmbers{color:#c9e3ea}
 #effect:not([hidden],:empty)+#nextEmbers:not([hidden]){height:17px}
 #effect:not(:empty):has(+#nextEmbers:not([hidden])){height:18px}
 #effect:empty:has(+#nextEmbers:not([hidden])){display:none}
+/* A replay says what the turn before did, on the same line. */
+#filmNews{color:var(--amber)}
+#game:not(.hasFilm) #filmNews,.hasFilm :is(#tip,#effect,#nextEmbers){display:none}
 #bar .row{margin-top:4px;gap:8px}
 #bar button{min-height:48px;padding:3px 8px;line-height:1.12}
 #fill{font-size:13px}
@@ -331,7 +333,7 @@ html:has(body[data-screen=game]){scroll-padding-bottom:112px}
   body[data-screen=game] #title{margin-top:calc(var(--map)/1.5 - 32px)}
   body[data-screen=game] #game>*{grid-column:4}
   #aims,.hasNews #aims{grid-row:2;align-self:center}
-  #guide,#filmNews,.noNews #guide{grid-row:4}
+  #guide,.noNews #guide{grid-row:4}
   .noNews #guide{height:46px}
   #jobs{grid-row:5}
   #game:has(#reply[hidden]) #guide,#game.noNews:has(#reply[hidden]) #guide{grid-row:4/7;height:calc(var(--coach) + var(--say))}

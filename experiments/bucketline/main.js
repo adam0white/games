@@ -114,7 +114,7 @@ const homesAtRisk=(s,preview)=>losses(s)>0 || !s.outcome && [play(s,[]),preview]
 function header(preview) {
   const s=state, live=screen==='game';
   // Pad with a figure space so turn 10 is no wider.
-  const now=s.turn+Number(!s.outcome), turn=t(film?'replayTurn':'turn',{n:String(now).padStart(2,'\u2007')}).replaceAll(' ','\u00a0');
+  const now=s.turn+Number(!s.outcome), turn=t(film?'replayTurn':'turn',{n:now}).replaceAll(' ','\u00a0')+(now<10?'\u2007':'');
   text('eyebrow',live?turn:fireTitle(s,film&&s.fireId)+' · '+turn);
   $('wind').dataset.wait=String(!shows('spread'));
   $('lost').dataset.wait=String(live && !(stage?shows('lost'):homesAtRisk(s,preview)));
