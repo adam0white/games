@@ -25,7 +25,8 @@ until it is made good; the other gangs hear of it. Finish every stretch before t
 
 ## Who decides
 
-Human Framework 4.17.0 decides every answer. `people.js` only states the situation.
+Human Framework 4.18.0 decides every answer. `people.js` only states the situation. The package is
+installed under the alias `@adam0white/human-framework-4-18`, because the story games' saves need 4.17.0.
 
 - Memory: every kept promise, broken promise and felt act is a ledger entry per gang. `standing()`
   replays the ledger into a fresh HF run as `voice.promise-received` and `voice.evidence-received`
@@ -38,15 +39,15 @@ Human Framework 4.17.0 decides every answer. `people.js` only states the situati
 - Nothing overrides HF's verdict. The rules then apply consequences HF does not model: output,
   accidents (34% when the job is dangerous, or when a tired gang is pushed), pay and weather.
 
-Measured against 4.17.0 (even trust .5, mid exertion): three nights freely; a fourth for a bonus;
+Measured against 4.17.0, and unchanged on 4.18.0 (even trust .5, mid exertion): three nights freely; a fourth for a bonus;
 more only for a promised night off; below trust .44 a bonus stops working; conviction .6 or more
 on `risk` or `owed` cannot be insisted past. Trust after one broken promise .375, two .281; after
 one kept .55, four kept .672.
 
 Two things learned on the way:
 
-- A promise input moves trust but HF emits no `voice-promise` event (filed as lab-4l39). The
-  adapter reads trust from the `before/after` of a closing acknowledged-support evidence instead.
+- HF 4.17.0 moved trust on a promise without emitting its `voice-promise` event (lab-4l39, fixed in
+  4.18.0). The adapter now reads trust from the last promise or evidence event.
 - One persistent run per gang gave near-uniform assent (reason `curiosity:unknown`), because the
   person's needs did not change between asks. Hence a fresh run per ask with authored needs.
 

@@ -10,7 +10,7 @@ const file = process.env.NT_CACHE;
 if (file) try { const d = JSON.parse(readFileSync(file, 'utf8')); for (const [k, v] of d.a) memory.answers.set(k, v); for (const [k, v] of d.s) memory.standings.set(k, v); } catch {}
 process.on('exit', () => { if (file) writeFileSync(file, JSON.stringify({ a: [...memory.answers], s: [...memory.standings] })); });
 
-assert.equal(version, '4.17.0');
+assert.equal(version, '4.18.0');
 const n = +process.argv[2] || 20;
 function run(root, bot, swap = Infinity, then = 'careless') {
   let s = root, quiet = 0, worst = 0, changed = 0;

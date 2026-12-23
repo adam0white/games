@@ -2,7 +2,7 @@ import { ask, trust } from './hf/crew-hf.js';
 import { fnv1a } from '../kit/seed.js';
 
 // Four foremen. Their standing principles and what each ask puts in front of
-// them go to Human Framework 4.17.0, which decides. Nothing here overrides it.
+// them go to Human Framework 4.18.0, which decides. Nothing here overrides it.
 // `risk` and `owed` are how firmly each holds "no needless danger" and "no
 // work for a company that broke its word to us".
 export const foremen = [
@@ -11,7 +11,7 @@ export const foremen = [
   { name: 'Rook', sex: 'male', risk: .3, owed: .3 },
   { name: 'Isla', sex: 'female', risk: .7, owed: .6 },
 ];
-// Wish for rest after 0..5 nights of work in a row. Against HF 4.17.0 at even
+// Wish for rest after 0..5 nights of work in a row. Against HF 4.18.0 at even
 // trust this reads: three nights freely, a fourth for a bonus, more only for a
 // promised night off. Lower trust moves every step one night earlier.
 const LEISURE = [.52, .42, .32, .27, .22, .14];
