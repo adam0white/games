@@ -104,10 +104,10 @@ async function copyNames(off, lang) {
   // open() creates an empty cache if absent. Looking at Settings should leave storage alone.
   if (!await caches.has(off.OFFLINE_CACHE) || !off.allowed()) return [];
   const cache = await caches.open(off.OFFLINE_CACHE);
-  const [keys, { MAIN }, { SMALL }, { gameName }] = await Promise.all([
+  const [keys, { MAIN, slugOf }, { SMALL }, { gameName }] = await Promise.all([
     cache.keys(), import('../experiments/catalog.js'), import('../small/catalog.js'), import('../today/names.js'),
   ]);
-  const games = [...MAIN.map(([href]) => ({ href, slug: href.split('/')[1] })), ...SMALL];
+  const games = [...MAIN.map(([href]) => ({ href, slug: slugOf(href) })), ...SMALL];
   return off.copiedGames(keys, location.origin, games).map(game => gameName(game.slug, lang));
 }
 

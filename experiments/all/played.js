@@ -104,6 +104,18 @@ export const SAVES = {
     const save = store.fox ? store.fox() : foxSummary(json(store, 'fox:run:v1'));
     return save && (!forSticker || save.completed > 0) ? { at: ms(save.at) } : null;
   },
+  // The three that came from Pocket on 2026-12-23, by the same evidence small/marks.js reads. Two Advisors: a season
+  // finished, or one begun after the first (the page may write the first season before a move is made).
+  advisors(store) {
+    const save = ['v3', 'v2', 'v1'].map(v => obj(json(store, 'advisors:season:' + v))).find(Boolean), begun = Array.isArray(save?.seasons) ? save.seasons.length : 0;
+    return num(obj(json(store, 'advisors:prefs'))?.seasons) > 0 || begun > 1 ? { at: null } : null;
+  },
+  pair: store => num(obj(json(store, 'pair:prefs'))?.games) > 0 ? { at: null } : null,
+  // A day's flowers are kept under the phone's own date.
+  thankful(store) {
+    const days = obj(obj(json(store, 'thankful:v1'))?.days), grown = days ? Object.keys(days).filter(d => nonempty(days[d])).sort() : [];
+    return grown.length ? { at: openedAt(grown.at(-1)) } : null;
+  },
   haul: store => num(text(store, 'haul:finished-casual')) > 0 ? { at: null } : null,
 };
 

@@ -4,7 +4,7 @@ import { badgeArt } from './badge-art.js';
 import { visitRead, visitWrite } from './site.js';
 import { storyProgress } from './played.js';
 import { batch, mark } from '../small/marks.js';
-import { SMALL } from '../small/catalog.js';
+import { SMALL, LEFT } from '../small/catalog.js';
 import { readStorySaves, shownStickers } from '../party/stickers.js';
 import { el } from '../today/pulse.js';
 
@@ -30,9 +30,9 @@ export async function storyEvidence(previous) {
   return { played: [...played].sort(), endings: [...endings].sort() };
 }
 
-// As in pocketProgress(), with a separate guard for a damaged result in each game.
+// As in pocketProgress() (with the games that left Pocket), with a separate guard for a damaged result in each game.
 function pocketMarks() {
-  return batch(() => SMALL.flatMap(({ slug }) => {
+  return batch(() => [...SMALL, ...LEFT].flatMap(({ slug }) => {
     try { return ['played', 'finished'].includes(mark(slug).cls) ? [slug] : []; }
     catch { return []; }
   }));

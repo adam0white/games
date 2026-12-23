@@ -45,7 +45,9 @@ const set = tonightFor(today);
 const pick = pickFor(today);
 // The deck starts on today's pick, then the games this player has not tried yet, then the rest, each in catalogue order
 // from the pick. Kept for the session (hub:small:order), so the deck does not reshuffle when a game is tried mid-visit.
-const ring = SMALL.map((_, i) => SMALL[(SMALL.indexOf(pick) + i) % SMALL.length]);
+// A day before a game left Pocket (?day=, catalog.js LEFT) can have that game as its pick: it leads the deck that day.
+const all = SMALL.includes(pick) ? SMALL : [pick, ...SMALL];
+const ring = all.map((_, i) => all[(all.indexOf(pick) + i) % all.length]);
 const knownToDeck = game => mark(game.slug).cls !== 'new';
 const store = { text: read, json: readJson };
 let stickers = new Set();
@@ -63,10 +65,10 @@ function deckOrder() {
     }
     // The games still in the catalogue keep their places; a game added since goes at the end, so a card the player
     // was on does not move.
-    const kept = o?.day === today && Array.isArray(o.slugs) ? o.slugs.map(slug => SMALL.find(game => game.slug === slug)).filter(Boolean) : [];
+    const kept = o?.day === today && Array.isArray(o.slugs) ? o.slugs.map(slug => all.find(game => game.slug === slug)).filter(Boolean) : [];
     if (kept[0] === pick && new Set(kept).size === kept.length) {
       orderKept = true;
-      if (kept.length === SMALL.length) return kept;
+      if (kept.length === all.length) return kept;
       return keepOrder([...kept, ...built().filter(game => !kept.includes(game))]);
     }
   } catch {}
@@ -256,6 +258,7 @@ function drawDeck() {
   // The picks: a small picture of every game in the deck, in its order, with a ✓ once tried. A press brings its card to the middle.
   const n = list.filter(tried).length, of = list.length;
   $('triedText').textContent = n === of ? t('triedAll', { of }) : n ? t('tried', { n, of }) : t('triedNone', { of });
+  $('tiles').style.setProperty('--cols', list.length > 8 ? Math.ceil(list.length / Math.ceil(list.length / 8)) : 8);
   $('tiles').innerHTML = list.map((game, i) => {
     const icon = iconUrl(game.slug), name = esc(nameOf(game)), lit = tried(game);
     return `<button type="button" class="tile${lit ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" title="${name}" aria-label="${name} · ${esc(t(mark(game.slug, lit).cls))}"><span class="pic" aria-hidden="true">${icon ? `<img alt="" src="${icon}">` : ''}</span><span class="tname" aria-hidden="true">${name}</span></button>`;
@@ -422,7 +425,7 @@ function draw() {
   room.draw(); drawViews();
   if (view === 'tonight') keepView();
   soundSaved(); batch(() => {
-    stickers = new Set(stickerGames(store, SMALL, pocketProgress()).map(({ slug }) => slug));
+    stickers = new Set(stickerGames(store, all, pocketProgress()).map(({ slug }) => slug));
     drawTonight(); drawDeck();
   }); drawSound(); startLive();
   let back = null;

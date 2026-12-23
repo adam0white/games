@@ -5682,6 +5682,14 @@ GAMES['small live'] = async page => {
 // An opening is a quiet mark. Earned progress lights its tile, and the deck keeps its order through both visits.
 GAMES['small tried'] = async page => {
   await page.goto(`${base}/notes/button.js`);
+  // A game that left Pocket but is still the day's pick (catalog.js LEFT) keeps its checkmark on that day's deck.
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hub:small:intro', '1');
+    localStorage.setItem('fixit-save', JSON.stringify({ v: 1, levels: { 1: 3 } }));
+    localStorage.setItem('hub:results', JSON.stringify({ fixit: { runs: 2, wins: 1, last: 'won', at: Date.now() } })); });
+  await page.goto(`${base}/small/?lang=en&day=2026-12-25`); await until(page, () => window.smallState, 'home script');
+  assert.equal(await page.evaluate(() => window.smallState().pick), 'fixit', 'the last pick of a game that left');
+  assert.equal(await page.textContent('#triedText'), `You have tried 1 of ${SMALL.length + 1}`);
+  await page.goto(`${base}/notes/button.js`);
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hf-lab-send-localhost', '1'); localStorage.setItem('hub:small:intro', '1');
     localStorage.setItem('hub:opened', JSON.stringify({ 'night-saltplate': '2026-11-20', 'wild-pour': '2026-11-24' }));
     localStorage.setItem('night-bells:save', JSON.stringify({ v: 1, stars: [2, 0, 0, 0, 0, 0, 0, 0], best: 0, sound: true, tries: 1, look: 'amber' })); });

@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { MAIN, STORY, EXPERIMENTS, TRIALS, UNLISTED, SMALL_HOME } from '../experiments/experiments/catalog.js';
-import { SMALL } from '../experiments/small/catalog.js';
+import { MAIN, slugOf, STORY, EXPERIMENTS, TRIALS, UNLISTED, SMALL_HOME } from '../experiments/experiments/catalog.js';
+import { SMALL, LEFT } from '../experiments/small/catalog.js';
 import { FACTS } from '../experiments/all/facts.js';
 import { reservedPaths } from '../worker-settings.mjs';
 
@@ -28,7 +28,7 @@ const OWN = ['kit', 'all', 'about', 'today', 'party', SMALL_HOME.replaceAll('/',
 
 test('Picnic and Pocket card descriptions stay within 12% of their language median', () => {
   for (const lang of ['en', 'tr']) {
-    const picnic = MAIN.map(([href, , en]) => [href, lang === 'en' ? en : FACTS[href.slice(1, -1)]?.tr]);
+    const picnic = MAIN.map(([href, , en]) => [href, lang === 'en' ? en : FACTS[slugOf(href)]?.tr]);
     const pocket = SMALL.map(game => [game.slug, game.line[lang]]);
     for (const [room, lines] of [['Picnic', picnic], ['Pocket', pocket]]) {
       const sizes = lines.map(([slug, line]) => {
@@ -48,7 +48,7 @@ test('Pocket describes identifying the memories and cutting the weeds', () => {
 });
 
 test('every experiment folder is on exactly one catalog list', () => {
-  const missing = folders('').filter(name => !OWN.includes(name)).map(name => `/${name}/`).filter(href => !everywhere.includes(href));
+  const missing = folders('').filter(name => !OWN.includes(name)).map(name => `/${name}/`).filter(href => !everywhere.includes(href) && !LEFT.some(game => game.href === href)); // a removed game's page stays up until its last day (LEFT)
   assert.deepEqual(missing, [], `add to experiments/experiments/catalog.js or experiments/small/catalog.js: ${missing.join(', ')}`);
   const twice = folders('').map(name => `/${name}/`).map(href => [href, placesOf(href)]).filter(([, places]) => places.length > 1);
   assert.deepEqual(twice, [], 'a folder is on two lists');
@@ -84,10 +84,10 @@ test('every listed address is a folder here or a Worker route, and is listed onc
   assert.equal(new Set(everywhere).size, everywhere.length, 'an address is listed twice');
   for (const href of smallTop) assert.ok(existsSync(new URL(`${href.slice(1)}index.html`, root)), `${href} (a small game) has a folder in experiments/`);
   for (const [href, title, line] of catalog) {
-    assert.match(href, /^\/[a-z0-9-]+\/$/, href);
+    assert.match(href, /^\/(small\/)?[a-z0-9-]+\/$/, href);
     assert.ok(title && line, `${href} has a title and a line`);
-    const slug = href.slice(1, -1);
-    assert.ok(existsSync(new URL(`${slug}/index.html`, root)) || reservedPaths.includes(slug) || workerPage(href) || storyPage(href), `${href} has no folder in experiments/ or games/ and is not a Worker route`);
+    const slug = slugOf(href);
+    assert.ok(existsSync(new URL(`${href.slice(1)}index.html`, root)) || reservedPaths.includes(slug) || workerPage(href) || storyPage(href), `${href} has no folder in experiments/ or games/ and is not a Worker route`);
   }
   for (const trial of TRIALS) assert.ok(MAIN.some(([, title]) => title === trial[3]), `${trial[0]}: its parent "${trial[3]}" is a main game`);
 });
@@ -99,4 +99,15 @@ test('the hub renders the catalog filters and keeps their addresses', () => {
   const run = spawnSync(process.execPath, ['--experimental-vm-modules', '--test', check], { env, encoding: 'utf8' });
   assert.ifError(run.error);
   assert.equal(run.status, 0, run.stdout + run.stderr);
+});
+
+// Saves, marks and badges are keyed by slug, and thankful's address has two parts (2026-12-23).
+test('every main game has its own one-part slug, shared with no Pocket game', async () => {
+  const { MAIN, slugOf } = await import('../experiments/experiments/catalog.js');
+  const { SMALL, LEFT } = await import('../experiments/small/catalog.js');
+  const main = MAIN.map(([href]) => slugOf(href));
+  for (const slug of main) assert.match(slug, /^[a-z0-9-]+$/);
+  const listed = [...main, ...SMALL.map(game => game.slug)];
+  assert.equal(new Set(listed).size, listed.length, 'no game is listed twice');
+  for (const { slug, href } of LEFT) assert.equal(SMALL.some(game => game.slug === slug), false, `${slug} left Pocket (${href})`);
 });
