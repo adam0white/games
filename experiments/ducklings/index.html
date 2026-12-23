@@ -21,7 +21,7 @@
   button.main { background: #ffb43a; color: #4a2a06; border-color: #f29a1a; font-size: 1.25em; min-width: 8.5em; box-shadow: 0 4px 0 #d9801a; }
   button.main:active { transform: translateY(3px); box-shadow: 0 1px 0 #d9801a; }
   button:disabled { opacity: .4; }
-  #endStars { font-size: 3em; line-height: 1.1; min-height: 1.2em; }
+  #endStars { font-size: 3em; line-height: 1.1; min-height: 1.2em; padding-block: .3em; margin-block: -.45em -.3em; }
   #endStars span { display: inline-block; padding-block: .15em; margin-block: -.15em; color: #c9d8d0; transform: scale(.4); opacity: 0; transition: transform .35s cubic-bezier(.3,1.8,.5,1), opacity .2s; }
   #endStars span.in { transform: scale(1); opacity: 1; }
   #endStars span.got { color: #ffb41f; text-shadow: 0 3px 0 #c97a00; }
@@ -40,7 +40,7 @@
   #menu > div, #paused > div { position: relative; }
   #paused .language { top: 12px; right: 12px; }
   /* Room for a fallback font's taller letters; the margins take it back. */
-  #paused h2 { margin: -.1em 55px 0; padding-block: .2em; font-size: 1.7em; line-height: 1.1; }
+  #paused h2 { margin: -.1em 55px -.2em; padding-block: .2em; font-size: 1.7em; line-height: 1.1; }
   #quackDemo { position: relative; display: grid; place-items: center; margin: 0 auto; width: 60px; height: 29px; }
   #quackDemo .icon { position: absolute; }
   #quackDemo .icon:nth-child(2) { width: 17px; height: 17px; left: 2px; top: 12px; animation: group-left 2.4s ease-in-out infinite; }
