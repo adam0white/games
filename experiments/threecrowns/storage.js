@@ -24,8 +24,9 @@ function slot(run, key) {
     moves.push({ line: m.line, reply: m.reply });
   }
   if (p && JSON.stringify(moves.slice(0, p.moves.length)) !== JSON.stringify(p.moves)) return null;
-  const met = Array.isArray(run.met) ? [...new Set(run.met.filter(k => typeof k === 'string' && /^(home[0-8]|hall[0-2])$/.test(k)))] : [];
-  return { v: 1, setup: { level, seed }, moves, met, ...(day && { day }), ...(p && { puzzle }), ...(run.back === 1 && { back: 1 }) };
+  const people = list => Array.isArray(list) ? [...new Set(list.filter(k => typeof k === 'string' && /^(home[0-8]|hall[0-2])$/.test(k)))] : [];
+  const met = people(run.met), doubt = people(run.doubt).filter(k => met.includes(k));
+  return { v: 1, setup: { level, seed }, moves, met, doubt, ...(day && { day }), ...(p && { puzzle }), ...(run.back === 1 && { back: 1 }) };
 }
 
 export function tidy(raw, prefs, defaults) {

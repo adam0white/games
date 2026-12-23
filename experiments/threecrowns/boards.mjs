@@ -52,15 +52,15 @@ function study({ level, seed, daily }) {
     planned: wins.some(s => !s.tally.idea.proud), third: !!third, rain: max('rain'), thread: max('thread'), asked: max('asked') };
 }
 // Which twelve, and in which order. The theme of the level comes first, then the wish that the last crown can be planned for and the third star can be had.
-const theme = [null, null, null, b => b.rain > 0, b => b.asked > 0, null];
-const like = b => b.planned + b.third, more = b => (b.rain > 0) + (b.asked > 0); // `more` only parts equals: it brings rain and threads into level 6
+const theme = [null, null, null, b => b.rain > 0, b => b.asked > 0, b => b.rain > 0 && b.asked > 0 && b.planned];
+const like = b => b.planned + b.third, more = b => (b.rain > 0) + (b.asked > 0); // `more` only parts equals
 function choose12(level, all) {
   const T = theme[level] || (() => 0), pool = all.slice().sort((a, b) => T(b) - T(a) || like(b) - like(a) || more(b) - more(a) || a.seed - b.seed);
   if (level === 1 || level === 2) { // four that also forgive a player who ignores the people, then boards as they come, kinder ones first
     const easy = pool.filter(b => like(b) === 2).sort((a, b) => b.forgives - a.forgives || a.seed - b.seed).slice(0, 4);
     return [...easy, ...pool.filter(b => !easy.includes(b)).slice(0, 8).sort((a, b) => b.forgives - a.forgives || a.seed - b.seed)];
   }
-  return pool.slice(0, 12).sort((a, b) => (level === 3 ? b.rain - a.rain : 0) || a.turn - b.turn || a.seed - b.seed); // shorter suppers first; on level 4 those that the rain touches most
+  return pool.slice(0, 12).sort((a, b) => (level === 3 ? b.rain - a.rain : level === 5 ? (b.rain > 1) - (a.rain > 1) : 0) || a.turn - b.turn || a.seed - b.seed); // shorter suppers first; on level 4 those that the rain touches most, level 6 opens with one that it touches twice
 }
 
 const file = new URL('./main.js', import.meta.url), listed = src => ({ BOARDS: JSON.parse(src.match(/const BOARDS = (\[\[[\s\S]*?\]\]);/)[1]), DAYS: JSON.parse(src.match(/const DAYS = (\[[\s\S]*?\])/)[1]) });

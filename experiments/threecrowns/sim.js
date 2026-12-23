@@ -101,7 +101,7 @@ export const guests = (s, p, j = joined(s)) => s.hs.reduce((n, h) => n + (h.p ==
 const closedKeep = h => h.keep >= 0 && !h.left && !h.seat;
 export function blocked(s, through) { // cells a line may not enter (homes and halls are ends, not passages, until seated)
   const b = new Uint8Array(N); for (const c of s.gone) b[c] = 1;
-  for (const h of s.hs) { if (!h.seat && !h.left) b[h.c] = 1; if (closedKeep(h) && !(through && !h.used.includes('keep'))) b[h.keep] = 1; }
+  for (const h of s.hs) { if (!h.seat && !h.left) b[h.c] = 1; if (closedKeep(h) && !through) b[h.keep] = 1; }
   for (const h of s.halls) if (!h.seat) b[h.c] = 1;
   return b;
 }
@@ -203,7 +203,7 @@ export function legal(s, line) {
   if (new Set(line).size !== line.length || price(s, line) > s.planks) return false;
   const b = blocked(s, true), j = joined(s);
   for (let i = 0; i < line.length; i++) { if (j[line[i]] >= 0 || (b[line[i]] && !(w && i === w.at && w.kind !== 'keep'))) return false; if (i ? !near[line[i - 1]].includes(line[i]) : !near[line[0]].some(n => j[n] >= 0)) return false; }
-  return !w || w.kind !== 'keep' || !s.hs[w.i].used.includes('keep');
+  return true;
 }
 // Draw a line, hear the answer, see the replies that can be tried. `judge` is HF; bots may pass their own guess instead.
 // A firm no leaves only their own idea or walking away. A "not now" can be answered, and that answer is itself an ask.
@@ -244,7 +244,7 @@ export function turn(s0, { line, reply = '' }, judge = answer, heard) {
         if (reply === 'theirs') { h.used.push(a.own); s.tally.idea[a.own] = (s.tally.idea[a.own] || 0) + 1; ev.push('idea:' + a.own); switch (a.own) {
           case 'alone': { const g = s.hs[cousin(s, w.i)]; g.busy = 0; g.sent = 1; open(s, g); break; }
           case 'proud': { const m = carried(s0, w.i, line), g = s.hs[m.i]; g.c = m.c; g.keep = -1; g.busy = 0; s.t[m.c] = 1; break; }
-          case 'keep': open(s, h); s.planks += s.L.fence; break;
+          case 'keep': h.keep = -1; open(s, h); s.planks += s.L.fence; break; // they take it in, so the way past them is open too
           case 'word': for (const g of s.hs) if (g.p === w.p && g.left) g.sorry = 1; s.led[w.p].push('+0.3'); break;
           case 'busy': s.planks += s.L.door; break;
           case 'elbow': h.c = to; s.t[to] = 1; h.keep = -1; h.sent = 1; s.planks += s.L.porch; break;
@@ -260,7 +260,7 @@ export function turn(s0, { line, reply = '' }, judge = answer, heard) {
   s.moves.push({ line: line.slice(), reply });
   return s;
 }
-const opened = (s, h) => near[h.c].filter(c => c !== h.keep && !s.hs.some(g => g.c === c && !g.left) && !s.halls.some(g => g.c === c));
+const opened = (s, h, inside) => near[h.c].filter(c => c !== (inside ? -1 : h.keep) && !s.hs.some(g => g.c === c && !g.left) && !s.halls.some(g => g.c === c));
 const open = (s, h) => { for (const c of opened(s, h)) s.t[c] = 0; };
 function dusk(s, ev) {
   if (s.turn === s.L.rain) { // the forecast rain: table over a stream floats off unless a guest sits beside it to hold it down
@@ -305,7 +305,7 @@ export function preview(s, line, a = ask(s, line)) {
     case 'elbow': return { own, who: w.i, from: h.c, to: landing(s, h, line), planks: s.L.porch };
     case 'draught': return { own, who: w.i, cells: bench(s, w.i, line) };
     case 'first': { const i = standin(s, w.i); return { own, who: i, from: s.hs[i].c, to: h.c, swap: true }; }
-    case 'keep': return { own, who: w.i, open: opened(s, h), planks: s.L.fence };
+    case 'keep': return { own, who: w.i, open: opened(s, h, true), planks: s.L.fence };
     case 'busy': return { own, who: w.i, planks: s.L.door };
     case 'word': return { own, who: w.i };
     default: return { own, who: w.i, curtain: line.length > 1 ? line[w.at - 1] : near[line[0]].find(n => s.table.includes(n)), planks: s.L.pole };

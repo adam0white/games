@@ -53,6 +53,8 @@ body[data-screen=game] #tops{flex:none}
 #game.on{display:flex!important;flex-direction:column;gap:5px;flex:none;height:274px;margin-top:5px}
 #says{overscroll-behavior:contain;flex:1 1 0;min-height:0;padding:6px 8px 5px;border-radius:14px;background:var(--paper);color:#2c1a22;overflow-y:auto;background:linear-gradient(var(--paper) 40%,transparent) top/100% 34px no-repeat local,linear-gradient(transparent,var(--paper) 60%) bottom/100% 34px no-repeat local,linear-gradient(#0003,transparent) top/100% 9px no-repeat scroll,linear-gradient(transparent,#0004) bottom/100% 11px no-repeat scroll,var(--paper)}
 #face,#teller{width:52px;height:52px;border-radius:12px;flex:none}#face{float:left;margin:0 7px 2px 0;width:42px;height:42px}
+/* There is more to read below. A tap on it scrolls. */
+#further{position:sticky;bottom:-4px;float:right;clear:both;width:34px;height:26px;margin:-26px -4px 0 0;border-radius:9px;background:var(--ink);color:var(--lamp);font:800 20px/24px system-ui,sans-serif;text-align:center;cursor:pointer}
 #who{font-size:14px;color:#6a3d55;display:block;line-height:1.15}
 #voice,#tale{font:600 16px/1.2 Georgia,serif}
 #says:focus-visible{outline:3px solid var(--lamp)}
@@ -67,7 +69,8 @@ body[data-screen=game] #tops{flex:none}
 /* Who is waiting stands above the card and never moves, so another name is one tap away while somebody answers. */
 #folk{flex:none;display:flex;gap:5px;align-items:stretch}
 #r-way{flex:none;background:#304139;border-color:#71977d;font-size:14px;line-height:1.12;padding:3px 8px}
-#r-way i{display:block;font-style:normal;font-weight:600;color:var(--mint)}
+#r-way.better{background:var(--lamp);color:#2a1808;border-color:#fff1c4}
+#r-way i{display:block;font-style:normal;font-weight:600;color:var(--mint)}#r-way.better i{color:inherit}
 #choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 #choices.three button:first-child,#choices button:only-child{grid-column:1/-1}
 #choices .quiet{background:none;box-shadow:none;border-style:dashed;font-weight:600}
@@ -75,22 +78,23 @@ body[data-screen=game] #tops{flex:none}
 #choices:empty{display:none}
 #choices button{line-height:1.12;padding:4px;font-size:14px;overflow-wrap:anywhere}
 #choices button[data-effect=winsNow]{background:var(--lamp);color:var(--ink);border-color:#fff1c4}
-#choices button:is([data-effect=willBreak],[data-effect=lastTurn],[data-effect=tooLate]),#rest:is([data-effect=willBreak],[data-effect=lastTurn],[data-effect=tooLate]){background:#522637;color:var(--paper);border-color:var(--red)}
+#choices button:is([data-effect=willBreak],[data-effect=lastTurn],[data-effect=tooLate],[data-effect=rises]),#rest:is([data-effect=willBreak],[data-effect=lastTurn],[data-effect=tooLate],[data-effect=rises]){background:#522637;color:var(--paper);border-color:var(--red)}
 #choices .price{font-variant-numeric:tabular-nums;margin-top:1px}#choices .effect{font-weight:800;opacity:1}
 #tops:has(#lost:not([hidden])) #flags{display:none}
 #choices i,#rest i{display:block;font-style:normal;font-weight:600;font-size:14px;opacity:.92}
 #waiting,#guests{display:flex;gap:5px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
 #waiting button,#guests button{flex:none;white-space:nowrap;border-left:6px solid var(--flag);font-size:14px}
 #waiting{position:relative;flex:1 1 0;min-width:0;margin:-3px -3px -3px -3px;padding:3px;scrollbar-width:none}#waiting:last-child,#folk:has(#r-way[hidden]) #waiting{margin-right:-9px}
-#waiting .on{background:var(--paper);color:#2c1a22}#waiting .on :is(.n,.yes,.no){color:inherit}
+#waiting .on{background:var(--paper);color:#2c1a22}#waiting .on :is(.n,.yes,.no,.doubt){color:inherit}
 #rest,#choices{flex:none}
-#waiting .far{opacity:.85}#waiting b{margin-left:5px}#waiting .yes{color:var(--mint)}#waiting .no{color:var(--red)}#waiting .over{outline:2px solid #fff}
+#waiting .far{opacity:.85}#waiting b{display:inline-block;width:15px;margin-left:3px;text-align:center}#waiting .doubt{color:#ffd9a0}#waiting .yes{color:var(--mint)}#waiting .no{color:var(--red)}#waiting .over{outline:2px solid #fff}
 #rest{line-height:1.12;padding:3px 9px}
 #why.yes{color:#1f6a3c}#why.lesson{color:#234a7a}
 #lead{font-size:14px;line-height:1.25;font-weight:700}#then{font-size:14px;line-height:1.25;font-weight:700;color:#8a4b00}#talk p:empty{display:none}
 #waiting .n{font-style:normal;margin-left:6px;color:var(--lamp);font-weight:700}#waiting .far .n{color:inherit}
 #names{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #names span{position:absolute;transform:translate(-50%,4px);font:700 14px/1 system-ui,sans-serif;padding:2px 4px;border-radius:6px;white-space:nowrap;background:#1c1220c9;color:#fff;border-bottom:3px solid var(--flag)}
+#names .oven{margin-left:4px;padding:0 3px;border-radius:4px;background:#ff8a1f;color:#3a1500;font-weight:800}
 #names .cost{transform:translate(-50%,-110%);background:#8a5528;border:0}
 .count{background:#4a3048}
 #tonight{display:grid;gap:3px;background:#35222f;border-radius:12px;padding:8px 10px;margin-top:10px;font-size:15px}#tonight b{color:var(--lamp)}

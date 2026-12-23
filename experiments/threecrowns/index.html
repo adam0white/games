@@ -19,7 +19,7 @@
   </header>
   <div id="tops">
     <div id="flags"></div>
-    <div id="lost" role="alert" hidden><span data-i18n="lostAlready"></span><button id="back" data-i18n="goBack"></button><button id="restart" data-i18n="again"></button></div>
+    <div id="lost" role="alert" hidden><span data-i18n="lostAlready"></span><button id="back"></button><button id="restart" data-i18n="again"></button></div>
   </div>
   <div id="board"><canvas id="paper" aria-hidden="true"></canvas><canvas id="valley" tabindex="0" role="application" data-i18n-aria="board"></canvas><div id="names" aria-hidden="true"></div></div>
   <section id="menu">
@@ -39,6 +39,7 @@
       <canvas id="face" width="132" height="132" aria-hidden="true"></canvas>
       <button id="undo" data-i18n-aria="undo">×</button>
       <div id="talk" role="status" aria-atomic="true"><b id="who"></b><p id="lead"></p><p id="voice"></p><p id="why"></p><p id="then"></p><p id="note"></p></div>
+      <i id="further" aria-hidden="true" hidden>▾</i>
     </div>
     <div id="choices"></div>
     <button id="rest"></button>
@@ -64,7 +65,7 @@
     <p id="report"></p>
     <ul id="stars"></ul>
     <b id="award"></b>
-    <button id="backEnd" class="wide" data-i18n="goBack1"></button>
+    <button id="backEnd" class="wide"></button>
     <div class="row"><button id="retry" data-i18n="retry"></button><button id="forward" class="primary"></button></div>
     <div id="table"><div id="told"><canvas id="teller" width="132" height="132" aria-hidden="true"></canvas><p id="tale" aria-live="polite"></p></div><div id="guests"></div></div>
     <div class="row"><button id="bookEnd" data-i18n="book"></button><button id="home" data-i18n="menu"></button></div>

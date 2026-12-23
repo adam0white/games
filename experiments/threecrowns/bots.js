@@ -68,7 +68,7 @@ const pick = (s, a, o) => { // which replies this bot is willing to give
   if (o.order) return [o.order.find(x => r.includes(x)) || 'stop'];
   return r;
 };
-const WIDTH = +(process.env.WIDTH || 12);
+const WIDTH = +(globalThis.process?.env?.WIDTH || 12);
 function value(s, o, judge, deep) { // best the bot can see from here, `deep` more turns ahead
   if (s.out || !deep) return est(s, o);
   const c = []; for (const l of lines(s, o)) { const a = ask(s, l, judge); for (const r of pick(s, a, o)) { const n = play(s, { line: l, reply: r }, judge, a); c.push([est(n, o), n]); } }

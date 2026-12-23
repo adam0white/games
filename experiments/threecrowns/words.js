@@ -4,7 +4,7 @@ import { words } from '../kit/i18n.js';
 const tables = { en: {
   title: 'Three Crowns', subtitle: 'One long supper table',
   campaign: 'Campaign', daily: 'Daily', puzzles: 'Puzzles', options: 'Settings', pause: 'Pause', menu: 'Menu', resume: 'Resume',
-  play: 'Play', fresh: 'Start a new one', goBack: 'Back 3 turns', goBack1: 'Go back 3 turns and play on, for 1 star', close: 'Close', leave: 'Save & leave', retry: 'Try again', again: 'Start again', forward: 'Next supper', nextPuzzle: 'Next puzzle',
+  play: 'Play', fresh: 'Start a new one', goBack: 'Back {n} turns', goBack1: 'Go back {n} turns, to where it can still be won, for 1 star', close: 'Close', leave: 'Save & leave', retry: 'Try again', again: 'Start again', forward: 'Next supper', nextPuzzle: 'Next puzzle',
   prev: 'Previous', next: 'Next', book: 'People', supper: 'Last supper', seeSupper: 'Walk the table', rules: 'How it works',
   storage: 'Could not save on this device.', invalid: 'This save cannot be read.', boardStyle: 'Board', valleyView: 'Valley', mapView: 'Paper map',
   board: 'The valley. Arrow keys draw the table. Backspace takes a piece back. Enter goes to the choices.',
@@ -13,7 +13,7 @@ const tables = { en: {
   breadInfo: 'Two crowns, nine turns. The second also wants a stranger near: a guest of another colour.',
   ribbonInfo: 'Three crowns. The second wants 1 stranger near, the third 2. So ask first where few strangers live.',
   rainInfo: 'After turn 8 the rain floats off any table over a stream. A guest beside it holds it down.',
-  threadInfo: 'A thread joins two people who do not speak. Keep them apart, or hang a curtain.',
+  threadInfo: 'A thread joins two people who do not speak. Seat them more than 6 steps apart, or hang a curtain.',
   leanInfo: 'Threads, rain and one turn fewer. Good luck, and bring a coat.',
   locked: 'Win the supper before this one first.', dailyInfo: 'The same valley for everyone today.', noPuzzles: 'No puzzles here yet.',
   solve: 'Win in {n} turns.', solve1: 'Win this turn.',
@@ -21,7 +21,7 @@ const tables = { en: {
   clothLocked: '{n} ideas to unlock',
   step1: '1 step', steps: '{n} steps',
   turn: 'Turn {n} of {m} · ♛ {c}/{g}', turnLast: 'Last turn · ♛ {c}/{g}', lastCall: 'The candles are low. This is the last turn.', oneCrown: 'One more crown and supper begins.', allUp: 'Everybody at the table gets up, and the last lamps come on.', planks: 'planks', plank: 'plank', rainOn: 'Rain after {n}', rainNow: 'Rain tonight', due: '{name} by {n}',
-  warm: 'warm to you', even: 'polite to you', cool: 'cool to you', hasCrown: 'seated', cutCrown: 'cut off', content: 'content', blocked: 'no way in', strangers: 'strangers {n}/{m}', strangersNow: 'strangers {n}', friendOf: 'misses {name}',
+  warm: 'warm to you', even: 'polite to you', cool: 'cool to you', hasCrown: 'seated', cutCrown: 'cut off', content: 'content', blocked: 'no way in', strangers: 'strangers {n}/{m}', strangersNow: 'strangers {n}', friendOf: 'friend: {name}',
   first: 'Tap a house, or drag the table from the well to its door. Asking is free.', // the first words of level 1
   spends: 'A button below ends the turn. × does not.', keys: 'Draw with the arrow keys. Backspace shortens the line. Enter goes to the choices.', prices: 'The number by a name is the planks to their door.',
   goalFirst: 'Seat {n} guests of one colour. Then build the table to their crown.',
@@ -29,49 +29,50 @@ const tables = { en: {
   goalProud1: '{name} still needs 1 stranger within 3 steps.', goalProud: '{name} still needs {n} strangers within 3 steps.', goalNo: '{name} would say no today. {why}',
   goalTwo: 'Two crowns tonight. The second also wants a stranger near, so mix your colours.', goalThree: 'Three crowns. The second wants 1 stranger within 3 steps, the third wants 2. Mix your guests.',
   goalCut: '{name} is cut off from the well. Lay table to join them again.', goalCutGuest: '{name} is cut off. Tap the name to lay the missing piece.', goalRibbon: 'The crowns sit, but a ribbon is still open. Fetch {name}.',
-  pace: 'At least {n} more must sit, and {m} turns are left.', pace0: '{n} more must sit in {m} turns. No turn to spare.', paceNear: 'Strangers near the next crown: {n} of {m}.', pace1: 'One more chair, and one turn to fill it.', goalOne: 'One more {names} and a crown will listen.', or: ' or ',
+  pace: 'A win takes at least {n} more turns. You have {m}.', pace0: 'A win takes all {m} turns you have left. No turn to spare.', paceNear: 'Strangers near the next crown: {n} of {m}.', pace1: 'One turn is left, and a win may still be in it.', goalOne: 'One more {names} and a crown will listen.', or: ' or ',
   idle: 'Whose door is next? Drag there, or tap a name.', drawing: 'Keep going to a door. Or leave the table here for now.',
   short: '{name} is {n} planks away. You have {m}.', short0: 'That is {n} planks away. You have {m}.', shortLay: 'Lay the first part now, or press × and ask somebody else.', shortRest: 'You cannot start that way yet.',
   scoutYes: 'At their door today, they would say yes.', scoutNo: 'Today they would say no.', cutGuest: '{name} is cut off. Lay this piece to join them again.', cutOff: 'cut off', keepIs: 'That is {name}’s {what}. A line cannot cross it.',
   ground0: 'A cleared lane, free. {n} planks left.', ground1: 'Meadow, 1 plank. {n} left.', ground2: 'A stream, 2 planks. {n} left.', ground3: 'Rock, 3 planks. {n} left.', groundT: 'Your own table, free. {n} planks left.', at: 'Row {r}, column {c}.', shutBy: 'You cannot get to {name} yet. {who}’s {what} are in the way.', shutBy1: 'You cannot get to {name} yet. {who}’s {what} is in the way.', shutPoor: 'The way to {name} goes past somebody else first.',
   cheaper: 'You are going over {what}. The cheapest way costs {n}: tap the door again.', cheaper1: 'The cheapest way costs {n}: tap the door again.', overRock: 'a rock', overStream: 'a stream', rockTag: 'rock {n}', streamTag: 'stream {n}',
-  noWay: 'There is no open way to {name} from here.', noCell: 'The table cannot go there.', poor: 'Not enough planks for that.', noPass: 'They already opened the back for you. Go round.',
-  aCousin: 'a cousin', aNeighbour: 'a neighbour', waiting: 'Who is waiting', away: '{name}, {n} planks', away1: '{name}, 1 plank', awayNo: '{name}, no open way', aCrown: 'a crown', knownYes: 'would sit now', knownNo: 'would say no now',
+  noWay: 'There is no open way to {name} from here.', noCell: 'The table cannot go there.', poor: 'Not enough planks for that.',
+  aCousin: 'a cousin', aNeighbour: 'a neighbour', waiting: 'Who is waiting', away: '{name}, {n} planks', away1: '{name}, 1 plank', awayNo: '{name}, no open way', aCrown: 'a crown', knownYes: 'would sit now', knownNo: 'would say no now', knownNot: 'has changed their mind since you asked',
   lackRoof: 'a hole in the roof', lackChair: 'an empty chair', markBusy: 'bread until turn {n}', markTiff: 'not speaking to {name}', markFeud: 'firm quarrel with {name}', markKeep: '{what} in front',
   rest: 'Rest this turn', back: 'Take the line back', backFree: 'It costs nothing', undo: 'Take the line back',
-  another: 'Other way', nextWay: '{n} of {m}', anotherLong: 'Try another way to this door. This is way {n} of {m}.', safe: '{name} is {n} away along this table.', apart: 'No steps lead from them to {name}.', afterGift: 'With a gift:', afterPromise: 'With a ribbon:',
+  another: 'Other way', nextWay: '{n} of {m}', wayYes: 'brings a yes', anotherLong: 'Try another way to this door. This is way {n} of {m}.', safe: '{name} is {n} away along this table.', apart: 'No steps lead from them to {name}.', afterGift: 'With a gift:', afterPromise: 'With a ribbon:',
   // What the evening will bring, under every button.
-  later: '{n} planks tomorrow', laterShort: '{n} tomorrow', winsNow: 'Supper is served!', lastTurn: 'Supper is lost', willBreak: 'A promise breaks', willKeep: 'Promise kept', tooLate: 'Then no win is left', wash: 'Rain takes table',
-  lay: 'Lay the table here', seat: 'Seat them', crown: 'Seat the crown', crownLast: 'Seat the last crown', stop: 'Stop at the gate', mend: 'Mend roof, seat them', gift: 'Bring a gift, seat them', promise: 'Seat them, fetch {name} by {n}',
-  cost: '{n} planks', cost1: '1 plank', cost0: 'No planks', brings: ', +{n}', bringsPlanks: '+{n} planks',
-  ideakeep: 'Come round the back', ideaalone: 'Send for {name}', ideaword: 'Say sorry', ideafeud: 'Hang a curtain', ideatiff: 'Hang a curtain',
+  later: '{n} planks tomorrow', laterShort: '{n} tomorrow', winsNow: 'Supper is served!', lastTurn: 'Supper is lost', willBreak: 'A promise breaks', willKeep: 'Promise kept', tooLate: 'Then no win is left', wash: 'Rain takes table', washCut: 'Rain cuts off {n} guests', washCut1: 'Rain cuts off 1 guest', rises: 'This crown gets up again', risesOther: 'A crown gets up',
+  rainCuts: 'Rain tonight cuts off {names}.', risesThis: 'So this crown gets up again.', risesName: '{name} gets up.',
+  lay: 'Lay the table here', seat: 'Seat them', crown: 'Seat the crown', crownLast: 'Seat the last crown', stop: 'Lay the table only', mend: 'Mend roof, seat them', gift: 'Bring a gift, seat them', promise: 'Seat them, fetch {name} by {n}',
+  cost: '{n} planks', cost1: '1 plank', cost0: 'No planks', brings: ', +{n}', bringsPlanks: '+{n} planks', brings1: '+1 plank',
+  ideakeep: 'Ask to clear the way', ideaalone: 'Send for {name}', ideaword: 'Say sorry', ideafeud: 'Hang a curtain', ideatiff: 'Hang a curtain',
   ideaproud: 'Carry {name}’s house here', ideaelbow: 'Let them move house', ideadraught: 'Borrow their bench', ideafirst: 'Swap houses with {name}', ideabusy: 'Take the oven door',
-  dokeep: 'a free way round', doalone: '{name} forgets oven and habit', doword: 'all of them forgive', dofeud: 'steps stop there', dotiff: 'steps stop there', cold: 'then no guest is near', stillNear: 'still too close', askAgain: 'then a yes next turn',
-  doproud: 'then no more strangers needed', doelbow: 'they won’t mind again', dodraught: '{n} free cells', dodraught1: '1 free cell', dofirst: 'then ask {name} here', dobusy: 'still baking until turn {n}',
+  dokeep: 'then you can pass', doalone: 'then ask {name}, who is free', doword: 'all of them forgive', dofeud: 'steps stop there', dotiff: 'steps stop there', cold: 'then no guest is near', stillNear: 'still too close', askAgain: 'then a yes next turn',
+  doproud: 'then no more strangers needed', doelbow: 'they won’t mind again', dodraught: '{n} cells of free table', dodraught1: '1 cell of free table', dofirst: 'then ask {name} here', dobusy: 'still baking until turn {n}',
   // The plain reason, always under what they say.
   whykeep: 'The line runs over their {what}.', keeps0: 'hens', keeps1: 'bath', keeps2: 'bees', whybusy: 'Bread in the oven until turn {n}.', whyword: 'You broke a promise to the {people}.',
   whytiff: '{name} sits {n} away. They want more than {m}.', whyfeud: '{name} sits {n} away. A double thread needs more than {m}.',
-  whyelbow: '{name} sits {n} away. Laddermen want more than {m}.', whydraught: 'Nobody sits within {m} steps.', whyfirst: 'Late at the table: {c}. Both others need more.',
+  whyelbow: '{name} sits {n} away. Laddermen want more than {m}.', whydraught: 'No guest sits within {m} steps.', notCrowns: 'A crown does not count.', whyfirst: 'Late at the table: {c}. Both others need more.',
   whyalone: '{n} of 2 {people} sit here.', whyproud: 'Strangers within {k} steps: {n} of {m}.', nearest: 'Nearest guest: {name}, {n} along the table.',
   // Why there is no gift.
   giftCrown: 'A crown takes no gifts.', giftTwo: 'One gift cannot answer two reasons.', giftFirm: 'Their no is firm. A gift will not move them.',
   turn1: '1 turn', turnsN: '{n} turns',
-  giftRoof: 'Their roof is fine. They want company.', giftLater: 'Their roof is fine. Once you have taken their idea, a small gift will do.', giftRibbons: 'Your ribbon is already out. Keep that promise first.', giftLate: 'Too late in the evening for a promise.', giftFriend: 'Their friend {name} is not free for a promise.', giftNear: 'No ribbon for {name}. A ribbon is for a friend at least {n} planks from the table.', giftFar: 'No ribbon for {name}. Nobody could fetch them in time.',
+  giftRoof: 'Their roof is fine. They want company.', giftLater: 'Their roof is fine. Take their idea first. After that a small gift will do.', giftRibbons: 'Your ribbon is already out. Keep that promise first.', giftLate: 'Too late in the evening for a promise.', giftFriend: 'Their friend {name} is not free for a promise.', giftNear: 'No ribbon for {name}. A ribbon is for a friend at least {n} planks from the table.', giftFar: 'No ribbon for {name}. Nobody could fetch them in time.',
   giftPlanks: 'Mending costs {m} planks, and you would have {n}.', giftCool: 'The {people} flag is cool. A gift will not move them.', giftNone: 'A gift is not enough this time.',
   stuckHere: 'They have no idea to offer. Try another way round, or somebody else.',
-  stuckNear: 'No idea to offer: {name} already lives close by. Seat them first.', stuckRoom: 'No idea to offer: there is no stranger’s house to carry here. Seat strangers near.',
+  stuckNear: 'No idea to offer: {name} already lives close by. Seat them first.', stuckRoom: 'No idea to offer: there is no stranger’s house to carry here. Seat strangers near, or come another way.',
   stuckUsed: 'You already took their idea. Try another way round, or somebody else first.', stuckBread: 'You already have the oven door. Only the bread can hurry now.',
-  tribbon: 'A ribbon seats them now, and you owe them a friend.', nribbon: 'With a ribbon out, {name} minds neither oven nor habit.', tmend: 'Mend the hole in their roof, and they sit.', giftWarm: 'They are warm to you, so a small gift will do.', giftAfter: 'You took their idea, so now a small gift will do.', giftNoIdea: 'They have no idea to offer, so a small gift will do.',
+  tribbon: 'A ribbon seats them now. Supper cannot start until their friend sits.', nribbon: 'With a ribbon out, {name} minds neither oven nor habit.', tmend: 'Mend the hole in their roof, and they sit.', giftWarm: 'They are warm to you, so a small gift will do.', giftAfter: 'You took their idea, so now a small gift will do.', giftNoIdea: 'They have no idea to offer, so a small gift will do.',
   noelbow: 'No free spot on the hill for their house today.', nodraught: 'Their bench reaches nobody today.', nofirst: 'Nobody can swap houses with them today.',
   thenNo: 'After this, {names} would say no.', thenCrown: 'After this, {name} wants {m} strangers near and has {n}.', thenCrown1: 'After this, {name} wants a stranger near and has none.', thenLast: 'This is the last stranger {name} could send for.', tcrown: 'Two of their own are here, so the crown comes down.', tyes: 'A guest who sits brings a plank along.',
   lostAlready: 'This supper can no longer be won.',
   nkept: 'Promise kept. The {people} warm to you.', nbroke: 'A promise broke. {name} went home.', nwith: 'Gone home too: {names}.', nrose: 'The crown of the {people} got up. Two of their own must stay joined.',
-  nrain: 'Rain. {n} pieces of table floated off.', nrain1: 'Rain. A piece of table floated off.', nrest: 'You rest. The planks arrive.', nlay: 'The table waits here.', nnext1: 'The next crown also wants 1 stranger within 3 steps.', nnext: 'The next crown wants {n} strangers within 3 steps.', nowYes: '{names} would sit now.', nowNo: '{names} would say no now.', changed1: 'Somebody you asked thinks differently now.', changed: '{n} people you asked think differently now.',
+  nrain: 'Rain. {n} pieces of table floated off.', nrain1: 'Rain. A piece of table floated off.', nrest: 'You rest. The planks arrive.', nlay: 'The table waits here.', nnext1: 'The next crown also wants 1 stranger within 3 steps.', nnext: 'The next crown wants {n} strangers within 3 steps.', nowYes: '{names} would sit now.', nowNo: '{names} would say no now.', changed1: '{names} thinks differently now. Ask again.', changed: '{names} think differently now. Ask again.', others: '{n} others',
   won: 'Supper is served', lost: 'The soup went cold', wonReport: '{n} guests, {c}, {t}.', crown1: '1 crown', crownsN: '{n} crowns', lostReport: '{c} of {m} crowns sat down in time.', lostReport1: 'The evening ran out before a crown sat down.', lostReady: '{name} was ready to sit. There was no turn left for it.', lostNear: '{name} was one guest short.', lostProud1: '{name} wanted 1 stranger near, and had {n}.', lostProud: '{name} wanted {m} strangers near, and had {n}.',
   lostCut: '{name} sat down, but was cut off from the well.', lostRibbon: 'The crowns sat, but you still owed a ribbon: {name} never came.', lostNear2: '{name} still wanted {n} guests of the same colour.',
   tonight: 'Stars: win, a turn to spare, {n} guests.', starsAdd: 'Stars add up over several suppers.', starsNow: 'Stars tonight', starGuests: '{n} of {m} guests', starTurns: 'Win by turn {n}', guestsNow: '★ guests {n}/{m}', lastGasp: 'On the very last turn!',
-  sureGo: 'Press again: gives up {name}, turn {n}', lostBack: 'Go back 3 turns in your last supper',
-  seebusy: 'An orange number is bread in the oven. They say no until that turn.', seekeep: 'Hens, a bath or bees stop the table. Go round, or ask them for the back way.', seerough: 'A stream costs 2 planks a square, a rock 3.', seefoe: 'A red thread joins two who do not speak. They want more than {n} steps between them.',
+  sureGo: 'Press again: gives up {name}, turn {n}', lostBack: 'Go back into your last supper',
+  seebusy: 'An orange number is bread in the oven. They say no until that turn.', seekeep: 'Hens, a bath or bees stop the table. Go round, or ask them to clear the way.', seerough: 'A stream costs 2 planks a square, a rock 3.', seefoe: 'A red thread joins two who do not speak. They want more than {n} steps between them.',
   star1: 'Win the supper', star2: 'A turn to spare', star3: '{n} guests',
   solved: 'Solved in {n}.', complete: 'That was the last valley. Everybody is full.', newCloth: 'New tablecloth: {name}.', newIdea: 'New in the people’s book: {names}.',
   tapGuest: 'Tap a guest and ask how they got here.', bookInfo: 'Ideas you have taken: {n} of 10. Tablecloths come at 2, 5 and 8.', unknown: 'Not heard yet',
@@ -79,14 +80,14 @@ const tables = { en: {
   rule1: 'One turn|Draw one line of table to a door, or tap the house. The person there answers. Asking is free: another name, another way or × costs nothing. Each answer button ends the turn.',
   rule2: 'Winning|Two guests of one colour bring their crown. Seat enough crowns before the turns run out, all joined to the well and with no ribbon open. Each crown lights more lamps.',
   rule3: 'Planks|Meadow costs 1, a stream 2, rock 3. Every evening 2 arrive, rest or not, and each guest brings 1. You can hold 8.',
-  rule4: 'The three peoples|Laddermen (green) will not sit within 4 steps of a guest. Dampfeet (blue) want a guest within 2 steps. The Late (purple) want each other people to have more guests than they have. Steps go along the table.',
-  rule5: 'Strangers|A stranger is a guest of another colour. The second crown wants 1 within 3 steps, the third wants 2. Start with the crown who has the fewest strangers near.',
-  rule6: 'What is in the way|An orange number is bread in the oven: no until that turn. Hens, a bath or bees stop a line. Two people joined by a thread will not sit within 6 steps of each other. A curtain hides guests from each other.',
+  rule4: 'The three peoples|Laddermen (green) will not sit within 4 steps of a guest. Dampfeet (blue) want a guest within 2 steps. The Late (purple) want each other people to have more guests than they have. Steps go along the table. A crown does not count as a guest here.',
+  rule5: 'Strangers|A stranger is a guest of another colour. The second crown wants 1 within 3 steps, the third wants 2. Steps count from the crown’s own square. Start with the crown who has the fewest strangers near.',
+  rule6: 'What is in the way|An orange number is bread in the oven: no until that turn. Hens, a bath or bees stop a line until their owner sits or clears the way. Two people joined by a thread will not sit within 6 steps of each other. A curtain hides guests from each other.',
   rule7: 'Their ideas|Everybody has one idea for each reason. Taking it uses the turn and changes the map. They stay home, so ask again later.',
   rule8: 'Gifts|A gift helps against one soft reason. Mending a holed roof costs 2 planks. A house with an empty chair wants company: a ribbon. After you have taken their idea, or when their flag is warm, a small gift for 2 planks can do too. A cool flag hardly ever takes one.',
   rule9: 'Ribbons|You owe their friend a seat within 4 turns, or by the last turn if that comes first. It is always a friend at least 4 planks from your table. Until then the friend minds neither oven nor habit. Kept, their people warm to you. Broken, they leave, guests within 3 steps go home, even past a curtain. You lose up to 2 planks and every flag cools.',
   rule10: 'Losing things|Rain floats off table over streams, unless a seated home is next to it. A crown with fewer than two joined guests gets up again.',
-  rule11: 'Before you choose|Tap any house to hear what they would say today. It costs nothing. A tick means yes by the cheapest way. In the first three suppers it stays. Later it lasts one turn.',
+  rule11: 'Before you choose|Tap any house to hear what they would say today. It costs nothing. A tick means they would sit, by the shortest way or another one. Dots mean no. From the fourth supper on, ? means they changed their mind since you asked. In a puzzle, the marks speak only of the shortest way and of ways you drew.',
   rule12: 'Paper map|A second board, in Settings. H is hens, B is a bath, a flower is bees. Orange numbers are ovens, pink numbers are ribbons. An umbrella marks table that the rain may take. A dark hole is a roof to mend.',
 } };
 export const { t, lang, apply } = words(tables);
@@ -108,7 +109,7 @@ export const nameOf = (s, w) => w.kind === 'hall' ? crowns[w.i] : names[w.i % 3]
 export const firstName = (s, w) => w.kind === 'hall' ? crowns[w.i] : nameOf(s, w).replace(/^(Old|Marsh) /, '').split(' ')[0];
 export const ideas = { // the collection in the people's book
   elbow: 'A house can be carried up a hill, if the company is too close.', draught: 'A bench is a table that has not been asked yet.', first: 'If I must not be first, somebody else can live here.',
-  keep: 'There is always a way round somebody’s bath.', alone: 'A cousin will come if a crown writes the letter.', word: 'Sorry is short, and it works for a whole people.',
+  keep: 'Even a bath can be carried indoors, if you ask.', alone: 'A cousin will come if a crown writes the letter.', word: 'Sorry is short, and it works for a whole people.',
   feud: 'A curtain can stop a war.', tiff: 'A curtain can also stop a sulk.', proud: 'If the strangers are too far, bring the stranger’s house.', busy: 'An oven door makes a good table.',
 };
 
@@ -121,14 +122,14 @@ const lines = {
     ['You are all waiting for me? Then it is finally time.', 'Everybody waited. I could not have planned it better.'],
   ],
   keep: [
-    ['Mind the hens. They were here first and they hold meetings.', 'Straight through my hens? Bold. No.', 'My hens do not like tables. They have heard about supper.'],
-    ['Not through my bath! I only just got it warm.', 'That is a bath, dear, not a bridge.', 'It is the one place where I want to be wet. Go round.'],
-    ['Through the bees? At this hour? They are asleep, and I envy them.', 'The bees say no, and I do what they say.', 'One does not walk over a hive. One strolls round it. Slowly.'],
+    ['Mind the hens. They were here first and they hold meetings.', 'Straight through my hens? Bold. No.', 'My hens do not like tables. They have heard about supper.', 'They just sat down. You know how long that takes.'],
+    ['Not through my bath! I only just got it warm.', 'That is a bath, dear, not a bridge.', 'It is the one place where I want to be wet. Go round.', 'I filled it by the spoon. It took all of spring.'],
+    ['Through the bees? At this hour? They are asleep, and I envy them.', 'The bees say no, and I do what they say.', 'One does not walk over a hive. One strolls round it. Slowly.', 'They are making honey. They are behind, of course.'],
   ],
   busy: [
-    ['Bread in the oven. If I climb down now, it burns.', 'Smell that? Not ready. Neither am I.', 'I am watching a loaf rise. It is the best view up here.'],
-    ['I can’t leave the oven. It is the only dry place I own.', 'The bread is in, and so are my socks.', 'Ten more minutes. Or rather a few turns. It is a big loaf.'],
-    ['The bread will be late. It runs in the family.', 'I put it in late, so it comes out late. Do keep up.', 'You are early. My oven has never seen that before.'],
+    ['Bread in the oven. If I climb down now, it burns.', 'Smell that? Not ready. Neither am I.', 'I am watching a loaf rise. It is the best view up here.', 'It has just gone golden. Do not rush gold.'],
+    ['I can’t leave the oven. It is the only dry place I own.', 'The bread is in, and so are my socks.', 'Ten more minutes. Or rather a few turns. It is a big loaf.', 'Come in and wait by the oven? No? Then come back.'],
+    ['The bread will be late. It runs in the family.', 'I put it in late, so it comes out late. Do keep up.', 'You are early. My oven has never seen that before.', 'It needs a little longer. So do I.'],
   ],
   word: [
     ['You promised one of us a friend. I can see a long way from up here, and I saw no friend.', 'Your last ribbon came undone. We all noticed.', 'We remember promises. We keep them on a high shelf.'],
@@ -136,18 +137,18 @@ const lines = {
     ['I am late. You simply never came. There is a difference.', 'We forgive slowly. We do everything slowly.', 'One of us waited for your friend. We are good at waiting. It still hurt.'],
   ],
   tiff: [
-    ['Sit by them? We fell out over a ladder. It was my ladder.', 'Not that close. They hum.', 'We are not speaking. I would have to not speak all evening.'],
-    ['They borrowed my towel in spring. It is not spring now.', 'Next to them? I would rather sit in the rain, and I hate the rain.', 'They called my soup thin. So, no.'],
-    ['We had words. I am still thinking of mine.', 'They once started without me. Once.', 'I would need to sulk, and there is no room to do it properly.'],
+    ['Sit by them? We fell out over a ladder. It was my ladder.', 'Not that close. They hum.', 'We are not speaking. I would have to not speak all evening.', 'I would drop a pea on them. By accident. Twice.'],
+    ['They borrowed my towel in spring. It is not spring now.', 'Next to them? I would rather sit in the rain, and I hate the rain.', 'They called my soup thin. So, no.', 'They splashed me and called it weather.'],
+    ['We had words. I am still thinking of mine.', 'They once started without me. Once.', 'I would need to sulk, and there is no room to do it properly.', 'I am going to forgive them. Not this week.'],
   ],
   feud: [
     ['No. They sawed a rung off. The third one. I still step on it.', 'Them or me. And I am taller.', 'I moved up a ladder to get away from that face.'],
     ['Never. They know what they did to my well.', 'If I hear that laugh again, I will flood something.', 'No. I have been cross since the big frost, and I am not finished.'],
     ['Never. And I say that as somebody who is usually just late.', 'We have not spoken in nine years. I would hate to spoil it.', 'I arrive after everybody. After them, I do not arrive.'],
   ],
-  elbow: [['Too close. I can hear them chew.', 'I need room for my elbows. They are long elbows.', 'Lovely people. I like them best from over here.', 'If somebody can pass me the salt, they are too near.', 'I can count their buttons from here. That is too close.', 'One more guest and I would have to fold my arms.'], [], []],
-  draught: [[], ['All alone at the end? In this wind?', 'Who is next to me? Nobody? Then it is a draught with a chair in it.', 'I can feel a breeze from here. Sit somebody down first.', 'My feet say no, and my feet are never wrong.', 'An empty chair is a small wind. I have measured.', 'Sit me by a big warm person. Or two small ones.'], []],
-  first: [[], [], ['Am I early? How awful. Fetch the others first.', 'I will come when the soup is being talked about.', 'If I sit now, somebody will see me arrive on time.', 'After them. No, really. After them.', 'Is the bread cut? Is it passed round? Then it is too soon.', 'Nobody has asked where I am yet. Wait until they do.']],
+  elbow: [['Too close. I can hear them chew.', 'I need room for my elbows. They are long elbows.', 'Lovely people. I like them best from over here.', 'If somebody can pass me the salt, they are too near.', 'I can count their buttons from here. That is too close.', 'One more guest and I would have to fold my arms.', 'I carry a ladder. Ladders need turning space.', 'I came down once for a crowd. Once.', 'Move them along a bit. A bit more. Now one hill more.', 'I like to hear the soup, not the slurping.'], [], []],
+  draught: [[], ['All alone at the end? In this wind?', 'Who is next to me? Nobody? Then it is a draught with a chair in it.', 'I can feel a breeze from here. Sit somebody down first.', 'My feet say no, and my feet are never wrong.', 'An empty chair is a small wind. I have measured.', 'Sit me by a big warm person. Or two small ones.', 'I have been damp and lonely before. Never again on the same evening.', 'My candle would blow out, and then I would blow out.', 'Is there a lap free? No? Then no.', 'A chair at the end is only a bench for the wind.'], []],
+  first: [[], [], ['Am I early? How awful. Fetch the others first.', 'I will come when the soup is being talked about.', 'If I sit now, somebody will see me arrive on time.', 'After them. No, really. After them.', 'Is the bread cut? Is it passed round? Then it is too soon.', 'Nobody has asked where I am yet. Wait until they do.', 'I heard no clapping, so I thought it had not begun.', 'My good coat is still deciding.', 'Start without me. That is rather the point.', 'I can see free chairs. That is a bad sign.']],
   alone: [
     ['A crown does not dine alone. Who will hold the ladder?', 'Where are my people? I counted, and I got to nearly.', 'Seat two of mine and I will come down. It takes a while, so start now.'],
     ['On my own at that big table? I would catch a chill.', 'I need two of mine. One for each foot.', 'Where are my Dampfeet? I hear no squelching.'],
@@ -198,7 +199,7 @@ const lines = {
     ['It turned cold at this end. I am going home.', 'I am not sitting next to a hole. I would fall in.', 'I will finish my soup at home, by the stove.'],
     ['People are leaving? Then for once I will not be last.', 'I came late, so I will go early. It evens out.', 'What a scene. I will hear about it later.'],
   ],
-  ikeep: [['Round the back. The path is clear, and so is my conscience.', 'Here is a bit of fence. The hens never liked it.'], ['Come round the back. It is mostly dry.', 'Take a board from the fence, and wipe your feet.'], ['The back gate. I use it when I am very late.', 'Take a plank of the fence. I was going to paint it. One day.']],
+  ikeep: [['The hens can sleep in the kitchen. They will talk about it for years.', 'Here is a bit of fence. The hens never liked it.'], ['I will carry the bath inside. Mind the splash.', 'Take a board from the fence, and wipe your feet.'], ['I will move the bees tomorrow. Oh, all right. Now.', 'Take a plank of the fence. I was going to paint it. One day.']],
   ibusy: [['Take the oven door. It is a fine flat thing.', 'The door comes off. The bread can look at the view.'], ['Have the oven door. It is still warm. Lucky you.', 'Take the door. Now the whole kitchen is cosy.'], ['The door? Take it. The bread will be even later now.', 'Four good planks, that door. I never close it anyway.']],
   iword: [['Well. That was said nicely. The ladder is down again.', 'Sorry reaches quite high, if you mean it.'], ['Come in out of the wet, then. We say no more of it.', 'Apology accepted. Socks forgiven.'], ['A late sorry. Our favourite kind.', 'Accepted. We will tell the others when we get round to it.']],
   itiff: [['A curtain. Now I can’t see them, and I can see most things.', 'Hang it high. Higher. There.'], ['A curtain keeps out the draught and the neighbours.', 'Oh, that is nice cloth. Who were we cross with?'], ['A curtain. I could make an entrance through that.', 'Good. I will sulk on this side.']],
@@ -209,7 +210,7 @@ const lines = {
   idraught: [[], ['Take my bench. It reaches further than you think.', 'Lay my bench out that way, and somebody will come and warm it.', 'It is a long bench. We are a close family.'], []],
   ifirst: [[], [], ['Take {friend} instead. We will swap houses. I need the walk.', 'I will live there, {friend} lives here, and nobody is first. Except {friend}.', 'We change houses. It is quicker than changing my mind.']],
   // The first time somebody has this reason, they explain it themselves.
-  tkeep: [['Those are my hens. The table can’t cross them. Go round, or let me open the back.'], ['That is my bath. The table can’t cross it. Go round, or let me open the back.'], ['Those are my bees. The table can’t cross them. Go round, or let me open the back.']], tbusy: ['See the orange number at my oven? Until that turn I stay with the bread.'],
+  tkeep: [['Those are my hens. The table can’t cross them. Go round, or let me take them in.'], ['That is my bath. The table can’t cross it. Go round, or let me take it in.'], ['Those are my bees. The table can’t cross them. Go round, or let me take them in.']], tbusy: ['See the orange number at my oven? Until that turn I stay with the bread.'],
   tword: ['You broke a promise to one of us, so all of us say no. Say sorry once, and it is mended.'],
   ttiff: ['See the thread? We do not get on. Seat us far apart, or hang a curtain.'], tfeud: ['A double thread is a proper quarrel. Seat us far apart, or hang a curtain.'],
   telbow: ['We like elbow room. With a guest within 4 steps of table, I stay up here.'], tdraught: ['We hate a draughty end. I only sit if a guest is already within 2 steps of me.'],
@@ -218,18 +219,18 @@ const lines = {
 };
 const turnOf = {};
 export function say(key, p, vars = {}) {
-  const own = Array.isArray(lines[key][p]), list = own ? lines[key][p] : lines[key], id = key + (own ? p : ''), n = turnOf[id] = ((turnOf[id] ?? -1) + 1) % list.length;
+  const own = Array.isArray(lines[key][p]), list = own ? lines[key][p] : lines[key], id = key + (own ? p : ''), n = turnOf[id] = ((turnOf[id] ?? Math.random() * list.length | 0) + 1) % list.length;
   return list[n].replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? 'somebody');
 }
 export const spoken = lines;
 // A word from the next chair when somebody sits down: [who speaks][who came: Laddermen, Dampfeet, Late, a crown].
 const greetings = [
-  [['Good. Another head for heights. Sit over there.', 'I know that hat. I have the same hat.'], ['You are dripping on the bread. It is fine. It is fine.', 'Welcome. Is that puddle yours?'], ['You came! I had started on your soup.', 'Late? No, no. We only finished the bread.'], ['A crown, and I brought my small spoon.', 'Look at that. I will sit up straight. Straighter.']],
-  [['Come closer! No? Then wave now and then.', 'You are very tall. Can you see if it will rain?'], ['Shove up, cousin. Mind my wet side.', 'Two pairs of boots under one table. Lovely.'], ['I kept your chair warm. For quite a while.', 'You missed the soup, so I ate it. It was warm.'], ['Oh, a real crown! May I dry it?', 'Do crowns get cold ears? I have a spare scarf.']],
-  [['Oh good, somebody to be later than.', 'You were quick. We will not hold it against you.'], ['You are early. Or am I? Do not tell me.', 'Save me the dry end, would you?'], ['You too? Then who is still missing?', 'I thought I was the last one. How awkward.'], ['The crown came before pudding. Bold.', 'I was going to make an entrance. Never mind.']],
+  [['Good. Another head for heights. Sit over there.', 'I know that hat. I have the same hat.'], ['You are dripping on the bread. It is fine. It is fine.', 'Welcome. Is that puddle yours?'], ['You came! I had started on your soup.', 'Late? No, no. We only finished the bread.'], ['A crown, and I brought my small spoon.', 'Look at that. I will sit up straight. Straighter.', 'Does the crown come off for soup? Asking for a friend.']],
+  [['Come closer! No? Then wave now and then.', 'You are very tall. Can you see if it will rain?'], ['Shove up, cousin. Mind my wet side.', 'Two pairs of boots under one table. Lovely.'], ['I kept your chair warm. For quite a while.', 'You missed the soup, so I ate it. It was warm.'], ['Oh, a real crown! May I dry it?', 'Do crowns get cold ears? I have a spare scarf.', 'Sit by me. I will keep the crumbs off your robe.']],
+  [['Oh good, somebody to be later than.', 'You were quick. We will not hold it against you.'], ['You are early. Or am I? Do not tell me.', 'Save me the dry end, would you?'], ['You too? Then who is still missing?', 'I thought I was the last one. How awkward.'], ['The crown came before pudding. Bold.', 'I was going to make an entrance. Never mind.', 'A crown on time. What is the valley coming to?']],
 ];
 const said = {};
-export function chat(from, to) { const list = greetings[from][to], id = from + '-' + to; said[id] = ((said[id] ?? -1) + 1) % list.length; return list[said[id]]; }
+export function chat(from, to) { const list = greetings[from][to], id = from + '-' + to; said[id] = ((said[id] ?? Math.random() * list.length | 0) + 1) % list.length; return list[said[id]]; }
 
 // After supper: how this guest came to sit here. `h` is what really happened, read from the moves.
 export function tale(h, p) {
@@ -247,7 +248,7 @@ export function tale(h, p) {
   if (h.curtain) out.push('There is somebody here I do not speak to. You hung a curtain. I like the pattern.');
   if (h.bench) out.push('Part of this table is my bench. Sit up straight on it.');
   if (h.door) out.push('That flat bit there? My oven door. The bread came out a funny shape.');
-  if (h.fence) out.push('You came round the back and left my things in peace. Good manners.');
+  if (h.fence) out.push('You asked before you came through my yard. Good manners.');
   if (h.asked > 1) out.push(h.asked === 2 ? 'You asked me twice. The first time I said no. I am glad you are stubborn.' : `You asked me ${h.asked} times. I ran out of reasons.`);
   if (h.first) out.push('I sat down first. It was me, the well and a lot of empty table.');
   if (h.crown === 1) out.push('I was the first crown to sit. Tell the others. Tell them again.');
