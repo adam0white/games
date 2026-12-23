@@ -37,7 +37,8 @@ export function plan(w,h) {
   return {
     w,h,k,rise,column,house,home,slots,stand,
     key:w+','+h,
-    river:depth(room-.5), top:depth(-2.5), box:{x:w/2/k,up:(h/2+shift)/k,down:(h/2-shift)/k},
+    // The boat lies at the left end, clear of what stands by the first door.
+    dock:-Math.min((w/2-38)/k,column+1.4), river:depth(room-.5), top:depth(-2.5), box:{x:w/2/k,up:(h/2+shift)/k,down:(h/2-shift)/k},
     // From the world to a pixel on the board.
     at:([x,z],y=0)=>[w/2+x*k,h/2+shift+(z*DEEP-(y-.23)*UP)*k],
     person:clamp(k*2,60,88),

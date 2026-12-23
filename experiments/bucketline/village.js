@@ -267,8 +267,8 @@ export function stage() {
       well(s.water,capacity(s));
       if (s.boat && view) {
         const z=view.river+.75;
-        box(oak,-2.9,.05,z,1,.19,.38);
-        for (const x of [-3.55,-2.9,-2.25]) box(cream,x,.25,z,.12,.04,.36);
+        box(oak,view.dock,.05,z,1,.19,.38);
+        for (const x of [-.65,0,.65].map(d=>view.dock+d)) box(cream,x,.25,z,.12,.04,.36);
       } else if (s.boat) {
         box(oak,-2.35,.05,4.9,1,.19,.38);
         for (const x of [-3,-2.35,-1.7]) box(cream,x,.25,4.9,.12,.04,.36);
@@ -332,7 +332,7 @@ export function stage() {
         }
         if (!holders.length) continue;
         const path=holders.map(id=>[positions[id][0],1,positions[id][1]]);
-        if (i===post && plan.trip) path.unshift(view?[-2.9,.5,view.river+.75]:[-2.35,.5,4.9]);
+        if (i===post && plan.trip) path.unshift(view?[view.dock,.5,view.river+.75]:[-2.35,.5,4.9]);
         if (i===post && plan.water<s.water) path.unshift([0,1,view?0:4.4]);
         path.push([x,1.4*(view?.rise ?? 1),z]);
         for (let j=0;j<16;j++) {

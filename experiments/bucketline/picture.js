@@ -138,11 +138,11 @@ export function picture(host,{t}) {
       // Refusers keep to their answer. A tap shows their numbers too.
       const stats=open && (yes || k>=0) && (shows('energy')||shows('trust'));
       const step=(a,b)=>!preview || b===undefined?'':b>a?'↑':b<a?'↓':'';
-      d.name.replaceChildren(names[i],...(stats?[make('small','',[shows('energy')&&'⚡'+s.energy[i]+(preview && s.energy[i] && !preview.energy[i]?'→0':''),shows('trust')&&'♥'+s.trust[i]+step(s.trust[i],preview?.trust[i])].filter(Boolean).join(' '))]:[]));
+      d.name.replaceChildren(names[i],...(stats?[make('small','',[shows('energy')&&'⚡'+s.energy[i]+(preview && s.energy[i] && !preview.energy[i]?'→0':''),shows('trust')&&!(preview && s.energy[i] && !preview.energy[i])&&'♥'+s.trust[i]+step(s.trust[i],preview?.trust[i])].filter(Boolean).join(' '))]:[]));
     }
 
     // The line: from the well, or the boat, through both places to the roof.
-    const source=job==='river'?[-2.9,L.river+.75]:[0,0], places=L.slots(post,n);
+    const source=job==='river'?[L.dock,L.river+.75]:[0,0], places=L.slots(post,n);
     const free=open && !film && !busy;
     if (open && s.heat[post]!==RUIN && (free || pair.length)) {
       const [hx,hy]=L.at(L.house(post),post<3?-.6:1.5), dots=[L.at(source,.3),...places.map(p=>L.at(p,.2)),[hx,hy]];
@@ -161,7 +161,7 @@ export function picture(host,{t}) {
 
     // The well holds as many buckets as there is water.
     const room=capacity(s), left=preview?preview.water:s.water;
-    const [wx,wy]=L.at([0,.75]);
+    const [wx,wy]=L.at([0,.55]);
     put(pails,wx,wy);
     pails.replaceChildren(...Array.from({length:room},(_,k)=>make('i',k<Math.min(left,s.water)?'full':k<s.water?'goes':k<left?'comes':'')));
 

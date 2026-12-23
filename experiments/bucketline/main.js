@@ -567,7 +567,7 @@ function orders(s) {
     b.disabled=Boolean(pass||film) || !open.includes(key);
     // The well is what everyone does. The rest stand where they happen.
     b.dataset.away=String(key==='line' || b.disabled || !asked);
-    const spot=key==='river'?lie.at([-2.9,lie.river+.75],.3):lie.at(lie.home(key==='shed'?post:Math.max(0,required(s,post,'promise'))));
+    const spot=key==='river'?lie.at([lie.dock,lie.river+.75],.3):lie.at(lie.home(key==='shed'?post:Math.max(0,required(s,post,'promise'))));
     b.style.setProperty('--x',spot[0]+'px');
     b.style.setProperty('--y',spot[1]+'px');
     pressed(b,key===job);

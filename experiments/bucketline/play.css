@@ -116,8 +116,8 @@
 /* A small sign with a finger-sized area around it. */
 [data-screen=game] #jobs button{min-height:30px;padding:2px 10px;font-size:13px}
 #jobs button::after{content:'';position:absolute;inset:-8px -4px}
-[data-screen=game] #jobs #askriver{top:auto;bottom:7px;left:max(0px,var(--x));transform:translateX(-50%)}
-[data-screen=game] :is(#askshed,#askpromise){transform:translate(calc(var(--x) + 26px),calc(var(--y) + 4px))}
+[data-screen=game] #jobs #askriver{top:auto;bottom:3px;left:max(34px,var(--x));transform:translateX(-50%)}
+[data-screen=game] :is(#askshed,#askpromise){transform:translate(calc(var(--x) + 26px),calc(var(--y) - 4px))}
 [data-screen=game] :is(#calls,#guideCalls) button{width:92px;padding:3px 4px;font-size:12.5px;white-space:normal;transform:translate(var(--x),var(--y))}
 
 [data-screen=game] #game{display:block!important;flex:none;padding:8px 12px max(10px,env(safe-area-inset-bottom));background:#10262f}
