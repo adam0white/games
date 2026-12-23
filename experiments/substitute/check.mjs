@@ -1,13 +1,14 @@
 // The game gate. Run: node experiments/substitute/check.mjs
 import assert from 'node:assert/strict';
 import { start, play, save, replay, teams, setPiece, council, swap, orders, advance, canScore, theyScore,
-  wanting, context, maxEnergy, season, scheme, covers, LANES, TOP, PLAYS, HALF, CLOCK } from './sim.js';
+  wanting, context, maxEnergy, season, scheme, covers, LANES, TOP, PLAYS, HALF, CLOCK, RULES_FROM } from './sim.js';
+import { fnv1a } from '../kit/seed.js';
 import { choose, usual, gone } from './bots.js';
 import { briefing, fromKey, pack, askedLive, names, keyOf, memo } from './people.js';
 import { table } from './answers.js';
 import { ask } from '../kit/people/hf.js';
 import { clockWarn } from './words.js';
-import { load, dropped, canPlay, nextPlace, merge, bank, preset, keepCalls, heartChanges, flight, lastFlight, mayGo, oldDay, tipFor, backTip, backTipFor, dropLane, lists } from './club.js';
+import { load, canPlay, nextPlace, merge, bank, preset, keepCalls, heartChanges, flight, lastFlight, mayGo, oldDay, tipFor, backTip, backTipFor, dropLane, lists } from './club.js';
 
 const say = (ctx, plan, change) => { const b = briefing(ctx, plan); change?.(b); return ask(b); };
 const copy = x => JSON.parse(JSON.stringify(x));
@@ -102,7 +103,7 @@ assert.equal(advance(danger, ['hold','hold','hold'], council(danger)).goals[1], 
 assert.throws(() => play(open, { sub:null, calls:['shoot','hold','hold'] }));
 assert.throws(() => play(open, { sub:[0,5], calls:['run','hold','hold'] }));
 assert.throws(() => replay({ v:2, team:0, seed:1, moves:[{ sub:null, calls:['foul','foul','foul'] }] }), /Invalid play/);
-assert.throws(() => replay({ v:1, team:0, seed:1, moves:[] }), /Bad record/);
+assert.throws(() => replay({ v:3, team:0, seed:1, moves:[] }), /Bad record/);
 // The shot clock. Four plays that end with the ball and no goal: the fourth hands it over in the same lane; nobody moves, no heart is lost.
 const stays = { sub:null, calls:['hold','hold','hold'] }, still = { moves:[0,0,0], act:null, to:-1 };
 const ours = (poss, extra = {}) => pos([1,1,1], [2,2,2], [0,1,2], { poss, intent:still, ...extra });
@@ -166,13 +167,18 @@ for (let n = 0; n <= teams.length; n++) {
 }
 assert.deepEqual([nextPlace(load({})), nextPlace(load({ v:1, unlocked:3 })), nextPlace(load({ v:1, unlocked:6 }))], [0, 3, 6]);      // all six beaten: the second leg
 assert.deepEqual(season.map((_, i) => canPlay(load({}), i)), [true, false, false, false, false, false]);
-// A half-played match from before the new rules is dropped, a puzzle is not, and nothing earned is touched.
-const oldRun = { ...seasonRun, v:1 }, oldPiece = { ...save(setPiece(3)), v:1 };
-const old = { v:1, seed:4, wins:5, best:{ sunday:900 }, cups:['cupClean'], traits:['wind'], hearts:[2,1,2,1,2], open:{ season:oldRun, daily:{ ...dayRun, v:1 }, pieces:oldPiece } };
-const { open:oldOpen, ...oldRest } = old, { open:nowOpen, ...nowRest } = load(old);
-assert.deepEqual(nowOpen, { season:null, pieces:{ ...oldPiece, v:2 }, daily:null });
-for (const k of Object.keys(oldRest)) assert.deepEqual(nowRest[k], oldRest[k]);
-assert.deepEqual([dropped(old), dropped({ v:1, current:oldRun }), dropped({ v:1, open:{ pieces:oldPiece } }), dropped(load(old)), dropped(null)], [true, true, false, false, false]);
+// A match from before the new rules stays as it was: it is played on, and credited, by the rules it began with.
+const oldRun = save(play(start({ team:3, seed:5, v:1 }), { sub:null, calls:['hold','hold','hold'] })), oldPiece = { ...save(setPiece(3)), v:1 };
+const oldOpen = { season:oldRun, daily:save(start({ day:'2026-12-22' })), pieces:oldPiece };
+assert.deepEqual(load({ v:1, seed:4, open:oldOpen }).open, oldOpen);
+assert.deepEqual(load({ v:1, seed:4, current:oldRun }).open.season, oldRun);
+assert.deepEqual(Object.values(oldOpen).map(r => [r.v, replay(r).rules, save(replay(r)).v]), [[1,1,1], [1,1,1], [1,1,1]]);
+// Rules 1 to their end. The hashes were taken from the published game of 2026-12-22 (commit 2d184613): players saw these days.
+// Dailies change over on RULES_FROM and never before.
+const oldEnd = cfg => { let s = start(cfg); while (!s.outcome) { assert.ok(!covers(s, 0) && !covers(s, 1) && !covers(s, 2) && !s.poss); s = play(s, { sub:null, calls:usual(s) }); } return fnv1a(JSON.stringify([s.goals, s.row, s.opp, s.hearts, s.en, s.sore, s.moves])); };
+assert.deepEqual([...['2026-12-22','2026-12-23','2026-12-24','2026-12-25'].map(day => oldEnd({ day })), ...[0,1,2,3,4,5].map(team => oldEnd({ team, seed:7, traits:['brave'], v:1 }))], [183754686,3699584690,41154522,3775121551,1108073499,122669846,2525133990,1675681424,1930935843,3548225317]);
+assert.deepEqual(['2026-12-22','2026-12-25','2026-12-26','2027-01-01'].map(day => [start({ day }).rules, start({ day, v:1 }).rules, start({ day, v:2 }).rules]), [[1,1,1], [1,1,1], [2,2,2], [2,2,2]]);
+assert.equal(RULES_FROM, '2026-12-26');
 // Two tabs: whoever writes last keeps what the other earned.
 const tabA = load({ v:1, seed:4, wins:2, beaten:['sunday','bus'], cups:['cupClean'], best:{ sunday:500, bus:300 }, hearts:[2,2,2,2,2] });
 const tabB = load({ v:1, seed:3, wins:1, unlocked:1, cups:['cupFour'], best:{ sunday:800 }, solved:[0], open:{ daily:dayRun } });

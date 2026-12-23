@@ -13,7 +13,7 @@ import { start, save, replay, play, council, swap, advance, orders, step, wantin
   canScore, theyScore, teams, season, traitList, LANES, TOP, CLOCK } from './sim.js';
 import { names, squad, HEARTS } from './people.js';
 import { gone as cannotSolve } from './bots.js';
-import { load, dropped, canPlay, nextPlace, aimOf, lists, solvedIn, winOpen, canSolve, firstLeft, nextPiece, merge, slotOf, bank, cupList, preset, restFree, keepCalls, heartChanges, flight, lastFlight, past, mayGo, oldDay, tipFor, backTipFor, dropLane,
+import { load, canPlay, nextPlace, aimOf, lists, solvedIn, winOpen, canSolve, firstLeft, nextPiece, merge, slotOf, bank, cupList, preset, restFree, keepCalls, heartChanges, flight, lastFlight, past, mayGo, oldDay, tipFor, backTipFor, dropLane,
   nextMatch, placeOf, secondLeg, SIDES, PLACES, talks, giveTalk, dareOf, dareShort } from './club.js';
 import { pitch, spot, hair, kits, theirs } from './pitch.js';
 import { tables, speech, callName, cardLabel, clockWarn, sceneText } from './words.js';
@@ -152,7 +152,7 @@ function drawMenu(note) {
     const b = data.best['day:' + state.day];
     text('problem', (note === 'newDay' ? t(note) + ' ' : '') + t('dailyInfo') + (b ? ' ' + t('best', { n:b }) : ''));
   }
-  if (note === 'changed' || note === 'half') text('problem', t(note));
+  if (note === 'half') text('problem', t(note));
   $('play').disabled = locked;
   // A match left half-way waits in its own mode. Resume says which one it is.
   const open = data.open[mode];
@@ -438,7 +438,7 @@ function foresee(next, past = false) {
 }
 // The shot clock, along the top of the pitch: whose ball, a dot for each play they have kept it, and a warning at the last one.
 function clock(s) {
-  $('clock').hidden = s.puzzle >= 0;
+  $('clock').hidden = s.puzzle >= 0 || s.rules === 1;
   const warn = clockWarn(s);
   $('clock').className = (s.side ? 'them' : 'us') + (warn ? ' last' : '');
   text('clockWho', t(s.side ? 'them' : 'us'));
@@ -781,10 +781,7 @@ function frame(now) {
   if ((anim || dirty) && !['options','squad','dressing','ending'].includes(screen)) { dirty = false; paint(now / 1000); }
   requestAnimationFrame(frame);
 }
-// A half-played match from before the shot clock is gone; say so once.
-const gone = dropped(stored);
-if (gone) update(() => {});
-menu(gone ? 'changed' : '');
+menu();
 requestAnimationFrame(frame);
 
 if (auto) {

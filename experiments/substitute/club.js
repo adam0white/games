@@ -10,10 +10,7 @@ export const cupList = ['cupSeason','cupClean','cupBench','cupHearts','cupPieces
 export const slotOf = record => record.day ? 'daily' : record.puzzle >= 0 ? 'pieces' : 'season';
 // The seed moves on when a season match ends, so a season match with a lower one was already ended in another tab.
 export const past = (data, record) => slotOf(record) === 'season' && record.seed < data.seed;
-// A season or daily match from before the shot clock (v:1) cannot be played on. A puzzle can: it has neither new rule.
-const real = r => r && typeof r === 'object' && Array.isArray(r.moves) ? r : null;
-const current = r => !real(r) || r.v === 2 ? real(r) : slotOf(r) === 'pieces' ? { ...r, v:2 } : null;
-export const dropped = stored => [stored?.current, ...Object.values(stored?.open ?? {})].some(r => real(r) && !current(r));
+const current = r => r && typeof r === 'object' && Array.isArray(r.moves) ? r : null;
 // Who can be played in the season: the first side, the one after a beaten side, and any side that was ever open.
 const idAt = place => teams[season[place]].id;
 // Places 6 to 11 are the second leg: the same sides in the same order. It opens when every side has been beaten once.

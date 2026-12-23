@@ -1,4 +1,4 @@
-// Written by build.mjs: Human Framework's own answers, as given. 2879 moments.
+// Written by build.mjs: Human Framework's own answers, as given. 2884 moments.
 export const table = {"0/0/0/0/-1/pass0,pass1,shoot,hold,rest//rest":"rest|assented|curiosity:unknown",
 "0/0/0/0/-1/pass0,pass1,shoot,hold//hold":"hold|assented|curiosity:unknown",
 "0/0/0/0/-1/pass0,pass1,shoot,hold//pass0":"pass0|assented|curiosity:unknown",
@@ -1550,6 +1550,11 @@ export const table = {"0/0/0/0/-1/pass0,pass1,shoot,hold,rest//rest":"rest|assen
 "2/1/1/0/-1/pass0,pass1,dribble,hold//hold":"hold|assented|curiosity:unknown",
 "2/1/1/0/-1/pass0,pass1,dribble,hold//pass0":"pass0|assented|curiosity:unknown",
 "2/1/1/0/-1/pass0,pass1,dribble,hold//pass1":"pass1|assented|curiosity:unknown",
+"2/1/1/0/-1/pass0,pass1,shoot,dribble,hold//dribble":"dribble|assented|curiosity:unknown",
+"2/1/1/0/-1/pass0,pass1,shoot,dribble,hold//hold":"hold|assented|curiosity:unknown",
+"2/1/1/0/-1/pass0,pass1,shoot,dribble,hold//pass0":"pass0|assented|curiosity:unknown",
+"2/1/1/0/-1/pass0,pass1,shoot,dribble,hold//pass1":"pass1|assented|curiosity:unknown",
+"2/1/1/0/-1/pass0,pass1,shoot,dribble,hold//shoot":"shoot|assented|curiosity:unknown",
 "2/1/1/0/-1/pass0,pass2,dribble,hold//dribble":"dribble|assented|curiosity:unknown",
 "2/1/1/0/-1/pass0,pass2,dribble,hold//hold":"hold|assented|curiosity:unknown",
 "2/1/1/0/-1/pass0,pass2,dribble,hold//pass0":"pass0|assented|curiosity:unknown",

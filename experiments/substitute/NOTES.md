@@ -177,9 +177,10 @@ controls flip when the cause is removed. What the assumes-yes coach would call d
   counts take the higher, lists the union, hearts and grudges come from the higher `seed`. A season match with a lower
   `seed` than the save was already ended in another tab: it is neither credited nor kept. If two tabs play different
   season matches at once, only the first to end counts.
-- Matches are stored as `v:2` since the shot clock; the club save around them stays `v:1`. A half-played season or daily
-  match with `v:1` is dropped on load and the menu says so once. A `v:1` puzzle goes on: neither rule applies there. A
-  match finished under the old rules whose end card was never reached is dropped too, so that one win is not credited.
+- A match record's `v` is the rules it is played by (`s.rules`). 1: before the shot clock, the covering defender, the asked
+  Breather, today's Brave and Foxes' present habit. 2: with them. An old match is played on and credited by its own rules.
+  Dailies take 2 from `RULES_FROM` (2026-12-26); never move that date. Change a rule again: add 3 and a new date. The club
+  save around the matches stays `v:1`.
 - `clockTold`, `coverTold`: that tip was shown. `beaten`: ids of beaten sides; the old count `unlocked` is turned into ids
   on load, and `opened` keeps the side that was next, so nothing locks again.
 - Also `substitute:set:sound|motion|pace|arrows|kit` (kit/settings.js). Kit-wide keys it touches: language and music.
@@ -195,5 +196,5 @@ controls flip when the cause is removed. What the assumes-yes coach would call d
   reader.
 - Measured in the Mac system font, not on a phone.
 - The search behind "this one is gone" took at most 2.3 ms on a desktop over all 5032 first plays, with no live HF call.
-  Not timed on a phone. A position outside `answers.js` (2879 moments, 225 kB before compression) asks HF live, about 17
+  Not timed on a phone. A position outside `answers.js` (2884 moments, 225 kB before compression) asks HF live, about 17
   ms.

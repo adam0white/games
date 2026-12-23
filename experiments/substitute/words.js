@@ -32,7 +32,6 @@ const copy = {
   tipCover:['{name}’s marker drops back to cover the run. Tell {name} to Hold, and pass there.','Rakibi koşuyu kapatmaya iniyor: {name}. Ona Bekle de ve pası olduğu yere at.'],
   freshCost:['off: costs ♥','çıkarsa ♥ gider'], seeFresh:['{name} ♥−1: taken off fresh.','{name} ♥−1: dinçken çıktı.'], last:['Last play: {what}','Son tur: {what}'],
   startNew:['Start new','Yeni başlat'], sure:['Yes, start new','Evet, yeni başlat'], replace:['You have a match saved here. Starting a new one deletes it.','Burada kayıtlı bir maçın var. Yenisini başlatırsan silinir.'],
-  changed:['The rules have changed, so your half-played match was removed. Everything you earned is still here.','Kurallar değişti, bu yüzden yarım kalan maçın silindi. Kazandığın her şey duruyor.'],
   half:['One is half-played here. Resume it, or start a new one.','Burada yarım kalan bir oyun var. Devam et ya da yenisini başlat.'],
   newDay:['A new day has started.','Yeni bir gün başladı.'],
   tipSub:['Tap a bench player, then the one to take off.','Yedeğe, sonra çıkacak oyuncuya dokun.'],

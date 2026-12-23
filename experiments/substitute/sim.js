@@ -8,6 +8,9 @@ export { pieces };
 // keeps a lane and moves along it. Two players on the same row of a lane
 // mark each other. Their next move is always shown before you call yours.
 export const LANES = [0,1,2], TOP = 3, PLAYS = 14, HALF = 7, SUBS = 3, WANT = 4, CLOCK = 4;
+// The rules a match is played by; a match keeps the ones it began with. 1: before the shot clock and the covering defender.
+// A daily takes 2 from this day on, so no day already played has changed. Never move the date.
+export const RULES = 2, RULES_FROM = '2026-12-26';
 export const IDS = squad.map((_, i) => i);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -37,7 +40,7 @@ export const maxEnergy = (s, id) => squad[id].max + (id === 3 && s.traits.includ
 export const wanting = (s, id) => {
   const want = squad[id].want;
   if (want === 'leisure') return s.en[id] <= 1;
-  if (want === 'safety') return s.hearts[id] < 2;
+  if (want === 'safety') return s.hearts[id] < 2 && !(s.rules === 1 && s.traits.includes('brave'));
   return Boolean(want) && s.since[id] >= WANT + (id === 0 && s.traits.includes('cool') ? 2 : 0);
 };
 // Goals let in during play: the goal they start with in the second leg is not one of them.
@@ -48,7 +51,8 @@ export const points = s => 400 * (s.goals[0] > s.goals[1]) + 100 * s.goals[0] - 
 // Each seed is a different meeting: their lanes are dealt in another order
 // and one of their wide players may start deeper.
 export const shift = s => s.seed % 3;
-export const habitOf = (s, l) => teams[s.team].habit[(l + shift(s)) % 3];
+const OLD_FOXES = ['mix','jockey','jockey'];
+export const habitOf = (s, l) => (s.rules === 1 && teams[s.team].id === 'foxes' ? OLD_FOXES : teams[s.team].habit)[(l + shift(s)) % 3];
 export const starLane = (s, kind) => teams[s.team][kind] < 0 ? -1 : (teams[s.team][kind] + 3 - shift(s)) % 3;
 function kickoff(s, side) {
   s.row = [1,1,1];
@@ -61,7 +65,9 @@ function kickoff(s, side) {
 }
 
 // leg 2: the return match of the season. They start a goal up.
-export function start({ team = 0, seed = 1, day = '', hearts, sore, traits = [], on = [0,1,2], puzzle = -1, leg = 1 } = {}) {
+export function start({ team = 0, seed = 1, day = '', hearts, sore, traits = [], on = [0,1,2], puzzle = -1, leg = 1, v = RULES } = {}) {
+  let rules = v;
+  if (![1, 2].includes(rules)) throw Error('Bad match');
   if (day) {
     if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) throw Error('Bad date');
     seed = fnv1a('substitute/v1/' + day);
@@ -72,8 +78,9 @@ export function start({ team = 0, seed = 1, day = '', hearts, sore, traits = [],
     on = [0,1,2];
     puzzle = -1;
     leg = 1;
+    rules = day >= RULES_FROM ? 2 : 1;
   }
-  if (puzzle >= 0) return setPiece(puzzle);
+  if (puzzle >= 0) return { ...setPiece(puzzle), rules };
   hearts ??= [1,1,1,1,1];
   sore ??= [-1,0,-1,-1,-1];           // Nil is sore at Efe when the season opens
   if (!teams[team] || ![1, 2].includes(leg) || seed !== (seed >>> 0) || !Array.isArray(on) || on.length !== 3 || new Set(on).size !== 3
@@ -81,7 +88,7 @@ export function start({ team = 0, seed = 1, day = '', hearts, sore, traits = [],
     || sore.length !== 5 || !sore.every((x, i) => x === -1 || (IDS.includes(x) && x !== i && squad[i].principles.includes('snub')))
     || !Array.isArray(traits) || !traits.every(t => traitList.includes(t))) throw Error('Bad match');
   const s = {
-    team, seed, day, puzzle:-1, leg, traits:traits.slice(), turn:0, limit:PLAYS, goals:[0, leg - 1], subs:SUBS,
+    rules, team, seed, day, puzzle:-1, leg, traits:traits.slice(), turn:0, limit:PLAYS, goals:[0, leg - 1], subs:SUBS,
     on:on.slice(), bench:IDS.filter(i => !on.includes(i)),
     hearts:hearts.map((h, i) => Math.min(HEARTS, h + (i === 4 && traits.includes('heart') ? 1 : 0))), sore:sore.slice(),
     en:[], since:[2,1,0,0,0], booked:[0,0,0,0,0], read:[0,0,0,0,0], heard:[0,0,0,0,0], assist:-1,
@@ -110,7 +117,7 @@ export const theyScore = (s, l) => {
 // row 2, or from row 1 for a sprinter with the legs for it. So the next run is not always free. Its own dice: the
 // other draws of the plan stay as they were.
 const inReach = (s, l) => s.row[l] === TOP - 1 || (s.row[l] === TOP - 2 && squad[s.on[l]].gift === 'pace' && s.en[s.on[l]] >= cost.sprint);
-export const covers = (s, l) => s.puzzle < 0 && s.side === 0 && inReach(s, l)
+export const covers = (s, l) => s.rules === 2 && s.puzzle < 0 && s.side === 0 && inReach(s, l)
   && mulberry32(fnv1a('cover/' + s.seed + '/' + s.turn + '/' + l))() < .5;
 
 // ----- their side: a plan made from what stands on the pitch now, then shown -----
@@ -200,7 +207,9 @@ export function council(s) {
     const ctx = context(s, l), said = Object.fromEntries(ctx.options.map(o => [o, answer(ctx, o)]));
     // The Breather is put to the player as an order of its own. It is not among the things they may do instead of
     // another order: nobody spends one of your changes unasked.
-    if (canRest(s, l)) said.rest = answer({ ...ctx, options:[...ctx.options, 'rest'] }, 'rest');
+    // Under the old rules it was their answer to being told to hold.
+    if (canRest(s, l) && s.rules === 1) said.rest = said.hold.action === 'hold' ? { ...said.hold, action:'rest' } : said.hold;
+    else if (canRest(s, l)) said.rest = answer({ ...ctx, options:[...ctx.options, 'rest'] }, 'rest');
     return said;
   });
 }
@@ -311,7 +320,7 @@ export function advance(s0, calls, replies) {
   s.turn++;
   // The shot clock: the side that ends CLOCK plays in a row with the ball and no goal gives it up where it is.
   // Half-time kicks off anew anyway, so no whistle then. Nobody moves and no heart is lost.
-  if (s.puzzle < 0 && scored < 0) {
+  if (s.rules === 2 && s.puzzle < 0 && scored < 0) {
     s.poss = s.side === s0.side ? s0.poss + 1 : 0;
     if (s.poss === CLOCK && s.turn !== HALF) {
       ev.push(['late', s.lane, s.side]);
@@ -347,11 +356,11 @@ export function play(s, move) {
 }
 
 export function save(s) {
-  return { v:2, team:s.team, seed:s.seed, day:s.day, puzzle:s.puzzle, ...(s.leg === 2 ? { leg:2 } : {}), traits:s.traits, ...s.begin, moves:s.moves };
+  return { v:s.rules, team:s.team, seed:s.seed, day:s.day, puzzle:s.puzzle, ...(s.leg === 2 ? { leg:2 } : {}), traits:s.traits, ...s.begin, moves:s.moves };
 }
-// v:1 matches were played without the shot clock and the covering defender, so their moves mean something else now.
+// `v` is the rules it was played by, so an old record still replays to the same end.
 export function replay(record) {
-  if (record?.v !== 2 || !Array.isArray(record.moves) || record.moves.length > PLAYS) throw Error('Bad record');
+  if (![1, 2].includes(record?.v) || !Array.isArray(record.moves) || record.moves.length > PLAYS) throw Error('Bad record');
   return record.moves.reduce(play, start(record));
 }
 
@@ -361,7 +370,7 @@ export function setPiece(n, def = pieces[n]) {
   if (!def) throw Error('Bad set piece');
   const [team, seed, limit, lane, row, opp, on, en, hearts, since, sore, aim = 'score'] = def;
   const s = {
-    team, seed, day:'', puzzle:n, aim, leg:1, traits:[], turn:0, limit, goals:[0,0], subs:1, side:aim === 'win' ? 1 : 0, lane,
+    rules:RULES, team, seed, day:'', puzzle:n, aim, leg:1, traits:[], turn:0, limit, goals:[0,0], subs:1, side:aim === 'win' ? 1 : 0, lane,
     row:row.slice(), opp:opp.slice(), on:on.slice(), bench:IDS.filter(i => !on.includes(i)),
     hearts:hearts.slice(), sore:sore.slice(), en:en.slice(), since:since.slice(), booked:[0,0,0,0,0], read:[0,0,0,0,0], heard:[0,0,0,0,0], assist:-1,
     begin:{ hearts:hearts.slice(), sore:sore.slice(), on:on.slice() }, poss:0, moves:[], events:[], outcome:'',

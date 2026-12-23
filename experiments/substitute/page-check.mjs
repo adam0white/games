@@ -429,17 +429,16 @@ await scene('clock: someone who played before it is told once', async () => {
   run(q);
   assert.equal(tips.length, 1);
 });
-await scene('a half-played match of the old rules goes, with a notice, once', async () => {
-  const half = { ...save(play(start({ team:1, seed:9 }), { sub:null, calls:['hold','hold','hold'] })), v:1 };
-  const p = await open({ storage:club({ seed:9, unlocked:1, wins:1, best:{ sunday:900 }, traits:['brave'], cups:['cupClean'], hearts:[2,1,2,1,2], open:{ season:half } }) });
-  assert.match(p.$('problem').textContent, /half-played match was removed/);
-  assert.deepEqual([p.$('resume').hidden, p.$('play').textContent, p.$('play').disabled, p.$('where').textContent], [true, 'Play', false, '2 / 6 · The Bus']);
-  const { beaten, wins, best, traits, cups, hearts, seed } = p.save();
-  assert.deepEqual({ beaten, wins, best, traits, cups, hearts, seed }, { beaten:['sunday'], wins:1, best:{ sunday:900 }, traits:['brave'], cups:['cupClean'], hearts:[2,1,2,1,2], seed:9 });
-  const q = await open({ storage:p.storage });
-  assert.doesNotMatch(q.$('problem').textContent, /removed/);
-  q.click('play');
-  assert.deepEqual([slot(q, 'season').v, slot(q, 'season').team], [2, 1]);
+await scene('a match of the old rules is played on, and one that had ended is credited', async () => {
+  let s = start({ team:1, seed:9, v:1 }); const half = save(play(s, { sub:null, calls:['hold','hold','hold'] }));
+  const p = await open({ storage:club({ seed:9, unlocked:1, wins:1, open:{ season:half } }) });
+  assert.equal(p.$('resume').hidden, false); p.click('resume');
+  assert.deepEqual([slot(p, 'season').v, slot(p, 'season').moves.length, p.$('clock').hidden], [1, 1, true]);
+  // The page was closed during the last play: the win was saved, but not yet credited.
+  let won; for (let seed = 9; !won; seed++) { s = start({ team:1, seed, v:1 }); while (!s.outcome) s = play(s, choose(s)); if (s.outcome === 'won') won = s; }
+  const q = await open({ storage:club({ seed:won.seed, unlocked:1, wins:1, open:{ season:save(won) } }) });
+  q.click('resume');
+  assert.deepEqual([q.save().wins, q.save().beaten, q.save().seed], [2, ['sunday','bus'], won.seed + 1]);
 });
 await scene('the season goes on in its own order', async () => {
   let s; for (let seed = 1; ; seed++) { s = start({ team:4, seed }); while (!s.outcome) s = play(s, choose(s)); if (s.outcome === 'won') break; }
