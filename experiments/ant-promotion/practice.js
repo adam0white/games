@@ -26,16 +26,19 @@ const RUN_NEAR = 200, RUN_FAR = 340; // the running prey turns to circle you at 
 const FACING_PREY = new Set(['Bat']); // its skill keeps prey from noticing you, so the prey looks your way
 const EATS_UP = { Mantis: 10 }; // its skill eats an animal up to this much stronger (skills.js), so the hunter is one it can eat
 
+const weakerOf = F => FORMS.find(f => f.level === F.level - 1 && f.power < F.power);
+const mobAt = (id, M, x, y, a, more) => ({ id, f: M.id, x, y, a, alert: false, lost: 0, timer: 0, want: a, walk: false, ph: 0, staged: true, ...more });
+
 // One weaker animal just ahead, close enough for the shortest reach (the Crocodile's 80). For a hunter skill, a stronger animal
 // ahead and to one side (inside the narrowest "ahead" test, the Elephant's), near enough to notice you once it has rested.
 // For a prey skill, the stronger animal stays off to the side, looking away, as before.
 export function practiceStage(s, F) {
   const p = s.player; p.a = 0;
-  const weak = FORMS.find(f => f.level === F.level - 1 && f.power < F.power);
+  const weak = weakerOf(F);
   const most = F.power + (EATS_UP[F.name] ?? Infinity);
   const strong = FORMS.find(f => f.level > F.level && f.level <= F.level + 2 && f.power > F.power && f.power <= most) || FORMS.find(f => f.level === F.level && f.power > F.power);
   const put = (M, dx, dy, a, more) => { if (!M) return; const x = Math.max(40, Math.min(WORLD - 40, p.x + dx)), y = Math.max(40, Math.min(WORLD - 40, p.y + dy));
-    s.mobs = s.mobs.filter(m => m.staged || Math.hypot(m.x - x, m.y - y) > 120); s.mobs.push({ id: s.nextId++, f: M.id, x, y, a, alert: false, lost: 0, timer: 0, want: a, walk: false, ph: 0, staged: true, ...more }); }; // staged: placing the hunter never removes the staged prey (it did for the Komodo once high-level sight was capped, 2026-12-05)
+    s.mobs = s.mobs.filter(m => m.staged || Math.hypot(m.x - x, m.y - y) > 120); s.mobs.push(mobAt(s.nextId++, M, x, y, a, more)); }; // staged: placing the hunter never removes the staged prey (it did for the Komodo once high-level sight was capped, 2026-12-05)
   // The meadow's own hunters start well away, so the staged one is the first to come (they caught a still player within 5 s
   // in about one start in eight before).
   // For running prey, so do the animals that would eat it first (a wild Raptor took it within 4 s in five starts of fifty).
@@ -56,11 +59,21 @@ export function practiceStage(s, F) {
 // The staged running prey (the Raptor's) stays afraid and circles you inside the skill's reach, so there is time to read the first
 // line. The rules still move it, at its own speed; this only turns it. A skill that has hold of it (fx) is left alone.
 function keepRunning(s) {
-  const m = s.practicePrey && s.mobs.find(o => o.id === s.practicePrey), p = s.player;
-  if (!m || m.fx) return;
+  if (!s.practicePrey) return;
+  const m = s.mobs.find(o => o.id === s.practicePrey), p = s.player;
+  if (!m) { nextPrey(s); return; }
+  if (m.fx) return;
   const d = Math.hypot(m.x - p.x, m.y - p.y); if (d > RUN_FAR) return;
   m.alert = true; m.lost = 0;
   if (d > RUN_NEAR) m.a = m.want = Math.atan2(m.y - p.y, m.x - p.x) + Math.PI / 2 + Math.min(0.5, (d - RUN_NEAR) / 80);
+}
+// The running prey was eaten: another starts running RUN_IN ahead of you (toward the middle when that is off the map), so the skill has something to turn again.
+const RUN_IN = 300;
+function nextPrey(s) {
+  const p = s.player, weak = weakerOf(FORMS[p.stack.at(-1)]), on = v => v > 40 && v < WORLD - 40;
+  let a = p.a; if (!on(p.x + Math.cos(a) * RUN_IN) || !on(p.y + Math.sin(a) * RUN_IN)) a = Math.atan2(WORLD / 2 - p.y, WORLD / 2 - p.x);
+  s.practicePrey = s.nextId++;
+  s.mobs.push(mobAt(s.practicePrey, weak, p.x + Math.cos(a) * RUN_IN, p.y + Math.sin(a) * RUN_IN, a, { alert: true }));
 }
 // Once a step in practice, after the rules: the staged hunter, once rested, walks at you until it notices you.
 export function practiceTick(s) {

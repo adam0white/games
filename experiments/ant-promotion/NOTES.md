@@ -1190,12 +1190,13 @@ The Garden look's quality control ignored frames over 200 ms, so the slowest dev
 - **Mantis**, found by the new check. Its words say it eats what walks into it, "even a bit stronger" (10 power). The staged hunter was a Crab, 14 stronger, so standing still as told got you caught every time.
 
 ### Done
-- **Raptor:** no safe time at the start. The staged prey runs off, then circles you about 210 away, inside the skill's 380, until you press. The rules move it at its own speed; `practiceTick` only turns it. Animals that would eat it start 900 away, and the staged hunter starts fed.
+- **Raptor:** no safe time at the start. The staged prey runs off, then circles you about 210 away, inside the skill's 380, until you press. The rules move it at its own speed; `practiceTick` only turns it. Animals that would eat it start 900 away, and the staged hunter starts fed. When that prey is eaten, by you or by another animal, the next one starts running 300 ahead of you. Without this, a player who walked straight at the prey ate it within 2 s, and the skill then worked in 16 of 50 seeds at 120 steps; now it works in all 50.
 - **Mantis:** the hunter is a Mouse, 7 stronger, which it can eat.
 - **`practice-bots.mjs`:** both copies get the same input every step, and only one presses, once. Nothing clears a wait. `SHOW` holds one line per skill for what its words promise (the Giraffe's is measured with the page's own zoom lines). For each skill the check also swaps in one that fires and does nothing, and fails if that passes.
-- `scripts/ant-practice-check.test.mjs` runs in `npm test`: the Raptor at 0 to 240 steps over 50 seeds, and one seed of every skill, real and inert.
+- `scripts/ant-practice-check.test.mjs` runs in `npm test`: the Raptor at 0 to 240 steps standing still and at 1 to 150 walking at the prey, over 50 seeds each, and one seed of every skill, real and inert.
 
 ### Known limits
 - A practice hunter that has not noticed you still walks straight at you (`practiceTick`), so standing still inside the Ostrich's dust or the Owl's darkness gets you bumped into and caught. The skill works; the staging is unkind. Not changed here.
-- The Raptor's prey can still be taken by a passing animal if you wait about 7 s or more (6 of 50 seeds by 10 s, counting the seeds where you are caught).
+- A Raptor that walks away from the prey for about 4 s leaves it behind (over 340 away), and the skill then has only wild prey to turn: 28 of 50 seeds at 240 steps.
+- On seeds past the eight that `practice-bots.mjs` uses, a few real skills miss their line now and then: over seeds 1 to 48, Python 43, Sabertooth 41, Komodo 46, Mole and Panther 47. Python is at the limit on the eight (7 of 8). Thirteen other moments to press or ways to steer gave Python at most 43 of 48, so its moment stays. If a later change to spawning turns it red, look at the seeds before blaming the skill.
 - Nobody has watched the circling prey on a phone.

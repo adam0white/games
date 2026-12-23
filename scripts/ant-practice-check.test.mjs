@@ -43,6 +43,25 @@ test('the Raptor finds running prey whenever it presses', () => {
   }
 });
 
+// Walking at the staged prey eats it within about two seconds. Another must be running, or the skill has nothing to turn.
+test('a Raptor that walks at the prey and eats it still finds running prey', () => {
+  const raptor = FORMS.find(f => f.name === 'Raptor'); let ate = 0;
+  for (const delay of [1, 60, 120, 150]) for (let seed = 1; seed <= 50; seed++) {
+    const s = create(seed, practiceStack(raptor), 0, SPAWN_WEIGHTS, false, null, [], { cover: true, teach: false });
+    practiceStage(s, raptor);
+    const first = s.practicePrey; let dir = { x: 1, y: 0 };
+    for (let i = 0; i < delay; i++) {
+      const prey = s.mobs.find(m => m.id === first), a = prey && Math.atan2(prey.y - s.player.y, prey.x - s.player.x);
+      if (prey) dir = { x: Math.cos(a), y: Math.sin(a) }; // once it is eaten the stick stays where it was
+      step(s, dir); practiceTick(s);
+    }
+    if (!s.mobs.some(m => m.id === first)) ate++;
+    step(s, { ...dir, power: true });
+    assert.ok(s.events.some(e => e.t === 'power'), `delay ${delay}, seed ${seed}: the skill works`);
+  }
+  assert.ok(ate >= 100, 'the walk does eat the first prey');
+});
+
 // One seed of practice-bots.mjs, which runs eight: every skill shows its own effect, and one that fires and does nothing does not.
 test('every practice skill does what it says, and an inert one is caught', () => {
   assert.equal(animals.length, 51);
