@@ -66,7 +66,7 @@ export function achievements(id,t,lang,before,l) {
   if (!before) return;
   if (rank(l)[0]>before.rank) add(el,'h3',t('rankUp',{name:rank(l)[1+tr]})).className='promotion';
   for (const key of l.goals) if (!before.goals.includes(key))
-    add(el,'p','★ '+t('badge')+' · '+goals[key][tr]).className='badge';
+    add(el,'p','★ '+t('badge')+' · '+goals[key][tr]+(before.pending.includes(key)?' · '+t('earlier'):'')).className='badge';
   for (const key of l.pending) if (!before.pending.includes(key))
     add(el,'p','☆ '+goals[key][tr]+' · '+t('banked'));
   for (const i of sites) for (const row of collected(l,i)) {
@@ -314,7 +314,9 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
     // A page opened just now is already at the top of the screen.
     const fresh=before?collected(l,tab).filter(row=>!before.pages[tab].includes(row)):[];
     for (const row of pages) if (!fresh.includes(row)) story(panel,tab,row[tr+1],'',memoryMood({last:row[0]}));
-    const trigger=stories[tab].find(([key])=>key)[0];
+    // Visits open the unmarked pages. The marked one has its own condition.
+    const trigger=stories[tab].find(([key])=>key)[0], visits=stories[tab].filter(([key])=>!key).length;
+    if ((p.events.sit||0)<visits) add(panel,'p',t('storyVisit'));
     if (!p.events[trigger]) {
       // Only a goat at Can’s own home opens his page. Say where the next one is.
       const goat=tab===1 && !pending && !dry ? board.goat : -1;

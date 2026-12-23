@@ -19,7 +19,7 @@ Three players and three checkers. Rules, boards, scores and saves are unchanged.
 
 - “Guard my roof” is now “Stay home”. It never stopped embers (`fire()` ignores `watchRoof`). The answer lists the bucket, the trust and that embers can still land. Refused lines turn down the order and keep the person available. Ada blames heat only for `norm:risk`. A refused shed has its own lines.
 - `campaignCurrent` holds one fire, so any new campaign fire deletes a saved one. Resume is the main button when a fire is saved. The other button says “Start over” or “Play” and names the fire and turn it deletes. One tap on it is the choice. There is no second confirmation. Try again after a replay goes to the menu if a fire is saved.
-- Goals show under Continue in the village and in two fixed rows during the fire, with the total heat so far and the turns that still bring embers. A star fills early only if nothing later can take it back. A cross means it can no longer be earned.
+- Goals show under Continue in the village and in two fixed rows during the fire, with the total heat so far and the turns that still bring embers. A star fills early only if nothing later can take it back. A cross means it can no longer be earned. A lost fire says goals count only on a win and ticks those met. With no fire burning, the heading counts the turns to hold.
 - The last embers land on turn 10 on every board, so “you win when the embers run out” is true. With no fire burning, the first choice is the next roof that would catch dry within the time a soak lasts. If there is none, the line says to rest.
 - The person called Su in `people.js` is shown as Nur (`shown` in words.js). Never edit `names`: it seeds every answer, so boards and replays would change.
 
@@ -36,21 +36,21 @@ Rules, boards, scores and balance are unchanged. The village used to show everyt
 
 ### Fire 2 taught · 2026-12-22
 
-- `taught()` in guide.js keeps the guide for fire 2 until that player wins it or skips. `guidance.step` stays `evening`, so no new field. `stages()` opens with the goat, then the spread, heat goal, favour and trust goal, one sentence a turn. Wind, embers, energy and trust show from turn 1. A heat goal already missed gets its row and no sentence. Proved on 60 boards × 4 policies × 3 favour sets. Fire 3 has only the shed’s sentence.
-- The guide sends the goat’s owner first. On seeds 1–200 that won and freed the goat every time. Careful play freed it 49 times. Only the owner can free it, and only while the house burns. Whose goat it is comes from the board (`goatOwner`), never from the fire id.
+- `taught()` in guide.js keeps the guide for fire 2 until that player wins it or skips. `guidance.step` stays `evening`, so no new field. `stages()` opens with the goat, then the spread and a live favour, one sentence a turn. Wind, embers and energy show from turn 1. Hearts come with a trust change, a favour that can be called, or a tapped person who refuses for lack of trust. The heat and trust goals wait for the result (“For another try”). The village and menu list all three. Proved on 60 boards × 4 policies × 3 favour sets. Fire 3 has only the shed’s sentence.
+- `advice()` names the roof whose order keeps every home when its usual tip would lose one (`falls`). `risk` marks a weaker pair that would. Praise needs the preview to agree and counts favours (`coolest`). Tested on 60 boards of fires 1 and 2. The guide sends the goat’s owner first. On seeds 1–200 that won and freed the goat every time. Careful play freed it 49 times. Only the owner can free it, and only while the house burns. Whose goat it is comes from the board (`goatOwner`), never from the fire id.
 - `#tip` and `#effect` share one place above Send. A tip shows until a pair is picked. An older save meeting three or more new rules at once still scrolls inside that box on its first turn. The menu lists them in full.
 - On a guided fire the favour button takes the place of Skip, so the advice stays.
 - Played in Chromium from a fresh save, fires 1–4 with visits and favours, 390×844, 390×664 and 360×640, both languages. Fires 5–15 were only opened from saves at turn 1.
 
 ### Taste choices
 
-- Recognise Ada by her flour cloth, Can by his cap, Ece by her frames, Ali by his knit hat, Nur by her sunflower and Cem by his neckerchief. Use 32 px on roofs, 56 in replies and 96 in profiles.
+- Each job a fire has keeps its button and place all fire, disabled when it cannot be used. A firebreak shows no ember mark, because embers cannot land there. Recognise Ada by her flour cloth, Can by his cap, Ece by her frames, Ali by his knit hat, Nur by her sunflower and Cem by his neckerchief. Use 32 px on roofs, 56 in replies and 96 in profiles.
 
 ### Calm first fire · 2026-12-22
 
 Two new players named the first fire screen as the place to quit. Rules, boards, scores, balance and saves are unchanged.
 
-- `stages()` in guide.js decides what a paced, guided first fire shows. It replays the orders, so a reload keeps the stage and no field is saved. The ember marks are on the roofs from the start. The ember line comes with the first roof tapped, or at once if one lands this turn. Lost, spread, trust and energy each come before they can change an order. regression-check.mjs proves that on 60 boards with three policies. One sentence a turn, in the goal rows. Goals wait for the result. Skip shows everything.
+- `stages()` in guide.js decides what a paced, guided first fire shows. It replays the orders, so a reload keeps the stage and no field is saved. The ember marks are on the roofs from the start. The ember line comes with the first roof tapped, or at once if one lands this turn. Lost, spread, trust and energy each come before they can change an order. regression-check.mjs proves that on 60 boards with three policies. One sentence a turn, in the goal rows. The first win lists only earned goals, with no count. Skip shows everything.
 - `advice()` in aims.js is the only source of advice. The guide tip and the line above Send both read it. `wetBy()` tries every job and favour before anything says nobody can wet a roof.
 - `#bar` is sticky and holds the effect line, Rest and Send. Under 836 px tall the readouts move below the people, so the bar covers nobody. Favour fires with jobs do the same up to 900 px, so the call button is clear too. The readouts can sit under the bar until scrolled.
 - A badge opens the Ledger before win 3. Opening it stores only `seen`. Its closeness goal, the closeness rows and the order warning wait for win 4.

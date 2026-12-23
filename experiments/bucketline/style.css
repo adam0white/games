@@ -118,7 +118,8 @@ body[data-screen=game] #eyebrow{white-space:nowrap;letter-spacing:.05em}
 #effect,#tip{font-size:13px;text-align:center;margin:7px 0 0;height:2.6em;overflow-y:auto;font-weight:650}
 #tip{color:var(--foam)}
 #game .row{margin-top:5px}
-#fill{padding:4px 6px}
+/* Two lines fit, so a promise that falls due does not make it taller. */
+#fill{padding:1px 6px;line-height:1.1}
 #options p{margin:.7em 0;color:#dfefed}
 #options h2,#end h2{margin:13px 0}
 #end{text-align:center}
@@ -187,6 +188,8 @@ button:focus-visible,#panel:focus-visible{outline:3px solid white;outline-offset
 .neighbour>div{min-width:0}
 .neighbour b{display:flex;gap:7px;align-items:baseline;line-height:1.15}
 .neighbour span,.neighbour small{overflow:hidden;text-overflow:ellipsis}
+.neighbour b{overflow-wrap:normal}
+.neighbour b small{min-width:0}
 .neighbour span{white-space:nowrap;line-height:1.2}
 .neighbour small,.works small{text-transform:none;letter-spacing:normal;color:var(--amber);white-space:nowrap}
 .neighbour em{color:var(--foam);font-size:13px;font-style:normal;text-align:center}

@@ -21,10 +21,10 @@ import { campaign, mission, earned } from './campaign.js';
 import { available, nextFire, bestScore, checkpointKey } from './progress.js';
 import { village, colors } from './village.js';
 import { tables, answerWords, label, goalText, shown as names } from './words.js';
-import { aims, advice, falls, goatOwner, threatened, wetBy, firstRoof } from './aims.js';
+import { aims, falls, goatOwner, threatened, wetBy, firstRoof } from './aims.js';
 import { face } from './faces.js';
 import { moments } from './moments.js';
-import { guide, newcomer, parts, stages, taught, favourToTell } from './guide.js';
+import { guide, newcomer, newsText, parts, stages, taught } from './guide.js';
 import { audio } from './sound.js';
 
 const page=document;
@@ -67,11 +67,16 @@ function ambience() {
 }
 let dry=false, result, checkpointId, tab='people', closeness, closeTold=true;
 // The readouts the first two fires have brought in. No list means all of them.
-let stage;
+let stage, hearts=false;
 const shows=part=>!stage || stage.shown.has(part);
 function restage() {
   const calm=guiding && coach.step!=='done' && data.paced===true && !film;
   stage=calm?stages(state,asked || coach.step!=='roof'):null;
+  // Someone asked says no for lack of trust, or a favour can be called. Show
+  // the hearts from here on.
+  if (asked && ([speaker,...pair].some(i=>replies[i].reason==='norm:risk') ||
+    pair.some(i=>state.favours?.includes(i) && replies[i].action!==replies[i].plan))) hearts=true;
+  if (hearts) stage?.shown.add('trust');
 }
 let state, post, pair=[], replies, speaker, pass, film, award;
 const show = screens(['menu','options','game','end','town'],page=>{
@@ -106,7 +111,9 @@ function header() {
     .filter(Boolean).join(' · ').replace(' ·  · ',' · '));
   $('wind').dataset.wait=String(!shows('spread'));
   $('lost').dataset.wait=String(!shows('lost'));
-  text('title',t('goal'));
+  // With every fire out, count the turns to the last embers instead.
+  const hold=s.outcome || s.heat.some(burning)?0:s.sparks.findLastIndex(wave=>wave.length)+1-s.turn;
+  text('title',hold>0?t.count('holdOn',hold):t('goal'));
   const wind=s.wind[s.turn];
   const both=s.level===4 && s.turn%2===1;
   text('wind',t('wind')+' '+(both?arrow(-wind):'')+arrow(wind)+(s.wind[s.turn+1]?'  › '+arrow(s.wind[s.turn+1]):''));
@@ -127,23 +134,38 @@ function header() {
 // The first fire keeps its goals until the end. Nothing before it or during
 // it says how to meet them.
 const goalsLater=s=>s.fireId==='buckets' && (data.paced===true || newcomer(data)) && taught(data,s.fireId);
-function goalList(id,s,got) {
+// While fire 2 is new, a pause lists only its goat, like the rows in the fire.
+const goatOnly=s=>s.fireId==='pasture' && taught(data,s.fireId);
+function goalList(id,s,got,first) {
   const m=dry || id!=='results' && goalsLater(s)?null:mission(s.fireId);
   $(id).hidden=!m;
   if (!m) return;
-  text(id,t(id==='results'?'earned':'targets')+' · '+got.length+'/3');
+  const end=id==='results', won=s.outcome==='won', few=id==='progress' && goatOnly(s);
+  // A first win of fire 1 lists what was earned and says that goals come later.
+  const opening=first && s.fireId==='buckets';
+  const met=end && !won?aims(t,{...s,outcome:''}).filter(aim=>aim.state==='done').map(aim=>aim.goal):[];
+  const near=end?earned({...s,outcome:'won'}):[];
+  const goals=opening?got:few?m.goals.filter(goal=>goal==='rescue'):first?[...got,...m.goals.filter(goal=>!got.includes(goal))]:m.goals;
+  text(id,end && !won?t('onlyWins'):opening && !got.length?'':t(end?'earned':'targets')+(few || opening?'':' · '+got.length+'/3'));
+  const say=key=>{
+    const line=document.createElement('span');
+    line.textContent=t(key);
+    $(id).append(line);
+  };
   let landed=0;
-  for (const goal of m.goals) {
+  for (const [k,goal] of goals.entries()) {
+    if (first && !opening && k===got.length) say('another');
     const line=document.createElement('span');
     const star=document.createElement('b'), hit=got.includes(goal);
-    star.textContent=hit?'★ ':'☆ ';
+    star.textContent=hit?'★ ':met.includes(goal)?'✓ ':'☆ ';
     if (hit) {
       star.className='earned';
       star.style.setProperty('--delay',landed++*140+'ms');
     }
-    line.append(star,goalText(t,goal,s,!hit && id==='results' && s.outcome==='won',m.rules.includes('goat')?goatNames(s).own:''));
+    line.append(star,goalText(t,goal,s,end && !near.includes(goal) && (won || !goal.startsWith('fast')),m.rules.includes('goat')?goatNames(s).own:''));
     $(id).append(line);
   }
+  if (opening) say('starsNew');
 }
 function map() {
   $('map').hidden=daily;
@@ -210,7 +232,7 @@ function captioned(id,label,...notes) {
   }
 }
 // Not an evening that would only switch off a building that is ready to help.
-const unspent=(v,tool)=>{ const n=wasted(v,tool); return n?t.count('unspent',n):''; };
+const unspent=(v,tool)=>{ const n=wasted(v,tool); return n?t.count('unspent',n)+(n<v.evenings?' '+t('unspentWork'):''):''; };
 function menu() {
   refresh();
   dry=false;
@@ -364,7 +386,7 @@ function pause() {
   const m=mission(state.fireId);
   text('rule1',t('rule1',{n:state.sparks[7].length}));
   goalList('progress',state,data.fires[m?.id]??[]);
-  if(m && !dry && screen==='game' && !$('progress').hidden) $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
+  if(m && !dry && screen==='game' && !$('progress').hidden && !goatOnly(state)) $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
   $('special').replaceChildren();
   for(const rule of m?.rules??[]) {
     const p=document.createElement('p');
@@ -442,7 +464,8 @@ function roofs(preview) {
       markers,state.due===i?t('due',{name:names[i]}):''];
     // Show both waves, even on the same roof. A soak or break can
     // intercept an incoming ember. Only the preview predicts net heat.
-    if (!state.outcome && h!==RUIN) for (const offset of [0,1]) {
+    // None can land on a firebreak.
+    if (!state.outcome && h!==RUIN && i!==state.gap) for (const offset of [0,1]) {
       const wave=state.sparks[state.turn+offset];
       const n=wave?.reduce((sum,[j,h])=>sum+(j===i?h:0),0);
       if (!n) continue;
@@ -516,14 +539,15 @@ function consult() {
 }
 function orders(s) {
   const m=mission(s.fireId);
-  const choices=jobs(s,post);
+  // Each job this fire can offer keeps its place, also when it is not on offer.
+  const open=jobs(s,post), choices=m?['line','shed','promise','river'].filter(key=>key==='line' || m.rules.includes(key)):open;
   $('jobs').replaceChildren();
   $('jobs').hidden=choices.length===1;
   if(choices.length>1) for(const key of choices) {
     const b=document.createElement('button');
     b.textContent=label(t,'ask',key);
     b.id='ask'+key;
-    b.disabled=Boolean(pass||film);
+    b.disabled=Boolean(pass||film) || !open.includes(key);
     pressed(b,key===job);
     b.onclick=()=>{
       selectJob(key);
@@ -538,7 +562,7 @@ function orders(s) {
   const when={well:1,kiln:5,cape:1};
   const lesson=m?.lesson;
   let tip='';
-  if (stage?.news && s.fireId!=='buckets') tip=newsText(stage.news,s);
+  if (stage?.news && s.fireId!=='buckets') tip=newsText(t,stage.news,s);
   else if (s.due>=0) tip=t('due',{name:names[s.due]});
   else if (job!=='line') tip=job==='shed' && !film && shedRefusal(s) || t(job+'Tip');
   else if (!film && m && lesson!=='line') {
@@ -554,12 +578,6 @@ function orders(s) {
   keep('hasJobs',m?.rules.some(rule=>rule!=='goat'));
   keep('hasFavour',!film && s.prep?.favours?.length);
   text('tip',tip);
-}
-// What the guided fires say about a part when it comes in.
-function newsText(part,s) {
-  const goal=mission(s.fireId).goals.find(g=>part==='goal'+g[0].toUpperCase()+g.slice(1).split(':')[0]);
-  const n=goal?.split(':')[1], who=part==='favour'?favourToTell(s):n;
-  return label(t,'new',part,{n,name:names[who],...(part==='goat'?goatNames(s):{})});
 }
 // Say why the owner of the chosen roof will not take the shed down.
 function shedRefusal(s) {
@@ -641,18 +659,19 @@ function renderOrder() {
   header();
   text('bonuses',bonuses(t,state));
   const s=state;
-  const next=s.sparks.findIndex((wave,i)=>i>=s.turn && wave.length);
+  // A firebreak takes no embers, so it is not named.
+  const waves=s.sparks.map(wave=>wave.filter(([i])=>i!==s.gap));
+  const next=waves.findIndex((wave,i)=>i>=s.turn && wave.length);
   const wave=next===-1?t('clear'):t('wave')+' · '+(next===s.turn?t('now'):t('later',{n:next+1}))+' · '+
-    s.sparks[next].map(([i,h])=>names[i]+' +'+h).join(' / ');
+    waves[next].map(([i,h])=>names[i]+' +'+h).join(' / ');
   $('forecast').replaceChildren(wave);
   const thresholds=document.createElement('span');
   thresholds.textContent=[shows('spread')&&t('heat'),t('emberKey')].filter(Boolean).join(' · ');
   $('forecast').append(thresholds);
   $('forecast').dataset.wait=String(!shows('embers'));
-  // Goals wait for the second fire. Their rows explain what just appeared.
-  const kindOf=goal=>goal.split(':')[0];
-  const rows=stage && s.fireId==='buckets'?[{state:'news',text:stage.news?newsText(stage.news,s):''}]
-    :[...aims(t,s).filter(({goal})=>kindOf(goal)==='rescue' || shows(label(k=>k,'goal',kindOf(goal)))),
+  // Goals wait for the second fire, which opens with its goat alone.
+  const rows=stage && s.fireId==='buckets'?[{state:'news',text:stage.news?newsText(t,stage.news,s):''}]
+    :[...aims(t,s).filter(({goal})=>!stage || goal==='rescue'),
       ...(shows('falls')?[{state:'falls',text:falls(s)?t('falls',{n:falls(s)}):t('clear')}]:[])];
   $('aims').replaceChildren(...rows.map(aim=>{
     const line=document.createElement('span');
@@ -727,7 +746,7 @@ function renderOrder() {
   roofs(preview);
   let effect=film?t('fill'):job==='river'?t('pickRiver'):s.heat.some(burning)?t('solo'):toWait(s);
   if (plan) {
-    const lines=sites.filter(i=>plan.cool[i]).map(i=>names[i]+' −'+plan.cool[i]);
+    const lines=sites.filter(i=>plan.cool[i]).map(i=>t('roofCool',{own:t('own'+i),n:plan.cool[i]}));
     if (job==='river') lines.push(t(plan.trip?'lastBoat':'failedTrip'));
     if (plan.gap>=0) lines.push(t('costShed'));
     if (plan.actions.includes('rescue')) lines.push(t('freed'));
@@ -794,6 +813,7 @@ function begin(s,resuming=false,revision=data.revision) {
   closeness=(dry?tonight(data,true).village:data.town).people.map(p=>p.standing);
   film=pass=null;
   coach.begin(data);
+  hearts=false;
   guiding=!auto && !dry && coach.step!=='done' && taught(data,s.fireId);
   recap();
   award='';
@@ -810,12 +830,13 @@ function nextOrder() {
   asked=false;
   pair=[];
   job='line';
+  // The roof the guide is about to name.
   post=firstRoof(state,hottest(state));
-  // Light the roof the guide is about to name.
-  if (guiding && coach.step==='evening') post=advice(state).roof??post;
   consult();
   if (!film && !dry) rec?.event('council',{turn:state.turn,post,answers:replies.map(r=>[r.verdict,r.reason,r.action])});
 }
+// The first two fires say more, or less, when a new player first wins them.
+const firstWin=(d,s)=>!dry && d.paced===true && s.outcome==='won' && ['buckets','pasture'].includes(s.fireId) && !d.fires[s.fireId];
 function commit(move) {
   if (pass || film || screen!=='game') return;
   const plan=dispatch(state,move,replies);
@@ -823,9 +844,8 @@ function commit(move) {
   if (!dry) rec?.event('order',{move,actions:plan.actions,reasons:crew(move).map(i=>replies[i].reason),heat:next.heat,water:next.water});
   if (!update(d=>{
     if (stamp(d,state,dry)!==checkpointId) return false;
-    const before=next.outcome?snapshot(d.ledger):null;
-    result=advance(d,next,dry);
-    result.before=before;
+    const before=next.outcome?snapshot(d.ledger):null, first=firstWin(d,next);
+    result=Object.assign(advance(d,next,dry),{before,first});
     if (guiding) {
       if (move.length || next.outcome || coach.step==='evening') coach.sent(state);
       coach.store(d);
@@ -911,13 +931,7 @@ function finish() {
     : summary);
   text('lesson',t('damage',{n:s.damage,trust:s.trust.reduce((a,b)=>a+b)*5,water:s.water*3,
     saved:(6-losses(s))*200, win:s.outcome==='won'?1000:0, time:15*(LIMIT-s.turn)}));
-  goalList('results',s,earned(s));
-  // The first fire kept its goals back. Say what the stars are.
-  if (stage && !replaying && s.fireId==='buckets' && s.outcome==='won') {
-    const line=document.createElement('span');
-    line.textContent=t('starsNew');
-    $('results').prepend(line);
-  }
+  goalList('results',s,earned(s),!replaying && result?.first);
   text('award',replaying?'':award);
   $('outcome').focus?.({preventScroll:true});
   tomorrow('#tomorrow',{on:Boolean(s.day),zone:'utc',day:s.day,lang});
@@ -937,9 +951,8 @@ function load(record,watch) {
       closeTold=parts(data).watch;
       if (!update(d=>{
         if (stamp(d,restored,false)!==JSON.stringify(record)) return false;
-        const before=snapshot(d.ledger);
-        result=advance(d,restored,false);
-        result.before=before;
+        const before=snapshot(d.ledger), first=firstWin(d,restored);
+        result=Object.assign(advance(d,restored,false),{before,first});
       })) return conflict();
       state=restored;
       recap();

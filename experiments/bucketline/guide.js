@@ -1,7 +1,6 @@
 import { start, save, play, council, losses, burning, hottest, RUIN, SPREAD } from './sim.js';
-import { advice, landing, mostCooling } from './aims.js';
-import { mission } from './campaign.js';
-import { shown as names } from './words.js';
+import { advice, coolest, falling, goatOwner, landing } from './aims.js';
+import { label, shown as names } from './words.js';
 
 // A pre-guide save with a play history has already learnt the controls.
 // A setting change or a look around the map is not play.
@@ -39,44 +38,44 @@ const parted={
 // Fire 2 opens with what fire 1 ended with. The wind shows from the start,
 // because the hottest roof can spread at once. Its sentence follows the goat's.
 const refuses=s=>s.favours.find(i=>{ const r=council(s,hottest(s))[i]; return r.action!==r.plan; });
-// Calling this favour would cost the trust that a goal asks for.
-const costsGoal=s=>Boolean(s.favours?.some(i=>mission(s.fireId).goals.includes('trust:'+i)));
+const favourDue=s=>s.favours?.length>0 && (refuses(s)!==undefined || s.turn>=4);
 const second={
   lost:parted.lost,
   goat:s=>s.goat>=0,
   spread:()=>true,
-  goalHeat:s=>s.turn>=2,
-  favour:s=>s.favours?.length>0 && (refuses(s)!==undefined || s.turn>=4),
-  goalTrust:s=>s.turn>=3 || costsGoal(s),
+  favour:favourDue,
+  // Fire 1 explained the hearts. They come back, without a sentence, when
+  // trust has moved or a favour would cost it. main.js also shows them once
+  // someone who is asked refuses for lack of trust.
+  trust:s=>s.trust.some((n,i)=>n!==start(save({...s,moves:[]})).trust[i]) || favourDue(s),
 };
 const lessons={
-  buckets:{parts:parted,open:[],later:[]},
-  // These three wait for their sentence. A trust goal that a favour would
-  // cost shows from the start, and its sentence comes before the favour’s.
-  pasture:{parts:second,open:['embers','energy','trust'],later:['favour','goalHeat','goalTrust']},
+  buckets:{parts:parted,open:[],silent:[]},
+  pasture:{parts:second,open:['embers','energy'],silent:['trust']},
 };
-const heatMissed=s=>s.damage>Number(mission(s.fireId).goals.find(g=>g.startsWith('heat:')).split(':')[1]);
-export const favourToTell=s=>refuses(s) ?? s.favours[0];
+// What the guided fires say about a part when it comes in.
+export function newsText(t,part,s) {
+  const i=part==='favour'?refuses(s) ?? s.favours[0]:goatOwner(s);
+  return label(t,'new',part,{name:names[i],own:t('own'+i)});
+}
 // Rebuilt from the orders, so a reload keeps the stage and the save needs no
 // new field. One sentence a turn. The rest wait their turn.
 export function stages(final,asked) {
   let s=start(save(final)), news;
-  const {parts,open,later}=lessons[final.fireId];
-  const shown=new Set(open), due=new Set(), waiting=[], order=Object.keys(parts);
-  const early=final.fireId==='pasture' && costsGoal(s);
-  if (early) order.splice(order.indexOf('favour'),0,order.pop());
+  const {parts,open,silent}=lessons[final.fireId];
+  const shown=new Set(open), due=new Set(), order=Object.keys(parts);
+  let waiting=[];
   for (let k=0;;k++) {
     const move=final.moves[k];
     for (const part of order) if (!due.has(part) && parts[part](s,move?move.length>0:asked)) {
       due.add(part);
-      if (!later.includes(part) || early && part==='goalTrust') shown.add(part);
-      // A goal already missed needs its row, not advice.
-      if (part==='goalHeat' && heatMissed(s)) shown.add(part);
-      else waiting.push(part);
+      shown.add(part);
+      if (!silent.includes(part)) waiting.push(part);
     }
+    // A favour already used needs no sentence.
+    if (!s.favours?.length) waiting=waiting.filter(part=>part!=='favour');
     waiting.sort((a,b)=>order.indexOf(a)-order.indexOf(b));
     news=waiting.shift();
-    if (news) shown.add(news);
     if (!s.heat.some(burning)) shown.add('falls');
     if (!move) return {shown,news};
     s=play(s,move);
@@ -131,19 +130,35 @@ export function guide() {
     return true;
   }
   // Not while water or embers come first. One piece of advice at a time.
-  const spareTip=s=>step==='evening' && !seen.has('helpSpare') && s.spare.some(Boolean) && advice(s).kind==='cool' && !freeing(s);
-  // The goat comes first while its house burns, unless another home is about
-  // to fall. Freeing it at once won and met the goal on all of 200 boards.
-  const freeing=s=>s.goat>=0 && burning(s.heat[s.goat]) && mission(s.fireId).goals.includes('rescue') &&
-    (s.heat[hottest(s)]<RUIN-2 || hottest(s)===s.goat);
+  const spareTip=s=>{
+    if (step!=='evening' || seen.has('helpSpare') || !s.spare.some(Boolean)) return false;
+    const {kind,goat,falls}=advice(s);
+    return kind==='cool' && !goat && !falls;
+  };
   // Praise a pair only when it does what the tip asked for.
-  function judge(s,roof,plan,t) {
+  function judge(s,roof,pair,plan,t) {
     const now=plan.cool[roof], name=names[roof];
     if (now>=Math.min(s.heat[roof],7)) return t('guideSend');
-    const most=mostCooling(s,roof);
-    return now<most?t(now?'guideWeak':'guideMiss',{name}):t('guideBest',{name});
+    const {most,plain,call}=coolest(s,roof);
+    if (now>=most) return t('guideBest',{name});
+    const mine=coolest(s,roof,...pair);
+    if (now>=plain || mine.most>plain) return t('guideCall',{who:names[mine.most>plain?mine.call:call],name});
+    return t(now?'guideWeak':'guideMiss',{name});
   }
   function prompt(s,pair,speaker,replies,t,plan,post) {
+    if (step==='done') return '';
+    const {kind,roof,goat,falls,risk,call}=advice(s);
+    const lost=plan && (falls || risk)?falling(s,plan):[];
+    const list=homes=>homes.map(i=>names[i]).join(t('and'));
+    // A home falls this turn and some order keeps it. Nothing comes before that.
+    if (falls && step!=='read' && !(step==='pick' && post===roof && call===undefined)) {
+      if (plan && !lost.length) return t('guideSend');
+      if (plan && post===roof && call===undefined) return t('guideFalls',{homes:list(lost)});
+      return t(falls.includes(roof)?'guideSave':'guideSaveFor',{name:names[roof],n:s.heat[roof],homes:list(falls)})+
+        (call===undefined?'':' '+t('byFavour'));
+    }
+    if (risk && lost.length && step!=='read') return post===roof?t('guideFalls',{homes:list(lost)})
+      :t(goat?'guideGoat':'guideNext',{name:names[goat?s.goat:roof],roof:names[roof],n:s.heat[roof]});
     if (step==='roof' && s.heat.some(burning)) {
       const i=hottest(s);
       return t('guideRoof',{name:names[i],n:s.heat[i]});
@@ -151,24 +166,28 @@ export function guide() {
     if (step==='pick' && pair.length<2)
       return t(replies.filter(r=>r.action===r.plan).length<2?'guideCounter':'guidePick');
     if (step==='read' && pair.length===2) return t('guideRead',{name:names[speaker]});
-    if (step==='send' && plan) return judge(s,burning(s.heat[post])?post:hottest(s),plan,t);
+    if (step==='send' && plan) return judge(s,burning(s.heat[post])?post:hottest(s),pair,plan,t);
     if (step!=='evening') return '';
-    if (freeing(s)) {
-      const i=hottest(s), rescue=plan?.actions.includes('rescue');
-      if (rescue && !plan.cool[i] && mostCooling(s,i,s.goat)) return t('guideGoatAdd',{name:names[s.goat],roof:names[i]});
-      return rescue?t('guideGo'):t('guideGoat',{name:names[s.goat],roof:names[i],n:s.heat[i]});
+    if (goat) {
+      const name=names[s.goat];
+      if (!plan?.actions.includes('rescue')) return t('guideGoat',{name,roof:names[roof],n:s.heat[roof]});
+      if (plan.cool[roof]) return t('guideGo');
+      return t(coolest(s,roof,s.goat).most?'guideGoatAdd':'guideFrees',{name,roof:names[roof]});
     }
     if (!plan && spareTip(s)) {
       const i=s.spare.findIndex(Boolean);
       return t(s.spare[i]>1?'helpSpare':'helpSpareLast',{name:names[i]});
     }
-    const {kind,roof}=advice(s);
-    if (plan && (kind==='water'?plan.refill>0:kind==='wet' && plan.cool[roof]>0)) return t('guideGo');
+    // Praise the pair only when both of them help.
+    const both=(...jobs)=>plan.actions.every(action=>jobs.includes(action));
+    if (plan && kind==='wet' && plan.cool[roof]) return t(both('line','screen')?'guideGo':'guideWets',{name:names[roof]});
+    if (plan && kind==='water' && plan.water+plan.refill>s.water)
+      return t(both('pump')?'guideGo':'guidePumps',{n:plan.water+plan.refill-s.water});
     if (kind==='water') return t(replies.some(r=>r.action==='pump')?'guideWater':'guideWaterRest');
-    if (kind==='cool' && plan && post===roof) return judge(s,roof,plan,t);
+    if (kind==='cool' && plan && post===roof) return judge(s,roof,pair,plan,t);
     const next=landing(s);
     return t({hold:'guideHold',wet:'guideWet',rest:'guideRest',cool:'guideNext'}[kind],{name:names[roof],n:s.heat[roof],
-      names:next.roofs.map(i=>names[i]).join(t('and')),when:when(t,s,next.wait)});
+      names:list(next.roofs),when:when(t,s,next.wait)});
   }
   return {
     begin,store,prompt,

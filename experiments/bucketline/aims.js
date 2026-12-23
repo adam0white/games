@@ -1,6 +1,6 @@
 // What the fire screen says about the goals and the next embers. Display only.
 import { mission, earned } from './campaign.js';
-import { burning, council, dispatch, hasSpare, hottest, jobs, legal, save, start, RUIN, SPREAD } from './sim.js';
+import { burning, council, dispatch, fire, hasSpare, hottest, jobs, legal, save, sites, start, valid, RUIN, SPREAD } from './sim.js';
 import { shown } from './words.js';
 
 // Turns that still bring embers. One can hit two roofs. The last lands on turn 10, the first turn that can win.
@@ -37,21 +37,68 @@ export function wetBy(s,i) {
 export const canWet=(s,i)=>wetBy(s,i)!=='';
 // Whose goat is in this fire, also after it is safe or lost.
 export const goatOwner=s=>s.fireId?start(save({...s,moves:[]})).goat:-1;
-// The most any two people, or that one and another, could take off that roof.
-export function mostCooling(s,roof,one=-1) {
-  const replies=council(s,roof);
-  let most=0;
-  for (const move of legal(s)) if (move[0]===roof && move.length===3 && (one<0 || move.includes(one,1)))
-    most=Math.max(most,dispatch(s,move,replies).cool[roof]);
-  return most;
+// Every order with its plan, then the same orders with a favour called.
+function* plans(s) {
+  const asked=new Map();
+  const plan=move=>{
+    const [post,,,job,,call]=move, key=[post,job,call].join();
+    if (!asked.has(key)) asked.set(key,council(s,post,job,call));
+    return {move,call,plan:dispatch(s,move,asked.get(key))};
+  };
+  const moves=[...legal(s)].filter(move=>move.length);
+  yield* moves.map(plan);
+  for (const call of s.favours ?? []) for (const [post,a,b,job='line',c=null] of moves) {
+    const move=[post,a,b,job,c,call];
+    if (valid(s,move)) yield plan(move);
+  }
+}
+const isLine=move=>(move[3] ?? 'line')==='line';
+// The most any two people, or any with these among them, could take off that roof,
+// and whose favour it takes. No favour if another pair does as much.
+export function coolest(s,roof,...these) {
+  let most=0, plain=0, call;
+  for (const {move,plan,call:called} of plans(s)) if (move[0]===roof && isLine(move) && these.every(i=>move.slice(1,3).includes(i))) {
+    if (called===undefined) plain=Math.max(plain,plan.cool[roof]);
+    if (plan.cool[roof]>most) { most=plan.cool[roof]; call=called; }
+  }
+  return {most,plain,call};
+}
+// The goat comes first while its house burns, unless another home is about
+// to fall. Freeing it at once won and met the goal on all of 200 boards.
+const goatNow=s=>s.goat>=0 && burning(s.heat[s.goat]) && mission(s.fireId).goals.includes('rescue') &&
+  (s.heat[hottest(s)]<RUIN-2 || hottest(s)===s.goat);
+// The homes this plan would lose this turn.
+export function falling(s,plan) {
+  const {heat}=fire(s,plan);
+  return sites.filter(i=>s.heat[i]!==RUIN && heat[i]===RUIN);
 }
 // The one piece of advice for this turn. The guide and the line above Send
-// both read it, so they cannot disagree.
+// both read it, so they cannot disagree. If doing it could lose a home that
+// another order keeps, that order's roof comes first. `falls` says for whom.
+// `risk` says that a weaker pair at the usual roof would lose one.
 export function advice(s) {
+  const usual=habit(s), falls=falling(s,dispatch(s,[]));
+  // Water never adds heat, so a home that stands through a rest is safe.
+  if (!falls.length) return usual;
+  const all=[...plans(s)], keep=all.filter(({plan})=>!falling(s,plan).length);
+  if (!keep.length) return usual;
+  if (usual.kind==='cool') {
+    const {roof,goat}=usual;
+    const asked=all.filter(({move,plan,call})=>move[0]===roof && isLine(move) && call===undefined && (!goat || plan.actions.includes('rescue')));
+    const most=Math.min(s.heat[roof],7,Math.max(...asked.map(({plan})=>plan.cool[roof])));
+    if (asked.every(one=>one.plan.cool[roof]<most || keep.includes(one))) return {...usual,risk:true};
+  }
+  const byHeat=(a,b)=>s.heat[b]-s.heat[a], order=[...falls.toSorted(byHeat),...sites.toSorted(byHeat)];
+  const free=keep.filter(({call})=>call===undefined), from=free.length?free:keep;
+  const roof=order.find(i=>from.some(({move})=>move[0]===i));
+  return {kind:'cool',roof,falls,call:from.find(({move})=>move[0]===roof).call};
+}
+function habit(s) {
   const ember=threatened(s);
   if (!s.heat.some(burning))
     return ember<0?{kind:'hold'}:{kind:canWet(s,ember)?'wet':'rest',roof:ember};
   const roof=hottest(s);
+  if (goatNow(s)) return {kind:'cool',roof,goat:true};
   // The shed keeps embers off a roof. It does not cool one.
   if (s.water<2 && (s.heat[roof]<SPREAD || ['','shed'].includes(wetBy(s,roof)))) {
     // One bucket is no pair, but it is enough to wet a cold roof in time.
@@ -61,11 +108,11 @@ export function advice(s) {
   }
   return {kind:'cool',roof};
 }
-// Fight the hottest fire. With none, wet the roof that needs it.
+// The roof the advice is about, else the hottest, else the next to be hit.
 export function firstRoof(s,hottest) {
+  const {roof}=advice(s);
+  if (roof!==undefined) return roof;
   if (s.heat.some(burning)) return hottest;
-  const dry=threatened(s);
-  if (dry>=0) return dry;
   return s.sparks.slice(s.turn).flat().find(([i])=>s.heat[i]!==RUIN)?.[0] ?? hottest;
 }
 
@@ -83,7 +130,7 @@ export function aims(t,s) {
     switch (kind) {
       case 'heat': value=t('aimMax',{now:s.damage,max:n}); missed=!hit; done=hit && on; break;
       case 'trust': value='♥ '+s.trust[n]+'/3'; done=hit && on; break;
-      case 'spare': value=count(s.used); break;
+      case 'spare': value=hit?t('aimDone'):count(s.used); break;
       case 'reserve': value=t('aimMin',{now:s.water,min:n}); done=hit && on; break;
       case 'fast': value=t('aimTurn',{now:s.turn+Number(!on)}); missed=on?!hit:s.turn>=+n; done=hit && on; break;
       case 'kept': missed=s.broken>0; done=hit && on; value=t(hit?'aimSoFar':'aimOpen'); break;

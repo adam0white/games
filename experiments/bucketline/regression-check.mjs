@@ -1702,7 +1702,9 @@ for (const [lang,t] of Object.entries(tables)) {
     // With an empty well and no spare, never ask anyone to cool.
     for (let n=1;n<=60;n++) for (let s=first(n);!s.outcome;s=play(s,s.turn%2?[]:choose(s,'careless'))) {
       const empty={...s,water:0,spare:sites.map(()=>0)}, i=advice(empty).roof ?? hottest(empty);
-      if (['cool','wet'].includes(advice(empty).kind)) assert.ok(council(empty,i).some(r=>r.action==='screen'),n+' '+s.turn);
+      // A home about to fall can be kept without well water, by its owner or a spare.
+      if (advice(empty).falls) assert.ok([...legal(empty)].some(m=>m[0]===i && !falling(empty,dispatch(empty,m,council(empty,i))).length),n+' '+s.turn);
+      else if (['cool','wet'].includes(advice(empty).kind)) assert.ok(council(empty,i).some(r=>r.action==='screen'),n+' '+s.turn);
       assert.ok(advice({...empty,heat:[0,8,0,0,0,0]}).kind!=='cool' || council({...empty,heat:[0,8,0,0,0,0]},1).some(r=>r.action==='screen'));
     }
   });
@@ -1734,7 +1736,7 @@ for (const [lang,t] of Object.entries(tables)) {
     a.click('townLink'); a.click('neighbour1'); a.click('dosit');
     const page1=stories[1].find(([id])=>!id)[lang==='tr'?2:1];
     assert.equal((all(a.get('panel'))+all(a.get('milestones'))).split(page1).length-1,1);
-    assert.ok(all(a.get('panel')).includes(t.storyNext1));
+    assert.ok(all(a.get('panel')).includes(t.storyNext1) && all(a.get('panel')).includes(t.storyVisit));
     a.click('toPeople');
     a.click('neighbour1');
     assert.ok(all(a.get('panel')).includes(page1),'it stays on the page afterwards');
@@ -1742,6 +1744,7 @@ for (const [lang,t] of Object.entries(tables)) {
     seed(d);
     const b=await page(lang);
     b.click('townLink'); b.click('neighbour1');
+    assert.ok(!all(b.get('panel')).includes(t.storyVisit),'all three are open');
     assert.ok(all(b.get('panel')).includes(t.hitSit));
     assert.ok(!all(b.get('panel')).includes(fill(t.times,{what:t.hitSit,n:3})));
   });
@@ -1755,11 +1758,11 @@ for (const [lang,t] of Object.entries(tables)) {
 }
 
 // Fire 2 is taught like fire 1, and every line is true.
-import { taught } from './guide.js';
+import { newsText, taught } from './guide.js';
 import { wasted } from './town.js';
-import { landing, mostCooling, wetBy, goatOwner } from './aims.js';
+import { aims, coolest, falling, firstRoof, landing, wetBy, goatOwner } from './aims.js';
 import { goalText, label } from './words.js';
-import { dispatch, legal, valid } from './sim.js';
+import { dispatch, legal, valid, jobs as jobsAt } from './sim.js';
 
 // A player whose first fire was on this build, back from it with evenings left.
 const learner=(n,town={})=>({...wins(1),guidance:{step:'evening',seen:['helpSpare']},seed:n,town:{evenings:0,...town}});
@@ -1770,8 +1773,8 @@ const goatFirst=s=>{
   return others.sort((a,b)=>play(s,a).damage-play(s,b).damage)[0];
 };
 
-test('the second fire never hides a readout that bears, and tells everything by turn 9',()=>{
-  let states=0;
+test('the second fire never hides a readout that bears, and tells the goat, the wind and a live favour by turn 9',()=>{
+  let states=0, calm=0;
   for (let n=1;n<=60;n++) for (const favours of [[],[1],[0,4]]) for (const pick of [...Object.values(orders),goatFirst]) {
     let k=0;
     const told=new Set();
@@ -1779,17 +1782,21 @@ test('the second fire never hides a readout that bears, and tells everything by 
       const {shown,news}=stages(s,true), at=[n,favours,s.turn].join(' ');
       states++;
       if (news) { assert.ok(!told.has(news),at+news); told.add(news); }
-      // Wind, embers, energy and trust are there from the first turn.
-      for (const part of ['embers','energy','trust','spread']) assert.ok(shown.has(part),at+part);
+      // Wind, embers and energy are there from the first turn.
+      for (const part of ['embers','energy','spread']) assert.ok(shown.has(part),at+part);
+      // Trust is there once it has moved and beside a favour.
+      if (news==='favour' || s.trust.some((v,i)=>v!==second(n,favours).trust[i])) assert.ok(shown.has('trust'),at+'trust');
+      else if (!favours.length) { assert.ok(!shown.has('trust') || k>0,at); if (!k) calm++; }
+      if (s.favours.some(i=>{ const r=council(s,hottest(s))[i]; return r.action!==r.plan; })) assert.ok(shown.has('trust'),at);
       if (play(s,[]).heat.includes(11)) assert.ok(shown.has('lost'),at);
       if (!s.heat.some(h=>h>0 && h<11)) assert.ok(shown.has('falls'),at);
-      // Calling Can’s favour costs the trust goal, so the goal is never hidden from it.
-      if (favours.includes(1)) assert.ok(shown.has('goalTrust') && (news!=='favour' || told.has('goalTrust')),at);
+      // The other two goals wait for the result.
+      assert.ok(!['goalHeat','goalTrust'].some(part=>shown.has(part)),at);
       if (!k) assert.equal(news,'goat',at);
-      if (k===8) for (const part of ['spread','goalHeat','goalTrust',...(s.favours.length?['favour']:[])]) assert.ok(told.has(part) || part==='goalHeat' && shown.has(part) && s.damage>43,at+part);
+      if (k===8) for (const part of ['spread',...(s.favours.length?['favour']:[])]) assert.ok(told.has(part),at+part);
     }
   }
-  assert.ok(states>5000);
+  assert.ok(states>5000 && calm===240,states+' '+calm);
 });
 
 test('sending the goat’s owner first wins and frees it, so the guide may say so',()=>{
@@ -1816,7 +1823,12 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.equal(rows(a).length,1);
     assert.ok(rows(a)[0].includes(fill(t.aimRescue,{own})));
     // The wind and the energy bear on the first order. A fallen home does not.
-    assert.deepEqual(waits(a),[false,true,false,false,false]);
+    // Trust shows beside a favour that can be called.
+    assert.deepEqual(waits(a),[false,true,false,false,!stages(s,true).shown.has('trust')]);
+    a.click('pause');
+    assert.equal(all(a.get('progress')).split('☆').length-1,1);
+    assert.ok(all(a.get('progress')).includes(fill(t.goalRescue,{own})));
+    a.click('return');
     let before=rows(a).length;
     const told=new Set([a.get('tip').textContent]);
     while (true) {
@@ -1830,8 +1842,13 @@ for (const [lang,t] of Object.entries(tables)) {
       b.click('resume');
       assert.deepEqual([rows(b),waits(b),b.get('tip').textContent,b.get('prompt').textContent],[rows(a),waits(a),text,a.get('prompt').textContent]);
     }
-    assert.ok(told.has(t.newSpread) && told.has(fill(t.newGoalHeat,{n:43})) && told.has(fill(t.newGoalTrust,{name:'Can'})));
-    assert.equal(before,4);
+    assert.ok(told.has(t.newSpread));
+    // The goat and the embers left. The other goals come with the result.
+    assert.ok(before<=2);
+    const result=all(a.get('results')), got=earned(s);
+    assert.ok(result.includes(got.length+'/3'));
+    if (!got.includes('heat:43')) assert.ok(result.includes(t.another) && result.includes(fill(t.missHeat,{now:s.damage,n:43})),result);
+    if (!got.includes('trust:1')) assert.ok(result.includes(t.another) && result.includes(fill(t.missTrust,{name:'Can',now:s.trust[1]})),result);
     // Won, so the guide is over. Fire 3 brings only the shed.
     assert.equal(taught(saved(),'pasture'),false);
     a.click('forward');
@@ -1907,7 +1924,7 @@ for (const [lang,t] of Object.entries(tables)) {
       assert.ok(all(a.get('panel')).includes(t.storyNext1+' '+fill(t.goatNext,{own:t['own'+owner]})));
     }
   });
-  test(lang+' the first menu is one chapter without goals, and a miss shows the number reached',async()=>{
+  test(lang+' the first menu is one chapter without goals, the first win lists no miss, and a later miss shows the number reached',async()=>{
     const shownFires=p=>campaign.filter(m=>p.get('map').children.includes(p.get('fire'+m.index))).length;
     seed({});
     const a=await page(lang);
@@ -1930,10 +1947,20 @@ for (const [lang,t] of Object.entries(tables)) {
     const b=await page(lang);
     b.click('resume');
     send(b,replay(saved().campaignCurrent),s.moves.at(-1));
-    const got=all(b.get('results'));
-    assert.ok(got.includes(fill(t.missHeat,{now:s.damage,n:23})),got);
-    assert.ok(got.includes(fill(t.missTrust,{name:'Ada',now:s.trust[0]})),got);
+    const got=all(b.get('results')), stars=earned(s).length;
+    assert.doesNotMatch(got,/☆|\/3/);
+    assert.equal(got.split('★').length-1,stars);
+    assert.ok(got.includes(t.starsNew));
     assert.ok(all(b.get('retry')).includes(t.villageFirst));
+    // The same win again: now the goals are known, so each miss has its number.
+    seed({...saved(),campaignCurrent:save({...s,moves:s.moves.slice(0,-1)})});
+    const again=await page(lang);
+    again.click('resume');
+    send(again,replay(saved().campaignCurrent),s.moves.at(-1));
+    const missed=all(again.get('results'));
+    assert.ok(missed.includes(stars+'/3'));
+    assert.ok(missed.includes(fill(t.missHeat,{now:s.damage,n:23})),missed);
+    assert.ok(missed.includes(fill(t.missTrust,{name:'Ada',now:s.trust[0]})),missed);
     b.click('home');
     assert.equal(shownFires(b),15);
     assert.equal(b.get('goals').hidden,false);
@@ -1976,19 +2003,32 @@ for (const [lang,t] of Object.entries(tables)) {
           const replies=council(s,post), plan=dispatch(s,[post,i,j],replies);
           const text=coach.prompt(s,[i,j],i,replies,say,plan,post);
           const praise=[t.guideSend,t.guideGo].includes(text);
-          if (kind==='cool' || step==='send') {
+          const all=(...jobs)=>plan.actions.every(a=>jobs.includes(a));
+          if (text===t.guideGo) {
+            assert.ok(kind==='water'?all('pump'):all('line','screen'),plan.actions.join());
+            // Count what each did: water taken, a spare brought, a roof screened, a pump turned.
+            const did=kind==='water'?plan.refill/2:s.water-plan.water+plan.shield.length;
+            assert.ok(did+(plan.brought?.length ?? 0)>=2,at+' '+did);
+            seenKinds.add('go'+kind);
+          }
+          if (advice(s).falls || advice(s).risk && falling(s,plan).length) {
+            assert.equal(praise,!falling(s,plan).length,text);
+            seenKinds.add('falls'+praise);
+          } else if (kind==='cool' || step==='send') {
             const full=plan.cool[step==='send'?post:want]>=Math.min(s.heat[step==='send'?post:want],7);
             assert.equal(praise,full,text);
             const at=step==='send'?post:want;
-            if (!full && post===at) assert.equal(text===fill(t.guideBest,{name:shownNames[at]}),plan.cool[at]===mostCooling(s,at));
-          } else if (kind==='water') assert.equal(praise,plan.refill>0);
-          else if (kind==='wet') assert.equal(praise,plan.cool[roof]>0);
+            if (!full && post===at) assert.equal(text===fill(t.guideBest,{name:shownNames[at]}),plan.cool[at]===coolest(s,at).most);
+          } else if (kind==='water') {
+            const more=plan.water+plan.refill-s.water;
+            assert.equal(praise || text===fill(t.guidePumps,{n:more}),more>0,text);
+          } else if (kind==='wet') assert.equal(praise || text===fill(t.guideWets,{name:shownNames[roof]}),plan.cool[roof]>0,text);
           else assert.ok(!praise);
-          seenKinds.add((step==='send'?'send':kind)+praise);
+          seenKinds.add(step==='send'?'send'+praise:kind+(kind==='water'?plan.water+plan.refill>s.water:praise));
         }
       }
     }
-    for (const k of ['sendtrue','sendfalse','cooltrue','coolfalse','wettrue','wetfalse','watertrue','waterfalse']) assert.ok(seenKinds.has(k),k);
+    for (const k of ['sendtrue','sendfalse','cooltrue','coolfalse','wettrue','wetfalse','watertrue','waterfalse','fallstrue','fallsfalse','gowet']) assert.ok(seenKinds.has(k),k);
   });
   test(lang+' “nobody can wet this roof” is true with a boat, a favour and a shed',async()=>{
     const out=s=>!s.heat.some(h=>h>0 && h<11) && threatened(s)>=0;
@@ -2086,7 +2126,7 @@ test('the lines two players misread are gone',()=>{
   assert.doesNotMatch(en.permanent,/kinds of/);
   assert.match(tr.voiceguard00,/Fırıncıyım/);
   assert.match(tr.voicedeferred00,/Fırıncıyım/);
-  for (const t of [en,tr]) for (const key of ['rebuild','favourHow','shedTip','newGoat','newFavour','newGoalHeat','newGoalTrust','newSpread'])
+  for (const t of [en,tr]) for (const key of ['rebuild','favourHow','shedTip','newGoat','newFavour','newSpread'])
     assert.ok(t[key].split(/[.!?](?:\s|$)/).filter(Boolean).length<=4,key);
 });
 
@@ -2107,4 +2147,215 @@ test('the drawn well rises and widens with the counter and never hides under its
   assert.ok(full.top>four.top && full.radius>four.radius);
   assert.ok(room.top>.35 && room.top<four.top,'four of seven is a little lower');
   assert.ok(level(1,[]).top>.35);
+});
+
+// Last pass before the merge.
+import { goals as badges } from './ledger.js';
+import { guide } from './guide.js';
+
+const callable=(s,post)=>(s.favours??[]).flatMap(j=>sites.filter(k=>k!==j).map(k=>[post,Math.min(j,k),Math.max(j,k),'line',null,j])).filter(m=>valid(s,m));
+const orderPlan=(s,m)=>dispatch(s,m,m.length?council(s,m[0],m[3],m[5]):[]);
+const everyMove=s=>[...legal(s),...sites.filter(i=>s.heat[i]!==11).flatMap(i=>callable(s,i))];
+
+for (const [lang,t] of Object.entries(tables)) {
+  const say=(k,v={})=>fill(t[k],v);
+  test(lang+' no tip loses a name when a favour is called on any turn',async()=>{
+    let told=0;
+    const coach=guide();
+    for (let n=1;n<=60;n++) for (const favours of [[0],[1],[2,4]]) for (let at=0;at<9;at++)
+      for (let s=second(n,favours);!s.outcome;) {
+        const {news}=stages(s,true), text=news?newsText(say,news,s):'';
+        assert.doesNotMatch(text,/undefined|NaN|\{/,[n,favours,at,s.turn].join(' '));
+        // The guide too, before and after a pair is picked, with and without a call.
+        const post=firstRoof(s,hottest(s));
+        for (const step of ['evening','send']) for (const m of [null,[post,0,1],...callable(s,post).slice(0,2)]) {
+          coach.begin({guidance:{step,seen:n%2?['helpSpare']:[]}});
+          const asked=council(s,post,'line',m?.[5]);
+          assert.doesNotMatch(coach.prompt(s,m?m.slice(1,3):[],0,asked,say,m?orderPlan(s,m):undefined,post),/undefined|NaN|\{/);
+        }
+        if (news==='favour') { told++; assert.ok(s.favours.some(i=>text.includes(shownNames[i]))); }
+        const call=s.turn>=at && callable(s,hottest(s))[0];
+        s=play(s,call || choose(s));
+      }
+    assert.ok(told>100);
+    // The board where the last round saw it.
+    let s=second(1,[0]);
+    for (let k=0;k<4;k++) {
+      s=play(s,callable(s,hottest(s))[0] || choose(s));
+      seed({...learner(1),campaignCurrent:save(s)});
+      const a=await page(lang);
+      a.click('resume');
+      assert.doesNotMatch(all(a.get('game')),/undefined|NaN/,'turn '+(s.turn+1));
+    }
+  });
+  test(lang+' a player who does what the guide says and praises never loses a home that could be kept',()=>{
+    const praise=[t.guideSend,t.guideGo], fine=text=>praise.includes(text) ||
+      ['guideBest','guideWets','guidePumps','guideFrees'].some(k=>text.startsWith(t[k].split('{')[0]) && text.endsWith(t[k].split('}').at(-1)));
+    let saves=0, turns=0;
+    for (const id of ['buckets','pasture']) for (let n=1;n<=60;n++) for (const favours of id==='pasture'?[[],[1],[2,4]]:[[]]) for (const late of [0,2,4]) {
+      const coach=guide();
+      coach.begin({guidance:{step:'evening',seen:['helpSpare']}});
+      let s=id==='buckets'?first(n):second(n,favours);
+      // Start behind, as a new player does.
+      while (!s.outcome && s.turn<late) s=play(s,choose(s,'careless'));
+      while (!s.outcome) {
+        const at=[id,n,favours,late,s.turn].join(' '), {roof,falls,kind}=advice(s);
+        const post=firstRoof(s,hottest(s));
+        if (roof!==undefined) assert.equal(post,roof,at);
+        const tip=coach.prompt(s,[],0,council(s,post),say,undefined,post);
+        const kept=everyMove(s).filter(m=>!falling(s,orderPlan(s,m)).length);
+        if (falls) {
+          saves++;
+          assert.ok(kept.some(m=>m[0]===post) && tip.includes(shownNames[post]),at+tip);
+          if (!falls.includes(post)) for (const i of falls) assert.ok(tip.includes(shownNames[i]),at+tip);
+        }
+        const asked=[...[...legal(s)].filter(m=>m[0]===post && m.length===3),...callable(s,post)]
+          .filter(m=>fine(coach.prompt(s,m.slice(1,3),0,council(s,post,'line',m[5]),say,orderPlan(s,m),post)));
+        if (kept.length) for (const m of asked) assert.equal(falling(s,orderPlan(s,m)).length,0,at+' '+m);
+        const rest=['hold','rest'].includes(kind) || kind==='water' && !asked.length;
+        assert.ok(rest || asked.length,at+tip);
+        if (rest && kept.length) assert.equal(falling(s,orderPlan(s,[])).length,0,at+tip);
+        turns++;
+        s=play(s,rest?[]:asked[(n+s.turn)%asked.length]);
+      }
+    }
+    assert.ok(saves>10 && turns>2000,saves+' '+turns);
+  });
+  test(lang+' “no pair can do more” counts a favour, and says to call it in',()=>{
+    const coach=guide();
+    coach.begin({guidance:{step:'evening',seen:['helpSpare']}});
+    let calls=0;
+    for (let n=1;n<=60;n++) for (const favours of [[2],[0,4]]) for (const pick of ['careful','careless']) for (let s=second(n,favours);!s.outcome;s=play(s,choose(s,pick))) {
+      const {kind,roof,goat,falls}=advice(s);
+      if (kind!=='cool' || goat || falls) continue;
+      const with_=Math.max(0,...callable(s,roof).map(m=>orderPlan(s,m).cool[roof]));
+      for (const m of [...legal(s)].filter(m=>m[0]===roof && m.length===3)) {
+        const plan=orderPlan(s,m), text=coach.prompt(s,m.slice(1),0,council(s,roof),say,plan,roof);
+        if (text===fill(t.guideBest,{name:shownNames[roof]})) assert.ok(plan.cool[roof]>=with_,text);
+        const who=s.favours.find(i=>text===fill(t.guideCall,{who:shownNames[i],name:shownNames[roof]}));
+        if (who===undefined) continue;
+        calls++;
+        assert.ok(callable(s,roof).some(c=>c[5]===who && orderPlan(s,c).cool[roof]>plan.cool[roof]));
+      }
+    }
+    assert.ok(calls>10,String(calls));
+  });
+  test(lang+' with every fire out the heading counts the turns to hold',async()=>{
+    let seen=0;
+    for (const id of ['buckets','pasture','oath']) for (let n=1;n<=12;n++) for (let s=start({fireId:id,seed:n});!s.outcome;s=play(s,choose(s))) {
+      if (s.heat.some(h=>h>0 && h<11) || n%4) continue;
+      const a=await open(s,lang), left=10-s.turn;
+      assert.equal(a.get('title').textContent,fill(t[left===1?'holdOn.one':'holdOn'],{n:left}));
+      // That many quiet turns win.
+      let q={...s,sparks:s.sparks.map(()=>[])};
+      for (let k=0;k<left;k++) { assert.equal(q.outcome,''); q=play(q,[]); }
+      assert.equal(q.outcome,'won');
+      seen++;
+    }
+    assert.ok(seen>5);
+    const a=await open(start({fireId:'buckets',seed:1}),lang);
+    assert.equal(a.get('title').textContent,t.goal);
+  });
+  test(lang+' a lost fire says once that goals count only on a win, and a goal never passes its number',async()=>{
+    for (const id of campaign) for (const g of id.goals) if (g.startsWith('spare')) {
+      const n=Number(g.split(':')[1]), row=aims(say,{...start({fireId:id.id,seed:1}),used:n+1}).find(r=>r.goal===g);
+      assert.equal(row.text,'★ '+t.aimSpare+': '+t.aimDone);
+    }
+    // A shed comes down in time, then the player only rests and loses.
+    let lost;
+    for (let n=1;n<60 && !lost;n++) {
+      const s=start({fireId:'orchard',seed:n}), m=[...legal(s)].find(m=>m[3]==='shed' && play(s,m).gap>=0);
+      let q=m && play(s,m);
+      while (q && !q.outcome) q=play(q,[]);
+      if (q?.outcome==='lost') lost=play(s,m);
+    }
+    const a=await open(lost,lang);
+    while (a.doc.body.dataset.screen==='game') a.click('fill');
+    const text=all(a.get('results'));
+    assert.equal(text.split(t.onlyWins).length-1,1);
+    assert.doesNotMatch(text,/\/3|★/);
+    assert.ok(text.includes('✓'),text);
+  });
+  test(lang+' a banked badge says it was earned earlier',async()=>{
+    const d=wins(1), keys=Object.keys(badges).filter(k=>k!=='rest').slice(0,2);
+    d.ledger.pending=[keys[0]];
+    const s=run(setup(d,campaign[1],3));
+    assert.equal(s.outcome,'won');
+    seed({...d,campaignCurrent:save({...s,moves:s.moves.slice(0,-1)})});
+    const a=await page(lang);
+    a.click('resume');
+    send(a,replay(saved().campaignCurrent),s.moves.at(-1));
+    const line=t.badge+' · '+badges[keys[0]][lang==='tr'?1:0];
+    assert.ok(all(a.get('honours')).includes(line+' · '+t.earlier),all(a.get('honours')));
+  });
+  test(lang+' two evenings left and one unused says why',async()=>{
+    const d=wins(3);
+    Object.assign(d.town,{evenings:2,works:['well','tower','bell'],favours:[],covers:[],debt:[],drill:false,restored:[]});
+    seed(d);
+    const a=await page(lang);
+    a.click('townLink');
+    assert.equal(a.get('budget').textContent,fill(t.nights,{n:2}));
+    assert.ok(all(a.get('continue')).includes(fill(t['unspent.one'],{n:1})+' '+t.unspentWork));
+  });
+  test(lang+' each job keeps its place for the whole fire, and a firebreak carries no ember mark',async()=>{
+    let gaps=0;
+    for (const m of campaign.filter(m=>m.rules.some(r=>r!=='goat'))) {
+      let s=start({fireId:m.id,seed:2}), ids;
+      for (;!s.outcome;s=play(s,choose(s))) {
+        const a=await open(s,lang), now=a.get('jobs').children.map(b=>b.textContent).join();
+        ids??=now;
+        assert.equal(now,ids,m.id+' '+s.turn);
+        const post=sites.find(i=>a.get('roofs'+i)['aria-pressed']==='true');
+        for (const b of a.get('jobs').children) {
+          const key=['line','shed','promise','river'].find(k=>label(say,'ask',k)===b.textContent);
+          assert.equal(Boolean(b.disabled),!jobsAt(s,post).includes(key),m.id+key);
+        }
+        assert.ok(jobsAt(s,post).every(key=>a.get('jobs').children.some(b=>b.textContent===label(say,'ask',key))));
+        if (s.gap>=0) {
+          assert.doesNotMatch(all(a.get('roofs'+s.gap)),/[✦◇]/);
+          assert.ok(!texts(a.get('forecast'))[0].includes(shownNames[s.gap]+' +'));
+          gaps++;
+        }
+        // Another roof always starts at the first job.
+        for (const key of jobsAt(s,post)) {
+          if (a.get('roofs'+post)['aria-pressed']!=='true') a.click('roofs'+post);
+          a.click('ask'+key);
+          const other=sites.find(i=>i!==post && s.heat[i]!==11);
+          a.click('roofs'+other);
+          const down=a.get('jobs').children.filter(b=>b['aria-pressed']==='true');
+          assert.deepEqual(down.map(b=>[b.textContent,Boolean(b.disabled)]),[[label(say,'ask','line'),false]]);
+        }
+      }
+    }
+    assert.ok(gaps>3);
+  });
+  test(lang+' a roof and a person in one line are told apart',async()=>{
+    const s=[[5,4,5],[0,1,3],[2,2,5],[0,0,1],[3,2,3],[4,3,4]].reduce(play,start({fireId:'buckets',seed:42}));
+    const a=await open(s,lang);
+    if (a.get('roofs1')['aria-pressed']!=='true') a.click('roofs1');
+    a.click('crew0'); a.click('crew1');
+    assert.ok(a.get('effect').textContent.includes(fill(t.roofCool,{own:t.own1,n:2})),a.get('effect').textContent);
+  });
+}
+
+for (const [lang,t] of Object.entries(tables)) test(lang+' the hearts of fire 2 come with the first refusal for lack of trust, and a favour names its cost',async()=>{
+  const tapped=(p,i)=>{ if (p.get('crew'+i)['aria-pressed']!=='true') p.click('crew'+i); };
+  let risk=0, kept=0, called=0;
+  for (let n=1;n<=25;n++) for (const favours of [[],[1],[2,4]]) {
+    seed(learner(n,{favours}));
+    const a=await page(lang);
+    a.click('play');
+    const s=replay(saved().campaignCurrent), post=hottest(s), asked=council(s,post);
+    if (!stages(s,true).shown.has('trust')) { assert.equal(waits(a)[4],true); assert.ok(!all(a.get('pick')).includes('♥')); kept++; }
+    const who=sites.find(i=>asked[i].reason==='norm:risk');
+    if (who!==undefined) { tapped(a,who); assert.equal(waits(a)[4],false); assert.ok(all(a.get('pick')).includes(t.statTrust)); risk++; }
+    for (const i of favours) {
+      tapped(a,i);
+      if (asked[i].action===asked[i].plan) continue;
+      assert.equal(waits(a)[4],false);
+      assert.match(all(a.get('guideCalls')),/−1 ♥/);
+      called++;
+    }
+  }
+  assert.ok(risk>5 && kept>5 && called>5,[risk,kept,called].join());
 });
