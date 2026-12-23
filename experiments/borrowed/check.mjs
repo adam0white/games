@@ -887,6 +887,10 @@ async function languageTour(browser, device, phone) {
         await page.evaluate(() => { window.paintText.length = 0; });
         if (before) await before();
         await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+        // kit/mark.js hides the site's mark 60 ms after a card has grown past its room. Wait for that; an overflow that
+        // stays is still reported by the assertion below.
+        await until(page, () => ![...document.querySelectorAll('.screen > div > .kit-mark')].some(mark =>
+          mark.getClientRects().length && mark.parentElement.scrollHeight > mark.parentElement.clientHeight), 'the mark settles', 2000).catch(() => {});
         const seen = await page.evaluate(() => {
           const visible = [...document.body.querySelectorAll('*')].filter(el => {
             const r = el.getBoundingClientRect(), css = getComputedStyle(el);
