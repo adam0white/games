@@ -3,18 +3,20 @@ import assert from 'node:assert/strict';
 import { ask, version } from '../kit/people/hf.js';
 import { briefing, situations, keyOf, pack, answer } from './people.js';
 import { HF, TABLE } from './answers.js';
-import { parse, start, step, run, solve, stars, happy, GO, WAIT, E, S, W } from './sim.js';
-import { careful, blind, careless } from './bots.js';
+import { parse, start, step, run, solve, stars, happy, code, GO, WAIT, E, S, W } from './sim.js';
+import { careful, blind, careless, walker } from './bots.js';
+import { RULES, newWalk, door, offer, enter, burn, settle, way, rescue, canUndo, canHint, canSit, sit } from './walk.js';
+import { BEST } from './best.js';
 import { CHAPTERS, DAILY, DAILY_STEPS, WALK } from './rooms.js';
 import { dailyText } from './daily.js';
 import { mulberry32 } from '../kit/seed.js';
-import { ready, BUILD_CAP, isLost, wayOut, pushes, mayEnd, missed, foresee, walkPick, walkWon, cleanSave, mergeSave, SAMPLE, plotFrom, plotText, cells, paint, resize } from './play.js';
+import { ready, BUILD_CAP, isLost, wayOut, hintWay, nextGoal, pushes, mayEnd, missed, foresee, cleanSave, mergeSave, SAMPLE, plotFrom, plotText, cells, paint, resize } from './play.js';
 import { tables, lineFor } from './words.js';
 
 // 1. Every answer in the table is what live Human Framework says now.
 assert.equal(version, '4.17.0'); assert.equal(HF, version);
 let asked = 0;
-for (const s of situations()) { assert.equal(TABLE[keyOf(s)], pack(ask(briefing(s))), 'HF answer changed for ' + keyOf(s)); asked++; }
+for (const s of situations()) { assert.equal(TABLE[keyOf(s)], pack(ask(briefing(s))), 'HF answer changed for ' + keyOf(s)); assert.equal(pack(answer(s)), TABLE[keyOf(s)]); asked++; }
 assert.equal(asked, Object.keys(TABLE).length);
 // Trust and conviction each change her action on their own.
 const fear = { bond: 2, pat: 4, plan: 'copy', copy: 1, glare: 1, wish: 0, shade: 0, lit: 0 };
@@ -41,9 +43,27 @@ st = run(flip, [E, W]).st; assert.equal(st.mir, 1); assert.equal(st.s % 3, 2);  
 // A run is its list of moves: the same list gives the same end, twice.
 assert.deepEqual(run(moth, [E, E, E, S, S, W]).st, run(moth, [E, E, E, S, S, W]).st);
 
+// Does the first event of a way match the goal? Read from the states only, not from what nextGoal reads.
+const EVENT = {
+  moth: (room, a, b) => b.done !== a.done && room.g[b.s] === 'w' && b.s, gem: (room, a, b) => b.done !== a.done && room.g[b.s] === 'v' && b.s,
+  lamp: (room, a, b) => b.lamps !== a.lamps && 'AB'.includes(room.g[b.k]) && b.k, gate: (room, a, b) => b.gate !== a.gate && room.g[b.s] === 'p' && b.s,
+  mirror: (room, a, b) => b.mir !== a.mir && room.g[b.s] === 'm' && b.s, push: (room, a, b) => b.bond < a.bond + (b.done !== a.done ? 1 : 0) && a.s,
+  own: (room, a, b, act) => act !== GO && b.last.action === 'wish' && b.s !== a.s && b.s, flee: (room, a, b) => b.last.action === 'shade' && b.s !== a.s && a.s,
+};
+function comes(room, from, path, goal) {
+  let a = { ...from, last: undefined };
+  for (const act of path) {
+    const b = step({ ...room, limit: 0 }, a, act);
+    for (const [kind, sees] of Object.entries(EVENT)) { const cell = sees(room, a, b, act); if (cell !== false) return goal.kind === kind && goal.cells.length === 1 && goal.cells[0] === cell && room.g[cell] !== '#'; }
+    a = b;
+  }
+  return a.out === 'won' && goal.kind === 'doors' && goal.cells[0] === a.k && goal.cells[1] === a.s;
+}
+
 // 3. The gate, on every room of the house.
 const rooms = CHAPTERS.flat().map(t => parse(t));
 let won = { careful: 0, blind: 0, careless: 0 }, tries = 0, order = [];
+const goals = {}, firstGoal = [];
 const thirds = [0, 0, 0], asks = [0, 0, 0];
 CHAPTERS.forEach((list, c) => {
   let last = 0;
@@ -62,13 +82,26 @@ CHAPTERS.forEach((list, c) => {
     trail.slice(1).forEach((s, k) => { const third = Math.min(2, k * 3 / a.path.length | 0); asks[third]++; if (s.last.verdict !== 'assented' || s.last.asked === 'wish' || s.last.glare) thirds[third]++; });
     // The hint must find a way from every step of the best path, and the "room is lost" warning must never fire on it.
     trail.slice(0, -1).forEach(s => {
-      const from = { ...s, last: undefined }, budget = room.limit - s.t, hint = wayOut(room, s, budget, BUILD_CAP), full = solve(room, from, step, 60000);
+      const from = { ...s, last: undefined }, budget = room.limit - s.t, hint = hintWay(room, s, budget), full = solve(room, from, step, 60000);
       assert.ok(hint.path && hint.path.length === full.path.length && hint.path.length <= budget, `hint fails in ${text}`);
       assert.ok(!isLost(room, s, budget), `false "lost" warning in ${text}`);
+      // The first press of Hint names something that really comes next, on the square it lights.
+      const goal = nextGoal(room, hint.path, s);
+      goals[goal.kind] = (goals[goal.kind] || 0) + 1; assert.ok(comes(room, s, hint.path, goal), `hint names the wrong thing in ${text}`);
+      // Known bad: the same goal on a way that stops one move before it.
+      assert.ok(!comes(room, s, hint.path.slice(0, goal.turns - 1), goal));
+      if (!s.t && c > 1) firstGoal.push(goal.turns);
     });
     order.push([c, i, a.moves]);
   });
 });
+firstGoal.sort((a, b) => a - b);
+const midGoal = firstGoal[firstGoal.length >> 1];
+console.log('Hint, first press, on the best paths:', goals, 'Moves to it at the start, from the Stairs on, median:', midGoal, 'one move away in', firstGoal.filter(x => x < 2).length, 'of', firstGoal.length);
+assert.ok(midGoal >= 2); assert.deepEqual(Object.keys(goals).sort(), [...Object.keys(EVENT), 'doors'].sort());      // every kind is met
+// Of two ways just as short, Hint takes the one that keeps her happy.
+{ const spared = CHAPTERS.flat().filter(text => { const room = parse(text), h = hintWay(room, start(room), room.limit).path; return h.length === room.par - 1 && happy(room, run(room, h).st) && !happy(room, careful(room).st); });
+  console.log('Rooms where Hint takes an equal way that keeps her happy, and the plain search does not:', spared.length); assert.ok(spared.length > 0); }
 const n = rooms.length, pct = x => Math.round(x * 100);
 const gate = { rooms: n, careful: pct(won.careful / n), blind: pct(won.blind / n), careless: pct(won.careless / tries) };
 console.log('Gate (wins per 100):', gate);
@@ -84,7 +117,6 @@ assert.ok(laterBlind / later.length <= .2);
 const ids = new Set(CHAPTERS.flat());
 assert.equal(ids.size, n);
 for (const text of DAILY) { const room = parse(text), a = careful(room); assert.ok(a.won && a.moves < room.limit, 'daily ' + text); }
-WALK.forEach((text, i) => { const room = parse(text); if (i % 5 === 0) assert.ok(solve(room).path, 'walk ' + text); });
 assert.equal(DAILY_STEPS[0][0], ''); assert.equal(DAILY_STEPS.at(-1)[1], DAILY.length);
 assert.equal(dailyText('2026-12-22'), DAILY[0]); assert.equal(dailyText('2026-12-25'), DAILY[3]); assert.equal(dailyText('2027-04-21'), DAILY[0]);
 for (let d = 0; d < 400; d++) assert.ok(DAILY.includes(dailyText(new Date(Date.UTC(2026, 11, 20 + d)).toISOString().slice(0, 10))));
@@ -108,25 +140,80 @@ CHAPTERS.forEach((list, c) => list.forEach((text, i) => {
 }));
 assert.ok(silent > 0);
 
-// 6. Night walk: with the shortest way out of every room, no walk stops for want of a room, and each won room is banked.
-let walked = 0;
-for (let seed = 1; seed <= 15; seed++) {
-  const walk = { n: 0, candle: 12, bond: 2, rand: mulberry32(seed), used: new Set() }, data = cleanSave(null);
-  for (let r = 0; r < 6; r++) {
-    const next = walkPick(WALK, walk); assert.ok(next, 'the walk has no next room'); assert.ok(next.room.bond >= 1);
-    walk.used.add(next.k); walk.candle += next.room.best; next.room.limit = 0;
-    let s = start(next.room); for (const a of solve(next.room).path) s = step(next.room, s, a);
-    assert.equal(s.out, 'won'); walkWon(data, walk, s); walked++;
-    assert.equal(data.walk, r + 1); assert.equal(walk.candle, 12);
-  }
+// 6. Night walk. The table of shortest counts first: 162 rooms at 4 trust levels, each worked out again.
+{
+  const shortest = (text, bond) => { const room = parse(text), out = solve(room, { ...start(room), bond }); assert.ok(!out.capped); return out.path?.length || 0; };
+  assert.equal(BEST.length, WALK.length);
+  WALK.forEach((text, k) => assert.deepEqual(BEST[k], [0, 1, 2, 3].map(bond => shortest(text, bond)), 'best.js is stale for walk room ' + k));
+  assert.notEqual(shortest(WALK[1], 2), BEST[0][2]);      // known bad: a row that moved by one place
+  assert.ok(BEST.every(row => row[RULES.base]));
 }
-const tired = { n: 0, candle: 12, bond: 0, rand: mulberry32(1), used: new Set() };
-assert.equal(walkPick(['no', 'yes'], tired, (text, bond) => (text === 'yes' && bond === 1 ? { ok: 1 } : null)).k, 1);
-assert.equal(walkPick(Array(200).fill('no').concat('yes'), tired, text => (text === 'yes' ? {} : null)).k, 200);   // far down the list
-assert.equal(walkPick(['no'], tired, () => null), null);
-{ const data = cleanSave({ v: 1, walk: 9 }); walkWon(data, { n: 1, candle: 5, bond: 1 }, { t: 2, bond: 0 }); assert.equal(data.walk, 9); }
-// A dead end in the walk is told, and so is a way out that the candle cannot pay for.
-{ const room = ready('K.D/S.d;b2', { bond: 2 }).room; assert.equal(isLost(room, start(room), 2), false); assert.equal(isLost(room, start(room), 1), true); }
+// The candle, move by move.
+{
+  const text = 'K..D/S.w*/...d;b2', list = [text, text], best = [[0, 9, 6, 5], [0, 9, 6, 5]];
+  const walk = newWalk(1); assert.equal(walk.candle, 18);
+  const { room, add } = enter(walk, 0, list, best); assert.equal(add, 6); assert.equal(walk.candle, 24); assert.equal(room.limit, 0);
+  const a = start(room), b = step(room, a, E), c = step(room, b, E);
+  assert.equal(burn(walk, b), 0); assert.equal(walk.candle, 23); assert.equal(burn(walk, c), 3); assert.equal(walk.candle, 25);
+  walk.candle -= RULES.undo; assert.equal(burn(walk, step(room, b, E)), 0); assert.equal(walk.candle, 23);      // the moth again after Undo: paid once
+  // The last move of the candle: out, saved by a moth, or won.
+  const dim = candle => ({ ...newWalk(1), candle }); let st = step(room, a, E); burn(dim(1), st); assert.equal(st.out, 'lost');
+  st = step(room, b, E); let w = dim(1); burn(w, st); assert.equal(st.out, undefined); assert.equal(w.candle, 3);
+  st = { ...step(room, a, E), out: 'won' }; w = dim(1); burn(w, st); assert.equal(st.out, 'won'); assert.equal(w.candle, 0);
+  assert.deepEqual([canUndo(dim(1)), canUndo(dim(2)), canHint(dim(2)), canHint(dim(3))], [false, true, false, true]);      // neither puts the candle out
+  // Each room brings less, never less than 1, and the same room brings the same at every trust.
+  const at = (n, bond) => door({ ...newWalk(1), n, bond }, 0, list, best);
+  assert.deepEqual([at(0, 2).add, at(10, 2).add, at(90, 2).add, at(0, 1).add, at(0, 3).add], [6, 4, 1, 6, 6]); assert.deepEqual([at(0, 1).best, at(0, 3).best], [9, 5]);
+  // A sulk ends at the door; a rest costs candle and is offered only when her trust is low.
+  const data = cleanSave({ v: 1, walk: 9 }), sad = newWalk(1); settle(data, sad, { bond: 0 }); assert.deepEqual([sad.bond, sad.calmed, sad.n, data.walk], [1, true, 1, 9]);
+  assert.ok(canSit(sad)); assert.ok(sit(sad)); assert.deepEqual([sad.bond, sad.candle], [2, 15]); assert.ok(!sit(sad)); assert.equal(sad.candle, 15);
+  assert.ok(!canSit({ ...sad, bond: 1, candle: RULES.sit }));
+  const best9 = cleanSave({ v: 1, walk: 1 }); for (let i = 0; i < 3; i++) settle(best9, sad, { bond: 2 }); assert.equal(best9.walk, 4);
+}
+// Doors: two, different, new to this walk, open at every trust from here up, the same for the same seed and choices.
+{
+  const tour = (seed, choose) => { const walk = newWalk(seed), seen = []; for (let i = 0; i < 90; i++) { const d = offer(walk); assert.equal(d.length, 2); assert.notEqual(d[0].k, d[1].k); assert.deepEqual(offer(walk), d);
+    for (const { k } of d) { assert.ok(i > 60 || !walk.used.has(k)); for (let bond = walk.bond; bond < 4; bond++) assert.ok(BEST[k][bond]); }
+    seen.push(d.map(x => x.k).join()); enter(walk, d[choose(i)].k); walk.n++; walk.bond = 1 + i % 3; } return seen; };
+  for (let seed = 1; seed <= 20; seed++) assert.deepEqual(tour(seed, i => i % 2), tour(seed, i => i % 2));
+  assert.notDeepEqual(tour(1, i => i % 2), tour(2, i => i % 2)); assert.notDeepEqual(tour(1, () => 0), tour(1, () => 1));
+  const few = [[0, 0, 5, 5], [0, 4, 4, 4]], text = 'KS/Dd', pair = bond => offer({ ...newWalk(1), bond }, [text, text], few).map(d => d.k);
+  assert.deepEqual([pair(2), pair(1), pair(0)], [[0, 1], [1], [1]]); assert.deepEqual(offer(newWalk(1), [text], [[0, 0, 0, 0]]), []);
+}
+// "No way out" in the walk counts the candle and the moths on the way. The reference tries every state with every candle count.
+{
+  const plain = (room, st, candle, paid) => {
+    const seen = new Set(), free = { ...room, limit: 0 }; let row = [[{ ...st, last: undefined }, candle, paid]];
+    for (let n = 1; row.length; n++) { const next = []; for (const [s, c, p] of row) for (const act of [0, 1, 2, 3, 4, 5]) {
+      const nx = step(free, s, act), i = nx.last.got, pay = i >= 0 && !(p >> i & 1), left = c - 1 + (pay ? 3 : 0), key = code(room, nx) + '/' + left + '/' + (pay ? p | 1 << i : p);
+      if (nx.out) return n; if (left > 0 && !seen.has(key)) { seen.add(key); next.push([nx, left, pay ? p | 1 << i : p]); } } row = next; }
+    return 0;
+  };
+  let asked = 0, none = 0, wrong = 0;
+  for (let k = 0; k < WALK.length; k += 9) { const room = parse(WALK[k]), rand = mulberry32(k); room.bond = 2;
+    for (let go = 0; go < 6; go++) { let s = start(room); for (let i = 0; i < go * 2 && !s.out; i++) s = step({ ...room, limit: 0 }, s, rand() * 6 | 0); if (s.out) continue;
+      const walk = { ...newWalk(1), candle: 3 + (rand() * 20 | 0), paid: rand() * 4 & s.done }, real = plain(room, s, walk.candle, walk.paid), out = way(room, s, walk);
+      assert.equal(out.path?.length || 0, real, 'way out is wrong in walk room ' + k); asked++; if (!real) none++; else if (isLost(room, s, walk.candle)) wrong++; } }
+  console.log('Walk: way out checked in', asked, 'states,', none, 'with none. A search that forgets the moths is wrong in', wrong); assert.ok(none > 5 && wrong > 0);
+  // Undo advice: the number of moves to take back, and 0 when the candle is too short for that too.
+  const room = parse('K.D/S.d;b2'), trail = [start(room), step(room, start(room), WAIT)];
+  assert.equal(rescue(room, trail, { ...newWalk(1), candle: 2 }), 0); assert.equal(rescue(room, trail, { ...newWalk(1), candle: 3 }), 1);
+}
+// Whole walks with real moves. 60 seeds each with CHECK_ALL=1.
+{
+  const seeds = process.env.CHECK_ALL === '1' ? 60 : 16, all = [];
+  const play = (name, opts) => { const r = Array.from({ length: seeds }, (_, i) => walker(i + 1, opts)), n = r.map(x => x.n).sort((a, b) => a - b), at = p => n[Math.min(seeds - 1, p * seeds | 0)];
+    if (!opts.rules) all.push(...r); return { name, low: at(.1), mid: at(.5), high: at(.9), most: n.at(-1), mean: +(n.reduce((a, b) => a + b) / seeds).toFixed(1), r }; };
+  const rows = [play('perfect', {}), play('good (15% slips, plans)', { slip: .15 }), play('good, ignores moths and doors', { slip: .15, plans: false }), play('fair (30% slips, plans)', { slip: .3 }),
+    play('shows the move every time', { hints: true }), play('plain shadow', { kind: 'blind' }), play('random buttons', { kind: 'random' })];
+  console.log('Night walk, rooms cleared in', seeds, 'walks:'); for (const { name, low, mid, high, mean } of rows) console.log(`  ${name}: ${low} / ${mid} / ${high}, mean ${mean}`);
+  const [perfect, good, ignores, , hints, shadow, random] = rows;
+  const honest = r => r.every(x => x.why === 'candle' && x.candle === 0 && x.saved === x.n);      // every walk ends with the candle, and every room is banked
+  const ends = row => row.most < 40;
+  assert.ok(honest(all)); assert.ok(ends(perfect)); assert.ok(hints.mid <= 3); assert.ok(good.mid >= ignores.mid + 1); assert.equal(random.mid, 0); assert.equal(shadow.mid, 0);
+  // Known bad: the rules before this. A sulk stays, each room brings what it costs, no moth candle.
+  const old = play('old', { plans: false, rests: false, rules: { ...RULES, candle: 12, floor: 0, base: -1, shrink: 0, moth: 0 } }); assert.ok(!honest(old.r)); assert.ok(!ends(old));
+}
 
 // 7. The end card belongs to the last move that is still there.
 {
@@ -177,5 +264,16 @@ assert.equal(walkPick(['no'], tired, () => null), null);
   paint(plot, 0, 'K'); paint(plot, 4, 'K'); assert.equal(cells(plot).filter(c => c === 'K').length, 1); paint(plot, 4, 'K'); assert.ok(!cells(plot).includes('K'));
   assert.equal(plotFrom('K..X'), null); assert.equal(plotFrom('........'), null);
 }
-console.log('Lost states the warning named:', lostStates, '(' + silent + ' past the old search). Walk rooms played on the shortest way:', walked);
+console.log('Lost states the warning named:', lostStates, '(' + silent + ' past the old search).');
 console.log('ok:', asked, 'HF answers,', n, 'rooms,', DAILY.length, 'dailies,', WALK.length, 'walk rooms');
+await import('./page-check.mjs');
+
+// 11. The squares Hint lights up, in the real scene with a renderer that draws nothing. After the page check, which puts its own stage in view.js.
+{
+  globalThis.fakeView = null;
+  const { stage } = await import('./view.js'); let scene; const canvas = { clientWidth: 360, clientHeight: 360 };
+  const view = stage(canvas, { setPixelRatio() {}, setSize() {}, render: x => { scene = x; } }), room = parse('K..D/S.w*/...d;b2');
+  const rings = () => { view.frame(.016); const out = []; scene.traverse(o => { if (o.visible && o.material?.color?.getHex() === 0xff4df0) out.push([o.position.x + 1.5, o.position.z + 1]); }); return out; };
+  view.mark([1]); view.load(room); view.show(start(room), true); assert.deepEqual(rings(), []);
+  view.mark([room.door, room.sdoor]); assert.deepEqual(rings(), [[3, 0], [3, 2]]); view.mark([6]); assert.deepEqual(rings(), [[2, 1]]); view.mark([]); assert.deepEqual(rings(), []);
+}

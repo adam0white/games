@@ -1,6 +1,8 @@
 // Three ways to play a room, for the gate in check.mjs and the generator.
 import { mulberry32 } from '../kit/seed.js';
 import { ACTS, GO, start, step, blindStep, solve, code } from './sim.js';
+import { newWalk, offer, enter, burn, settle, way, canUndo, canHint, canSit, sit, RULES } from './walk.js';
+import { cleanSave } from './play.js';
 
 // Careful: knows her. Plays the shortest way out that the real rules allow.
 export function careful(room) {
@@ -61,5 +63,48 @@ export function traps(room, cap = 25000) {
   while (stack.length) for (const p of back[stack.pop()]) if (!alive[p]) { alive[p] = 1; stack.push(p); }
   let live = 0; for (let i = 0; i < q.length; i++) if (alive[i]) live++;
   return { total: q.length, dead: 1 - live / q.length };
+}
+// A whole Night walk with real moves. slip: how often a wrong button is pressed; a trapped player takes moves back.
+// plans: goes for moths and trust, and picks the door by what it leaves. Without it: any door, the shortest way.
+// rests: sits together when her trust is low.
+// hints: shows the button before every move (two presses). kind 'random' presses anything, 'blind' plans for a plain shadow.
+export function walker(seed, { slip = 0, plans = true, hints = false, kind = '', rules = RULES, most = 60, rests = true } = {}) {
+  const walk = newWalk(seed, 0, rules), data = cleanSave(null), rand = mulberry32(seed + 5000), trust = plans ? 2 : null;
+  const tell = why => ({ n: walk.n, candle: walk.candle, why, saved: data.walk, sits, undos });
+  let sits = 0, undos = 0;
+  // What a room is worth if all goes well, less what the slips on its way will burn.
+  const value = (w, k) => { const x = { ...w, used: new Set(w.used) }, { room } = enter(x, k), out = way(room, start(room), x, { trust }); return out.path ? out.worth - slip * 2 * out.path.length : -99; };
+  while (walk.n < most) {
+    let doors = offer(walk);
+    if (!doors.length) return tell('door');
+    let k = doors[rand() * doors.length | 0].k;
+    if (rests && canSit(walk) && walk.candle > 7) { sit(walk); sits++; }
+    if (plans) {
+      k = doors.map(d => [value(walk, d.k), d.k]).sort((a, b) => b[0] - a[0])[0][1];
+    }
+    const { room } = enter(walk, k), trail = [start(room)];
+    let plan = null;
+    for (;;) {
+      const st = trail.at(-1);
+      let act;
+      if (kind === 'random') act = ACTS[rand() * ACTS.length | 0];
+      else if (kind === 'blind') act = solve(room, { ...st, last: undefined }, blindStep, 20000).path?.[0] ?? 4;
+      else {
+        plan ??= way(room, st, walk, { trust }).path;
+        if (!plan) {
+          if (trail.length > 1 && canUndo(walk)) { trail.pop(); walk.candle -= walk.rules.undo; undos++; continue; }
+          act = 4;                                   // nothing helps: the candle burns down
+        } else act = plan[0];
+        if (rand() < slip) act = ACTS[rand() * ACTS.length | 0];
+        for (let i = 0; hints && i < 2; i++) if (canHint(walk)) { walk.candle -= walk.rules.hint; plan = null; }
+      }
+      const nx = step(room, { ...st, last: undefined }, act);
+      burn(walk, nx); trail.push(nx);
+      plan = plan && act === plan[0] ? plan.slice(1) : null;
+      if (nx.out === 'lost') return tell('candle');
+      if (nx.out) { settle(data, walk, nx); break; }
+    }
+  }
+  return tell('cap');
 }
 export { GO };

@@ -136,6 +136,8 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
     parts.kid = kidModel(); parts.shade = shadeModel(); root.add(parts.shade, parts.kid);
     // The square the child stands on: the head reaches into the row above, the ring does not.
     parts.feet = new T.Mesh(new T.RingGeometry(.33, .43, 28), glowMat(0xffffff, .9)); parts.feet.rotation.x = -Math.PI / 2; root.add(parts.feet);
+    // Hint's first press lights up to two squares.
+    parts.marks = [0, 1].map(() => { const m = new T.Mesh(new T.RingGeometry(.36, .49, 4), glowMat(0xff4df0, .95)); m.rotation.set(-Math.PI / 2, 0, Math.PI / 4); m.position.y = .035; m.visible = false; root.add(m); return m; });
     opened = bump = shake = hop = 0;
     fit();
   }
@@ -156,6 +158,8 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
     if (st.last?.pushed || st.last?.verdict === 'modified') shake = .5;
     if (st.last?.got >= 0) hop = .6;
   }
+
+  function mark(cells) { parts?.marks.forEach((m, n) => { m.visible = n < cells.length; if (m.visible) { m.position.x = px(cells[n]); m.position.z = pz(cells[n]); } }); }
 
   function frame(dt) {
     if (!room || !state) return;
@@ -199,6 +203,7 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
       for (const s of [-1, 1]) if (w.userData[s]) w.userData[s].rotation.y = s * (.5 + (still ? 0 : Math.sin(time * 16) * .5));
       if (!w.userData[1]) w.rotation.y = time;
     });
+    for (const m of parts.marks) m.scale.setScalar(still ? 1.3 : 1.3 + Math.sin(time * 5) * .08);
     for (const m of parts.mirrors) m.material.opacity = .65 + (still ? 0 : Math.sin(time * 2.5) * .15);
     renderer.render(scene, camera);
   }
@@ -215,5 +220,5 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
     const cx = Math.round(p.x + (room.w - 1) / 2), cy = Math.round(p.z + (room.h - 1) / 2);
     return cx < 0 || cy < 0 || cx >= room.w || cy >= room.h ? -1 : cy * room.w + cx;
   }
-  return { load, show, frame, fit, spot, cellAt, set still(v) { still = v; }, set hat(v) { hat = v; } };
+  return { load, show, mark, frame, fit, spot, cellAt, set still(v) { still = v; }, set hat(v) { hat = v; } };
 }

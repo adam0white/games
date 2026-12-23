@@ -44,9 +44,15 @@ h1:focus, h2:focus, #board:focus { outline: none; }
 #pad button[data-act] { font-size: 20px; background: #2e2674; }
 #pad button[data-act="4"], #pad button[data-act="5"] { font-size: 14px; }
 #pad button.lit { outline: 3px solid var(--gold); }
-#pad .gone { visibility: hidden; } #pad #hint small { display: block; font-size: 11px; font-weight: 400; line-height: 1.1; color: var(--dim); }
+#pad .gone { visibility: hidden; } #pad button > small { display: block; font-size: 11px; font-weight: 400; line-height: 1.1; color: var(--dim); }
 #pad i { position: absolute; top: 2px; right: 5px; font-style: normal; font-size: 12px; font-weight: 800; }
 #pad i.no { color: var(--rose); } #pad i.own { color: var(--gold); }
+#landing { justify-content: center; } #landing h2 { font-size: 26px; } #landing h3 { margin: 4px 0 0; }
+#landState { color: var(--gold); font-weight: 650; } #landSay { color: var(--mint); font-weight: 650; } #landSay:empty { display: none; }
+#doorList { display: flex; flex-direction: column; gap: 8px; }
+#doorList button { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; padding: 8px 12px; min-height: 76px; border-color: var(--gold); }
+#doorList b { font-size: 18px; } #doorList b + b { color: var(--gold); } #doorList small { grid-column: 1 / -1; font-size: 14px; font-weight: 400; line-height: 1.25; }
+#sit small { display: block; font-size: 13px; font-weight: 400; color: var(--dim); }
 #end { justify-content: center; text-align: center; }
 #end h2 { font-size: 30px; } #starRow { font-size: 44px; color: var(--gold); letter-spacing: 6px; }
 #starList { list-style: none; padding: 0; margin: 0 auto; text-align: left; color: var(--dim); } #starList li.yes { color: var(--ink); }

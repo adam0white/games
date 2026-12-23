@@ -12,9 +12,10 @@ import { dailyText } from './daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { shareText, dayShare } from '../kit/share.js';
 import { sound, musicSwitch } from '../kit/audio.js';
-import { fnv1a, mulberry32, askedDay } from '../kit/seed.js';
+import { fnv1a, askedDay } from '../kit/seed.js';
 import { parse, start, step, stars, happy, lit, far, WAIT, GO } from './sim.js';
-import { ready, BUILD_CAP, movesLeft, wayOut, isLost, pushes, mayEnd, missed, foresee, rested, walkPick, walkWon, cleanSave, mergeSave, starsOf, SAMPLE, plotFrom, plotText, cells, paint, resize } from './play.js';
+import { ready, BUILD_CAP, movesLeft, wayOut, hintWay, nextGoal, isLost, pushes, mayEnd, missed, foresee, cleanSave, mergeSave, starsOf, SAMPLE, plotFrom, plotText, cells, paint, resize } from './play.js';
+import { newWalk, offer, enter, burn, settle, way, rescue, canUndo, canHint, canSit, sit } from './walk.js';
 import { CHAPTERS, WALK } from './rooms.js';
 import { tables, lineFor } from './words.js';
 import { stage } from './view.js';
@@ -81,7 +82,7 @@ const today = () => askedDay(query.get('day'), utcDay());
 let view = null, screen = 'menu', from = 'menu';
 try { view = stage($('stage')); } catch (error) { console.error(error); warn('nogl'); }
 let shown = false;
-const show = screens(['menu', 'rooms', 'game', 'end', 'book', 'build', 'options'], page => {
+const show = screens(['menu', 'rooms', 'game', 'landing', 'end', 'book', 'build', 'options'], page => {
   const moved = page !== screen; if (moved) passing = '';
   screen = document.body.dataset.screen = page; window.scrollTo(0, 0); drawWarning();
   // Focus goes to the heading or the board, never to a button: Space and Enter belong to a focused button, and in a room they are moves.
@@ -148,7 +149,9 @@ function drawRooms() {
 }
 
 // ---- a room in play ----
-let game = null;     // { mode, room, id, trail, label, tip, intro, hinted, undos, c, i, day, walk }
+let game = null;     // { mode, room, id, trail, label, tip, intro, hint, hinted, undos, c, i, day, walk }
+// game.hint: { st, cells, shown } for the state it was asked in. shown: the button it named, after the second press.
+const GOAL = { moth: 'goalMoth', gem: 'goalGem', lamp: 'goalLamp', gate: 'goalGate', mirror: 'goalMirror', push: 'goalPush', own: 'goalOwn', flee: 'goalFlee', doors: 'goalDoors' };
 const cur = () => game.trail[game.trail.length - 1];
 const free = () => ({ ...game.room, limit: 0 });
 const TIPS = { '0/0': 'tip0', '0/1': 'tip1', '1/0': 'tipWish', '1/1': 'tipPush', '2/0': 'tipPlan', '3/0': 'tipSwitch', '4/0': 'tipGate', '5/0': 'tipBeam', '6/0': 'tipMirror' };
@@ -161,7 +164,7 @@ function begin(g) {
   stopEnd(); game = { trail: [start(g.room)], hinted: false, undos: 0, ...g };
   snd.unlock();
   view?.load(game.room); if (view) { view.still = set.get('motion') === 'still'; view.hat = set.get('hat'); }
-  rec?.start({ ...set.snapshot(), ...music.snapshot(), mode: game.mode, room: game.id, label: game.label, bond: game.room.bond,
+  rec?.start({ ...set.snapshot(), ...music.snapshot(), mode: game.mode, room: game.id, label: game.label, bond: game.room.bond, ...(game.walk ? { n: game.walk.n, candle: game.walk.candle, offered: game.offered, sits: game.walk.sits } : {}),
     ...(game.mode === 'build' || game.mode === 'friend' ? { text: game.room.text } : {}) });
   from = 'game'; show('game');
   say(game.intro || t(game.tip || 'goal'), 'tip');
@@ -182,16 +185,31 @@ function playMade(textOf, mode) {
   return true;
 }
 function startWalk() {
-  const rand = mulberry32((Date.now() ^ (Math.random() * 2 ** 31)) >>> 0);
-  walkRoom({ n: 0, candle: 12, bond: 2, rand, used: new Set(), news: [] });
+  const walk = newWalk((Date.now() ^ (Math.random() * 2 ** 31)) >>> 0, data.walk); walk.sits = 0;
+  walkRoom(walk, offer(walk)[0].k);      // the first door opens by itself, so a new player learns the candle before the choice
 }
-function walkRoom(walk) {
-  const next = walkPick(WALK, walk);
-  if (!next) return walk.n ? finish(game, cur(), true) : menu();
-  const { k, room } = next, intro = walk.n ? t('walkMore', { n: room.best }) + (walk.bond < rested(walk.bond) ? ' ' + t('walkRest') : '') : '';
-  walk.used.add(k); room.limit = 0; walk.candle += room.best;
-  begin({ mode: 'walk', room, id: idOf(WALK[k]), walk, label: t('walkRoom', { n: walk.n + 1 }), tip: 'walkIntro', intro });
+function walkRoom(walk, k) {
+  const offered = walk.doors, { room, add } = enter(walk, k);
+  begin({ mode: 'walk', room, id: idOf(WALK[k]), walk, offered, label: t('walkRoom', { n: walk.n + 1 }), tip: 'walkIntro', intro: walk.n ? t('walkMore', { n: add }) : '' });
 }
+// Between two rooms: what is left, two doors, and a rest when her trust is low.
+function landing(walk, line) {
+  const doors = offer(walk);
+  if (!doors.length) return finish(game, cur(), true);
+  text('landTitle', t.count('walkDone', walk.n)); text('landSay', line);
+  text('landState', `🕯️ ${t.count('candle', walk.candle)} · ♥ ${pips(walk.bond, 3)} ${t('bond' + walk.bond)}`);
+  $('doorList').replaceChildren(...doors.map(d => {
+    const b = document.createElement('button'), part = (tag, words) => b.append(Object.assign(document.createElement(tag), { textContent: words }), ' ');
+    part('b', t('walkDoor', { n: d.k + 1 })); part('b', t('doorAdd', { n: d.add })); part('small', t('doorBest', { n: d.best }));
+    if (d.has.length) part('small', d.has.map(p => (p === 'beam' ? `${ICON.light} ${t('s_light')}` : `${ICON[p]} ${named(p)}`)).join(' · '));
+    b.onclick = () => walkRoom(walk, d.k); return b;
+  }));
+  $('sit').replaceChildren(t('sitTogether'), Object.assign(document.createElement('small'), { textContent: t('sitCost', { n: walk.rules.sit }) }));
+  $('sit').hidden = !canSit(walk);
+  $('sit').onclick = () => { if (!sit(walk)) return; walk.sits++; landing(walk, t('bondTip' + walk.bond)); $('landTitle').focus({ preventScroll: true }); };
+  show('landing');
+}
+$('landEnd').onclick = () => endWalk();
 
 function say(line, kind = '') { const el = $('say'); el.textContent = line; el.className = kind; }
 function pick(key, n) { const v = t(key); return Array.isArray(v) ? v[n % v.length] : v; }
@@ -212,14 +230,18 @@ function draw(snap) {
   $('pat').innerHTML = '';
   if (st.pat < 4) $('pat').append(t('pat') + ' ', Object.assign(document.createElement('b'), { textContent: pips(st.pat, 3) }));
   $('pat').hidden = st.pat > 3; $('flip').hidden = !st.mir;
-  off($('undo'), game.trail.length < 2);
-  // The walk has no Undo and no Restart. In a dead end the Restart button becomes the way to the end card.
-  $('undo').classList.toggle('gone', walking); $('restart').classList.toggle('gone', walking && !st.lost);
-  text('restart', t(walking ? 'endWalk' : 'restart')); text('hintCost', walking ? '' : t('hintCost'));
+  off($('undo'), game.trail.length < 2 || (walking && !canUndo(game.walk)));
+  // The walk has no Restart. In a dead end the button becomes the way to the end card.
+  $('restart').classList.toggle('gone', walking && !st.lost);
+  text('restart', t(walking ? 'endWalk' : 'restart')); text('undoCost', walking ? t('burns', { n: game.walk.rules.undo }) : '');
+  // The first press in a position says where, the second shows the button.
+  const asked = game.hint?.st === st ? game.hint : null;
+  text('hintName', t(asked ? 'hintMove' : 'hint')); text('hintCost', walking ? t('burns', { n: game.walk.rules.hint }) : asked ? (game.hinted ? '' : t('hintCost')) : t('hintFree'));
+  view?.mark(asked ? asked.cells : []);
   // What she would do for each button, straight from the rules.
   const peek = set.get('peek') === 'on';
   for (const b of document.querySelectorAll('#pad [data-act]')) {
-    const act = +b.dataset.act, mark = b.querySelector('i'); b.classList.remove('lit');
+    const act = +b.dataset.act, mark = b.querySelector('i'); b.classList.toggle('lit', asked?.shown === act);
     const [sign, cls, will] = peek && !st.out ? foresee(step(free(), { ...st, last: undefined }, act).last) : ['', '', ''];
     mark.textContent = sign; mark.className = cls;
     b.setAttribute('aria-label', t(act === WAIT ? 'wait' : act === GO ? 'go' : 'dir' + act) + (will ? ', ' + t(will) : ''));
@@ -245,19 +267,19 @@ function readRoom(room, st) {
 }
 function readTurn(room, st) {
   const at = (key, i, n) => t(key, { r: (i / room.w | 0) + 1, c: i % room.w + 1, n: far(room)[n][i] });
-  return [st.last && st.last.act < 4 && !st.last.kidMoved ? t('srBump') : '', at('srWhere', st.k, 0), at('srHer', st.s, 1), $('movesLeft').textContent].filter(Boolean).join(' ');
+  return [st.last && st.last.act < 4 && !st.last.kidMoved ? t('srBump') : '', at('srWhere', st.k, 0), at('srHer', st.s, 1), $('movesLeft').textContent, ...(game.hint?.st === st ? game.hint.cells.map(i => t('srGlow', { r: (i / room.w | 0) + 1, c: i % room.w + 1 })) : [])].filter(Boolean).join(' ');
 }
 
 function act(a) {
   if (!game || screen !== 'game' || cur().out || (a === GO && cur().pat > 3)) return;
   const g = game, before = cur(), st = step(g.mode === 'walk' ? free() : g.room, { ...before, last: undefined }, a);
-  if (g.mode === 'walk' && !st.out && movesLeft(g, st) <= 0) st.out = 'lost';
-  g.trail.push(st); st.lost = before.lost;
+  const gain = g.walk ? burn(g.walk, st) : 0;
+  g.hint = null; g.trail.push(st); st.lost = before.lost;
   const last = st.last, pushed = pushes(g.trail), key = lineFor(last, before, st, pushed > 0);
   rec?.event('move', { a, t: st.t, did: last.action, verdict: last.verdict, reason: last.reason, bond: st.bond, pat: st.pat });
   // The first sulk and the first push in the Bedroom each get one plain line after hers. A move with nothing to say clears the old line.
   const why = !st.bond && before.bond ? 'bondTip0' : last.pushed && pushed === 1 && g.c === 0 ? 'tipPush' : '';
-  say((key ? pick(key, st.t) : '') + (why ? ' ' + t(why) : ''), key ? 'her' : '');
+  say((key ? pick(key, st.t) : '') + (gain ? ' ' + t('walkGain', { n: gain }) : '') + (why ? ' ' + t(why) : ''), key ? 'her' : '');
   if (last.got >= 0) { cue.got(); emote('♥'); }
   else if (last.verdict === 'refused' || last.verdict === 'modified') { cue.no(); emote('✕'); }
   else if (last.verdict === 'deferred') { cue.own(); emote('!'); }
@@ -269,30 +291,54 @@ function act(a) {
     stopEnd(); ending = setTimeout(finish, auto ? 0 : 1000, g, st);
     return;
   }
+  watch();
+}
+// Looks for a way out after the move is drawn. In the walk it counts the candle, and the moths on the way.
+const wayWalk = (walk, st, opts) => way(game.room, st, walk, opts);
+function watch() {
+  const g = game, st = cur();
   if (st.lost) return sayLost(st);
   if (set.get('stuck') === 'on') setTimeout(() => {
-    if (game !== g || cur() !== st || !isLost(g.room, st, movesLeft(g, st))) return;
+    if (game !== g || cur() !== st || st.out) return;
+    const out = g.walk && wayWalk(g.walk, st, { cap: 12000 });
+    if (out ? out.path || out.capped : !isLost(g.room, st, movesLeft(g, st))) return;
     rec?.event('stuck', { t: st.t }); sayLost(st);
   }, 0);
 }
-function sayLost(st) { st.lost = true; say(t(game.mode === 'walk' ? 'walkLost' : 'stuckSay'), 'her'); draw(); }
+function sayLost(st) {
+  st.lost = true;
+  const back = game.walk ? rescue(game.room, game.trail, game.walk) : 0;
+  say(!game.walk ? t('stuckSay') : back ? t.count('walkBack', back) : t('walkLost'), 'her'); draw();
+}
 function undo() {
-  if (!game || screen !== 'game' || game.trail.length < 2 || game.mode === 'walk') return;
-  stopEnd(); game.trail.pop(); game.undos++; cue.undo(); rec?.event('undo', { t: cur().t }); say(''); draw(true);
-  if (cur().lost) sayLost(cur());      // still no way out: one Undo was not enough
+  if (!game || screen !== 'game' || game.trail.length < 2 || (game.walk && !canUndo(game.walk))) return;
+  stopEnd(); game.trail.pop(); game.undos++; game.hint = null; if (game.walk) game.walk.candle -= game.walk.rules.undo;
+  cue.undo(); rec?.event('undo', { t: cur().t }); say(''); draw(true);
+  if (game.walk) watch(); else if (cur().lost) sayLost(cur());      // still no way out: one Undo was not enough
 }
 function restart() {      // the same try: a hint still costs the moves star. "Try again" is a new one.
   if (!game || screen !== 'game' || game.mode === 'walk') return;
-  stopEnd(); game.trail.length = 1; rec?.event('restart', {}); say(game.tip ? t(game.tip) : '', 'tip'); draw(true);
+  stopEnd(); game.trail.length = 1; game.hint = null; rec?.event('restart', {}); say(game.tip ? t(game.tip) : '', 'tip'); draw(true);
 }
 function endWalk() { if (game?.mode === 'walk') finish(game, cur(), true); }
+// Hint in two steps. First press: what comes first and where, free in a room. Second press in the same position: the button, for the moves star.
+// In the walk each press burns candle, and one that would leave too little to get out is refused.
 function hint() {
   if (!game || screen !== 'game' || cur().out) return;
-  const st = cur(), { path, capped } = wayOut(game.room, st, movesLeft(game, st), BUILD_CAP);
-  game.hinted = true; rec?.event('hint', { t: st.t, ok: !!path });
+  const st = cur(), walk = game.walk, asked = game.hint?.st === st ? game.hint : null;
+  if (asked?.shown !== undefined) return;      // it is on the screen already
+  let { path, capped } = walk ? wayWalk(walk, st, { trust: 2 }) : hintWay(game.room, st, movesLeft(game, st));
+  if (path && walk) {
+    const left = { ...walk, candle: walk.candle - walk.rules.hint };
+    path = canHint(walk) && wayWalk(left, st, { trust: 2 }).path;
+    if (!path) return say(t('walkPoor', { n: walk.rules.hint }), 'her');
+    walk.candle = left.candle;
+  }
+  const goal = path && nextGoal(game.room, path, st);
+  rec?.event('hint', { t: st.t, ok: !!path, step: asked ? 2 : 1, kind: goal?.kind });
   if (!path) return capped ? say(t('hintNone'), 'her') : sayLost(st);
-  say(t('hintSay', { dir: t('dir' + path[0]) }), 'her');
-  document.querySelector(`#pad [data-act="${path[0]}"]`).classList.add('lit');
+  if (asked) { game.hinted = true; asked.shown = path[0]; } else game.hint = { st, cells: goal.cells };
+  say(asked ? t('hintSay', { dir: t('dir' + path[0]) }) : t(GOAL[goal.kind]), 'her'); draw();
 }
 for (const b of document.querySelectorAll('#pad [data-act]')) b.onclick = () => act(+b.dataset.act);
 $('undo').onclick = undo; $('restart').onclick = () => (game?.mode === 'walk' ? endWalk() : restart()); $('hint').onclick = hint;
@@ -348,8 +394,9 @@ function finish(g, st, ended = false) {
   stopEnd(); pull();
   const room = game.room, won = st.out === 'won' && !ended, walk = game.mode === 'walk' ? game.walk : null, before = totalStars();
   if (walk && won) {
-    walkWon(data, walk, st); walk.news.push(...prizes()); persist();
-    rec?.end('won', { t: st.t, n: walk.n, hinted: game.hinted }); return walkRoom(walk);
+    settle(data, walk, st); const news = prizes(); walk.news.push(...news); persist();
+    rec?.end('won', { t: st.t, n: walk.n, candle: walk.candle, hinted: game.hinted, undos: game.undos });
+    return landing(walk, [walk.calmed ? t('walkRest') : '', ...news].filter(Boolean).join(' · '));
   }
   let n = stars(room, st) - (won && game.hinted && st.t <= room.par ? 1 : 0), fresh = false;
   const isHappy = won && happy(room, st), pushed = pushes(game.trail), first = game.mode === 'daily' ? data.days[game.day] : null;
@@ -372,7 +419,7 @@ function finish(g, st, ended = false) {
   if (won) [[true, t('star1')], [game.mode === 'rooms' ? data.rooms[game.id].p : st.t <= room.par && !game.hinted, t('star2', { n: room.par }) + (game.hinted ? ' · ' + t('noHint') : '')], [game.mode === 'rooms' ? data.rooms[game.id].h : isHappy, t('star3') + (miss && !(game.mode === 'rooms' && data.rooms[game.id].h) ? ' · ' + t(miss) : '')]].slice(0, max).forEach(([ok, label]) => {
     const li = document.createElement('li'); li.textContent = (ok ? '★ ' : '☆ ') + label; li.className = ok ? 'yes' : ''; list.append(li);
   });
-  text('report', walk ? t.count('walkBest', data.walk) : !won ? t('lostWhy') : t.count('moves', st.t) + (fresh ? ' · ' + t('newBest') : '')
+  text('report', walk ? (walk.n > walk.record && walk.n >= data.walk ? t('walkNew') : t.count('walkBest', data.walk)) : !won ? t('lostWhy') : t.count('moves', st.t) + (fresh ? ' · ' + t('newBest') : '')
     + (first ? ' · ' + t('firstWin', { stars: t.count('stars', first.s), moves: t.count('moves', first.m) }) : ''));
   text('prizes', news.join(' · '));
   const more = game.mode === 'rooms' && won && following();

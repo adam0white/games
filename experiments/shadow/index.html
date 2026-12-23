@@ -38,10 +38,19 @@
     <div id="say" aria-live="polite"></div>
     <p id="where" class="sr" aria-live="polite"></p><p id="roomText" class="sr"></p>
     <div id="pad">
-      <button id="undo" data-i18n="undo"></button><button data-act="0">▲<i></i></button><button id="hint"><span data-i18n="hint"></span><small id="hintCost"></small></button>
+      <button id="undo"><span data-i18n="undo"></span><small id="undoCost"></small></button><button data-act="0">▲<i></i></button><button id="hint"><span id="hintName"></span><small id="hintCost"></small></button>
       <button data-act="3">◀<i></i></button><button data-act="4"><span data-i18n="wait"></span><i></i></button><button data-act="1">▶<i></i></button>
       <button id="restart"></button><button data-act="2">▼<i></i></button><button data-act="5"><span data-i18n="go"></span><i></i></button>
     </div>
+  </section>
+  <section id="landing">
+    <h2 id="landTitle"></h2>
+    <p id="landState"></p>
+    <p id="landSay" aria-live="polite"></p>
+    <h3 data-i18n="walkChoose"></h3>
+    <div id="doorList"></div>
+    <button id="sit"></button>
+    <button id="landEnd" data-i18n="endWalk"></button>
   </section>
   <section id="end">
     <h2 id="outcome"></h2>
