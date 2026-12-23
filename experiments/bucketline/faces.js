@@ -36,7 +36,7 @@ const faces=[
       path('none','M38 8L34 23M49 8V23M60 9L64 24',ink,3),
       path(color,'M14 31Q9 29 13 19Q48 13 83 20Q87 28 82 32Q49 25 14 31Z',ink,3)],
   },
-  { // Su · sunflower
+  { // Nur · sunflower
     skin:'#f5bc85', head:'round', hair:oak,
     back:'M22 77Q-1 75 10 51Q0 36 18 28Q15 7 38 11Q49 -3 61 11Q84 7 80 27Q97 41 83 53Q97 75 72 78Z',
     fringe:'M15 50Q8 5 57 13Q79 14 83 44Q59 35 51 20Q36 33 20 33L19 50Z',

@@ -62,6 +62,16 @@ a{color:var(--foam)}
 body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.025em}
 #weather{padding:0 2px 7px;font-size:14px;font-variant-numeric:tabular-nums}
 #eyebrow{font-variant-numeric:tabular-nums}
+body[data-screen=game] #eyebrow{white-space:nowrap;letter-spacing:.05em}
+:is(#play,#continue,#retry) small{letter-spacing:0;text-transform:none;color:var(--amber);font-size:12px;line-height:1.2}
+:is(#play,#continue,#retry).primary small{color:inherit}
+#rooms{margin:0 0 7px}
+#rooms button{min-width:0;padding:5px 4px;font-size:14px}
+/* Always two lines of two, so a longer count cannot push the crew. */
+#aims{display:grid;grid-template-columns:1fr 1fr;gap:0 8px;height:32px;margin:5px 0 3px;font-size:12px;line-height:16px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+#aims span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#aims [data-state=done],#aims [data-state=falls]{color:var(--amber)}
+#aims [data-state=missed]{color:#bdd3db}
 #water{color:#94edff;text-align:center}
 #water span{display:flex;gap:2px;margin:3px 0 0;justify-content:center}
 #water i{width:9px;height:9px;border:1px solid currentColor;border-top-width:2px;border-radius:0 0 3px 3px;transform:perspective(15px) rotateX(-20deg)}
@@ -76,11 +86,11 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
 #reason:empty{display:none}
 #reply[data-kind=refused] #reason{color:#902f26}
 #reply[data-kind=beat]{background:#ffdf96}
-#guide,#evening{display:flex;align-items:center;gap:5px;margin:5px 0;min-height:50px;padding:3px 4px 3px 9px;background:#103b3b;border-left:3px solid var(--foam);border-radius:5px 12px 12px 5px;font-size:13px;color:var(--foam)}
-#prompt,#evening p{flex:1}
+#guide{display:flex;align-items:center;gap:5px;margin:5px 0;min-height:50px;padding:3px 4px 3px 9px;background:#103b3b;border-left:3px solid var(--foam);border-radius:5px 12px 12px 5px;font-size:13px;color:var(--foam)}
+#prompt{flex:1}
 #guide{height:56px}
 #prompt{max-height:100%;overflow-y:auto}
-#guide button,#evening button{font-size:13px;padding:4px 6px;min-width:44px}
+#guide button{font-size:13px;padding:4px 6px;min-width:44px}
 #game[data-step=read] #reply,#game[data-step=send] #send{outline:2px solid var(--foam);outline-offset:2px}
 #game[data-step=pick] #crew .yes{border-color:var(--foam)}
 #pick{margin:6px 0 4px}
@@ -89,6 +99,8 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
 #crew b{display:block;font-size:14px}
 #crew b::before{content:'';display:inline-block;border-radius:50%;width:9px;height:9px;margin-right:4px;background:var(--coat)}
 #crew span{display:block;font-size:12px;color:#c9e3ea;font-weight:550}
+#crew b{white-space:nowrap}
+#crew b i{margin-left:4px;font:700 11px/1 system-ui,sans-serif;color:var(--amber)}
 #crew em{display:block;font-style:normal;color:var(--red)}
 #crew .yes em{color:var(--foam)}
 #crew [aria-pressed=true]:not(.yes) em{color:#ffc1a6}
@@ -126,20 +138,21 @@ body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.02
 #map button[data-status=shut][aria-pressed=false]{background:#142e37;color:#c4d3d6;border-color:#344c56}
 #map button[data-status=cleared]{color:var(--foam)}
 #map span{display:block;font-size:12px;color:var(--amber);letter-spacing:.1em}
-#goals,#progress,#results{display:grid;gap:3px;background:#10242f;padding:7px 10px;border-radius:10px;color:var(--foam);font-size:14px;font-weight:700}
-:is(#goals,#progress,#results) span{color:var(--paper);font-weight:500}
+#goals,#progress,#results,#townGoals{display:grid;gap:3px;background:#10242f;padding:7px 10px;border-radius:10px;color:var(--foam);font-size:14px;font-weight:700}
+#townGoals{margin-top:8px}
+:is(#goals,#progress,#results,#townGoals) span{color:var(--paper);font-weight:500}
 #jobs{display:flex;gap:4px;margin:4px 0}
 #jobs button{flex:1;padding:3px;font-size:14px}
 #tip{font-size:14px;font-weight:650;color:var(--foam);margin:3px 0}
 @media(max-height:860px){
-  body[data-screen=game] #board{max-width:min(100%,40svh);margin:auto}
+  body[data-screen=game] #board{max-width:min(100%,max(270px,36svh));margin:auto}
   #forecast,#pick,#effect{font-size:13px;margin:4px 0}
   #voice{font-size:15px}
   #crew button{padding:5px 2px;font-size:13px}
   #crew b{font-size:14px}
 }
 @media(max-height:735px){
-  body[data-screen=game] #board{max-width:clamp(270px,39svh,320px)}
+  body[data-screen=game] #board{max-width:clamp(270px,36svh,320px)}
   #tip,#forecast,#pick,#effect{font-size:12px}
   #reply{height:80px}
   #reason{font-size:12px}
@@ -167,7 +180,9 @@ button:focus-visible,#panel:focus-visible{outline:3px solid white;outline-offset
 .neighbour span{white-space:nowrap;line-height:1.2}
 .neighbour small,.works small{text-transform:none;letter-spacing:normal;color:var(--amber);white-space:nowrap}
 .neighbour em{color:var(--foam);font-size:13px;font-style:normal;text-align:center}
-.neighbour meter{display:block;width:100%;height:11px;accent-color:var(--foam)}
+.neighbour em b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+#nextWatch span{display:block}
+#prefs small{letter-spacing:0;text-transform:none}
 .profile,.story,#changes>div{display:flex;align-items:center;gap:10px}
 .profile{padding:6px 0}
 #panel .choice span{color:#d1e9ee;margin-top:4px}
@@ -183,7 +198,7 @@ button:focus-visible,#panel:focus-visible{outline:3px solid white;outline-offset
 #panel .story p,#honours .story p,#milestones .story p{font:16px/1.35 Georgia,serif;margin:0}
 #town #nextWatch,#bonuses{font-size:13px;color:var(--foam)}
 #town #dailyRecord{text-align:center;color:#c9e3ea;font-size:13px}
-#continue,#seasonReplay{width:100%;margin-top:5px}
+#continue,#seasonReplay,#switchMode{width:100%;margin-top:5px}
 #changes{background:#10242f;border-radius:12px;padding:10px 12px;text-align:left;margin:8px 0}
 #changes b{color:var(--foam);min-width:34px}
 #changes>div{margin-top:4px;font-size:14px}
@@ -212,7 +227,6 @@ body[data-motion=still] *{animation:none!important;transition:none!important}
 }
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #crew small{letter-spacing:0;text-transform:none;color:var(--amber);overflow-wrap:anywhere}
-#crew small[data-spent]::before{content:attr(data-spent);visibility:hidden}
 #calls button{font-size:13px;padding:3px 5px}
 
 /* The same two light settings apply to the spoken lines and story pages. */
@@ -225,6 +239,7 @@ body[data-look=dusk] #reply[data-kind=refused] #reason{color:#ffba99}
 #filmNews:not(:empty){color:var(--amber);font-size:14px;margin:4px 0}
 #game.hasFavour #calls{min-height:44px}
 #game.hasFavour #bonuses{min-height:1.25em}
+#bonuses:not(:empty),#game.hasFavour #bonuses{margin-top:7px}
 
 /* Nothing the player taps may move during a fire. Text slots have a fixed
    height for two wrapped lines at 360px and scroll if a line runs longer.

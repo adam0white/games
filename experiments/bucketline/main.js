@@ -18,13 +18,13 @@ import { tomorrow } from '../kit/tomorrow.js';
 import { start, save, replay, play, council, dispatch, hottest, losses, score, capacity,
   hasSpare, spring, sites, villages, gear, crew, jobs, required, burning, RUIN, SPREAD, LIMIT } from './sim.js';
 import { campaign, mission, earned } from './campaign.js';
-import { available, nextFire, bestScore } from './progress.js';
-import { names } from './people.js';
+import { available, nextFire, bestScore, checkpointKey } from './progress.js';
 import { village, colors } from './village.js';
-import { tables, answerWords, label, goalText } from './words.js';
+import { tables, answerWords, label, goalText, shown as names } from './words.js';
+import { aims, falls, threatened, firstRoof } from './aims.js';
 import { face } from './faces.js';
 import { moments } from './moments.js';
-import { guide } from './guide.js';
+import { guide, newcomer, parts } from './guide.js';
 import { audio } from './sound.js';
 
 const page=document;
@@ -65,13 +65,17 @@ const recap=()=>{ moment=moments(state,t); dirty=true; };
 function ambience() {
   bed?.(screen==='game' && !film ? state.heat.reduce((sum,h)=>sum+(burning(h)?h:0),0) : null);
 }
-let dry=false, result, checkpointId, tab='people';
+let dry=false, result, checkpointId, tab='people', closeness;
 let state, post, pair=[], replies, speaker, pass, film, award;
 const show = screens(['menu','options','game','end','town'],page=>{
   screen=document.body.dataset.screen=page;
   $('language').hidden=page!=='menu' && page!=='town';
-  $('pause').hidden=page==='end' || page==='town';
-  text('pause',t(page==='menu'?'options':'pause'));
+  $('pause').hidden=page==='end';
+  text('pause',t(page==='game'?'pause':'options'));
+  $('rooms').hidden=page!=='menu' && page!=='town';
+  pressed($('campaign'),page==='menu' && !daily);
+  pressed($('townLink'),page==='town' && !dry);
+  pressed($('daily'),page==='menu' && daily);
   if (page!=='game' && page!=='options') guiding=false;
   ambience();
   dirty=true;
@@ -88,8 +92,10 @@ const motion = () => !auto && !reduced.matches && data.motion==='full';
 const arrow = d => ({1:'→','-1':'←',3:'↓','-3':'↑'}[d] || '');
 function header() {
   const s=state;
-  // Pad with a figure space so turn 10 cannot wrap the line and push the board.
-  text('eyebrow',(s.day?s.day+' · ':missionNo(s))+locationName(s)+' · '+t('turn',{n:String(s.turn+Number(!s.outcome)).padStart(2,'\u2007')})+(film?' · '+t('review'):''));
+  // One line at 360px. Pad with a figure space so turn 10 is no wider, and
+  // drop the place where a date, a season or a replay already fills the line.
+  const turn=t(film?'replayTurn':'turn',{n:String(s.turn+Number(!s.outcome)).padStart(2,'\u2007')}).replaceAll(' ','\u00a0');
+  text('eyebrow',(s.day?s.day+' · ':missionNo(s))+(s.day||dry||film&&s.fireId?'':locationName(s)+' · ')+turn);
   text('title',t('goal'));
   const wind=s.wind[s.turn];
   const both=s.level===4 && s.turn%2===1;
@@ -154,8 +160,10 @@ function map() {
 }
 function lessons(m) {
   const tips=new Set([m.lesson,...m.rules.filter(rule=>!data.seenRules?.includes(rule))]);
-  return [...tips].filter(Boolean).map(key=>t(key+'Tip')).join(' ');
+  return [...tips].filter(Boolean).map(key=>tipFor(m,key)).join(' ');
 }
+// Two choices clear the goat's tip. Say which one the goal counts.
+const tipFor=(m,rule)=>t(rule+'Tip')+(rule==='goat' && m.goals.includes('rescue')?' '+t('goatGoal'):'');
 function savedButtons(id,...records) {
   const choices=records.filter(Boolean);
   const buttons=id==='watch' ? ['watch','watchOld'] : ['resume','resumeOld','resumeDaily'];
@@ -168,6 +176,18 @@ function savedButtons(id,...records) {
     button.onclick=()=>load(record,id==='watch');
   });
 }
+// Where the player is: an unfinished fire, else the next one to win.
+const currentFire=()=>mission(data.campaignCurrent?.fireId)??nextFire(data);
+// A second line inside a button for what pressing it costs.
+function captioned(id,label,...notes) {
+  $(id).replaceChildren(label);
+  for (const note of notes.filter(Boolean)) {
+    const line=document.createElement('small');
+    line.textContent=note;
+    $(id).append(line);
+  }
+}
+const unspent=n=>n?t.count('unspent',n):'';
 function menu() {
   refresh();
   dry=false;
@@ -185,8 +205,6 @@ function menu() {
   map();
   text('title',t('title'));
   text('eyebrow',t('subtitle'));
-  pressed($('daily'),daily);
-  pressed($('campaign'),!daily);
   $('prev').hidden=$('next').hidden=daily;
   $('prev').disabled=selected.index===0;
   $('next').disabled=selected.index===campaign.length-1;
@@ -194,9 +212,18 @@ function menu() {
   const intro=(!daily && lessons(selected)) || t(villages[state.level]+'Info');
   const old=!daily && selected.index%3===0 && data.fires[selected.id] && data.best[state.level];
   const mark=best(state)?t('best',{n:best(state)}):old?t('credit',{n:old}):'';
-  text('problem',[locked?t('locked'):'',intro,mark,daily?dailyRecord(t,data):bonuses(t,state)].filter(Boolean).join(' '));
+  const help=!daily && bonuses(t,state);
+  text('problem',[locked?t('locked'):'',intro,mark,daily?t('dailyRule')+' '+dailyRecord(t,data):help && t('helpNext')+': '+help].filter(Boolean).join(' '));
   goalList('goals',state,data.fires[selected.id]??[]);
-  text('play',t('play'));
+  // One slot holds the unfinished fire, so a new one deletes it. Resume leads.
+  // The other button says what it deletes.
+  const kept=daily?data.dailyCurrent:data.campaignCurrent;
+  const again=kept && (daily?kept.day===state.day:kept.fireId===selected.id);
+  captioned('play',t(again?'startOver':'play'),
+    kept && t('drops',{name:kept.fireId?t(kept.fireId):kept.day,n:kept.moves.length+1}),
+    !daily && !locked && unspent(data.town.evenings));
+  $('play').className=kept?'':'primary';
+  $('resume').className=kept?'primary':'';
   $('play').disabled=locked;
   const revision=data.revision;
   $('play').onclick=()=>begin(daily?start({day:utcDay()}):state,false,revision);
@@ -210,9 +237,7 @@ function menu() {
   if (daily) roofs();
 }
 $('language').onclick=()=>{setLang(targetOf(lang())); if (screen==='town') town(tab); else menu();};
-$('townLink').onclick=()=>town();
-$('townMap').onclick=()=>{daily=false;menu();};
-$('townDaily').onclick=()=>{daily=true;menu();};
+$('townLink').onclick=()=>{dry=false;town();};
 $('switchMode').onclick=()=>{dry=!dry;town();};
 
 function town(view='people',before) {
@@ -236,11 +261,14 @@ function town(view='people',before) {
     board=fresh?dryBoard(data.drySeed,0,villageState()):dryBoard(data.dry.seed,run.survived,v,data.dry.v??1);
   } else if (retry) board=setup(data,mission(last.fireId),last.seed);
   else board=setup(data,nextFire(data)??campaign.at(-1));
-  let buttonText=t(retry?'retry':'forward')+' · '+t(board.fireId);
-  if (pending) buttonText=t('resume')+' · '+t(board.fireId);
-  else if (dry && (!run || run.over)) buttonText=t('newSeason');
+  // A season borrows campaign boards. Its fires go by number, not by their names.
+  const name=dry?t('dryFire',{n:(run?.survived??0)+1}):t(board.fireId);
+  let label=t(pending?'resume':retry?'retry':'forward')+' · '+name;
+  if (dry && (!run || run.over)) label=t('newSeason');
+  captioned('continue',label,!pending && !run?.over && unspent(v.evenings));
+  // Settings describes the fire this page leads to.
+  state=board;
   const welcome=data.guidance?.step==='evening' && !dry && v.evenings && data.ledger.townWin;
-  $('evening').hidden=!welcome;
   if (welcome) update(d=>{ d.guidance={step:'done'}; });
   const revision=data.revision;
   const select=id=>town(id);
@@ -250,8 +278,9 @@ function town(view='people',before) {
     if (ok) cue('select'); else warning('conflict');
     town(view,ok?prior:null);
   };
-  showTown({t,lang:lang(),d:data,v,tab,dry,board,buttonText,select,buy,
+  showTown({t,lang:lang(),d:data,v,tab,dry,board,select,buy,show:parts(data),
     pending:Boolean(pending),over:run?.over,survived:run?.survived??0});
+  goalList('townGoals',board,data.fires[board.fireId]??[]);
   $('continue').onclick=()=>{
     if (!dry && pending) load(pending,false);
     else begin(board,false,revision);
@@ -276,7 +305,7 @@ function preferences() {
   $('prefs').replaceChildren();
   for (const id of ['look','sound','motion','tool']) {
     const values=prefs[id];
-    if (id==='tool' && (previous!=='menu'||daily)) continue;
+    if (id==='tool' && (previous==='game'||dry||previous==='menu'&&daily)) continue;
     const row=document.createElement('p');
     row.setAttribute('role','group');
     row.setAttribute('aria-label',t(id==='tool'?'kit':id));
@@ -286,6 +315,11 @@ function preferences() {
       b.id='pref-'+id+'-'+value;
       b.textContent=t(value);
       b.disabled=id==='tool' && i>data.unlocked;
+      if (b.disabled) {
+        const lock=document.createElement('small');
+        lock.textContent=t('gearLocked',{n:i*3});
+        b.append(lock);
+      }
       pressed(b,data[id]===value);
       b.onclick=()=>change(id,value);
       row.append(b);
@@ -295,7 +329,7 @@ function preferences() {
   }
 }
 function pause() {
-  if (screen!=='menu' && screen!=='game') return;
+  if (!['menu','game','town'].includes(screen)) return;
   rememberTips();
   previous=screen;
   const m=mission(state.fireId);
@@ -305,7 +339,7 @@ function pause() {
   $('special').replaceChildren();
   for(const rule of m?.rules??[]) {
     const p=document.createElement('p');
-    p.textContent=t(rule+'Tip')+' '+t(rule+'Rule');
+    p.textContent=tipFor(m,rule)+' '+t(rule+'Rule');
     $('special').append(p);
   }
   snd.hold();
@@ -319,6 +353,7 @@ function pause() {
 function resume() {
   snd.release();
   if (previous==='menu') menu();
+  else if (previous==='town') town(tab);
   else show('game');
   $('pause').focus?.({preventScroll:true});
 }
@@ -471,11 +506,11 @@ function orders(s) {
   const lesson=m?.lesson;
   let tip='';
   if (s.due>=0) tip=t('due',{name:names[s.due]});
-  else if (job!=='line') tip=t(job+'Tip');
+  else if (job!=='line') tip=job==='shed' && !film && shedRefusal(s) || t(job+'Tip');
   else if (!film && m && lesson!=='line') {
     if (!s.turn) tip=[...new Set([lesson==='wind'?lesson:'',...m.rules.filter(k=>!data.seenRules?.includes(k))])]
-      .filter(Boolean).map(k=>t(k+'Tip')).join(' ');
-    if (when[lesson]===s.turn) tip=t(lesson+'Tip');
+      .filter(Boolean).map(k=>tipFor(m,k)).join(' ');
+    if (when[lesson]===s.turn) tip=tipFor(m,lesson);
   }
 
   // Keep each row's space for the whole fire. It comes and goes between taps.
@@ -487,10 +522,17 @@ function orders(s) {
   text('tip',tip);
   $('tip').hidden=!tip;
 }
+// Say why the owner of the chosen roof will not take the shed down.
+function shedRefusal(s) {
+  const {action,plan,reason}=replies[post];
+  if (action===plan) return '';
+  const [key,n]={'norm:goat':['shedGoat'],'norm:property':['shedTrust',s.trust[post]],'norm:spent':['shedTired',s.energy[post]]}[reason]??[];
+  return key?t(key,{name:names[post],n}):'';
+}
 const labelMood=mood=>t('mood'+mood[0].toUpperCase()+mood.slice(1));
 function says(i) {
   return answerWords(t,replies[i],state.turn,{spare:hasSpare(state,i),
-    promised:job==='promise' && required(state,post,job)===i,called:i===call});
+    promised:job==='promise' && required(state,post,job)===i,called:i===call,trust:state.trust[i]});
 }
 function replyBubble() {
   const {beats,moods}=moment;
@@ -532,19 +574,20 @@ function rememberTips() {
 $('readAnswer').onclick=()=>{
   coach.read();
   showGuide();
-  $('send').focus?.();
+  $('send').focus?.({preventScroll:true});
 };
 $('skip').onclick=()=>{
   coach.skip();
   rememberTips();
   showGuide();
-  $('roofs'+post).focus?.();
-};
-$('skipEvening').onclick=()=>{
-  $('evening').hidden=true;
-  $('tabpeople').focus?.();
+  $('roofs'+post).focus?.({preventScroll:true});
 };
 addEventListener('pagehide',rememberTips,true);
+// No roof burns and the fire goes on. Say what ends it and what to do now.
+function toWait(s) {
+  const i=threatened(s);
+  return t(i<0?'hold':'prepare',{n:falls(s),name:names[i]});
+}
 function renderOrder() {
   dirty=true;
   if (guiding) coach.picked(pair.length===size());
@@ -558,6 +601,12 @@ function renderOrder() {
   const thresholds=document.createElement('span');
   thresholds.textContent=t('heat')+' · '+t('emberKey');
   $('forecast').append(thresholds);
+  $('aims').replaceChildren(...[...aims(t,s),{state:'falls',text:t('falls',{n:falls(s)})}].map(aim=>{
+    const line=document.createElement('span');
+    line.textContent=aim.text;
+    line.dataset.state=aim.state;
+    return line;
+  }));
   orders(s);
   replyBubble();
   $('pick').replaceChildren(t(job==='river'?'pickRiver':'pick',{name:names[post]}));
@@ -590,18 +639,16 @@ function renderOrder() {
     b.style.setProperty('--coat',colors[i]);
     b.className=r.action===r.plan?'yes':'';
     b.disabled=Boolean(film || pass);
-    const mark=[s.favours?.includes(i)?t('favour'):'',s.prep?.covers?.includes(i)?t('cover'):'',
+    // A spent favour says so on the same line, so the rows below stay put.
+    const mark=[s.favours?.includes(i)?t('favour'):s.prep?.favours?.includes(i)?t('favourUsed'):'',s.prep?.covers?.includes(i)?t('cover'):'',
       s.prep?.restored?.includes(i)?t('restored'):''].filter(Boolean).join(' · ');
     const {quote,detail}=says(i);
-    b.setAttribute('aria-label',[quote,detail,labelMood(moment.moods[i]),mark,t('energy')+' '+s.energy[i],t('trust')+' '+s.trust[i]].filter(Boolean).join(' · '));
+    b.setAttribute('aria-label',[quote,detail,labelMood(moment.moods[i]),mark,hasSpare(s,i)?t('hasSpare'):'',t('energy')+' '+s.energy[i],t('trust')+' '+s.trust[i]].filter(Boolean).join(' · '));
     pressed(b,pair.includes(i));
     b.replaceChildren();
-    // A spent favour keeps its space, so the rows below stay put.
-    const spent=s.prep?.favours?.includes(i) && !s.favours.includes(i);
-    if (mark || spent) {
+    if (mark) {
       const tag=document.createElement('small');
       tag.textContent=mark;
-      if (spent) tag.dataset.spent=t('favour')+' · ';
       b.append(tag);
     }
     const change=preview ? Math.sign(preview.trust[i]-s.trust[i]) : 0;
@@ -610,25 +657,35 @@ function renderOrder() {
     for (const [tag,content] of [['b',names[i]],['em',action],['span','⚡'+s.energy[i]+trust]]) {
       const el=document.createElement(tag);
       el.textContent=content;
+      if (tag==='b' && hasSpare(s,i)) {
+        // Beside the name, so the card keeps its height.
+        const holds=document.createElement('i');
+        holds.textContent='+'+t('spareMark');
+        el.append(holds);
+      }
       b.append(el);
     }
   }
   roofs(preview);
-  let effect=film?t('fill'):job==='river'?t('pickRiver'):t(s.heat.some(burning)?'solo':'prepare');
+  let effect=film?t('fill'):job==='river'?t('pickRiver'):s.heat.some(burning)?t('solo'):toWait(s);
   if (plan) {
-    const parts=sites.filter(i=>plan.cool[i]).map(i=>names[i]+' −'+plan.cool[i]);
-    if (job==='river') parts.push(t(plan.trip?'lastBoat':'failedTrip'));
-    if (plan.gap>=0) parts.push(t('costShed'));
-    if (plan.actions.includes('rescue')) parts.push(t('freed'));
-    if (job==='promise') parts.push(plan.due<0?t('noDeal'):preview.broken>s.broken?t('willBreak'):t('owes',{name:names[plan.due]}));
-    if (s.due>=0) parts.push(t(preview.kept>s.kept?'willKeep':'willBreak'));
-    if (plan.relay) parts.unshift(t('relay'));
-    if (plan.drill) parts.push(t('drill')+' +1');
-    if (plan.brought.length) parts.push('+'+plan.brought.length+' '+t('extra'));
-    if (plan.actions.includes('dry')) parts.push(t('dry'));
-    if (plan.shield.length) parts.push(t('shield'));
-    parts.push(t('water')+' '+s.water+'→'+preview.water);
-    effect=parts.join(' · ');
+    const lines=sites.filter(i=>plan.cool[i]).map(i=>names[i]+' −'+plan.cool[i]);
+    if (job==='river') lines.push(t(plan.trip?'lastBoat':'failedTrip'));
+    if (plan.gap>=0) lines.push(t('costShed'));
+    if (plan.actions.includes('rescue')) lines.push(t('freed'));
+    if (job==='promise') lines.push(plan.due<0?t('noDeal'):preview.broken>s.broken?t('willBreak'):t('owes',{name:names[plan.due]}));
+    if (s.due>=0) lines.push(t(preview.kept>s.kept?'willKeep':'willBreak'));
+    if (plan.relay) lines.unshift(t('relay'));
+    if (plan.drill) lines.push(t('drillBuilt')+' +1');
+    if (plan.brought.length) lines.push('+'+plan.brought.length+' '+t('extra'));
+    if (plan.actions.includes('dry')) lines.push(t('dry'));
+    if (plan.shield.length) lines.push(t('shield'));
+    lines.push(t('water')+' '+s.water+'→'+preview.water);
+    // Running someone out of energy costs closeness once a fire. First, so a
+    // long line cannot scroll it away.
+    const worn=s.day?[]:sites.filter(i=>s.energy[i] && !preview.energy[i] && closeness[i] && !moment.worn.has(i));
+    if (worn.length) lines.unshift(t(worn.length>1?'tiresAll':'tires',{name:worn.map(i=>names[i]).join(', ')}));
+    effect=lines.join(' · ');
   }
   text('effect',effect);
   $('send').parentElement.hidden=Boolean(film);
@@ -648,6 +705,8 @@ function conflict() {
 function begin(s,resuming=false,revision=data.revision) {
   const ok=update(d=>{
     if (revision!==d.revision) return false;
+    // Their village opens one part at a time. See parts() in guide.js.
+    if (!resuming && newcomer(d)) d.paced=true;
     if (dry) s=launchDry(d);
     else if (!resuming) launch(d,s);
     else if (stamp(d,s,false)!==JSON.stringify(resuming)) return false;
@@ -658,7 +717,8 @@ function begin(s,resuming=false,revision=data.revision) {
   state=s;
   daily=Boolean(s.day);
   $('board').hidden=false;
-  if (!daily) selected=mission(s.fireId)??campaign[s.level*3];
+  if (!daily && !dry) selected=mission(s.fireId)??campaign[s.level*3];
+  closeness=(dry?tonight(data,true).village:data.town).people.map(p=>p.standing);
   film=pass=null;
   coach.begin(data);
   guiding=!auto && !dry && s.fireId==='buckets' && coach.step!=='done';
@@ -677,8 +737,7 @@ function nextOrder() {
   asked=false;
   pair=[];
   job='line';
-  const ember=state.sparks.slice(state.turn).flat().find(([i])=>state.heat[i]!==RUIN);
-  post=state.heat.some(burning)?hottest(state):(ember?.[0]??hottest(state));
+  post=firstRoof(state,hottest(state));
   consult();
   if (!film && !dry) rec?.event('council',{turn:state.turn,post,answers:replies.map(r=>[r.verdict,r.reason,r.action])});
 }
@@ -719,10 +778,19 @@ function settle() {
   ambience();
   nextOrder();
   if (document.activeElement===document.body || ['send','fill'].includes(document.activeElement?.id))
-    $('roofs'+post).focus?.();
+    $('roofs'+post).focus?.({preventScroll:true});
 }
 $('send').onclick=()=>commit(order());
-$('fill').onclick=()=>commit([]);
+// A rest settles at once and leaves the button under the finger. The second
+// tap of a double tap would spend a turn the player has not seen.
+let rested=-Infinity;
+$('fill').onclick=event=>{
+  if (event?.isTrusted) {
+    if (event.timeStamp-rested<500) return;
+    rested=event.timeStamp;
+  }
+  commit([]);
+};
 $('forward').onclick=()=>town();
 $('home').onclick=menu;
 
@@ -733,6 +801,7 @@ function finish() {
     const {gearWon}=result;
     if (gearWon) award=t('gearWon',{tool:t(gearWon)});
     if (!dry && !s.day && s.outcome==='won' && !nextFire(data)) award=t('complete');
+    if (!dry && !s.day && s.outcome==='won') selected=nextFire(data)??selected;
     if (s.outcome==='won') cue('won');
     else if (losses(s)<2) cue('lost');
   }
@@ -743,13 +812,23 @@ function finish() {
   header();
   roofs();
   text('outcome',t(s.outcome==='won'?'fireOut':losses(s)>=2?'defeat':'late'));
-  changes(t,replaying?null:result,moment);
+  changes(t,replaying?null:result,moment,Boolean(s.day));
   achievements('honours',t,lang(),result?.before,data.ledger);
   text('dailyStreak',s.day?dailyRecord(t,data):'');
   $('lesson').hidden=dry;
   $('retry').hidden=dry;
   const revision=data.revision;
-  $('retry').onclick=()=>begin(s.fireId?setup(data,mission(s.fireId),s.seed):start(s),false,revision);
+  captioned('retry',t('retry'),!s.day && !data[checkpointKey(s)] && unspent(data.town.evenings));
+  $('retry').onclick=()=>{
+    // After an old replay the slot may hold an unfinished fire. The menu
+    // offers both, so nothing is deleted from here.
+    if (data[checkpointKey(s)]) {
+      daily=Boolean(s.day);
+      if (s.fireId) selected=mission(s.fireId);
+      return menu();
+    }
+    begin(s.fireId?setup(data,mission(s.fireId),s.seed):start(s),false,revision);
+  };
   const summary=t('result',{n:6-losses(s),turns:s.turn,points:score(s)})+' · '+t('best',{n:best(s)});
   text('report',dry ? t('survived',{n:result?.survived??tonight(data,true).survived,best:data.ledger.dryBest})
     : summary);
@@ -831,7 +910,7 @@ function ownership(owns) {
   }
   reload();
   daily=false;
-  selected=nextFire(data)??campaign.at(-1);
+  selected=currentFire()??campaign.at(-1);
   $('warning').hidden=true;
   snd.release();
   menu();

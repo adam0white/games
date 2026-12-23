@@ -24,10 +24,10 @@ export const stories = [
   [ // Ece
     [null, 'My sister and I play chess by post. When she takes a piece, she draws it in the margin. My knight was eating grass.',
       'Ablamla mektuplaşarak satranç oynuyoruz. Aldığı taşı sayfanın kenarına çiziyor. Benim at otluyordu.'],
-    [null, 'I sent a move to market with Su. By noon three people had stopped me to say, “You’ll lose that knight.”',
-      'Pazara giden Su’yla ablama hamlemi ilettim. Öğlene kadar üç kişi yolumu kesip “O atı kaptırırsın,” dedi.'],
-    [null, 'This time I sent the knight along with Su. My sister sent it back in a tiny knitted hat.',
-      'Bu sefer atı da Su’yla gönderdim. Ablam başına küçücük bir bere örüp geri yollamış.'],
+    [null, 'I sent a move to market with Nur. By noon three people had stopped me to say, “You’ll lose that knight.”',
+      'Pazara giden Nur’la ablama hamlemi ilettim. Öğlene kadar üç kişi yolumu kesip “O atı kaptırırsın,” dedi.'],
+    [null, 'This time I sent the knight along with Nur. My sister sent it back in a tiny knitted hat.',
+      'Bu sefer atı da Nur’la gönderdim. Ablam başına küçücük bir bere örüp geri yollamış.'],
     ['kept', 'You kept your word about my roof. I opened my hand. The bottom of a pawn had left two little rings in my palm.',
       'Çatım için verdiğin sözü tuttun. Elimi bir açtım, piyonun tabanı avucumda iki küçük halka bırakmış.'],
   ],
@@ -41,7 +41,7 @@ export const stories = [
     ['barrel', 'I used my own barrel on my roof. My daughter does a fine impression of an empty barrel.',
       'Çatıma kendi fıçımdan su döktüm. Kızım boş fıçının sesini çok güzel taklit eder.'],
   ],
-  [ // Su
+  [ // Nur
     [null, 'I save my bean seeds in old envelopes. Ece gives me hers when she’s done with the letters.',
       'Fasulye tohumlarını eski zarflarda saklıyorum. Ece mektuplarını okuyunca zarfları bana veriyor.'],
     [null, 'One spring I forgot to label the beans. I planted them in order of the postmarks.',
@@ -66,7 +66,7 @@ export const stories = [
 // Only the recorded fact belongs in a neighbour’s recollection.
 export const memories = {
   scorch:['My eaves were scorched.','Saçaklarım kavruldu.'],
-  watchRoof:['I stood guard at home.','Evimde nöbet tuttum.'],
+  watchRoof:['I stayed at home.','Evimde kaldım.'],
   barrel:['I used my own barrel.','Kendi fıçımı kullandım.'],
   rescue:['I got my goat out.','Keçimi kurtardım.'],
   kept:['You kept your promise to me.','Bana verdiğin sözü tuttun.'],

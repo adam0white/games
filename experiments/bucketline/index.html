@@ -18,6 +18,7 @@
 </div>
 <main id="app" hidden>
   <div id="warning" role="alert" hidden></div>
+  <nav class="row" id="rooms"><button id="campaign" data-i18n="campaign"></button><button id="townLink" data-i18n="town"></button><button id="daily" data-i18n="daily"></button></nav>
   <header id="head">
     <div><small id="eyebrow"></small><h1 id="title" tabindex="-1"></h1></div>
     <button id="language"></button>
@@ -29,31 +30,31 @@
     <div id="roofs"></div>
   </div>
   <section id="menu">
-    <div class="row"><button id="campaign" data-i18n="campaign"></button><button id="townLink" data-i18n="town"></button><button id="daily" data-i18n="daily"></button></div>
     <div id="map"></div>
     <div class="row"><button id="prev" data-i18n-aria="prev">‹</button><b id="where"></b><button id="next" data-i18n-aria="next">›</button></div>
     <p id="problem"></p><div id="goals"></div>
-    <div class="row"><button id="play" class="primary"></button><button id="resume" data-i18n="resume"></button></div>
+    <div class="row"><button id="resume" data-i18n="resume"></button><button id="play" class="primary"></button></div>
     <div class="row"><button id="tool"></button><button id="watch" data-i18n="watch"></button></div>
     <div class="row" id="legacy" hidden><button id="resumeOld"></button><button id="resumeDaily"></button><button id="watchOld"></button></div>
     <div id="notice"></div>
     <footer id="more"></footer>
   </section>
   <section id="town">
-    <div class="row"><button id="townMap" data-i18n="map"></button><button id="townDaily" data-i18n="daily"></button><button id="switchMode"></button></div>
     <p id="seasonInfo"></p>
     <div id="milestones" role="status"></div>
     <h2 id="budget" role="status"></h2>
     <button id="continue" class="primary"></button>
-    <div id="evening" role="status" hidden><p data-i18n="guideTown"></p><button id="skipEvening" data-i18n="gotIt"></button></div>
+    <div id="townGoals" hidden></div>
     <div class="row" id="tabs"></div>
     <div id="panel" role="region" tabindex="-1"></div>
     <p id="nextWatch"></p>
+    <button id="switchMode"></button>
     <button id="seasonReplay" data-i18n="watch" hidden></button>
     <p id="dailyRecord"></p>
   </section>
   <section id="game">
     <div id="bonuses"></div>
+    <div id="aims"></div>
     <div id="forecast"></div>
     <div id="tip" role="status"></div>
     <div id="guide" hidden>

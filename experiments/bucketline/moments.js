@@ -1,12 +1,12 @@
 // Rebuild expressions and the last dispatch from the same short log on
 // play, resume and replay. No previews, timers or extra replay fields.
 import { sites, start, save, play, burning, RUIN, creditor } from './sim.js';
-import { names } from './people.js';
+import { shown as names } from './words.js';
 
 export function moments(final,t) {
   let s=start(save(final));
-  const hurt=new Set(), saved=new Set(), beats=[];
-  const say=(i,key)=>beats.push({i,text:t(key,{name:names[i]})});
+  const hurt=new Set(), saved=new Set(), beats=[], fallen=[], worn=new Set();
+  const say=(i,key)=>beats.push({i,key,text:t(key,{name:names[i]})});
   for (const move of final.moves) {
     const next=play(s,move);
     beats.length=0;
@@ -25,8 +25,10 @@ export function moments(final,t) {
     }
     if (next.rescued && !s.rescued) say(s.goat,'freed');
     for (const i of sites) {
+      if (s.energy[i] && !next.energy[i]) worn.add(i);
       if (burning(s.heat[i]) && !next.heat[i]) saved.add(i);
       if (s.heat[i]!==RUIN && next.heat[i]===RUIN) {
+        fallen.push(i);
         say(i,'lostHome');
         if (s.goat===i && !next.rescued) say(i,'gone');
       }
@@ -35,7 +37,7 @@ export function moments(final,t) {
   }
   const moods=sites.map(i=>hurt.has(i) || s.heat[i]===RUIN ? 'hurt'
     : s.energy[i]<2 ? 'strained' : saved.has(i) && !s.heat[i] ? 'relieved' : 'calm');
-  return {moods,beats};
+  return {moods,beats,fallen,worn};
 }
 
 export function memoryMood({last}) {

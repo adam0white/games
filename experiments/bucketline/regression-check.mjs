@@ -74,6 +74,8 @@ async function page(lang='en',legacy=false,auto=false,coordination={}) {
 const read=d=>restore(d,{tool:'plain'},{tool:gear});
 const again=d=>read(JSON.parse(JSON.stringify(d)));
 const veteran={unlocked:5,seed:10};
+// Played a daily before the village was paced. Sees every part from the start.
+const played={best:{'2026-12-20':1}};
 for (const [id,index] of [['pasture',1],['oath',4]]) test(id+' keeps v1 resume and replay intact',async()=>{
   const willow=run(start({seed:10}));
   const current={...save(willow),moves:willow.moves.slice(0,1)};
@@ -256,7 +258,7 @@ for (const lang of ['en','tr']) {
     assert.equal(store.get(key),before);
   });
   test(lang+' village, stories, season, resume and replay',async()=>{
-    seed({});
+    seed(played);
     const a=await page(lang);
     a.click('play');
     let s=replay(saved().campaignCurrent);
@@ -344,7 +346,7 @@ test('a stale v1 write cannot rewind a matching daily checkpoint',async()=>{
 });
 
 if (origin) test('first build and new page alternate writes from two open tabs',async()=>{
-  seed({seed:10});
+  seed({...played,seed:10});
   const old=await page('en',true), a=await page();
   a.click('play');
   let s=replay(saved().campaignCurrent);
@@ -393,7 +395,7 @@ for(const lang of ['en','tr']) test(lang+' call a marked favour, cancel, send, r
   a.click('tabpeople');
   const t=tables[lang];
   assert.ok(a.get('neighbour0')['aria-label'].includes(t.favour));
-  a.click('townMap');
+  a.click('campaign');
   a.click('fire12');
   a.click('play');
   a.click('roofs1');
@@ -542,7 +544,7 @@ const setting=(p,row)=>p.get('prefs').children[row].children[3];
 
 for (const signal of ['reject','release']) test('takeover stops actions and repairs on '+signal,async()=>{
   const locks=webLocks(signal);
-  seed({revision:3});
+  seed({...played,revision:3});
   const a=await page('en',false,false,locks);
   a.click('play');
   let s=replay(saved().campaignCurrent);
@@ -763,3 +765,711 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.equal(a.get('guide').hidden,false);
   });
 }
+
+// Round four review: the fire screen says what is true, and a saved fire is
+// only deleted when the player chooses that.
+import { answer } from './people.js';
+import { council, sites } from './sim.js';
+import { threatened } from './aims.js';
+import { dryBoard } from './season.js';
+
+const fill=(text,vars)=>text.replace(/\{(\w+)\}/g,(_,k)=>vars[k]);
+const texts=el=>typeof el==='string'?[el]:[el.textContent,...(el.children??[]).flatMap(texts)].filter(Boolean);
+const shownNames=['Ada','Can','Ece','Ali','Nur','Cem'];
+// Rest until the check holds, on the seed that gets there first.
+function reach(fireId,holds,moves=()=>[[]]) {
+  for (let n=1;n<400;n++) for (const rests of [0,1,2,3,4,5,6,7,8,9]) {
+    let s=start({fireId,seed:n,prep:prepared(villageState(),n)});
+    for (let i=0;i<rests && !s.outcome;i++) s=play(s,moves(s)[0]);
+    if (!s.outcome && holds(s)) return s;
+  }
+  assert.fail('no board for '+fireId);
+}
+async function open(s,lang='en',more={}) {
+  seed({...veteran,seenRules:['goat','shed','promise','river'],...more,campaignCurrent:save(s)});
+  const a=await page(lang);
+  a.click('resume');
+  assert.equal(a.doc.body.dataset.screen,'game');
+  return a;
+}
+const best=s=>[choose(s)];
+
+for (const [lang,t] of Object.entries(tables)) {
+  test(lang+' refusals decline the order, never the offer, and heat is blamed only for heat',()=>{
+    const say=(k,v={})=>fill(t[k]??k,v), quotes=new Map();
+    // Tired or fresh, wary or close, every flag. The full 0–5 energy sweep takes
+    // 25 s and gives the same lines.
+    for (let i=0;i<6;i++) for (const energy of [1,3]) for (const trust of [1,2,3])
+      for (const job of ['line','shed','river']) for (let f=0;f<64;f++) {
+        const [own,danger,post,goat,favour,guard]=[1,2,4,8,16,32].map(bit=>Boolean(f&bit));
+        if (favour || guard && own || goat && !own || job==='shed' && !post) continue;
+        const reply=answer(i,energy,trust,own,danger,post,job,goat,favour,guard);
+        // The stay-home lines say embers are due. HF offers it only then.
+        if (reply.action==='watchRoof') assert.ok(guard);
+        if (reply.action===reply.plan) continue;
+        for (const turn of [0,1]) {
+          const {quote,detail}=answerWords(say,reply,turn,{trust});
+          assert.ok(!quote.includes('voice') && !/undefined/.test(quote+detail),quote);
+          const line=quote.split('“')[1];
+          assert.doesNotMatch(line,/Count me out|another pair|hands are busy|Bu kez beni|başka birini|Başkasını/i);
+          if (/heat|sıca/i.test(line)) assert.equal(reply.reason,'norm:risk',line);
+          if (reply.plan==='shed') assert.doesNotMatch(line,/\bline\b|zincir/i);
+          if (reply.action==='watchRoof') {
+            assert.ok(detail.includes(t['norm:guard']) && detail.includes(t.earnsSpare),detail);
+            assert.equal(detail.includes(t.earnsTrust),trust<3);
+          } else assert.ok(!detail.includes(t.earnsTrust));
+          quotes.set(line,reply);
+        }
+      }
+    assert.ok(quotes.size>=20);
+  });
+  test(lang+' nothing on screen claims that staying home protects a roof',async()=>{
+    const {memories}=await import('./stories.js');
+    const about=[t.watchRoof,t.hitWatchRoof,t.cover,t.rebuild,...Object.keys(t).filter(k=>k.startsWith('voiceguard')).map(k=>t[k]),
+      memories.watchRoof[Number(lang==='tr')]];
+    assert.equal(about.length,17);
+    for (const line of about) assert.doesNotMatch(line,/guard|watch|protect|nöbet|koru(r|du|ma|yor|\s)|bekç/i);
+    // The rule itself has not changed: staying home lets the ember in.
+    const s=reach('buckets',s=>council(s,hottest(s)).some((r,i)=>r.action==='watchRoof' && s.sparks[s.turn].some(([j])=>j===i)));
+    const i=council(s,hottest(s)).findIndex((r,i)=>r.action==='watchRoof' && s.sparks[s.turn].some(([j])=>j===i));
+    const other=sites.find(j=>j!==i);
+    assert.ok(play(s,[hottest(s),...[i,other].sort((a,b)=>a-b)]).heat[i]>0);
+  });
+  test(lang+' a saved fire leads with Resume and Play names what it deletes',async()=>{
+    const kept=save(play(start({fireId:'oath',seed:3}),[0,0,5,'promise']));
+    seed({...veteran,campaignCurrent:kept});
+    const a=await page(lang);
+    const label=()=>texts(a.get('play'))[0], warned=()=>texts(a.get('play')).slice(1).join(' ');
+    for (const i of [4,1]) {
+      a.click('fire'+i);
+      assert.equal(a.get('resume').className,'primary');
+      assert.notEqual(a.get('play').className,'primary');
+      assert.equal(label(),i===4?t.startOver:t.play);
+      assert.equal(warned(),fill(t.drops,{name:t.oath,n:2}));
+    }
+    assert.deepEqual(saved().campaignCurrent,kept);
+    // The daily has its own slot and nothing in it.
+    a.click('daily');
+    assert.equal(a.get('play').className,'primary');
+    assert.equal(warned(),'');
+    assert.notEqual(a.get('resume').className,'primary');
+    a.click('play');
+    a.click('fill');
+    a.click('pause');
+    a.click('leave');
+    assert.equal(label(),t.startOver);
+    assert.equal(warned(),fill(t.drops,{name:saved().dailyCurrent.day,n:2}));
+    assert.deepEqual(saved().campaignCurrent,kept);
+    a.click('campaign');
+    a.click('resume');
+    assert.deepEqual(saved().campaignCurrent,kept);
+  });
+  test(lang+' goals show in the village and count live during the fire',async()=>{
+    seed({fires:{buckets:[]}});
+    const a=await page(lang);
+    a.click('townLink');
+    assert.equal(a.get('townGoals').hidden,false);
+    assert.equal(a.get('townGoals').children.length,3);
+    a.click('continue');
+    const s=replay(saved().campaignCurrent), rows=()=>a.get('aims').children.map(el=>el.textContent);
+    assert.equal(s.fireId,'pasture');
+    assert.equal(rows().length,4);
+    assert.ok(rows().includes('☆ '+t.aimHeat+': '+fill(t.aimMax,{now:0,max:43})),rows().join());
+    a.click('fill');
+    const next=play(s,[]);
+    assert.ok(next.damage>0);
+    assert.ok(rows().includes('☆ '+t.aimHeat+': '+fill(t.aimMax,{now:next.damage,max:43})),rows().join());
+    // The village shows the board it will resume, the season has no goals.
+    a.click('pause');
+    a.click('leave');
+    a.click('townLink');
+    assert.equal(a.get('townGoals').hidden,false);
+    a.click('switchMode');
+    assert.equal(a.get('townGoals').hidden,true);
+  });
+  test(lang+' says how many ember falls remain and that they must run out',async()=>{
+    const s=reach('buckets',s=>s.turn>1 && !s.heat.some(h=>h>0 && h<11) && threatened(s)>=0,best);
+    const a=await open(s,lang), n=s.sparks.slice(s.turn).filter(w=>w.length).length;
+    assert.ok(n>0);
+    assert.ok(a.get('aims').children.some(el=>el.textContent===fill(t.falls,{n})));
+    assert.equal(a.get('effect').textContent,fill(t.prepare,{n,name:shownNames[threatened(s)]}));
+  });
+  test(lang+' preselects the dry threatened roof and rests when none is',async()=>{
+    const out=s=>!s.heat.some(h=>h>0 && h<11);
+    const wetFirst=s=>out(s) && s.sparks[s.turn].length>1 && s.wet[s.sparks[s.turn][0][0]] && s.sparks[s.turn].some(([i])=>!s.wet[i]);
+    const s=reach('pasture',wetFirst,best);
+    const dry=s.sparks[s.turn].find(([i])=>!s.wet[i])[0];
+    let a=await open(s,lang);
+    assert.equal(a.get('roofs'+dry)['aria-pressed'],'true');
+    assert.ok(a.get('effect').textContent.includes(shownNames[dry]));
+    const covered=reach('buckets',s=>out(s) && s.sparks[s.turn].length && threatened(s)<0,best);
+    a=await open(covered,lang);
+    assert.equal(a.get('effect').textContent,fill(t.hold,{n:covered.sparks.slice(covered.turn).filter(w=>w.length).length}));
+    // The tip is honest: after that rest the falling embers start no fire.
+    assert.ok(out(play(covered,[])));
+  });
+  test(lang+' the low-water and spare tips match the cards',async()=>{
+    const {guide}=await import('./guide.js');
+    const coach=guide(), say=(k,v={})=>fill(t[k],v);
+    coach.begin({guidance:{step:'evening',seen:[]}});
+    const s={...start({fireId:'buckets',seed:1}),water:1};
+    assert.equal(coach.prompt(s,[],0,[{action:'line'}],say),t.guideWaterRest);
+    assert.equal(coach.prompt(s,[],0,[{action:'pump'}],say),t.guideWater);
+    const spare=n=>({...s,water:4,spare:[0,0,0,0,n,0]});
+    assert.equal(coach.prompt(spare(2),[],0,[],say),fill(t.helpSpare,{name:'Nur'}));
+    assert.equal(coach.prompt(spare(1),[],0,[],say),fill(t.helpSpareLast,{name:'Nur'}));
+    // Can and Ada carry nothing here, so at least one sets a bucket aside.
+    let board=start({fireId:'buckets',seed:1,prep:prepared(villageState(),1)});
+    const post=hottest(board), i=council(board,post).findIndex(r=>r.action!==r.plan);
+    board=play(board,[post,...[i,sites.find(j=>j!==i)].sort((x,y)=>x-y)]);
+    assert.ok(board.spare[i]);
+    const a=await open(board,lang);
+    for (const j of sites) {
+      assert.equal(texts(a.get('crew'+j)).includes('+'+t.spareMark),Boolean(board.spare[j]));
+      assert.equal(a.get('crew'+j)['aria-label'].includes(t.hasSpare),Boolean(board.spare[j]));
+    }
+  });
+  test(lang+' the goat tip says which choice earns the goal, only where it is one',async()=>{
+    for (const [i,goal] of [[1,true],[7,false]]) {
+      seed(veteran);
+      const a=await page(lang);
+      a.click('fire'+i);
+      assert.equal(a.get('problem').textContent.includes(t.goatGoal),goal);
+      a.click('play');
+      assert.ok(a.get('tip').textContent.includes(t.goatTip));
+      assert.equal(a.get('tip').textContent.includes(t.goatGoal),goal);
+    }
+  });
+  test(lang+' says why a shed stays up',async()=>{
+    for (const [reason,text] of [['norm:goat','shedGoat'],['norm:property','shedTrust'],['norm:spent','shedTired']]) {
+      let post;
+      const s=reach('orchard',s=>(post=sites.find(i=>s.heat[i]!==11 && council(s,i,'shed')[i].reason===reason))!==undefined,best);
+      const a=await open(s,lang);
+      a.click('roofs'+post);
+      a.click('askshed');
+      const n=reason==='norm:property'?s.trust[post]:s.energy[post];
+      assert.equal(a.get('tip').textContent,fill(t[text],{name:shownNames[post],n}));
+      assert.equal(a.get('tip').hidden,false);
+    }
+    const s=reach('orchard',s=>council(s,hottest(s),'shed')[hottest(s)].action==='shed',best);
+    const a=await open(s,lang);
+    a.click('roofs'+hottest(s));
+    a.click('askshed');
+    assert.equal(a.get('tip').textContent,t.shedTip);
+  });
+  test(lang+' the loss names every home that fell',async()=>{
+    let s=reach('buckets',s=>s.heat.includes(11));
+    const a=await open(s,lang);
+    while (!s.outcome) { a.click('fill'); s=play(s,[]); }
+    const lost=sites.filter(i=>s.heat[i]===11);
+    assert.ok(lost.length>=2);
+    const said=a.get('changes').children.filter(el=>el.className==='dispatch').map(el=>el.textContent);
+    const line=said.filter(text=>text.startsWith(t.lostHomes.split('{')[0]));
+    assert.equal(line.length,1,said.join());
+    for (const i of lost) assert.ok(line[0].includes(shownNames[i]));
+    assert.ok(!said.some(text=>text.startsWith(t.lostHome.split('{')[0])));
+  });
+  test(lang+' the turn stays on one line in a season and a replay',async()=>{
+    seed({...veteran});
+    const a=await page(lang);
+    a.click('townLink');
+    a.click('switchMode');
+    a.click('continue');
+    const short=(text,key)=>{
+      const turn=fill(t[key],{n:'\u20071'}).replaceAll(' ','\u00a0');
+      assert.ok(text.endsWith(turn),text);
+      assert.ok(text.length<=30,text+' '+text.length);
+    };
+    short(a.get('eyebrow').textContent,'turn');
+    while (a.doc.body.dataset.screen==='game') a.click('fill');
+    a.click('review');
+    short(a.get('eyebrow').textContent,'replayTurn');
+  });
+  test(lang+' a used favour leaves words, not a gap, and a hot roof is described',async()=>{
+    let s=start({fireId:'buckets',seed:1,prep:{...prepared(villageState(),1),favours:[0,1]}});
+    const post=hottest(s), call=council(s,post).findIndex((r,i)=>s.favours.includes(i));
+    s=play(s,[post,...[call,sites.find(j=>j!==call)].sort((x,y)=>x-y),'line',null,call]);
+    const a=await open(s,lang);
+    const tags=texts(a.get('crew'+call));
+    assert.ok(tags.some(text=>text.startsWith(t.favourUsed)),tags.join());
+    const hot=await open(reach('buckets',s=>s.heat.some(h=>h>=6 && h<11)),lang);
+    const label=sites.map(i=>hot.get('roofs'+i)['aria-label']).find(text=>text.includes(t.danger));
+    assert.ok(label);
+    assert.doesNotMatch(t.danger,/threshold|eşiği/i);
+  });
+  test(lang+' the fifth neighbour is Nur everywhere and still answers as before',async()=>{
+    const {stories}=await import('./stories.js');
+    const tr=Number(lang==='tr');
+    // Her name as a word, or a name with a Turkish suffix. “Su” also opens
+    // two sentences about water.
+    for (const text of [...stories.flat().map(row=>row[tr+1]),...Object.values(t)])
+      assert.doesNotMatch(text,tr?/\bSu’|\bSu (ve|ile|için)\b/:/\bSu\b/,text);
+    assert.equal(names[4],'Su');
+    const s=start({fireId:'buckets',seed:1,prep:prepared(villageState(),1)});
+    assert.equal(council(s,0)[4].name,'Su');
+    const a=await open(s,lang);
+    a.click('roofs4');
+    const seen=[a.get('roofs4')['aria-label'],a.get('crew4')['aria-label'],...texts(a.get('roofs4')),...texts(a.get('crew4')),...texts(a.get('pick'))].join(' | ');
+    assert.ok(seen.includes('Nur'));
+    assert.doesNotMatch(seen,/\bSu\b/);
+    a.click('pause');
+    a.click('leave');
+    a.click('townLink');
+    assert.match(a.get('neighbour4')['aria-label'],/^Nur/);
+  });
+}
+
+test('the Turkish lines the Turkish player stumbled on are gone',()=>{
+  const all=Object.values(tables.tr).join('\n');
+  assert.doesNotMatch(all,/Sana uyuyor|Bir çatıyı 7 soğutmak|evini söndür|[İi]tibar|Şu olaydan sonra|aşaması başına/);
+  assert.notEqual(tables.tr.waitingWork,'Hazır');
+  assert.match(tables.tr.lineTip,/ısısını 7 düşürmek/);
+});
+
+test('embers end on turn 10 on every board, so “until they run out” is true',()=>{
+  const last=s=>assert.equal(s.sparks.findLastIndex(wave=>wave.length),9);
+  for (const m of campaign) for (const v of [1,2]) for (let n=1;n<60;n++) last(start({fireId:m.id,seed:n,v}));
+  for (let n=1;n<29;n++) last(start({day:'2027-02-'+String(n).padStart(2,'0')}));
+  for (const v of [1,2]) for (let fire=0;fire<15;fire++) last(dryBoard(1,fire,villageState(),v));
+});
+
+test('the second tap of a double tap on Rest is ignored, a later rest is not',async()=>{
+  seed({guidance:{step:'done'}});
+  const a=await page();
+  a.click('play');
+  const tap=(timeStamp,isTrusted=true)=>a.get('fill').onclick({isTrusted,timeStamp});
+  const turns=()=>saved().campaignCurrent.moves.length;
+  tap(1000); tap(1180); tap(1400);
+  assert.equal(turns(),1);
+  tap(1700);
+  assert.equal(turns(),2);
+  // The scripted run clicks a millisecond later and still counts.
+  tap(1701,false);
+  assert.equal(turns(),3);
+});
+
+test('a rest before the first roof does not lose the guide on reload',async()=>{
+  seed({});
+  const a=await page();
+  a.click('play');
+  a.click('fill');
+  assert.equal(saved().guidance.step,'roof');
+  const b=await page();
+  b.click('resume');
+  const s=replay(saved().campaignCurrent);
+  guided(b,fill(tables.en.guideRoof,{name:names[hottest(s)],n:s.heat[hottest(s)]}));
+  // Someone who played before the guide existed still gets none.
+  seed({campaignCurrent:save(s)});
+  const c=await page();
+  c.click('resume');
+  assert.equal(c.get('guide').hidden,true);
+});
+
+test('Try again after an old replay keeps the unfinished fire',async()=>{
+  const kept=save(play(start({fireId:'oath',seed:3}),[0,0,5,'promise']));
+  const campaignLast=save(run(start({fireId:'pasture',seed:10})));
+  seed({...veteran,campaignCurrent:kept,campaignLast});
+  const a=await page();
+  a.click('watch');
+  while (a.doc.body.dataset.screen==='game') a.click('advance');
+  a.click('retry');
+  assert.equal(a.doc.body.dataset.screen,'menu');
+  assert.deepEqual(saved().campaignCurrent,kept);
+  assert.equal(a.get('resume').className,'primary');
+});
+
+test('moving focus during a fire never scrolls Send away',()=>{
+  const main=readFileSync(new URL('./main.js',import.meta.url),'utf8');
+  assert.doesNotMatch(main.replace("$('take').focus?.()",''),/\.focus\?\.\(\)/);
+});
+
+test('live goals agree with the settled goals and a miss is final',async()=>{
+  const {aims}=await import('./aims.js'), {earned}=await import('./campaign.js');
+  const say=(k,v={})=>fill(tables.en[k],v);
+  for (const m of campaign) for (let n=1;n<12;n++) {
+    let s=start({fireId:m.id,seed:n,prep:prepared(villageState(),n)});
+    const missed=new Set(), done=new Set();
+    while (!s.outcome) {
+      aims(say,s).forEach(({state},i)=>{ if (state!=='open') (state==='missed'?missed:done).add(m.goals[i]); });
+      s=play(s,choose(s));
+    }
+    if (s.outcome!=='won') continue;
+    const got=earned(s);
+    for (const goal of missed) assert.ok(!got.includes(goal),m.id+' '+goal);
+    for (const goal of done) assert.ok(got.includes(goal),m.id+' '+goal);
+  }
+});
+
+// Village round. The first visit is one choice, and the page says what each
+// evening, number and building really does.
+import { firstWatch } from './sim.js';
+import { launch, advance, setup } from './brigade.js';
+import { spend } from './community.js';
+
+const all=el=>texts(el).join(' | ');
+// Win campaign fires through the same functions the page uses.
+function wins(n,more={}) {
+  const d=read({v:1,paced:true,guidance:{step:'done'},...more});
+  for (let i=0;i<n;i++) {
+    const m=campaign[i];
+    let s;
+    for (let k=1;k<60;k++) if ((s=run(setup(d,m,k))).outcome==='won') break;
+    assert.equal(s.outcome,'won');
+    launch(d,start({...save(s)}));
+    advance(d,s,false);
+  }
+  return d;
+}
+const has=(p,id)=>{ const b=p.get(id); return p.get('tabs').children.includes(b) && !p.get('tabs').hidden; };
+
+for (const [lang,t] of Object.entries(tables)) {
+  test(lang+' the first visit is neighbours, one sentence and the next fire, and leads to a called favour',async()=>{
+    seed({});
+    const a=await page(lang);
+    a.click('play');
+    let s=replay(saved().campaignCurrent);
+    while (!s.outcome) s=send(a,s);
+    a.click('forward');
+    assert.equal(saved().paced,true);
+    const panel=()=>a.get('panel').children;
+    assert.equal(panel()[0].textContent,t.guideTown);
+    assert.equal(panel().filter(el=>el.className==='neighbour').length,6);
+    assert.equal(panel().length,7);
+    for (const id of ['tabworks','tabledger']) assert.ok(!has(a,id),id);
+    assert.equal(a.get('switchMode').hidden,true);
+    assert.equal(all(a.get('nextWatch')),'');
+    assert.equal(a.get('dailyRecord').textContent,'');
+    assert.ok(!all(a.get('panel')).includes(t.watchName));
+    assert.ok(!all(a.get('panel')).includes('♥'));
+    assert.equal(a.get('townGoals').children.length,3);
+    assert.ok(all(a.get('continue')).includes(t.pasture));
+    a.click('neighbour2');
+    assert.equal(panel().find(el=>el.className==='choice'),a.get('dosit'),'the visit is the first choice');
+    assert.ok(all(a.get('dosit')).includes(fill(t.sit,{name:'Ece'})));
+    a.click('dosit');
+    assert.ok(all(a.get('panel')).includes(fill(t.favourHow,{name:'Ece'})));
+    a.click('continue');
+    // The promise made in the village holds in the fire.
+    assert.ok(a.get('crew2')['aria-label'].includes(t.favour));
+    s=replay(saved().campaignCurrent);
+    const post=sites.find(i=>s.heat[i]!==11 && council(s,i)[2].action!=='line');
+    assert.notEqual(post,undefined);
+    a.click('roofs'+post);
+    a.click('crew2');
+    a.click('call2');
+    assert.equal(a.get('crew2').className,'yes');
+  });
+  test(lang+' each later win brings one part with one sentence, and used parts stay',async()=>{
+    const order=[[2,'newWorks'],[3,'newLedger'],[4,'newWatch'],[5,'newDry']];
+    const seen=p=>[has(p,'tabworks'),has(p,'tabledger'),all(p.get('panel')).includes(t.watchName),!p.get('switchMode').hidden];
+    for (const [n,key] of order) {
+      seed(wins(n));
+      const a=await page(lang);
+      a.click('townLink');
+      assert.deepEqual(seen(a),order.map(([k])=>k<=n),n+' wins');
+      const said=a.get('panel').children[0].textContent;
+      assert.ok(said.startsWith(t[key]),said);
+      for (const [,other] of order) if (other!==key) assert.ok(!said.includes(t[other]));
+      assert.ok(a.get('panel').children.length<=7);
+    }
+    // A save from the live build has no mark, so nothing goes away.
+    const live=wins(1);
+    delete live.paced; delete live.guidance;
+    seed(live);
+    const b=await page(lang);
+    b.click('townLink');
+    assert.deepEqual(seen(b),[true,true,true,true]);
+    // Nor does a part someone used on the live page in between.
+    const used=wins(1);
+    used.town.works=['bell'];
+    used.ledger.dryBest=2;
+    seed(used);
+    const c=await page(lang);
+    c.click('townLink');
+    assert.ok(has(c,'tabworks') && !c.get('switchMode').hidden);
+    // Someone who opens the village before any fire gets the short page too.
+    seed({});
+    const d=await page(lang);
+    d.click('townLink');
+    assert.deepEqual(seen(d),[false,false,false,false]);
+    assert.equal(d.get('panel').children[0].textContent,t.noEvenings);
+  });
+  test(lang+' the village states each person’s real trust in the next fire',async()=>{
+    for (let n=1;n<=12;n++) {
+      const standing=[0,1,2,3,4,2];
+      const town={evenings:2,helpers:[1],debt:[1,3],favours:[],people:sites.map(i=>({standing:standing[(i+n)%6],events:{line:1},last:'line'}))};
+      seed({...veteran,seed:n,town});
+      const a=await page(lang);
+      a.click('townLink');
+      const shownTrust=()=>sites.map(i=>Number(all(a.get('neighbour'+i)).match(/♥ (\d)/)[1]));
+      const before=shownTrust();
+      a.click('neighbour1');
+      assert.ok(all(a.get('dothanks')).includes(t.thanksEffect));
+      assert.ok(all(a.get('panel')).includes(fill(t.startTrust,{n:before[1]})));
+      a.click('dothanks');
+      a.click('neighbour4');
+      a.click('dosit');
+      a.click('tabpeople');
+      const stated=shownTrust(), note=all(a.get('nextWatch'));
+      a.click('continue');
+      const s=replay(saved().campaignCurrent), lead=firstWatch(s.seed);
+      assert.deepEqual(stated,s.trust);
+      assert.equal(stated[1],2);
+      // The first watch note appears only when it moved that person, and is right.
+      const close=note.includes(fill(t.watchClose,{name:shownNames[lead]})), far=note.includes(fill(t.watchFar,{name:shownNames[lead]}));
+      if (close) assert.equal(s.trust[lead],2);
+      if (far) assert.equal(s.trust[lead],1);
+      const level=saved().town.people[lead].standing;
+      if (lead!==3 && lead!==1) assert.deepEqual([close,far],[level>2,level<2]);
+      else assert.ok(!close && !far);
+    }
+    seed({...veteran,drySeed:7});
+    const a=await page(lang);
+    a.click('townLink');
+    a.click('switchMode');
+    const stated=sites.map(i=>Number(all(a.get('neighbour'+i)).match(/♥ (\d)/)[1]));
+    a.click('continue');
+    assert.deepEqual(stated,replaySeason(saved().dry).current.trust);
+  });
+  test(lang+' an order that exhausts someone says it costs closeness before it is sent',async()=>{
+    let move;
+    const tiring=s=>{
+      for (const post of sites) if (s.heat[post]!==11) for (let i=0;i<6;i++) for (let j=i+1;j<6;j++) {
+        const next=play(s,[post,i,j]);
+        if (s.turn<4 && s.energy[i] && !next.energy[i] && next.energy[j]) { move=[post,i,j]; return true; }
+      }
+    };
+    const s=reach('buckets',tiring,best);
+    const warning=fill(t.tires,{name:shownNames[move[1]]});
+    const pick=p=>{ p.click('roofs'+move[0]); p.click('crew'+move[1]); assert.ok(!p.get('effect').textContent.includes(warning)); p.click('crew'+move[2]); };
+    const a=await open(s,lang);
+    pick(a);
+    assert.ok(a.get('effect').textContent.startsWith(warning),a.get('effect').textContent);
+    a.click('send');
+    while (a.doc.body.dataset.screen==='game') a.click('fill');
+    const row=a.get('changes').children.map(all).find(line=>line.includes(t.hitCollapse) && line.includes(shownNames[move[1]]));
+    assert.match(row,new RegExp(t.closer.replace('{n}','−\\d')));
+    // At 0 there is nothing left to lose.
+    const low=await open(s,lang,{town:{people:sites.map(()=>({standing:0}))}});
+    pick(low);
+    assert.ok(!low.get('effect').textContent.includes(warning));
+  });
+  test(lang+' a daily never costs closeness and never touches the village',async()=>{
+    const d=wins(2);
+    spend(d.town,'sit',1);
+    seed(d);
+    const a=await page(lang);
+    a.click('daily');
+    assert.ok(a.get('problem').textContent.includes(t.dailyRule));
+    // Loading sorts the lists. Compare what they mean.
+    const town=villageState(saved().town), townWin=saved().ledger.townWin;
+    a.click('play');
+    assert.deepEqual(villageState(saved().town),town);
+    a.click('fill');
+    while (a.doc.body.dataset.screen==='game') a.click('fill');
+    assert.deepEqual(villageState(saved().town),town);
+    assert.equal(saved().ledger.townWin,townWin);
+    assert.ok(!all(a.get('changes')).includes(t.villageChanges));
+    assert.ok(saved().last.day);
+  });
+  test(lang+' evenings: what a visit leaves, and what starting a fire throws away',async()=>{
+    seed({...wins(2),tool:'plain'});
+    const a=await page(lang);
+    const lost=n=>fill(t[n===1 && t['unspent.one']?'unspent.one':'unspent'],{n});
+    assert.ok(all(a.get('play')).includes(lost(2)));
+    a.click('daily');
+    assert.ok(!all(a.get('play')).includes(lost(2)));
+    a.click('townLink');
+    assert.ok(all(a.get('continue')).includes(lost(2)));
+    a.click('neighbour0');
+    assert.ok(all(a.get('panel')).includes(t.bothNeeded));
+    a.click('dosit');
+    assert.ok(all(a.get('continue')).includes(lost(1)));
+    a.click('neighbour1');
+    assert.ok(!all(a.get('panel')).includes(t.bothNeeded));
+    a.click('dosit');
+    assert.equal(texts(a.get('continue')).length,1);
+    // After a loss Try again starts a fire straight from the result.
+    a.click('continue');
+    while (a.doc.body.dataset.screen==='game') a.click('fill');
+    assert.ok(all(a.get('retry')).includes(lost(2)));
+  });
+  test(lang+' Works says which building helps next and never shows an idle one as ready',async()=>{
+    const at=async(town,more={})=>{ seed({...veteran,...more,town:{evenings:0,...town}}); const a=await page(lang); a.click('townLink'); a.click('tabworks'); return a; };
+    const two=await at({works:['well','bell']});
+    const on=prepared(villageState({works:['well','bell']}),10).works[0], off=on==='well'?'bell':'well';
+    assert.ok(all(two.get('do'+on)).includes(t.activeWork));
+    assert.equal(two.get('do'+on).className,'built');
+    assert.ok(all(two.get('do'+off)).includes(t.waitingWork));
+    assert.notEqual(two.get('do'+off).className,'built');
+    assert.doesNotMatch(all(two.get('do'+off)),/✓/);
+    assert.ok(all(two.get('panel')).includes(fill(t.workTurns,{name:t[on+'Built']})));
+    two.click('tabpeople');
+    assert.ok(all(two.get('nextWatch')).includes(t[on+'Built']));
+    const full=await at({works:['well'],favours:[0,1]});
+    assert.ok(all(full.get('panel')).includes(t.workFull));
+    const gearOn=await at({works:['well']},{tool:'tank'});
+    assert.ok(all(gearOn.get('panel')).includes(fill(t.workGear,{tool:t.tank})));
+    assert.notEqual(gearOn.get('dowell').className,'built');
+  });
+  test(lang+' thanks and repairs say what they do',async()=>{
+    seed({...veteran,town:{evenings:2,helpers:[0,5],people:sites.map(()=>({events:{line:1},last:'line',damage:['shed']}))}});
+    const a=await page(lang);
+    a.click('townLink');
+    a.click('neighbour5');
+    assert.ok(all(a.get('dothanks')).includes(t.thanksStory));
+    a.click('neighbour0');
+    assert.ok(!all(a.get('dothanks')).includes(t.thanksStory));
+    assert.ok(all(a.get('dothanks')).includes(t.noEffect));
+    assert.ok(all(a.get('dorebuild')).includes(fill(t.rebuild,{name:'Ada'})));
+  });
+  test(lang+' a Dry season fire is named as one',async()=>{
+    seed(veteran);
+    const a=await page(lang);
+    a.click('townLink');
+    a.click('switchMode');
+    a.click('continue');
+    a.click('fill');
+    a.click('pause');
+    a.click('leave');
+    const label=texts(a.get('continue'))[0];
+    assert.equal(label,t.resume+' · '+fill(t.dryFire,{n:1}));
+    assert.ok(!label.includes(t.buckets));
+    a.click('campaign');
+    assert.notEqual(a.get('fire0')['aria-pressed'],'true');
+  });
+  test(lang+' the menu opens on the fire the player is at',async()=>{
+    seed({});
+    const a=await page(lang);
+    a.click('play');
+    let s=replay(saved().campaignCurrent);
+    while (!s.outcome) s=send(a,s);
+    a.click('home');
+    assert.equal(a.get('fire1')['aria-pressed'],'true');
+    seed({...veteran,campaignCurrent:save(play(start({fireId:'orchard',seed:3}),[]))});
+    const b=await page(lang);
+    assert.equal(b.get('fire2')['aria-pressed'],'true');
+  });
+  test(lang+' one row of three places, and Settings on every village page',async()=>{
+    const row=html.match(/<nav[^>]*id="rooms"[^]*?<\/nav>/)?.[0];
+    assert.ok(row);
+    assert.deepEqual([...row.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]),['rooms','campaign','townLink','daily']);
+    assert.ok(html.indexOf('id="rooms"')<html.indexOf('id="head"'),'nothing above it changes size');
+    seed(veteran);
+    const a=await page(lang);
+    const on=()=>['campaign','townLink','daily'].filter(id=>a.get(id)['aria-pressed']==='true').join();
+    for (const id of ['campaign','townLink','daily']) { a.click(id); assert.equal(on(),id); assert.equal(a.get('rooms').hidden,false); }
+    a.click('townLink');
+    a.click('neighbour3');
+    for (const dry of [false,true]) {
+      if (dry) a.click('switchMode');
+      assert.equal(a.get('pause').textContent,t.options);
+      a.click('pause');
+      assert.equal(a.doc.body.dataset.screen,'options');
+      assert.equal(a.get('leave').hidden,true);
+      a.click('return');
+      assert.equal(a.doc.body.dataset.screen,'town');
+      assert.equal(a.get('title').textContent,t[dry?'season':'town']);
+    }
+    a.click('townLink');
+    assert.equal(a.get('title').textContent,t.town);
+    a.click('daily');
+    a.click('play');
+    assert.equal(a.get('rooms').hidden,true);
+  });
+  test(lang+' empty stories, locked gear and the next-fire line say what they are',async()=>{
+    seed({fires:{buckets:[]},town:{evenings:1,favours:[0]}});
+    const a=await page(lang);
+    a.click('townLink');
+    assert.ok(all(a.get('nextWatch')).includes(t.helpNext+': Ada: '+t.favour));
+    a.click('tabledger');
+    assert.ok(all(a.get('panel')).includes(t.noStories));
+    a.click('campaign');
+    assert.ok(a.get('problem').textContent.includes(t.helpNext+': '));
+    a.click('pause');
+    for (const [i,id] of gear.entries()) {
+      const b=a.get('pref-tool-'+id);
+      assert.equal(Boolean(b.disabled),i>0);
+      assert.equal(all(b).includes(fill(t.gearLocked,{n:i*3})),i>0);
+    }
+  });
+}
+
+for (const [lang,t] of Object.entries(tables)) test(lang+' the closeness warning is silent in a daily and after the first time in a fire',async()=>{
+  // Order someone out of energy and return the state before that order.
+  const find=(s,want)=>{
+    const worn=new Set();
+    while (!s.outcome) {
+      for (const at of sites) if (s.heat[at]!==11) for (let i=0;i<6;i++) for (let j=i+1;j<6;j++) {
+        const next=play(s,[at,i,j]);
+        const out=sites.filter(k=>s.energy[k] && !next.energy[k]);
+        if (out.length && out.every(k=>want==='again'?worn.has(k):true)) return [s,at,i,j,out];
+      }
+      const next=play(s,choose(s,'careful'));
+      for (const k of sites) if (s.energy[k] && !next.energy[k]) worn.add(k);
+      s=next;
+    }
+  };
+  const check=async(found,save0,daily)=>{
+    assert.ok(found);
+    const [,at,i,j]=found;
+    seed(save0);
+    const a=await page(lang);
+    if (daily) a.click('daily');
+    a.click('resume');
+    a.click('roofs'+at); a.click('crew'+i); a.click('crew'+j);
+    assert.ok(a.get('effect').textContent);
+    assert.ok(!a.get('effect').textContent.includes(fill(t.tires,{name:''}).trim()));
+  };
+  const day=new Date().toISOString().slice(0,10);
+  const today=find(start({day}));
+  await check(today,{...veteran,dailyCurrent:save(today[0])},true);
+  let twice;
+  for (let k=1;k<200 && !twice;k++) twice=find(start({fireId:'buckets',seed:k}),'again');
+  await check(twice,{...veteran,campaignCurrent:save(twice[0])},false);
+});
+
+for (const [lang,t] of Object.entries(tables)) test(lang+' closeness waits for the first watch that explains it, and the first visit has one button',async()=>{
+  const word=lang==='tr'?/yakınlık/i:/closeness/i;
+  for (const n of [1,2,3,4]) {
+    const d=wins(n);
+    d.town.helpers=[...sites];
+    d.town.debt=[];
+    for (const p of d.town.people) { p.damage=['shed']; delete p.events.thanks; }
+    seed(d);
+    const a=await page(lang);
+    a.click('townLink');
+    const list=all(a.get('panel'))+a.get('neighbour1')['aria-label'];
+    a.click('neighbour1');
+    const profile=all(a.get('panel'));
+    assert.equal(word.test(list+profile),n>=4,n+' wins');
+    assert.equal(profile.includes(t.standing2),n>=4 && d.town.people[1].standing===2);
+    const thanks=()=>all(a.get('panel')).includes(t.noEffect);
+    assert.equal(thanks(),n>=2);
+    // Cem's story opens with a thank-you, so his button does something.
+    a.click('neighbour5');
+    assert.ok(thanks());
+  }
+});
+
+test('gear unlocks after the fire its lock names',()=>{
+  const d=wins(0);
+  for (const m of campaign.slice(0,9)) {
+    advance(d,run(setup(d,m,1)),false);
+    for (let k=2;k<60 && !d.fires[m.id];k++) advance(d,run(setup(d,m,k)),false);
+    assert.equal(d.unlocked,Math.floor((m.index+1)/3));
+  }
+});
+
+test('closeness is one word, and it moves only the first watch',()=>{
+  for (const [lang,t] of Object.entries(tables)) for (const [k,text] of Object.entries(t))
+    if (!['hitSafe','promiseRule'].includes(k)) assert.doesNotMatch(text,/\bstanding\b/i,lang+' '+k);
+  for (let n=1;n<=60;n++) for (const level of [0,1,2,3,4]) {
+    const v=villageState();
+    v.people.forEach(p=>{p.standing=level;});
+    const base=start({fireId:'buckets',seed:n,prep:prepared(villageState(),n)}).trust;
+    const now=start({fireId:'buckets',seed:n,prep:prepared(v,n)}).trust, lead=firstWatch(n);
+    for (const i of sites) if (i!==lead) assert.equal(now[i],base[i]);
+    assert.equal(now[lead],level<2?1:level>2?2:base[lead]);
+  }
+});

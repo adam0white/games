@@ -1,13 +1,19 @@
 import { names } from './people.js';
+
+// The names on screen. people.js seeds each neighbour's answers from the
+// internal name, so a rename happens here and never there. In Turkish the
+// old name was also the word for water.
+export const shown=names.map(name=>name==='Su'?'Nur':name);
 const copy = {
   guideRoof:['Tap a burning roof. Start with {name} at {n}.','Yanan bir çatı seç. Önce {name} ({n}).'],
   guideEmber:['✦ marks incoming embers. Wet roofs stop them.','✦ bu tur kor düşecek demek. Islak çatı tutuşmaz.'],
   guideWater:['Low on water? Pick a neighbour offering to pump or rest for a turn.','Su mu azaldı? Su çekmeyi öneren birini seç ya da bir tur dinlen.'],
+  guideWaterRest:['Low on water? Rest for a turn. The well gets 4 more.','Su mu azaldı? Bir tur dinlen, kuyuya 4 su eklenir.'],
   guidePick:['Pick two neighbours who say “Join line”.','“Zincire katıl” diyen iki komşu seç.'],
   guideCounter:['Too few will join. Add someone offering another job. They set a bucket aside.','Katılan az. Başka iş öneren birini de seç, sana kova ayırır.'],
   guideRead:['Read {name}’s answer. Check the heat arrows.','{name} ne diyor? Isı oklarına bak.'],
   guideSend:['Send both. Water lands before fire spreads.','İkisini gönder. Önce su dökülür, sonra ateş yayılır.'],
-  guideTown:['Two evenings before the next fire. Choose a neighbour to visit or open Works.','Sonraki yangına iki akşam var. Sohbet için bir komşu seç ya da İşler’i aç.'],
+  guideTown:['Sit with someone tonight. They will come when you call in the next fire.','Bu akşam biriyle sohbet et. Sonraki yangında çağırınca gelir.'],
   unasked:['Everyone’s waiting for your call.','Herkes senden haber bekliyor.'],
   gotIt:['Got it','Anladım'], skip:['Skip tips','İpuçlarını geç'],
   rankUp:['New rank · {name}','Yeni rütbe · {name}'],
@@ -16,64 +22,92 @@ const copy = {
   intro0:['Bread’s still warm.','Ekmek hâlâ sıcak.'], intro1:['Know how to whistle?','Islık çalabilir misin?'],
   intro2:['Do you play chess?','Satranç oynar mısın?'], intro3:['Tap this barrel. Hear it?','Fıçıya vur. Duydun mu?'],
   intro4:['Want some bean seeds?','Fasulye tohumu ister misin?'], intro5:['Tea? There’s room here.','Çay? Burada yer var.'],
-  oldVisit:['+1 standing.','+1 itibar.'], oldRepair:['+2 standing. Repairs the damage.','+2 itibar. Hasarı giderir.'],
+  oldVisit:['Closeness +1.','Yakınlık +1.'], oldRepair:['Mends the damage. Closeness +2.','Hasarı giderir. Yakınlık +2.'],
   sitTitle:['Sit together','Sohbet et'], rebuildTitle:['Help rebuild','Onarıma yardım et'],
-  activeWork:['Next fire','Sonraki yangında'], waitingWork:['Built','Hazır'],
-  queued:['Preparations apply to a new fire. Resuming keeps the old ones.','Hazırlıklar yeni yangın için. Devam edersen eski hazırlıklar geçerli.'],
-  energy:['Energy','Güç'], trust:['Trust','Güven'], burning:['Burning','Yanıyor'], danger:['Spread threshold','Yayılma eşiği'],
+  activeWork:['Next fire','Sonraki yangında'], waitingWork:['Not next fire','Bu kez yok'],
+  queued:['What you do tonight helps the fire after your saved one.','Bu akşam yaptıkların, kayıtlı yangından sonrakine yarar.'],
+  energy:['Energy','Güç'], trust:['Trust','Güven'], burning:['Burning','Yanıyor'], danger:['Burning hard, can spread','Çok sıcak yanıyor, yayılabilir'],
   emberNow:['Embers now +{n}','Şimdi kor +{n}'], emberNext:['Embers next turn +{n}','Gelecek tur kor +{n}'],
   emberKey:['✦ now · ◇ next','✦ şimdi · ◇ sonra'],
   pledged:['Promise made · {name}','Söz verdin · {name}'], called:['Favour called · {name}','Hatırını kullandın · {name}'],
-  lostHome:['Home lost · {name}','Ev yıkıldı · {name}'],
+  lostHome:['Home lost · {name}','Ev yıkıldı · {name}'], lostHomes:['Homes lost · {names}','Yıkılan evler · {names}'],
   left:['left','sol'], right:['right','sağ'], up:['up','yukarı'], down:['down','aşağı'],
   windNext:['Next wind','Sonraki rüzgâr'],
   'norm:spent':['Too tired','Gücü yetmiyor'], 'norm:home':['Own roof burning','Kendi çatısı yanıyor'],
   'norm:risk':['Too little trust at this heat','Bu sıcakta güven yetmiyor'],
   'norm:property':['Too little trust to lose a shed','Kulübe için güven yetmiyor'],
-  'norm:guard':['Embers heading home','Evine kor geliyor'], 'norm:goat':['Goat in danger','Keçi tehlikede'],
+  'norm:guard':['Does not stop embers','Kora engel olmaz'], 'norm:goat':['Goat in danger','Keçi tehlikede'],
   'need:safety':['Safety first','Önce güvenlik'], 'curiosity:unknown':['Wants to try','Denemek istiyor'],
-  'suggestion:captain':['Follows your lead','Sana uyuyor'],
+  'suggestion:captain':['Follows your lead','Sözünü dinliyor'],
   'need:meaning':['Wants to help','Yardım etmek istiyor'],
   promisesNext:['My roof next','Sonra benim çatım'],
   earnsSpare:['Sets a bucket aside','Kova ayırır'],
+  earnsTrust:['Trust +1','Güven +1'],
 
   town:['Village','Köy'], people:['Neighbours','Komşular'], ledger:['Ledger','Defter'], works:['Works','İşler'],
   nights:['Evenings left · {n}','Kalan akşam · {n}'],
-  tonight:['Visit or repair before the next fire.','Yeni yangından önce sohbet et ya da onar.'],
   thanks:['Say thanks · free','Teşekkür et · ücretsiz'],
-  thanksEffect:['Restore trust lost to a broken promise or a favour called in.','Tutmadığın söz ya da hatırını kullanman yüzünden sarsılan güveni onar.'],
-  noEffect:['No broken word or favour to make up for. Trust stays the same.','Telafi edilecek bir şey yok. Güven değişmez.'],
+  thanksEffect:['Their trust goes back to 2 for the next fire.','Güveni sonraki yangın için yeniden 2 olur.'],
+  noEffect:['A kind word. Trust stays the same.','Gönül alırsın. Güven değişmez.'],
   hurt:['Trust lost','Güven sarsıldı'], restored:['Trust restored','Güven tazelendi'],
-  rebuild:['+2 standing. While their roof is cold, you guard it and they bring a spare on turns 1–8. Lose it and pay 4 standing.','+2 itibar. Çatısı yanmıyorsa nöbeti sende. İlk 8 turda su taşırken yedek kova getirir. Yıkılırsa 4 itibar kaybedersin.'],
-  sit:['+1 standing. Next fire, select them and call in one favour if they object.','+1 itibar. Sonraki yangında onu seç. İtiraz ederse bir kez hatırını kullan.'],
-  favour:['Favour','Hatır'], cover:['Off guard duty','Nöbet sende'],
+  rebuild:['Mends the damage. Next fire, embers won’t keep {name} home. They bring a spare bucket until turn 8 unless their roof burns.','Hasarı giderir. Sonraki yangında {name} kor yüzünden evde kalmaz. Çatısı yanmıyorsa 8. tura kadar yedek kova getirir.'],
+  coverRisk:['If their home falls, closeness −4.','Evi yıkılırsa yakınlık −4.'],
+  sit:['Next fire {name} comes when you call, even after a no.','{name} sonraki yangında çağırınca gelir, önce hayır dese bile.'],
+  favour:['Favour','Hatırın var'], favourUsed:['No favour left','Hatır bitti'], cover:['Free to help','Yardıma hazır'],
   call:['Call in a favour · {name} · −1 trust','Hatırını kullan · {name} · −1 güven'],
   undoCall:['Keep the favour · {name}','Hatırını sakla · {name}'],
   agree:['For you?','Senin için mi?'],
   hitOverride:['Called in a favour','Hatırını kullandın'],
-  watchRoof:['Guard my roof','Nöbet tut'], hitWatchRoof:['Stood guard','Nöbet tuttu'],
-  winFirst:['Each fire can pay for one permanent work. Win a different fire to build again.','Her yangın bir kalıcı işin masrafını karşılar. Yeni bir iş için başka bir yangını söndür.'],
+  watchRoof:['Stay home','Evde kal'], hitWatchRoof:['Stayed home','Evde kaldı'],
+  winFirst:['A building needs a win, and each fire pays for only one.','Yapı için bir yangın söndürmelisin. Her yangın yalnız bir yapıya yeter.'],
   banked:['Completed · waiting for a distinct win','Tamamlandı · farklı bir zafer bekliyor'],
-  standing:['Standing {n}/4','İtibar {n}/4'],
+  standing:['Closeness {n}/4','Yakınlık {n}/4'],
   stories:['Story','Öykü'], history:['What happened','Yaşananlar'],
-  eventHint:['Another part opens after this happens','Şu olaydan sonra bir parça daha açılır'],
+  eventHint:['The story goes on after this','Öykü şundan sonra sürer'],
   watchName:['First watch','İlk nöbet'], repairs:['Repairs','Onarım'],
   collection:['Collected stories','Biriken öyküler'], known:['Earned','Kazanıldı'], pending:['Still to earn','Henüz kazanılmadı'],
-  freeThanks:['One free thank-you.','Bir kişiye ücretsiz teşekkür et.'],
+  freeThanks:['You can thank one person for free.','Bir kişiye ücretsiz teşekkür edebilirsin.'],
   drill:['Drill the brigade','Tatbikat yap'], well:['Dig a second well','İkinci kuyu aç'], tower:['Raise a watchtower','Gözetleme kulesi kur'],bell:['Mend the bell','Çanı onar'],
-  drillEffect:['Next fire only. The first relay that falls short cools 1 extra.','Sonraki yangında yetersiz kalan ilk zincir 1 fazla soğutur.'],
+  drillEffect:['Next fire only. The first pair that can’t put out a roof cools 1 extra.','Yalnız sonraki yangında. Bir çatıyı söndürmeye yetmeyen ilk çift 1 fazla soğutur.'],
   wellEffect:['Start with room for 1 more water, filled.','Kapasite ve başlangıç suyu 1 artar.'],
   towerEffect:['Start with 1 less heat on the hottest roof.','En sıcak çatı 1 ısı eksik başlar.'],
-  bellEffect:['Start with 1 more energy each, up to the usual limit.','Herkes üst sınıra kadar 1 ek güçle başlar.'],
+  bellEffect:['Start with 1 more energy each, up to the usual limit.','Herkes yangına 1 fazla güçle başlar. Üst sınır değişmez.'],
   cost:['{n} evenings','{n} akşam'], once:['1 evening','1 akşam'],
-  gearRule:['Special gear takes both slots and replaces works. A visit, repair or drill puts you back on plain buckets for one fire.','Özel donanım iki yer kaplar, kalıcı işlerin yerini alır. Sohbet, onarım veya tatbikat yaparsan bir yangın için sade kovaya dönersin.'],
-  permanent:['Two preparations per fire. Visits, repairs and drills come first. One permanent work rotates in if there’s room. Daily fires always use plain buckets and no bonuses.','Yangın başına iki hazırlık. Sohbet, onarım ve tatbikat öncelikli. Yer kalırsa kalıcı işler sırayla devreye girer. Günün yangınında hep sade kova kullanılır, destek yoktur.'],
-  watchRule:['First watch · {name} · trust {n}. Low standing starts at 1 trust, high at 2. A broken word or called favour costs 1 next time. Thanks restores trust to 2.','İlk nöbet · {name} · güven {n}. Düşük itibarla güven 1, yüksekse 2. Sözünü tutmaz veya hatırını kullanırsan sonraki yangında güven 1 azalır. Teşekkürle 2’ye döner.'],
+  gearRule:['Special gear takes the place of your building. After a visit, repair or drill you carry plain buckets for one fire.','Özel donanım yapının yerini alır. Sohbet, onarım veya tatbikat yaparsan bir yangında sade kova taşırsın.'],
+  permanent:['Two things can help in one fire. Visits, repairs and drills go first, then one building.','Bir yangında iki destek olur. Önce sohbet, onarım ve tatbikat, yer kalırsa bir yapı.'],
+  noEvenings:['After each fire you have two evenings here.','Her yangından sonra burada iki akşamın olur.'],
+  newWorks:['New: Works. Put up a building that lasts, or train everyone for one fire.','Yeni: İşler. Kalıcı bir yapı kur ya da tek yangınlık tatbikat yap.'],
+  newLedger:['New: the Ledger. It keeps your badges and the stories you have heard.','Yeni: Defter. Rozetlerini ve dinlediğin öyküleri saklar.'],
+  newWatch:['New: first watch. One neighbour takes it each fire. Your closeness can change their starting trust.','Yeni: ilk nöbet. Her yangında bir komşu tutar. Yakınlığınız onun başlangıç güvenini değiştirebilir.'],
+  newDry:['New: Dry season, below. A separate village, fire after fire until you lose.','Yeni: Kurak mevsim, aşağıda. Ayrı bir köyde, yenilene kadar art arda yangın.'],
+  trustNext:['♥ is their trust when the next fire starts.','♥ sonraki yangın başlarkenki güvenleri.'],
+  trustSaved:['♥ is their trust in your saved fire.','♥ kayıtlı yangındaki güvenleri.'],
+  startTrust:['Starts the next fire with {n} trust.','Sonraki yangına {n} güvenle başlar.'],
+  savedTrust:['Trust in your saved fire: {n}.','Kayıtlı yangındaki güveni: {n}.'],
+  hurtWhy:['That is 1 less, for a broken promise or a favour you called.','Tutmadığın söz ya da kullandığın hatır yüzünden 1 eksik.'],
+  closeRule:['Closeness changes starting trust only on first watch.','Yakınlık, başlangıç güvenini yalnız ilk nöbette değiştirir.'],
+  watchClose:['{name} has first watch. You are close, so they start with 2 trust.','İlk nöbet: {name}. Yakın olduğunuz için 2 güvenle başlar.'],
+  watchFar:['{name} has first watch. You are not close, so they start with 1 trust.','İlk nöbet: {name}. Yakın olmadığınız için 1 güvenle başlar.'],
+  closer:['Closeness {n}','Yakınlık {n}'],
+  tires:['{name} will be exhausted, closeness −1','{name} tükenecek, yakınlık −1'], tiresAll:['{name} will be exhausted, closeness −1 each','{name} tükenecek, yakınlıkları −1'],
+  favourHow:['{name} will come when you call. Pick them in the next fire. If they say no, call in the favour.','{name} çağırınca gelir. Sonraki yangında onu seç. Hayır derse hatırını kullan.'],
+  thanksStory:['Opens a page of their story.','Öyküsünden bir sayfa açar.'],
+  bothNeeded:['A building needs both evenings.','Yapı iki akşamı da ister.'],
+  unspent:['{n} unused evenings will be lost','Kullanmadığın {n} akşam boşa gider'], 'unspent.one':['{n} unused evening will be lost','Kullanmadığın {n} akşam boşa gider'],
+  builtWork:['Built','Yapıldı'], wellBuilt:['Second well','İkinci kuyu'], towerBuilt:['Watchtower','Gözetleme kulesi'], bellBuilt:['Bell','Çan'], drillBuilt:['Drill','Tatbikat'],
+  workOn:['Helps next fire: {name}.','Sonraki yangında yarar: {name}.'], workTurns:['Helps next fire: {name}. Buildings take turns, one per fire.','Sonraki yangında yarar: {name}. Yapılar sırayla, her yangında biri çalışır.'],
+  workFull:['No building helps next fire. Your evenings filled both places.','Sonraki yangında yapı yok. Akşam yaptıkların iki yeri de doldurdu.'],
+  workGear:['No building helps next fire. Your gear takes its place: {tool}.','Sonraki yangında yapı yok. Yerini donanımın alıyor: {tool}.'],
+  helpNext:['Next fire','Sonraki yangında'], helpSaved:['Your saved fire','Kayıtlı yangında'],
+  noStories:['No stories yet. Visit a neighbour to hear one.','Henüz öykü yok. Dinlemek için bir komşuyla sohbet et.'],
+  gearLocked:['Win fire {n}','{n}. yangını söndür'], badge:['Badge','Rozet'],
+  dryFire:['Dry season fire {n}','Kurak mevsim, yangın {n}'],
+  dailyRule:['Plain buckets, no village help. Your village stays as it is.','Sade kova, köyden destek yok. Köyün olduğu gibi kalır.'],
   season:['Dry season','Kurak mevsim'], survived:['Fires survived · {n} · best {best}','Atlatılan yangın · {n} · rekor {best}'],
   dryRule:['A separate village. After fire eight the late embers grow hotter. A fallen house stays down until rebuilt. Lose once and the season ends.','Ayrı bir köy. Sekizinci yangından sonra son turlardaki korlar güçlenir. Yıkılan ev onarılana kadar yıkık kalır. İlk yenilgide mevsim biter.'],
   newSeason:['Start a new season','Yeni mevsime başla'], seasonEnd:['Season over','Mevsim bitti'],
   dailyStats:['Daily wins in a row · {n} · longest {best} · today’s best {points}','Üst üste günlük zafer · {n} · rekor {best} · bugün en iyi {points}'],
-  chapterRule:['One badge per fire, daily date or Dry season stage. Extra goals carry over. For chapter goals, win its three fires in order without a loss.','Yangın, gün veya kurak mevsim aşaması başına bir rozet. Ek hedefler sonraki zafere kalır. Bölüm hedefleri için üç yangını yenilmeden sırayla kazan.'],
+  chapterRule:['One badge per fire, daily date or Dry season stage. Extra goals carry over. For chapter goals, win its three fires in order without a loss.','Her yangın, her gün ve her kurak mevsim aşaması en çok bir rozet kazandırır. Artan rozetler sonraki zaferlerde gelir. Bölüm hedefleri için o bölümün üç yangınını sırayla, hiç yenilmeden kazan.'],
   busy:['Bucket Line is open in another tab.','Bucket Line başka bir sekmede açık.'],
   take:['Play here instead','Burada oyna'],
   conflict:['This fire changed in another tab. Resume from the menu.','Başka bir sekme bu yangını değiştirdi. Menüden devam et.'],
@@ -93,15 +127,26 @@ const copy = {
   map:['All fires','Yangınlar'], cleared:['Won','Kazandın'], shut:['Locked','Kilitli'], open:['Open','Açık'],
   targets:['Goals on a win','Zafer hedefleri'], earned:['Goals earned','Kazanılan hedefler'],
   credit:['Earlier win · best {n}','Önceki zafer · rekor {n}'],
-  goalHeat:['Total heat ≤ {n}','Toplam ısı ≤ {n}'], goalTrust:['{name} ♥ 3 at the end','Son turda {name} ♥ 3'],
-  helpSpare:['Send a neighbour with a spare to carry within two turns for 2 extra cooling.','Yedek kovası olan biri iki tur içinde su taşırsa ısı 2 daha düşer.'],
+  goalHeat:['Total heat ≤ {n} (all heat left after each turn, added up)','Toplam ısı ≤ {n} (her tur sonunda kalan ısılar toplanır)'], goalTrust:['{name} ♥ 3 at the end','Son turda {name} ♥ 3'],
+  helpSpare:['{name} has a spare bucket. If they carry within two turns, it cools 2 extra.','{name} yedek kova ayırdı. İki tur içinde su taşırsa ısı 2 daha düşer.'],
+  helpSpareLast:['{name} has a spare bucket. If they carry this turn, it cools 2 extra.','{name} yedek kova ayırdı. Bu tur su taşırsa ısı 2 daha düşer.'],
+  hasSpare:['Has a spare bucket','Yedek kovası var'],
   goalSpare:['Use a spare bucket','{n} yedek kova kullan'], goalEarly:['Pull down a shed by turn 4','En geç 4. turda kulübe yık'],
   goalRescue:['Free the goat','Keçiyi kurtar'], goalKept:['Keep a promise and break none','Söz ver ve hiçbir sözünü bozma'],
   goalReserve:['Finish with {n}+ water','En az {n} suyla bitir'], goalFast:['Win by turn {n}','En geç {n}. turda kazan'],
   goalTrip:['Complete a river relay','Nehir zincirini tamamla'],
-  lineTip:['Pick two who will carry to cool one roof by 7.','Bir çatıyı 7 soğutmak için su taşıyacak iki kişi seç.'],
-  goatTip:['Send the owner to free the goat or put their fire out so they can carry.','Keçiyi kurtarması için sahibini gönder ya da su taşıyabilmesi için evini söndür.'],
+  aimHeat:['Total heat','Toplam ısı'], aimTrust:['Trust, {name}','Güven, {name}'], aimSpare:['Spares used','Yedek kova'],
+  aimEarly:['Shed by turn 4','Kulübe, tur 4'], aimRescue:['Free the goat','Keçiyi kurtar'], aimKept:['Keep a promise','Sözünü tut'],
+  aimReserve:['Water at end','Sonda su'], aimFast:['Win by turn {n}','En geç {n}. tur'], aimTrip:['River relay','Nehir zinciri'],
+  aimMax:['{now}, max {max}','{now}, en çok {max}'], aimMin:['{now}, need {min}','{now}, en az {min}'], aimTurn:['now {now}','şimdi {now}'],
+  aimOpen:['not yet','henüz yok'], aimDone:['done','tamam'], aimMissed:['missed','kaçtı'], aimSoFar:['kept','tutuldu'],
+  lineTip:['Pick two who will carry to take 7 heat off one roof.','Bir çatının ısısını 7 düşürmek için su taşıyacak iki kişi seç.'],
+  goatTip:['A goat’s owner won’t carry until you free it or put out the fire.','Keçinin sahibi, keçi kurtulana ya da yangın sönene dek su taşımaz.'],
+  goatGoal:['Only freeing it earns the goal.','Hedef için keçiyi kurtar.'],
   shedTip:['Once, ask the owner to pull down a shed to stop sparks both ways at that roof for good (−1 trust).','Bir kez ev sahibinden kulübeyi yıkmasını iste, o çatıda kor geçişi iki yönde de dursun (−1 güven).'],
+  shedGoat:['{name} won’t pull down the shed with the goat in danger. Free the goat or put out the fire first.','{name} keçi tehlikedeyken kulübeyi yıkmaz. Önce keçiyi kurtar ya da yangını söndür.'],
+  shedTrust:['{name} won’t pull down the shed below 2 trust. Trust now: {n}.','{name} güveni 2’den azken kulübeyi yıkmaz. Şu anki güveni: {n}.'],
+  shedTired:['{name} is too tired. Pulling down the shed takes 2 energy. Energy now: {n}.','{name} çok yorgun. Kulübeyi yıkmak 2 güç ister. Şu anki gücü: {n}.'],
   promiseTip:['Promise to cool a helper’s burning home next turn or lose all their trust.','Yardımcının yanan evini sonraki turda soğutmaya söz ver, tutmazsan güveni sıfırlanır.'],
   riverTip:['Three willing carriers use the only boat and 3 energy each to cool 10 without well water.','Üç gönüllü tek kayıkla kişi başı 3 güç harcar, kuyu suyu kullanmadan 10 soğutur.'],
   windTip:['The second arrow shows where the wind will blow next turn.','İkinci ok gelecek turun rüzgâr yönünü gösterir.'],
@@ -125,7 +170,8 @@ const copy = {
   title:['Bucket Line','Kova Zinciri'], subtitle:['Village fire brigade','Köy itfaiyesi'],
   campaign:['Campaign','Köyler'], daily:['Daily blaze','Günün yangını'],
   options:['Settings','Ayarlar'], pause:['Pause','Duraklat'], menu:['Menu','Menü'], resume:['Resume','Devam et'],
-  play:['Play','Oyna'], watch:['Last replay','Son tekrar'], review:['Replay','Tekrar izle'],
+  play:['Play','Oyna'], startOver:['Start over','Baştan başla'],
+  drops:['Deletes your saved fire · {name}, turn {n}','Kayıtlı yangın silinir · {name}, tur {n}'], watch:['Last replay','Son tekrar'], review:['Replay','Tekrar izle'],
   retry:['Try again','Tekrar dene'], forward:['Next fire','Sonraki yangın'],
   prev:['Previous fire','Önceki yangın'], next:['Next fire','Sonraki yangın'],
   back:['Back','Geri'],advance:['Next turn','Sonraki tur'], close:['Close','Kapat'],
@@ -143,29 +189,31 @@ const copy = {
   gloves:['Stamina +1','Güç +1'], canvas:['Wet +1 turn','Islaklık +1 tur'],
   look:['Light','Işık'], dawn:['Morning','Sabah'], dusk:['Dusk','Akşam'], sound:['Sound','Ses'],
   on:['On','Açık'], off:['Off','Kapalı'], motion:['Motion','Hareket'], full:['Full','Tam'], still:['Reduced','Az'],
-  turn:['Turn {n}/14','Tur {n}/14'], goal:['Save 5 homes · put every fire out','5 evi kurtar · tüm ateşleri söndür'],
+  turn:['Turn {n}/14','Tur {n}/14'], replayTurn:['Replay {n}/14','Tekrar {n}/14'], goal:['Save 5 homes · put every fire out','5 evi kurtar · tüm ateşleri söndür'],
   wind:['Wind','Rüzgâr'], water:['Well','Kuyu'], lostCount:['Lost','Yıkılan'],
   wave:['Embers','Kor'], now:['Now','Şimdi'], later:['Turn {n}','Tur {n}'], clear:['No more embers','Başka kor yok'],
+  falls:['Ember falls left: {n}','Kalan kor düşüşü: {n}'],
   heat:['Spread at 6 · ruin at 11','6’da yayılır · 11’de yıkılır'],
   pick:['Choose two · {name}’s roof','{name} için iki kişi seç'], stats:['⚡ energy  ♥ trust','⚡ güç  ♥ güven'],
   fill:['Rest · well +4','Dinlen · su +4'], send:['Send both','İkisini gönder'], two:['Pick two','İki kişi seç'], one:['Pick one more','Bir kişi daha seç'],
   solo:['Alone −2 · pair −7 · water costs 1 each','Tek −2 · çift −7 · kişi başı 1 su'],
-  line:['Join line','Zincire katıl'], home:['My roof −2','Evim −2'], screen:['Shield −1','Koru −1'], pump:['Pump +2','Su çek +2'],
+  line:['Join line','Zincire katıl'], home:['My roof −2','Evim −2'], screen:['Shield −1','Siper −1'], pump:['Pump +2','Su çek +2'],
   dry:['No water','Su yok'], shield:['Shield','Siper'], relay:['Relay','Zincir'], safe:['Safe','Güvende'], wet:['Wet','Islak'], ash:['Lost','Yıkıldı'],
-  extra:['spare','yedek'], carrySpare:['Line + spare','Zincir + yedek'],
-  prepare:['Wet the next roof before the embers fall.','Kor düşmeden sıradaki çatıyı ıslat.'],
+  extra:['spare','yedek'], spareMark:['spare','yedek'], carrySpare:['Line + spare','Zincir + yedek'],
+  prepare:['You win when the embers run out. Falls left: {n}. Wet this roof now: {name}.','Korlar bitince kazanırsın. Kalan düşüş: {n}. Şimdi bu çatıyı ıslat: {name}.'],
+  hold:['You win when the embers run out. Falls left: {n}. No dry roof is in danger yet. You can rest.','Korlar bitince kazanırsın. Kalan düşüş: {n}. Tehlikede kuru çatı yok, dinlenebilirsin.'],
   fireOut:['Village saved','Köy kurtuldu'], defeat:['Two homes lost','İki ev yıkıldı'], late:['Still burning at dawn','Şafakta yangın sürüyor'],
   result:['{n}/6 homes · {turns} turns · {points} points','{n}/6 ev · {turns} tur · {points} puan'],
   damage:['Homes {saved} · victory {win} · speed {time} · trust {trust} · water {water} · heat −{n}','Evler {saved} · zafer {win} · hız {time} · güven {trust} · su {water} · ısı −{n}'],
   gearWon:['Earned {tool}','Kazanılan donanım — {tool}'], complete:['All 15 fires out','15 yangın da söndü'],
   rules:['Fire & people','Ateş ve köylüler'],
-  rule1:['Keep five houses and put every fire out by turn 14. Embers strike {n} roofs on turn 8. The last embers land on turn 10. Tap a roof to ask for a line. Pick two replies. The arrows show next turn’s heat.','14. turun sonuna kadar beş evi koru ve yangını söndür. 8. turda {n} çatıya kor düşer. Son korlar 10. turda düşer. Bir eve dokun ve iki yanıt seç. Oklar gelecek turun ısısını gösterir.'],
-  rule2:['Water goes first. Each remaining fire grows by 1. At 6 or more it also sends 2 heat downwind. A house falls at 11. Soak a cold roof or put out a fire to stop embers for this turn and two more.','Önce su dökülür. Kalan her ateş 1 artar. 6 ve üzerinde rüzgâr yönüne 2 ısı da gönderir. Ev 11’de yıkılır. Islatılan veya söndürülen çatı bu tur ve sonraki iki tur kor tutmaz.'],
+  rule1:['Keep five houses and put every fire out by turn 14. Embers strike {n} roofs on turn 8. The last embers land on turn 10. You win once they have landed and no roof burns. Tap a roof to ask for a line. Pick two replies. The arrows show next turn’s heat.','14. turun sonuna kadar beş evi koru ve yangını söndür. 8. turda {n} çatıya kor düşer. Son korlar 10. turda düşer. Ondan sonra yanan çatı yoksa kazanırsın. Bir eve dokun ve iki yanıt seç. Oklar gelecek turun ısısını gösterir.'],
+  rule2:['Water goes first. Each remaining fire grows by 1. At 6 or more it also sends 2 heat downwind. A house falls at 11. Soak a cold roof or put out a fire to stop embers for this turn and two more. A neighbour who stays home does not stop them.','Önce su dökülür. Kalan her ateş 1 artar. 6 ve üzerinde rüzgâr yönüne 2 ısı da gönderir. Ev 11’de yıkılır. Islatılan veya söndürülen çatı bu tur ve sonraki iki tur kor tutmaz. Evde kalan komşu kora engel olmaz.'],
   rule3:['Carriers spend 2 energy and 1 water each. Alone they cool 2, together 7. At full trust both together cool 8. Others rest for 1 energy. A tired villager may pump 2 water while resting.','Taşıyanlar 2 güç ve 1 su harcar. Tek başına 2, birlikte 7 ısı azaltırlar. İkisi de tam güven duyarsa 8 azaltırlar. Dinlenenler 1 güç kazanır. Yorgun biri dinlenirken 2 su çekebilir.'],
   rule4:['A home barrel cools its owner’s roof by 2. A shield cools 1 and stops sparks both ways for three turns. Both cost 1 energy and no well water. When you accept a counteroffer, they set a bucket aside for two turns. Next time they carry from the well, it cools 2 extra, even at an empty well. Accept a counteroffer or cool someone’s burning home for +1 trust. Ignore their home at 6 or more for −1. Some won’t face high heat below 2 trust.','Fıçı kendi evini 2 soğutur. Siper 1 soğutur ve üç tur korların gelişini ve gidişini önler. İkisi de 1 güç harcar, kuyu suyu kullanmaz. Önerisini kabul ettiğin kişi iki tur için bir kova ayırır. Kuyudan tekrar su taşıdığında kuyu boş olsa bile ısıyı 2 daha azaltır. Öneriyi kabul etmek veya yanan evini soğutmak güveni 1 artırır. Evi 6 ve üzerindeyken ilgilenmezsen güven 1 azalır. Bazıları güven 2’nin altındayken yüksek ateşe yaklaşmaz.'],
 };
-// One pair per HF verdict in roster order, plus one for guarding a roof. The offer and its reason are
-// separate: a tired neighbour might still go home or rescue a goat.
+// One pair per HF verdict in roster order. A refusal turns down the order,
+// never the offer beside it. Staying home, a shed and Ada's heat have their own.
 const voices = {
   assented:[
     [['Apron’s off. I’m in.','Önlüğü çıkardım. Varım.'],['The bread can wait.','Ekmek bekler.']],
@@ -176,21 +224,33 @@ const voices = {
     [['I’ll put my tea down.','Çayımı bırakayım.'],['Save my seat. I’m in.','Yerimi tut. Geliyorum.']],
   ],
   refused:[
-    [['No. I’ve felt that heat.','Olmaz. O sıcağı bilirim.'],['No, these hands are busy.','Yok, elim dolu.']],
-    [['No. Whistle for another.','Olmaz. Başkasını çağır.'],['Count me out this time.','Bu kez beni sayma.']],
-    [['No. That move costs us.','Olmaz. Bu hamle pahalıya patlar.'],['I won’t risk that move.','Bu riski almam.']],
-    [['No. Hear me out.','Olmaz. Beni bir dinle.'],['No, I’d miss a beat.','Yok, ritmi kaçırırım.']],
-    [['No. I’ve made up my mind.','Yok. Kararımı verdim.'],['No, I know my limits.','Olmaz, gücümü bilirim.']],
-    [['No, friend. Not this time.','Yok dostum. Bu kez olmaz.'],['Find another pair of hands.','Başka birini bul.']],
+    [['Not the line. My hands can do another job.','Zincire girmem. Elimden başka iş gelir.'],['No line for me. I’ll help another way.','Zincir olmaz. Başka türlü yardım ederim.']],
+    [['Not the line. Whistle for another job.','Zincire girmem. Başka iş için ıslık çal.'],['Skip me for the line. I’ll do another job.','Zincirde beni sayma. Başka iş yaparım.']],
+    [['Not the line. I have another move.','Zincire girmem. Başka bir hamlem var.'],['The line’s not my move. I’ll do another job.','Zincir benim hamlem değil. Başka iş yaparım.']],
+    [['Not the line. Give me another beat.','Zincire girmem. Bana başka bir ritim ver.'],['I’d miss a beat in the line. I’ll do another job.','Zincirde ritmi kaçırırım. Başka iş yaparım.']],
+    [['Not the line. I’ll do something else.','Zincire girmem. Başka iş yaparım.'],['I know my limits. No line, but I’ll help.','Gücümü bilirim. Zincir olmaz ama yardım ederim.']],
+    [['Not the line, friend. Something else.','Zincir olmaz dostum. Başka iş ver.'],['Someone else for the line. I’ll help my way.','Zincire başkası girsin. Ben başka iş yaparım.']],
   ],
-  // Refused, but to guard their own roof from embers.
+  heat:[
+    [['I’ve felt that heat. Give me another job.','O sıcağı bilirim. Bana başka iş ver.'],['Not near that heat. I’ll do another job.','O sıcağa yaklaşmam. Başka iş yaparım.']],
+  ],
+  // Asked to pull down their own shed. The line is not what they refuse.
+  shed:[
+    [['My shed stays up. I’ll help another way.','Kulübem kalsın. Başka türlü yardım ederim.']],
+    [['Not the shed. I’ll do another job.','Kulübe olmaz. Başka iş yaparım.']],
+    [['Not the shed. I have another move.','Kulübeyi vermem. Başka bir hamlem var.']],
+    [['Leave the shed up. Give me another job.','Kulübe dursun. Bana başka iş ver.']],
+    [['Not my shed. I’ll do something else.','Kulübemi yıkmam. Başka iş yaparım.']],
+    [['Not the shed, friend. Something else.','Kulübe olmaz dostum. Başka iş ver.']],
+  ],
+  // Staying home when embers are due. It wets nothing, so nobody claims it does.
   guard:[
-    [['No. Embers are coming for the bakery.','Olmaz. Fırına kor geliyor.'],['Embers near my flour? I’m staying.','Unumun üstüne kor mu? Kalıyorum.']],
-    [['No. Embers are heading for my place.','Olmaz. Bizim eve kor geliyor.'],['I’m on watch. Embers are close.','Nöbetteyim. Kor yaklaşıyor.']],
-    [['No. The embers’ next move is my roof.','Olmaz. Korun sıradaki hamlesi benim çatım.'],['I see embers coming. I’ll stay home.','Kor geliyor, görüyorum. Evde kalırım.']],
-    [['No. Embers will drum on my roof.','Olmaz. Çatıma kor yağacak.'],['My ear’s on the roof. Embers are due.','Kulağım çatıda. Kor geliyor.']],
-    [['No. Embers would take my beans.','Olmaz. Kor fasulyelerimi yakar.'],['I’m guarding my patch from embers.','Bahçemi kordan koruyorum.']],
-    [['No, friend. Embers are on their way here.','Yok dostum. Buraya kor geliyor.'],['I’ll watch my roof till the embers pass.','Kor geçene dek çatımı beklerim.']],
+    [['Not the line. Embers are coming for the bakery.','Zincire girmem. Fırına kor geliyor.'],['Embers near my flour? I’m staying home.','Unumun üstüne kor mu? Evde kalıyorum.']],
+    [['Not the line. Embers are heading for my place.','Zincire girmem. Bizim eve kor geliyor.'],['Embers are close. I’m staying home.','Kor yaklaşıyor. Evde kalıyorum.']],
+    [['Not the line. The embers’ next move is my roof.','Zincire girmem. Kor benim çatıma geliyor.'],['I see embers coming. I’ll stay home.','Kor geliyor, görüyorum. Evde kalırım.']],
+    [['Not the line. Embers will drum on my roof.','Zincire girmem. Çatıma kor yağacak.'],['I hear embers coming. I’ll stay home.','Kor geliyor, sesi burada. Evde kalırım.']],
+    [['Not the line. Embers are due on my beans.','Zincire girmem. Fasulyelerime kor düşecek.'],['Embers are due. I’ll stay with my beans.','Kor düşecek. Fasulyelerimin yanında kalırım.']],
+    [['Not the line, friend. Embers are coming here.','Zincir olmaz dostum. Buraya kor geliyor.'],['I’ll stay home till the embers pass.','Kor geçene dek evde kalırım.']],
   ],
   deferred:[
     [['First, my oven.','Önce fırınım.'],['Let me see to the bakery.','Önce fırına bakayım.']],
@@ -204,17 +264,22 @@ const voices = {
 for (const [verdict,rows] of Object.entries(voices))
   rows.forEach((row,i)=>row.forEach((line,k)=>{ copy['voice'+verdict+i+k]=line; }));
 
-export function answerWords(t,reply,turn,{spare,promised,called}={}) {
-  const {name,action,reason,verdict}=reply;
-  const i=names.indexOf(name);
-  const guards=action==='watchRoof' || reason==='norm:guard';
-  const voice=t('voice'+(guards?'guard':verdict)+i+(turn%2));
-  const line=called && action===reply.plan ? t('agree')+' '+voice : voice;
+export function answerWords(t,reply,turn,{spare,promised,called,trust}={}) {
+  const {name,action,reason,verdict,plan}=reply;
+  const i=names.indexOf(name), stays=action==='watchRoof';
+  let voice=verdict+i+turn%2;
+  if (stays) voice='guard'+i+turn%2;
+  else if (verdict==='refused' && plan==='shed') voice='shed'+i+0;
+  else if (verdict==='refused' && reason==='norm:risk' && voices.heat[i]) voice='heat'+i+turn%2;
+  voice=t('voice'+voice);
+  const line=called && action===plan ? t('agree')+' '+voice : voice;
   const offer=action==='line' && spare?t('carrySpare'):t(action);
-  const detail=[offer,t(reason)];
+  // Say what staying home does not do, whatever made them refuse.
+  const detail=[offer,t(stays?'norm:guard':reason)];
   if (promised && action==='line') detail.push(t('promisesNext'));
-  if (action!==reply.plan) detail.push(t('earnsSpare'));
-  return {quote:name+' “'+line+'”', detail:detail.join(' · ')};
+  if (action!==plan) detail.push(t('earnsSpare'));
+  if (stays && trust<3) detail.push(t('earnsTrust'));
+  return {quote:shown[i]+' “'+line+'”', detail:detail.join(' · ')};
 }
 
 export const tables = Object.fromEntries(['en','tr'].map((lang,i) =>
@@ -223,5 +288,5 @@ export const tables = Object.fromEntries(['en','tr'].map((lang,i) =>
 export const label = (t,prefix,key,vars) => t(prefix+key[0].toUpperCase()+key.slice(1),vars);
 export function goalText(t,goal) {
   const [key,n]=goal.split(':');
-  return label(t,'goal',key,{n,name:names[n]});
+  return label(t,'goal',key,{n,name:shown[n]});
 }
