@@ -324,6 +324,17 @@ export function effects(ctx, fx) {
     ctx.strokeStyle = bandColour(s.band, a); ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - s.vx * .035, s.y - s.vy * .035); ctx.stroke();
   }
+  // The spectrum runs round the rail both ways from the receiver, six thin arcs, and fades as it goes.
+  for (const w of fx.sweeps || []) {
+    if (w.age <= 0) continue;
+    const u = Math.min(1, w.age / 1.2), reach = (1 - (1 - u) ** 2) * Math.PI * (w.wide ? 1 : .55);
+    ctx.lineCap = 'round';
+    for (let band = 0; band < 6; band++) {
+      ctx.strokeStyle = bandColour(band, (1 - u) * (w.wide ? .75 : .55)); ctx.lineWidth = w.wide ? 2.2 : 1.6;
+      const r = R + 6.5 + band * (w.wide ? 2.6 : 1.9);
+      for (const side of [-1, 1]) { ctx.beginPath(); ctx.arc(CX, CY, r, w.at + side * reach * .55, w.at + side * reach, side < 0); ctx.stroke(); }
+    }
+  }
   if (fx.flash > 0) { ctx.fillStyle = `rgba(255,246,226,${fx.flash * .32})`; ctx.fillRect(0, 0, 360, 400); }
   ctx.restore();
 }
