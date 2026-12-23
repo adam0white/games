@@ -15,7 +15,7 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k),
   clear: () => store.clear(), key: i => [...store.keys()][i] ?? null, get length() { return store.size; },
 } });
-const { SMALL, PLAYERS, playersOf } = await import('../experiments/small/catalog.js');
+const { SMALL, LEFT, PLAYERS, playersOf } = await import('../experiments/small/catalog.js');
 const { mark, progress } = await import('../experiments/small/marks.js');
 
 const lab = path => import(new URL(`../experiments/small/${path}`, import.meta.url).href);
@@ -215,7 +215,7 @@ test('every small game has a drawing and a moving preview', () => {
     assert.notEqual(groundOf(game.slug), '#0b0d14', `${game.slug}: the drawing names its ground colour`);
     assert.ok(LIVE_SLUGS.includes(game.slug), `${game.slug}: a moving preview in art.js or arrivals.js (LIVE)`);
   }
-  for (const slug of LIVE_SLUGS) assert.ok(SMALL.some(game => game.slug === slug), `${slug}: a preview with no game in SMALL`);
+  for (const slug of LIVE_SLUGS) assert.ok([...SMALL, ...LEFT].some(game => game.slug === slug), `${slug}: a preview with no game in SMALL or LEFT`);
 });
 
 // A 2D context that accepts every call and property, so a preview that throws (a typo, a missing helper) fails here.

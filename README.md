@@ -19,16 +19,19 @@ Small, original browser games for a phone or a computer. Nothing to install: ope
 | <img src="docs/screenshots/game-exile.webp" width="90" alt="Exile"> | [Exile](https://pocketpicnic.party/exile/) | Build a forest camp, fend off a raid, then march on your brother's keep. | Solo, on a computer |
 | <img src="experiments/all/previews/defence-s.webp" width="90" alt="Body Defense"> | [Body Defense](https://pocketpicnic.party/defence/) | Hold five places in one small body with immune cells you open, grow and signal. | Solo |
 | <img src="experiments/all/previews/fox-s.webp" width="90" alt="The Fox Ate the Moon"> | [The Fox Ate the Moon](https://pocketpicnic.party/fox/) | Tell one tale with a paper moon, teach it to a friend, and grow a theatre around your own hands. | Solo |
+| <img src="experiments/all/previews/advisors-s.webp" width="90" alt="Two Advisors"> | [Two Advisors](https://pocketpicnic.party/advisors/) | Hear two advisers and make choices as your village faces winter. | Solo |
+| <img src="experiments/all/previews/pair-s.webp" width="90" alt="Know Each Other"> | [Know Each Other](https://pocketpicnic.party/pair/) | Answer questions about yourself and guess how your friend answers. | 2 on one phone, or a friend by link |
+| <img src="experiments/all/previews/thankful-s.webp" width="90" alt="Thankful Garden"> | [Thankful Garden](https://pocketpicnic.party/small/thankful/) | Take a moment for thanks and grow a flower for each one you give. | Solo |
 
 ## Pocket, the small games
 
-[pocketpicnic.party/small/](https://pocketpicnic.party/small/) holds 24 short games, most of them a few minutes a level, in English and Turkish. Each night the page picks three: a quick one, one to think about and one to end on.
+[pocketpicnic.party/small/](https://pocketpicnic.party/small/) holds 21 short games, most of them a few minutes a level, in English and Turkish. Each night the page picks three: a quick one, one to think about and one to end on.
 
 <img src="docs/screenshots/small.webp" width="640" alt="The Pocket page with tonight's three games">
 
-- **Quick:** [Night Bells](https://pocketpicnic.party/small/night-bells/), [Pour](https://pocketpicnic.party/small/wild-pour/), [Podwire](https://pocketpicnic.party/small/night-podwire/), [Face Shift](https://pocketpicnic.party/small/wild2-face-shift/), [Fix-It Stall](https://pocketpicnic.party/fixit/), [Follow Me](https://pocketpicnic.party/ducklings/), [Harvest Morning](https://pocketpicnic.party/harvest/), [Thumb Duel](https://pocketpicnic.party/duel/), [Know Each Other](https://pocketpicnic.party/pair/).
-- **Think:** [Night Channels](https://pocketpicnic.party/small/night-channels/), [Night Sand](https://pocketpicnic.party/small/night-sand/), [Splitlight](https://pocketpicnic.party/small/night-splitlight/), [Firefly Ring](https://pocketpicnic.party/small/ring/), [Paper Pitch](https://pocketpicnic.party/small/pitch/), [Alibi](https://pocketpicnic.party/alibi/), [Grapevine](https://pocketpicnic.party/grapevine/), [Borrowed Time](https://pocketpicnic.party/borrowed/), [Night Flock](https://pocketpicnic.party/flock/), [Night Vine](https://pocketpicnic.party/vine/), [Two Advisors](https://pocketpicnic.party/advisors/).
-- **Calm:** [Saltplate](https://pocketpicnic.party/small/night-saltplate/), [Carbon Cabinet](https://pocketpicnic.party/small/night-rubbing/), [Thankful Garden](https://pocketpicnic.party/small/thankful/), [Seed Sling](https://pocketpicnic.party/sling/).
+- **Quick:** [Night Bells](https://pocketpicnic.party/small/night-bells/), [Pour](https://pocketpicnic.party/small/wild-pour/), [Podwire](https://pocketpicnic.party/small/night-podwire/), [Face Shift](https://pocketpicnic.party/small/wild2-face-shift/), [Fix-It Stall](https://pocketpicnic.party/fixit/), [Follow Me](https://pocketpicnic.party/ducklings/), [Harvest Morning](https://pocketpicnic.party/harvest/), [Thumb Duel](https://pocketpicnic.party/duel/).
+- **Think:** [Night Channels](https://pocketpicnic.party/small/night-channels/), [Night Sand](https://pocketpicnic.party/small/night-sand/), [Splitlight](https://pocketpicnic.party/small/night-splitlight/), [Firefly Ring](https://pocketpicnic.party/small/ring/), [Paper Pitch](https://pocketpicnic.party/small/pitch/), [Alibi](https://pocketpicnic.party/alibi/), [Grapevine](https://pocketpicnic.party/grapevine/), [Borrowed Time](https://pocketpicnic.party/borrowed/), [Night Flock](https://pocketpicnic.party/flock/), [Night Vine](https://pocketpicnic.party/vine/).
+- **Calm:** [Saltplate](https://pocketpicnic.party/small/night-saltplate/), [Carbon Cabinet](https://pocketpicnic.party/small/night-rubbing/), [Seed Sling](https://pocketpicnic.party/sling/).
 
 ## Story games
 

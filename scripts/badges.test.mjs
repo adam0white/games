@@ -184,6 +184,7 @@ test('the tour, ant combination and complete set need no Crumbwar evidence', () 
     'lantern-bank': 0, 'kitchen-save': { served: 1 }, 'defence:prefs': { runs: 1 },
     'fox:run:v1': { at: now, run: { v: 1, company: { completed: 1 } } },
     'hub:results': { exile: { runs: 1 } },
+    'advisors:prefs': { seasons: 1 }, 'pair:prefs': { games: 1 }, 'thankful:v1': { days: { '2026-12-01': [{ k: 'bread' }] } },
   };
   const progress = [...stories, ...small];
   const all = byId(data, { progress });

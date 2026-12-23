@@ -1,7 +1,9 @@
 import { MAIN, STORY, slugOf } from '../../experiments/catalog.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { SMALL } from '../../small/catalog.js';
+import { SMALL, LEFT } from '../../small/catalog.js';
+// Every game Pocket lists or has listed: a past day can still draw one that left.
+const POCKET = [...SMALL, ...LEFT];
 import { SITE_NAME } from '../../all/site.js';
 import { FACTS } from '../../all/facts.js';
 import { iconUrl } from '../../all/icons.js';
@@ -822,7 +824,7 @@ export const pageRuns = {
         const narrow = await page.evaluate(() => { const rows = [...document.querySelectorAll('#who button')].map(b => b.getBoundingClientRect()), name = document.querySelector('.trailer .slide .name').getBoundingClientRect(), go = document.querySelector('.trailer .slide .go').getBoundingClientRect(), h1 = document.querySelector('h1'), list = document.querySelector('#view').getBoundingClientRect();
           return { wide: document.documentElement.scrollWidth > document.documentElement.clientWidth, inside: rows.every(r => r.left >= 0 && r.right <= innerWidth), oneRow: new Set(rows.map(r => Math.round(r.top))).size === 1, big: rows.every(r => r.width >= 44 && r.height >= 44), title: h1.getBoundingClientRect().height < parseFloat(getComputedStyle(h1).lineHeight) * 1.5, list: list.left >= 0 && list.right <= innerWidth && list.height >= 44, name: name.bottom <= innerHeight, play: go.bottom <= innerHeight, lang: document.documentElement.lang }; });
         assert.deepEqual(narrow, { wide: false, inside: true, oneRow: true, big: true, title: true, list: true, name: true, play: true, lang }, `${width} px wide, ${lang}`);
-        // The picks have 44 px targets. Two rows hold all games, with no sideways scroll or clipped pick.
+        // The picks have 44 px targets. Three rows hold all games, with no sideways scroll or clipped pick.
         assert.equal(await page.evaluate(() => { const strip = document.querySelector('.trailer .dots'), s = strip.getBoundingClientRect(), inside = e => { const r = e.getBoundingClientRect(); return r.left >= -.5 && r.right <= innerWidth + .5; }, dots = [...strip.querySelectorAll('.dot')];
           const big = dots.every(e => { const r = e.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; });
           return big && dots.every(inside) && strip.scrollWidth <= strip.clientWidth && s.left >= -.5 && s.right <= innerWidth + .5 && document.documentElement.scrollWidth <= document.documentElement.clientWidth; }), true, `${width} px wide, ${lang}, Trailer: every pick in the strip whole on the screen without a scroll (Play is part of the card link)`);
@@ -1447,7 +1449,7 @@ export const pageRuns = {
 
     // Turkish: the games' own Turkish names, links that keep the language, the Today link and the line in Turkish.
     await pickLang(page); await until(page, () => window.hubState().lang === 'tr', 'Turkish');
-    assert.deepEqual(await page.$$eval('#cont a', as => as.map(a => [a.getAttribute('href'), a.textContent])), [['/small/ring/?lang=tr', SMALL.find(g => g.slug === 'ring').name.tr], ['/pair/?lang=tr', SMALL.find(g => g.slug === 'pair').name.tr], ['/haul/?lang=tr', 'Haul'], ['/lantern/?lang=tr', 'Fener']], 'Turkish names and links');
+    assert.deepEqual(await page.$$eval('#cont a', as => as.map(a => [a.getAttribute('href'), a.textContent])), [['/small/ring/?lang=tr', SMALL.find(g => g.slug === 'ring').name.tr], ['/pair/?lang=tr', POCKET.find(g => g.slug === 'pair').name.tr], ['/haul/?lang=tr', 'Haul'], ['/lantern/?lang=tr', 'Fener']], 'Turkish names and links');
     assert.equal(await page.textContent('#cont .cont-h'), 'Devam et');
     assert.equal(await page.textContent('#contDay'), '3 gün üst üste');
     await pickLang(page); await until(page, () => window.hubState().lang === 'en', 'English');
@@ -2211,7 +2213,7 @@ export const pageRuns = {
     assert.equal(await page.textContent('#sound'), 'Sound: on', 'Sound, the master, beside it');
     assert.deepEqual(state.three, ['wild-pour', 'night-sand', 'thankful'], 'tonight is seeded by the day');
     assert.equal(state.pick, 'night-podwire', 'so is the pick');
-    assert.deepEqual(state.three.map(slug => SMALL.find(game => game.slug === slug).kind), ['quick', 'think', 'calm'], 'one of each kind');
+    assert.deepEqual(state.three.map(slug => POCKET.find(game => game.slug === slug).kind), ['quick', 'think', 'calm'], 'one of each kind');
     assert.ok(!state.three.includes(state.pick), 'the pick is not one of tonight’s three');
     assert.deepEqual(state.links.filter(l => l.where === 'deck').map(l => l.slug).sort(), SMALL.map(game => game.slug).sort(), 'the deck has every small game');
     for (const { href } of state.links) {
@@ -2344,7 +2346,9 @@ export const pageRuns = {
         for (const button of buttons) { const y = Math.round(button.getBoundingClientRect().top); rows.set(y, (rows.get(y) ?? 0) + 1); }
         return [...rows.values()];
       });
-      assert.deepEqual(await pickRows(), [8, 8, 8], `${lang}: three full rows at 360 px`);
+      // Rows as even as the count allows, only the last one short: 24 games were 8, 8, 8 and 21 are 7, 7, 7.
+      const even = wide => { const n = SMALL.length, cols = wide ?? Math.ceil(n / Math.ceil(n / 8)); return Array.from({ length: Math.ceil(n / cols) }, (_, i) => Math.min(cols, n - i * cols)); };
+      assert.deepEqual(await pickRows(), even(), `${lang}: even rows at 360 px`); assert.ok(even().length <= 3, 'at most three rows on a phone');
       const pickIcons = await page.$$eval('#tiles button', buttons => buttons.map(b => [b.dataset.slug, b.querySelector('.pic img')?.getAttribute('src')]));
       assert.ok(pickIcons.every(([slug, src]) => src === iconUrl(slug)), 'the grid uses the shared game icons');
       assert.ok(await page.$$eval('#tiles button', buttons => buttons.every(button => {
@@ -2353,7 +2357,7 @@ export const pageRuns = {
       })), `${lang}: all Pocket picks have 44 px targets`);
       assert.equal(await page.locator('.lab-notice, .lab-warning').count(), 0, `${lang}: the room shows no recording notice`);
       await page.setViewportSize({ width: 1440, height: 900 });
-      assert.deepEqual(await pickRows(), [6, 6, 6, 6], `${lang}: four full rows beside the deck`);
+      assert.deepEqual(await pickRows(), even(6), `${lang}: rows of six beside the deck`);
       // The page places its card again on this resize, so the swipe waits for the event itself.
       await page.evaluate(() => { window.narrowed = new Promise(done => addEventListener('resize', () => { if (innerWidth === 390) done(); })); });
       await page.setViewportSize({ width: 390, height: 660 }); await page.evaluate(() => window.narrowed);
@@ -2393,7 +2397,7 @@ export const pageRuns = {
   },
 };
 // A game's address comes from the catalogue: most are /small/<slug>/, the ten of 2026-11-29 are /<slug>/.
-export const smallPath = slug => SMALL.find(game => game.slug === slug).href;
+export const smallPath = slug => POCKET.find(game => game.slug === slug).href;
 async function smallOpen(page, until, selector, slug) {
   await page.click(selector);
   await page.waitForURL(url => url.pathname === smallPath(slug));

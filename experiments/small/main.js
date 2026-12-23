@@ -258,6 +258,7 @@ function drawDeck() {
   // The picks: a small picture of every game in the deck, in its order, with a ✓ once tried. A press brings its card to the middle.
   const n = list.filter(tried).length, of = list.length;
   $('triedText').textContent = n === of ? t('triedAll', { of }) : n ? t('tried', { n, of }) : t('triedNone', { of });
+  $('tiles').style.setProperty('--cols', list.length > 8 ? Math.ceil(list.length / Math.ceil(list.length / 8)) : 8);
   $('tiles').innerHTML = list.map((game, i) => {
     const icon = iconUrl(game.slug), name = esc(nameOf(game)), lit = tried(game);
     return `<button type="button" class="tile${lit ? ' lit' : ''}" data-i="${i}" data-slug="${game.slug}" title="${name}" aria-label="${name} · ${esc(t(mark(game.slug, lit).cls))}"><span class="pic" aria-hidden="true">${icon ? `<img alt="" src="${icon}">` : ''}</span><span class="tname" aria-hidden="true">${name}</span></button>`;
