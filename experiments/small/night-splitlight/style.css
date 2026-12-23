@@ -630,6 +630,6 @@ button:disabled { opacity: .45; cursor: default; }
 }
 /* 480 × 320: no such space is left beside the bench, so the bench gives some up while the result is up. */
 @media (orientation: landscape) and (max-height: 349px) and (max-width: 540px) {
-  .finished .instrument { grid-template-columns: 240px minmax(0, 1fr); column-gap: 10px; }
+  .finished .instrument { grid-template-columns: 240px minmax(0, calc((100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .9)); column-gap: 10px; }
   #result.on { gap: 3px; padding-block: 5px 2px; }
 }

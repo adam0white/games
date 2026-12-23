@@ -1667,7 +1667,10 @@ async function review3(page, { openPlate: toPlate, standIn }) {
     const solve = async () => { const answer = await page.evaluate(() => window.splitlightAnswer()); for (let i = 0; i < answer.length; i++) { if (answer.length > 1) await page.click(`#parts .chip[data-control="${i}"]`); await setDial(Math.round(answer[i] * 1000)); } await waitForScreen(page, 'result'); };
     try {
       // Phones on their side, the short and the narrow ones. The layout is the stylesheet's alone, so one result serves all.
-      const sideways = async what => { for (const [w, h] of [[568, 320], [480, 320], [720, 350], [640, 360], [740, 360], [667, 375], [844, 390]]) { await page.setViewportSize({ width: w, height: h }); await sleep(80); await fitsOn(page, `${what} ${w} × ${h}`); } await page.setViewportSize({ width: 568, height: 320 }); };
+      const sideways = async what => { for (const [w, h] of [[568, 320], [480, 320], [720, 350], [640, 360], [740, 360], [667, 375], [844, 390]]) { await page.setViewportSize({ width: w, height: h }); await sleep(80); await fitsOn(page, `${what} ${w} × ${h}`); } // 540 × 300: the longest Turkish result with the recording notice is 12 px taller than this screen, so only the bench is measured.
+        await page.setViewportSize({ width: 540, height: 300 }); await sleep(80);
+        const bench = await page.evaluate(() => document.querySelector('.window').getBoundingClientRect().height); assert.ok(bench <= 273, `${what} 540 × 300: the bench is ${bench} px tall`);
+        await page.setViewportSize({ width: 568, height: 320 }); };
       for (const lang of ['en', 'tr']) {
         await page.setViewportSize({ width: 568, height: 320 });
         await page.evaluate(lang => localStorage.setItem('kit:lang', lang), lang); // a plate's address names no language
