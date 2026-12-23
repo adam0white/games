@@ -16,9 +16,10 @@
   <header><h1 id="title" tabindex="-1" data-i18n="title"></h1><button id="language"></button><button id="options" class="icon" data-i18n-aria="settings">⚙</button></header>
   <div id="scene"><div id="stand" aria-hidden="true"></div><div id="cast"></div></div>
   <button id="go" class="primary"><small id="goWhere"></small><b id="goTitle"></b><span id="goWord"></span></button>
-  <button id="momentGo" class="slim moment" data-i18n="momentWaits" hidden></button>
+  <button id="momentGo" class="slim moment" hidden></button>
+  <button id="dailyOld" class="slim" hidden></button>
   <ol id="chapters"></ol>
-  <nav class="row"><button id="daily"><b data-i18n="daily"></b><small id="dailyFrom" hidden></small></button><button id="squadGo" data-i18n="squad"></button><button id="howGo" data-i18n="how"></button></nav>
+  <nav class="row"><button id="daily"><b data-i18n="daily"></b><small id="dailyFrom"></small></button><button id="squadGo" data-i18n="squad"></button><button id="howGo" data-i18n="how"></button></nav>
   <p id="dailyNote" role="status"></p>
   <div id="notice"></div>
   <footer id="more"></footer>
@@ -49,16 +50,23 @@
 <main id="before" class="page">
   <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="beforeTitle" tabindex="-1"></h1></header>
   <div id="beforeCast" class="lineup"></div>
-  <p id="beforeGoal"></p>
   <p id="beforeAbout"></p>
-  <section id="who"><h2 data-i18n="whoStarts"></h2><p id="whoHelp" role="status"></p><div id="five" class="five"></div></section>
+  <section id="who"><h2><span data-i18n="whoStarts"></span><small id="whoCount"></small></h2><p id="whoHelp" role="status"></p><div id="five"></div></section>
+  <p id="kickFacts"></p>
   <button id="kick" class="primary" data-i18n="kick"></button>
 </main>
 <main id="play" class="page"><div id="pitch"></div></main>
 <main id="pause" class="page">
   <header><h1 id="pauseTitle" tabindex="-1"></h1></header>
   <p id="pauseGoal"></p>
-  <div class="stack"><button id="resume" class="primary" data-i18n="resume"></button><button id="hint" data-i18n="hint"></button><button id="restart"></button><button id="skip" data-i18n="skip"></button><button id="howPause" data-i18n="how"></button><button id="optionsPause" data-i18n="settings"></button><button id="leave" data-i18n="leave"></button></div>
+  <div class="stack"><button id="resume" class="primary" data-i18n="resume"></button><button id="finish" data-i18n="finish"></button><button id="hint" data-i18n="hint"></button><button id="restart"></button><button id="skip" data-i18n="skip"></button><button id="howPause" data-i18n="how"></button><button id="optionsPause" data-i18n="settings"></button><button id="leave" data-i18n="leave"></button></div>
+</main>
+<main id="early" class="page">
+  <div id="earlyScene"><div id="earlyCast" class="lineup"></div></div>
+  <h1 id="earlyTitle" tabindex="-1"></h1>
+  <p id="earlyScore"></p>
+  <p id="earlyText"></p>
+  <div class="stack"><button id="earlyMoment"></button><button id="earlyFinish"></button><button id="earlyAgain"></button><button id="earlyOn" data-i18n="playOn"></button></div>
 </main>
 <main id="end" class="page">
   <div id="endScene"><div id="endCast" class="lineup"></div></div>

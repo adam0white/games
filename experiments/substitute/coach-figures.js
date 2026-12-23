@@ -15,10 +15,10 @@ const front = [
   c => `<path d="M24 28q1-15 16-15t16 15q-6-7-16-7t-16 7z" fill="${c}"/><path d="M25 22q15-8 30 0" stroke="#fff" stroke-width="3" fill="none"/>`];
 const face = (mood, skin) => {
   const y = 30, eyes = mood === 'glad' ? '<path d="M31 30q3-4 6 0M43 30q3-4 6 0" stroke="#151a2c" stroke-width="2" fill="none" stroke-linecap="round"/>' : `<circle cx="34" cy="${y}" r="2.1" fill="#151a2c"/><circle cx="46" cy="${y}" r="2.1" fill="#151a2c"/>`;
-  const mouth = { glad:'<path d="M34 36q6 8 12 0z" fill="#7a1f2b"/>', low:'<path d="M35 40q5-4 10 0" stroke="#7a1f2b" stroke-width="2" fill="none" stroke-linecap="round"/>', calm:'<path d="M35 37q5 4 10 0" stroke="#7a1f2b" stroke-width="2" fill="none" stroke-linecap="round"/>' }[mood];
+  const mouth = { glad:'<path d="M34 36q6 8 12 0z" fill="#7a1f2b"/>', low:'<path d="M35 40q5-4 10 0" stroke="#7a1f2b" stroke-width="2" fill="none" stroke-linecap="round"/>', calm:'<path d="M35 37q5 4 10 0" stroke="#7a1f2b" stroke-width="2" fill="none" stroke-linecap="round"/>', even:'<path d="M35 38h10" stroke="#7a1f2b" stroke-width="2" fill="none" stroke-linecap="round"/>' }[mood];
   return eyes + mouth + `<circle cx="24.5" cy="31" r="3" fill="${skin}"/><circle cx="55.5" cy="31" r="3" fill="${skin}"/>`;
 };
-const arms = { calm:['M28 55l-9 20','M52 55l9 20'], glad:['M28 55l-12-16','M52 55l12-16'], low:['M28 55l-6 21','M52 55l6 21'] };
+const arms = { calm:['M28 55l-9 20','M52 55l9 20'], glad:['M28 55l-12-16','M52 55l12-16'], low:['M28 55l-6 21','M52 55l6 21'], even:['M28 55l-12 10 9 9','M52 55l12 10-9 9'] };      // even: hands on the hips, after a draw
 function body({ skin, shirt, shorts, boots, mood, headOnly, sign, hair, look }) {
   const limb = (d, c, w) => `<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`, [l, r] = arms[mood];
   const low = headOnly ? '' : limb('M34 86v24', skin, 8) + limb('M47 86v24', skin, 8) + limb('M34 101v8', '#fff', 8.5) + limb('M47 101v8', '#fff', 8.5) + limb('M33 114h-4', boots, 8) + limb('M48 114h4', boots, 8)
@@ -38,3 +38,4 @@ export function captain(team, { mood = 'calm', headOnly = false } = {}) {
 }
 export const ball = '<svg class="ball" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="11" fill="#fff"/><path d="M12 7l5 3.6-2 5.8H9L7 10.600zM12 1v6M17 10.600l5.500-2M15 16.400l3.400 4.600M9 16.400L5.600 21M7 10.600L1.500 8.600" fill="#1c2340" stroke="#1c2340" stroke-width="1.200"/></svg>';
 export const cup = on => `<svg class="cup" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M9 7h22v6q0 11-11 13Q9 24 9 13zM9 9H4q0 9 7 10M31 9h5q0 9-7 10M20 26v5M12 35h16M15 31h10" fill="${on ? '#ffd23f' : 'none'}" stroke="${on ? '#ffd23f' : '#6b7fb8'}" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+export const lock = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true" focusable="false"><path d="M4.500 8V5.500a3.500 3.500 0 0 1 7 0V8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="2" y="8" width="12" height="9" rx="2" fill="currentColor"/></svg>';

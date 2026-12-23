@@ -20,7 +20,7 @@ if (process.argv.includes('--write')) {
 }
 
 // The page is written against these names.
-assert.equal(Object.keys(G).sort().join(), 'DOWN,FAR,GIFTS,H,HALF,HEARTS,IDS,NEAR,PLAYS,RANGE,REMEDY,SUBS,TOP,W,advance,broken,canScore,col,context,council,dist,effect,facing,forecast,gift,inRange,kind,line,near,next,obeys,orders,play,replay,reply,row,scheme,season,setPuzzle,slots,sq,squad,start,swap,teams,theyScore,wallOf,why');
+assert.equal(Object.keys(G).sort().join(), 'DOWN,FAR,GIFTS,H,HALF,HEARTS,IDS,NEAR,PLAYS,RANGE,REMEDY,RULES,SUBS,TOP,W,advance,broken,canScore,col,context,council,dist,effect,facing,forecast,gift,inRange,kind,line,near,next,obeys,orders,play,replay,reply,row,scheme,season,setPuzzle,slots,sq,squad,start,swap,teams,theyScore,wallOf,why');
 // ----- Human Framework decides. Every answer in the table is its own, and no refusal is without a reason. -----
 const clock = n => console.log(`${n} ${(process.cpuUsage().user / 1e6).toFixed(1)} s`);
 let asked = 0;
@@ -166,6 +166,16 @@ for (const team of G.season) for (const on of HEART) { const b = byHeart(team, o
   assert.ok(byHeart(0, [0,1,2], 18).best > MANY); t.kick = kick; }
 
 clock('openings');
+// ----- after our goal -----
+// How often the new-player bot has the ball back one play after they kick off, and how many different kick-offs of that kind there are (squares of ours and their ball, a mirror counts as the same).
+// The first opponent hands the ball over on purpose; the second and the fifth did so too, until 2026-12-23.
+function restarts(team, n = ALL ? 400 : 150) {
+  let all = 0, back = 0; const seen = new Set(), look1 = (s, f) => s.pos.map(f).sort((a, b) => a - b).join() + '/' + f(s.opp[s.k]);
+  for (let q = 0; q < n; q++) { let s = G.start({ team, seed:7000 + q }), was = false; while (!s.outcome) { const b = s; if (was) { all++; seen.add([look1(s, p => p), look1(s, p => at(3 - G.col(p), G.row(p)))].sort()[0]); } s = G.next(s, look(s).calls); if (was) back += s.end.side === 0; was = s.goals[0] > b.goals[0]; } }
+  return { share:back / all, kinds:seen.size, all };
+}
+for (const t of G.season) { const r = restarts(t); console.log(`${G.teams[t].id.padEnd(8)} after our goal: ball back at once in ${pc(r.share, 1)}% of ${r.all}, ${r.kinds} different kick-offs`); if (t) assert.ok(r.share < .4, G.teams[t].id + ': the ball comes back at once'); if (G.teams[t].back) assert.ok(r.kinds >= 25); }
+{ const t = G.teams[1], back = t.back; delete t.back; t.near = true; const r = restarts(1); assert.ok(r.share > .7 && r.kinds < 20, 'the known bad case'); t.back = back; delete t.near; }
 // ----- the season -----
 const trios = [[0,1,2],[0,1,3],[0,1,4],[0,2,3],[0,2,4],[0,3,4],[1,2,3],[1,2,4],[1,3,4],[2,3,4]], FROM = ALL ? 2000 : 500, SEEDS = ALL ? 24 : 4, ONLY = process.env.TEAM;
 let hash;
@@ -199,8 +209,8 @@ for (const team of G.season) {
 const sum = (L, f) => L.reduce((a, m) => a + m[f], 0), share = (L, a, b) => sum(L, a) / sum(L, b);
 console.log(`new player bot: nothing worth calling ${pc(sum(N, 'dull'), sum(N, 'plays'))}%, without the ball ${pc(sum(N, 'offdull'), sum(N, 'off'))}%. Lose: ${Object.entries(easy).map(([b, m]) => `${b} ${pc(m.lost, m.n)}%`).join(', ')}. column change before ${pc(sum(C, 'recipe'), sum(C, 'goals'))}% of goals`);
 // The rules are locked: these change when any result of any of these matches does.
-const LOCK = { quick:["90fcb5bd7359","46130f930825","93d5d9d6f6ce","ce46a42426b0","d4a099e6e0b8","11029eacf5af"],
-  all:["e6f0b3174a52","6b229917633b","621faab9cad1","3b965b4a0d1c","636c1cc33763","eb5bfff09f27"] }[ALL ? 'all' : 'quick'];
+const LOCK = { quick:["90fcb5bd7359","68d6910ea237","93d5d9d6f6ce","ce46a42426b0","6ee2b3b1d91c","11029eacf5af"],
+  all:["e6f0b3174a52","1368fd5f3b80","621faab9cad1","3b965b4a0d1c","17905e9c46c3","eb5bfff09f27"] }[ALL ? 'all' : 'quick'];
 console.log('prints', JSON.stringify(prints));
 if (ONLY === undefined) {
 assert.ok(share(C, 'won', 'n') >= .7); assert.ok(share(C, 'won', 'n') - share(O, 'won', 'n') >= .2);

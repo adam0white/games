@@ -38,13 +38,13 @@ async function start(options) {
   const css = b => Object.fromEntries(b.style.cssText.split(';').filter(Boolean).map(x => x.split(':')).map(([k, v]) => [k, parseFloat(v)]));
   // One touch as a browser sends it: down, up, and a click on whatever lies under the finger by then.
   async function finger(target, x, y, landed = () => target) {
-    const e = { pointerId:1, isPrimary:true, button:0, clientX:x, clientY:y };
+    const e = { pointerId:1, isPrimary:true, button:0, detail:1, clientX:x, clientY:y };
     p.clock.now += 700; box().dispatch('pointerdown', { ...e, target }); p.clock.now += 60; p.win.dispatch('pointerup', { ...e, target }); box().dispatch('click', { ...e, target:landed() }); await tick();
   }
   const tap = (at, landed) => { const c = css(cell(at)); return finger(cell(at), c.left + c.width / 2, c.top + c.height / 2, landed); };
-  const press = b => finger(b, -50, -50);
-  return Object.assign(p, { box, one, cell, tap, press,
-    score:() => one('score').textContent, line:() => one('line').textContent, bubble:() => box().querySelector('.bb'),
+  const press = b => finger(b, -50, -50), byKey = b => { box().dispatch('click', { target:b, detail:0 }); return tick(); };
+  return Object.assign(p, { box, one, cell, tap, press, byKey,
+    score:() => one('score').textContent, line:() => one('line').textContent, bubble:() => box().querySelector('.ask'),
     // The orders of one play by touch, then Play.
     async give(s, { calls, sub = null }) {
       if (sub) { await press(one('bench').querySelectorAll('button')[sub[1]]); await tap(s.pos[sub[0]]); }
@@ -93,8 +93,10 @@ await scene('a refusal stays open when the click of the same finger lands on its
   let found; for (const x of path.STEPS) { if (x.kind !== 'puzzle' || x.guide) continue; const s = at(x.id); s.on.forEach((_, k) => { for (const o of orders(s, k)) if (!found && !isNaN(o) && reply(s, k, o).cause) found = { id:x.id, s, k, o:+o }; }); if (found) break; }
   const { id, s, k, o } = found, p = await start({ storage:kept({ done:done(id) }) }); p.click('go');
   await p.tap(s.pos[k]); await p.tap(o, () => p.bubble()?.querySelector('[data-b=let]') ?? p.cell(o));
-  assert.ok(p.bubble(), 'the refusal is shown'); assert.match(p.line(), /says no/);
-  await p.press(p.bubble().querySelector('[data-b=let]')); assert.equal(p.bubble(), null); assert.doesNotMatch(p.line(), /says no/);
+  assert.ok(p.bubble(), 'the refusal is shown'); assert.ok(p.line().includes('Choose another move')); assert.equal(p.one('over').innerHTML, '', 'nothing is written on the pitch');
+  await p.press(p.bubble().querySelector('[data-b=let]')); assert.equal(p.bubble(), null);
+  // Left alone it is gone at the next touch, the order stays, and the line says what Play would cost.
+  await p.tap(s.pos[k]); await p.tap(o); assert.ok(p.bubble()); await p.press(p.one('line')); assert.equal(p.bubble(), null); assert.match(p.line(), /says no/);
 });
 await scene('the menu opens the pause card, and Continue comes back to the same play', async () => {
   const p = await start({ storage:kept({ done:done(m1) }, { ['step:' + m1]:match(5) }) }); p.click('go'); await p.press(p.one('menu')); assert.equal(p.screen(), 'pause'); p.click('resume'); assert.equal(p.screen(), 'play'); assert.match(p.score(), /^Play 1 of/);
@@ -130,8 +132,8 @@ async function pitch3d(height, options = {}, lang = 'en') {
   Object.defineProperty(proto, 'clientHeight', { configurable:true, get:() => height });
   proto.getContext = function (kind) { return kind === '2d' ? draw2d : this.gl ??= noGL(this); };
   const { playScreen } = await import('./touch.js'), root = document.createElement('main'); document.body.append(root);
-  let state, ended = 0; const screen = playScreen(root, { lang, setting:n => n === 'sound' ? 'off' : options.still ? 'still' : 'full', onState:s => { state = s; }, onEnd:() => { ended++; } });
-  const one = c => root.querySelector('.tch-' + c), box = root.querySelector('.tch'), press = b => { p.clock.now += 700; box.dispatch('click', { target:b }); };
+  let state, ended = 0, motion = options.still ? 'still' : 'full'; const screen = playScreen(root, { lang, setting:n => n === 'sound' ? 'off' : motion, onState:s => { state = s; }, onEnd:() => { ended++; } });
+  const one = c => root.querySelector('.tch-' + c), box = root.querySelector('.tch'), press = b => { p.clock.now += 700; box.dispatch('click', { target:b, detail:0 }); };
   const cell = q => root.querySelectorAll('.tch-sq').find(b => String(b.dataset.at) === String(q));
   const look = (what, s = state) => {
     const { seen, spots, film } = screen.peek(), wrong = []; assert.ok(seen, 'the 3D pitch is in use'); assert.equal(film, false, what + ': the film is over');
@@ -144,14 +146,14 @@ async function pitch3d(height, options = {}, lang = 'en') {
     }
     assert.deepEqual(wrong, [], what);
   };
-  return { p, root, screen, one, cell, press, look, frames:n => p.frames(n), get state() { return state; }, get ended() { return ended; },
+  return { p, root, screen, one, set(m) { motion = m; }, cell, press, look, frames:n => p.frames(n), get state() { return state; }, get ended() { return ended; },
     open(s, view = {}) { state = s; screen.open(s, { kind:s.puzzle ? 'puzzle' : 'match', ...view }); },
     async play(skip = false) { press(one('go')); if (skip) press(one('go')); for (let i = 0; i < 40 && screen.peek().film; i++) { await (options.still ? new Promise(r => setTimeout(r, 20)) : tick()); await p.frames(5); } await tick(); await p.frames(45); },
     async change(k, b) { press(one('bench').querySelectorAll('button')[b]); press(cell(screen.state().pos[k])); await p.frames(40); await tick(); await p.frames(30); },
     done() { screen.dispose(); proto.getContext = blank; Object.defineProperty(proto, 'clientHeight', tall); } };
 }
 const five = [3,3,3,3,5];
-for (const [height, still] of [[460, false], [600, false], [460, true]]) await scene(`every figure is drawn, on a pitch ${height} high${still ? ' without motion' : ''}`, async () => {
+for (const [height, still] of [[420, false], [460, false], [600, false], [420, true]]) await scene(`every figure is drawn, on a pitch ${height} high${still ? ' without motion' : ''}`, async () => {
   const g = await pitch3d(height, { still }), m = (seed, more = {}) => v3.start({ team:3, seed, en:five, ...more });
   try {
     g.open(m(1)); await g.frames(30); g.look('a first match');
@@ -171,11 +173,11 @@ for (const [height, still] of [[460, false], [600, false], [460, true]]) await s
 });
 // ----- passes to somebody who runs, and what is said at the moment of trying -----
 const two = (more = {}) => v3.setPuzzle({ team:0, on:[2,0], bench:[], pos:[5,10], opp:[15], jobs:['keep'], side:0, k:0, limit:3, en:[3,3,3,3,5], ...more });
-for (const lang of ['en', 'tr']) await scene(lang + ': a pass into a run goes to the ghost, to the figure and by drag, and is refused with its reason when it cannot work', async () => {
+for (const lang of ['en', 'tr']) await scene(lang + ': a pass into a run goes to the ghost, to the figure and by drag; one that fails now can be ordered, says what is missing, and works when that is put right', async () => {
   const g = await pitch3d(600, { query:'?lang=' + lang }, lang), box = g.root.querySelector('.tch'), T = (await import('./touch-words.js')).words(lang);
   const ev = (type, x, y, target) => { const e = { pointerId:1, isPrimary:true, button:0, clientX:x, clientY:y, target }; type === 'down' ? box.dispatch('pointerdown', e) : g.p.win.dispatch('pointer' + type, e); };
   const spot = q => { const c = g.screen.peek().spots[q]; return [c.x, c.y - 6]; }, drag = async (a, b) => { g.p.clock.now += 700; ev('down', ...spot(a), g.cell(a)); await g.frames(2); ev('move', ...spot(b), g.cell(b)); ev('up', ...spot(b), g.cell(b)); await g.frames(2); };
-  const tap = async q => { g.p.clock.now += 700; ev('down', ...spot(q), g.cell(q)); ev('up', ...spot(q), g.cell(q)); await g.frames(2); }, calls = () => [...g.screen.peek().calls], text = () => g.one('over').textContent + g.one('over').innerHTML;
+  const tap = async q => { g.p.clock.now += 700; ev('down', ...spot(q), g.cell(q)); ev('up', ...spot(q), g.cell(q)); await g.frames(2); }, calls = () => [...g.screen.peek().calls], text = () => { assert.equal(g.one('over').innerHTML, '', 'no text on the pitch'); return g.one('line').textContent; };
   try {
     for (const way of ['tap the ghost', 'tap the figure', 'drag to the ghost', 'drag to the figure']) {
       g.open(two()); await g.frames(5); await drag(10, 9); assert.equal(calls()[1], '9', way + ': the run');
@@ -184,8 +186,9 @@ for (const lang of ['en', 'tr']) await scene(lang + ': a pass into a run goes to
     }
     for (const way of ['tap', 'drag']) {
       g.open(two()); await g.frames(5); await drag(10, 11); assert.equal(calls()[1], '11');
-      if (way === 'tap') { await tap(5); assert.ok(g.cell(11).innerHTML.includes(T.dead.line), 'the pass is grey'); assert.ok(!g.cell(11).innerHTML.includes('>' + T.pass + '<')); await tap(11); } else await drag(5, 11);
-      assert.equal(calls()[0], 'hold', way + ': no order'); assert.ok(text().includes(T.offLine('Umut', 'Efe', true)), way + ': the reason. ' + text());
+      if (way === 'tap') { await tap(5); assert.ok(g.cell(11).innerHTML.includes(T.dead.line('Efe')), 'the pass is grey'); assert.ok(!g.cell(11).innerHTML.includes(T.passTo('Efe'))); await tap(11); } else await drag(5, 11);
+      assert.equal(calls()[0], 'pass1', way + ': the order stands'); assert.ok(text().includes(T.offLine('Umut', 'Efe', true)), way + ': the reason. ' + text()); assert.equal(g.one('orders').kids[0].className.trim(), 'dead');
+      assert.ok(g.one('fore').textContent.includes(T.tell.noline('Umut', 'Efe')), 'and the forecast shows it'); await drag(10, 9); assert.deepEqual(calls(), ['pass1', '9']); assert.ok(g.one('fore').textContent.includes(T.tell.pass('Umut', 'Efe')), g.one('fore').textContent); assert.equal(g.one('orders').kids[0].className.trim(), 'set');
     }
     // Ela measures from where the others stand now. Efe gets near only in this play, and that is said.
     const far = v3.setPuzzle({ team:0, on:[4,0], bench:[], pos:[0,10], opp:[15], jobs:['keep'], side:0, k:1, limit:3, en:[3,3,3,3,5] });
@@ -195,7 +198,90 @@ for (const lang of ['en', 'tr']) await scene(lang + ': a pass into a run goes to
 });
 await scene('the line after a play gives the result, and the first touch takes it away; nothing lies on the players', async () => {
   const g = await pitch3d(460); try { g.open(v3.start({ team:3, seed:4, en:five })); await g.frames(5); await g.play(); const p = () => g.one('line').kids[0]; assert.ok(p().className, 'the result is told'); assert.equal(g.one('over').innerHTML, '');
-    const c = g.cell(0); g.p.clock.now += 700; g.root.querySelector('.tch').dispatch('pointerdown', { pointerId:1, isPrimary:true, button:0, clientX:300, clientY:300, target:c }); assert.equal(p().className, ''); g.p.win.dispatch('pointerup', { pointerId:1, clientX:300, clientY:300 }); } finally { g.done(); }
+    const c = g.cell(0); g.p.clock.now += 700; g.root.querySelector('.tch').dispatch('pointerdown', { pointerId:1, isPrimary:true, button:0, clientX:300, clientY:300, target:c }); assert.ok(!['good','bad','plain'].includes(p().className)); g.p.win.dispatch('pointerup', { pointerId:1, clientX:300, clientY:300 }); } finally { g.done(); }
+});
+
+// ----- one scene for each fault that was found by reading -----
+// Fingers on a 3D pitch: down, moves and up are sent one by one.
+function hand(g) {
+  const box = g.root.querySelector('.tch'), xy = q => { if (Array.isArray(q)) return q; const c = g.screen.peek().spots[q]; return [c.x, c.y - 6]; };
+  const send = (type, q) => { const [x, y] = xy(q), e = { pointerId:1, isPrimary:true, button:0, detail:1, clientX:x, clientY:y, target:Array.isArray(q) ? g.cell(0) : g.cell(q) }; type === 'down' || type === 'click' ? box.dispatch(type === 'down' ? 'pointerdown' : type, e) : g.p.win.dispatch('pointer' + type, e); };
+  return { send, key:q => box.dispatch('click', { target:typeof q === 'object' ? q : g.cell(q), detail:0 }), async tap(q) { g.p.clock.now += 700; send('down', q); send('up', q); send('click', q); await g.frames(2); }, async drag(a, b) { g.p.clock.now += 700; send('down', a); send('move', b); send('up', b); await g.frames(2); }, calls:() => [...g.screen.peek().calls], line:() => g.one('line').textContent, fore:() => g.one('fore').textContent };
+}
+const pitch = async (name, run, height = 460, options = {}, lang = 'en') => scene(name, async () => { const g = await pitch3d(height, options, lang); try { await run(g, hand(g), (await import('./touch-words.js')).words(lang)); } finally { g.done(); } });
+const alone = () => v3.setPuzzle({ team:0, on:[0], bench:[], pos:[10], opp:[14], jobs:['press'], side:0, k:0, limit:2, en:five });
+await pitch('the place where the finger leaves the screen gives the order, not the last place that was reported', async (g, h) => {
+  for (const [end, want] of [[11, '11'], [[355, 5], 'hold'], [[-40, 200], 'hold']]) { g.open(alone()); await g.frames(5); h.send('down', 10); h.send('move', 9); h.send('up', end); await g.frames(2); assert.deepEqual(h.calls(), [want], String(end)); g.p.clock.now += 700; }
+  // Whoever is dragged stands in front of the square ahead: its label is under his head.
+  for (const [k, from, to] of [[0, 5, 9], [0, 9, 13], [2, 9, 13], [0, 13, 9]]) { g.open(v3.setPuzzle({ team:0, on:[k], bench:[], pos:[from], opp:[19], jobs:['keep'], side:0, k:0, limit:2, en:five })); await g.frames(5); await h.drag(from, to); assert.deepEqual(h.calls(), [String(to)], `player ${k} from ${from} to ${to}`); }
+  const s = v3.start({ team:3, seed:2, en:five }); g.open(s); await g.frames(5); const b = g.one('bench').querySelectorAll('button')[0], box = g.root.querySelector('.tch'), e = { pointerId:1, isPrimary:true, button:0, clientX:20, clientY:500, target:b };
+  box.dispatch('pointerdown', e); h.send('move', s.pos[0]); h.send('up', s.pos[1]); await g.frames(2); assert.deepEqual(g.screen.peek().sub, [1, 0], 'from the bench too');
+});
+await pitch('an order by keyboard or screen reader counts at once after a touch, and the click of the finger itself does not', async (g, h) => {
+  g.open(alone()); await g.frames(5); g.p.clock.now += 700; h.send('down', 10); h.send('up', 10); h.send('click', 10); assert.equal(g.screen.peek().sel, 0, 'the click of the finger changes nothing');
+  g.p.clock.now += 100; h.key(9); assert.deepEqual(h.calls(), ['9'], 'a click with no finger, 100 ms later');
+});
+for (const lang of ['en', 'tr']) await pitch(lang + ': what is read about an order is what will happen', async (g, h, T) => {
+  const s = v3.setPuzzle({ team:0, on:[0,4], bench:[], pos:[10,8], opp:[12], jobs:['press'], side:0, k:1, limit:2, en:five }), hold = async q => { g.p.clock.now += 700; h.send('down', q); await new Promise(r => setTimeout(r, 480)); const x = h.line(); h.send('up', q); await g.frames(2); return x; };
+  g.open(s); await g.frames(5); await h.drag(10, 14); await h.tap(8); let x = await hold(14); assert.ok(x.includes(T.offLine('Ela', 'Efe', true)), x); assert.ok(!x.includes(T.does.pass('Ela', 'Efe')) && !x.includes(T.tell.pass('Ela', 'Efe')), x);
+  // Both are sent to one square: the second is told that it is taken.
+  const both = v3.setPuzzle({ team:0, on:[0,2], bench:[], pos:[10,8], opp:[19], jobs:['keep'], side:0, k:0, limit:2, en:five }); g.open(both); await g.frames(5); await h.drag(10, 9); await h.tap(8); x = await hold(9);
+  assert.ok(x.includes(T.stuck('Umut', 'L3', 'Efe')), x); assert.ok(!x.includes(T.does.move('Umut', '', 0)), x);
+  await h.drag(8, 9); assert.deepEqual(h.calls(), ['9', '9']); assert.ok(h.line().includes(T.stuck('Umut', 'L3', 'Efe')), h.line());
+}, 600, { query:'?lang=' + lang }, lang);
+await pitch('no forecast before the order that a lesson asks for, and its own label while nobody has an order', async (g, h, T) => {
+  const text = 'Take Efe one square to the side.'; g.open(alone(), { guide:{ k:0, orders:['9','11'], text } }); await g.frames(5); assert.equal(h.fore(), T.before + T.need('Efe')); assert.ok(h.line().includes(text)); h.key(g.one('go')); assert.equal(g.screen.peek().film, false); assert.ok(h.line().includes(text));
+  await h.drag(10, 9); assert.ok(h.fore().startsWith(T.ifPlay)); g.open(alone()); await g.frames(5); assert.ok(h.fore().startsWith(T.ifStay));
+});
+await pitch('a film ends when Movement is set to Little in the middle of a goal', async g => {
+  const open = v3.setPuzzle({ team:0, on:[0], bench:[], pos:[9], opp:[19], jobs:['keep'], side:0, k:0, limit:2, en:five }); g.open(open); await g.frames(5); const h = hand(g); await h.tap(9); h.key(g.one('grid').kids[0]); assert.deepEqual(h.calls(), ['shoot']);
+  g.press(g.one('go')); await g.frames(12); assert.ok(g.screen.peek().film); g.set('still'); g.screen.refresh(); await g.frames(60); assert.equal(g.screen.peek().film, false);
+});
+await pitch('stop() frees the graphics card and asks for no frames, a film is over, the end waits for go()', async g => {
+  g.open(v3.start({ team:3, seed:1, en:five })); await g.frames(20); const full = g.screen.peek().stats.geometries, asked = () => { let n = 0; const old = globalThis.requestAnimationFrame; globalThis.requestAnimationFrame = f => { n++; return old(f); }; return async () => { await g.frames(10); globalThis.requestAnimationFrame = old; return n; }; };
+  assert.ok(full > 10, 'geometries in use: ' + full); g.screen.stop(); let n = asked(); assert.equal(await n(), 0); assert.equal(g.screen.peek().stats.geometries, 0); g.screen.go(); await g.frames(20); g.look('after go()'); assert.ok(g.screen.peek().stats.geometries > 10);
+  g.press(g.one('go')); await g.frames(5); g.screen.stop(); await tick(); assert.equal(g.screen.busy(), false); assert.equal(g.screen.state().turn, 1); g.screen.go(); await g.frames(20); g.look('a film that was stopped');
+  g.open(v3.setPuzzle({ team:0, on:[0], bench:[], pos:[10], opp:[19], jobs:['keep'], side:0, k:0, limit:1, en:five }), { canBack:true }); await g.frames(5); g.press(g.one('go')); await g.frames(5); g.screen.stop(); await tick(); await new Promise(r => setTimeout(r, 1600)); assert.equal(g.ended, 0); g.screen.go(); await new Promise(r => setTimeout(r, 1600)); assert.equal(g.ended, 1);
+  g.screen.stop(); assert.ok(g.screen.back()); await g.frames(20); g.look('Back one play after stop()', g.screen.state()); g.screen.close(); n = asked(); assert.equal(await n(), 0, 'closed');
+  // The figures of every team are not kept.
+  let most = 0; for (let team = 0; team < 6; team++) { g.open(v3.start({ team, seed:team, en:five })); await g.frames(20); most = Math.max(most, g.screen.peek().stats.geometries); g.screen.close(); } assert.ok(most <= full + 6, `${most} geometries after six teams, ${full} at the start`);
+});
+await pitch('Back one play after a reload, from the saved plays', async g => {
+  const s0 = v3.setPuzzle({ team:0, on:[0,2], bench:[], pos:[1,3], opp:[19], jobs:['keep'], side:0, k:0, limit:4, en:five }), move = { sub:null, calls:['hold','hold'] }, s1 = v3.play(s0, move), s2 = v3.play(s1, move), back = g.one('back');
+  g.open(s2, { canBack:true, history:[s0, s1] }); await g.frames(3); assert.equal(back.hidden, false); g.press(back); assert.equal(g.screen.state().turn, 1); g.press(back); assert.equal(g.screen.state().turn, 0); assert.equal(back.hidden, true);
+  g.open(s2, { canBack:true, history:[s0] }); assert.equal(back.hidden, true, 'a history of another state is not used');
+});
+await pitch('the three orders stand below the pitch; a touch chooses the player, a second one takes the order back', async (g, h, T) => {
+  g.open(two()); await g.frames(5); const chip = k => g.one('orders').kids[k]; assert.deepEqual([0, 1].map(k => chip(k).textContent), ['UmutStays', 'EfeStays']); await h.drag(10, 9); assert.equal(chip(1).textContent, 'EfeGoes to L3');
+  h.key(chip(1)); assert.equal(g.screen.peek().sel, 1); assert.equal(chip(1).textContent, 'Efe' + T.clear); h.key(chip(1)); assert.deepEqual(h.calls(), ['hold', 'hold']); assert.equal(g.screen.peek().sel, -1); assert.equal(chip(1).textContent, 'EfeStays');
+});
+await pitch('a danger is red until an order solves it, then green, and the line stops repeating it', async (g, h) => {
+  g.open(alone()); await g.frames(5); const kinds = () => g.screen.peek().drawn.marks.map(m => m.kind); assert.ok(kinds().includes('danger')); assert.match(h.line(), /takes the ball/); await h.drag(10, 9); assert.ok(!kinds().includes('danger') && kinds().includes('safe')); assert.match(h.line(), /cannot take the ball now/);
+});
+await pitch('a list of hints points at the next order when the one before is given', async (g, h) => {
+  g.open(two()); await g.frames(5); g.screen.hint([{ k:1, order:'9', text:'First.' }, { k:0, order:'pass1', text:'Second.' }, { text:'Third.' }]); await g.frames(1); assert.equal(h.line(), 'First.'); await h.drag(10, 9); assert.equal(h.line(), 'Second.'); await h.drag(5, 9); assert.equal(h.line(), 'Third.');
+});
+for (const lang of ['en', 'tr']) await pitch(lang + ': on the screen a refusal at no heart costs nothing, and the last play says what is needed', async (g, h, T) => {
+  const at = n => ({ ...v3.setPuzzle({ team:0, on:[0,2], bench:[], pos:[10,5], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five }), hearts:[n,1,1,1,1] });
+  for (const n of [1, 0]) {
+    g.open(at(n)); await g.frames(5); await h.drag(10, 5); const b = g.root.querySelector('[data-b=let]'); assert.ok(b, 'a refusal'); assert.equal(b.textContent, T.let(T.does.hold('Efe', '', 3), n)); assert.equal(b.textContent === T.does.hold('Efe', '', 3).replace(/\.$/, ''), n === 0, b.textContent);
+    g.p.clock.now += 700; h.send('down', [180, 300]); h.send('up', [180, 300]); await g.frames(2); g.screen.refresh(); await g.frames(1); assert.equal(h.line(), T.noPlay('Efe', n)); assert.equal(h.fore().includes('Efe ♥−1'), n === 1, h.fore());
+  }
+  const s = v3.start({ team:3, seed:1, en:five }); for (const goals of [[1,0], [1,1], [0,1], [0,3]]) { g.open({ ...s, turn:s.limit - 1, goals }); await g.frames(3); assert.ok(h.line().startsWith(T.lastAim(goals[0] - goals[1])), h.line()); }
+}, 460, { query:'?lang=' + lang }, lang);
+await pitch('a refusal at no heart names no cost; every text of the screen exists in both languages', async (g, h, T) => {
+  const { EN, TR } = await import('./touch-words.js'), keys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => v && typeof v === 'object' ? keys(v, p + k + '.') : [p + k]); assert.deepEqual(keys(EN).sort(), keys(TR).sort());
+  assert.ok(!/costs ♥1/.test(EN.noPlay('Ela', 0)) && /♥1/.test(EN.noPlay('Ela', 1)) && !/♥1/.test(TR.noPlay('Ela', 0))); assert.equal(EN.let(EN.does.hold('Ela'), 1), 'Ela stays, no heart lost'); assert.equal(EN.let(EN.does.hold('Ela'), 0), 'Ela stays'); void T;
+});
+
+for (const lang of ['en', 'tr']) await scene(lang + ': the lesson for three players points at one order after the other, then at the man who takes the pass, and is over once he is stopped', async () => {
+  const p = await start({ query:'?lang=' + lang, storage:kept({ done:done('1.5') }) }), lead = path.STEPS.find(s => s.id === '1.5').lead.map(x => x.text[lang]), s = at('1.5'); p.click('go'); assert.equal(p.screen(), 'play');
+  assert.ok(p.line().includes(lead[0]), p.line()); await p.tap(s.pos[0]); await p.tap(11); assert.ok(p.line().includes(lead[1]), p.line());
+  await p.tap(s.pos[1]); await p.tap(11); assert.ok(p.line().includes(lead[2]), p.line()); await p.tap(s.pos[2]); await p.tap(9); assert.ok(!lead.some(x => p.line().includes(x)), p.line());
+  await p.press(p.one('go')); await tick(); assert.equal(p.save().open['step:1.5'].moves.length, 1);
+});
+await pitch('a puzzle taken out of a match counts its own plays', async (g, h, T) => {
+  g.open({ ...two(), turn:4, limit:6 }, { from:4 }); await g.frames(3); const head = () => g.one('score').textContent; assert.ok(head().includes(T.turn(1, 2)), head()); await g.play(); assert.ok(head().includes(T.turn(2, 2)), head());
 });
 
 if (failed.length) { console.error(`joined: ${failed.length} of ${ran} scenes failed\n` + failed.join('\n')); process.exit(1); }

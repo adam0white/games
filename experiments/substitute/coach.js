@@ -12,12 +12,12 @@ import { utcDay } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { dayShare } from '../kit/share.js';
 import { siteOf } from '../kit/daycard.js';
-import { squad, start, setPuzzle, play, swap, orders, reply, HEARTS, IDS } from './v3.js';
+import { squad, start, setPuzzle, play, swap, orders, reply, HEARTS, FAR, IDS } from './v3.js';
 import * as path from './path.js';
 import { playScreen, story, tell } from './touch.js';
 import { words as pitchWords } from './touch-words.js';
-import { person, captain, ball, cup } from './coach-figures.js';
-import { makeSave, oldClub, stateOf, KEY, CUPS } from './save.js';
+import { person, captain, ball, cup, lock } from './coach-figures.js';
+import { makeSave, oldClub, resumed, rulesOf, RULES, KEY, CUPS } from './save.js';
 import { tables } from './coach-words.js';
 
 const $ = id => document.getElementById(id);
@@ -32,12 +32,17 @@ playZoom({ surface:'#pitch' });
 // version 5: rules version 3. Nothing is recorded before the notice on the path has been shown (kit/lab.js).
 const rec = auto ? null : lab('substitute', { lang, version:'5', notice:'a' });
 rec?.notice($('notice'));
+// lab.js counts the notice as shown once it is laid out and visible, also below the edge of a small phone. So it stays invisible (coach.css) until it is in view.
+if (rec) {
+  const seen = () => $('notice').classList.add('seen');
+  if (globalThis.IntersectionObserver) { const eye = new IntersectionObserver(list => { if (list.some(e => e.intersectionRatio >= .95)) { seen(); eye.disconnect(); } }, { threshold:[.95, 1] }); eye.observe($('notice')); } else seen();
+}
 rec?.toggle($('record'));
 hubLink('#more', { lang });
 
 const calmly = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'still' : 'full';
 const set = settings('substitute', { sound:{ values:['on','off'], def:'on' }, motion:{ values:['full','still'], def:calmly, live:true }, pace:{ values:['calm','quick'], def:'calm' } }, { rec });
-const save = makeSave(path, { off:auto, onStuck:() => warn('storage') });
+const save = makeSave(path, { off:auto, onStuck:stuck => warn(stuck ? 'storage' : ''), onRepair:() => refresh() });
 const old = auto ? null : oldClub();
 function warn(key) { text('warning', key ? t(key) : ''); hide('warning', !key); }
 
@@ -53,15 +58,17 @@ const live = (tag, id, content, on) => { const b = el(tag, content); b.id = id; 
 
 // ----- which page is showing -----
 let screen = '', from = 'path', run = null, view = null, ended = null, asked = 0;
-const pages = ['path','chapter','meet','talk','before','play','pause','end','squad','how','settings'];
-const heads = { path:'title', chapter:'chapterTitle', meet:'meetTitle', talk:'talkTitle', before:'beforeTitle', pause:'pauseTitle', end:'outcome', squad:'squadTitle', how:'howTitle', settings:'settingsTitle' };
-const show = screens(pages, page => {
+const pages = ['path','chapter','meet','talk','before','play','pause','early','end','squad','how','settings'];
+const heads = { path:'title', chapter:'chapterTitle', meet:'meetTitle', talk:'talkTitle', before:'beforeTitle', pause:'pauseTitle', early:'earlyTitle', end:'outcome', squad:'squadTitle', how:'howTitle', settings:'settingsTitle' };
+const turn = screens(pages, page => {
   const moved = screen && screen !== page;
   screen = document.body.dataset.screen = page;
   if (!moved) return;
   window.scrollTo(0, 0);
   if (heads[page]) $(heads[page]).focus({ preventScroll:true });
 });
+// The pitch draws only while it is the page that shows.
+function show(page) { if (page === 'play') view?.go?.(); turn(page); if (page !== 'play') view?.stop?.(); }
 function words2() { apply(); document.title = t('title'); langLabel($('language'), lang()); document.body.classList.toggle('still', auto || set.get('motion') === 'still'); }
 for (const b of document.querySelectorAll('.back')) b.onclick = () => back();
 function back() {
@@ -93,11 +100,12 @@ function drawPath(note = '') {
   text('goTitle', st ? titleOf(st) : t('allDone'));
   text('goWord', t(!st ? 'allDoneGo' : open ? 'inPlay' : d.p.done.length || d.p.passed.length ? 'goOn' : 'start'));
   $('go').onclick = () => st ? enter(next) : drawChapter(CHAPTERS.at(-1));
-  hide('momentGo', !d.moment);
+  drawMomentGo();
   $('chapters').replaceChildren(...CHAPTERS.filter(c => !isLast(c) || path.isOpen(d.p, c.steps[0])).map((c, i) => row(c, i, next)));
   text('dailyNote', note || dailyNote());
   $('daily').setAttribute('aria-disabled', String(!dailyOpen() || !dailyBegun()));
-  hide('dailyFrom', dailyBegun()); text('dailyFrom', dailyBegun() ? '' : t('dailyFrom', { day:firstDay() }));
+  text('dailyFrom', !dailyBegun() ? t('dailyFrom', { day:firstDay() }) : !dailyOpen() ? t('dailyAfter', { name:say(CHAPTERS[1].name) }) : t.day(utcDay()));
+  const old = earlierDay(); hide('dailyOld', !old); if (old) { text('dailyOld', t(d.open['daily:' + old] ? 'dailyLeft' : 'dailyLinked', { day:t.day(old) })); $('dailyOld').onclick = () => openDaily(old); }
 }
 // The seventh chapter comes after the six and is listed once it is open. Its twelve steps are a number, not dots.
 const isLast = c => c.id === 'again';
@@ -108,18 +116,22 @@ function row(c, i, next) {
   const li = el('li'), b = live('button', 'chapter-' + c.id, undefined, () => drawChapter(c)), marks = c.steps.map(id => markOf(id, next));
   const beaten = c.steps.every(id => isDone(id) || isPassed(id)), coming = c.steps.map(id => stepOf(id).joins).filter(x => x !== null && x !== undefined);
   b.className = 'band' + (beaten ? ' won' : marks.every(m => m === 'shut') ? ' far' : '');
-  const name = el('span', undefined, 'name'); name.append(el('b', say(c.name)));
+  const here = c.steps.includes(next), shut = marks.every(m => m === 'shut'), name = el('span', undefined, 'name'); name.append(el('b', say(c.name)));
+  if (here && !isLast(c)) { b.classList.add('here'); name.append(el('small', sizeOf(c))); }
   const dots = el('span', undefined, 'dots');
   if (isLast(c)) { dots.classList.add('count'); dots.textContent = t('stepOf', { i:marks.filter(m => m === 'done' || m === 'passed').length, n:c.steps.length }); }
+  else if (shut) { dots.classList.add('closed'); dots.append(drawn(lock)); }
   else { dots.classList.toggle('many', c.steps.length > 5); dots.append(...dotsOf(c, marks)); }
   const heads = el('span', undefined, 'heads');
   for (const id of coming) heads.append(drawn(person(id, { headOnly:true, shade:!people().includes(id) }), 'face'));
   b.append(drawn(captain(c.team, { headOnly:true, mood:beaten ? 'low' : 'calm' }), 'face'), name, dots, heads);
   const joinText = coming.map(id => people().includes(id) ? '' : t('joinsHere', { name:nameOf(id) })).filter(Boolean);
-  b.setAttribute('aria-label', [t('chapterOf', { n:i + 1, name:say(c.name) }), t('stepOf', { i:marks.filter(m => m === 'done' || m === 'passed').length, n:c.steps.length }), ...joinText].join('. '));
+  b.setAttribute('aria-label', [t('chapterOf', { n:i + 1, name:say(c.name) }), t('stepOf', { i:marks.filter(m => m === 'done' || m === 'passed').length, n:c.steps.length }), shut ? t('shut') : '', ...joinText].filter(Boolean).join('. '));
   li.append(b);
   return li;
 }
+// What a chapter is made of: 4 drills, 1 match.
+const sizeOf = c => { const n = c.steps.filter(id => stepOf(id).kind === 'match').length, k = c.steps.length - n; return `${t(k === 1 ? 'drillOne' : 'drillMany', { n:k })} · ${t(n === 1 ? 'matchOne' : 'matchMany', { n })}`; };
 const dotsOf = (c, marks) => c.steps.map((id, n) => stepOf(id).kind === 'match' ? drawn(ball, 'dot match ' + marks[n]) : el('i', marks[n] === 'done' ? '✓' : '', 'dot ' + marks[n]));
 $('momentGo').onclick = () => openMoment();
 const classicUrl = () => './classic.html' + (lang() === 'tr' ? '?lang=tr' : '');
@@ -134,7 +146,7 @@ function drawChapter(c) {
   $('steps').replaceChildren(...c.steps.map((id, n) => {
     const st = stepOf(id), li = el('li'), mark = markOf(id, next), b = live('button', 'step-' + id, undefined, () => enter(id));
     b.className = 'step ' + mark; b.disabled = mark === 'shut';
-    const nth = c.steps.slice(0, n + 1).filter(x => stepOf(x).kind === 'puzzle').length, words = el('span'); words.append(el('small', st.kind === 'match' ? t('matchVs') : t('puzzle') + ' ' + nth), el('b', titleOf(st)));
+    const nth = c.steps.slice(0, n + 1).filter(x => stepOf(x).kind === 'puzzle').length, words = el('span'); words.append(el('small', st.kind === 'match' ? t('matchVs') : t('drill') + ' ' + nth), el('b', titleOf(st)));
     const more = [save.data.open['step:' + id] ? t('inPlay') : t(markWord[mark]), mark === 'shut' && st.joins !== null && st.joins !== undefined ? t('joinsHere', { name:nameOf(st.joins) }) : ''].filter(Boolean);
     b.append(st.kind === 'match' ? drawn(ball, 'dot match ' + mark) : el('i', mark === 'done' ? '✓' : String(nth), 'dot ' + mark), words, el('em', more.join('. ')));
     li.append(b);
@@ -166,7 +178,7 @@ function talksFor(st) {
   if (st.kind !== 'match' || st.id !== nextId()) return [];
   return (path.talks(save.data.p) ?? []).map(k => {
     const who = k.who ?? k.id, sore = save.data.p.sore[who], peace = k.gives ? k.gives.peace >= 0 : k.t === 'settle', other = k.gives?.peace ?? (k.other >= 0 ? k.other : peace ? sore : -1), names = { name:nameOf(who), other:other >= 0 ? nameOf(other) : '' };
-    return { pick:k, who, other, peace, lines:(k.lines ?? [k.says]).map(say).filter(Boolean), gives:t(peace ? 'givesPeace' : who === 2 && save.data.p.hearts[2] === 1 ? 'givesUp' : 'givesHeart', names) };
+    return { pick:k, who, other, peace, lines:(k.lines ?? [k.says]).map(say).filter(Boolean), gives:t(peace ? 'givesPeace' : who === 2 && save.data.p.hearts[2] === FAR - 1 ? 'givesUp' : 'givesHeart', names) };
   });
 }
 function enter(id) {
@@ -201,7 +213,9 @@ function drawTalk(id, at = 0) {
     rec?.event('talk', { with:k.who, how:k.peace ? 'settle' : 'listen' });
     const glad = who(k.who, { mood:'glad' }), now = save.data.p.hearts[k.who]; glad.classList.add('pleased'); glad.append(hearts(now));
     cast('talkCast', k.other >= 0 ? [glad, who(k.other, { mood:'glad' })] : [glad]);
-    text('talkGives', t(k.peace ? 'gotPeace' : 'gotHeart', { name:nameOf(k.who), other:k.other >= 0 ? nameOf(k.other) : '', n:now }));
+    // What is different in the next match, as the rules have it.
+    const names = { name:nameOf(k.who), other:k.other >= 0 ? nameOf(k.other) : '', n:now };
+    text('talkGives', t(k.peace ? 'gotPeace' : 'gotHeart', names) + ' ' + t(k.peace ? 'nowPasses' : k.who === 2 && h < FAR && now >= FAR ? 'nowFar' : 'nowMore', names));
     hide('talkFaces', true); hide('talkSkip', true);
     const rest = k.peace ? [t('thanksPeace', { other:nameOf(k.other) })] : [...k.lines.slice(1), t('thanks' + k.who)];
     const line = n => { text('talkSay', rest[n]); const last = n === rest.length - 1; text('talkGo', t(last ? 'talkNext' : 'talkMore')); $('talkGo').onclick = () => last ? enter(id) : line(n + 1); };
@@ -217,20 +231,23 @@ function drawBefore(id, same = false) {
   words2(); show('before');
   text('beforeTitle', titleOf(st));
   text('beforeAbout', say(st.line) || say(ch.about));
-  const board = el('span', (st.at.score ?? [0,1]).join(' : '), 'board'); board.setAttribute('aria-hidden', 'true');
+  const at = path.setup(save.data.p, id, { on:plan.on.slice().sort((a, b) => a - b), seed:1 }), [us, them] = at.goals, board = el('span', `${us} : ${them}`, 'board'); board.setAttribute('aria-hidden', 'true');
   cast('beforeCast', [...plan.on.slice().sort((a, b) => a - b).map(i => drawn(person(i, { mood:'calm' }), 'who')), board, drawn(captain(st.at.team), 'who rival')]);
-  text('beforeGoal', say(st.goal));
   hide('who', !(st.choose > 0));
-  const at = path.setup(save.data.p, id, { on:plan.on.slice().sort((a, b) => a - b), seed:1 });
-  text('whoHelp', plan.note || (plan.on.length < 3 ? t('whoMore', { n:3 - plan.on.length }) : t('whoHelp')));
+  const full = plan.on.length === 3;
+  text('whoCount', t('whoCount', { n:plan.on.length })); text('whoHelp', plan.note || t(full ? 'whoHelp' : 'whoMore', { n:3 - plan.on.length }));
+  const gifts = path.gifts(save.data.p);
   $('five').replaceChildren(...here.slice().sort((a, b) => a - b).map(i => {
-    const on = plan.on.includes(i), b = live('button', 'pick-' + i, undefined, () => pick(i, must));
-    b.className = 'pick' + (on ? ' on' : ''); b.setAttribute('aria-pressed', String(on));
-    b.append(drawn(person(i, { mood:at.hearts[i] ? 'calm' : 'low' }), 'who'), el('b', nameOf(i)), el('small', t(on ? 'starts' : 'bench')), hearts(at.hearts[i]));
-    if (at.sore[i] >= 0) b.append(el('em', t('sore', { name:nameOf(at.sore[i]) })));
-    b.setAttribute('aria-label', [nameOf(i), t(on ? 'starts' : 'bench'), t('hearts', { n:at.hearts[i] }), at.sore[i] >= 0 ? t('sore', { name:nameOf(at.sore[i]) }) : ''].filter(Boolean).join('. '));
+    const on = plan.on.includes(i), fixed = must.includes(i), b = live('button', 'pick-' + i, undefined, () => pick(i, must)), words = el('span', undefined, 'words'), place = t(fixed ? 'hasTo' : on ? 'starts' : 'bench');
+    const can = [at.sore[i] >= 0 ? t('sore', { name:nameOf(at.sore[i]) }) + '.' : '', t('can' + i + (i === 2 ? (gifts.includes(squad[2].gift) ? 'Keeps' : '') + (at.hearts[2] >= FAR ? 'Far' : '') : ''))].filter(Boolean).join(' ');
+    b.className = 'line' + (on ? ' on' : ''); b.setAttribute('aria-pressed', String(on));
+    const name = el('span'); name.append(el('b', nameOf(i)), hearts(at.hearts[i])); words.append(name, el('small', can));
+    const spot = el('span', undefined, 'spot'); if (fixed) spot.append(drawn(lock)); spot.append(el('em', place));
+    b.append(drawn(person(i, { headOnly:true, mood:at.hearts[i] ? 'calm' : 'low' }), 'face'), words, spot);
+    b.setAttribute('aria-label', [nameOf(i), place, t('hearts', { n:at.hearts[i] }), can].join('. '));
     return b;
   }));
+  text('kickFacts', [playsWord(at.limit), us < them ? t('startDown', { n:them - us }) : `${us} : ${them}`, isDone(id) ? '' : t('winToGo')].filter(Boolean).join(' · '));
   $('kick').disabled = plan.on.length < 3;
   $('kick').onclick = () => { const on = plan.on.slice().sort((a, b) => a - b); if (st.choose > 0) save.update(d => { d.lineup = on; }); begin(id, on); };
 }
@@ -245,99 +262,127 @@ function pick(i, must) {
 function redraw(draw) { const id = document.activeElement?.id; draw(); if (id && document.activeElement?.id !== id) $(id)?.focus({ preventScroll:true }); }
 
 // ----- playing -----
-const screenOf = () => view ??= playScreen($('pitch'), { lang, setting:name => auto && name === 'sound' ? 'off' : set.get(name), onState, onEnd, onMenu:() => pause(), onEvent });
+const screenOf = () => view ??= playScreen($('pitch'), { lang, setting:name => auto && name === 'sound' ? 'off' : set.get(name), onState, onEnd, onMenu:() => pause(), onEvent, history:() => run ? pastOf(run) : [] });
+// The states before each play already made, for Back one play after a reload.
+const pastOf = r => [r.from, ...states(r.from, r.moves)].slice(0, r.moves.length);
 let film = false, thinking = 0;
-function begin(id, on) {
+// What is told about a run: nothing at all once a play of it was made with recording off, not even after a reload with recording on again.
+const log = (r, name, data) => { if (r?.send) rec?.event(name, data); };
+let told = null;
+const logStart = (r, more) => { told = null; if (!r.send) return; told = r; rec?.start({ ...set.snapshot(), step:r.step ?? r.day, try:r.tries, rules:RULES, from:slim(r.from), moves:r.moves.length ? r.moves : undefined, ...more }); };
+const logEnd = (r, outcome, more) => { if (told === r) rec?.end(outcome, more); told = null; };
+function begin(id, on, note = '') {
   const going = save.sync().open['step:' + id]; if (going) return resume(going, 'moved');      // another tab began it meanwhile
   const st = stepOf(id), s = path.setup(save.data.p, id, { on:on ?? undefined, seed:save.seed(id) });      // the same position however often the page is opened before the first play
-  openRun({ uid:uid(), slot:'step:' + id, kind:'step', step:id, tries:path.failed(save.data.p, id) + 1, from:s, moves:[] });
+  openRun({ uid:uid(), slot:'step:' + id, kind:'step', step:id, tries:path.failed(save.data.p, id) + 1, from:s, moves:[] }, s, note);
 }
 function resume(going, note = '') {
-  let s;
-  try { s = stateOf(going); } catch (error) { console.error(error); save.close(going); return drawPath(); }
-  if (s.outcome) { save.close(going); return drawPath(); }     // already counted when its last play was made
-  openRun(going, s, note);
+  const s = resumed(going);
+  if (!s) return startOver(going);
+  if (!s.outcome) return openRun(going, s, note);
+  run = going; ended = null; settle(s); if (ended) onEnd(s); else { run = null; drawPath(); }      // saved with its last play, but never counted
 }
+// Saved under other rules: they lead somewhere else now. The step begins again; it is no failed try and costs nothing.
+function startOver(r) {
+  save.close(r, () => {}, { anew:false });
+  if (r.kind === 'daily') return openDaily(r.day, 'oldRules');
+  if (r.kind === 'moment') return openMoment('oldRules');
+  begin(r.step, r.from.on, 'oldRules');
+}
+const playsWord = n => t(n === 1 ? 'playOne' : 'playMany', { n });
 function describe(r) {
   const st = r.step && stepOf(r.step), team = r.from.team;
   if (r.kind === 'daily') return { kind:r.from.puzzle ? 'puzzle' : 'match', title:t('daily'), goal:say(r.title), line:'', team, guide:null, hints:[], canBack:false };
-  if (r.kind === 'moment') return { kind:'puzzle', title:t('yourMoment'), goal:t(r.aim === 'score' ? 'momentFindGoal' : 'momentStopGoal'), line:'', team, guide:null, hints:[], canBack:true };
+  if (r.kind === 'moment') return { kind:'puzzle', title:t('yourMoment'), goal:t(r.aim === 'score' ? 'momentFindGoal' : 'momentStopGoal', { k:playsWord(r.from.limit - r.from.turn) }), line:'', team, from:r.from.turn, guide:null, hints:[], canBack:true };
   return { kind:st.kind, title:titleOf(st), goal:say(st.goal), line:say(st.line), team, guide:st.guide && !isDone(st.id) ? { ...st.guide, text:say(st.guide.text) } : null,
     hints:(st.hints ?? []).map(h => h.text ? { ...h, text:say(h.text) } : h), canBack:st.kind === 'puzzle' };
 }
 function openRun(r, s = r.from, note = '') {
-  run = r; ended = null; film = false; warn(note);
+  run = r; ended = null; film = false; warn(note || (save.stuck ? 'storage' : ''));
+  r.send = r.moves.length ? r.send === true : Boolean(rec?.on);
   words2(); show('play');
-  rec?.start({ ...set.snapshot(), mode:r.kind === 'step' ? stepOf(r.step).kind : r.kind, step:r.step ?? r.day, try:r.tries, rules:3, resumed:r.moves.length > 0 || undefined, turn:s.turn, from:slim(r.from), moves:r.moves.length ? r.moves : undefined });
+  logStart(r, { mode:r.kind === 'step' ? stepOf(r.step).kind : r.kind, resumed:r.moves.length > 0 || undefined, turn:s.turn });
   thinking = performance.now();
   const v = describe(r);
   if (r.moves.length) v.guide = null, v.hints = [];      // both are about the first play
   screenOf().open(s, v);
   if (r.kind === 'step' && stepOf(r.step).kind === 'puzzle' && r.tries > 2 && !r.moves.length) hint();
-  else if (r.kind === 'step' && stepOf(r.step).lead && !r.moves.length && !isDone(r.step)) { const { lead } = stepOf(r.step); view.hint({ ...lead, text:say(lead.text) }); }      // points at the first order and leaves the others free
+  else if (r.kind === 'step' && stepOf(r.step).lead && !r.moves.length && !isDone(r.step)) { const { lead } = stepOf(r.step), one = x => ({ ...x, text:say(x.text) }); view.hint(Array.isArray(lead) ? lead.map(one) : one(lead)); }      // points at an order and leaves the others free
+  if (r.moves.length) weigh(s);
 }
 // What another run of the rules needs to rebuild the start: no arrows, no events.
 const slim = s => { const { intent, events, acts, moves, end, args, ...rest } = s; return rest; };
 const hintLevel = () => run?.kind === 'step' && stepOf(run.step).kind === 'puzzle' ? Math.min(stepOf(run.step).hints?.length ?? 0, Math.max(0, path.failed(save.data.p, run.step) - 1)) : 0;
-function hint() { const n = hintLevel(); if (n && view.hint(n)) rec?.event('hint', { level:n }); }
+function hint() { const n = hintLevel(); if (n && view.hint(n)) log(run, 'hint', { level:n }); }
 
-// After every play, before its film: save first, so a reload during the film loses nothing.
+// After every play, before its film: save first, so a reload during the film loses nothing. The last play is saved together with what it brings.
 function onState(s) {
   if (!run) return;
   const move = s.moves.at(-1), now = performance.now();
-  if (s.moves.length > run.moves.length && move) rec?.event('play', { turn:s.turn - 1, sub:move.sub ?? null, calls:move.calls, acts:s.acts, events:s.events.map(e => e.t), goals:s.goals, ms:Math.round(now - thinking) });
+  if (!rec?.on) run.send = false;
+  if (s.moves.length > run.moves.length && move) log(run, 'play', { turn:s.turn - 1, sub:move.sub ?? null, calls:move.calls, acts:s.acts, events:s.events.map(e => e.t), goals:s.goals, ms:Math.round(now - thinking) });
   thinking = now;
-  const how = save.keep(run, s.moves);
+  if (s.outcome) return settle(s);
+  const how = save.keep(run, s);
   if (how !== 'kept') return elsewhere(how);
-  if (s.outcome) settle(s);
+  weigh(s);
 }
 function elsewhere(how) {
   const there = save.data.open[run.slot];
-  rec?.end('left', { turn:run.moves.length, tab:how });
-  view.close(); run = null;
+  logEnd(run, 'left', { turn:run.moves.length, tab:how });
+  view?.close(); run = null;
   if (how === 'moved' && there) return resume(there, 'moved');
   drawPath(t('over'));
+}
+// Before this page changes a run: false when another tab has played on in it or finished it, and then the page shows that instead.
+function current() {
+  const how = run && !ended ? save.where(run) : 'kept';
+  if (how !== 'kept') elsewhere(how);
+  return how === 'kept';
 }
 // What touch.js tells about touches, holds and refusals goes to the recorder as it is; `back` also changes the saved match.
 // `play`, `goal` and `hint` are left out: this page records those itself, with what came of them.
 function onEvent(name, data) {
   if (!run) return;
-  if (!['play','goal','hint'].includes(name)) rec?.event(name, data);
-  if (name === 'back') { const how = save.keep(run, view.state().moves); if (how !== 'kept') elsewhere(how); }
+  if (!['play','goal','hint'].includes(name)) log(run, name, data);
+  if (name === 'back') { const how = save.keep(run, view.state()); if (how !== 'kept') elsewhere(how); }
 }
 
-// The result counts at once, on the play that brings it. The card comes after the film.
-function settle(s) {
-  const r = run, before = people(), was = { daily:dailyOpen(), sore:save.data.p.sore.slice() };
-  let news = [], cups = [];
-  const first = save.close(r);
-  if (r.kind === 'step' && (first || s.outcome === 'won')) save.update(d => {
-    const out = path.finish(d.p, r.step, s); d.p = out.p; news = out.news ?? [];
-    if (s.outcome === 'won' && d.moment?.step === r.step) d.moment = null;
+// The result counts at once, on the play that brings it: the end of the run and everything it brings are one write. The card comes after the film.
+// early: the match was stopped because its result was certain (drawEarly).
+function settle(s, early = false) {
+  const r = run, before = people(), was = { daily:dailyOpen(), sore:save.data.p.sore.slice(), done:Boolean(r.kind === 'step' && isDone(r.step)) };
+  const marks = r.kind === 'daily' ? marksOf(r.from, s.moves) : [], own = earned(r, s, early); let got = null;
+  const how = save.close(r, d => {
+    let news = [];
+    if (r.kind === 'step') { const out = path.finish(d.p, r.step, s); d.p = out.p; news = out.news ?? []; if (s.outcome === 'won' && d.moment?.step === r.step && !d.moment.solved) d.moment = null; }
+    if (r.kind === 'moment' && s.outcome === 'won' && d.moment?.step === r.step) d.moment = pays(d.p, r.step) ? { ...d.moment, solved:true } : null;
+    if (r.kind === 'daily') d.days[r.day] ??= { goals:s.goals, outcome:s.outcome, marks };
+    const cups = [...own, ...(r.kind === 'daily' && Object.values(d.days).filter(x => x.outcome === 'won').length >= 3 ? ['days'] : [])].filter(c => !d.cups.includes(c));
+    d.cups.push(...cups); got ??= { news, cups };
   });
-  if (r.kind === 'daily') save.update(d => { d.days[r.day] ??= { goals:s.goals, outcome:s.outcome, marks:marksOf(r.from, s.moves) }; });
-  cups = earned(r, s);
-  if (cups.length) save.update(d => { cups = cups.filter(c => !d.cups.includes(c)); d.cups.push(...cups); });
-  ended = { r, s, news, cups, joined:people().filter(i => !before.includes(i)), dailyNew:!was.daily && dailyOpen() && dailyBegun(), sore:was.sore, moment:null, looking:false };
+  if (how !== 'kept') return elsewhere(how);
+  ended = { r, s, ...got, early, first:!was.done, joined:people().filter(i => !before.includes(i)), dailyNew:!was.daily && dailyOpen() && dailyBegun(), sore:was.sore, moment:null, looking:false };
 }
+// Whether a solved moment of this match still gives somebody a heart.
+const pays = (p, id) => path.people(p).some(i => path.easeWith(p, id, i).hearts[i] > p.hearts[i]);
 function states(from, moves) { let s = from; return moves.map(m => (s = play(s, m))); }
 function marksOf(from, moves) { let g = from.goals; return states(from, moves).map(s => { const m = s.goals[0] > g[0] ? 'hit' : s.goals[1] > g[1] ? 'near' : 'miss'; g = s.goals; return m; }); }
-function earned(r, s) {
+function earned(r, s, early) {
   const out = [], all = states(r.from, s.moves), match = !r.from.puzzle;
   if (match && s.outcome === 'won') {
-    if (s.goals[1] === r.from.goals[1]) out.push('clean');
+    if (s.goals[1] === r.from.goals[1] && !early) out.push('clean');      // they could still have scored
     if (all.every((x, n) => x.acts.every((a, k) => a === s.moves[n].calls[k]))) out.push('agree');
   }
   if (match && s.goals[0] - r.from.goals[0] >= 4) out.push('four');
   if (match && all.some(x => x.events.some(e => e.t === 'mend'))) out.push('peace');
   if (r.kind === 'moment' && s.outcome === 'won') out.push('moment');
-  if (r.kind === 'daily' && Object.values(save.data.days).filter(d => d.outcome === 'won').length >= 3) out.push('days');
   return out;
 }
 
 // ----- the pause card -----
 function pause() {
-  if (!run || ended) return;
+  if (!run || ended || !current()) return;
   const s = view.state(), v = describe(run);
   words2(); show('pause'); asked = 0;
   text('pauseTitle', v.title); text('pauseGoal', v.goal);
@@ -345,68 +390,126 @@ function pause() {
   text('restart', t(v.kind === 'match' ? 'restartMatch' : 'restart'));
   hide('restart', run.kind === 'daily');
   hide('skip', !maySkip());
-  hide('leave', false);
+  hide('leave', false); hide('finish', verdict?.uid !== run.uid || view.busy());
   $('restart').disabled = !s.moves.length;
 }
 const maySkip = () => run?.kind === 'step' && stepOf(run.step).kind === 'puzzle' && !isDone(run.step) && !isPassed(run.step) && path.failed(save.data.p, run.step) >= 3;
-$('resume').onclick = () => { words2(); show('play'); view.refresh?.(); thinking = performance.now(); };
+$('resume').onclick = () => { if (!current()) return; words2(); show('play'); view.refresh?.(); thinking = performance.now(); if (run && verdict?.uid === run.uid) tellEarly(); };
+$('finish').onclick = () => stopHere();
 $('hint').onclick = () => { show('play'); hint(); };
-$('leave').onclick = () => { rec?.end('left', { turn:view.state().turn }); view.close(); run = null; drawPath(); };
+$('leave').onclick = () => { logEnd(run, 'left', { turn:view.state().turn }); view.close(); run = null; drawPath(); };
 // A match thrown away asks once more; a puzzle does not.
 $('restart').onclick = () => {
+  if (!current()) return;
   if (!run.from.puzzle && !asked) { asked = 1; text('restart', t('leaveSure')); return; }
-  const r = run; rec?.end('restart', { turn:view.state().turn }); save.close(r); again(r);
+  const r = run; if (save.close(r) !== 'kept') return current(); logEnd(r, 'restart', { turn:view.state().turn }); again(r);
 };
 $('skip').onclick = () => skip();
 function skip() {
-  const r = run ?? ended.r;
-  save.close(r);
-  save.update(d => { const out = path.pass(d.p, r.step); d.p = out.p ?? out; });
-  if (run && !ended?.told) rec?.end('skipped', { turn:view.state().turn, tries:r.tries }); else rec?.event('skipped', { step:r.step, tries:r.tries });
-  view.close(); run = null;
+  const r = run ?? ended.r, open = run && !ended, pass = d => { const out = path.pass(d.p, r.step); d.p = out.p ?? out; };
+  if (open) { if (save.close(r, pass) !== 'kept') return current(); } else save.update(pass);
+  if (open) logEnd(r, 'skipped', { turn:view.state().turn, tries:r.tries }); else log(r, 'skipped', { step:r.step, tries:r.tries });
+  view?.close(); run = null;
   const next = nextId();
   if (next && newFor(next).length) enter(next); else drawPath();      // whoever joins is met even when the puzzle was left open
 }
 function again(r) {
-  if (r.kind === 'step') return stepOf(r.step).kind === 'match' && needsChoice(stepOf(r.step)) ? (view.close(), run = null, drawBefore(r.step)) : begin(r.step, r.from.on);
-  if (r.kind === 'moment') return openMoment();
-  openDaily();
+  if (r.kind === 'step') return stepOf(r.step).kind === 'match' && needsChoice(stepOf(r.step)) ? (view?.close(), run = null, drawBefore(r.step)) : begin(r.step, r.from.on);
+  if (r.kind === 'moment') return openMoment('', r.tries);
+  openDaily(r.day);
+}
+
+// ----- a match whose result is certain -----
+// path.settled proves it by trying everything, a slice in each frame. A proof that goes against the score of now is not told: the card would show both. What is proven stays true for the rest of the match.
+let verdict = null, weighs = 0;
+function weigh(s) {
+  const r = run, nth = ++weighs;
+  if (r.from.puzzle || s.outcome || s.limit - s.turn < 2) return;      // with one play left there is nothing to save
+  if (verdict?.uid === r.uid) return tellEarly();
+  if (!path.settled) return;
+  let g; try { g = path.settled(s); } catch (error) { console.error(error); return; }
+  requestAnimationFrame(() => inSlices(g, () => nth === weighs && run === r && !ended, value => { if (value && (value === 'won') === s.goals[0] > s.goals[1]) { verdict = { uid:r.uid, value }; log(r, 'settled', { value, turn:s.turn }); tellEarly(); } }));
+}
+// Works on a generator for SLICE ms of each frame. done(value, late): late when it took more than the first slice.
+const SLICE = 8;
+function inSlices(g, alive, done, wait = () => {}, late = false) {
+  if (!alive()) return;
+  const until = performance.now() + SLICE; let x;
+  try { do x = g.next(); while (!x.done && performance.now() < until); } catch (error) { console.error(error); x = { done:true, value:null }; }
+  if (x.done) return done(x.value ?? null, late);
+  wait(); requestAnimationFrame(() => inSlices(g, alive, done, wait, true));
+}
+// Told once, on a page of its own: after the film, and not while the player is giving orders. Then it waits for the next play.
+function tellEarly() {
+  const r = run; if (r.earlyTold) return;
+  const wait = () => {
+    if (run !== r || ended || r.earlyTold || screen !== 'play') return;
+    if (view.busy()) return requestAnimationFrame(wait);
+    const x = view.peek?.(); if (x && (x.sub || x.sel >= 0 || x.coming >= 0 || x.calls?.some(c => c && c !== 'hold'))) return;
+    drawEarly();
+  };
+  wait();
+}
+// The match as it is, with the result it is certain to have. The plays that are left are not played.
+const certain = s => ({ ...s, outcome:verdict.value === 'won' ? 'won' : s.goals[0] < s.goals[1] ? 'lost' : 'drew' });
+function drawEarly() {
+  const r = run, s = view.state(), won = verdict.value === 'won', left = playsWord(s.limit - s.turn), own = r.kind === 'step';
+  r.earlyTold = true; words2(); show('early');
+  cast('earlyCast', s.on.map(i => who(i, { mood:won ? 'glad' : 'low' })));
+  text('earlyTitle', t(won ? 'earlyWon' : 'earlyLost')); text('earlyScore', s.goals.join(' : ')); text('earlyText', t(won ? 'earlyWonText' : own && !isDone(r.step) ? 'earlyLostText' : 'earlyLostDay', { k:left }));
+  const label = (id, words, on) => { hide(id, !words); $(id).disabled = false; if (words) { text(id, words); $(id).onclick = on; } };
+  label('earlyMoment', ''); label('earlyFinish', won || !own ? t('finish') : '', () => stopHere()); label('earlyAgain', won || !own ? '' : t('tryAgain'), () => stopHere(() => again(r)));
+  $('earlyOn').onclick = playOn; $('earlyFinish').className = won ? 'primary' : ''; $('earlyOn').className = won ? '' : own ? '' : 'primary'; $('earlyAgain').className = 'primary';
+  if (won || !own || !wantsMoment(r)) return;
+  label('earlyMoment', t('looking'), () => {}); $('earlyMoment').disabled = true;
+  let g; try { g = path.searchMoment(certain(s)); } catch (error) { console.error(error); return label('earlyMoment', ''); }
+  inSlices(g, () => run === r && !ended && screen === 'early', found => {
+    if (!found) return label('earlyMoment', '');
+    label('earlyMoment', t('solveIt'), () => stopHere(() => { keepMoment(r, found); openMoment(); }));
+  });
+}
+function playOn() { if (!current()) return; log(run, 'early', { on:true }); words2(); show('play'); view.refresh?.(); thinking = performance.now(); }
+// Ends the match here. Then its card, or whatever the pressed button is for.
+function stopHere(then = null) {
+  if (!current()) return;
+  const s = certain(view.state()); log(run, 'early', { on:false }); settle(s, true);
+  if (!ended) return;
+  if (!then) return onEnd(s);
+  view.close(); record(); then();
 }
 addEventListener('keydown', e => {
   if (!isPauseKey(e) || (e.key !== 'Escape' && onControl(e))) return;
-  if (screen === 'play' && !ended) pause(); else if (screen === 'pause') $('resume').click(); else if (screen !== 'path' && screen !== 'end') back();
+  if (screen === 'play' && !ended) pause(); else if (screen === 'pause') $('resume').click(); else if (screen === 'early') playOn(); else if (screen !== 'path' && screen !== 'end') back();
 });
 
 // ----- after a match or puzzle -----
 function onEnd(s) {
   if (!ended || ended.told) return;
-  ended.told = true;
-  if (!s.puzzle || s.outcome === 'won') view.close();      // a lost puzzle can still go back one play
-  const { r } = ended;
-  if (r.kind === 'moment') rec?.event('moment', { solved:s.outcome === 'won' });
-  rec?.end(s.outcome, { step:r.step ?? r.day, try:r.tries, turn:s.turn, goals:s.goals, hearts:s.hearts, subs:s.subs });
-  if (r.kind === 'step' && !r.from.puzzle && s.outcome !== 'won' && !isDone(r.step) && !(save.data.p.eased ?? []).includes(r.step)) look(ended);
+  if (!s.puzzle || s.outcome === 'won') view?.close();      // a lost puzzle can still go back one play
+  record();
+  if (ended.r.kind === 'step' && !ended.r.from.puzzle && ended.first && wantsMoment(ended.r)) look(ended);
   drawEnd();
 }
-// One position of a match not won that could have gone better, offered once for each match until it is solved. The search can take
-// longer than a frame, so it gets SLICE ms of each one. The card is there from the first slice on; the button joins when it is found.
-const SLICE = 8;
+function record() {
+  const { r, s, early } = ended; ended.told = true;
+  if (r.kind === 'moment') log(r, 'moment', { solved:s.outcome === 'won' });
+  logEnd(r, s.outcome, { step:r.step ?? r.day, try:r.tries, turn:s.turn, goals:s.goals, hearts:s.hearts, subs:s.subs, early:early || undefined });
+}
+// One position of a match that could have gone better, offered once for each match until it is solved. The search can take longer than
+// a frame (inSlices). The card is there from the first slice on; the button joins when it is found.
+const wantsMoment = r => !(save.data.p.eased ?? []).includes(r.step) && !save.data.moment?.solved;
+const keepMoment = (r, found) => { const m = { uid:uid(), step:r.step, send:r.send, ...found }; save.update(d => { if (!d.moment?.solved) d.moment = m; }); return m; };
 let looks = 0;
 function look(mine) {
   const { r, s } = mine, nth = ++looks;
   let g = null; try { g = path.searchMoment(s); } catch (error) { console.error(error); return; }
-  const slice = () => {
-    if (nth !== looks) return;      // a later match has ended since
-    const until = performance.now() + SLICE;
-    let x; try { do x = g.next(); while (!x.done && performance.now() < until); } catch (error) { console.error(error); x = { done:true, value:null }; }
-    if (!x.done) { mine.looking = true; requestAnimationFrame(slice); return; }
-    const late = mine.looking; mine.looking = false;
-    if (x.value) save.update(d => { if (!(d.p.eased ?? []).includes(r.step) && !d.p.done.includes(r.step)) d.moment = mine.moment = { uid:uid(), step:r.step, ...x.value }; });
-    rec?.event('moment', { step:r.step, try:r.tries, offered:Boolean(mine.moment), aim:mine.moment?.aim, turn:mine.moment?.turn });
+  inSlices(g, () => nth === looks, (found, late) => {      // a later match may have ended since
+    mine.looking = false;
+    if (found && wantsMoment(r)) mine.moment = keepMoment(r, found);
+    log(r, 'moment', { step:r.step, try:r.tries, offered:Boolean(mine.moment), aim:mine.moment?.aim, turn:mine.moment?.turn });
     if (!late) return;
-    if (ended === mine && screen === 'end') drawMoment(); else if (screen === 'path') hide('momentGo', !save.data.moment);
-  };
-  slice();
+    if (ended === mine && screen === 'end') drawMoment(); else if (screen === 'path') drawMomentGo();
+  }, () => { mine.looking = true; });
 }
 const newsText = n => n.text ? say(n.text) : n.t === 'opens' && !chapterOf(n.id).steps.includes(ended.r.step) ? t('opens', { title:say(chapterOf(n.id).name) }) : n.t === 'joins' || n.t === 'opens' ? '' : n.t === 'gift' ? t('giftNew', { text:t('gift' + n.gift[0].toUpperCase() + n.gift.slice(1)) }) : '';
 function button(id, label, on) { hide(id, !label); if (label) { text(id, label); $(id).onclick = on; } }
@@ -437,10 +540,14 @@ const goalsOf = (r, s) => playsOf(r, s).flatMap(({ b, n, i }) => n.events.filter
 // The part of the card that waits for the search. The buttons keep their places: the first is shut until then, and when nothing
 // is found "Play again" moves down to where it was already.
 function drawMoment() {
-  const { r, moment, looking } = ended, replay = t('playAgain');
-  hide('moment', !moment); if (moment) text('momentText', `${t(moment.aim === 'score' ? 'momentFind' : 'momentStop', { n:moment.turn })} ${t('momentPays')}`);
+  const { r, s, moment, looking } = ended, replay = t('playAgain');
+  if (s.outcome === 'won') {      // a side offer in one button. The way on stays where it is, and so does this place when nothing is found.
+    const b = $('third'), had = !b.hidden; hide('moment', true); hide('third', !looking && !moment && !had); b.disabled = !moment; b.className = 'over' + (looking || moment ? '' : ' empty'); b.onclick = () => openMoment();
+    b.replaceChildren(el('b', t(looking ? 'looking' : 'yourMoment') + (moment && pays(save.data.p, r.step) ? ' · ♥' : '')), el('small', moment ? t(moment.aim === 'score' ? 'momentWonFind' : 'momentWonStop', { n:moment.turn }) : '\u00a0')); return;
+  }
+  hide('moment', !moment); if (moment) text('momentText', [t(moment.aim === 'score' ? 'momentFind' : 'momentStop', { n:moment.turn, k:playsWord(moment.plays) }), pays(save.data.p, r.step) ? t('momentPays') : ''].join(' ').trim());
   $('next').disabled = looking;
-  if (looking || moment) { button('next', t(looking ? 'looking' : 'solveIt'), openMoment); button('second', replay, () => again(r)); }
+  if (looking || moment) { button('next', t(looking ? 'looking' : 'solveIt'), () => openMoment()); button('second', replay, () => again(r)); }
   else { button('next', replay, () => again(r)); button('second', ''); }
 }
 function drawEnd() {
@@ -448,16 +555,16 @@ function drawEnd() {
   const fresh = next && r.kind === 'step' ? newFor(next) : [], guest = won && puzzle && fresh.length === 1 && fresh[0][0] === 'p' && joined.length ? joined[0] : -1;
   const ch = r.kind === 'step' && chapterOf(r.step), six = won && r.kind === 'step' && news.length > 0 && r.step === CHAPTERS[5].steps.at(-1), all = won && r.kind === 'step' && !next && r.step === STEPS.at(-1).id, goals = puzzle ? [] : goalsOf(r, s);
   words2(); show('end'); document.body.dataset.result = won ? 'won' : s.outcome === 'drew' ? 'drew' : 'not';
-  text('outcome', puzzle ? t(won ? 'solved' : 'notSolved') : t(s.outcome));
+  text('outcome', puzzle ? t(won ? 'solved' : 'notSolved') : t(s.outcome)); $('third').disabled = false; $('third').className = '';
   text('score', puzzle ? '' : `${s.goals[0]} : ${s.goals[1]}`); hide('score', puzzle);
   hide('scorers', !goals.length); text('scorers', goals.length ? t('scorers', { list:goals.map(g => t('inPlayN', { name:nameOf(g.id), n:g.n })).join(', ') }) : '');
-  text('report', won ? (r.kind === 'step' ? say(st.win) : '') : puzzle ? lastPlay(r, s) + (r.kind === 'step' ? ' ' + t('goalWas', { goal:say(st.goal) }) : '') : [r.kind === 'step' ? t(s.outcome === 'drew' ? 'drewNote' : 'lossFree') : '', turning(r, s), r.kind === 'daily' ? t('turnTip') : ''].filter(Boolean).join(' '));
-  const dots = ch && !isLast(ch);
+  text('report', (ended.early ? t('stoppedWith', { k:playsWord(s.limit - s.turn) }) + ' ' : '') + (won ? (r.kind === 'step' && !ended.early ? say(st.win) : '') : puzzle ? lastPlay(r, s) + (r.kind === 'step' ? ' ' + t('goalWas', { goal:say(st.goal) }) : '') : [r.kind === 'step' ? t(s.outcome === 'drew' ? 'drewNote' : 'lossFree') : '', turning(r, s), r.kind === 'daily' ? t('turnTip') : ''].filter(Boolean).join(' ')));
+  const dots = won && ch && !isLast(ch);      // the way through the chapter, so only when a step of it is done
   hide('endDots', !dots); $('endDots').replaceChildren(...(dots ? dotsOf(ch, ch.steps.map(id => markOf(id, next))) : []));
   // The one who joins stands in front and speaks. After the last team everybody comes, with the cup.
-  const mood = won ? 'glad' : s.outcome === 'drew' ? 'calm' : 'low', team = guest >= 0 ? [guest] : six || all ? IDS : s.on;
+  const mood = won ? 'glad' : s.outcome === 'drew' ? 'even' : 'low', team = guest >= 0 ? [guest] : six || all ? IDS : s.on;
   const crowd = team.map(i => { const e = who(i, { mood:i === guest ? 'glad' : mood }); if (won && goals.some(g => g.id === i)) e.classList.add('scorer'); return e; });
-  if (six || all) crowd.splice(3, 0, drawn(cup(true), 'prize')); else if (!puzzle) crowd.push(drawn(captain(r.from.team, { mood:won ? 'low' : s.outcome === 'drew' ? 'calm' : 'glad' }), 'who rival'));
+  if (six || all) crowd.splice(3, 0, drawn(cup(true), 'prize')); else if (!puzzle) crowd.push(drawn(captain(r.from.team, { mood:won ? 'low' : s.outcome === 'drew' ? 'even' : 'glad' }), 'who rival'));
   cast('endCast', crowd);
   hide('endSay', guest < 0); text('endSay', guest < 0 ? '' : hello(guest)); if (guest >= 0) meet('p' + guest);
   const p = save.data.p, sore = r.kind === 'step' ? people().flatMap(i => p.sore[i] === ended.sore[i] ? [] : p.sore[i] >= 0 ? [t('soreNow', { name:nameOf(i), other:nameOf(p.sore[i]) })] : [t('peaceNow', { name:nameOf(i), other:nameOf(ended.sore[i]) })]) : [];
@@ -467,13 +574,15 @@ function drawEnd() {
   tomorrow($('tomorrow'), { on:r.kind === 'daily', zone:'utc', day:r.day, lang });
   const replay = t(puzzle ? 'tryAgain' : 'playAgain');
   if (r.kind === 'moment') {
-    if (won) return giveHeart(r);
+    if (won && save.data.moment?.solved) return giveHeart(r);
+    if (won) { button('next', t(isDone(r.step) ? 'toPath' : 'playAgain'), () => isDone(r.step) ? drawPath() : enter(r.step)); hide('toPath', isDone(r.step)); return; }
     button('next', t('backOne'), backOne); button('second', replay, () => again(r)); button('third', t('momentSkip'), () => { dropMoment(r); enter(r.step); });
   } else if (r.kind === 'daily') { button('next', replay, () => again(r)); }
   else if (won) {
     button('next', next ? t('next', { title:fresh.length && guest < 0 ? say(chapterOf(next).name) : titleOf(stepOf(next)) }) : t('toPath'), () => next ? enter(next) : drawPath());
     if (!next) hide('toPath', true);
     button('second', next === r.step ? '' : t('playAgain'), () => enter(r.step));
+    if (!puzzle) drawMoment();
   } else if (puzzle) {
     button('next', t('backOne'), backOne); button('second', replay, () => again(r));
     button('third', maySkip() ? t('skip') : hintLevel() ? t('hint') : '', () => maySkip() ? skip() : (again(r), hint()));
@@ -481,32 +590,43 @@ function drawEnd() {
 }
 // Back from the card of a puzzle: the last play is taken back and the puzzle goes on.
 function backOne() {
-  const r = ended.r;
-  Object.assign(r, { uid:uid(), rev:undefined, at:0 }); ended = null; run = r;
+  const r = ended.r; run = null;      // the pitch tells of the step back; it is saved below, under a name of its own
+  Object.assign(r, { uid:uid(), rev:undefined, at:0 }); ended = null;
   words2(); show('play');
-  rec?.start({ ...set.snapshot(), mode:r.kind === 'step' ? 'puzzle' : r.kind, step:r.step, try:r.tries, rules:3, back:true, from:slim(r.from), moves:r.moves });
-  if (!view.back()) screenOf().open(stateOf({ ...r, moves:r.moves.slice(0, -1) }), { ...describe(r), guide:null, hints:[] });      // after a reload the pitch has nothing to go back to
-  save.keep(run, view.state().moves); thinking = performance.now();
+  if (!view?.back()) {      // after a reload the pitch has nothing to go back to
+    r.moves = r.moves.slice(0, -1); run = r; const s = r.moves.reduce(play, structuredClone(r.from)); screenOf().open(s, { ...describe(r), guide:null, hints:[] });
+  }
+  run = r; const how = save.keep(r, view.state()); if (how !== 'kept') return elsewhere(how);
+  logStart(r, { mode:r.kind === 'step' ? 'puzzle' : r.kind, back:true }); thinking = performance.now();
 }
 
 // ----- your moment -----
-function openMoment() {
-  const m = save.sync().moment, r = ended?.r.kind === 'moment' ? ended.r : null;
-  if (!m) return drawPath();
-  if (save.data.open.moment?.uid && !r) return resume(save.data.open.moment);
-  openRun({ uid:uid(), slot:'moment', kind:'moment', step:m.step, aim:m.aim, turn:m.turn, tries:(r?.tries ?? 0) + 1, from:m.state, moves:[] });
+function openMoment(note = '', tries = 0) {
+  const m = save.sync().moment, going = save.data.open.moment;
+  if (!m) return drawPath(note && t(note));
+  if (m.solved) {      // solved earlier, and nobody has been given the heart yet
+    if (!pays(save.data.p, m.step)) { dropMoment(); return drawPath(); }
+    ended = { r:{ kind:'moment', step:m.step, from:m.state, send:m.send }, s:{ ...m.state, outcome:'won' }, news:[], cups:[], joined:[], told:true }; run = null; return drawEnd();
+  }
+  if (going && going.uid !== run?.uid) return resume(going);
+  if (rulesOf(m.state) !== RULES) { dropMoment(); return drawPath(t('oldMoment')); }
+  openRun({ uid:uid(), slot:'moment', kind:'moment', step:m.step, aim:m.aim, turn:m.turn, tries:tries + 1, from:m.state, moves:[] }, m.state, note);
 }
-function dropMoment() { save.update(d => { if (d.moment) d.over.push(d.moment.uid); d.moment = null; }); }
+function dropMoment() { const id = save.data.moment?.uid; save.update(d => { if (id && d.moment?.uid === id) { d.over.push(id); d.moment = null; } }); }
+function drawMomentGo() {
+  const m = save.data.moment, heart = m && pays(save.data.p, m.step);
+  hide('momentGo', !m || (m.solved && !heart)); if (m) text('momentGo', (heart ? '♥ ' : '') + t(m.solved ? 'momentGift' : 'momentWaits'));
+}
 function giveHeart(r) {
-  // The heart is given before the card is left: on the path the moment would wait as if it were not solved.
-  hide('gift', false); button('next', ''); button('second', ''); hide('toPath', true);
+  // The solved moment is saved, so after a reload the path still asks who gets the heart.
+  const { uid:id, step } = save.data.moment; hide('gift', false); button('next', ''); button('second', ''); hide('toPath', true);
   $('gifts').replaceChildren(...people().slice().sort((a, b) => a - b).map(i => {
     const b = live('button', 'gift-' + i, undefined, () => {
       let given = false;
-      save.update(d => { if (!d.moment) return; d.p = path.easeWith(d.p, d.moment.step, i); d.over.push(d.moment.uid); d.moment = null; given = true; });
-      rec?.event('moment', { given:i });
+      save.update(d => { if (d.moment?.uid !== id) return; d.p = path.easeWith(d.p, step, i); d.over.push(id); d.moment = null; given = true; });
+      log(r, 'moment', { given:i });
       hide('gift', true); hide('toPath', false); text('report', given ? t('momentGiven', { name:nameOf(i) }) : t('over'));
-      button('second', ''); button('next', t('playAgain'), () => enter(r.step)); $('next').focus({ preventScroll:true });
+      const over = isDone(r.step); button('second', ''); button('next', t(over ? 'toPath' : 'playAgain'), () => over ? drawPath() : enter(r.step)); hide('toPath', over); $('next').focus({ preventScroll:true });
     });
     b.className = 'pick'; b.append(drawn(person(i, { mood:'calm' }), 'who'), el('b', nameOf(i)));
     return b;
@@ -527,19 +647,27 @@ function dailyNote() {
   const today = save.data.days[utcDay()];
   return today ? t('dailyPlayed', { score:today.goals.join(' : ') }) : '';
 }
-function openDaily() {
-  const day = utcDay(), d = path.daily(day);
+function openDaily(day = utcDay(), note = '') {
+  const d = path.daily(day);
   if (!d) return;
   const slot = 'daily:' + day, going = save.sync().open[slot];
   if (going) return resume(going);
-  openRun({ uid:uid(), slot, kind:'daily', day, title:d.title, tries:save.data.days[day] ? 2 : 1, from:d.args.pos ? setPuzzle(d.args) : start(d.args), moves:[] });
+  const from = d.args.pos ? setPuzzle(d.args) : start(d.args);
+  openRun({ uid:uid(), slot, kind:'daily', day, title:d.title, tries:save.data.days[day] ? 2 : 1, from, moves:[] }, from, note);
 }
 $('daily').onclick = () => { if (!dailyBegun()) return; if (dailyOpen()) openDaily(); else drawPath(); };
+// A link names its day: ?daily=2026-12-28. Without one, or with a day that has not come, it means today.
+const asked1 = query.get('daily'), linked = asked1 && asked1 <= utcDay() && path.daily(asked1) ? asked1 : '';
+// The match of an earlier day that can still be played: the one of the link, or the last one left open.
+function earlierDay() {
+  const today = utcDay(), open = Object.values(save.data.open).filter(r => r.kind === 'daily' && r.day < today).map(r => r.day).sort();
+  return linked && linked < today && (open.includes(linked) || !save.data.days[linked]) ? linked : open.at(-1) ?? '';
+}
 // The result and when the goals fell, not how: a friend can still play the same match.
 const MARK = { hit:'🟦', near:'🟥', miss:'⬜' };
 function shareWords() {
   const { r, s } = ended, first = save.data.days[r.day] ?? { goals:s.goals, outcome:s.outcome, marks:[] };
-  return [t('shareTitle', { day:t.day(r.day) }), `${(first.marks ?? []).map(m => MARK[m] ?? '').join('')} ${first.goals.join('-')}`.trim(), `${siteOf(location.origin)}/substitute/?daily&src=friend`].join('\n');
+  return [t('shareTitle', { day:t.day(r.day) }), `${(first.marks ?? []).map(m => MARK[m] ?? '').join('')} ${first.goals.join('-')}`.trim(), `${siteOf(location.origin)}/substitute/?daily=${r.day}&src=friend`].join('\n');
 }
 
 // ----- squad, rules, settings -----
@@ -570,27 +698,25 @@ function drawSquad() {
   }
   $('classic').href = classicUrl(); text('classic', t(old?.open ? 'classicOpen' : 'classic'));
 }
-function drawHow() { words2(); show('how'); $('rules').replaceChildren(...[1,2,3,4,5].map(n => el('li', t('rule' + n)))); }
+function drawHow() { words2(); show('how'); $('rules').replaceChildren(...[1,2,3,4,5,6].map(n => el('li', t('rule' + n)))); }
 let panel = null;
 function drawSettings() { words2(); show('settings'); panel ??= set.panel($('prefs'), { label:id => t('set_' + id), name:(id, v) => t(v), onChange:() => document.body.classList.toggle('still', set.get('motion') === 'still') }); panel(); }
 
 // Another tab changed the save.
-addEventListener('storage', e => {
-  if (auto || e.key !== KEY) return;
-  save.sync();
+addEventListener('storage', e => { if (!auto && e.key === KEY) { save.check(); refresh(); } });
+function refresh() {
   if (screen === 'path') drawPath(); else if (screen === 'squad') drawSquad(); else if (screen === 'chapter') drawChapter(chapterAt);
-  else if (run && !ended && ['play','pause'].includes(screen) && !view.busy()) {
-    if (save.data.over.includes(run.uid)) elsewhere('over'); else if (save.data.open[run.slot]?.uid === run.uid && save.data.open[run.slot].rev !== run.rev) elsewhere('moved');
-  }
-});
-addEventListener('pageshow', e => { if (e.persisted && screen === 'path') drawPath(); });
+  else if (run && !ended && ['play','pause','early'].includes(screen) && !view.busy()) current();
+}
+addEventListener('pageshow', e => { if (e.persisted && !auto) { save.check(); refresh(); } });
 
 drawPath();
 if (query.has('daily') && !auto) openDailyLink();
 // A shared link shows the path with today's match ready, so the recording notice has been seen before anything starts.
 function openDailyLink() {
   if (!dailyBegun()) return;      // the button itself says the date
-  text('dailyNote', dailyNote() || t('dailyOpen')); $('daily').classList.add('call'); $('daily').focus({ preventScroll:true });
+  const b = $(linked && linked === earlierDay() ? 'dailyOld' : 'daily');
+  text('dailyNote', b.id === 'dailyOld' ? '' : dailyNote() || t('dailyOpen')); b.classList.add('call'); b.focus({ preventScroll:true });
 }
 // ?auto=1 plays the first match by itself, without sound, save or record, for the phone check: body[data-auto] says how it ended.
 if (auto) autoPlay();

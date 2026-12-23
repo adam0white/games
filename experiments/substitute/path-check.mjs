@@ -13,6 +13,10 @@ import { stateOf } from './save.js';
 const ALL = process.env.CHECK_ALL === '1', copy = x => JSON.parse(JSON.stringify(x)), clock = n => console.log(`${n} ${(process.cpuUsage().user / 1e6).toFixed(1)} s`);
 const { STEPS, CHAPTERS } = P, step = id => STEPS.find(s => s.id === id), puzzles = STEPS.filter(s => s.kind === 'puzzle'), matches = STEPS.filter(s => s.kind === 'match');
 
+// The new-player bot takes the first of the plays it finds equally good, so one kick-off is one match. With a source of chance it takes any of them: a first match has only twelve kick-offs.
+const chance = a => n => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return Math.floor(((t ^ t >>> 14) >>> 0) / 4294967296 * n); };
+const newBot = (s, pick) => ({ calls:look(s, pick).calls, sub:null });
+
 // ----- full search: every order, every change, any aim -----
 const key = (s, n) => [n, s.side, s.k, s.subs, s.pos, s.opp, s.on, s.bench, s.on.concat(s.bench).map(i => s.en[i] + '' + s.hearts[i] + s.sore[i] + s.ran[i])].join('|');
 function* plays(s, ask) {
@@ -66,24 +70,28 @@ const idea = {
   passToRun:({ s, n }) => has(n, e => e.t === 'pass' && has(n, m => m.t === 'move' && m.at === e.at)),
   inTheWay:({ s, n }) => has(n, e => e.t === 'held'),
   early:({ s, n }) => s.turn === 0 && ran(s, n, (k, q) => C(q) === C(s.opp[s.k])),      // into the column of their ball, in the play before the shot
+  // One of ours without the ball draws the keeper: had he stayed where he was, the keeper would now go to another column.
+  keeperLed:({ s, n }) => { const i = n.jobs.indexOf('guard'); if (n.outcome || i < 0) return false; const to = C(G.scheme(n).to[i]);
+    return G.slots(n).some(k => { if (k === n.k && n.side === 0 || n.pos[k] === s.pos[k]) return false; const pos = n.pos.slice(); pos[k] = s.pos[k]; return new Set([...pos, ...n.opp]).size === pos.length + n.opp.length && C(G.scheme({ ...n, pos }).to[i]) !== to; }); },
   nilPass:({ s, n }) => has(n, e => e.t === 'pass' && s.on[e.k] === 1),
 };
 // needs: without these it cannot be solved. line: my own hand-played solution, one text a play, nobody refuses in it. no: a coach who takes every yes for granted thinks it is quicker.
 const proof = {
-  '1.1':{ needs:['shot'], line:['Efe shoot'] }, '1.2':{ needs:['aside','shot'], line:['Efe b3','Efe shoot'] }, '1.3':{ needs:['pass'], line:['Ela pass Efe','Efe shoot'] }, '1.4':{ needs:['tackleSide'], line:['Umut c3'] },
-  '1.5':{ needs:['pass','passToRun','inTheWay'], line:['Efe b4, Umut pass Efe, Ela c3','Efe shoot'] }, '1.6':{ needs:['tackle','pass'], line:['Umut c2','Umut pass Efe','Efe shoot'] },
-  '2.1':{ needs:['diagonal'], line:['Ela pass Efe','Efe shoot'] }, '2.2':{ needs:['two','pass'], line:['Kaan a4','Umut pass Kaan','Kaan shoot'], no:true }, '2.3':{ needs:['efeBack','pass'], line:['Efe a2, Umut b4','Efe pass Umut, Umut c4','Umut shoot'], no:true },
+  '1.1':{ needs:['shot'], line:['Efe shoot'] }, '1.2':{ needs:['aside','shot'], line:['Efe b3','Efe shoot'] }, '1.3':{ needs:['pass','passToRun'], line:['Efe b3, Ela pass Efe','Efe shoot'] }, '1.4':{ needs:['tackleSide'], line:['Umut c3'] },
+  '1.5':{ needs:['pass','passToRun','inTheWay'], line:['Efe d3, Umut pass Efe, Ela b3','Efe shoot'] }, '1.6':{ needs:['tackle','pass'], line:['Umut c2','Umut pass Efe','Efe shoot'] },
+  '2.2':{ needs:['two','pass'], line:['Kaan a4','Umut pass Kaan','Kaan shoot'], no:true }, '2.3':{ needs:['efeBack','pass'], line:['Efe a2, Umut b4','Efe pass Umut, Umut c4','Umut shoot'], no:true },
   '3.1':{ needs:['through'], line:['Nil pass Efe','Efe shoot'] }, '3.2':{ needs:['shot'], line:['Efe c3','Efe shoot'] }, '3.3':{ needs:['mend','nilPass'], line:['Efe pass Nil','Nil pass Efe, Efe d3','Efe shoot'] }, '5.3':{ needs:['aside','pass'], line:['Ela c2','Efe b3, Ela pass Efe','Efe shoot'] },
   '4.1':{ needs:['stays'], line:['Nil b3','Nil b4, Umut pass Nil','Nil shoot'] }, '4.2':{ needs:['arrow','sideways'], line:['Efe c3, Umut b3'] }, '4.3':{ needs:['change','through'], line:['Nil pass Ela; sub Efe>Nil','Ela shoot'] },
-  '5.1':{ needs:['efeBack','pass'], line:['Efe c3, Ela c2','Efe b3, Ela pass Efe','Efe shoot'], no:true }, '5.2':{ needs:['early'], line:['Kaan a2',''] },
-  '6.1':{ needs:['tackle','pass'], line:['Umut b2','Umut pass Efe','Efe shoot'] }, '6.2':{ needs:['change'], line:['Umut a4; sub Efe>Umut','Umut b4, Ela c3','Umut shoot'] }, '6.3':{ needs:['two','pass'], line:['Kaan c4','Umut pass Kaan','Kaan shoot'], no:true },
+  '5.1':{ needs:['efeBack','keeperLed'], line:['Efe d2, Ela c4','Efe d3','Efe shoot'] }, '5.2':{ needs:['early'], line:['Kaan a2',''] },
+  '6.1':{ needs:['tackle','pass'], line:['Umut b2','Umut pass Efe','Efe shoot'] }, '6.2':{ needs:['change'], line:['Umut a4; sub Efe>Umut','Umut b4, Ela c3','Umut shoot'] },
+  '6.4':{ needs:['pass','passToRun','keeperLed'], line:['Efe b3, Umut c2, Nil pass Efe','Efe b4','Efe shoot'] },
   r1:{ needs:['tackle','pass'], line:['Efe c2, Umut a4','Efe pass Umut','Umut shoot'] }, r2:{ needs:['two','aside','diagonal'], line:['Umut d2, Kaan a5','Umut pass Kaan','Kaan shoot'] }, r3:{ needs:['nilPass','pass'], line:['Efe c3, Nil pass Umut','Umut pass Efe','Efe shoot'], no:true },
   r4:{ needs:['stays'], line:['Nil b3','Nil b4, Umut pass Nil','Nil shoot'] }, r5:{ needs:['arrow'], line:['Nil c3, Umut a4','Nil c4, Umut b4','Nil shoot'] }, r6:{ needs:['arrow','aside'], line:['Nil d3','Nil d4, Umut c4','Umut b4','Umut shoot'] },
 };
-assert.deepEqual(Object.keys(proof), puzzles.map(s => s.id));
+assert.deepEqual(Object.keys(proof).sort(), puzzles.map(s => s.id).sort());
 // The share of different first plays that keep the aim open. 1.1 is one order on an empty pitch, shown by the guide: no floor there.
-// 1.5 has one plan: the lead shows its first order and the line says the other two.
-const band = s => s.id === '1.1' ? [0,1] : s.id === '1.5' ? [.03,.2] : s.chapter === 1 ? [.2,.6] : s.chapter <= 3 ? [.08,.3] : s.chapter <= 6 ? [.025,.17] : [.01,.08];
+// 1.3 and 1.5 have one plan: a lead shows the orders of it, one after the other.
+const band = s => s.id === '1.1' ? [0,1] : s.lead ? [.02,.2] : s.chapter === 1 ? [.2,.6] : s.chapter <= 3 ? [.08,.3] : s.chapter <= 6 ? [.025,.17] : [.01,.08];
 for (const st of puzzles) {
   const s = make(st.at), p = proof[st.id], w = solver(), f = w.firsts(s), good = f.filter(x => x.ok), share = good.length / f.length, [lo, hi] = band(st), n = shortest(st.at);
   assert(good.length, st.id + ' cannot be solved');
@@ -107,12 +115,16 @@ assert(['score','ball','keep'].every(a => puzzles.some(s => s.at.aim === a)));
 // What a puzzle says has to be so: the pass that looks open in 3.2 is walked into, and in 5.2 one play later is too late.
 const at32 = make(step('3.2').at), cut = G.forecast(at32, ['pass1','hold']).cut; assert(cut?.walked); assert.equal(cut.i, 0);
 const at52 = make(step('5.2').at); let late = G.next(at52, ['hold','hold']); assert(G.theyScore(late)); late = G.next(late, ['4','hold']); assert.equal(late.goals[1], 1);
-// 1.5: all three act, and without Ela in the way number 1 takes the pass. 5.3: when the ball changes column the keeper is one play behind it.
+// 1.3: without the run the pass does not help. 1.5: all three act, and without Ela in the way number 2 takes the pass. 6.4: all three act, and the one who leads the keeper away never has the ball. 5.3: when the ball changes column the keeper is one play behind it.
 {
   const s = make(step('1.5').at), f = solver().firsts(s).filter(x => x.ok); assert(f.every(x => !x.calls.includes('hold')), '1.5: somebody can stand around');
-  const go = c => { const n = G.next(s, c); return n.k >= 0 && n.side === 0 ? n.on[n.k] : null; }; assert.equal(go(['13','pass0','10']), 0); assert.equal(go(['13','pass0','hold']), null);
+  const go = c => { const n = G.next(s, c); return n.k >= 0 && n.side === 0 ? n.on[n.k] : null; }; assert.equal(go(['11','pass0','9']), 0); assert.equal(go(['11','pass0','hold']), null); assert.equal(G.forecast(s, ['11','pass0','hold']).cut?.i, 1, 'number 2 is the one the lead names');
+  const x3 = solver().firsts(make(step('1.3').at)).filter(x => x.ok); assert(x3.length && x3.every(x => x.calls[0] === '9' && x.calls[1] === 'pass0'));
+  const x6 = solver().firsts(make(step('6.4').at)).filter(x => x.ok); assert(x6.length && x6.every(x => !x.calls.includes('hold')), '6.4: somebody can stand around');
+  let u = make(step('6.4').at); for (const c of [['9','pass0','6'],['13','hold','hold'],['shoot','hold','hold']]) { assert.notEqual(u.on[u.k], 2); u = G.next(u, c); } assert.equal(u.outcome, 'won');
   const k = G.next(make(step('5.3').at), ['hold','6']), n = G.next(k, ['9','pass0']); assert.equal(C(k.intent.to[0]), C(k.pos[k.k])); assert.equal(C(n.opp[0]), C(k.pos[k.k])); assert(G.canScore(n));
-  for (const st of STEPS) if (st.lead) { const x = solver().firsts(make(st.at)); assert(st.kind === 'puzzle' && !st.guide && x.some(y => y.ok && y.calls[st.lead.k] === st.lead.order), st.id + ': the lead does not lead there'); }
+  for (const st of puzzles) { const n = make(st.at).intent.acts.filter(a => a.act !== 'hold').length; if (n < 2) for (const x of [st.line, st.guide, ...[st.lead ?? []].flat(), ...st.hints].flatMap(y => [y?.en ?? y?.text?.en, y?.tr ?? y?.text?.tr])) assert(!/\barrows? [AB]\b|\bon [AB]\b|\b[AB] oku/.test(x ?? ''), st.id + ': the pitch shows no letter, ' + x); }      // letters stand on the pitch only when he has two arrows
+  for (const st of STEPS) if (st.lead) { const x = solver().firsts(make(st.at)); assert(st.kind === 'puzzle' && !st.guide && x.some(y => y.ok && [st.lead].flat().every(l => !l.order || y.calls[l.k] === l.order)), st.id + ': the lead does not lead there'); }
 }
 // Known bad cases the search has to refuse.
 assert(!solver().win(make(step('1.2').at, 1))); assert(solver().win(make({ ...step('3.1').at, opp:[14,15] }))); assert(!solver({ ban:idea.through }).win(make(step('3.1').at)));
@@ -120,7 +132,7 @@ assert(solver({ ban:idea.through }).win(make({ ...step('3.1').at, opp:[14,15] })
 clock('puzzles');
 
 // ----- texts -----
-const texts = [...STEPS.flatMap(s => [s.title, s.goal, s.line, s.win, s.guide?.text, s.lead?.text, ...s.hints.map(h => h.text)]), ...P.SAYS.flat().map(x => x[1]), ...P.PEACE, ...CHAPTERS.flatMap(c => [c.name, c.about]), P.daily('2026-12-27').title].filter(Boolean);
+const texts = [...STEPS.flatMap(s => [s.title, s.goal, s.line, s.win, s.guide?.text, ...[s.lead ?? []].flat().map(l => l.text), ...s.hints.map(h => h.text)]), ...P.SAYS.flat().map(x => x[1]), ...P.PEACE, ...CHAPTERS.flatMap(c => [c.name, c.about]), P.daily('2026-12-27').title].filter(Boolean);
 for (const x of texts) {
   assert.deepEqual(Object.keys(x), ['en','tr']);
   for (const t of [x.en, x.tr]) assert(t.trim() === t && t && !/[—–]|\u0307|  /.test(t) && t.length <= 120, t);
@@ -155,8 +167,17 @@ const wonState = id => ({ ...P.setup(P.fresh(), id), outcome:'won' }), lostState
   p = r.p; p = P.finish(p, '1.4', wonState('1.4')).p; for (let i = 0; i < 5; i++) p = P.finish(p, 'm1', lostState('m1')).p; assert.deepEqual(P.pass(p, 'm1').p, p, 'a match has to be won');
 }
 const upTo = (id, more = {}) => ({ ...P.fresh(), done:STEPS.slice(0, STEPS.findIndex(s => s.id === id)).map(s => s.id), ...more });
-// As a player comes to a match with nobody talked to. 3.3 mends what Nil holds against Efe, so she is at peace in m3; before the later matches she can be sore again, and is here.
-const arrive = id => id === 'm3' ? P.finish(upTo('3.3'), '3.3', { ...wonState('3.3'), sore:[-1,-1,-1,-1,-1] }).p : upTo(id);
+// As a player comes to a match with nobody talked to. 3.3 mends what Nil holds against Efe. After it she is sore only when a pass to her was refused in the match before.
+const PEACEFUL = [-1,-1,-1,-1,-1], arrive = id => STEPS.findIndex(s => s.id === id) > STEPS.findIndex(s => s.id === '3.3') ? upTo(id, { sore:PEACEFUL }) : upTo(id);
+{ // A grudge: 3.3 ends it and the end is carried on; goals of Efe make none; a refused pass in a match does.
+  const mended = P.finish(upTo('3.3'), '3.3', { ...wonState('3.3'), sore:PEACEFUL }).p; assert.equal(mended.sore[1], -1); assert.equal(P.setup(mended, 'm3').sore[1], -1);
+  // Tells whoever has the ball to pass to Nil whenever he would refuse.
+  const askNil = z => { const o = 'pass' + z.on.indexOf(1); return z.side === 0 && z.on.includes(1) && G.orders(z, z.k).includes(o) && G.reply(z, z.k, o).cause ? { sub:null, calls:z.on.map((_, k) => k === z.k ? o : 'hold') } : null; };
+  let efe = 0, snub = 0;
+  for (const id of ['m3','m4','m6']) for (let i = 0; i < 60; i++) { let z = P.setup(upTo(id, { sore:PEACEFUL }), id, { seed:i }), last = 0; const pick = chance(i); while (!z.outcome) { z = G.play(z, i % 3 === 0 ? choose(z, 'careful') : i % 3 === 1 ? newBot(z, pick) : askNil(z) ?? choose(z, 'careful')); for (const e of z.events) last = e.t === 'snub' ? 1 : e.t === 'mend' ? 0 : last; }
+    if (z.outcome !== 'won') continue; const w = P.finish(upTo(id, { sore:PEACEFUL }), id, z).p; assert.equal(w.sore[1] >= 0, Boolean(last) && !z.bench.includes(1)); snub += w.sore[1] >= 0; efe += z.sore[1] < 0 && w.last.did[0].includes('goals'); }
+  assert(snub > 0, 'no win after a refused pass was seen'); assert(efe > 5, 'matches in which Efe scored more than once and nobody is sore'); console.log(`grudges after ${snub} wins, all from a refused pass; ${efe} wins with two or more goals by Efe and none`);
+}
 { // Hearts, grudges, talks, the heart of a moment.
   const p = upTo('m4', { hearts:[1,2,1,2,1] }), s = { ...P.setup(p, 'm4', { on:[4,0,2], seed:9 }), outcome:'won', hearts:[0,3,2,1,2], sore:[-1,-1,-1,-1,-1] };
   assert.deepEqual(s.on, [0,2,4]); assert.deepEqual(s.bench, [1,3]);
@@ -188,10 +209,11 @@ assert.equal(new Set(days.map(d => P.daily(d).args.team + '/' + P.daily(d).args.
 assert.equal(hash(days.map(P.daily)), '88a4db4058f577de', 'a day that people can already have played has changed');
 assert.equal(hash(days.slice(0, 14).map(d => { const s = G.start(P.daily(d).args); return [s.pos, s.opp, s.side, s.k, s.intent.to]; })), '39d5b1c6fa453132', 'the kick-off of a day has changed');
 
+assert.equal(hash(days.slice(0, 14).map(d => { const { args } = P.daily(d); return Array.from({ length:args.limit - 1 }, (_, t) => P.picture(args, args.seed, t + 1)); })), 'eaef53b7d27f96d5', 'a restart after our goal on some day has changed');
+
 // ----- matches by bots -----
-const newBot = s => ({ calls:look(s).calls, sub:null }), move = (s, bot) => bot === 'new' ? newBot(s) : choose(s, bot);
-const playOut = (s, bot) => { while (!s.outcome) { const m = move(s, bot); s = G.play(s, m); } return s; };
-function rate(first, bot, n) { let w = 0; for (let i = 0; i < n; i++) w += playOut(first(5000 + i), bot).outcome === 'won'; return Math.round(100 * w / n); }
+const playOut = (s, bot, pick) => { while (!s.outcome) s = G.play(s, bot === 'new' ? newBot(s, pick) : choose(s, bot)); return s; };
+function rate(first, bot, n) { let w = 0; for (let i = 0; i < n; i++) w += playOut(first(5000 + i), bot, chance(i * 7919 + 17)).outcome === 'won'; return Math.round(100 * w / n); }
 const TRIOS = [[0,1,2],[0,1,3],[0,1,4],[0,2,3],[0,2,4],[0,3,4],[1,2,3],[1,2,4],[1,3,4],[2,3,4]];
 { // The three that are measured are the three the page puts up for a player who changes nobody: who must start, then the last three (coach.js), then the step's own.
   let kept = [];
@@ -201,14 +223,13 @@ const TRIOS = [[0,1,2],[0,1,3],[0,1,4],[0,2,3],[0,2,4],[0,3,4],[1,2,3],[1,2,4],[
   }
 }
 // What a new player should win, from the first match to the sixth. Within 8 points with CHECK_ALL=1; the quick run has too few matches for that: it only finds a match that has become very different.
-// m3 misses its aim: with Nil at peace, as 3.3 leaves her, the bot wins 51 to 67% from 0-0 at any length, and from 0-1 two of the three trios a player can pick become walls (3 and 12%).
-// So this is a wide gate for a known miss, not an aim that is met. V3.md has the figures and what else was tried.
+// The aim holds for the kick-offs of OPENS in path.js, for the bot that takes any of the plays it finds equally good. With any kick-off m3 is won more often (V3.md).
 const AIM = { m1:50, m2:45, m3:38, m4:32, m5:27, m6:22 }, nNew = ALL ? 1000 : 60, nDeep = ALL ? 200 : 24, near = ALL ? 8 : 16, won = {};
 for (const st of matches) {
   const p = arrive(st.id), first = seed => P.setup(p, st.id, { seed }), a = won[st.id] = rate(first, 'new', nNew), b = rate(first, 'careful', nDeep), c = rate(first, 'obeys', nDeep), early = st.id in AIM;
   console.log(`${st.id} ${G.teams[st.at.team].id.padEnd(7)} ${st.goal.en.padEnd(34)} ${st.at.on.join('')} new ${a} careful ${b} assumes-yes ${c}`);
   assert(st.at.score[0] === 0 && st.at.score[1] <= 1, 'never a goal up');
-  if (early) { if (st.id === 'm3') assert(a >= AIM.m3 && a <= 67 + near - 8, `m3: ${a}`); else assert(Math.abs(a - AIM[st.id]) <= near, `${st.id}: a new player wins ${a}%, not about ${AIM[st.id]}`); }
+  if (early) { assert(Math.abs(a - AIM[st.id]) <= near, `${st.id}: a new player wins ${a}%, not about ${AIM[st.id]}`); }
   assert(b >= (!ALL ? 45 : early ? 75 : 60), `${st.id}: careful ${b}`);      // 24 matches of a coach who wins 70% can come out near 50
   if (st.id !== 'm1') assert(b - c >= 20, `${st.id}: people make no difference, ${b} against ${c}`);
   if (!early && ALL) assert(a > 10 && a < won['m' + st.id[1]], `${st.id}: new ${a}, at the first meeting ${won['m' + st.id[1]]}`);
@@ -224,16 +245,33 @@ if (ALL) for (const id of ['m2','m3']) for (const on of TRIOS) {      // the fir
 // ----- traits, restarts, the talk after a match -----
 { // What about[] says of each opponent is what its jobs do.
   const jobs = id => step(id).at.jobs ?? G.teams[step(id).at.team].jobs, n = (id, j) => jobs(id).filter(x => x === j).length;
-  assert.equal(G.teams[0].arrows, 1); assert(G.teams.slice(1).every(x => x.arrows > 1)); assert(jobs('m2').includes('mid')); assert.equal(n('m3', 'press'), 3); assert(jobs('m3').includes('keep'));
-  assert(jobs('m4').includes('guard')); assert.equal(n('m5', 'mark'), 2); assert.equal(n('m6', 'press'), 3); assert(jobs('m6').includes('guard')); assert.deepEqual(step('m4').at.score, [0,1]);
+  assert(jobs('m1').includes('mid')); assert(jobs('m2').includes('keep')); assert.equal(n('m3', 'press'), 3); assert(G.teams[3].arrows > 1); assert(jobs('m5').includes('guard')); assert.equal(n('m5', 'mark'), 2); assert.equal(n('m6', 'press'), 3); assert(jobs('m6').includes('guard'));
+  for (const i of [4,5,6]) assert.deepEqual(step('m' + i).at.score, [0,1]); for (const i of [1,2,3]) assert.deepEqual(step('m' + i).at.score, [0,0]);
+  // Only one of the six has that keeper, or that many who run to the ball or stay with a man, except the last one, who joins two of the others.
+  assert.deepEqual([1,2,3,4,5,6].map(i => jobs('m' + i).find(x => ['keep','mid','guard'].includes(x))), ['mid','keep','keep','keep','guard','guard']);
   for (const i of [1,2,3,4,5]) { const a = step('m' + i), b = step('n' + i); assert.notDeepEqual([a.at.limit, a.at.score, a.at.en], [b.at.limit, b.at.score, b.at.en]); }
+}
+{ // The twelve kick-offs of a first win: what sets the opponent apart is there in the first plays, and the careful coach's first goal has to deal with it.
+  const keep = z => z.jobs.findIndex(j => ['keep','mid','guard'].includes(j)), kc = z => C(z.opp[keep(z)]);
+  const goal = s => { const h = [s]; while (!s.outcome && h.length < 8) { const b = s; s = G.play(s, choose(s, 'careful')); h.push(s); if (s.goals[0] > b.goals[0]) return { h, n:h.length - 1, col:C(b.pos[b.k]) }; if (s.goals[1] > b.goals[1]) return null; } return null; };
+  const passed = f => f.h.slice(1, f.n).some(x => x.events.some(e => e.t === 'pass' && C(e.from) !== C(e.at))), led = f => f.h.slice(1, f.n).some((x, j) => kc(x) !== kc(f.h[j])) && kc(f.h[f.n - 1]) !== f.col;
+  const early = z => { for (let j = 0; j < 4 && !z.outcome; j++) { if (z.side === 1 && z.intent.acts.length > 1) return true; z = G.play(z, newBot(z)); } return false; };
+  const shows = { m1:(s, f) => [0,3].includes(f.col), m2:(s, f) => led(f) && new Set(f.h.slice(0, -1).filter(x => x.side === 0).map(x => C(x.pos[x.k]))).size > 1, m3:(s, f) => passed(f) && s.jobs.filter((j, i) => j === 'press' && G.dist(s.intent.to[i], s.pos[s.k]) < G.dist(s.opp[i], s.pos[s.k])).length > 1,
+    m4:s => early(s), m5:(s, f) => led(f) && f.h.slice(1, f.n).some(x => x.events.some(e => e.t === 'move' && !e.ball)), m6:(s, f) => led(f) && f.h.slice(1, f.n).some(x => x.events.some(e => e.t === 'pass')) };
+  const share = (id, seeds) => seeds.filter(seed => { const s = G.start({ ...P.setup(arrive(id), id).args, seed }), f = goal(s); return f && shows[id](s, f); }).length / seeds.length, out = [];
+  for (const { id, opens, at } of matches) { if (!opens) { assert(id[0] === 'n'); continue; }
+    assert.equal(new Set(opens).size, 12); assert.equal(share(id, opens), 1, id + ': a kick-off that does not show it'); for (const seed of opens) assert(P.twins({ ...at, on:at.on }, seed) <= (id === 'm1' ? 1 : 0), id);
+    const any = share(id, Array.from({ length:60 }, (_, i) => 5000 + i)); out.push(`${id} ${Math.round(any * 100)}%`);
+    const p = arrive(id), got = new Set(Array.from({ length:12 }, (_, seed) => P.setup(p, id, { seed }).args.seed)); assert.deepEqual([...got].sort((a, b) => a - b), opens);
+    assert.notEqual(P.setup({ ...p, tries:{ [id]:1 } }, id, { seed:3 }).args.seed, P.setup(p, id, { seed:3 }).args.seed); assert(new Set(Array.from({ length:60 }, (_, i) => P.setup({ ...p, done:[...p.done, id] }, id, { seed:5000 + i }).args.seed)).size > 50, id + ': played again it is no longer open'); }
+  console.log(`kick-offs that show what sets the opponent apart: all of the chosen ones, of any others ${out.join(', ')}`); assert(out.every(x => +x.match(/ (\d+)/)[1] < 85), 'the test lets everything through');
 }
 { // The seed setup() takes has fewer restarts that look alike than the seed it was given.
   let given = 0, taken = 0; for (const { id } of matches) for (let i = 0; i < 20; i++) { const p = arrive(id), s = P.setup(p, id, { seed:100 + i * 50 }); given += P.twins(s.args, 100 + i * 50); taken += P.twins(s.args, s.args.seed); }
   console.log(`restarts that look alike: ${given} pairs with the seeds as given, ${taken} with those taken`); assert(given > 60 && taken < given / 4);
   let real = 0; for (const { id } of matches) for (let i = 0; i < 12; i++) { let z = P.setup(arrive(id), id, { seed:700 + i }); const { args } = z; while (!z.outcome) { const was = z.goals[0]; z = G.play(z, choose(z, 'obeys')); if (z.goals[0] > was && !z.outcome && z.on.length === 3) { real++; assert.equal(P.pictureOf(z), P.picture(args, args.seed, z.turn), id + ': a restart in a real match'); } } }
   console.log(`${real} restarts in real matches are those that were worked out before`); assert(real > 40);
-  for (const { id } of matches) assert(new Set(Array.from({ length:60 }, (_, i) => P.setup(P.fresh(), id, { seed:5000 + i }).args.seed)).size >= 59, id + ': seeds side by side bring the same match');
+  for (const { id, opens } of matches) if (!opens) assert(new Set(Array.from({ length:60 }, (_, i) => P.setup(P.fresh(), id, { seed:5000 + i }).args.seed)).size >= 59, id + ': seeds side by side bring the same match');
 }
 { // Every line of a talk is true of the match that was played.
   const p = upTo('m4'); let seen = new Set();
@@ -259,23 +297,55 @@ clock('matches');
 // ----- your moment -----
 {
   const MOST = { score:.3, keep:.7 }, SLICE = 400;      // sets of three orders one slice may try; three players with everything on offer have fewer
-  let asked = 0, against = 0, offered = 0, keeps = 0, slow = 0, slice = 0, most = 0, lines = new Set();
+  let asked = 0, wins = 0, after = 0, against = 0, offered = 0, keeps = 0, slow = 0, slice = 0, most = 0, lines = new Set();
   for (const { id } of matches) for (let i = 0; i < (ALL ? 40 : 4); i++) {
-    const s = playOut(P.setup(arrive(id), id, { seed:900 + i }), 'new'); if (s.outcome === 'won') { assert.equal(P.moment(s), null); continue; }
-    asked++; against += s.goals[1] > step(id).at.score[1];
+    const s = playOut(P.setup(arrive(id), id, { seed:900 + i }), i % 4 ? 'new' : 'careful', chance(i + 3)), won = s.outcome === 'won';
+    if (won) wins++; else asked++; against += !won && s.goals[1] > step(id).at.score[1];
     const t0 = performance.now(), m = P.moment(copy(s)); slow = Math.max(slow, performance.now() - t0);
     const g = P.searchMoment(copy(s)); let r; for (;;) { const t1 = performance.now(); r = g.next(); slice = Math.max(slice, performance.now() - t1); if (r.done) break; most = Math.max(most, r.value); }
     assert.deepEqual(r.value, m); if (!m) continue;
-    offered++; lines.add(m.plays);
+    if (won) after++; else offered++; lines.add(m.plays);
     const q = copy(m.state), f = solver().firsts(q), share = f.filter(x => x.ok).length / f.length;
     assert(share > 0 && share <= MOST[m.aim], `${id}/${i}: ${share}`); assert(q.puzzle && q.limit - q.turn === m.plays && m.turn === q.turn + 1 && q.subs === 0);
     // What the player really did from there does not meet the aim; "stop it" is said only where they really scored, in the last of these plays.
     let x = q, z = G.start(s.args); for (const mv of s.moves.slice(q.turn, q.turn + m.plays)) { if (mv.sub || x.outcome) break; x = G.play(x, mv); } assert.notEqual(x.outcome, 'won');
-    if (m.aim === 'keep') { keeps++; for (const mv of s.moves.slice(0, q.limit - 1)) z = G.play(z, mv); assert.equal(G.play(z, s.moves[q.limit - 1]).goals[1], z.goals[1] + 1); }
+    if (m.aim === 'keep') { keeps += !won; for (const mv of s.moves.slice(0, q.limit - 1)) z = G.play(z, mv); assert.equal(G.play(z, s.moves[q.limit - 1]).goals[1], z.goals[1] + 1); }
     assert.deepEqual(stateOf({ from:q, moves:[] }), q);
   }
-  console.log(`moment: ${offered} of ${asked} matches not won, ${keeps} to stop a goal (they scored in ${against}), plays ${[...lines]}; slowest search ${slow.toFixed(0)} ms, slowest slice ${slice.toFixed(1)} ms, most plays tried in a slice ${most}`);
-  assert(offered >= asked * (ALL ? .7 : .6)); if (ALL) assert(keeps >= against * .5); assert(keeps > 0 && offered > keeps); assert(most > 0 && most <= SLICE);
+  console.log(`moment: ${offered} of ${asked} matches not won and after ${after} of ${wins} wins, ${keeps} to stop a goal (they scored in ${against}), plays ${[...lines]}; slowest search ${slow.toFixed(0)} ms, slowest slice ${slice.toFixed(1)} ms, most plays tried in a slice ${most}`);
+  assert(after > 0 && after >= wins * .15); assert(offered >= asked * (ALL ? .7 : .6)); if (ALL) assert(keeps >= against * .5); assert(keeps > 0 && offered > keeps); assert(most > 0 && most <= SLICE);
   assert.equal(P.moment(null), null); assert.equal(P.moment(G.start()), null); assert.deepEqual(P.searchMoment(null).next(), { value:null, done:true });
+}
+// ----- is it decided? -----
+{
+  const settle = s => { const g = P.settled(s); let r = g.next(), slice = 0; while (!r.done) { const t = performance.now(); r = g.next(); slice = Math.max(slice, performance.now() - t); } return { value:r.value, slice }; };
+  // Every order and every change played out with next(), nothing kept and nothing left out: { won, not } says which ends can be reached. Small enough for the last play, and for the last two without a bench.
+  const ends = (s, out = { won:false, not:false }) => {
+    if (s.outcome) { if (s.outcome === 'won') out.won = true; else out.not = true; return out; }
+    const subs = [null]; if (s.subs) for (const k of G.slots(s)) for (const b of s.bench.keys()) subs.push([k, b]);
+    for (const sub of subs) { const t = G.swap(s, sub), go = calls => { if (out.won && out.not) return; if (calls.length === t.on.length) return void ends(G.next(s, calls, sub), out); for (const o of G.orders(t, calls.length)) if (isNaN(o) || !calls.includes(o)) go([...calls, o]); }; go([]); }
+    return out;
+  };
+  const count = {}; let slow = 0, slice = 0, tried = 0;
+  for (const { id } of matches) for (let i = 0; i < (ALL ? 24 : 4); i++) {
+    const pick = chance(i * 31 + 5); let s = P.setup(arrive(id), id, { seed:300 + i });
+    if (i % 2) s = { ...s, bench:[], subs:0 };
+    while (!s.outcome) {
+      const n = s.limit - s.turn;
+      if (n <= 4) {
+        const t0 = performance.now(), r = settle(copy(s)); slow = Math.max(slow, performance.now() - t0); slice = Math.max(slice, r.slice); const c = count[n] ??= { open:0, won:0, lost:0 }; c[r.value ?? 'open']++;
+        if (n === 1 || n === 2 && !s.subs) { tried++; const e = ends(s); assert.equal(r.value, !e.won ? 'lost' : !e.not ? 'won' : null, `${id}/${i}: ${n} plays left`); }
+        else if (r.value) for (let j = 0; j < 12; j++) { let z = s; while (!z.outcome) { const calls = []; for (const k of G.slots(z)) { const all = G.orders(z, k).filter(o => isNaN(o) || !calls.includes(o)); calls.push(all[pick(all.length)]); } z = G.play(z, j === 0 ? choose(z, 'careful') : j === 1 ? newBot(z, pick) : { sub:null, calls }); } assert.equal(z.outcome === 'won', r.value === 'won', `${id}/${i}: said ${r.value}`); }
+      }
+      s = G.play(s, i % 4 < 2 ? choose(s, 'careful') : newBot(s, pick));
+    }
+    assert.equal(settle(s).value, null, 'a match that is over');
+  }
+  console.log(`decided, by plays left: ${JSON.stringify(count)}; ${tried} against every line played out; slowest ${slow.toFixed(0)} ms, slowest slice ${slice.toFixed(1)} ms`);
+  assert(tried > 30 && Object.values(count).some(c => c.won) && Object.values(count).some(c => c.lost) && Object.values(count).some(c => c.open));
+  // Known cases: a goal up in the last play. He stands before an open goal and one of ours can still take the ball: not decided. Ours only behind him: lost. He is far from the goal: won.
+  const last = (pos, opp) => { const s = { ...G.start({ team:2, limit:10, score:[1,0], on:[0,2,4], bench:[], jobs:['press','press'], seed:1 }), turn:9, side:1, k:0, pos, opp, subs:0 }; s.intent = G.scheme(s); return s; };
+  assert.equal(settle(last([5,3,2], [4,19])).value, null); assert.equal(settle(last([8,3,2], [4,18])).value, 'lost'); assert.equal(settle(last([8,3,2], [17,19])).value, 'won');
+  assert.equal(settle({ ...last([8,3,2], [4,19]), goals:[0,3] }).value, 'lost'); assert.equal(P.settled(null).next().value, null);
 }
 clock('all good');

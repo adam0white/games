@@ -5,6 +5,8 @@ import { answer, squad, cost, HEARTS } from './v3-people.js';
 // Three things stop an arrow: somebody stands on its square (event held), he was tackled this play, or a goal ended the play.
 // PLAYS and DOWN: you come on for the last ten plays, a goal down. FAR: Umut needs this many hearts to go past halfway.
 // NEAR: Ela keeps a team-mate within this many steps. A player stands on row RANGE or higher to shoot; Efe one row lower.
+// RULES goes up with every change that can make a saved match go another way; every state carries it. 4: how the second and the fifth opponent restart (2026-12-23).
+export const RULES = 4;
 export const W = 4, H = 5, TOP = H - 1, SUBS = 3, PLAYS = 10, DOWN = 1, HALF = 2, FAR = 2, NEAR = 2, RANGE = 3;
 export { squad, HEARTS };
 export const IDS = squad.map((_, i) => i);
@@ -17,17 +19,20 @@ export const dist = (a, b) => Math.abs(col(a) - col(b)) + Math.abs(row(a) - row(
 // Three kinds of keeper, all on the last row. keep: the ball's column. mid: the middle column nearer the ball. guard: the column of our man furthest up without the ball.
 // arrows: 2 means the man with the ball has a second arrow for when you stand on the first. shoots: the highest row they shoot from.
 // near: their kick-off starts one row nearer. kick: where ours stand at our kick-off, [column, row]; the first on row 2 has the ball.
+// back: where ours stand when they kick off after our goal. Without it: the shapes of kick, whoever is on row 2 a row lower.
 // Eight shapes each, so that no list of orders learned by heart scores first in more than about a third of the openings (v3-check.mjs measures it).
 export const teams = [
   { id:'sunday',  jobs:['press','mid','press','press'],   arrows:1, shoots:1, near:true,
     kick:[[[1,2],[3,1],[0,2]], [[1,1],[0,2],[2,1]], [[0,2],[1,2],[3,3]], [[0,2],[3,2],[2,2]], [[0,2],[1,1],[3,3]], [[0,2],[1,2],[2,2]], [[3,1],[1,2],[0,1]], [[0,1],[3,3],[1,2]]] },
-  { id:'bus',     jobs:['mark','keep','press','press'],   arrows:2, shoots:2, near:true,
+  { id:'bus',     jobs:['mark','keep','press','press'],   arrows:2, shoots:2,
+    back:[[[1,0],[0,1],[2,1]], [[3,3],[1,1],[0,1]], [[0,1],[2,0],[1,1]], [[2,1],[0,1],[3,3]], [[1,1],[2,3],[0,1]], [[0,1],[3,1],[1,0]], [[0,3],[2,1],[1,1]], [[2,3],[0,1],[1,0]]],
     kick:[[[0,2],[1,2],[2,1]], [[3,3],[1,2],[2,2]], [[0,3],[2,1],[1,2]], [[0,2],[2,2],[1,1]], [[0,2],[1,1],[3,1]], [[1,2],[2,2],[0,2]], [[1,2],[3,2],[2,3]], [[1,3],[0,2],[3,2]]] },
   { id:'hounds',  jobs:['press','keep','press','press'],  arrows:2, shoots:2,
     kick:[[[3,3],[1,1],[0,2]], [[0,2],[2,1],[1,1]], [[1,1],[0,2],[2,2]], [[0,1],[1,2],[3,2]], [[1,2],[3,3],[0,2]], [[0,2],[2,2],[3,1]], [[0,2],[1,2],[3,3]], [[1,2],[2,1],[3,2]]] },
   { id:'foxes',   jobs:['press','guard','press','mark'],  arrows:2, shoots:2,
     kick:[[[1,2],[0,2],[3,1]], [[3,1],[0,2],[1,3]], [[3,1],[0,3],[1,2]], [[2,3],[3,1],[1,2]], [[0,2],[3,2],[1,1]], [[0,2],[1,1],[2,2]], [[0,2],[1,2],[3,1]], [[0,2],[1,2],[2,1]]] },
   { id:'mirrors', jobs:['mark','guard','press','press'],  arrows:2, shoots:2,
+    back:[[[1,0],[0,1],[2,1]], [[1,0],[2,1],[0,2]], [[0,1],[2,0],[1,1]], [[3,1],[0,1],[1,3]], [[1,1],[2,3],[0,1]], [[0,1],[3,1],[1,0]], [[2,3],[0,1],[1,0]], [[1,1],[3,1],[0,0]]],
     kick:[[[3,3],[0,2],[2,1]], [[0,2],[2,3],[1,2]], [[1,2],[3,1],[0,3]], [[0,2],[1,2],[3,3]], [[0,3],[2,1],[1,2]], [[1,1],[0,2],[2,1]], [[0,2],[3,2],[2,3]], [[0,1],[1,2],[3,3]]] },
   { id:'crown',   jobs:['press','guard','press','press'], arrows:2, shoots:2,
     kick:[[[3,1],[2,3],[1,2]], [[0,2],[3,2],[2,2]], [[3,3],[0,1],[1,2]], [[2,3],[0,1],[1,2]], [[0,2],[2,1],[3,3]], [[0,2],[1,2],[3,1]], [[1,1],[0,2],[2,2]], [[1,2],[3,3],[0,2]]] },
@@ -65,8 +70,9 @@ const isKeep = job => job === 'keep' || job === 'mid' || job === 'guard';
 // (row 4 when one of ours stands there). A man who presses starts in front of our ball.
 function kickoff(s, side) {
   const h = fnv1a('kick/' + s.seed + '/' + s.team + '/' + s.turn), rnd = mulberry32(h), n = s.on.length, m = s.jobs.length, turn = rnd() < .5, cols = [0,1,2,3];
-  let shape = teams[s.team].kick[h % teams[s.team].kick.length].map(([c, r]) => [turn ? W - 1 - c : c, r]);
-  const mine = shape.findIndex(([, r]) => r === HALF);
+  const list = side && teams[s.team].back || teams[s.team].kick;
+  let shape = list[h % list.length].map(([c, r]) => [turn ? W - 1 - c : c, r]);
+  const mine = Math.max(0, shape.findIndex(([, r]) => r === HALF));
   // With fewer than three of ours the man with the ball comes first and the places at the end stay empty.
   if (n < 3) shape = [shape[mine], ...shape.filter((_, i) => i !== mine)].slice(0, n);
   const k = n < 3 ? 0 : mine;
@@ -85,7 +91,7 @@ function kickoff(s, side) {
   }
 }
 const five = (a, d) => a ? a.slice() : Array(5).fill(d);
-const base = (d, down) => ({ v:3, team:d.team ?? 0, seed:d.seed ?? 1, turn:0, limit:d.limit ?? PLAYS, goals:d.score ? d.score.slice() : [0, down],
+const base = (d, down) => ({ v:3, rules:RULES, team:d.team ?? 0, seed:d.seed ?? 1, turn:0, limit:d.limit ?? PLAYS, goals:d.score ? d.score.slice() : [0, down],
   jobs:(d.jobs ?? teams[d.team ?? 0].jobs).slice(), met:(d.met ?? GIFTS).slice(), on:(d.on ?? [0,1,2]).slice(), bench:(d.bench ?? IDS.filter(i => !(d.on ?? [0,1,2]).includes(i))).slice(),
   hearts:five(d.hearts, 1), en:d.en ? d.en.slice() : squad.map(p => p.max), ran:five(d.ran, 0), sore:five(d.sore, -1), assist:-1, moves:[], events:[], acts:[], end:null, outcome:'' });
 // A match. A fresh one starts with Nil sore at Efe.

@@ -1,7 +1,10 @@
-// The save of version 3: one key, read again before every change, so two open tabs lose nothing.
-// makeSave(path) gives every page its own copy; nothing is kept in this module.
-import { readJson, writeJson } from '../kit/save.js';
-import { play } from './v3.js';
+// The save of version 3: one key, shared by every open tab. A change is a function of the whole save. It is written at once, and it
+// is made again on whatever the storage holds later if another tab wrote over it or the device could not write (makeSave below).
+import { readJson } from '../kit/save.js';
+import * as v3 from './v3.js';
+
+// The version of the rules a state was made with. States from before the field existed are version 3.
+export const RULES = v3.RULES ?? 3, rulesOf = s => s?.rules ?? 3;
 
 export const KEY = 'substitute:path', OLD = 'substitute:club';
 export const CUPS = ['clean','four','agree','peace','moment','days'];
@@ -11,10 +14,19 @@ const list = (x, ok) => [...new Set(Array.isArray(x) ? x.filter(ok) : [])];
 const word = x => typeof x === 'string' && x.length > 0 && x.length < 80;
 const isDay = x => /^\d{4}-\d{2}-\d{2}$/.test(x);
 
-// A match or puzzle in progress: { uid, slot, kind, step, day, tries, from, moves }. `from` is the whole state before the
-// first play and `moves` is every play since, so the state after a reload is computed by the same rules and is the same.
-export const stateOf = run => run.moves.reduce(play, structuredClone(run.from));
-const isRun = r => word(r?.uid) && word(r.slot) && ['step','daily','moment'].includes(r.kind) && Array.isArray(r.moves) && r.from?.v === 3 && Array.isArray(r.from.pos);
+// A match or puzzle in progress: { uid, slot, kind, step, day, tries, from, moves, now, rev, at, send }. `from` is the whole state before
+// the first play, `moves` is every play since, `now` is the state after the last of them. rev names the write: tab and number.
+// send: every play so far was made while recording was on. Without it nothing about this run is ever sent.
+export const stateOf = run => run.moves.reduce(v3.play, structuredClone(run.from));
+const CORE = ['turn','limit','side','k','goals','pos','opp','on','bench','hearts','en','ran','sore','subs','outcome'];
+const core = s => Object.fromEntries(CORE.map(f => [f, s[f]]));
+// The state a saved run goes on from, or null when today's rules do not lead to the position the player left.
+export function resumed(run) {
+  let s; try { s = stateOf(run); } catch { return null; }
+  if (!Array.isArray(s?.pos) || !s.pos.length) return null;
+  return (run.now ? JSON.stringify(core(s)) === JSON.stringify(core(run.now)) : rulesOf(run.from) === RULES) ? s : null;
+}
+const isRun = r => word(r?.uid) && word(r.slot) && ['step','daily','moment'].includes(r.kind) && Array.isArray(r.moves) && Array.isArray(r.from?.pos);
 function runs(x) {
   const out = {};
   for (const r of Object.values(obj(x)).filter(isRun)) if (!out[r.slot] || (r.at ?? 0) > (out[r.slot].at ?? 0)) out[r.slot] = r;
@@ -28,47 +40,67 @@ const seeds = x => Object.fromEntries(Object.entries(obj(x)).filter(([id, n]) =>
 // met: the people ('p4') and chapters ('bus') whose card the player has seen. A save from before these cards knows everybody who is already there.
 const known = (path, p) => [...path.people(p).map(i => 'p' + i), ...path.CHAPTERS.filter(c => path.isOpen(p, c.steps[0])).map(c => c.id)];
 
-export function makeSave(path, { off = false, onStuck = () => {} } = {}) {
-  const fresh = () => ({ v:1, p:path.fresh(), open:{}, over:[], moment:null, days:{}, cups:[], lineup:[], seeds:{}, met:known(path, path.fresh()) });
+// The number of the last change of each tab that this save contains.
+const TABS = 12, tabs = x => Object.fromEntries(Object.entries(obj(x)).filter(([id, n]) => word(id) && Number.isInteger(n) && n > 0).slice(-TABS));
+
+export function makeSave(path, { off = false, onStuck = () => {}, onRepair = () => {} } = {}) {
+  const fresh = () => ({ v:1, p:path.fresh(), open:{}, over:[], moment:null, days:{}, cups:[], lineup:[], seeds:{}, met:known(path, path.fresh()), by:{} });
   const clean = x => x?.v !== 1 ? fresh() : { v:1, p:path.clean(x.p), seeds:seeds(x.seeds), met:Array.isArray(x.met) ? list(x.met, word).slice(0, 40) : known(path, path.clean(x.p)), open:runs(x.open), over:list(x.over, word).slice(-OVER_MAX),
-    moment:x.moment && word(x.moment.step) && x.moment.state?.v === 3 && !list(x.over, word).includes(x.moment.uid) ? x.moment : null, days:days(x.days), cups:list(x.cups, c => CUPS.includes(c)),
-    lineup:list(x.lineup, i => Number.isInteger(i) && i >= 0 && i < 5).slice(0, 3) };
-  // Only needed when this device could not write: then the page holds changes the storage does not have.
-  function merge(mine, now) {
-    const over = list([...now.over, ...mine.over], word).slice(-OVER_MAX), open = runs([...Object.values(now.open), ...Object.values(mine.open)]);
-    for (const [slot, r] of Object.entries(open)) if (over.includes(r.uid)) delete open[slot];
-    const moment = mine.moment ?? now.moment;
-    return { v:1, p:path.merge(mine.p, now.p), over, open, moment:moment && over.includes(moment.uid) ? null : moment, days:{ ...mine.days, ...now.days }, cups:list([...now.cups, ...mine.cups], word), lineup:mine.lineup, seeds:{ ...now.seeds, ...mine.seeds }, met:list([...now.met, ...mine.met], word) };
-  }
-  let data = clean(off ? null : readJson(KEY)), stuck = false;
+    moment:x.moment && word(x.moment.step) && Array.isArray(x.moment.state?.pos) && !list(x.over, word).includes(x.moment.uid) ? x.moment : null, days:days(x.days), cups:list(x.cups, c => CUPS.includes(c)),
+    lineup:list(x.lineup, i => Number.isInteger(i) && i >= 0 && i < 5).slice(0, 3), by:tabs(x.by) };
+  // The storage and the locks of this page, asked once: a late look must not read those of another page (coach-check.mjs opens many).
+  const box = (() => { try { return globalThis.localStorage; } catch { return null; } })(), locks = globalThis.navigator?.locks;
+  const read = () => { try { return JSON.parse(box.getItem(KEY)); } catch { return null; } };
+  const write = () => { try { box.setItem(KEY, JSON.stringify(data)); return true; } catch { return false; } };
+  const me = Math.random().toString(36).slice(2, 9) || 'tab';
+  // mine: the changes of this tab, oldest first, kept until the storage has held them for KEEP ms.
+  const KEEP = 10000; let data = clean(off ? null : read()), mine = [], count = 0, stuck = false, lost = false, waiting = 0;      // lost: the storage lacked one of them, and the page has not been told
+  // Takes what the storage holds and makes the changes of this tab again that it does not contain.
   function sync() {
     if (off) return data;
-    const now = readJson(KEY);
-    if (now?.v === 1) data = stuck ? merge(data, clean(now)) : clean(now);
+    const now = read(); if (now?.v !== 1) return data;
+    const d = clean(now), held = d.by[me] ?? 0, again = mine.filter(c => c.n > held);
+    for (const c of again) c.change(d);
+    if (again.length) { sign(d); lost = true; }
+    data = d; mine = mine.filter(c => c.n > held || Date.now() - c.at < KEEP);
     return data;
   }
+  const sign = d => { delete d.by[me]; d.by[me] = count; d.by = tabs(d.by); };
+  function put() { const ok = write(); if (!ok || stuck) onStuck(!ok); stuck = !ok; return ok; }
+  // change(d) works on the whole save and may run again later on a newer one: it asks for no time and no chance, and does nothing the second time.
   function update(change) {
     sync();
     const out = change(data);
-    if (!off) { stuck = !writeJson(KEY, data); if (stuck) onStuck(); }
+    if (off) return out;
+    mine.push({ n:++count, change, at:Date.now() }); sign(data); put(); later();
     return out;
   }
+  // Two tabs can read the same save and write one after the other. So each looks again, in turn where the browser has locks.
+  function check() { sync(); if (lost && put()) { lost = false; onRepair(); } }
+  const look = () => { try { return locks?.request ? locks.request(KEY, check).catch(check) : check(); } catch { check(); } };
+  function later() { if (waiting) return; waiting = 1; setTimeout(look, 60); setTimeout(() => { waiting = 0; look(); }, 700); }
+  // Whether this page still has the newest position of a run: 'kept', 'over' (finished in another tab) or 'moved' (played on in another
+  // tab, or another tab has its own match on the same step).
+  const standing = (d, uid, slot, rev) => { const there = d.open[slot]; return d.over.includes(uid) ? 'over' : there && (there.uid !== uid || there.rev !== rev) ? 'moved' : 'kept'; };
+  const next = () => `${me}.${count + 1}`;
+  const shut = (d, uid, slot) => { d.over = [...d.over.filter(x => x !== uid), uid].slice(-OVER_MAX); if (d.open[slot]?.uid === uid) delete d.open[slot]; };
   return {
-    get data() { return data; }, sync, update,
-    // Keeps the match as it stands: 'kept'. 'over' when another tab has finished this one, 'moved' when another tab has
-    // played on in it since this tab last read it, or has its own match on the same step; then nothing is written and the page takes the stored one.
-    keep(run, moves) { return update(d => {
-      const there = d.open[run.slot];
-      if (d.over.includes(run.uid)) return 'over';
-      if (there && (there.uid !== run.uid || there.rev !== run.rev)) return 'moved';
-      run.moves = moves.slice(); run.at = Date.now(); run.rev = (run.rev ?? 0) + 1;
-      d.open = runs({ ...d.open, [run.slot]:structuredClone(run) });
-      return 'kept';
-    }); },
+    get data() { return data; }, get stuck() { return stuck; }, sync, update, check,
+    where(run) { sync(); return standing(data, run.uid, run.slot, run.rev); },
+    // Keeps the match as it stands after a play. Anything but 'kept' writes nothing, and the page takes the stored one.
+    keep(run, state) {
+      const { moves, args, ...now } = state, was = run.rev, r = structuredClone({ ...run, moves, now, rev:next(), at:Date.now() });
+      const how = update(d => { const h = standing(d, r.uid, r.slot, was); if (h === 'kept') d.open = runs({ ...d.open, [r.slot]:structuredClone(r) }); return h; });
+      if (how === 'kept') Object.assign(run, { moves:r.moves, now:r.now, rev:r.rev, at:r.at });
+      return how;
+    },
+    // The run is over: it leaves the list, and credit(d) adds what it brought, all in the same write. `anew`: thrown away, so the next one gets another kick-off.
+    close(run, credit = () => {}, { anew = true } = {}) {
+      const { uid, slot, rev, kind, step } = run;
+      return update(d => { const h = standing(d, uid, slot, rev); if (h !== 'kept') return h; if (kind === 'step' && anew) delete d.seeds[step]; shut(d, uid, slot); credit(d); return h; });
+    },
     // The seed of a step: a new one the first time, then the same one until the step is closed.
-    seed(id) { return update(d => d.seeds[id] ??= 1 + Math.floor(Math.random() * 1e9)); },
-    // Takes it off the list for good. False when another tab did so first.
-    close(run) { return update(d => { if (d.over.includes(run.uid)) return false; if (run.kind === 'step') delete d.seeds[run.step]; d.over = [...d.over, run.uid].slice(-OVER_MAX); if (d.open[run.slot]?.uid === run.uid) delete d.open[run.slot]; return true; }); },
+    seed(id) { const s = 1 + Math.floor(Math.random() * 1e9); return update(d => d.seeds[id] ??= s); },
   };
 }
 

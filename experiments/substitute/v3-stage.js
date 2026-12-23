@@ -489,14 +489,15 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     if (!(next.figures || []).some(f => f.ball)) ball.owner = null;
     ball.free = false; ball.rest = null; marks(); seats(); wake(); if (still || manual) draw(0);
   }
-  const ARROW = { theirs1:{ c:THEM, w:.26, flow:true }, theirs2:{ c:'#c93b52', w:.15, a:.95 }, theirs3:{ c:'#9c3a50', w:.12, a:.9 }, run:{ c:'#ff9aa5', w:.13, a:.95, from:.42 }, order:{ c:US, w:.24, from:.42 }, refused:{ c:'#cfd6e6', w:.13, dash:true, a:.85 }, will:{ c:WILL, w:.24, from:.42 }, pass:{ c:FREE, w:.18, dash:true, bend:.35, stop:.5, flow:true }, shot:{ c:FREE, w:.26, flow:true, stop:.05 } };
+  const ARROW = { theirs1:{ c:THEM, w:.26, flow:true }, theirs2:{ c:'#c93b52', w:.12, a:.75 }, theirs3:{ c:'#9c3a50', w:.12, a:.9 }, run:{ c:'#ff9aa5', w:.11, a:.7, from:.42 }, order:{ c:US, w:.24, from:.42 }, refused:{ c:'#cfd6e6', w:.13, dash:true, a:.85 }, will:{ c:WILL, w:.24, from:.42 }, pass:{ c:FREE, w:.18, dash:true, bend:.35, stop:.5, flow:true }, shot:{ c:FREE, w:.26, flow:true, stop:.05 } };
   function marks() {
     const spot = p => { const f = people.get(p); return f?.go ? [f.go.x, f.go.z] : where(p); };
     ink.begin();
     for (const m of view.marks || []) {
       const q = people.get(m.square)?.sq ?? m.square, k = m.kind;
       if (typeof q !== 'number') { const [x, z] = where(q), c = k === 'will' ? WILL : k === 'danger' ? '#ff2f49' : FREE; if (m.hot) ink.disc(x, z, .5, c, .75); else ink.disc(x, z, .16, c, 1); ink.ring(x, z, .62, .11, c, 1, 1); continue; }
-      if (k === 'danger') { ink.tile(q, '#ff1f3a', .26); ink.hatch(q, '#ff2f49', .62); } else if (k === 'covered') { ink.tile(q, '#1c2b45', .22); ink.hatch(q, '#aab6cc', .5, .5, .1); }
+      if (k === 'danger') { ink.tile(q, '#ff1f3a', .26, { edge:.12 }); ink.hatch(q, '#ff2f49', .62); } else if (k === 'aim') ink.tile(q, '#ff4b5c', .1, { edge:.12, fx:1 });
+      else if (k === 'safe') ink.tile(q, '#5ff0c0', .12, { edge:.12 }); else if (k === 'lane') ink.tile(q, FREE, .42); else if (k === 'theirlane') ink.tile(q, '#ff4058', .5); else if (k === 'covered') { ink.tile(q, '#1c2b45', .22); ink.hatch(q, '#aab6cc', .5, .5, .1); }
       else if (k === 'take') { ink.tile(q, US, m.hot ? .5 : .2, { edge:m.hot ? .17 : .1, fx:1 }); const [x, z] = centre(q); ink.ring(x, z, .8, .1, US, 1, 1); }
       else if (k === 'no') { ink.tile(q, '#7f8aa3', m.hot ? .5 : .3, { edge:.06, edgeAlpha:.8 }); const [x, z] = centre(q); ink.cross(x, z, .26, '#dfe5f2', .9); }
       else { const c = k === 'will' ? WILL : FREE; ink.tile(q, k === 'will' ? '#8a4dff' : c, m.hot ? k === 'will' ? .62 : .5 : .2, { edge:m.hot ? .17 : .085, fx:m.hot ? 0 : 1 }); if (!m.hot) { const [x, z] = centre(q); ink.disc(x, z, .13, c, .85); } }
@@ -645,9 +646,10 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   }
 
   // ----- one frame -----
-  let prev = 0, id = 0, dead = false, awake = 2, slow = 0, frames = 0; const manual = Boolean(globalThis.STAGE_CLOCK), joy = [0, 0];
-  const wake = () => { awake = 1.2; if (!id && !dead && !manual) { prev = performance.now(); id = requestAnimationFrame(tick); } };
+  let prev = 0, id = 0, dead = false, halted = false, awake = 2, slow = 0, frames = 0; const manual = Boolean(globalThis.STAGE_CLOCK), joy = [0, 0];
+  const wake = () => { awake = 1.2; if (!id && !dead && !halted && !manual) { prev = performance.now(); id = requestAnimationFrame(tick); } };
   function draw(dt) {
+    if (halted) return;
     clock.value += dt; awake -= dt;
     for (const f of people.values()) { f.run = 0; f.base ??= pose({}); if (f.go) { const g = f.go; g.t += dt; const u = Math.min(1, g.t / g.d); travel(f, [g.x0, g.z0], [g.x, g.z], u, dt); if (u >= 1) { f.go = null; f.dir = null; } } }
     lens.want = null; trail.on = false;
@@ -681,11 +683,11 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     if (cut && cut.clips.length && cut.clips.every(c => c.over)) { const c = cut; cut = null; tense = 0; for (const f of people.values()) f.dir = null; if (!ball.owner) ball.rest = [ball.x, ball.z]; c.done(); }
   }
   function tick(now) {
-    id = 0; if (dead) return; const dt = Math.min(.05, (now - prev) / 1000);
+    id = 0; if (dead || halted) return; const dt = Math.min(.05, (now - prev) / 1000);
     // At rest people only breathe: 30 frames a second is enough and saves the battery.
     if (!cut && awake < 0 && now - prev < 30) { id = requestAnimationFrame(tick); return; }
     if (cut && now - prev < 100) { frames++; slow += now - prev; if (frames === 90) { if (slow / frames > 21 && ratio > 1.25) { ratio = Math.max(1.25, ratio - .4); R.setPixelRatio(ratio); R.setSize(W, H, false); } frames = slow = 0; } }
-    prev = now; draw(dt); if (!still || awake > 0 && cut) id = requestAnimationFrame(tick);
+    prev = now; draw(dt); if (!still || cut) id = requestAnimationFrame(tick);
   }
 
   // ----- the page's questions -----
@@ -720,7 +722,14 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     for (const x of bin) x.dispose(); bin.clear(); people.clear(); ghosts.clear(); bodies.clear(); scene.clear(); R.renderLists.dispose(); R.dispose();
     return { geometries:R.info.memory.geometries, textures:R.info.memory.textures };
   }
+  // While the pitch is not shown: no frames, and nothing of it stays on the graphics card. three.js sends the pitch again at the next frame; the figures are built again by show().
+  function stop() {
+    if (dead || halted) return; finish(); marksOff(); halted = true; if (id) cancelAnimationFrame(id); id = 0;
+    for (const f of people.values()) unrig(f); for (const b of bodies.values()) drop(b.geo); people.clear(); bodies.clear(); coach = null; view = {}; ball.owner = null; ball.rest = null; ball.free = false;
+    for (const x of bin) if (x.isBufferGeometry || x.isTexture) x.dispose(); R.renderLists.dispose();
+  }
+  function go() { if (dead || !halted) return; halted = false; wake(); }
   resize();
-  return { resize, show, play, finish, calm(on) { still = on; wake(); }, project, pick, dispose, stats, step:draw,
+  return { stop, go, resize, show, play, finish, calm(on) { if (on && !still) finish(); still = on; wake(); }, project, pick, dispose, stats, step:draw,
     busy:() => Boolean(cut), seen, where:() => Object.fromEntries([['ball', ball.owner], ...[...people.values()].filter(f => !f.coach).map(f => { const [x, z] = f.sq == null ? [f.x, f.z] : centre(f.sq); return [f.id, { sq:f.sq, off:Math.hypot(f.x - x, f.z - z) }]; })]) };
 }
