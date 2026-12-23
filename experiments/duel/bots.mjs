@@ -190,9 +190,9 @@ for (const kind of KINDS) {
 //    Duels option and the open ranks allow, first to winFor(rank) duels.
 const RANK_SEEDS = QUICK ? 16 : 40;
 const rankBot = (rank, opt, seed) => makeBot(rankSkill(MUTATE_RANK ? Math.max(0, RANKS + 1 - rank) : rank, opt), seed);
-function ladderMatch(rank, who, seed, { bot = 'fair', series = '5', rotation = 'mixed' } = {}) {
+function ladderMatch(rank, who, seed, { bot = 'fair', series = '5', rotation = 'mixed', first = null } = {}) { // Balloon second at rank 0, as main.js start() deals it
   const me = who === 'idle' ? idle : typeof who === 'object' ? who : makeBot(who, seed);
-  return play({ seed: seed * 131 + rank, kinds: deckFor(rotation, rank, rank), win: winFor(rank, series) }, me, rankBot(rank, bot, seed + 5000)).s;
+  return play({ seed: seed * 131, kinds: deckFor(rotation, rank, rank), win: winFor(rank, series), first, second: rank === 0 ? 'pump' : null }, me, rankBot(rank, bot, seed + 5000)).s;
 }
 const shareAt = (rank, who, opts = {}, n = RANK_SEEDS) => { let w = 0; for (let seed = 1; seed <= n; seed++) if (ladderMatch(rank, who, seed, opts).winner === 0) w++; return w / n; };
 const SHOW = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -213,6 +213,8 @@ console.log(`\nThe ladder: full matches, ${RANK_SEEDS} seeds per rank, the same 
   const ordered = pool.every((v, r) => r === 0 || v <= pool[r - 1] + 0.02 + 1e-9) && pool[0] - pool[FINAL] >= 0.4;
   claim(ordered, `ranks are ordered by win rate: the pool's share falls rank by rank (${pool.map(v => pct(v * 100, 100)).join(' ')}; each step at most 2 points up, rank 0 at least 40 points over the final)`);
   claim(table.clumsy[0] >= 0.65, `a clumsy player gets off rank 0: wins ${pct(table.clumsy[0] * 100, 100)}`);
+  const opening = ['clumsy', 'careful'].map(who => shareAt(0, who, { first: 'tug' })); // a phone's first match of all opens with Tug of war
+  claim(opening[0] >= 0.65, `the first match of all (Tug of war, then Balloon) is one a clumsy player wins: ${pct(opening[0] * 100, 100)} (careful ${pct(opening[1] * 100, 100)})`);
   claim(table.careful[FINAL] >= 0.5, `a careful player can win the final (best of 7): ${pct(table.careful[FINAL] * 100, 100)}`);
   // Measured where no share sits at 0% or 100% under the fair bot (a medium player at rank 2 is near 0% already).
   const g = ['gentle', 'fair', 'fierce'].map(opt => shareAt(5, 'careful', { bot: opt }));

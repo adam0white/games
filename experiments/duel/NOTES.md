@@ -9,10 +9,10 @@ history (`git log -p -- experiments/duel/NOTES.md`, before 2026-12-22).
 - `sim.js`: the rules. Pure, seeded (mulberry32), fixed step 1/60 s, both sides resolve on the same tick. `KINDS` only grows at the end (a match by link sends a kind as its index).
 - `brain.js`: the bots. Each sees a view delayed by its reaction time; taps are capped at a thumb's rate (`THUMB`). `LADDER` is one gradient on `kit/curve.js`; `rankSkill(rank, bot)` takes fractions.
 - `ladder.js`: ranks, unlocks, the Duels sets (`ROTATION`), match length. `run.js`: the endless run's rules and record. Both pure.
-- `net.js`, `friend.js`, `channel.mjs`: playing a friend by link (lockstep through the lab-ai `Room` relay). Not touched since 2026-12-02; `VERSION` 5.
+- `net.js`, `friend.js`, `channel.mjs`: playing a friend by link (lockstep through the lab-ai `Room` relay). `VERSION` 5 since 2026-12-02; the 2026-12-22 fixes below change what one phone does, not the messages or the rules.
 - `main.js`, `index.html`, `words.js` (every string, English and Turkish), `art.js`.
 - `bots.mjs` (claims; `--quick`, `--mutate`, `--mutate=rank`, `--mutate=late`, `--friend`), `link-bots.mjs`.
-- `check.mjs` (Playwright; `node check.mjs chromium practice` and `node check.mjs chromium polish` run those parts alone), `link-check.mjs`, `relay-check.mjs`.
+- `check.mjs` (Playwright; `node check.mjs chromium practice`, `polish` or `linked` runs that part alone; `linked` is two Chromium phones on the real relay room), `link-check.mjs`, `relay-check.mjs`.
 
 ## Rules in short
 
@@ -48,7 +48,7 @@ without repeats; a draw scores for nobody; hard cap 12 duels.
 - `duel-ladder`: `{top, ranks:{<rank>:{won,run,best}}, crowns}`. `duel:hint`. sessionStorage `kit-relay:duel:<CODE>`.
 - `duel-run` (2026-12-22): `{v:1, best, runs, day, dayBest, streak, bestStreak}`; `day` is the UTC day on which the latest run lost its last heart. Finishing a run writes this key only, never `duel-save` or `duel-ladder` (a run is not a match).
 - Options through `kit/settings.js`: `duel:set:bot|series|rotation|look` (2026-11-29), `duel:set:partner` (practice), `duel:set:buzz` and `duel:set:voice` (2026-12-22).
-- Lab records: `rec.start({solo, strength, rank, ...snapshots})`, `rec.event('duel', {kind, winner, ms, solo})`, `rec.end(...)`. Practice adds `practice`; a run adds `run: true` and the bot's `rank`, and ends as `played`. Leave both out of ladder numbers.
+- Lab records: `rec.start({solo, strength, rank, ...snapshots})`, `rec.event('duel', {kind, winner, ms, solo})`, `rec.end(...)`. A match by link records `link: true` and `look`, and not the options it ignores. Practice adds `practice`; a run adds `run: true` and the bot's `rank`, and ends as `played`. Leave both out of ladder numbers.
 
 ## 2026-12-22: polish round
 
@@ -90,7 +90,18 @@ Only the run's bot claims (slice 3) were written before their numbers; the climb
 - **Run card**: "Best: 0" after runs without a win; redrawn on `visibilitychange`. Each medal has a name for a screen reader: which one, the wins it asks, earned or not.
 - Checks: speech and vibration are replaced by recorders with Sound on; the run check has another tab write all three keys mid-run and moves the clock a day on during the last result card; the seed step compares the first two practice sets (the old formula gave 1, 1, 2). Each step was run against a mutation of the code it guards (list in the commit message).
 
+### Second round (same day): bugs of a match by link
+
+- **When a match by link counts.** It used to count in the frame it ended, before the friend's last state could arrive. Now the end card waits for it (`friend.js agreed`, read off the ordinary input frames; about one trip of the line), with "Waiting for your friend…" after 0.3 s and the result after 2.5 s at most. `fileLink` (match count and lab record, once) runs when the last states agree, or when they can no longer be compared: the friend is out of the room once the 2.5 s are up (this phone's own line being up; not the 20 s after which the friend is given up), or this player leaves, starts the next match or closes the page. A result shown after 2.5 s with the friend still in the room is not counted until then. A mismatch before counting is never counted and is recorded as `left`, `why: outOfStep`; one after counting is ignored (the card must not say "does not count" about a match that did).
+- **A friend who leaves as the match ends**: their page sends its last inputs and state before the goodbye (`flush`), this page steps the closing ticks, shows the result with "Your friend left.", and the button plays the bot.
+- **A guest that reloads while the phones meet** gets its match: the host forgets the old page's nonce and round trip when it goes.
+- **Taps**: one made in the count-in is dropped by link as on one phone (`net.js tapsFor`), and a thumb held in the count-in is sent as not held (`heldFrom`), so one lifted before the go does nothing in Beetle sumo and one still down shoves an input delay after the go; keyboard taps join the touch queue, so a third press in one tick is kept; in Beetle sumo a press shorter than a tick shoves, on every kind of match (`tapHolds`; pointers, Space and Q, not the circle keys).
+- **`bots.mjs` section 5** plays the same seeds at every rank and deals Balloon second at rank 0, as the page does, and the first match of all (Tug of war first) has its own claim. The shares moved by the seeds alone; no bot changed (a careful player at The Final: 60% before, 80% now, 40 matches).
+- Not built: the slow clock for agents (`?labPace`), by decision.
+
 ### Known, left
+
+- A page the system kills without `pagehide` while a result is shown but not yet counted loses that match's count.
 
 - `?room=CODE` rejoins on reload (older). A reload in the middle of a run loses the run unless the page got `pagehide`.
 - `start()` with `?seed=` can reach seed 0, which the sim maps to 1 (tests only).
