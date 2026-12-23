@@ -1371,6 +1371,9 @@ async function polishTour(browser, phone) {
     page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
     await context.route(u => !String(u).startsWith(base), r => r.fulfill({ status: 204, body: '' }));
     await page.addInitScript(([save, set]) => {
+      // window.dayShift moves the page's date by that many ms (Date only: performance and the reload record are untouched)
+      const Real = Date; window.dayShift = 0;
+      window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + window.dayShift); } static now() { return Real.now() + window.dayShift; } };
       if (localStorage.getItem('__seeded')) return;
       localStorage.setItem('__seeded', '1'); localStorage.setItem('borrowed-save', JSON.stringify(save));
       for (const [k, v] of Object.entries(set)) localStorage.setItem('borrowed:set:' + k, v);
@@ -1463,6 +1466,13 @@ async function polishTour(browser, phone) {
       assert.equal((await state(page)).deadly.name, deadly);
       await page.locator('#pause').tap(); await page.locator('#toMenu').tap();
     }
+    // the chip's own threshold: a fifth above the classic pace (case 3, Child: 1.23), not above it (case 1)
+    for (const [n, chip] of [[3, '×1.2'], [1, null]]) {
+      const run = newRun(caseSeed(n), { plan: planOf(n) });
+      await resume(page, run); await until(page, () => window.borrowedState().parTicks, 'the candle is drawn', 4000);
+      const now = await state(page); assert.equal(now.burnChip, chip, `case ${n} burns ${(now.burn / 0.15).toFixed(3)} times the classic pace: chip ${chip}`);
+      await page.locator('#pause').tap(); await page.locator('#toMenu').tap();
+    }
     // the dark memory of this chapter cannot be settled first: its puzzle says another memory holds the clue
     const s = lastChapter(seed, { plan }, 100), sp = s.spots.find(q => q.lock === 'dark');
     assert.ok(solvePuzzle(s.faces, s.known, sp.puzzle) < 0, 'the pair is undecided at the start of the chapter');
@@ -1538,12 +1548,24 @@ async function polishTour(browser, phone) {
     assert.ok(kindsOf(sp.dims).length < sp.dims.length, 'the deal holds a kind twice');
     const page = await open({ set: { notebook: 'on' }, query: '&seed=9' });
     await page.locator('#play').tap(); await playing(page);
+    // What the page draws, not what the rules say: each orb, photograph and memory card names the kinds it drew.
+    const drew = async what => (await state(page)).kindsDrawn.filter(q => q.what === what).map(q => q.dims.join(''));
+    await goTo(page, sp.x, sp.y, st => st.ready.glow);
+    const orbs = await drew('orb');
+    assert.ok(orbs.includes('0') && !orbs.includes('00'), `the orb shows one icon (${orbs})`);
     await openMemory(page, 9, 0, 'dark'); const pz = await waitPuzzle(page);
+    const photos = await drew('photo');
+    assert.ok(photos.length >= 2 && photos.every(d => d === '0'), `each photograph shows one thing (${photos})`);
     assert.deepEqual((await state(page)).spots.find(q => q.lock === 'dark').dims, sp.dims, 'the deal itself is untouched');
     await tap(page, pz.later); await playing(page);
     await tap(page, (await state(page)).buttons.notes); await until(page, () => window.borrowedState().notes.open, 'the notebook opens', 3000);
     const kinds = await page.evaluate(() => document.querySelector('#notesMemories [data-lock="dark"] .kinds')?.dataset.kinds);
     assert.equal(kinds, kindsOf(sp.dims).join(''), `the notebook lists each kind once (${kinds})`);
+    await page.locator('#notesBack').tap(); await playing(page);
+    const at = t.start ?? { x: Math.floor(t.px), y: Math.floor(t.py) }; await goTo(page, at.x, at.y); await goTo(page, sp.x, sp.y, atMemory('dark')); // step away, then back
+    await tap(page, (await waitPuzzle(page)).show); await until(page, () => window.borrowedState().memoryShowing, 'the memory card', 6000);
+    await until(page, () => window.borrowedState().kindsDrawn.some(q => q.what === 'memory'), 'the card is drawn', 3000);
+    assert.deepEqual(await drew('memory'), ['0'], 'the memory card shows one thing');
     await page.context().close();
   });
 
@@ -1610,6 +1632,22 @@ async function polishTour(browser, phone) {
     const fresh = await open(); assert.equal(await fresh.locator('#daily .week').count(), 0, 'a player with no Daily sees the plain button'); await fresh.context().close();
   });
 
+  await step('a Daily end card left open past midnight replays its own day without a score; the menu deals the new day', async () => {
+    const seed = dailySeed(now.getFullYear(), now.getMonth() + 1, now.getDate()), page = await open();
+    await resume(page, lastChapter(seed, { lies: true }), 'daily');
+    await nameAnswer(page); await until(page, () => window.borrowedState().screen === 'done', 'the end card');
+    const kept = (await stored(page)).daily; assert.deepEqual(Object.keys(kept), [DAY]);
+    await page.evaluate(() => { window.dayShift = 864e5; });
+    assert.equal((await page.locator('#again').innerText()).trim(), 'Replay · no score');
+    await page.locator('#again').tap(); await playing(page);
+    assert.equal((await state(page)).seed, seed, 'the replay is the same day');
+    await life(page);
+    assert.deepEqual((await stored(page)).daily, kept, 'and no day gains or changes a score');
+    await page.locator('#doneMenu').tap(); await page.locator('#daily').tap(); await playing(page);
+    assert.notEqual((await state(page)).seed, seed, 'the menu deals the new day');
+    await page.context().close();
+  });
+
   await step('a new end card opens at its top at 320x568, after the last one was scrolled down', async () => {
     const page = await open({ w: 320, h: 568, query: '&seed=11' });
     await page.locator('#play').tap(); await playing(page); await life(page);
@@ -1629,9 +1667,17 @@ async function polishTour(browser, phone) {
     await until(page, () => !document.querySelector('#seekRole').hidden, 'the offer');
     assert.equal((await page.locator('#galleryRole').innerText()).trim(), 'A lost self. Sets no Best.', 'the offer says it sets no Best and does not name the role');
     assert.equal(await visible(page, '#galleryKeepsake'), false);
+    // left at once and begun again: another life, not the one already seen
     await page.locator('#seekRole').tap(); await playing(page);
+    const left = (await state(page)).seed;
+    await page.locator('#pause').tap(); await page.locator('#toMenu').tap();
+    await until(page, () => window.borrowedState().galleryCells?.length === 16, 'the gallery again');
+    const again = (await state(page)).galleryCells.find(c => c.id === 7);
+    await page.touchscreen.tap(again.x, again.y); await until(page, () => !document.querySelector('#seekRole').hidden, 'the offer again');
+    await page.locator('#seekRole').tap(); await playing(page);
+    assert.notEqual((await state(page)).seed, left, 'a search left and begun again deals another life');
     const st = await state(page), missing = Array.from({ length: 16 }, (_, i) => i).filter(i => i !== 1 && i !== 4);
-    assert.equal(st.mode, 'seek'); assert.equal(st.seed, seedWithRole(7, (0x5eed0000 + 5 * 97 + 7) >>> 0, 200, missing), 'the life is the one the rules pick');
+    assert.equal(st.mode, 'seek'); assert.equal(st.seed, seedWithRole(7, (0x5eed0000 + (5 + 1) * 97 + 7) >>> 0, 200, missing), 'the life is the one the rules pick');
     assert.ok(rolesOf(st.seed).includes(7), 'and it holds the lost self');
     assert.equal(st.par, null);
     await life(page);
@@ -1644,6 +1690,22 @@ async function polishTour(browser, phone) {
     await page.locator('#doneAlbum').tap(); await page.locator('#albumPrev').tap();
     assert.equal(await page.locator('#albumCaption').innerText(), 'You remember your life! · 0 of 3 right', 'a page saved before this round reads as it did');
     await page.context().close();
+    // small screens: a circle is small, so the width between circles belongs to it; the key line names the search
+    for (const [w, h] of [[320, 568], [568, 320]]) {
+      const page = await open({ w, h, save: saveOf({ gallery: { 1: 1, 4: 1 }, album: [old] }) });
+      await until(page, () => window.borrowedState().galleryCells?.length === 16, 'the gallery');
+      const cell = (await state(page)).galleryCells.find(c => c.id === 5);
+      assert.ok(cell.w >= 30, `a circle takes taps ${Math.round(cell.w)} px wide at ${w}x${h}`);
+      await page.locator('#gallery').scrollIntoViewIfNeeded(); await sleep(100);
+      const seen = (await state(page)).galleryCells.find(c => c.id === 5);
+      await page.touchscreen.tap(seen.x - cell.w / 2 + 2, seen.y); await sleep(100);
+      assert.equal((await state(page)).galleryPick?.id, 5, 'a tap near the edge of its share picks that circle, not its neighbour');
+      assert.ok(/look for a lost self/.test(await page.locator('#gallery').getAttribute('aria-description')), 'the key line names the search');
+      await page.context().close();
+    }
+    const link = await open({ query: '&seed=11' });
+    assert.ok(!/look for/.test(await link.locator('#gallery').getAttribute('aria-description')), 'a ?seed= link offers no search, and its key line none');
+    await link.context().close();
   });
   assert.deepEqual(errors, [], 'page errors');
   assert.equal(failures.length, 0, `${failures.length} step(s) failed`);

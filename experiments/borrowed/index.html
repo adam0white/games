@@ -416,7 +416,8 @@ let pz = null;
 // The star goals of the case in play ([two stars, three stars] in years), and where the HUD drew their ticks.
 let par = null, parTicks = null, burnChip = null;
 // Pointing hands drawn in the last frame (the checks read it: with hands off there are none).
-let handsDrawn = 0;
+let handsDrawn = 0, kindsDrawn = [];
+// kindsDrawn: the kinds each orb, photograph and memory card drew this frame, for the browser check.
 const point = (...a) => { handsDrawn++; hand(...a); };
 const DEADLY = '#ff5a4a'; // a price that would end the life, as on the ability bar
 let vignette = null, selected = -1, reveal = null, flash = null, nope = null, heartT = 0, newRoles = 0, chapterCard = { t: 0 }, nextBtn = null, chapterMenuBtn = null;
@@ -525,7 +526,8 @@ function continueRun() {
 $('continueRun').addEventListener('click', continueRun);
 // kind: 'case' (Play: the next case of the book, or case n), 'daily' (the whole life of the day). A ?seed= link plays
 // the whole classic life on that seed.
-function begin(kind = 'case', n = 0) {
+// day: the date key of an earlier Daily to replay (an end card left open past midnight); without it, today's.
+function begin(kind = 'case', n = 0, day = null) {
   clearCheckpoint();
   syncSave();
   snd.unlock();
@@ -533,16 +535,18 @@ function begin(kind = 'case', n = 0) {
   mode = daily ? 'daily' : seek ? 'seek' : urlSeed !== null ? 'free' : 'case';
   seekRole = seek ? n : null;
   caseN = mode === 'case' ? (n || nextCase(save.book)) : 0;
-  const d = sharedDate();
+  const d = daily && day ? new Date(...day.split('-').map((v, i) => v - (i === 1))) : sharedDate();
   dayKey = today(d);
   const tries = save.book.tries[caseN] ?? 0;
-  // A search starts from a number of its own for each life played, so two searches for one role deal two lives.
-  const seekFrom = (0x5eed0000 + save.runs * 97 + (seekRole ?? 0)) >>> 0;
+  // A search starts from a number of its own for each life played or search begun (save.seeks, optional), so two
+  // searches for one role deal two lives, also when the first was left.
+  const seekFrom = (0x5eed0000 + (save.runs + (save.seeks ?? 0)) * 97 + (seekRole ?? 0)) >>> 0;
   seed = daily ? dailySeed(d.getFullYear(), d.getMonth() + 1, d.getDate()) : seek ? (seedWithRole(seekRole, seekFrom, 200, missingRoles()) ?? seekFrom) : (urlSeed ?? caseSeed(caseN, tries));
   const plan = mode === 'case' ? planOf(caseN, { pace: opts.get('pace') }) : undefined;
   // The Reveal price in force is fixed here and travels in the run; the Daily always charges SHOW.
   s = newRun(seed, { lies: daily || LIES, plan, show: daily ? SHOW : Number(opts.get('reveal')) });
   if (mode === 'case') { save.book.tries[caseN] = tries + 1; store(); }
+  if (seek) { save.seeks = (save.seeks ?? 0) + 1; store(); }
   par = mode === 'case' ? starTargets(s) : null;
   shownLife = s.life; touched = false; newRoles = 0; counting = false; scoringLine(); updateGuide(true);
   hints.ability = {};
@@ -893,6 +897,7 @@ function photo(fr, x, y, w, h, time, frame = '#efe4c8', ctx = g) {
     for (let k = 1; k < 6; k++) { ctx.beginPath(); ctx.moveTo(ix + k * iw / 6, iy + ih * 0.78); ctx.lineTo(ix + k * iw / 6 + (k - 3) * 6, iy + ih); ctx.stroke(); }
   }
   const objs = kindsOf(fr.dims).map(d => [d, fr.vals[fr.dims.indexOf(d)]]).filter(([d]) => d !== 3); // a kind held twice is drawn once
+  if (ctx === g) kindsDrawn.push({ what: 'photo', dims: objs.map(([d]) => d) });
   const R = Math.min(iw * (objs.length === 1 ? 0.30 : 0.44 / objs.length), ih * 0.40);
   objs.forEach(([d, v], k) => {
     const cx = ix + iw * ((k + 0.5) / objs.length), cy = iy + ih * (pi >= 0 ? 0.58 : 0.5);
@@ -1485,7 +1490,7 @@ function showEnd() {
       const wax = document.createElement('span'); wax.className = 'wax'; $('doneStars').append(wax);
       $('doneStars').setAttribute('aria-label', t('starsLine', { n: num(stars) }) + ' · ' + t('cleanProof'));
       $('doneChose').textContent = t('cleanProof');
-    } else if (solvedRun(s) && !save.book.clean?.[caseN]) $('doneChose').textContent = t('sealHow');
+    } else if (solvedRun(s) && s.lies && !save.book.clean?.[caseN]) $('doneChose').textContent = t('sealHow');
     $('again').textContent = t(solvedRun(s) ? (nextCase(save.book) !== caseN ? 'nextCase' : 'again') : 'tryAgain');
   } else {
     if (lucky && s.status === 'remembered') $('doneChose').textContent = t('guessed');
@@ -1569,7 +1574,7 @@ function frame(now) {
 const hash = (x, y, k = 0) => { let h = (x * 374761393 + y * 668265263 + k * 1442695041) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return (h ^ (h >>> 16)) / 4294967296; }; // between -0.5 and 0.5 as often as 0 to 1: kept, since rock or tree on each wall depends on it
 function draw(alpha) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  handsDrawn = 0;
+  handsDrawn = 0; kindsDrawn = [];
   notesRect = null; // set again below when the corner button is drawn
   const time = (clock + alpha) / 60;
   sky(time);
@@ -1869,6 +1874,7 @@ function unsolved(X, Y, time) {
 // The kinds of memory a lock holds. A kind you already know shows its picture, dimmed: nothing new there.
 function kinds(dims, X, Y, r, time) {
   dims = kindsOf(dims); // a memory can hold one kind twice (lab-57c F15): one icon
+  kindsDrawn.push({ what: 'orb', dims });
   const n = dims.length;
   dims.forEach((d, k) => {
     const cx = X + (k - (n - 1) / 2) * r * 1.05, q = r * (n > 1 ? 0.5 : 0.6);
@@ -1934,8 +1940,8 @@ function hud(time) {
   candle(g, cx, base, 16, h, time, s.status === 'faded');
   // Where the candle burns faster than the classic pace by a fifth or more (the Old chapter, a late case): a taller
   // flame, and the rate under the years. It was told only on the chapter card.
-  const fast = Math.round(s.burn / BURN * 10) / 10;
-  burnChip = fast > 1.2 && s.status !== 'faded' ? '×' + num(fast) : null;
+  const pace = s.burn / BURN, fast = Math.round(pace * 10) / 10;
+  burnChip = pace >= 1.2 && s.status !== 'faded' ? '×' + num(fast) : null;
   if (burnChip) flame(g, cx, base - h - 6.4, 12 * Math.min(1.7, 0.75 + fast * 0.35), time);
   // the price of a ready ability, marked on the wax before it is spent; in a puzzle, a price that would end the life
   const hot = ABILITIES.find(a => ready(s, a.id));
@@ -2172,6 +2178,7 @@ function memoryScene(time) {
     for (let i = 0; i < 12; i++) { g.rotate(TAU / 12); g.beginPath(); g.moveTo(0, 0); g.lineTo(-cw * 0.12, -cw); g.lineTo(cw * 0.12, -cw); g.closePath(); g.fillStyle = '#ffe9a8'; g.fill(); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1;
   }
+  kindsDrawn.push({ what: 'memory', dims: v.dims });
   v.dims.forEach((d, i) => {
     const n = v.dims.length, r0 = n > 2 ? cw * 0.15 : n > 1 ? cw * 0.22 : cw * 0.3;
     let x = cx + (i - (n - 1) / 2) * r0 * 2.3, y = cy - ch * 0.05, r = r0 * back(show);
@@ -2440,13 +2447,13 @@ function pickLabels() {
 }
 gal.addEventListener('pointerup', e => {
   const r = gal.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  const near = galleryCells.find(c => Math.hypot(c.x - r.left - x, c.y - r.top - y) <= c.cell / 2);
+  const near = galleryCells.find(c => Math.abs(c.x - r.left - x) <= c.step / 2 && Math.abs(c.y - r.top - y) <= c.cell / 2);
   if (near && (near.found || urlSeed === null)) { pickRole(near.id); tone(near.found ? 660 : 440, 0.08, 0.05); }
 });
 $('seekRole').addEventListener('click', () => { if (galleryPick?.lost) begin('seek', galleryPick.id); });
-// Keys on the role gallery: arrows move a ring over the roles found so far, Enter or Space shows that role as a tap does.
+// Keys on the role gallery: arrows move a ring over the circles (on a ?seed= link only the roles found), Enter or Space acts as a tap does.
 let keyRole = -1;
-const galTip = keyBoard(gal, () => t('galleryKeys'));
+const galTip = keyBoard(gal, () => t(urlSeed === null ? 'galleryKeysSeek' : 'galleryKeys'));
 gal.addEventListener('keydown', e => {
   const found = galleryCells.filter(c => c.found || urlSeed === null), k = arrowKey(e); // the ring also reaches the empty circles, which offer a search
   if (!found.length || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -2460,12 +2467,12 @@ function drawGallery() {
   if (gal.width !== Math.round(rect.width * dpr) || gal.height !== Math.round(rect.height * dpr)) { gal.width = Math.round(rect.width * dpr); gal.height = Math.round(rect.height * dpr); }
   const w = rect.width, h = rect.height, time = clock / 60;
   gg.setTransform(dpr, 0, 0, dpr, 0, 0); gg.clearRect(0, 0, w, h);
-  const cell = Math.min(w / 8, h / 2), r = cell * 0.4, x0 = (w - cell * 8) / 2 + cell / 2;
+  const cell = Math.min(w / 8, h / 2), r = cell * 0.4, step = w / 8, x0 = step / 2; // on a short screen the circles shrink and keep the full width between them, for the finger
   galleryCells = [];
   for (let i = 0; i < 16; i++) {
-    const x = x0 + (i % 8) * cell, y = cell / 2 + Math.floor(i / 8) * cell + (h - cell * 2) / 2;
+    const x = x0 + (i % 8) * step, y = cell / 2 + Math.floor(i / 8) * cell + (h - cell * 2) / 2;
     const hv = Math.floor(i / 4), tv = i % 4;
-    galleryCells.push({ id: i, found: !!save.gallery[i], x: rect.left + x, y: rect.top + y, r, cell });
+    galleryCells.push({ id: i, found: !!save.gallery[i], x: rect.left + x, y: rect.top + y, r, cell, step });
     if (keyRole === i && keyFocus(gal)) ring(gg, x, y, r + 8);
     if (galleryPick?.id === i) { gg.beginPath(); gg.arc(x, y, r + 3, 0, TAU); gg.strokeStyle = GOLD; gg.lineWidth = 3; gg.stroke(); }
     if (save.gallery[i]) {
@@ -2907,7 +2914,8 @@ $('again').addEventListener('click', () => {
     if (m.length) begin('seek', m.includes(seekRole) ? seekRole : m[0]); else { s = null; show('menu'); }
     return;
   }
-  begin(mode === 'daily' ? 'daily' : 'case', mode === 'case' && s && !solvedRun(s) ? caseN : 0);
+  if (mode === 'daily') { begin('daily', 0, dayKey); return; } // this card's own day, whose score is set: the button promises a replay without a score
+  begin('case', mode === 'case' && s && !solvedRun(s) ? caseN : 0);
 });
 $('doneMenu').addEventListener('click', () => { s = null; show('menu'); });
 onLeave(pause);
@@ -3004,12 +3012,12 @@ window.borrowedState = () => ({
   liesWon: s?.puzzles ? { ...s.puzzles } : null,
   tile: T, viewTop, viewBottom, mapX, cam, touched, dailyMark: dailyDrawn,
   notes: { on: notesOn(), open: !!notesFrom, from: notesFrom, corner: !paused && (screen === 'lineup' || screen === 'puzzle') && notesRect ? centre(notesRect) : null },
-  burn: s ? s.burn : 0, burnChip: s ? burnChip : null, par: s && par ? [...par] : null, parTicks: s ? parTicks : null, hands: handsDrawn,
+  burn: s ? s.burn : 0, burnChip: s ? burnChip : null, par: s && par ? [...par] : null, parTicks: s ? parTicks : null, hands: handsDrawn, kindsDrawn: [...kindsDrawn],
   reveal: s ? showCost(s) : null, deadly: s ? { name: wrongCost(s) >= s.life, reveal: showCost(s) >= s.life, pick: PICK >= s.life } : null,
   candle: s ? { x: hudL + 30, base: safe.t + 66, full: 46, years: fullLife() } : null, slots: slots.map(q => ({ x: Math.round(q.x), y: Math.round(q.y), r: Math.round(q.r) })),
   lightRing: lightRing(), bookMore: $('book').dataset.more ?? '',
   floats: sfx.filter(p => p.spent).map(p => ({ spent: p.spent, x: Math.round(p.x), y: Math.round(p.y) })), keyboard,
-  galleryCells: screen === 'menu' ? galleryCells.map(c => ({ id: c.id, found: c.found, x: Math.round(c.x), y: Math.round(c.y), r: Math.round(c.r) })) : [],
+  galleryCells: screen === 'menu' ? galleryCells.map(c => ({ id: c.id, found: c.found, x: Math.round(c.x), y: Math.round(c.y), r: Math.round(c.r), w: c.step, h: c.cell })) : [],
   galleryPick, albumPage: screen === 'album' ? albumIndex : null, seek: mode === 'seek' ? seekRole : null,
   share: { faces: shareFaces, portraits: sharePortraits }, shelf: bookState(save.book), nextCase: nextCase(save.book),
   tip: nope ? { key: nope.key, tx: nope.at ? nope.at.x : null, ty: nope.at ? nope.at.y : null } : null,

@@ -1004,6 +1004,10 @@ console.log(`do-nothing bot: ${still.status} after ${(still.t / 60).toFixed(0)} 
     check(deduce.every(cleanRun), `case ${n}: deducing first earns the clean proof seal on every deal (${deduce.filter(cleanRun).length}/${CASE_SEEDS})`);
     check(!buy.some(cleanRun) && !slowOne.some(cleanRun), `case ${n}: a Reveal or a wrong tap never earns the seal`);
   }
+  for (const lies of [false, true]) { // named with every kind known: solved either way, a seal only with the puzzles (?lies=0 has none)
+    const s = newRun(caseSeed(1), { plan: planOf(1), lies }); s.known = [...s.faces[s.answer]]; guess(s, s.answer);
+    check(solvedRun(s) && cleanRun(s) === lies, `case 1 solved with the puzzles ${lies ? 'on' : 'off'}: ${lies ? 'a' : 'no'} seal`);
+  }
   console.log(`clean proof seals of ${CASE_SEEDS} deals (deduce first / always pays / one wrong tap a chapter): ${sealRows.join(', ')}`);
   const three = Object.fromEntries(Array.from({ length: CASES }, (_, i) => [i + 1, 3])), seals = n => Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, 1]));
   check(nextCase({ stars: three }) === 1 && nextCase({ stars: three, clean: seals(4) }) === 5 && nextCase({ stars: three, clean: seals(CASES) }) === CASES, 'with three stars everywhere Play deals the lowest case without a seal, then the last');

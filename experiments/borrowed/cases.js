@@ -128,8 +128,8 @@ export function starsOf(s) {
   return 1 + starTargets(s).filter(target => years(s) >= target).length;
 }
 // A clean proof: the case solved with no Reveal and no wrong photo tap. It earns a wax seal beside the stars; no
-// price, star or score depends on it.
-export const cleanRun = s => solvedRun(s) && s.puzzles.shown === 0 && s.puzzles.wrong === 0;
+// price, star or score depends on it. Without the photograph puzzles (?lies=0) there is nothing to prove, so no seal.
+export const cleanRun = s => solvedRun(s) && s.lies && s.puzzles.shown === 0 && s.puzzles.wrong === 0;
 // The next case Play deals: the first unsolved one; when all are solved, the lowest with fewer than three stars;
 // with three stars everywhere, the lowest without a seal (book.clean, absent in older saves); else the last.
 export function nextCase(book) {
