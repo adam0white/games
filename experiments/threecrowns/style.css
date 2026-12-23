@@ -50,7 +50,7 @@ body[data-screen=game] #head :is(.due,.rain){padding:2px 4px}
 body[data-screen=game] main{height:100svh;display:flex;flex-direction:column}
 body[data-screen=game] #board{flex:1 1 0;height:auto;min-height:120px}
 body[data-screen=game] #tops{flex:none}
-#game.on{display:flex!important;flex-direction:column;gap:5px;flex:none;height:264px;margin-top:5px}
+#game.on{display:flex!important;flex-direction:column;gap:5px;flex:none;height:274px;margin-top:5px}
 #says{overscroll-behavior:contain;flex:1 1 0;min-height:0;padding:6px 8px 5px;border-radius:14px;background:var(--paper);color:#2c1a22;overflow-y:auto;background:linear-gradient(var(--paper) 40%,transparent) top/100% 34px no-repeat local,linear-gradient(transparent,var(--paper) 60%) bottom/100% 34px no-repeat local,linear-gradient(#0003,transparent) top/100% 9px no-repeat scroll,linear-gradient(transparent,#0004) bottom/100% 11px no-repeat scroll,var(--paper)}
 #face,#teller{width:52px;height:52px;border-radius:12px;flex:none}#face{float:left;margin:0 7px 2px 0;width:42px;height:42px}
 #who{font-size:14px;color:#6a3d55;display:block;line-height:1.15}

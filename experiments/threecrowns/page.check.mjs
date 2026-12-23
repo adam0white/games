@@ -123,6 +123,7 @@ function drag(cells) {
 seed({ unlocked: 0 }); await load(); click('play');
 drag([31, 24, 17, 16, 23]);
 assert.match($('who').textContent, /Mildred/);
+assert.match($('note').textContent, /1 plank|2 planks|3 planks/, 'a dear line names the cheaper price');
 const original = $('r-way').textContent;
 for (let n = 0; n < 12; n++) { click('r-way'); if ($('r-way').textContent === original) break; }
 click('r-theirs');
@@ -131,4 +132,5 @@ seed({ current: { v: 1, setup: { level: 0, seed: 3 }, moves: [{ line: [1], reply
 await load(); click('resume');
 assert.ok($('resume').hidden && !$('warning').hidden);
 click('play'); assert.match($('title').textContent, /Turn 1/);
+now += 2000; frame(); click('rest'); assert.match($('title').textContent, /Turn 2/);
 console.log('Custom route and recovery from an illegal saved move passed.');

@@ -10,7 +10,7 @@ Rules: `sim.js`. What people are told: `people.js`. Human Framework 4.18.0 decid
 - A house shows at most three marks: what it lacks, and two of the other three.
   - lacks an EMPTY CHAIR (wants company) or a HOLE IN THE ROOF (wants shelter). Halls show this too.
   - an oven clock: busy until that turn (a third of homes)
-  - a thread to an enemy, single or double (levels 2 and 3)
+  - a thread to an enemy, single or double (levels 5 and 6)
   - a kept thing on the neighbouring cell that faces the well: bees, a bath or hens (60% of homes with room, never on a house with both a clock and a thread)
 - A board is dealt again unless some order of the crowns can work: with three crowns, one hall has a stranger's home within 3 cells and another has two. So the last crown can be planned for.
 - "Steps" are always steps along the table, with your new line counted as laid.
@@ -126,7 +126,7 @@ Offers: sit, stay home, their idea. A ribbon adds belonging to sitting. A mend a
   - Levels 3 to 6 prefer a win without a carried house and the third star in reach. Exceptions, both on level 4: seed 49 (no win without a carry found) and seed 37 (star not found). The five-turn planner wins every listed campaign board but does not aim for that star, so a wider search looks for it. Not found does not mean impossible.
 - Puzzles: `node puzzles.check.mjs`, all twelve checked again after the rule changes of 2026-12-23. Ten positions are new. No position was found that turns on a kept thing.
 - Stars: win, win with a turn to spare, two guests more than the crowns needed. They add up over several suppers. The bot does not aim for the third.
-- The board's rectangle must not change while a line is drawn, so the panel under it has a fixed height. On about one ask in eight at 360x640 the card scrolls a little, when its words do not fit. Longer words need a check at 360x640 with three and four replies.
+- The board's rectangle must not change while a line is drawn, so the panel under it has a fixed height. On about one ask in fourteen at 360x640 the card scrolls a little, when its words do not fit. Longer words need a check at 360x640 with three and four replies.
 - `node page.check.mjs`: six auto suppers, keys, drags, resume, four replies, damaged saves, with a stub page. It proves no layout, drawing or sound. `SECOND.md` is another model's critique and what was left out of its pass.
 - On a slow phone `scene.js` lowers its pixels, then its shadow, once.
 - `?auto=1&level=0..5` plays through the real buttons (`seed`, `bot`, `stop` optional). It turns motion and saving off, so it proves neither.
