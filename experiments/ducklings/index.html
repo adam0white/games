@@ -107,7 +107,8 @@
   #album { font-size: .95em; color: #4f7a6f; }
   #menuArt { width: 286px; height: 110px; display: block; margin: 0 auto; }
   #menu > div { width: min(340px, calc(100% - 28px)); }
-  #menu h1 { margin: -.06em 0 .08em; color: #214e46; letter-spacing: -.06em; white-space: nowrap; }
+  /* The line is as tall as a fallback font's letters (Turkish on Linux and Android); the margins take the extra back. */
+  #menu h1 { line-height: 1.4; margin: -.2em 0 -.14em; color: #214e46; letter-spacing: -.06em; white-space: nowrap; }
   #menu h1 + nav { margin-top: 10px; }
   #chapters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
   #chapters button { display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 44px; }
