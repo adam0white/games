@@ -8,12 +8,25 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-// A comparison with a key that games pause on: === 'p', case 'Escape', ['p', 'Escape'].includes(e.key), keyCode 27.
-const KEY = /(?:[!=]==?\s*|\bcase\s+)(['"])(?:[pP]|KeyP|Pause|Escape|Esc| |Space)\1|\b(?:keyCode|which)\s*===?\s*(?:80|27|32)\b|\[[^\]]*(['"])(?:[pP]|KeyP|Pause|Escape|Space)\2[^\]]*\]\s*\.includes\(/g;
+// It is a heuristic over text, not a parser. It does not see a list or map of keys that is named first and used later
+// (const KEYS = ['p']; KEYS.includes(e.key)), a key map whose entries have bodies in braces, or Escape and Space running
+// a function whose name says nothing of pausing, resuming or toggling. Such a handler still needs isPauseKey.
+
+const NAMES = "(?:[pP]|KeyP|Pause|Escape|Esc| |Space)", ARG = '\\(\\s*\\w+\\.(?:key|code)\\b';
+const KEY = new RegExp([
+  `(?:[!=]==?\\s*|\\bcase\\s+)(['"\`])${NAMES}\\1`, // === 'p', case 'Escape'
+  '\\b(?:keyCode|which)\\s*===?\\s*(?:80|27|32)\\b',
+  `\\[[^\\]]*(['"\`])${NAMES}\\2[^\\]]*\\]\\s*(?:\\.includes|\\)\\s*\\.has)\\(`, // ['p'].includes(…), new Set(['p']).has(…)
+  `(['"\`])(?:pP|Pp)\\3\\.includes${ARG}`, // 'pP'.includes(e.key)
+  `/[^/\\n]*\\b(?:[pP]|KeyP|Pause|Escape|Space)\\b[^/\\n]*/[a-z]*\\.test${ARG}`, // /^(p|Escape)$/i.test(e.key)
+  `\\{[^{}]*(?<![\\w.])(['"]?)${NAMES}\\4\\s*:[^{}]*\\}\\s*\\)?\\s*(?:\\?\\.)?\\[\\s*\\w+\\.(?:key|code)\\b`, // ({ p: toggle })[e.key]
+].join('|'), 'g');
 // What pausing or resuming looks like in the code that the key runs.
-const PAUSE = /\b\w*(?:[pP]ause|[rR]esume)\w*(?:\?\.)?\s*\(|\b[pP]aused?\s*=(?!=)|\(\s*(['"])#?(?:pause\w*|resume\w*)\1\s*\)(?!\.(?:hidden|textContent))/;
+const PAUSE = /\b\w*(?:[pP]ause|[rR]esume)\w*(?:\?\.)?\s*\(|(?<!\.)\btoggle\w*(?:\?\.)?\s*\(|\b[pP]aused?\s*=(?!=)|\(\s*(['"])#?(?:pause\w*|resume\w*)\1\s*\)(?!\.(?:hidden|textContent))/;
+// A key map names its functions without calling them.
+const MAPPED = /:\s*[\w.]*(?:pause|resume|toggle)/i;
 // P means pause in every game here, whatever its action is called; Escape and Space also close cards and act.
-const LETTER = /['"](?:[pP]|KeyP|Pause)['"]|\b80\b/;
+const LETTER = /['"`](?:[pP]|KeyP|Pause)['"`]|\b80\b/;
 const REPEAT = /\brepeat\b|\bisPauseKey\s*\(/;
 
 const pairs = { '(': ')', '{': '}', '[': ']' };
@@ -54,6 +67,32 @@ function opening(src, at) {
   }
   return src.lastIndexOf('\n', at) + 1;
 }
+// Whether `if (cond)` holds for every repeat, so that its return keeps them all out: e.repeat or !isPauseKey(e) stands
+// alone or beside ||, never beside &&.
+function catchesRepeats(cond) {
+  let flat = cond;
+  while (/\([^()]*\)/.test(flat)) flat = flat.replace(/\([^()]*\)/g, '');
+  return flat.split('||').some(part => /^\s*(?:\w+\??\.repeat|!\s*isPauseKey)\s*$/.test(part));
+}
+// Whether the code before the key keeps repeats out of it: an earlier return, a block it stands in, or its own condition.
+function guarded(earlier) {
+  const open = [];
+  let from = 0; // where the statement that holds the key starts
+  for (let i = 0; i < earlier.length; i++) {
+    const c = earlier[i];
+    if (c === '{') { open.push({ head: earlier.slice(from, i), returns: false }); from = i + 1; }
+    else if (c === '}') { open.pop(); from = i + 1; }
+    else if (c === ';') from = i + 1;
+    else if (c === 'i' && /^if\s*\(/.test(earlier.slice(i, i + 9)) && !/[\w$.]/.test(earlier[i - 1] ?? '')) {
+      const start = earlier.indexOf('(', i), end = closing(earlier, start);
+      if (!catchesRepeats(earlier.slice(start + 1, end - 1))) continue;
+      const rest = earlier.slice(end), block = /^\s*\{/.exec(rest);
+      const inside = block && rest.slice(0, closing(rest, block[0].length - 1));
+      if (block ? /\breturn\b[^;{}]*;?\s*\}$/.test(inside) : /^\s*return\b/.test(rest)) (open.at(-1) ?? open).returns = true;
+    }
+  }
+  return Boolean(open.returns) || open.some(o => o.returns || REPEAT.test(o.head)) || REPEAT.test(earlier.slice(from));
+}
 export function heldPauseKeys(src) {
   if (!/keydown/i.test(src)) return [];
   const found = [];
@@ -65,8 +104,10 @@ export function heldPauseKeys(src) {
     // "if it is not the pause key, return" decides the whole rest of the handler.
     const negated = /^!=/.test(match[0]) || /!\([^()]*$/.test(earlier);
     const own = negated && src[start] === '{' ? src.slice(match.index, closing(src, start)) : decided(src, match.index);
-    // A guard may stand before the comparison: if (e.repeat) return;
-    if ((letter || PAUSE.test(own)) && !REPEAT.test(own) && !REPEAT.test(earlier)) found.push(src.slice(0, match.index).split('\n').length);
+    // Space that only resumes cannot flicker: the game is paused by another key, or by a Space that is found on its own.
+    const space = /(['"`])(?: |Space)\1|\b32\b/.test(match[0]) && !/Escape|Pause/.test(match[0]);
+    const map = match[0][0] === '{', pauses = map ? /(?<![\w.])['"]?(?:[pP]|KeyP|Pause)['"]?\s*:/.test(match[0]) || MAPPED.test(match[0]) : letter || PAUSE.test(space ? own.replace(/\bresume\w*(?:\?\.)?\s*\(/g, '(') : own);
+    if (pauses && !REPEAT.test(own) && !guarded(earlier)) found.push(src.slice(0, match.index).split('\n').length);
   }
   return found;
 }
@@ -92,7 +133,7 @@ test('no game pauses or resumes on a repeated key', async () => {
 });
 
 test('the check finds a pause key that toggles while held, in the forms a new game could write it', () => {
-  const page = body => `addEventListener('keydown', e => { ${body} });`;
+  const missed = [], page = body => `addEventListener('keydown', e => { ${body} });`;
   for (const body of [
     "if (e.key === 'p' || e.key === 'Escape') paused ? resume() : pause();",
     "if (e.key.toLowerCase() === 'p') { e.preventDefault(); togglePause(); }",
@@ -106,7 +147,20 @@ test('the check finds a pause key that toggles while held, in the forms a new ga
     "if (e.key === 'p') sheet.open ? sheet.close() : options();",
     "const k = e.key.toLowerCase(); if (k === 'p') options();",
     "if (e.key === 'ArrowUp') jump(); else if (e.key === 'Escape') { pause(); }",
-  ]) assert.equal(heldPauseKeys(page(body)).length > 0, true, body);
+    "if (e.key === 'Escape') toggle();",
+    "if (e.key === ' ') paused ? resume() : pause();",
+    "if (e.key === `p`) menu();",
+    "({ p: toggle, Escape: toggle })[e.key]?.();",
+    "({ Escape: togglePause, ArrowUp: jump })[e.key]?.();",
+    "if (/^(p|Escape)$/i.test(e.key)) pause();",
+    "if (new Set(['p', 'Escape']).has(e.key)) pause();",
+    "if ('pP'.includes(e.key)) pause();",
+    // A mention of repeat or isPauseKey guards only what it decides.
+    "if (e.repeat && e.key === 'Tab') return; if (e.key === 'p') pause();",
+    "if (open) { if (e.repeat) return; next(); } if (e.key === 'p') pause();",
+    "if (sheet) { if (isPauseKey(e)) close(); return; } if (e.key === 'p' || e.key === 'Escape') { paused ? resume() : pause(); return; }",
+  ]) if (!heldPauseKeys(page(body)).length) missed.push(body);
+  assert.deepEqual(missed, []);
   for (const body of [
     'if (isPauseKey(e)) paused ? resume() : pause();',
     "if (e.repeat) return; if (e.key === 'p') pause();",
@@ -114,5 +168,11 @@ test('the check finds a pause key that toggles while held, in the forms a new ga
     "if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) setPaused(!paused); }",
     "if (e.key !== 'Escape' || e.repeat) return; pause();",
     "if (e.key === 'Escape') { closeSheet(); return; } if (isPauseKey(e)) pause();",
+    "if (e.repeat || e.ctrlKey) { e.preventDefault(); return; } if (e.key === 'p') pause();",
+    "if (!isPauseKey(e)) return; if (e.key === 'Escape') pause(); else resume();",
+    "if (paused) { if (e.key === ' ') resume(); return; } if (isPauseKey(e)) pause();",
+    "if (!e.repeat) { if (e.key === 'p') pause(); }",
+    "if (!e.repeat && /^(p|Escape)$/i.test(e.key)) pause();",
+    "if (e.key === 'Escape') card.classList.toggle('open', false);",
   ]) assert.deepEqual(heldPauseKeys(page(body)), [], body);
 });
