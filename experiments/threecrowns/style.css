@@ -24,43 +24,67 @@ small{display:block;font-size:14px;font-weight:700;color:var(--mint);white-space
 #board{position:relative;overflow:hidden;border-radius:16px;background:#33233a;height:clamp(200px,44svh,460px)}
 #valley{display:block;width:100%;height:100%}
 body:not([data-screen=game]) #valley{touch-action:auto}
-#board.flat{display:none}
+#paper{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#board:not(.flat) #paper{display:none}
+#board.flat #valley{position:relative;opacity:0}
+#board.flat:has(:focus-visible){outline:3px solid #fff}
+
 #where{text-align:center;flex:3}#prev,#next{flex:.6;font-size:20px}
 #problem{min-height:2.6em;margin-top:8px}
 body[data-screen=game] :is(#title,#eyebrow){display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:visible;color:var(--paper);line-height:1.15}
-body[data-screen=game] #title{font-size:clamp(17px,5vw,26px)}
+body[data-screen=game] #title{font-size:clamp(17px,5vw,23px)}
+body[data-screen=game] #head{flex:none;min-height:46px}
+body[data-screen=game] #eyebrow{gap:4px;font-variant-numeric:tabular-nums}
+body[data-screen=game] #head :is(.due,.rain){padding:2px 4px}
+#head:has(.due) .purse{font-size:14px}
 #title span,#eyebrow span{font:700 14px/1.2 system-ui,sans-serif;letter-spacing:0;border-radius:7px;padding:1px 6px}
 .rain{background:#24507f}.due{background:#a32a63}#head .bad{background:#b3322c}
 .purse{font-size:16px;color:var(--lamp)}
 .plank{display:inline-block;width:14px;height:7px;margin:0 4px 2px 0;border-radius:2px;background:#d9a066;border-bottom:2px solid #8a5528;vertical-align:middle}
-#flags{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0 0 5px}
-#flags span{font-size:14px;line-height:1.15;padding:2px 6px;border-radius:8px;background:#35222f;border-left:5px solid var(--flag);white-space:nowrap;overflow:hidden}
-#flags em{display:block;font-style:normal;opacity:.9}#flags .cool em{color:#a9d4ff}#flags .warm em{color:var(--lamp)}
+#flags{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr) minmax(0,.95fr);gap:4px;margin:0 0 5px}
+#flags span{display:grid;grid-template-columns:1fr auto;grid-template-rows:repeat(2,1.2em);font-size:14px;line-height:1.2;padding:3px 4px;border-radius:8px;background:#35222f;border-left:4px solid var(--flag);white-space:nowrap;font-weight:600}
+#flags strong{font-weight:600}#flags b{font-variant-numeric:tabular-nums}
+#flags em{grid-column:1/-1;font-weight:500;font-style:normal;opacity:.9}#flags .cool em{color:#a9d4ff}#flags .warm em{color:var(--lamp)}
 #lost{display:flex;gap:8px;align-items:center;background:#5d2a2a;border-radius:10px;padding:4px 4px 4px 10px;margin-bottom:5px;font-size:14px}
 #lost span{flex:1}
 body[data-screen=game] main{height:100svh;display:flex;flex-direction:column}
 body[data-screen=game] #board{flex:1 1 0;height:auto;min-height:120px}
-#game.on{display:flex!important;flex-direction:column;gap:5px;height:246px;margin-top:6px}
-#says{flex:1 1 0;min-height:0;padding:6px 8px 5px;border-radius:14px;background:var(--paper);color:#2c1a22;overflow-y:auto;background:linear-gradient(var(--paper) 40%,transparent) top/100% 34px no-repeat local,linear-gradient(transparent,var(--paper) 60%) bottom/100% 34px no-repeat local,linear-gradient(#0003,transparent) top/100% 9px no-repeat scroll,linear-gradient(transparent,#0004) bottom/100% 11px no-repeat scroll,var(--paper)}
-#face,#teller{width:52px;height:52px;border-radius:12px;flex:none}#face{float:left;margin:0 8px 2px 0}
+body[data-screen=game] #tops{flex:none}
+#game.on{display:flex!important;flex-direction:column;gap:5px;flex:none;height:264px;margin-top:5px}
+#says{overscroll-behavior:contain;flex:1 1 0;min-height:0;padding:6px 8px 5px;border-radius:14px;background:var(--paper);color:#2c1a22;overflow-y:auto;background:linear-gradient(var(--paper) 40%,transparent) top/100% 34px no-repeat local,linear-gradient(transparent,var(--paper) 60%) bottom/100% 34px no-repeat local,linear-gradient(#0003,transparent) top/100% 9px no-repeat scroll,linear-gradient(transparent,#0004) bottom/100% 11px no-repeat scroll,var(--paper)}
+#face,#teller{width:52px;height:52px;border-radius:12px;flex:none}#face{float:left;margin:0 7px 2px 0;width:42px;height:42px}
 #who{font-size:14px;color:#6a3d55;display:block;line-height:1.15}
-#voice,#tale{font:600 15.5px/1.25 Georgia,serif}
+#voice,#tale{font:600 16px/1.2 Georgia,serif}
+#says:focus-visible{outline:3px solid var(--lamp)}
+#game.asking #voice{font-size:15px}
+#game.asking #talk{line-height:1.15}
+#game:has(#choices button:nth-child(4)) #voice{font-size:14px}
+#game.asking #talk p:not(#voice){line-height:1.15}
 #why{font-size:14px;line-height:1.25;color:#7b2b1c;font-weight:650;margin-top:2px}
 #note{font-size:14px;line-height:1.25;color:#46505c;margin-top:2px}
+@media(max-width:799px){#game:has(#choices button:nth-child(3)) #face{display:none}} /* three or four replies: the reason needs the room */
 #undo{float:right;margin:-3px -4px 0 6px;width:44px;font-size:22px;line-height:1;padding:0;background:#ead9bd;color:#2c1a22;border-color:#c7ac8c;box-shadow:none}
-#choices{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
-#choices .main{grid-column:1/5}#choices .half{grid-column:span 3}#choices .wide{grid-column:1/-1}#choices :is(.quiet,.tile){grid-column:5/-1}
+/* Who is waiting stands above the card and never moves, so another name is one tap away while somebody answers. */
+#folk{flex:none;display:flex;gap:5px;align-items:stretch}
+#r-way{flex:none;background:#304139;border-color:#71977d;font-size:14px;line-height:1.12;padding:3px 8px}
+#r-way i{display:block;font-style:normal;font-weight:600;color:var(--mint)}
+#choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#choices.three button:first-child,#choices button:only-child{grid-column:1/-1}
 #choices .quiet{background:none;box-shadow:none;border-style:dashed;font-weight:600}
-.tile{display:grid;place-items:center;text-align:center;font-size:14px;line-height:1.15;color:var(--lamp)}
+#choices .main{background:#304139;border-color:#71977d}
 #choices:empty{display:none}
-#choices button{line-height:1.12;padding:4px 5px;font-size:14.5px}
+#choices button{line-height:1.12;padding:4px;font-size:14px;overflow-wrap:anywhere}
+#choices button[data-effect=winsNow]{background:var(--lamp);color:var(--ink);border-color:#fff1c4}
+#choices button:is([data-effect=willBreak],[data-effect=lastTurn],[data-effect=tooLate]),#rest:is([data-effect=willBreak],[data-effect=lastTurn],[data-effect=tooLate]){background:#522637;color:var(--paper);border-color:var(--red)}
+#choices .price{font-variant-numeric:tabular-nums;margin-top:1px}#choices .effect{font-weight:800;opacity:1}
 #tops:has(#lost:not([hidden])) #flags{display:none}
-#choices i,#rest i{display:block;font-style:normal;font-weight:600;font-size:14px;opacity:.88}
+#choices i,#rest i{display:block;font-style:normal;font-weight:600;font-size:14px;opacity:.92}
 #waiting,#guests{display:flex;gap:5px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
 #waiting button,#guests button{flex:none;white-space:nowrap;border-left:6px solid var(--flag);font-size:14px}
-#waiting{flex:none;margin:-3px -9px -3px -3px;padding:3px;scrollbar-width:none}
+#waiting{position:relative;flex:1 1 0;min-width:0;margin:-3px -3px -3px -3px;padding:3px;scrollbar-width:none}#waiting:last-child,#folk:has(#r-way[hidden]) #waiting{margin-right:-9px}
+#waiting .on{background:var(--paper);color:#2c1a22}#waiting .on :is(.n,.yes,.no){color:inherit}
 #rest,#choices{flex:none}
-#waiting .far{opacity:.72}#waiting b{margin-left:5px}#waiting .yes{color:var(--mint)}#waiting .no{color:var(--red)}#waiting .over{outline:2px solid #fff}#waiting small{white-space:normal;color:inherit;font-weight:500}
+#waiting .far{opacity:.85}#waiting b{margin-left:5px}#waiting .yes{color:var(--mint)}#waiting .no{color:var(--red)}#waiting .over{outline:2px solid #fff}
 #rest{line-height:1.12;padding:3px 9px}
 #why.yes{color:#1f6a3c}#why.lesson{color:#234a7a}
 #lead{font-size:14px;line-height:1.25;font-weight:700}#then{font-size:14px;line-height:1.25;font-weight:700;color:#8a4b00}#talk p:empty{display:none}
@@ -76,10 +100,11 @@ body[data-screen=game] #board{flex:1 1 0;height:auto;min-height:120px}
 #backEnd{width:100%;margin-top:7px}
 @media(max-width:300px){body[data-screen=game] main{height:auto}body[data-screen=game] #board{flex:none;height:44svh}#game.on{height:auto}#game #says{flex:none;min-height:120px;overflow:visible}#game #choices{display:flex;flex-direction:column}#flags{grid-template-columns:1fr}body[data-screen=game] :is(#title,#eyebrow){flex-wrap:wrap;white-space:normal}}
 #waiting button.near{border-color:var(--lamp);border-left-color:var(--flag)}
-#game.asking :is(#waiting,#rest){display:none}
+#game.asking #rest{display:none}
+#record{margin:10px 0;min-height:44px}
 #options p,#people p{margin:.6em 0}#options h2{margin:12px 0}
 #options button{margin:4px 5px 4px 0}#options .row button{margin:0}
-#record{margin:10px 0;min-height:44px}
+#leave{display:block}
 #cards article{display:grid;grid-template-columns:72px 1fr;gap:2px 10px;margin-top:9px;padding:8px;border-radius:12px;background:#35222f;border-left:6px solid var(--flag)}
 #cards canvas{grid-row:1/4;width:72px;height:72px;border-radius:12px}
 #cards b{font-size:17px}#cards em{font:italic 15px/1.3 Georgia,serif}#cards span{font-size:14px;opacity:.9}
@@ -91,25 +116,28 @@ body[data-screen=game] #board{flex:1 1 0;height:auto;min-height:120px}
 #stars{display:flex;justify-content:center;gap:4px 12px;flex-wrap:wrap;margin-top:6px;font-size:14px}#end #guests{flex-wrap:wrap;justify-content:center;overflow:visible}
 #stars .no{opacity:.75}#stars i{font-style:normal;color:var(--lamp)}
 #tomorrow{margin-top:8px}
-@media(min-height:740px){#game.on{height:282px}}
+@media(min-height:740px){#game.on{height:292px}}
 @media(min-width:800px),(orientation:landscape) and (min-width:540px){
   main{max-width:1160px}
   body:is([data-screen=menu],[data-screen=end],[data-screen=game]) main{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,390px);grid-template-rows:auto auto auto 1fr;gap:0 14px;height:auto;min-height:100svh}
   body:is([data-screen=menu],[data-screen=end],[data-screen=game]) main>*{grid-column:2}
   body:is([data-screen=menu],[data-screen=end],[data-screen=game]) #board{grid-column:1;grid-row:1/9;height:calc(100svh - 16px);position:sticky;top:7px}
   body[data-screen=game] main{height:100svh}
-  body[data-screen=game] #game.on{height:auto;min-height:0;grid-row:4}
-  #says{flex:0 0 auto;min-height:130px}
-  #waiting,#guests{flex-wrap:wrap;overflow:hidden auto}#waiting{flex:0 1 auto;margin-right:-3px}
-  #game.asking #waiting{display:flex}
+  body[data-screen=game] #game.on{height:auto;min-height:0;min-width:0;grid-row:4}
+  #says{flex:0 0 auto;min-height:130px;max-height:42svh}
+  #folk{display:contents}#game>*{order:3}#says{order:1}#r-way{order:2}#r-way i{display:inline;margin-left:8px}
+  #waiting,#guests{flex-wrap:wrap;overflow:hidden auto}#waiting{flex:0 1 auto;margin:-3px!important}
   body:is([data-screen=options],[data-screen=people]) main{max-width:640px}
 }
 @media(orientation:landscape) and (max-height:560px) and (min-width:540px){
-  #waiting{flex-wrap:nowrap;overflow-y:hidden}#says{flex:1 1 0;min-height:60px}#game.asking #waiting{display:none}
+  body:is([data-screen=menu],[data-screen=end],[data-screen=game]) main{--side:clamp(324px,42vw,390px);grid-template-columns:minmax(0,1fr) var(--side)}
+  /* The names lie under the board, because the column beside it has no room left for them. */
+  body[data-screen=game] #board{height:calc(100svh - 68px)}
+  #folk{display:flex;position:fixed;left:max(9px,env(safe-area-inset-left));bottom:8px;width:calc(100vw - 32px - var(--side));z-index:1}
+  #waiting{flex:1 1 0;flex-wrap:nowrap;overflow:auto hidden}#r-way i{display:block;margin:0}
+  #says{flex:1 1 0;min-height:60px;max-height:none}
+  body[data-screen=game] #title{font-size:18px}#title span{padding:1px 4px!important}
+  body[data-screen=game] main:has(#game.asking) #tops{display:none}
 }
 @media(prefers-reduced-motion:reduce){button:active:not(:disabled){transform:none}}
-/* Without the map every name carries its marks in words, so the names become a list. */
-#waiting:has(small){flex-flow:row wrap!important;flex:0 0 auto!important;overflow:visible!important;margin-right:-3px}
-#waiting:has(small) button{flex:1 1 100%;white-space:normal;text-align:left}#game.on:has(#waiting small){height:auto;overflow:visible}#game:has(#waiting small) #says{flex:0 0 auto;min-height:90px}
-
 #rest.wait{opacity:.45}

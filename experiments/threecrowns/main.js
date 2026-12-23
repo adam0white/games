@@ -1,5 +1,8 @@
-import { lab } from '../kit/lab.js';
+import { approaches, forecast } from './ways.js';
+import { books as BOOKS, slots as SLOTS, tidy, restore } from './storage.js';
+import { tableMap } from './map.js';
 import { readJson, writeJson } from '../kit/save.js';
+import { lab } from '../kit/lab.js';
 import { screens } from '../kit/screens.js';
 import { settings } from '../kit/settings.js';
 import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
@@ -21,11 +24,11 @@ const el = (tag, content, cls) => { const e = document.createElement(tag); if (c
 const query = new URLSearchParams(location.search);
 const auto = query.get('auto') === '1';
 playZoom({ surface: '#valley' });
+hubLink('#more', { lang });
+hubLink('#moreEnd', { lang });
 const rec = auto ? null : lab('threecrowns', { lang, version: '1', notice: 'a' });
 rec?.notice($('notice'));
 rec?.toggle($('record'));
-hubLink('#more', { lang });
-hubLink('#moreEnd', { lang });
 
 // Boards the reference bot wins: a seed that was never won could be a supper nobody can serve.
 // If a rule number in sim.js changes, run `node boards.mjs check`, and search again if a board is lost. After release the daily list only grows, with a new step.
@@ -38,26 +41,17 @@ const DAYS = [1, 3, 4, 5, 6, 8, 9, 10, 11, 13, 14, 18, 19, 22, 24, 26, 28, 29, 3
 const daySeed = day => 5000 + DAYS[Math.floor(Date.parse(day + 'T00:00:00Z') / 864e5) % upTo(DAY_STEPS, day)];
 
 const KEY = 'threecrowns:table', CLOTH_AT = [0, 2, 5, 8];
-const prefs = { look: looks, cloth: cloths, sound: ['on', 'off'], motion: ['full', 'still'] };
-const defaults = { look: looks[0], cloth: cloths[0], sound: 'on', motion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'still' : 'full' };
+const prefs = { boardStyle: ['valleyView', 'mapView'], look: looks, cloth: cloths, sound: ['on', 'off'], motion: ['full', 'still'] };
+const defaults = { boardStyle: 'valleyView', look: looks[0], cloth: cloths[0], sound: 'on', motion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'still' : 'full' };
 const stored = auto ? null : readJson(KEY);
-const BOOKS = ['stars', 'solved', 'tries', 'ideas', 'taught', 'met'], SLOTS = ['current', 'dailyRun', 'puzzleRun', 'won', 'lastRun', 'lost'];
-const whole = n => Number.isInteger(n) && n > 0 ? n : 0;
-function tidy(d) { // a damaged save loses only the damaged part
-  d.unlocked = Math.min(whole(d.unlocked), LEVELS.length);
-  for (const key of BOOKS) d[key] = Object.fromEntries(Object.entries(d[key] && typeof d[key] === 'object' ? d[key] : {}).map(([k, n]) => [k, whole(n)]).filter(([, n]) => n));
-  for (const key of SLOTS) if (!Number.isInteger(d[key]?.setup?.level) || !LEVELS[d[key].setup.level] || !Array.isArray(d[key].moves)) d[key] = null;
-  if (d.current?.day) { d.dailyRun ||= d.current; d.current = null; }
-  return d;
-}
-const data = tidy({ v: 1, ...defaults, ...(stored?.v === 1 ? stored : {}) });
+const data = tidy(stored, prefs, defaults);
 let seen = JSON.parse(JSON.stringify(data)); // the save as this tab last knew it
 function absorb(other) { // another tab may have saved since: what this tab did not touch comes from there, and nothing won is ever lost
   if (other?.v !== 1) return;
-  tidy(other);
+  other = tidy(other, prefs, defaults);
   for (const key in other) if (key !== 'unlocked' && !BOOKS.includes(key) && JSON.stringify(data[key]) === JSON.stringify(seen[key])) data[key] = other[key];
   data.unlocked = Math.max(data.unlocked, other.unlocked);
-  for (const key of BOOKS) for (const k in other[key]) data[key][k] = key === 'stars' ? data[key][k] | other[key][k] : Math.max(data[key][k] | 0, other[key][k]);
+  for (const key of BOOKS) for (const k in other[key]) data[key][k] = key === 'stars' ? data[key][k] | other[key][k] : Math.max(data[key][k] || 0, other[key][k]);
   seen = JSON.parse(JSON.stringify(other));
 }
 const found = () => ORDER.filter(k => data.ideas[k]).length;
@@ -69,27 +63,35 @@ function persist() {
   absorb(readJson(KEY));
   if (writeJson(KEY, data)) seen = JSON.parse(JSON.stringify(data)); else warning('storage');
 }
-if (!auto) addEventListener('storage', e => { if (e.key === KEY) { absorb(readJson(KEY)); if (screen === 'menu') menu(); } });
+if (!auto) addEventListener('storage', e => { if (e.key === KEY) { absorb(readJson(KEY)); selectBoard(); if (screen === 'menu') menu(); } });
 const options = settings('threecrowns', Object.fromEntries(Object.entries(prefs).map(([id, values]) => [id, { values, live: true, def: () => data[id] }])), { rec });
 const { cue, snd, music } = audio(() => !auto && data.sound === 'on', rec, lang);
-let view3d;
-try { view3d = table3d($('valley')); } catch (error) { console.error(error); }
-$('board').classList.toggle('flat', !view3d);
-if (!view3d) warning('flat');
-
+// The transparent input canvas stays on top in either view. WebGL and 2D
+// cannot share a context. Both canvases fill the same fixed board rectangle.
+const map = tableMap($('paper'));
+let valley, boardView;
+try {
+  if ($('valley').getContext('webgl2', { antialias: true, powerPreference: 'low-power' })) valley = table3d($('valley'));
+} catch (error) { console.error(error); }
+function selectBoard() {
+  boardView = valley && data.boardStyle === 'valleyView' ? valley : map;
+  $('board').classList.toggle('flat', boardView === map);
+}
+selectBoard();
+$('valley').addEventListener('webglcontextlost', () => { valley = null; selectBoard(); });
 // The menu opens on the game that is still unfinished, the last one played first.
 const open0 = [data.at, 'current', 'dailyRun', 'puzzleRun'].find(k => SLOTS.indexOf(k) >= 0 && SLOTS.indexOf(k) < 3 && data[k]);
 let screen, previous, bookFrom, daily = open0 === 'dailyRun', puzzle = open0 === 'puzzleRun' ? puzzles.findIndex(p => p.id === data.puzzleRun.puzzle) : -1, level = open0 === 'current' ? data.current.setup.level : !data.current && data.lost ? data.lost.setup.level : Math.min(LEVELS.length - 1, data.unlocked);
 let state, day = '', line = [], heard = null, ghost = null, pick = null, voice = '', teach = '', asked = '', hint = '', news = null;
 let scout = null, about = '', hover = null, met = new Set(), rewound = false, lock = 0, restLock = 0, sought = null, tap = null, sure = null, lesson = null, showed = '', first = {}, heardOn = {}; // scout: what somebody out of reach would say today. met: who the player has heard this supper
-let anchor = WELL, keys = false, held = -1, bumped = -1, bumpUntil = 0, anim = null, supper = null, facts = null, teller = null, keyboard = false;
+let anchor = WELL, keys = false, held = -1, bumped = -1, bumpUntil = 0, anim = null, supper = null, facts = null, teller = null, keyboard = false, finale = false; // finale: the crown who is asked now would win the supper
 const show = screens(['menu', 'options', 'game', 'end', 'people'], page => {
   screen = document.body.dataset.screen = page;
   $('pause').hidden = page === 'end';
   text('pause', page === 'menu' ? t('options') : 'II'); $('pause').setAttribute('aria-label', t(page === 'menu' ? 'options' : 'pause'));
   window.scrollTo(0, 0);
 });
-const motion = () => !auto && data.motion === 'full' && view3d;
+const motion = () => !auto && data.motion === 'full' && boardView === valley;
 const slot = () => puzzle >= 0 ? 'puzzleRun' : daily ? 'dailyRun' : 'current';
 const starKey = () => day || 'L' + level;
 const mask = () => data.stars[starKey()] | 0;
@@ -100,6 +102,7 @@ const dueOn = h => Math.min(h.due, limit()); // a ribbon cannot outlast the even
 const crowned = s => { const j = joined(s); return s.halls.filter(h => h.seat && j[h.c] >= 0).length; }; // only these count for the win
 const same = (a, b) => Boolean(a && b) && a.kind === b.kind && a.i === b.i;
 const over = s => s.out || (s.turn > limit() ? 'lost' : '');
+const lastTurn = s => !over(s) && s.turn === limit();
 const homeAt = c => state.hs.findIndex(h => h.c === c && !h.left);
 const whoAt = c => { let i = homeAt(c); if (i < 0) i = state.hs.findIndex(h => h.keep === c && !h.seat && !h.left); if (i >= 0) return { kind: 'home', i }; i = state.halls.findIndex(h => h.c === c); return i >= 0 ? { kind: 'hall', i } : null; };
 const person = w => w.kind === 'hall' ? state.halls[w.i] : state.hs[w.i];
@@ -189,17 +192,19 @@ function preferences() {
   for (const id of Object.keys(prefs)) {
     const row = el('p'); row.append(t(id), el('br')); row.setAttribute('role', 'group'); row.setAttribute('aria-label', t(id));
     for (const value of prefs[id]) {
-      const shut = id === 'cloth' && !clothOpen(value), name = id === 'cloth' ? clothName(value) : t(value);
+      const unavailable = value === 'valleyView' && !valley, shut = id === 'cloth' && !clothOpen(value), name = id === 'cloth' ? clothName(value) : t(value);
       const b = el('button', shut ? name + ' · ' + t('clothLocked', { n: CLOTH_AT[cloths.indexOf(value)] }) : name);
-      b.disabled = shut; pressed(b, data[id] === value);
-      b.onclick = () => { options.track(id, value, data[id]); data[id] = value; persist(); preferences(); };
-      row.append(b);
+      b.disabled = shut || unavailable;
+      pressed(b, (id === 'boardStyle' && !valley ? 'mapView' : data[id]) === value);
+      b.onclick = () => { options.track(id, value, data[id]); data[id] = value; persist(); selectBoard(); preferences();
+        focus($('prefs').querySelector('[data-value="' + value + '"]')); };
+      b.dataset.value = value; row.append(b);
     }
     $('prefs').append(row);
   }
 }
 const clothName = c => c[0].toUpperCase() + c.slice(1);
-$('rules').replaceChildren(...Array.from({ length: 11 }, (_, i) => { const [head, body] = t('rule' + (i + 1)).split('|'), d = el('details'); d.open = i < 2; d.append(el('summary', head), el('p', body)); return d; }));
+$('rules').replaceChildren(...Array.from({ length: 12 }, (_, i) => { const [head, body] = t('rule' + (i + 1)).split('|'), d = el('details'); d.open = i < 2; d.append(el('summary', head), el('p', body)); return d; }));
 function pause() {
   if (screen !== 'menu' && screen !== 'game') return;
   previous = screen; held = -1; snd.hold(); show('options'); preferences();
@@ -235,18 +240,19 @@ $('bookEnd').onclick = () => book('end');
 $('shut').onclick = () => { if (bookFrom === 'menu') menu(); else show('end'); focus($(bookFrom === 'menu' ? 'book' : 'bookEnd')); };
 
 // ---- drawing the line ----
-function clear() { sought = tap = null; line = []; heard = ghost = pick = news = scout = hover = null; voice = teach = asked = hint = about = ''; anchor = WELL; held = -1; }
+function clear() { finale = false; sought = tap = null; line = []; heard = ghost = pick = news = scout = hover = null; voice = teach = asked = hint = about = ''; anchor = WELL; held = -1; }
 function setLine(next, note = '', far = null, tell = '', want = null) {
   sought = want;   line = next; hint = note; news = null; scout = far; about = tell;
   heard = line.length ? ask(state, line) : null;
   ghost = heard?.replies.includes('theirs') ? preview(state, line, heard) : null;
   const w = heard?.w;
+  finale = w?.kind === 'hall' && heard.replies[0] === '' && state.L.goal > 1 && forecast(state, line, '').effect === 'winsNow';
   if (w) {
     pick = human(w); met.add(pick.kind + pick.i); heardOn[pick.kind + pick.i] = state;
     const why = heard.own || lead(heard.why), id = [w.kind, w.i, why, heard.verdict].join();
     if (id !== asked) { // one person, one answer: the words stay while the line around it is redrawn
       asked = id; teach = why && !data.taught[why] && (first[why] ??= w.kind + w.i) === w.kind + w.i ? why : ''; // one person explains it, the next ones only say it
-      voice = teach ? say('t' + why, w.p) : say(why || (w.kind === 'hall' ? 'crowned' : 'yes'), w.p);
+      voice = teach ? say('t' + why, w.p) : say(why || (finale ? 'finale' : w.kind === 'hall' ? 'crowned' : 'yes'), w.p);
       cue(heard.verdict === 'assented' ? 'yes' : 'no');
       rec?.event('ask', { turn: state.turn, kind: w.kind, who: w.i, why: heard.why, verdict: heard.verdict, replies: heard.replies });
     }
@@ -257,7 +263,7 @@ const can = c => { const i = line.indexOf(c); return i >= 0 || table[c] >= 0 || 
 let table = []; // steps from the well for every joined cell, -1 elsewhere
 function extend(c) {
   const i = line.indexOf(c);
-  if (i >= 0) { if (i < line.length - 1) { cue('back'); setLine(line.slice(0, i + 1)); } }
+  if (i >= 0) { if (i < line.length - 1) { cue('back'); pick = null; setLine(line.slice(0, i + 1)); } }
   else if (table[c] >= 0) { anchor = c; if (line.length) { cue('back'); pick = null; setLine([]); } }
   else { cue('tick'); setLine([...line, c]); }
 }
@@ -340,13 +346,14 @@ const cv = $('valley');
 cv.addEventListener('pointerdown', e => {
   if (screen === 'end') { // a tap ends the walk along the table; after it, the nearest guest answers
     if (supper !== null && supper < 1) { supper = 1; return; }
-    const box = cv.getBoundingClientRect(), far = h => { const at = view3d.screenOf(h.c); return Math.hypot(at.x + box.left - e.clientX, at.y + box.top - box.height * .04 - e.clientY); };
+    if (boardView === map) return tell(map.cellAt(e.clientX, e.clientY));
+    const box = cv.getBoundingClientRect(), far = h => { const at = boardView.screenOf(h.c); return Math.hypot(at.x + box.left - e.clientX, at.y + box.top - box.height * .04 - e.clientY); };
     const best = [...state.hs, ...state.halls].filter(h => h.seat).sort((a, b) => far(a) - far(b))[0];
     return tell(best && far(best) < box.height * .12 ? best.c : -1);
   }
   if (screen === 'game' && anim) { anim.u = 1; return; } // a tap hurries the evening
   if (!playing() || held >= 0 || e.button > 0) return;
-  const c = view3d.cellAt(e.clientX, e.clientY); if (c < 0) return;
+  const c = boardView.cellAt(e.clientX, e.clientY); if (c < 0) return;
   keys = false; bumped = -1; held = e.pointerId; tap = { c, x: e.clientX, y: e.clientY, aimed: false, door: heard?.w && c === line.at(-1) };
   try { cv.setPointerCapture(held); } catch { /* a made-up pointer */ }
   if (table[c] >= 0 || line.includes(c) || (can(c) && (line.length ? near[line.at(-1)].includes(c) : true))) {
@@ -356,26 +363,28 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => {
   if (held < 0 && e.pointerType === 'mouse' && playing()) { // the mouse over a house names it
-    const c = view3d.cellAt(e.clientX, e.clientY), w = c >= 0 ? whoAt(c) : null, name = w ? nameOf(state, w) : '';
-    if (cv.title !== name) { cv.title = name; for (const b of $('waiting').children) b.classList.toggle('over', b.dataset.who === (w && w.kind + w.i)); }
+    const c = boardView.cellAt(e.clientX, e.clientY), w = c >= 0 ? whoAt(c) : null, name = w ? nameOf(state, w) : '';
+    if (cv.title !== name) { hover = w; cv.title = name; for (const b of $('waiting').children) b.classList.toggle('over', b.dataset.who === (w && w.kind + w.i)); }
   }
   if (e.pointerId !== held || !playing()) return;
-  const c = view3d.cellAt(e.clientX, e.clientY);
+  const c = boardView.cellAt(e.clientX, e.clientY);
   if (tap && (c === tap.c || (tap.aimed && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 14))) return; // a tap that trembles is still a tap
   if (c >= 0) { tap = null; if (c !== (line.at(-1) ?? anchor)) drawTo(c); }
 });
+cv.addEventListener('pointerleave', () => { hover = null; cv.title = ''; for (const b of $('waiting').children) b.classList.remove('over'); });
 for (const type of ['pointerup', 'pointercancel']) cv.addEventListener(type, e => { if (e.pointerId !== held) return; held = -1; if (tap?.door && type === 'pointerup' && playing()) aim(tap.c); tap = null; }); // the door once more: the cheapest way to it
 addEventListener('keydown', e => {
   if (e.repeat && e.key === 'Enter' && e.target.tagName === 'BUTTON') return e.preventDefault(); // a held key must not play the evening
   if (!onControl(e) && isPauseKey(e)) { if (screen === 'game') pause(); else if (screen === 'options') unpause(); return; }
   if (e.target !== cv || !playing()) return;
   const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -W, ArrowDown: W }[e.key], at = line.at(-1) ?? anchor;
-  if (e.key === 'Backspace') { e.preventDefault(); keys = true; if (line.length) { cue('back'); setLine(line.slice(0, -1)); } }
-  if (e.key === 'Enter') { e.preventDefault(); $('choices').firstElementChild?.focus(); } // without this the same key press would also push that button
+  if (e.key === 'Backspace') { e.preventDefault(); keys = true; if (line.length) { cue('back'); pick = null; setLine(line.slice(0, -1)); } }
+  if (e.key === 'Enter') { e.preventDefault(); focus($('r-way').hidden ? $('choices').firstElementChild || $('waiting').firstElementChild : $('r-way')); } // without this the same key press would also push that button
   if (!d) return;
   e.preventDefault(); keys = true;
   if (near[at].includes(at + d)) { if (can(at + d)) extend(at + d); else refuse(at + d); render(); }
 });
+cv.addEventListener('focus', () => { if (playing() && cv.matches(':focus-visible')) { keys = true; render(); } });
 cv.addEventListener('blur', () => { keys = false; });
 function takeBack() { cue('back'); pick = null; setLine([]); if (keyboard) focus($('waiting').firstElementChild); }
 $('undo').onclick = takeBack;
@@ -391,6 +400,18 @@ function plain(k, a = heard, l = line) {
   if (k === 'count') return strangers(state, w.i, l);
   return t('why' + k, k === 'busy' ? { n: h.busy } : k === 'keep' ? { what: t('keeps' + w.p) } : k === 'word' ? { people: peoples[w.p].name } : k === 'tiff' || k === 'feud' ? sits(h.foe, L.span) : k === 'elbow' ? sits(all[0], L.elbow) : k === 'draught' ? { m: L.draught }
     : k === 'first' ? { c: at(2) } : k === 'alone' ? { n: guests(laid, w.i, joined(laid)), people: peoples[w.i].name } : k === 'proud' ? { n: plain('count', a, l), m: crowns(state), k: L.court } : {});
+}
+// A longer line can be the difference between a quarrel and a seat.
+// Count along the proposed table, even when it joins two old branches.
+function welcome() {
+  const { w } = heard;
+  if (w.kind !== 'home') return '';
+  const h = person(w), foe = state.hs[h.foe];
+  if (foe?.seat) {
+    const d = stepsFrom({ table: [...state.table, ...line].filter(c => !state.curt.includes(c)) }, h.c)[foe.c];
+    return t(d < 0 ? 'apart' : 'safe', { name: firstName(state, home(h.foe)), n: stepWord(d) });
+  }
+  return aftermath('') ? '' : plain('nearest');
 }
 function noGift() { // only what the state or HF's own answer shows
   const { w, who, why, verdict, replies } = heard, s = state;
@@ -411,12 +432,6 @@ function noGift() { // only what the state or HF's own answer shows
   if (mood(s, w.p) === 'cool') return t('giftCool', { people: peoples[w.p].name });
   return t(who.want === 'chair' ? heard.own && answer(who, why, 'mend', s.led[w.p], false).verdict === 'assented' ? 'giftLater' : 'giftRoof' : 'giftNone');
 }
-function dearer() { // the line runs over rock or water, and a cheaper way brings the same answer or a better one
-  const w = heard?.w; if (!w || w.kind === 'keep') return null;
-  const v = view(human(w)), n = v && price(state, v.way), over2 = line.filter(c => !state.table.includes(c) && state.t[c] > 1);
-  if (!v || n >= price(state, line) || (heard.verdict === 'assented' && v.verdict !== 'assented')) return null;
-  return { n, way: v.way, over: over2.some(c => state.t[c] === 3 && !v.way.includes(c)) ? 'overRock' : over2.some(c => !v.way.includes(c)) ? 'overStream' : '' };
-}
 function noIdea() { // they would have an idea for this, but today it cannot be done
   const { w, why, own } = heard, k = lead(why); return w.kind === 'home' && !own && !person(w).used.includes(k) && ['elbow', 'draught', 'first'].includes(k) ? t('no' + k) : '';
 }
@@ -428,19 +443,21 @@ function gifts() { // the first time a gift or a yes appears, one line says what
 // ---- the game page ----
 function render() {
   if (screen !== 'game' || !state) return;
-  const s = state, w = heard?.w, cost = price(s, line, w && heard.verdict !== 'assented' ? w.at : line.length), end = over(s); // somebody who says no leaves the line at their gate
+  const s = state, w = heard?.w, end = over(s);
   table = joined(s);
   // Everything that runs out stands in the two header lines: turns, crowns and rain above; planks and promises below.
-  $('title').replaceChildren(t('turn', { n: Math.min(end ? s.turn - 1 : s.turn, limit()), m: limit(), c: crowned(s), g: s.L.goal }));
+  $('title').replaceChildren(t(lastTurn(s) ? 'turnLast' : 'turn', { n: Math.min(end ? s.turn - 1 : s.turn, limit()), m: limit(), c: crowned(s), g: s.L.goal }));
   if (s.L.rain >= s.turn) $('title').append(el('span', t(s.L.rain === s.turn ? 'rainNow' : 'rainOn', { n: s.L.rain }), s.L.rain - s.turn < 2 ? 'rain bad' : 'rain'));
   const ribbons = s.hs.filter(h => h.due).sort((a, b) => a.due - b.due).filter((h, i, all) => all.findIndex(g => g.friend === h.friend) === i), purse = el('b', null, 'purse');
-  purse.append(el('i', null, 'plank'), s.planks + (cost ? ' → ' + (s.planks - cost) : '') + '/' + HOLD, ...(ribbons.length ? [] : [' ' + t('planks')]));
-  $('eyebrow').replaceChildren(purse, ...ribbons.slice(0, 1).map(() => el('span', t('fetch') + ' ' + ribbons.map(h => t('due', { name: firstName(s, home(h.friend)), n: dueOn(h) })).join(', '), dueOn(ribbons[0]) - s.turn < 2 ? 'due bad' : 'due')), ...(puzzle < 0 && !ribbons.length ? [el('span', t('guestsNow', { n: atTable(s), m: wanted(s) }), 'count')] : []));
+  purse.append(el('i', null, 'plank'), s.planks + '/' + HOLD + (ribbons.length ? '' : ' ' + t('planks')));
+  const due = ribbons.map(h => el('span', t('due', { name: firstName(s, home(h.friend)), n: dueOn(h) }), dueOn(h) - s.turn < 2 ? 'due bad' : 'due'));
+  $('eyebrow').replaceChildren(purse, ...due, ...(puzzle < 0 && !due.length ? [el('span', t('guestsNow', { n: atTable(s), m: wanted(s) }), 'count')] : []));
   $('flags').replaceChildren(...peoples.map((p, i) => {
-    const m = mood(s, i), chip = el('span', p.name + ' ' + guests(s, i, table) + '/' + NEED, m); chip.style.setProperty('--flag', flags[i]);
-    const h = s.halls[i], v = view({ kind: 'hall', i }), asks = !h.seat && s.L.goal > 1 && crowns(s), early = !h.seat && s.L.goal > 1 && !asks && v && guests(s, i, table) >= NEED; // what the later crowns wait for, shown before the first one sits so that the order can be planned
-    chip.append(el('em', h.seat ? '♛ ' + t(table[h.c] >= 0 ? 'hasCrown' : 'cutCrown') : early ? t('strangersNow', { n: plain('count', v, v.way) }) : !asks ? t(m) : h.used.includes('proud') ? '♛ ' + t('content') : t('strangers', { n: v ? plain('count', v, v.way) : 0, m: asks })));
-    chip.setAttribute('aria-label', chip.textContent + ', ' + t(m)); return chip;
+    const m = mood(s, i), chip = el('span', null, m); chip.style.setProperty('--flag', flags[i]);
+    chip.append(el('strong', p.name), el('b', guests(s, i, table) + '/' + NEED));
+    const h = s.halls[i], v = w?.kind === 'hall' && w.i === i ? { ...heard, way: line } : view({ kind: 'hall', i }), asks = !h.seat && s.L.goal > 1 && crowns(s), early = !h.seat && s.L.goal > 1 && !asks && v && guests(s, i, table) >= NEED; // what the later crowns wait for, shown before the first one sits so that the order can be planned
+    chip.append(el('em', h.seat ? '♛ ' + t(table[h.c] >= 0 ? 'hasCrown' : 'cutCrown') : early ? t('strangersNow', { n: plain('count', v, v.way) }) : !asks ? t(m) : h.used.includes('proud') ? '♛ ' + t('content') : !v ? t('blocked') : t('strangers', { n: plain('count', v, v.way), m: asks })));
+    chip.setAttribute('aria-label', [p.name, guests(s, i, table) + '/' + NEED, chip.lastElementChild.textContent, t(m)].join(', ')); return chip;
   }));
   $('back').hidden = !canBack();
   $('lost').hidden = !!end || !lostAlready({ ...s, L: { ...s.L, turns: limit() } }); // a puzzle has fewer turns than its level
@@ -449,36 +466,47 @@ function render() {
   $('face').hidden = !by; $('who').hidden = !by; $('undo').hidden = !line.length;
   if (by) {
     const p = by.kind === 'hall' ? by.i : by.i % 3, h = person(by), m = mood(s, p); face($('face'), by, m);
-    const friend = by.kind === 'home' && s.L.ribbons && !h.seat && !h.left ? h.friend : null;
-    text('who', nameOf(s, by) + ', ' + (by.kind === 'hall' ? t('aCrown') : peoples[p].one) + (Number.isInteger(friend) ? ' · ' + t('friendOf', { name: firstName(s, home(friend)) }) : ''));
+    const friend = by.kind === 'home' && s.L.ribbons && !h.seat && !h.left && !heard?.replies.includes('promise')
+      && !s.hs[h.friend].seat && !s.hs[h.friend].left ? h.friend : null;
+    text('who', (by.kind === 'hall' ? nameOf(s, by) : firstName(s, by) + ' · ' + peoples[p].one) + (Number.isInteger(friend) ? ' · ' + t('friendOf', { name: firstName(s, home(friend)) }) : ''));
   }
   const gift = w ? gifts() : '', a = w ? heard : scout, yes = a?.verdict === 'assented', cell = line.at(-1);
   const opening = !w && !line.length && !hint && !news && puzzle < 0 && s.turn === 1 && s.setup.level, blocker = sought ? shutBy(sought) : -1;
-  lesson = !w && !line.length && !hint && !about && !end ? lessonNow() : null; if (lesson) showed = lesson.k;
+  const evening = !w && !line.length && !hint && !about && !end && !news?.voice && lastTurn(s); // nothing is asked yet on the last turn
+  lesson = !w && !line.length && !hint && !about && !end && !evening ? lessonNow() : null; if (lesson) showed = lesson.k;
   text('lead', sought ? blocker < 0 ? t('shutPoor', { name: nameOf(s, sought) }) : t(blocker % 3 === 1 ? 'shutBy1' : 'shutBy', { name: nameOf(s, sought), who: firstName(s, home(blocker)), what: t('keeps' + blocker % 3) }) : '');
-  text('voice', w ? voice : hint || news?.voice || t(opening ? LEVELS[s.setup.level].id + 'Info' : line.length ? 'drawing' : s.setup.level === 0 && s.turn === 1 ? view3d ? 'first' : 'firstFlat' : view3d ? 'idle' : 'idleFlat'));
+  text('voice', w ? voice : hint || news?.voice || t(evening ? 'lastCall' : opening ? LEVELS[s.setup.level].id + 'Info' : line.length ? 'drawing' : keys ? 'keys' : s.setup.level === 0 && s.turn === 1 ? 'first' : 'idle'));
   // While they explain their habit themselves, the number is already in what they say.
-  text('why', a ? yes ? w ? w.kind === 'home' && !aftermath('') ? plain('nearest') : '' : t('scoutYes') : (w ? '' : t('scoutNo') + ' ') + [...new Set(a.why.filter(k => !(w && k === teach && a.why.length === 1 && ['draught', 'first', 'keep'].includes(k))).flatMap(k => (k === teach && k === 'elbow' ? plain(k).replace(/\. .*/, '.') : plain(k, a, w ? line : a.way)).split(/(?<=\.) /)))].join(' ') : lesson ? t('see' + lesson.k, { n: s.L.span }) : '');
+  text('why', a ? yes ? w ? welcome() : t('scoutYes') : (w ? '' : t('scoutNo') + ' ') + [...new Set(a.why.filter(k => !(w && k === teach && a.why.length === 1 && ['draught', 'first', 'keep'].includes(k))).flatMap(k => (k === teach && k === 'elbow' ? plain(k).replace(/\. .*/, '.') : plain(k, a, w ? line : a.way)).split(/(?<=\.) /)))].join(' ') : lesson ? t('see' + lesson.k, { n: s.L.span }) : '');
   $('why').className = yes ? 'yes' : lesson ? 'lesson' : '';
-  const ground = !w && line.length ? (keys ? t('at', { r: (cell / W | 0) + 1, c: cell % W + 1 }) + ' ' : '') + t('ground' + (state.table.includes(cell) ? 'T' : s.t[cell]), { n: s.planks - cost }) : '';
-  text('note', w ? answerNote(gift) : about || (line.length || hint ? hint ? '' : ground : [...news?.notes || [], ...(opening ? [t('tonight', { n: wanted(s) })] : goal())].slice(0, Math.max(news?.vital || 0, lesson ? 1 : 2)).join(' ')));
-  const warn = w && heard.replies.find(r => r === '' || r === 'mend' || r === 'promise'); text('then', warn === undefined || warn === null ? '' : aftermath(warn));
-  if (heard?.replies.length > 2 && $('then').textContent) text('note', ''); // three answers leave less room: the warning comes first
+  const ground = !w && line.length ? (keys ? t('at', { r: (cell / W | 0) + 1, c: cell % W + 1 }) + ' ' : '') + t('ground' + (state.table.includes(cell) ? 'T' : s.t[cell]), { n: s.planks - price(s, line) }) : '';
+  text('note', w ? answerNote(gift) : news?.won ? t('allUp') : about || (line.length || hint ? hint ? '' : ground : [...news?.notes || [], ...(opening ? [t('tonight', { n: wanted(s) })] : goal())].slice(0, Math.max(news?.vital || 0, lesson ? 1 : 2)).join(' ')));
+  const warnings = w ? heard.replies.filter(r => r === '' || r === 'mend' || r === 'promise').map(r => [r, aftermath(r)]) : [];
+  const both = warnings.length === 2 && warnings[0][1] !== warnings[1][1];
+  text('then', both ? warnings.map(([r, msg]) => msg && t(r === 'mend' ? 'afterGift' : 'afterPromise') + ' ' + msg).filter(Boolean).join(' ') : warnings[0]?.[1] || '');
   $('says').scrollTop = 0;
   const box = $('choices'); box.replaceChildren(); $('game').classList.toggle('asking', !!line.length);
+  $('r-way').hidden = true;
   if (line.length && !end) answers(box);
   waiting();
-  $('rest').disabled = !!anim || !!end;
-  if (heard?.replies.length > 2 && $('says').scrollHeight > $('says').clientHeight + 1) text('note', ''); // the side note goes before the answer has to scroll
+  $('rest').disabled = !!anim; $('rest').hidden = !!end;
+  $('says').tabIndex = $('says').scrollHeight > $('says').clientHeight + 1 ? 0 : -1;
 }
-function answerNote(gift) { // one or two short lines under an answer: a dear way first, then what a gift would do
+function answerNote(gift) {
   const dear = dearer(), r = heard.replies, soft = r.includes('mend') && heard.who.want === 'chair', f = heard.w.kind === 'home' && person(heard.w).friend, out = [];
   if (dear) out.push(t(dear.over ? 'cheaper' : 'cheaper1', { what: dear.over && t(dear.over), n: planksWord(dear.n) }));
   if (soft && !teach) out.push(t(heard.own || !person(heard.w).used.includes(lead(heard.why)) ? mood(state, heard.w.p) === 'warm' ? 'giftWarm' : 'giftNoIdea' : 'giftAfter'));
   else if (gift && !(gift === 'mend' && soft)) out.push(t('t' + gift));
   if (r.includes('promise') && (state.turn < person(home(f)).busy || view(home(f))?.why.some(k => ['elbow', 'draught', 'first'].includes(k)))) out.unshift(t('nribbon', { name: firstName(state, home(f)) }));
   if (!out.length || r.length > 1 && r[0] !== '' && noIdea()) out.push(r.length === 1 && r[0] === 'stop' ? noIdea() || stuck() : noIdea() || noGift());
+  if (state.setup.level === 0 && state.turn === 1 && puzzle < 0) out.splice(1, 1, t('spends'));
   return out.filter(Boolean).slice(0, r.length > 2 ? 1 : 2).join(' ');
+}
+function dearer() { // a hand-drawn line costs more than the cheapest way, and that way brings the same answer or a better one
+  const w = heard.w; if (w.kind === 'keep' || puzzle < 0 && approaches(state, person(w).c).some(l => l.join() === line.join())) return null;
+  const v = view(human(w)), n = v && price(state, v.way), extra = line.filter(c => !state.table.includes(c) && state.t[c] > 1 && !v?.way.includes(c));
+  if (!v || n >= price(state, line) || (heard.verdict === 'assented' && v.verdict !== 'assented')) return null;
+  return { n, over: extra.some(c => state.t[c] === 3) ? 'overRock' : extra.length ? 'overStream' : '' };
 }
 function lessonNow() { // the first time a new thing is on the board, one line says what it is. One a turn, from level 2 on
   const s = state, q = s.hs.map((h, i) => [h, i]).filter(([h]) => !h.seat && !h.left).sort((a, b) => dist(a[0].c, WELL) - dist(b[0].c, WELL)); if (!s.setup.level || puzzle >= 0) return null;
@@ -515,6 +543,7 @@ function goalLines() {
     const next = [0, 1, 2].filter(p => !s.halls[p].seat && !s.halls[p].used.includes('proud')).map(p => strangers(s, p, view(hall(p))?.way)), want = crowns(s), most = Math.max(...next, 0);
     out.push(t(!spare ? n === 1 ? 'pace1' : 'pace0' : 'pace', { n, m: left }) + (want && crowned(s) < s.L.goal && next.length === s.halls.filter(h => !h.seat).length && most < want ? ' ' + t('paceNear', { n: most, m: want }) : ''));
   }
+  if (s.L.goal > 1 && crowned(s) === s.L.goal - 1 && !owe) out.unshift(t('oneCrown'));
   if (hushed()) { if (ready.length) out.push(t('goalMaybe', { name: list(ready.slice(0, 1).map(i => nameOf(s, hall(i)))) })); return out; }
   if (yes.length) {
     const cost = i => price(s, view(hall(i)).way), near2 = yes.filter(i => cost(i) <= s.planks), name = nameOf(s, hall(yes[0]));
@@ -524,36 +553,61 @@ function goalLines() {
     const i = ready[0], v = view(hall(i)), short = v?.why[0] === 'proud' ? crowns(s) - strangers(s, i, v.way) : 0;
     out.push(!v ? t('noWay', { name: nameOf(s, hall(i)) }) : short ? t(short === 1 ? 'goalProud1' : 'goalProud', { name: nameOf(s, hall(i)), n: short }) : t('goalNo', { name: nameOf(s, hall(i)), why: v.why.map(k => plain(k, v, v.way)).join(' ') }));
   } else if (one.length) out.push(t('goalOne', { names: one.map(p => peoples[p].guest).join(t('or')) }));
-  else if (s.setup.level === 0) out.push(t('goalFirst', { n: NEED }));
+  else if (s.setup.level === 0) out.push(t('goalFirst', { n: NEED }), t('prices'));
   else if (s.turn < 3 && puzzle < 0) out.push(t(s.L.goal > 2 ? 'goalThree' : 'goalTwo'));
   return out;
 }
-// Three columns of the panel's last row: what seats somebody stands left, "leave the line" always right, so neither is ever pressed for the other.
+// A different route changes the preview only. A hand-drawn line is always
+// available again when cycling back, even if no suggested route matched it.
+let customWay = null;
+function alternatives() {
+  const w = heard.w;
+  if (!w || w.kind === 'keep' || puzzle >= 0) return; // in a puzzle the way is often the answer
+  const to = person(w).c, routes = [...approaches(state, to)];
+  const index = () => routes.findIndex(l => l.join() === line.join());
+  if (index() < 0) customWay = { state, to, line };
+  if (customWay?.state === state && customWay.to === to) routes.push(customWay.line);
+  if (routes.length < 2) return;
+  const i = index(), other = routes[(i + 1) % routes.length], b = $('r-way');
+  b.hidden = false;
+  b.replaceChildren(t('another'), el('i', t('nextWay', { n: i + 1, m: routes.length }))); b.setAttribute('aria-label', t('anotherLong', { n: i + 1, m: routes.length }));
+  b.onclick = () => { cue('back'); setLine(other); if (keyboard) focus(b); };
+}
 function answers(box) {
-  const r = heard.replies, stop = r.includes('stop'), gifts = r.filter(x => x !== 'stop'), tile = el('span', null, 'tile');
-  gifts.forEach((x, i) => { const b = choice(x); b.classList.add(i === gifts.length - 1 ? 'main' : gifts.length === 3 ? 'half' : 'wide'); box.append(b); });
-  if (!gifts.length) { const b = el('button', t('back'), 'main'); b.id = 'r-back'; b.append(el('i', t('backFree'))); b.onclick = takeBack; box.append(b); }
-  if (stop) { const b = choice('stop'); b.classList.add('quiet'); box.append(b); }
-  else if (dearer()) { const d = dearer(), b = el('button', t('cheap'), 'tile'); b.id = 'r-cheap'; b.append(el('i', planksWord(d.n))); b.onclick = () => { cue('back'); setLine(d.way); }; box.append(b); }
-  else if (gifts.length === 1) { const next = play(state, { line, reply: '' }); tile.textContent = t(over(next) === 'won' ? 'winsNow' : over(next) ? 'lastTurn' : 'later', { n: next.planks }); box.append(tile); }
-  if (!view3d && ways && heard.w) { // without the map a longer way cannot be drawn, so it is offered
-    const all = ways(state).filter(l => legal(state, l) && same(human(ask(state, l).w), human(heard.w))), i = all.findIndex(l => l.join() === line.join());
-    if (all.length > 1) { const b = el('button', t('another', { n: (i + 1) + '/' + all.length }), 'wide'); b.id = 'r-way'; b.onclick = () => { setLine(all[(i + 1) % all.length]); $('r-way')?.focus(); }; box.append(b); }
+  alternatives();
+  const replies = heard.replies;
+  if (replies.length === 1 && replies[0] === 'stop') {
+    const b = el('button', t('back'), 'main'); b.id = 'r-back'; b.append(el('i', t('backFree'))); b.onclick = takeBack; box.append(b);
   }
+  for (const reply of replies) box.append(choice(reply));
+  box.classList.toggle('three', box.children.length === 3);
 }
 function choice(r) {
-  const { w, own } = heard, s = state, h = w && person(w), full = price(s, line), gate = w ? price(s, line, w.at) : full, id = r || (w ? 'seat' : 'lay');
-  const vars = own && ghost ? { name: firstName(s, home(ghost.who)), n: own === 'busy' ? h.busy : ghost.cells?.length } : {};
-  const paid = (n, back = 0) => { // what they bring, and what the arms can still hold of it after the evening's planks
-    const room = back - Math.min(back, Math.max(0, s.planks - n + back + s.L.income - HOLD));
-    return planksWord(n) + (room || back > 1 ? ', ' + tight(t(room === back ? 'gain' : room ? 'gainRoom' : 'gainNone', { n: back, m: room })) : '');
-  };
-  const [label, sub] = id === 'lay' ? [t('lay'), paid(full)] : id === 'seat' ? [t(w.kind === 'hall' ? 'crown' : 'seat'), paid(full, w.kind === 'home' && s.L.stool)]
-    : id === 'theirs' ? [t('idea' + own, vars), paid(gate, ghost.planks) + ' · ' + t(own === 'draught' && vars.n === 1 ? 'dodraught1' : 'do' + own, vars)]
-    : id === 'mend' ? [t(h.want === 'chair' ? 'gift' : 'mend'), paid(full + s.L.mend, s.L.stool)]
-    : id === 'promise' ? [t('promise', { name: firstName(s, home(h.friend)) }), tight(t('byTurn', { n: Math.min(s.turn + s.L.due, limit()) })) + ' · ' + paid(full, s.L.stool)]
-    : [t('stop'), paid(gate)];
-  const b = el('button', label, id === 'seat' ? 'primary' : ''); b.id = 'r-' + id; b.append(el('i', sub)); b.disabled = !!anim;
+  const { w, own } = heard, s = state, h = w && person(w), full = price(s, line);
+  const id = r || (w ? 'seat' : 'lay'), seats = ['seat', 'promise', 'mend'].includes(id);
+  const paid = seats ? full + (r === 'mend' ? s.L.mend : 0) : w ? price(s, line, w.at) : full;
+  const vars = ghost ? { name: firstName(s, home(ghost.who)), n: own === 'busy' ? h.busy : ghost.cells?.length } : {};
+  const label = id === 'theirs' ? t('idea' + own, vars)
+    : id === 'promise' ? t('promise', { name: firstName(s, home(h.friend)), n: Math.min(s.turn + s.L.due, limit()) }).replace(/ (?=\S+$)/, '\u00a0')
+    : id === 'mend' && h.want === 'chair' ? t('gift')
+    : id === 'seat' && w.kind === 'hall' ? t(finale ? 'crownLast' : 'crown') : t(id);
+  const { next, effect } = forecast(s, line, r);
+  const b = el('button', label, seats ? 'primary' : id === 'stop' ? 'quiet' : 'main');
+  b.id = 'r-' + id;
+  if (id === 'theirs') {
+    let detail = t(own === 'draught' && vars.n === 1 ? 'dodraught1' : 'do' + own, vars);
+    if (ghost.curtain >= 0 && !next.out) {
+      const again = view(human(w), next);
+      if (again?.why.includes('draught')) detail = t('cold');
+      else if (again?.why.some(k => k === 'feud' || k === 'tiff')) detail = t('stillNear');
+      else if (again?.verdict === 'assented' && legal(next, again.way)) detail = t('askAgain');
+    }
+    b.append(el('i', detail));
+  }
+  const bonus = id === 'theirs' && ghost.planks ? tight(t(paid ? 'brings' : 'bringsPlanks', { n: ghost.planks })) : ''; // the word "planks" stands once on every button
+  b.append(el('i', (paid || !bonus ? planksWord(paid) : '') + bonus + (over(next) ? '' : ' · ' + tight(t('laterShort', { n: next.planks }))), 'price'));
+  if (effect) { b.dataset.effect = effect; b.append(el('i', t(effect), 'effect')); }
+  b.disabled = !!anim;
   b.onclick = () => commit(r);
   return b;
 }
@@ -567,7 +621,7 @@ function marks(w) { // everything the house shows on the map, in words
   return out.join(', ');
 }
 function waiting() {
-  const had = document.activeElement?.dataset?.who, call = w => w.kind === 'hall' && guests(state, w.i, table) >= NEED ? 1 : 0; hover = null; // a crown with two of their own here stands first
+  const row = $('waiting'), was = row.scrollLeft, asked = heard?.w ? human(heard.w) : scout?.w && human(scout.w), had = document.activeElement?.dataset?.who, call = w => w.kind === 'hall' && guests(state, w.i, table) >= NEED ? 1 : 0; hover = null; // a crown with two of their own here stands first
   const list = [...state.hs.map((h, i) => [h, home(i)]), ...state.halls.map((h, i) => [h, { kind: 'hall', i }])].filter(([h]) => !h.left && (!h.seat || table[h.c] < 0))
     .map(([h, w]) => { const way = wayTo(h.c); return [way && (h.seat || way.at(-1) === h.c) ? price(state, way) : 99, w, h.seat]; })
     .sort((a, b) => b[2] - a[2] || call(b[1]) - call(a[1]) || a[0] - b[0]);
@@ -575,15 +629,22 @@ function waiting() {
     const open = n < 90, b = el('button', (w.kind === 'hall' ? '♛ ' + nameOf(state, w).replace('The ', '') : firstName(state, w)), n <= state.planks ? 'near' : 'far'), heard2 = !cut && known(w), yes = heard2 && willing(w), wall = open || cut ? -1 : shutBy(w);
     b.append(el('i', open ? n : wall >= 0 ? t('keeps' + wall % 3) : '×', 'n')); if (heard2) b.append(el('b', yes ? '✓' : '…', yes ? 'yes' : 'no')); if (cut) b.append(' ' + t('cutOff'));
     const said = !cut && heard2;
+    if (same(w, asked)) { b.classList.add('on'); b.setAttribute('aria-current', 'true'); }
     b.style.setProperty('--flag', flags[w.kind === 'hall' ? w.i : w.i % 3]); b.dataset.who = w.kind + w.i;
     b.setAttribute('aria-label', t(n === 1 ? 'away1' : open ? 'away' : 'awayNo', { name: nameOf(state, w), n }) + ', ' + (cut ? t('cutOff') : marks(w)) + (said ? ', ' + t(yes ? 'knownYes' : 'knownNo') : '')); b.disabled = !!anim;
-    if (!view3d && !cut) b.append(el('small', marks(w)));
     b.onpointerenter = b.onfocus = () => { hover = w; }; b.onpointerleave = b.onblur = () => { hover = null; };
-    b.onclick = () => { aim(person(w).c); if (keyboard) focus($('choices').firstElementChild || $('undo')); };
+    b.onclick = () => { aim(person(w).c); if (keyboard && line.length) focus($('r-way').hidden ? $('choices').firstElementChild : $('r-way')); };
     return b;
   }));
+  // The row stays where the thumb left it. It moves only at a new turn, or to show somebody who was asked on the board.
+  row.scrollLeft = waiting.of === state ? was : 0; waiting.of = state;
+  const on = asked && row.querySelector(`[data-who=${asked.kind}${asked.i}]`);
+  if (on && on.offsetLeft < row.scrollLeft) row.scrollLeft = on.offsetLeft - 6; else if (on && on.offsetLeft + on.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = on.offsetLeft + on.offsetWidth - row.clientWidth + 6;
   if (had) focus($('waiting').querySelector(`[data-who=${had}]`));
-  $('rest').replaceChildren(t('rest'), el('i', state.planks >= HOLD ? t('restFull') : t('restGain', { n: state.planks, m: Math.min(HOLD, state.planks + state.L.income) })));
+  if (!line.length && !over(state)) {
+    const { next, effect } = forecast(state, [], '');
+    $('rest').replaceChildren(t('rest'), el('i', [effect && t(effect), !over(next) && t('later', { n: next.planks })].filter(Boolean).join(' · '))); $('rest').dataset.effect = effect;
+  }
 }
 $('rest').onclick = () => { if (performance.now() < restLock) return; setLine([]); heard = ask(state, []); commit(''); };
 
@@ -591,7 +652,7 @@ function begin(s, resumed = false, back = false, heardOf = []) {
   state = s; daily = !!day; clear(); rewound = back; met = new Set(heardOf); heardOn = {}; first = {}; showed = ''; goals = { of: null, lines: [] }; sure = null; if (slot() === 'current') data.lost = null; wait4(300); anim = supper = null; snd.unlock(); cue('select');
   if (!daily && puzzle < 0) level = s.setup.level;
   rec?.start({ ...options.snapshot(), ...music.snapshot(), mode: puzzle >= 0 ? 'puzzle' : daily ? 'daily' : 'campaign', ...(day && { day }), ...(puzzle >= 0 && { puzzle: puzzles[puzzle].id }), resumed, back, ...save(s) });
-  keep(); persist(); show('game'); render(); if (keyboard) $('waiting').firstElementChild?.focus();
+  keep(); persist(); show('game'); render(); toll(); if (keyboard) $('waiting').firstElementChild?.focus();
 }
 const keep = () => { data[slot()] = { ...save(state), ...(day && { day }), ...(puzzle >= 0 && { puzzle: puzzles[puzzle].id }), ...(rewound && { back: 1 }), met: [...met] }; data.at = slot(); };
 const a0 = a => a.w && a.replies[0] === '' ? human(a.w) : null; // who sits this turn
@@ -618,8 +679,8 @@ function commit(reply) {
   if (broke.length) { const i = broke[0]; Object.assign(news, { who: home(i), voice: say('broke', i % 3, friend(i)) }); if (home2.length) notes.unshift(t('nwith', { names: home2.map(name).join(', ') }) + ' “' + say('leaving', home2[0] % 3) + '”'); for (const k of broke) notes.unshift(t('nbroke', { name: name(k) })); }
   const rain = next.last.ev.find(e => e.startsWith('rain')); if (rain) { const n = +rain.slice(4); notes.push(t(n === 1 ? 'nrain1' : 'nrain', { n })); }
   for (let q = 0; q < 3; q++) if ((from.halls[q].seat || (w?.kind === 'hall' && w.i === q && next.last.ev.includes('sit'))) && !next.halls[q].seat) notes.push(t('nrose', { people: peoples[q].name }));
+  cue(broke.length ? 'broke' : rain ? 'rain' : kept.length ? 'kept' : reply === 'promise' ? 'ribbon' : own ? 'idea' : w?.kind === 'hall' && reply === '' ? over(next) === 'won' ? 'finale' : crowned(next) > 1 ? 'crown2' : 'crown' : w && reply !== 'stop' ? 'sit' : line.length ? 'planks' : 'rest');
   rec?.event('turn', { turn: from.turn, line, reply, why: a.why, own: a.own, verdict: a.verdict, events: next.last.ev, planks: next.planks, crowns: crowns(next) });
-  cue(broke.length ? 'broke' : rain ? 'rain' : kept.length ? 'kept' : reply === 'promise' ? 'ribbon' : own ? 'idea' : w?.kind === 'hall' && reply === '' ? 'crown' : w && reply !== 'stop' ? 'sit' : line.length ? 'planks' : 'rest');
   state = next; table = joined(next);
   news.vital = notes.length;
   // What the turn changed for others: the next crown's wish, people the player has heard who now think otherwise, and a word from the next chair.
@@ -634,25 +695,27 @@ function commit(reply) {
   notes.splice(news.vital, 0, ...fresh); news.vital += fresh.length;
   if (sat && w.kind === 'hall' && crowned(next) < next.L.goal) notes.splice(news.vital, 0, t(crowns(next) === 1 ? 'nnext1' : 'nnext', { n: crowns(next) }));
   keep();
-  const heardNews = news; clear(); news = heardNews; hint = '';
+  const heardNews = news; news.won = over(next) === 'won' && sat && w.kind === 'hall'; clear(); news = heardNews; hint = '';
   if (over(state)) credit();
   persist();
   wait4(400); holdRest(1100);
-  if (motion()) { anim = { from, u: 0, long: sat && w.kind === 'hall' ? 2.4 : own ? 1.6 : 1.2 }; render(); } else landed();
+  if (motion()) { anim = { from, u: 0, long: news.won ? 3.6 : sat && w.kind === 'hall' ? 2.4 : own ? 1.6 : 1.2 }; render(); } else landed();
   if (keyboard && !over(state) && !anim) $('waiting').firstElementChild?.focus();
 }
 function holdRest(ms) { // Rest stands where the answer buttons stood: a late second tap must not throw a turn away
   if (auto) return; restLock = performance.now() + ms; $('rest').classList.add('wait'); setTimeout(() => performance.now() >= restLock - 20 && $('rest').classList.remove('wait'), ms);
 }
-function landed() { if (anim) { wait4(250); holdRest(900); } anim = null; if (over(state)) ending(true); else { render(); if (keyboard && document.activeElement === document.body) focus($('waiting').firstElementChild); } }
+function landed() { if (anim) { wait4(250); holdRest(900); } anim = null; if (over(state)) ending(true); else { render(); toll(); if (keyboard && document.activeElement === document.body) focus($('waiting').firstElementChild); } }
+
+const toll = () => { if (lastTurn(state)) cue('bell'); };
 
 // ---- the end of a supper ----
 let award = '', earned = 0;
 const wanted = s => s.L.goal * NEED + 2, atTable = (s, j = joined(s)) => s.hs.filter(h => h.seat && j[h.c] >= 0).length;
 function credit() { // saved with the last move, so a reload during the picture loses nothing
   const s = state, won = over(s) === 'won', short = puzzle >= 0, run = data[slot()], j = joined(s);
-  rec?.end(won ? 'won' : 'lost', { turn: s.turn - 1, crowns: crowned(s), ...(rewound && { back: true }), guests: s.hs.filter(h => h.seat).length, ...s.tally });
   award = ''; earned = won ? rewound ? 1 : 1 + (s.turn - 1 < s.L.turns ? 2 : 0) + (atTable(s, j) >= wanted(s) ? 4 : 0) : 0;
+  rec?.end(won ? 'won' : 'lost', { turn: s.turn - 1, crowns: crowned(s), ...(rewound && { back: true }), guests: s.hs.filter(h => h.seat).length, ...s.tally });
   for (let p = 0; p < 3; p++) if (guests(s, p, j)) data.met[p] = (data.met[p] | 0) + 1;
   data[slot()] = null; data.lastRun = run;
   if (won) data.won = run;
@@ -664,12 +727,12 @@ function credit() { // saved with the last move, so a reload during the picture 
   }
 }
 function ending(fresh) {
-  const s = state, won = over(s) === 'won', short = puzzle >= 0, n = s.hs.filter(h => h.seat).length;
+  const s = state, won = over(s) === 'won', short = puzzle >= 0, n = atTable(s);
   supper = won ? motion() ? 0 : 1 : null; facts = won ? chronicle(s) : null; teller = null;
   if (fresh) cue(won ? 'won' : 'lost');
   show('end'); text('eyebrow', runName()); text('title', t('title'));
   text('outcome', t(won ? 'won' : 'lost'));
-  text('report', short ? won ? t('solved', { n: turnsWord(s.moves.length - puzzles[puzzle].moves.length) }) : puzzles[puzzle].hint : won ? runName() + ': ' + t('wonReport', { n, c: t(crowns(s) === 1 ? 'crown1' : 'crownsN', { n: crowns(s) }), t: turnsWord(s.turn - 1) }) + (s.turn - 1 === s.L.turns ? ' ' + t('lastGasp') : '') : (crowned(s) < s.L.goal && !s.halls.some(h => h.seat && joined(s)[h.c] < 0) ? t(!crowned(s) ? 'lostReport1' : 'lostReport', { c: crowned(s), m: s.L.goal }) + ' ' : '') + almost(s));
+  text('report', short ? won ? t('solved', { n: turnsWord(s.moves.length - puzzles[puzzle].moves.length) }) : puzzles[puzzle].hint : won ? runName() + ': ' + t('wonReport', { n, c: t(crowned(s) === 1 ? 'crown1' : 'crownsN', { n: crowned(s) }), t: turnsWord(s.turn - 1) }) + (s.turn - 1 === s.L.turns ? ' ' + t('lastGasp') : '') : (crowned(s) < s.L.goal && !s.halls.some(h => h.seat && joined(s)[h.c] < 0) ? t(!crowned(s) ? 'lostReport1' : 'lostReport', { c: crowned(s), m: s.L.goal }) + ' ' : '') + almost(s));
   const all = mask() | earned;
   $('stars').hidden = short || !all;
   $('stars').replaceChildren(...[1, 2, 4].map((bit, i) => { const li = el('li', null, all & bit ? '' : 'no'); li.append(el('i', all & bit ? '★ ' : '☆ '), t('star' + (i + 1), { n: wanted(s) })); return li; }));
@@ -731,20 +794,23 @@ function tell(c) {
   $('teller').hidden = false; face($('teller'), w, 'warm');
   $('tale').replaceChildren(el('b', nameOf(state, w) + ': '), told[f.told % told.length]); cue('select');
 }
-function load(run) { // sets which game this is, then plays its moves again
+function load(run, expected = '') { // sets which game this is, then plays its moves again
   const at = run.puzzle ? puzzles.findIndex(p => p.id === run.puzzle) : -1; if (run.puzzle && at < 0) throw new Error('unknown puzzle');
-  const s = replay(run); puzzle = at; day = run.day || ''; daily = !!day; if (!daily && puzzle < 0) level = s.setup.level; return s;
+  const s = restore(run, expected);
+  puzzle = at; day = run.day || ''; daily = !!day;
+  if (!daily && puzzle < 0) level = s.setup.level;
+  return s;
 }
 begins('play', () => begin(fresh()));
-$('resume').onclick = () => { try { const run = data[slot()]; begin(load(run), true, !!run.back, Array.isArray(run.met) ? run.met.filter(id => /^(home[0-8]|hall[0-2])$/.test(id)) : []); } catch (error) { console.error(error); data[slot()] = null; persist(); menu(); warning('invalid'); } };
+$('resume').onclick = () => { try { const run = data[slot()]; begin(load(run), true, !!run.back, run.met); } catch (error) { console.error(error); data[slot()] = null; persist(); menu(); warning('invalid'); } };
 $('restart').onclick = () => { rec?.end('restart', { turn: state.turn }); again(); };
 const again = () => begin(puzzle >= 0 ? replay({ v: 1, ...puzzles[puzzle] }) : start(state.setup, state.setup.over));
 begins('retry', again);
 $('back').onclick = $('backEnd').onclick = goBack;
 begins('forward', () => { if (puzzle >= 0) puzzle++; else level++; begin(fresh()); });
 $('home').onclick = () => { menu(); focus($('play')); };
-$('lostBack').onclick = () => { try { state = load(data.lost); goBack(); } catch (error) { console.error(error); data.lost = null; persist(); menu(); warning('invalid'); } };
-$('lastSupper').onclick = () => { try { state = load(data.won); earned = 0; clear(); ending(false); } catch (error) { console.error(error); warning('invalid'); } };
+$('lostBack').onclick = () => { try { state = load(data.lost, 'lost'); met = new Set(data.lost.met); goBack(); } catch (error) { console.error(error); data.lost = null; persist(); menu(); warning('invalid'); } };
+$('lastSupper').onclick = () => { try { state = load(data.won, 'won'); earned = 0; clear(); ending(false); } catch (error) { console.error(error); data.won = null; persist(); menu(); warning('invalid'); } };
 
 let last = 0, time = 0;
 function animate(now) {
@@ -753,58 +819,73 @@ function animate(now) {
     last = now; time += dt;
     if (anim) { anim.u = Math.min(1, anim.u + Math.min(.4, gone) / anim.long); if (anim.u >= 1 || !motion()) landed(); }
     if (supper !== null && supper < 1) supper = Math.min(1, supper + dt / 7);
-    if (state && view3d) paint();
+    if (state && boardView) paint();
   }
   requestAnimationFrame(animate);
 }
+// The lights over the valley count the crowns. It gets dark over the last three turns. When the supper is lost the lights go out.
+const lamps = s => over(s) === 'lost' ? 0 : Math.min(1, crowned(s) / s.L.goal), late = s => Math.max(0, Math.min(1, 1 - (limit() - s.turn) / 3));
 let glow = { of: null, set: null }, shown = { of: null, way: null };
 function demo() { // turn 1 of level 1: a finger of light draws the way to the nearest house, over and over
   if (shown.of !== state) { const F = reach(state), h = state.hs.reduce((a, b) => F(b.c) < F(a.c) ? b : a); shown = { of: state, way: [WELL, ...route(state, h.c)] }; }
   return shown.way;
 }
 function paint() {
-  names();
   const on = screen === 'game' && !anim;
   if (on && glow.of !== state) { const F = reach(state); glow = { of: state, set: new Set([...state.hs, ...state.halls].filter(h => !h.seat && !h.left && F(h.c) <= state.planks).map(h => h.c)) }; }
   const due = on && state.hs.filter(h => h.due).sort((a, b) => a.due - b.due)[0], promised = heard?.replies.includes('promise') ? state.hs[heard.w.i].friend : due ? due.friend : -1;
-  view3d.draw(state, { time: data.motion === 'full' ? time : 0, look: data.look, cloth: data.cloth, still: !motion(), line: on ? line : [], ask: on ? heard?.w ? heard : scout : null, preview: on ? ghost : null,
+  // Paper has no idle motion. Avoid redrawing every tile on every frame.
+  const signature = boardView === map && [screen, cv.clientWidth, cv.clientHeight, data.look, data.cloth, line, keys, anchor,
+    hover?.kind, hover?.i, pick?.kind, pick?.i, sought?.i, lesson?.k, promised, scout?.w?.i, supper].join('|'), evening = ['game', 'end'].includes(screen);
+  if (boardView === map && paint.state === state && paint.previous === signature) { names(); return; }
+  paint.state = state; paint.previous = boardView === map ? signature : null;
+  boardView.draw(state, { lamps: evening ? [lamps(anim ? anim.from : state), lamps(state)] : [0, 0], late: evening ? [late(anim ? anim.from : state), late(state)] : [0, 0], toast: on && finale, time: motion() ? time : 0, look: data.look, cloth: data.cloth, still: !motion(), line: on ? line : [], ask: on ? heard?.w ? heard : scout : null, preview: on ? ghost : null,
     reach: on && !line.length ? keys ? new Set([anchor]) : glow.set : null, friend: on ? promised : -1, pick: on || screen === 'end' ? on && (hover || sought || (!line.length && !pick && lesson?.i >= 0 ? home(lesson.i) : null)) || pick : null, last: limit(), change: anim, supper: screen === 'end' ? supper : null, bump: on && time < bumpUntil ? bumped : -1,
     show: on && !line.length && !pick && puzzle < 0 && state.setup.level === 0 && state.turn === 1 ? demo() : null });
+  names();
 }
 // Names, prices and short tags lie over the picture as text, so that they stay sharp and readable at any size.
 let tags = '';
 function names() {
   const on = screen === 'game' && !anim && state && !over(state), s = state, out = [], w = heard?.w;
   const id = on ? [s.setup.seed, s.moves.length, cv.clientWidth, cv.clientHeight, line, hover?.kind, hover?.i, pick?.kind, pick?.i, sought?.i, lesson?.k, met.size, ghost?.who, heard?.verdict].join() : '';
-  if (id === tags) return; tags = id;
+  if (id === tags && names.board === boardView && names.state === s) return;
+  tags = id; names.board = boardView; names.state = s;
   if (on) {
     const add = (c, words, cls, p) => out.push([c, words, cls, p]), who = new Map(), name = (q, more = '') => who.set(q.kind + q.i, [q, more]);
-    if (w || scout) { const a = w ? heard : scout, q = human(a.w), h = person(q); name(q); if (sought) name(sought); if (ghost && ghost.who !== undefined && !(w.kind === 'hall' && ghost.who === w.i && !['alone', 'proud'].includes(ghost.own))) name(home(ghost.who)); if (q.kind === 'home') { if (h.foe >= 0 && a.why.some(k => k === 'tiff' || k === 'feud')) name(home(h.foe)); if (a.replies.includes('promise')) name(home(h.friend)); const d = stepsFrom({ table: [...s.table, ...(w ? line : a.way)] }, h.c); if (a.why.includes('elbow')) s.hs.forEach((g, i) => { if (g.seat && d[g.c] >= 0 && d[g.c] <= s.L.elbow) name(home(i)); }); } }
-    else if (!line.length) { s.hs.forEach((h, i) => { if (!h.seat && !h.left) name(home(i)); }); if (hover) name(hover); if (pick) name(pick); }
+    if (w || scout) { const a = w ? heard : scout, q = human(a.w), h = person(q); name(q); if (sought) name(sought); if (ghost && ghost.who !== undefined && !(w.kind === 'hall' && ghost.who === w.i && !['alone', 'proud'].includes(ghost.own))) name(home(ghost.who)); if (q.kind === 'home') { if (h.foe >= 0 && s.hs[h.foe].seat) name(home(h.foe)); if (a.replies.includes('promise')) name(home(h.friend)); const d = stepsFrom({ table: [...s.table, ...(w ? line : a.way)].filter(c => !s.curt.includes(c)) }, h.c); if (a.why.includes('elbow')) s.hs.forEach((g, i) => { if (g.seat && d[g.c] >= 0 && d[g.c] <= s.L.elbow) name(home(i)); }); } }
+    else if (!line.length) {
+      if (hover) name(hover);
+      if (pick) name(pick);
+      s.hs.forEach((h, i) => {
+        if (h.seat || h.left) return;
+        if (cv.clientHeight >= 460 || glow.set.has(h.c) || s.hs.some(g => g.due && g.friend === i)) name(home(i));
+      });
+    }
     for (const [q] of who.values()) { const mark = !person(q).seat && !w && known(q); add(person(q).c, firstName(s, q).replace('The ', '') + (q.kind === 'home' && person(q).c > 55 && person(q).busy > s.turn && !saved(s, q.i) ? ' · ' + person(q).busy : '') + (mark ? willing(q) ? ' ✓' : ' …' : ''), 'name', q.kind === 'hall' ? q.i : q.i % 3); }
-    for (const c of line) if (s.t[c] > 1 && !s.table.includes(c)) add(c, t(s.t[c] === 3 ? 'rockTag' : 'streamTag', { n: s.t[c] }), 'cost');
-    if (lesson?.k === 'rough') for (const [c, n] of s.t.entries()) if (n > 1 && !s.table.includes(c) && !out.some(o => o[1].startsWith(n === 3 ? 'rock' : 'stream'))) add(c, t(n === 3 ? 'rockTag' : 'streamTag', { n }), 'cost');
+    if (boardView !== map) for (const c of line) if (s.t[c] > 1 && !s.table.includes(c)) add(c, t(s.t[c] === 3 ? 'rockTag' : 'streamTag', { n: s.t[c] }), 'cost');
+    if (boardView !== map && lesson?.k === 'rough') for (const [c, n] of s.t.entries()) if (n > 1 && !s.table.includes(c) && !out.some(o => o[1].startsWith(n === 3 ? 'rock' : 'stream'))) add(c, t(n === 3 ? 'rockTag' : 'streamTag', { n }), 'cost');
   }
-  $('names').replaceChildren(...out.map(([c, words, cls, p]) => { const p0 = view3d.screenOf(c), e = el('span', words, cls); if (p !== undefined) e.style.setProperty('--flag', flags[p]); e.style.left = p0.x + 'px'; e.style.top = p0.y + 'px'; return e; }));
+  $('names').replaceChildren(...out.map(([c, words, cls, p]) => { const p0 = boardView.screenOf(c), e = el('span', words, cls); if (p !== undefined) e.style.setProperty('--flag', flags[p]); e.style.left = p0.x + 'px'; e.style.top = p0.y + 'px'; return e; }));
   const wide = cv.clientWidth; for (const e of $('names').children) { const half = e.offsetWidth / 2, x = parseFloat(e.style.left); e.style.left = Math.max(half + 2, Math.min(wide - half - 2, x)) + 'px'; }
-  const placed = []; // two names on one spot: the later one moves down a line
+  const placed = []; // Avoid colliding labels, including at the bottom edge.
   for (const e of [...$('names').children].filter(e => e.className === 'name').sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))) {
-    const w2 = e.offsetWidth / 2, x = parseFloat(e.style.left); let y = parseFloat(e.style.top);
-    for (const p of placed) if (Math.abs(p.x - x) < p.w + w2 && Math.abs(p.y - y) < 20) y = p.y + 21;
-    e.style.top = Math.min(y, cv.clientHeight - 26) + 'px'; placed.push({ x, y, w: w2 });
+    const half = e.offsetWidth / 2, x = parseFloat(e.style.left), base = Math.min(parseFloat(e.style.top), cv.clientHeight - 26);
+    const y = [base, base + 22, base - 22].find(v => v >= 0 && v <= cv.clientHeight - 26 &&
+      placed.every(p => Math.abs(p.x - x) >= p.half + half || Math.abs(p.y - v) >= 21));
+    if (y === undefined) { e.hidden = true; continue; }
+    e.style.top = y + 'px'; placed.push({ x, y, half });
   }
 }
 menu();
 requestAnimationFrame(animate);
-let ways = null; // the bots know longer ways round; only the page without a map needs them
-if (!view3d && !auto) { globalThis.process ??= { env: {} }; import('./bots.js').then(m => { ways = m.lines; render(); }); }
 
 // ?auto=1 plays a whole level through the real buttons with a bot.
 if (auto) try {
   globalThis.process ??= { env: {} }; // bots.js reads one Node setting when it loads
   const { choose } = await import('./bots.js');
   const wait = () => new Promise(resolve => requestAnimationFrame(resolve));
-  const point = (type, c) => { const at = view3d.screenOf(c), box = cv.getBoundingClientRect(); cv.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: box.left + at.x, clientY: box.top + at.y, bubbles: true })); };
+  const point = (type, c) => { const at = boardView.screenOf(c), box = cv.getBoundingClientRect(); cv.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: box.left + at.x, clientY: box.top + at.y, bubbles: true })); };
   level = Math.min(LEVELS.length - 1, Math.max(0, +query.get('level') || 0));
   data.unlocked = LEVELS.length;
   menu();
@@ -816,7 +897,7 @@ if (auto) try {
     if (!want.line.length) $('rest').click();
     else {
       if (w && person(w).c === to) $('waiting').querySelector(`[data-who=${w.kind}${w.i}]`).click();
-      if (line.join() !== want.line.join() && view3d) { // another way than the cheapest: drag it
+      if (line.join() !== want.line.join() && boardView) { // another way than the cheapest: drag it
         if (line.length) $('undo').click();
         point('pointerdown', near[want.line[0]].find(n => table[n] >= 0)); for (const c of want.line) point('pointermove', c); point('pointerup', to);
       }

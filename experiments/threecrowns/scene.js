@@ -77,7 +77,7 @@ export function table3d(canvas) {
   const badges = {}, pool = []; let used = 0, unit = 45;
 
   // ---- stamping ----
-  const at = new T.Object3D(), M = new T.Matrix4(), tint = new T.Color(), pal = new Map(), wash = new T.Color(); let G = null, soft = false, dull = 0, L = LOOK.dusk, night = 1;
+  const at = new T.Object3D(), M = new T.Matrix4(), mood = new T.Color(), tint = new T.Color(), pal = new Map(), wash = new T.Color(); let glow = 1, G = null, soft = false, dull = 0, L = LOOK.dusk, night = 1;
   const color = c => { let v = pal.get(c); if (!v) pal.set(c, v = new T.Color(c)); return v; };
   function stamp(mesh, c) {
     if (mesh.count >= mesh.room) return;
@@ -90,7 +90,7 @@ export function table3d(canvas) {
   const bead = (c, x, y, z, w, h = w, d = w) => { if (soft) return ball(c, x, y, z, w, h, d); place(x, y, z, w, h, d, 0, 0, 0); stamp(lamp, c); };
   const light = (c, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0) => { if (soft) return slab(c, x, y, z, w, h, d, rx, ry, rz); place(x, y, z, w, h, d, rx, ry, rz); stamp(pane, c); };
   const ring = (c, x, z, r, y = .05) => { place(x, y, z, r, 1, r, 0, 0, 0); stamp(ringB, c); };
-  const shine = (c, x, y, z, w, k = 1) => { if (soft || k * L.halo <= 0) return; at.position.set(x, y, z); at.quaternion.copy(camera.quaternion); at.scale.setScalar(w); const n = halo.count; stamp(halo, c); if (halo.count > n) { halo.getColorAt(n, tint); halo.setColorAt(n, tint.multiplyScalar(k * L.halo)); } };
+  const shine = (c, x, y, z, w, k = 1) => { if (soft || k * L.halo <= 0) return; at.position.set(x, y, z); at.quaternion.copy(camera.quaternion); at.scale.setScalar(w); const n = halo.count; stamp(halo, c); if (halo.count > n) { halo.getColorAt(n, tint); halo.setColorAt(n, tint.multiplyScalar(k * L.halo * glow)); } };
   const pool2 = (c, x, z, w, k = 1, y = .03) => { place(x, y, z, w, w, 1, -PI / 2, 0, 0); const n = halo.count; stamp(halo, c); if (halo.count > n) { halo.getColorAt(n, tint); halo.setColorAt(n, tint.multiplyScalar(k)); } };
   const A = new T.Vector3(), Bv = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
   const link = (k, c, a, b, w, d = w) => { A.set(...a); Bv.set(...b).sub(A); const n = Bv.length(); if (n < 1e-4) return; at.position.copy(A).addScaledVector(Bv, .5); at.quaternion.setFromUnitVectors(UP, Bv.divideScalar(n)); at.scale.set(w, n, d); stamp(k === 'pane' ? soft ? ghost.slab : pane : (soft ? ghost : solid)[k], c); };
@@ -202,8 +202,9 @@ export function table3d(canvas) {
     if (live && night) pool2(0xff9440, x, z, 1.9, .2, .02); dull = 0;
     if (cheer) for (let i = 0; i < 2; i++) { const u = (t * .5 + hash(c + i * 5)) % 1; bead([GOLD, PINK, 0x7fe0ff, 0xb6f07a][(c + i) % 4], x + sin(c * 3 + i * 4 + t) * .4, 1.7 * (1 - u) + .3, z + cos(c * 5 + i) * .4, .045, .06, .02); }
   }
-  function garland(t) { // fairy lights over the supper
-    for (const [a, b] of [[[-3.95, 1.5, -4.9], [0, 1.5, -5]], [[0, 1.5, -5], [3.95, 1.5, -4.9]], [[-3.95, 1.5, -4.9], [-3.95, 1.5, 0]], [[3.95, 1.5, -4.9], [3.95, 1.5, 0]], [[-3.95, 1.5, 0], [-3.95, 1.5, 4.8]], [[3.95, 1.5, 0], [3.95, 1.5, 4.8]]]) for (let i = 0; i <= 16; i++) { const p = arc(a, b, -.1, i / 16), c = [0xffd86b, 0xff8fb8, 0x8fe3ff, 0xc5f58a][i % 4]; bead(c, ...p, .075); if (i % 2) shine(c, ...p, .42, .5 + .3 * sin(t * 2 + i)); if (i < 16) link('slab', 0x4a3a44, p, arc(a, b, -.1, (i + 1) / 16), .012); }
+  function garland(t, share = 1) { // lamps strung round the valley. Each crown who sits lights a share of them
+    let n = 0; const total = 6 * 17 * share;
+    for (const [a, b] of [[[-3.95, 1.5, 4.8], [-3.95, 1.5, 0]], [[-3.95, 1.5, 0], [-3.95, 1.5, -4.9]], [[-3.95, 1.5, -4.9], [0, 1.5, -5]], [[0, 1.5, -5], [3.95, 1.5, -4.9]], [[3.95, 1.5, -4.9], [3.95, 1.5, 0]], [[3.95, 1.5, 0], [3.95, 1.5, 4.8]]]) for (let i = 0; i <= 16; i++) { const p = arc(a, b, -.1, i / 16), on = n++ < total, c = on ? [0xffd86b, 0xff8fb8, 0x8fe3ff, 0xc5f58a][i % 4] : 0x5a5266; bead(c, ...p, on ? .09 : .06); if (i % 2 && on) shine(c, ...p, .42, .5 + .3 * sin(t * 2 + i)); if (i < 16) link('slab', 0x4a3a44, p, arc(a, b, -.1, (i + 1) / 16), .012); }
     for (const [x, z] of [[-3.95, -4.9], [3.95, -4.9], [-3.95, 0], [3.95, 0], [-3.95, 4.8], [3.95, 4.8], [0, -5]]) pole(0x5b4334, x, 1.15, z, .05, .75, .05);
   }
   function well(t) { pole(0x9aa0b2, 0, .13, 0, .72, .3, .72); for (let i = 0; i < 10; i++) { const a = i * PI / 5; put('rock', i % 2 ? 0xc3c7d4 : 0xaeb3c4, cos(a) * .32, .27, sin(a) * .32, .2, .15, .2, 0, i); } pole(0x3f94d8, 0, .29, 0, .46, .02, .46); shine(0x7fc8ff, 0, .3, 0, .7, .3);
@@ -246,14 +247,18 @@ export function table3d(canvas) {
   }
 
   // ---- one frame ----
-  function draw(s, { time = 0, look: name = 'dusk', cloth = cloths[0], still = false, line = [], ask = null, preview = null, reach = null, friend = -1, pick = null, change = null, supper = null, bump = -1, show = null, last = 99 } = {}) {
-    now = s; L = LOOK[name] || LOOK.dusk; night = L.night; const t = still ? 1.3 : time, beat = still ? .8 : .7 + .3 * sin(time * 4.5), from = change?.from, u = change ? min(1, change.u) : 1, feastOn = supper != null, cheer = feastOn || from && s.halls.some((h, p) => h.seat && !from.halls[p].seat) && u > .6 ? 1 : 0; // everybody cheers when a crown sits down
+  function draw(s, { time = 0, look: name = 'dusk', cloth = cloths[0], still = false, line = [], ask = null, preview = null, reach = null, friend = -1, pick = null, change = null, supper = null, bump = -1, show = null, last = 99, lamps = [0, 0], late = [0, 0], toast = false } = {}) {
+    now = s; L = LOOK[name] || LOOK.dusk; night = L.night; const t = still ? 1.3 : time, beat = still ? .8 : .7 + .3 * sin(time * 4.5), from = change?.from, u = change ? min(1, change.u) : 1, feastOn = supper != null, cheer = feastOn || from && s.halls.some((h, p) => h.seat && !from.halls[p].seat) && u > .6 ? 1 : 0, up = cheer || toast ? 1 : 0; // everybody cheers when a crown sits down, and gets up when the last crown is asked
+    const dark = night * mix(...late, u), lit = mix(...lamps, part(u, .45, .95)), won = from && s.out === 'won' && !feastOn;
     fit(); if (feastOn) feast(s, still ? 1 : supper); else if (supperOn) { look(0, 0, eye.z, eye.d, TILT); supperOn = 0; } // cellAt and screenOf go by the camera of the last frame drawn
     const w = canvas.clientWidth || 360, h = canvas.clientHeight || 420, dpr = min(cut ? 1.25 : 2, globalThis.devicePixelRatio || 1); pace(); if (canvas.width !== floor(w * dpr) || canvas.height !== floor(h * dpr)) { renderer.setPixelRatio(1); renderer.setSize(floor(w * dpr), floor(h * dpr), false); }
     if (linen.map !== (maps[cloth] ||= clothMap(cloths.includes(cloth) ? cloth : cloths[0]))) linen.map = maps[cloth];
     for (const m of all) m.count = 0; for (const p of pool) p.visible = false; used = 0; G = null; soft = false; dull = 0;
     scene.background = color(L.back); scene.fog.color.copy(color(L.back)); const far = camera.position.length(); scene.fog.near = far + 5; scene.fog.far = far + 17;
     hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2]; key.color.set(L.key[0]); key.intensity = L.key[1]; key.position.set(...L.sun);
+    if (dark) { // the last turns: the sun is gone and the candles do the work
+      scene.background = mood.lerpColors(color(L.back), color(0x141838), dark); scene.fog.color.copy(mood); hemi.intensity *= 1 - .3 * dark; hemi.color.lerp(color(0x7f8cff), .5 * dark); key.color.lerp(color(0xa9b8ff), .85 * dark); key.intensity *= 1 - .45 * dark; glow = 1 + .5 * dark;
+    } else { glow = 1; const low = mix(...late, u); if (low) { scene.background = mood.lerpColors(color(L.back), color(0xf2a878), .75 * low); scene.fog.color.copy(mood); key.color.lerp(color(0xff9a55), .8 * low); hemi.intensity *= 1 - .25 * low; } } // by day the sun goes down instead
     scenery(t, s.setup.seed % 50);
 
     // What is table, what is landing and what is leaving.
@@ -274,7 +279,8 @@ export function table3d(canvas) {
     if (reach) for (const c of reach) if (!laid.has(c)) { pool2(0xffc65a, gx(c), gz(c), 1.15, .28 + .14 * beat, .05); ring(0xffe49a, gx(c), gz(c), (s.hs.some(h => h.c === c) || s.halls.some(h => h.c === c) ? .96 : .3) + .05 * beat, .06); }
 
     // The table itself, the well, what floats off.
-    well(t); if (feastOn) garland(t);
+    well(t); if (feastOn || lit > 0 || dark > 0) garland(t, feastOn ? 1 : lit);
+    if (won) for (const [i, [x, z]] of [[-2.2, -2.6], [2.3, -1.2], [0, -4], [-1.6, 1.4], [1.8, 2.6]].entries()) { const k = (u - .56 - i * .07) / .2; if (k > 0 && k < 1) for (let j = 0; j < 14; j++) { const a = j * .449 + i, r = 1.05 * ease(min(1, k * 1.6)); bead([GOLD, PINK, 0x7fe0ff, 0xb6f07a][(i + j % 2) % 4], x + cos(a) * r, 1.9 + sin(a) * r * .75 - k * k * .5, z, .1 * (1 - k)); } if (k > 0 && k < 1) shine(0xffe0a0, x, 1.9, z, 2.2 * (1 - k), 1); }
     for (const c of s.table) { const k = landing(c); if (k > 0) tableCell(c, n => T1.has(n) && landing(n) >= .9, live[c] >= 0, k, t, cheer); }
     lost.forEach((c, i) => { const k = part(u, .72, 1); if (k < 1) { const x = gx(c) + k * .5 * (i % 2 ? 1 : -1), y = TOP + sin(k * 9) * .03 - k * k * .5; group(x, y - .1, gz(c) + k * .4, 1 - k * .4, k * 1.2, () => { slab(WOOD, 0, 0, 0, .6, .1, .6); slab(0xfff4e2, 0, .06, 0, .6, .03, .6); }, k * .5, k * .4); if (from.t[c] === 2) for (let j = 0; j < 5; j++) bead(0x9fd4ff, x + (j - 2) * .14, 1.4 - (t * 2 + j * .3) % 1.4, gz(c), .02, .14, .02); } });
     for (const c of s.curt) { const across = near[c].some(n => abs(n - c) === W && T1.has(n)) || !near[c].some(n => abs(n - c) === 1 && T1.has(n)); curtain(gx(c), gz(c), across, from && !from.curt.includes(c) ? pop(part(u, .5, .8)) || .01 : 1); }
@@ -297,7 +303,7 @@ export function table3d(canvas) {
       if (seat > 0) { // seated: a small open house behind, its person at the table
         const bx = side && side[1] === -1 ? .33 : side?.[0] === -1 ? .33 : -.33, d = side && !side[1] ? side[0] * .42 : side ? -.06 : .4, dz = side ? side[1] * (side[1] > 0 ? .4 : .44) + (side[1] ? 0 : .02) : .38;
         group(mix(x, x + bx, seat), y, mix(z, z - .36, seat), mix(1, .46, seat), 0, () => house(h.p, { on, turn: s.turn, t }));
-        person(h.p, mix(x, x + d, seat), side ? .02 : TOP - .05, mix(z + .45, z + dz, seat), 1.18, side && !side[1] ? -side[0] * .9 : side && side[1] > 0 ? .25 : 0, { cheer, t, hop: seat < 1 ? seat * 2 : cheer ? (t * 1.6 + i * .37) % 1 * .5 : 0 });
+        person(h.p, mix(x, x + d, seat), side ? .02 : TOP - .05, mix(z + .45, z + dz, seat), 1.18, side && !side[1] ? -side[0] * .9 : side && side[1] > 0 ? .25 : 0, { cheer: up, t, hop: seat < 1 ? seat * 2 : up ? (t * 1.6 + i * .37) % 1 * .5 : 0 });
         if (!on) badge('?', 'ask', x, 1, z, .3);
       } else { const lift = pick?.kind === 'home' && pick.i === i || i === friend ? 1.06 + .03 * beat : 1;
         group(x, y, z, .93 * lift, 0, () => { house(h.p, { roof: h.want === 'roof', turn: s.turn, t }); if (h.want === 'chair') chair(-.36, .36, 1.05, .5);
@@ -310,7 +316,7 @@ export function table3d(canvas) {
     s.halls.forEach((h, p) => { const f = from?.halls[p], x = gx(h.c), z = gz(h.c), seat = f && f.seat !== h.seat ? h.seat ? part(u, .5, .78) : 1 - part(u, .7, .95) : h.seat, on = !h.seat || live[h.c] >= 0;
       if (h.seat && !on) { dull = .5; wash.set(0x6d7180); } const side = sideOf(h.c);
       if (seat > 0) { const bx = side && side[1] === -1 ? .34 : side?.[0] === -1 ? .34 : -.34; group(mix(x, x + bx, seat), 0, mix(z, z - .38, seat), mix(1, .46, seat), 0, () => hall(p, { turn: s.turn, t, seat: 1 }));
-        const d = side && !side[1] ? side[0] * .42 : side ? -.06 : .4, dz = side ? side[1] * (side[1] > 0 ? .4 : .44) : .38; person(p, mix(x, x + d, seat), .02, mix(z + .4, z + dz, seat), 1.22, side && !side[1] ? -side[0] * .9 : side && side[1] > 0 ? .25 : 0, { king: 1, cheer, t, hop: seat < 1 ? seat * 2 : 0 }); shine(0xffcf4d, x + d, .95, z + dz - .2, 1, .3);
+        const d = side && !side[1] ? side[0] * .42 : side ? -.06 : .4, dz = side ? side[1] * (side[1] > 0 ? .4 : .44) : .38; person(p, mix(x, x + d, seat), .02, mix(z + .4, z + dz, seat), 1.22, side && !side[1] ? -side[0] * .9 : side && side[1] > 0 ? .25 : 0, { king: 1, cheer: up, t, hop: seat < 1 ? seat * 2 : 0 }); shine(0xffcf4d, x + d, .95, z + dz - .2, 1, .3);
       } else group(x, 0, z, pick?.kind === 'hall' && pick.i === p ? 1.05 + .03 * beat : 1, 0, () => { hall(p, { roof: h.want === 'roof', turn: s.turn, t }); if (h.want === 'chair') group(0, .12, 0, 1, 0, () => chair(-.12, .5, 1.05, .3)); });
       dull = 0; });
 

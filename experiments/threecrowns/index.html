@@ -21,7 +21,7 @@
     <div id="flags"></div>
     <div id="lost" role="alert" hidden><span data-i18n="lostAlready"></span><button id="back" data-i18n="goBack"></button><button id="restart" data-i18n="again"></button></div>
   </div>
-  <div id="board"><canvas id="valley" tabindex="0" role="application" data-i18n-aria="board"></canvas><div id="names" aria-hidden="true"></div></div>
+  <div id="board"><canvas id="paper" aria-hidden="true"></canvas><canvas id="valley" tabindex="0" role="application" data-i18n-aria="board"></canvas><div id="names" aria-hidden="true"></div></div>
   <section id="menu">
     <div class="row"><button id="campaign" data-i18n="campaign"></button><button id="daily" data-i18n="daily"></button><button id="puzzles" data-i18n="puzzles"></button></div>
     <div class="row"><button id="prev" data-i18n-aria="prev">‹</button><b id="where"></b><button id="next" data-i18n-aria="next">›</button></div>
@@ -34,13 +34,13 @@
     <footer id="more"></footer>
   </section>
   <section id="game">
-    <div id="says">
+    <div id="folk"><div id="waiting" role="group" data-i18n-aria="waiting"></div><button id="r-way" hidden></button></div>
+    <div id="says" tabindex="0">
       <canvas id="face" width="132" height="132" aria-hidden="true"></canvas>
       <button id="undo" data-i18n-aria="undo">×</button>
       <div id="talk" role="status" aria-atomic="true"><b id="who"></b><p id="lead"></p><p id="voice"></p><p id="why"></p><p id="then"></p><p id="note"></p></div>
     </div>
     <div id="choices"></div>
-    <div id="waiting" role="group" data-i18n-aria="waiting"></div>
     <button id="rest"></button>
   </section>
   <section id="options">

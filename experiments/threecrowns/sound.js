@@ -18,6 +18,13 @@ export function audio(on, rec, lang) {
     idea() { for (const [i, hz] of [392, 523, 659].entries()) after(i * 90, () => snd.tone(hz, .18, .045, 'triangle', 30)); },
     ribbon() { snd.tone(587, .2, .04, 'sine', 200); after(160, () => snd.tone(880, .3, .035, 'sine')); },
     crown() { for (const [i, hz] of [523, 659, 784].entries()) after(i * 120, () => snd.tone(hz, .6, .045, 'triangle')); },
+    crown2() { for (const [i, hz] of [587, 740, 880, 1175].entries()) after(i * 115, () => snd.tone(hz, .7, .045, 'triangle')); }, // a step higher than the first crown
+    bell() { for (const i of [0, 1, 2]) after(500 + i * 620, () => { snd.tone(196, 1.5, .06, 'sine', -3); snd.tone(541, .7, .016, 'sine'); }); }, // the last turn begins: three strokes
+    finale() { // planks, everybody gets up, and the lamps come on one after another
+      cues.planks(); after(420, () => snd.noise(.5, .1, 900));
+      for (const [i, hz] of [392, 440, 494, 587, 659, 784, 880, 988, 1175].entries()) after(900 + i * 130, () => snd.tone(hz, .5, .035, 'triangle'));
+      after(2150, () => { for (const hz of [392, 587, 784, 1175]) snd.tone(hz, 1.4, .035, 'sine'); });
+    },
     kept() { for (const hz of [494, 587, 784]) snd.tone(hz, .6, .035, 'sine'); },
     broke() { snd.noise(.35, .25, 500); snd.tone(165, .7, .08, 'triangle', -50); },
     rain() { snd.noise(1.4, .2, 1200); after(500, () => snd.noise(.9, .15, 700)); },
