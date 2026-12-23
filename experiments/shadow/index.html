@@ -33,13 +33,14 @@
   </section>
   <section id="game">
     <div class="bar"><button id="leave" data-i18n-aria="menu">☰</button><div><small id="eyebrow"></small><b id="movesLeft"></b></div><b id="parNote"></b></div>
-    <div id="mood"><span id="bond"></span><span id="pat"></span><span id="flip" data-i18n="flipped" hidden></span></div>
-    <div id="board"><canvas id="stage" aria-hidden="true"></canvas><div id="emote" hidden></div></div>
+    <div id="mood"><button id="bond"></button><button id="pat"></button><span id="flip" data-i18n="flipped" hidden></span></div>
+    <div id="board" role="group" aria-labelledby="eyebrow"><canvas id="stage" aria-hidden="true"></canvas><div id="emote" hidden></div></div>
     <div id="say" aria-live="polite"></div>
+    <p id="where" class="sr" aria-live="polite"></p><p id="roomText" class="sr"></p>
     <div id="pad">
-      <button id="undo" data-i18n="undo"></button><button data-act="0" data-i18n-aria="dir0">▲<i></i></button><button id="hint" data-i18n="hint"></button>
-      <button data-act="3" data-i18n-aria="dir3">◀<i></i></button><button data-act="4"><span data-i18n="wait"></span><i></i></button><button data-act="1" data-i18n-aria="dir1">▶<i></i></button>
-      <button id="restart" data-i18n="restart"></button><button data-act="2" data-i18n-aria="dir2">▼<i></i></button><button data-act="5"><span data-i18n="go"></span><i></i></button>
+      <button id="undo" data-i18n="undo"></button><button data-act="0">▲<i></i></button><button id="hint"><span data-i18n="hint"></span><small id="hintCost"></small></button>
+      <button data-act="3">◀<i></i></button><button data-act="4"><span data-i18n="wait"></span><i></i></button><button data-act="1">▶<i></i></button>
+      <button id="restart"></button><button data-act="2">▼<i></i></button><button data-act="5"><span data-i18n="go"></span><i></i></button>
     </div>
   </section>
   <section id="end">
@@ -48,8 +49,8 @@
     <ul id="starList"></ul>
     <p id="report"></p>
     <div id="prizes"></div>
-    <div class="row"><button id="again" data-i18n="again"></button><button id="forward" class="primary"></button></div>
-    <div class="row"><button id="shareDay" data-i18n="share" hidden></button><button id="endMenu" data-i18n="menu"></button></div>
+    <div class="row"><button id="again"></button><button id="forward" class="primary"></button></div>
+    <div class="row"><button id="shareDay" hidden></button><button id="endMenu" data-i18n="menu"></button></div>
     <div id="tomorrow"></div>
     <footer id="moreEnd"></footer>
   </section>
@@ -64,8 +65,10 @@
     <div class="bar"><button class="backBtn" data-i18n="back"></button><h2 data-i18n="build"></h2></div>
     <p data-i18n="buildIntro"></p>
     <div id="palette"></div>
+    <p id="pieceSay" aria-live="polite"></p>
     <div id="plot"></div>
-    <div class="row"><button id="sizeW"></button><button id="sizeH"></button><button id="test" class="primary" data-i18n="test"></button></div>
+    <div id="sizes" class="row"><div id="sizeW"><button>−</button><span></span><button>+</button></div><div id="sizeH"><button>−</button><span></span><button>+</button></div></div>
+    <button id="test" class="primary" data-i18n="test"></button>
     <p id="buildSay" aria-live="polite"></p>
     <div class="row"><button id="buildPlay" data-i18n="buildPlay" disabled></button><button id="buildShare" data-i18n="buildShare" disabled></button></div>
   </section>
@@ -74,7 +77,7 @@
     <div id="prefs"></div>
     <button id="music"></button>
     <div id="record"></div>
-    <button id="quit" data-i18n="leave" hidden></button>
+    <button id="quit" hidden></button>
     <h3 data-i18n="rules"></h3>
     <p data-i18n="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p>
   </section>

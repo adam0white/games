@@ -10,10 +10,11 @@ import { hubLink } from '../kit/home.js';
 import { utcDay } from '../kit/daily.js';
 import { dailyText } from './daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
-import { shareText } from '../kit/share.js';
+import { shareText, dayShare } from '../kit/share.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { fnv1a, mulberry32, askedDay } from '../kit/seed.js';
-import { parse, start, step, solve, stars, happy, ACTS, WAIT, GO } from './sim.js';
+import { parse, start, step, stars, happy, lit, far, WAIT, GO } from './sim.js';
+import { ready, BUILD_CAP, movesLeft, wayOut, isLost, pushes, mayEnd, missed, foresee, rested, walkPick, walkWon, cleanSave, mergeSave, starsOf, SAMPLE, plotFrom, plotText, cells, paint, resize } from './play.js';
 import { CHAPTERS, WALK } from './rooms.js';
 import { tables, lineFor } from './words.js';
 import { stage } from './view.js';
@@ -30,12 +31,18 @@ hubLink('#more', { lang }); hubLink('#moreEnd', { lang });
 
 // ---- what is kept: one key, never reshaped ----
 const KEY = 'shadow:save';
-const kept = auto ? null : readJson(KEY);
-const data = { v: 1, rooms: {}, days: {}, walk: 0, made: 0, stickers: [], medals: [], draft: '', ...(kept?.v === 1 ? kept : {}) };
-for (const k of ['rooms', 'days']) if (!data[k] || typeof data[k] !== 'object') data[k] = {};
-for (const k of ['stickers', 'medals']) if (!Array.isArray(data[k])) data[k] = [];
+const stored = () => cleanSave(auto ? null : readJson(KEY));
+const data = stored();
+// Another tab may have saved since: take in what it knows before every use of the save and every write.
+// The draft is written only by the edit that made it (own), so a later save keeps the other tab's newer one.
 let warned = false;
-function persist() { if (!auto && !writeJson(KEY, data) && !warned) { warned = true; text('warning', t('storage')); $('warning').hidden = false; } }
+const maxOf = id => chapters.flat().find(r => r.id === id)?.max || 0;
+function pull(own = false) { if (!auto) Object.assign(data, mergeSave(stored(), data, maxOf, own)); }
+function persist(own) { pull(own); if (!auto && !writeJson(KEY, data) && !warned) { warned = true; warn('storage'); } }
+// One warning line. A lasting one stays; one about a link goes when the player opens another screen.
+let lasting = '', passing = '';
+function drawWarning() { const key = passing || lasting; text('warning', key ? t(key) : ''); $('warning').hidden = !key; }
+function warn(key, once = false) { if (once) passing = key; else lasting = key; drawWarning(); }
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HATS = [['none', 0], ['cap', 8], ['bow', 20], ['star', 40], ['crown', 80]];
@@ -69,35 +76,38 @@ function nextUp() {
   return [0, 0];
 }
 const today = () => askedDay(query.get('day'), utcDay());
-// A room with no limit of its own (a friend's, a built one, a walk room) gets one from the solver.
-function ready(textOf, bond) {
-  const room = parse(textOf);
-  if (bond !== undefined) room.bond = bond;
-  if (!room.limit || !room.par || bond !== undefined) {
-    const path = solve(room, start(room), step, 60000).path;
-    if (!path) return null;
-    room.best = path.length; room.par = path.length + 1; room.limit = path.length + Math.max(3, Math.ceil(path.length * .35));
-  }
-  return room;
-}
 
 // ---- screens ----
 let view = null, screen = 'menu', from = 'menu';
-try { view = stage($('stage')); } catch (error) { console.error(error); text('warning', t('nogl')); $('warning').hidden = false; }
+try { view = stage($('stage')); } catch (error) { console.error(error); warn('nogl'); }
+let shown = false;
 const show = screens(['menu', 'rooms', 'game', 'end', 'book', 'build', 'options'], page => {
-  screen = document.body.dataset.screen = page; window.scrollTo(0, 0);
+  const moved = page !== screen; if (moved) passing = '';
+  screen = document.body.dataset.screen = page; window.scrollTo(0, 0); drawWarning();
+  // Focus goes to the heading or the board, never to a button: Space and Enter belong to a focused button, and in a room they are moves.
+  if (shown && moved) { const el = page === 'game' ? $('board') : $(page).querySelector('h1, h2'); el.tabIndex = -1; el.focus({ preventScroll: true }); }
+  shown = true;
   if (page === 'game') requestAnimationFrame(() => view?.fit());
 });
-for (const b of document.querySelectorAll('.backBtn')) b.onclick = () => (from === 'game' && screen === 'options' ? show('game') : menu());
+for (const b of document.querySelectorAll('.backBtn')) b.onclick = () => (from === 'game' && screen === 'options' ? (show('game'), draw(true)) : menu());
+// Draw a list of buttons again and keep the keyboard on the one that was pressed.
+function keepFocus(ids, redraw) {
+  const id = ids.find(x => $(x).contains(document.activeElement)), at = id ? [...$(id).querySelectorAll('button')].indexOf(document.activeElement) : -1;
+  redraw();
+  if (at >= 0) $(id).querySelectorAll('button')[at]?.focus({ preventScroll: true });
+}
+
+// Off, but still focusable: a button that turns off under the player's own press must not drop the keyboard to the page.
+const off = (b, no) => b.setAttribute('aria-disabled', String(no)), isOff = b => b.getAttribute('aria-disabled') === 'true';
 
 function menu() {
-  apply(); document.title = t('title');
+  stopEnd(); pull(); apply(); document.title = t('title');
   langLabel($('language'), lang()); music.draw();
   const [c, i] = nextUp(), fresh = !Object.keys(data.rooms).length;
   text('play', fresh ? t('play') : `${t('play')} · ${t('chapter' + c)} ${i + 1}`);
   const day = today();
   text('toDaily', t('daily') + (data.days[day] ? ' ✓' : ''));
-  text('totals', totalStars() ? t('total', { a: totalStars(), b: allStars }) + (data.walk ? ' · ' + t('walkBest', { n: data.walk }) : '') : '');
+  text('totals', totalStars() ? t('total', { a: totalStars(), b: allStars }) + (data.walk ? ' · ' + t.count('walkBest', data.walk) : '') : '');
   from = 'menu'; show('menu');
 }
 $('language').onclick = () => { setLang(targetOf(lang())); menu(); };
@@ -105,7 +115,10 @@ $('play').onclick = () => { const [c, i] = nextUp(); playRoom(c, i); };
 $('toRooms').onclick = () => { drawRooms(); show('rooms'); };
 $('toDaily').onclick = () => playDaily();
 $('toWalk').onclick = () => startWalk();
-$('toBuild').onclick = () => { drawBuild(); show('build'); };
+$('toBuild').onclick = () => {
+  pull(); if (plot && !warned && data.draft && data.draft !== plotText(plot)) { plot = null; good = ''; }      // another tab built on
+  drawBuild(); if (good) text('buildSay', t.count('buildOk', goodMoves)); show('build');
+};
 $('toBook').onclick = () => { drawBook(); show('book'); };
 $('toOptions').onclick = () => { from = 'menu'; drawOptions(); show('options'); };
 
@@ -124,7 +137,7 @@ function drawRooms() {
       list.forEach((r, i) => {
         const b = document.createElement('button'), got = data.rooms[r.id]?.s || 0, s = document.createElement('small');
         b.textContent = i + 1; s.textContent = '★'.repeat(got) + '☆'.repeat(r.max - got); b.append(s);
-        b.setAttribute('aria-label', `${t('chapter' + c)} ${i + 1}, ${t('stars', { n: got })}`);
+        b.setAttribute('aria-label', `${t('chapter' + c)} ${i + 1}, ${t.count('stars', got)}`);
         b.onclick = () => playRoom(c, i);
         doors.append(b);
       });
@@ -135,18 +148,23 @@ function drawRooms() {
 }
 
 // ---- a room in play ----
-let game = null;     // { mode, room, id, trail, label, tip, hinted, c, i, day, walk }
+let game = null;     // { mode, room, id, trail, label, tip, intro, hinted, undos, c, i, day, walk }
 const cur = () => game.trail[game.trail.length - 1];
 const free = () => ({ ...game.room, limit: 0 });
-const TIPS = { '0/0': 'tip0', '0/1': 'tip1', '1/0': 'tipWish', '1/1': 'tipPush', '3/0': 'tipSwitch', '4/0': 'tipGate', '5/0': 'tipBeam', '6/0': 'tipMirror' };
+const TIPS = { '0/0': 'tip0', '0/1': 'tip1', '1/0': 'tipWish', '1/1': 'tipPush', '2/0': 'tipPlan', '3/0': 'tipSwitch', '4/0': 'tipGate', '5/0': 'tipBeam', '6/0': 'tipMirror' };
 
+// The end card comes a second after the last move, so the doors can open. Undo, Restart, leaving or a new room calls it off.
+let ending = 0;
+function stopEnd() { clearTimeout(ending); ending = 0; }
+addEventListener('pagehide', () => { if (ending) finish(game, cur()); });      // a win is saved even when the page closes in that second
 function begin(g) {
-  game = { trail: [start(g.room)], hinted: false, pushes: 0, ...g };
+  stopEnd(); game = { trail: [start(g.room)], hinted: false, undos: 0, ...g };
   snd.unlock();
   view?.load(game.room); if (view) { view.still = set.get('motion') === 'still'; view.hat = set.get('hat'); }
-  rec?.start({ ...set.snapshot(), ...music.snapshot(), mode: game.mode, room: game.id, label: game.label });
+  rec?.start({ ...set.snapshot(), ...music.snapshot(), mode: game.mode, room: game.id, label: game.label, bond: game.room.bond,
+    ...(game.mode === 'build' || game.mode === 'friend' ? { text: game.room.text } : {}) });
   from = 'game'; show('game');
-  say(game.tip ? t(game.tip) : t('goal'), 'tip');
+  say(game.intro || t(game.tip || 'goal'), 'tip');
   draw(true);
 }
 function playRoom(c, i) {
@@ -158,27 +176,21 @@ function playDaily() {
   begin({ mode: 'daily', room: parse(textOf), id: idOf(textOf), day, label: t('dailyFor', { day: t.day(day) }) });
 }
 function playMade(textOf, mode) {
-  const room = ready(textOf);
+  const { room } = ready(textOf, { cap: BUILD_CAP });
   if (!room) return false;
   begin({ mode, room, id: idOf(textOf), label: t(mode === 'friend' ? 'friendRoom' : 'yours') });
   return true;
 }
 function startWalk() {
   const rand = mulberry32((Date.now() ^ (Math.random() * 2 ** 31)) >>> 0);
-  walkRoom({ n: 0, candle: 12, bond: 2, rand, used: new Set() });
+  walkRoom({ n: 0, candle: 12, bond: 2, rand, used: new Set(), news: [] });
 }
 function walkRoom(walk) {
-  // Harder rooms come later. Her trust carries, so each room is checked for the trust she has now.
-  for (let tries = 0; tries < 40; tries++) {
-    const span = Math.min(WALK.length, 12 + walk.n * 6), k = Math.max(0, span - 18) + (walk.rand() * Math.min(18, span) | 0);
-    if (walk.used.has(k) && tries < 30) continue;
-    const room = ready(WALK[k], walk.bond);
-    if (!room) continue;
-    walk.used.add(k); room.limit = 0; walk.candle += room.best;
-    begin({ mode: 'walk', room, id: idOf(WALK[k]), walk, label: t('walkRoom', { n: walk.n + 1 }), tip: walk.n ? null : 'walkIntro' });
-    return;
-  }
-  menu();
+  const next = walkPick(WALK, walk);
+  if (!next) return walk.n ? finish(game, cur(), true) : menu();
+  const { k, room } = next, intro = walk.n ? t('walkMore', { n: room.best }) + (walk.bond < rested(walk.bond) ? ' ' + t('walkRest') : '') : '';
+  walk.used.add(k); room.limit = 0; walk.candle += room.best;
+  begin({ mode: 'walk', room, id: idOf(WALK[k]), walk, label: t('walkRoom', { n: walk.n + 1 }), tip: 'walkIntro', intro });
 }
 
 function say(line, kind = '') { const el = $('say'); el.textContent = line; el.className = kind; }
@@ -193,79 +205,106 @@ const pips = (n, of) => '●'.repeat(n) + '○'.repeat(of - n);
 function draw(snap) {
   const st = cur(), room = game.room;
   text('eyebrow', game.label);
-  const leftN = game.mode === 'walk' ? game.walk.candle - st.t : room.limit - st.t;
-  text('movesLeft', game.mode === 'walk' ? t('candle', { n: leftN }) : t('left', { n: leftN }));
-  text('parNote', game.mode === 'walk' ? '' : t('par', { n: room.par }));
+  const walking = game.mode === 'walk';
+  text('movesLeft', t.count(walking ? 'candle' : 'left', movesLeft(game, st)));
+  text('parNote', walking ? '' : t('par', { n: room.par }));
   $('bond').innerHTML = ''; $('bond').append('♥ ', Object.assign(document.createElement('b'), { textContent: pips(st.bond, 3) }), ' ' + t('bond' + st.bond));
-  $('bond').title = t('bondTip' + st.bond);
   $('pat').innerHTML = '';
   if (st.pat < 4) $('pat').append(t('pat') + ' ', Object.assign(document.createElement('b'), { textContent: pips(st.pat, 3) }));
   $('pat').hidden = st.pat > 3; $('flip').hidden = !st.mir;
-  $('undo').disabled = game.trail.length < 2 || game.mode === 'walk';
+  off($('undo'), game.trail.length < 2);
+  // The walk has no Undo and no Restart. In a dead end the Restart button becomes the way to the end card.
+  $('undo').classList.toggle('gone', walking); $('restart').classList.toggle('gone', walking && !st.lost);
+  text('restart', t(walking ? 'endWalk' : 'restart')); text('hintCost', walking ? '' : t('hintCost'));
   // What she would do for each button, straight from the rules.
   const peek = set.get('peek') === 'on';
   for (const b of document.querySelectorAll('#pad [data-act]')) {
     const act = +b.dataset.act, mark = b.querySelector('i'); b.classList.remove('lit');
-    let sign = '', cls = '';
-    if (peek && !st.out) {
-      const last = step(free(), { ...st, last: undefined }, act).last;
-      if (last.action === 'shade') { sign = '!'; cls = 'no'; }
-      else if (last.action === 'wish') { sign = '➜'; cls = 'own'; }
-      else if (act < 4 && last.action === 'stay' && last.asked === 'copy') { sign = '✕'; cls = 'no'; }
-      else if (act === GO && last.action !== 'wish') { sign = '✕'; cls = 'no'; }
-    }
+    const [sign, cls, will] = peek && !st.out ? foresee(step(free(), { ...st, last: undefined }, act).last) : ['', '', ''];
     mark.textContent = sign; mark.className = cls;
+    b.setAttribute('aria-label', t(act === WAIT ? 'wait' : act === GO ? 'go' : 'dir' + act) + (will ? ', ' + t(will) : ''));
+    if (act === GO) off(b, st.pat > 3);      // no plan left: her turn would only cost a move
   }
+  text('roomText', readRoom(room, st)); text('where', readTurn(room, st));
   view?.show(st, snap);
 }
 
+// ---- the room in words, for a screen reader ----
+const NAME = { '.': 'floor', K: 'floor', S: 'floor', '#': 'wall', D: 'door', d: 'dark', w: 'moth', v: 'gem', '*': 'light', A: 'button', B: 'button', a: 'lamp', b: 'lamp', g: 'gate', p: 'plate', m: 'mirror', 1: 'beam1', 2: 'beam2', 3: 'beam3' };
+const named = name => t('p_' + name).split(':')[0];
+function readRoom(room, st) {
+  const rows = [];
+  for (let y = 0; y < room.h; y++) rows.push(t('srRow', { n: y + 1, list: [...room.g.slice(y * room.w, (y + 1) * room.w)].map((c, x) => {
+    const i = y * room.w + x, wish = room.wishes.indexOf(i);
+    let name = named(wish >= 0 && st.done >> wish & 1 ? 'floor' : NAME[c]);
+    if (c !== '*' && lit(room, i, st.lamps, st.t)) name = t('srLit', { name });
+    if (c === 'g' && st.gate) name = t('srOpen', { name });
+    return name + (i === st.k ? ' + ' + named('you') : '') + (i === st.s ? ' + ' + named('shade') : '');
+  }).join(', ') }));
+  return rows.join(' ');
+}
+function readTurn(room, st) {
+  const at = (key, i, n) => t(key, { r: (i / room.w | 0) + 1, c: i % room.w + 1, n: far(room)[n][i] });
+  return [st.last && st.last.act < 4 && !st.last.kidMoved ? t('srBump') : '', at('srWhere', st.k, 0), at('srHer', st.s, 1), $('movesLeft').textContent].filter(Boolean).join(' ');
+}
+
 function act(a) {
-  if (!game || screen !== 'game' || cur().out) return;
-  const before = cur(), st = step(game.mode === 'walk' ? free() : game.room, { ...before, last: undefined }, a);
-  if (game.mode === 'walk' && !st.out && game.walk.candle - st.t <= 0) st.out = 'lost';
-  game.trail.push(st);
-  const last = st.last, key = lineFor(last, before, st);
-  if (last.pushed) game.pushes++;
+  if (!game || screen !== 'game' || cur().out || (a === GO && cur().pat > 3)) return;
+  const g = game, before = cur(), st = step(g.mode === 'walk' ? free() : g.room, { ...before, last: undefined }, a);
+  if (g.mode === 'walk' && !st.out && movesLeft(g, st) <= 0) st.out = 'lost';
+  g.trail.push(st); st.lost = before.lost;
+  const last = st.last, pushed = pushes(g.trail), key = lineFor(last, before, st, pushed > 0);
   rec?.event('move', { a, t: st.t, did: last.action, verdict: last.verdict, reason: last.reason, bond: st.bond, pat: st.pat });
-  if (key) say(pick(key, st.t), 'her'); else if (game.trail.length === 2) say('');
+  // The first sulk and the first push in the Bedroom each get one plain line after hers. A move with nothing to say clears the old line.
+  const why = !st.bond && before.bond ? 'bondTip0' : last.pushed && pushed === 1 && g.c === 0 ? 'tipPush' : '';
+  say((key ? pick(key, st.t) : '') + (why ? ' ' + t(why) : ''), key ? 'her' : '');
   if (last.got >= 0) { cue.got(); emote('♥'); }
   else if (last.verdict === 'refused' || last.verdict === 'modified') { cue.no(); emote('✕'); }
   else if (last.verdict === 'deferred') { cue.own(); emote('!'); }
   else if (before.lamps !== st.lamps || before.gate !== st.gate) cue.click();
   else cue.step();
   draw();
-  if (st.out) return setTimeout(finish, auto ? 0 : 650);
-  if (set.get('stuck') === 'on' && game.mode !== 'walk') setTimeout(() => {
-    if (cur() !== st) return;
-    const out = solve(game.room, { ...st, last: undefined }, step, 8000);
-    if (out.capped) return;                    // too big to be sure: say nothing
-    if (!out.path || out.path.length > game.room.limit - st.t) { say(t('stuckSay'), 'her'); rec?.event('stuck', { t: st.t }); }
+  if (st.out) {
+    if (st.out === 'won') { cue.won(); say(pick('wonSay', st.t), 'her'); } else { cue.lost(); say(t('lost'), 'tip'); }
+    stopEnd(); ending = setTimeout(finish, auto ? 0 : 1000, g, st);
+    return;
+  }
+  if (st.lost) return sayLost(st);
+  if (set.get('stuck') === 'on') setTimeout(() => {
+    if (game !== g || cur() !== st || !isLost(g.room, st, movesLeft(g, st))) return;
+    rec?.event('stuck', { t: st.t }); sayLost(st);
   }, 0);
 }
+function sayLost(st) { st.lost = true; say(t(game.mode === 'walk' ? 'walkLost' : 'stuckSay'), 'her'); draw(); }
 function undo() {
-  if (game.trail.length < 2 || game.mode === 'walk') return;
-  game.trail.pop(); cue.undo(); rec?.event('undo', { t: cur().t }); say(''); draw(true);
+  if (!game || screen !== 'game' || game.trail.length < 2 || game.mode === 'walk') return;
+  stopEnd(); game.trail.pop(); game.undos++; cue.undo(); rec?.event('undo', { t: cur().t }); say(''); draw(true);
+  if (cur().lost) sayLost(cur());      // still no way out: one Undo was not enough
 }
-function restart() {
-  if (game.mode === 'walk') return;
-  game.trail.length = 1; game.pushes = 0; game.hinted = false; rec?.event('restart', {}); say(game.tip ? t(game.tip) : '', 'tip'); draw(true);
+function restart() {      // the same try: a hint still costs the moves star. "Try again" is a new one.
+  if (!game || screen !== 'game' || game.mode === 'walk') return;
+  stopEnd(); game.trail.length = 1; rec?.event('restart', {}); say(game.tip ? t(game.tip) : '', 'tip'); draw(true);
 }
+function endWalk() { if (game?.mode === 'walk') finish(game, cur(), true); }
 function hint() {
-  const st = cur(), out = solve(game.room, { ...st, last: undefined }, step, 60000), path = out.path;
+  if (!game || screen !== 'game' || cur().out) return;
+  const st = cur(), { path, capped } = wayOut(game.room, st, movesLeft(game, st), BUILD_CAP);
   game.hinted = true; rec?.event('hint', { t: st.t, ok: !!path });
-  if (!path && out.capped) return say(t('hintNone'), 'her');
-  if (!path || (game.mode !== 'walk' && path.length > game.room.limit - st.t)) return say(t('stuckSay'), 'her');
+  if (!path) return capped ? say(t('hintNone'), 'her') : sayLost(st);
   say(t('hintSay', { dir: t('dir' + path[0]) }), 'her');
   document.querySelector(`#pad [data-act="${path[0]}"]`).classList.add('lit');
 }
 for (const b of document.querySelectorAll('#pad [data-act]')) b.onclick = () => act(+b.dataset.act);
-$('undo').onclick = undo; $('restart').onclick = restart; $('hint').onclick = hint;
-$('leave').onclick = () => { from = 'game'; drawOptions(); show('options'); };
-$('quit').onclick = () => { rec?.end('left', { t: cur().t }); game = null; menu(); };
+$('undo').onclick = undo; $('restart').onclick = () => (game?.mode === 'walk' ? endWalk() : restart()); $('hint').onclick = hint;
+$('bond').onclick = () => { if (!cur().out) say(t('bondTip' + cur().bond), 'tip'); };
+$('pat').onclick = () => { if (!cur().out) say(t('rule4'), 'tip'); };
+$('leave').onclick = () => { if (cur().out) return finish(game, cur()); from = 'game'; drawOptions(); show('options'); };
+$('quit').onclick = () => { if (game.mode === 'walk') return endWalk(); stopEnd(); rec?.end('left', { t: cur().t }); game = null; menu(); };
 addEventListener('keydown', e => {
   if (onControl(e) || screen !== 'game' || e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase(), map = { arrowup: 0, w: 0, arrowright: 1, d: 1, arrowdown: 2, s: 2, arrowleft: 3, a: 3, ' ': WAIT, '.': WAIT, g: GO, enter: GO };
-  if (k in map) { e.preventDefault(); act(map[k]); } else if (k === 'z' || k === 'backspace') undo(); else if (k === 'r') restart(); else if (k === 'h') hint();
+  // A held key is one move: repeats would burn the move limit, or the candle.
+  if (k in map) { e.preventDefault(); if (!e.repeat) act(map[k]); } else if (e.repeat) return; else if (k === 'z' || k === 'backspace') undo(); else if (k === 'r') restart(); else if (k === 'h') hint();
 });
 // Swipe on the room, or tap the side of it you want to walk to.
 let down = null;
@@ -283,8 +322,8 @@ $('board').addEventListener('pointerup', e => {
 });
 
 // ---- the end of a room ----
-const STICKER = ['star', 'moth', 'moth', 'lamp', 'gate', 'light', 'mirror', 'attic'];
-const ICON = { moth: '🦋', star: '⭐', lamp: '💡', gate: '🗝️', light: '🗼', mirror: '🪞', attic: '🏠', daily: '☀️', walk: '🕯️', build: '🧱',
+const STICKER = ['star', 'moth', 'gem', 'lamp', 'gate', 'light', 'mirror', 'attic'];
+const ICON = { moth: '🦋', gem: '💎', star: '⭐', lamp: '💡', gate: '🗝️', light: '🗼', mirror: '🪞', attic: '🏠', daily: '☀️', walk: '🕯️', build: '🧱',
   first: '🌙', kind: '🤝', sharp: '🎯', floor: '🚪', house: '🏡', walk5: '👣', daily3: '📅', maker: '🛠️', none: '🚫', cap: '🧢', bow: '🎀', crown: '👑' };
 function award(list, name, kind, out) { if (!list.includes(name)) { list.push(name); out.push(t(kind, { name: t((kind === 'sticker' ? 's_' : 'm_') + name) })); } }
 function prizes() {
@@ -303,39 +342,45 @@ function prizes() {
   if (data.made) { award(data.stickers, 'build', 'sticker', out); award(data.medals, 'maker', 'medal', out); }
   return out;
 }
-function finish() {
-  const st = cur(), room = game.room, won = st.out === 'won';
-  if (game.mode === 'walk') {
-    if (won) { game.walk.n++; game.walk.candle -= st.t; game.walk.bond = st.bond; cue.won(); rec?.end('won', { t: st.t, n: game.walk.n }); return walkRoom(game.walk); }
-    data.walk = Math.max(data.walk, game.walk.n);
+// g and st are the game and the last move this card is for. ended: the player ended the walk.
+function finish(g, st, ended = false) {
+  if (!mayEnd(game, g, st, ended)) return;
+  stopEnd(); pull();
+  const room = game.room, won = st.out === 'won' && !ended, walk = game.mode === 'walk' ? game.walk : null, before = totalStars();
+  if (walk && won) {
+    walkWon(data, walk, st); walk.news.push(...prizes()); persist();
+    rec?.end('won', { t: st.t, n: walk.n, hinted: game.hinted }); return walkRoom(walk);
   }
-  let n = stars(room, st) - (st.out === 'won' && game.hinted && st.t <= room.par ? 1 : 0), fresh = false;
-  const isHappy = won && happy(room, st);
+  let n = stars(room, st) - (won && game.hinted && st.t <= room.par ? 1 : 0), fresh = false;
+  const isHappy = won && happy(room, st), pushed = pushes(game.trail), first = game.mode === 'daily' ? data.days[game.day] : null;
   if (won && game.mode === 'rooms') {
     const old = data.rooms[game.id];
     fresh = !!old && st.t < old.m;
-    const rec0 = { m: Math.min(st.t, old?.m || 999), p: old?.p || (st.t <= room.par && !game.hinted), h: old?.h || isHappy, k: old?.k || !game.pushes };
-    data.rooms[game.id] = { s: 1 + (rec0.p ? 1 : 0) + (rec0.h && room.hap !== 0 ? 1 : 0), ...rec0 };   // stars add up over tries
+    const rec0 = { m: Math.min(st.t, old?.m || 999), p: old?.p || (st.t <= room.par && !game.hinted), h: old?.h || isHappy, k: old?.k || !pushed };
+    data.rooms[game.id] = { s: starsOf(rec0, room.hap === 0 ? 2 : 3), ...rec0 };   // stars add up over tries
   }
   if (won && game.mode === 'daily' && !data.days[game.day]) data.days[game.day] = { s: n, m: st.t };
   if (won && game.mode === 'rooms') n = data.rooms[game.id].s;
-  const news = prizes(); persist();
-  rec?.end(won ? 'won' : 'lost', { t: st.t, stars: n, pushes: game.pushes, hinted: game.hinted, undos: 0, walk: game.walk?.n });
-  (won ? cue.won : cue.lost)();
-  text('outcome', game.mode === 'walk' ? t('walkEnd', { n: game.walk.n }) : t(won ? 'won' : 'lost'));
+  const news = [...(walk?.news || []), ...prizes()]; persist();
+  for (const [h, need] of HATS) if (need > before && need <= totalStars()) news.push(t('hatNew', { name: t('hat_' + h) }));
+  // The last won walk room has its own record already.
+  if (!(walk && st.out === 'won')) rec?.end(won ? 'won' : ended ? 'left' : 'lost', { t: st.t, stars: n, pushes: pushed, hinted: game.hinted, undos: game.undos, walk: walk?.n });
+  text('outcome', walk ? t.count(ended ? 'walkOver' : 'walkEnd', walk.n) : t(won ? 'won' : 'lost'));
   const max = room.hap === 0 ? 2 : 3;
-  text('starRow', game.mode === 'walk' ? '🕯️' : '★'.repeat(won ? n : 0) + '☆'.repeat(max - (won ? n : 0)));
-  const list = $('starList'); list.replaceChildren();
-  if (won && game.mode !== 'walk') [[true, t('star1')], [game.mode === 'rooms' ? data.rooms[game.id].p : st.t <= room.par && !game.hinted, t('star2', { n: room.par }) + (game.hinted ? ' · ' + t('noHint') : '')], [game.mode === 'rooms' ? data.rooms[game.id].h : isHappy, t('star3')]].slice(0, max).forEach(([ok, label]) => {
+  text('starRow', walk ? '💨' : '★'.repeat(won ? n : 0) + '☆'.repeat(max - (won ? n : 0)));
+  const list = $('starList'), miss = won && missed(room, st); list.replaceChildren();
+  if (won) [[true, t('star1')], [game.mode === 'rooms' ? data.rooms[game.id].p : st.t <= room.par && !game.hinted, t('star2', { n: room.par }) + (game.hinted ? ' · ' + t('noHint') : '')], [game.mode === 'rooms' ? data.rooms[game.id].h : isHappy, t('star3') + (miss && !(game.mode === 'rooms' && data.rooms[game.id].h) ? ' · ' + t(miss) : '')]].slice(0, max).forEach(([ok, label]) => {
     const li = document.createElement('li'); li.textContent = (ok ? '★ ' : '☆ ') + label; li.className = ok ? 'yes' : ''; list.append(li);
   });
-  text('report', game.mode === 'walk' ? t('walkBest', { n: data.walk }) : won ? t('moves', { n: st.t }) + (fresh ? ' · ' + t('newBest') : '') : t('lostWhy'));
+  text('report', walk ? t.count('walkBest', data.walk) : !won ? t('lostWhy') : t.count('moves', st.t) + (fresh ? ' · ' + t('newBest') : '')
+    + (first ? ' · ' + t('firstWin', { stars: t.count('stars', first.s), moves: t.count('moves', first.m) }) : ''));
   text('prizes', news.join(' · '));
   const more = game.mode === 'rooms' && won && following();
   text('forward', more ? t('next') : won || game.mode === 'walk' ? t('menu') : t('again'));
   $('forward').onclick = more ? () => playRoom(...more) : won || game.mode === 'walk' ? menu : again;
-  $('again').hidden = game.mode === 'walk' || !won; $('endMenu').hidden = won && !more || game.mode === 'walk';
-  $('shareDay').hidden = !(won && game.mode === 'daily');
+  text('again', t(walk ? 'walkAgain' : 'again')); $('again').onclick = walk ? startWalk : again;
+  $('again').hidden = !walk && !won; $('endMenu').hidden = won && !more || !!walk;
+  dayCard.show(won && game.mode === 'daily');
   tomorrow('#tomorrow', { on: game.mode === 'daily', zone: 'utc', day: game.day, lang });
   show('end');
   if (auto) document.body.dataset.done = String((+document.body.dataset.done || 0) + 1);
@@ -346,12 +391,11 @@ function following() {
   return c + 1 < chapters.length && isOpen(c + 1) ? [c + 1, 0] : null;
 }
 function again() { const g = game; begin({ mode: g.mode, room: g.room, id: g.id, c: g.c, i: g.i, day: g.day, label: g.label, tip: g.tip }); }
-$('again').onclick = again; $('endMenu').onclick = menu;
-$('shareDay').onclick = async () => {
-  const d = data.days[game.day]; if (!d) return;
-  const out = await shareText(`${t('title')} · ${t.day(game.day)}\n${'★'.repeat(d.s)}${'☆'.repeat(3 - d.s)} · ${t('moves', { n: d.m })}\n${location.origin}/shadow/`);
-  if (out === 'copied') text('shareDay', t('copied'));
-};
+$('endMenu').onclick = menu;
+const dayCard = dayShare($('shareDay'), () => {
+  const d = data.days[game?.day]; if (!d) return '';
+  return `${t('title')} · ${t.day(game.day)}\n${'★'.repeat(d.s)}${'☆'.repeat(Math.max(0, 3 - d.s))} · ${t.count('moves', d.m)}\n${location.origin}/shadow/`;
+}, { lang });
 
 // ---- scrapbook ----
 function tile(icon, label, have, tag = 'div') {
@@ -360,26 +404,26 @@ function tile(icon, label, have, tag = 'div') {
 }
 function drawBook() {
   text('bookTotal', t('total', { a: totalStars(), b: allStars }));
-  $('stickers').replaceChildren(...['moth', 'star', 'lamp', 'gate', 'light', 'mirror', 'attic', 'daily', 'walk', 'build'].map(s => tile(ICON[s], t('s_' + s), data.stickers.includes(s))));
+  $('stickers').replaceChildren(...['moth', 'star', 'lamp', 'gate', 'light', 'mirror', 'attic', 'daily', 'walk', 'build', 'gem'].map(s => tile(ICON[s], t('s_' + s), data.stickers.includes(s))));
   $('medals').replaceChildren(...['first', 'kind', 'sharp', 'floor', 'house', 'walk5', 'daily3', 'maker'].map(m => tile(ICON[m], t('m_' + m), data.medals.includes(m))));
   $('hats').replaceChildren(...HATS.map(([h, need]) => {
-    const have = totalStars() >= need, b = tile(ICON[h], have ? t('hat_' + h) : t('hatNeed', { n: need }), have, 'button');
+    const have = totalStars() >= need, b = tile(ICON[h], have ? t('hat_' + h) : t.count('stars', need), have, 'button');
     b.disabled = !have; b.setAttribute('aria-pressed', String(set.get('hat') === h));
-    b.onclick = () => { set.set('hat', h); if (view) view.hat = h; drawBook(); };
+    b.onclick = () => { set.set('hat', h); if (view) view.hat = h; keepFocus(['hats'], drawBook); };
     return b;
   }));
 }
 
 // ---- options ----
 function drawOptions() {
-  apply(); music.draw(); $('quit').hidden = from !== 'game';
+  apply(); music.draw(); $('quit').hidden = from !== 'game'; text('quit', t(game?.mode === 'walk' ? 'endWalk' : 'leave'));
   const box = $('prefs'); box.replaceChildren();
   for (const [id, values] of [['peek', ['on', 'off']], ['stuck', ['on', 'off']], ['motion', ['full', 'still']], ['sound', ['on', 'off']]]) {
     const row = document.createElement('div'), label = document.createElement('span'); label.textContent = t('set_' + id) + ':'; row.append(label);
     for (const v of values) {
       const b = document.createElement('button'); b.textContent = t(v); b.setAttribute('aria-pressed', String(set.get(id) === v));
       if (set.get(id) === v) b.classList.add('primary');
-      b.onclick = () => { set.set(id, v); if (view) view.still = set.get('motion') === 'still'; drawOptions(); if (game) draw(true); };
+      b.onclick = () => { set.set(id, v); if (view) view.still = set.get('motion') === 'still'; keepFocus(['prefs'], drawOptions); if (from === 'game') draw(true); };
       row.append(b);
     }
     box.append(row);
@@ -387,55 +431,52 @@ function drawOptions() {
 }
 
 // ---- build a room ----
-const PIECES = [['.', '·'], ['#', '■'], ['K', '🧒'], ['S', '👤'], ['D', '🚪'], ['d', '🌑'], ['w', '🦋'], ['*', '☀️'], ['A', '🔴'], ['a', '💡'], ['g', '🚧'], ['p', '🔵'], ['m', '🪞'], ['1', '1'], ['2', '2'], ['3', '3']];
-const ONE = 'KSDdwAp';
-const plot = { w: 5, h: 5, cells: [], piece: '#', good: '' };
-function plotText() { const rows = []; for (let y = 0; y < plot.h; y++) rows.push(plot.cells.slice(y * plot.w, (y + 1) * plot.w).join('')); return rows.join('/') + ';b2'; }
-function plotFrom(textOf) {
-  try { const r = parse(textOf); if (r.w > 7 || r.h > 8) return false; plot.w = r.w; plot.h = r.h; plot.cells = [...r.g]; return true; } catch { return false; }
-}
-function resize(w, h) {
-  const old = plot.cells, ow = plot.w; plot.cells = [];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) plot.cells.push(x < ow && y * ow + x < old.length && y < old.length / ow ? old[y * ow + x] : '.');
-  plot.w = w; plot.h = h;
-}
+const PIECES = [['.', '·'], ['#', '■'], ['K', '🧒', 'you'], ['S', '👤', 'shade'], ['D', '🚪'], ['d', '🌑'], ['w', '🦋'], ['*', '☀️'], ['A', '🔴'], ['a', '💡'], ['g', '🚧'], ['p', '🔵'], ['m', '🪞'], ['1', '1'], ['2', '2'], ['3', '3']];
+const pieceName = c => PIECES.find(p => p[0] === c)[2] || NAME[c];
+let plot = null, piece = '#', good = '', goodMoves = 0;
+function edited(change) { change(); good = ''; data.draft = plotText(plot); persist(true); keepFocus(['palette', 'plot', 'sizes'], drawBuild); }
 function drawBuild() {
   apply();
-  if (!plot.cells.length && !(data.draft && plotFrom(data.draft))) plotFrom('K..../.#.*./..w../.*.#./S..dD;b2');
+  plot ||= (data.draft && plotFrom(data.draft)) || plotFrom(SAMPLE);
   const pal = $('palette'); pal.replaceChildren();
   for (const [c, icon] of PIECES) {
-    const b = document.createElement('button'); b.textContent = icon; b.setAttribute('aria-pressed', String(plot.piece === c)); b.setAttribute('aria-label', c);
-    b.onclick = () => { plot.piece = c; drawBuild(); }; pal.append(b);
+    const b = document.createElement('button'); b.textContent = icon; b.setAttribute('aria-pressed', String(piece === c)); b.setAttribute('aria-label', named(pieceName(c)));
+    b.onclick = () => { piece = c; keepFocus(['palette'], drawBuild); }; pal.append(b);
   }
+  text('pieceSay', t('p_' + pieceName(piece)));
   const el = $('plot'); el.replaceChildren(); el.style.gridTemplateColumns = `repeat(${plot.w}, 1fr)`;
-  plot.cells.forEach((c, i) => {
+  cells(plot).forEach((c, i) => {
     const b = document.createElement('button'); b.textContent = c === '.' || c === '#' ? '' : PIECES.find(p => p[0] === c)[1];
-    b.className = c === '#' ? 'wall' : '*a123'.includes(c) ? 'light' : ''; b.setAttribute('aria-label', `${i % plot.w + 1},${(i / plot.w | 0) + 1} ${c}`);
-    b.onclick = () => {
-      if (ONE.includes(plot.piece)) plot.cells = plot.cells.map(x => (x === plot.piece ? '.' : x));
-      plot.cells[i] = plot.cells[i] === plot.piece ? '.' : plot.piece;
-      plot.good = ''; data.draft = plotText(); persist(); drawBuild();
-    };
+    b.className = c === '#' ? 'wall' : '*a123'.includes(c) ? 'light' : ''; b.setAttribute('aria-label', t('srCell', { r: (i / plot.w | 0) + 1, c: i % plot.w + 1, name: named(pieceName(c)) }));
+    b.onclick = () => edited(() => paint(plot, i, piece));
     el.append(b);
   });
-  text('sizeW', `${t('buildSize')} ↔ ${plot.w}`); text('sizeH', `${t('buildSize')} ↕ ${plot.h}`);
-  $('buildPlay').disabled = $('buildShare').disabled = !plot.good;
-  if (!plot.good) text('buildSay', '');
+  for (const [id, key, n, dw, dh, min, max] of [['sizeW', 'wide', plot.w, 1, 0, 3, 7], ['sizeH', 'tall', plot.h, 0, 1, 3, 8]]) {
+    const label = t(key, { n }), [less, more] = $(id).querySelectorAll('button'); $(id).querySelector('span').textContent = label;
+    less.setAttribute('aria-label', `− ${label}, ${t('smaller')}`); more.setAttribute('aria-label', `+ ${label}, ${t('bigger')}`);
+    off(less, n <= min); off(more, n >= max);
+    less.onclick = () => { if (!isOff(less)) edited(() => resize(plot, -dw, -dh)); }; more.onclick = () => { if (!isOff(more)) edited(() => resize(plot, dw, dh)); };
+  }
+  $('buildPlay').disabled = $('buildShare').disabled = !good;
+  if (!good) text('buildSay', '');
 }
-$('sizeW').onclick = () => { resize(plot.w >= 7 ? 3 : plot.w + 1, plot.h); plot.good = ''; drawBuild(); };
-$('sizeH').onclick = () => { resize(plot.w, plot.h >= 8 ? 3 : plot.h + 1); plot.good = ''; drawBuild(); };
 $('test').onclick = () => {
-  const textOf = plotText(); let room = null, need = false;
-  try { room = ready(textOf); } catch { need = true; }
-  plot.good = room ? textOf : '';
-  if (room && !data.made) { data.made = 1; prizes(); persist(); }
-  rec?.event('build', { ok: !!room, n: room?.best || 0, size: plot.w * plot.h });
-  drawBuild();
-  text('buildSay', need ? t('buildNeed') : room ? t('buildOk', { n: room.best }) : t('buildNo'));
+  if (isOff($('test'))) return;
+  text('buildSay', t('buildWait')); off($('test'), true);       // a big room takes a second or more: let the words show first
+  setTimeout(() => {
+    off($('test'), false);
+    const textOf = plotText(plot); let hit = { room: null, capped: false }, need = false, news = [];
+    try { hit = ready(textOf, { cap: BUILD_CAP }); } catch { need = true; }
+    good = hit.room ? textOf : ''; goodMoves = hit.room?.best || 0;
+    if (good && good !== SAMPLE && !data.made) { pull(); data.made = 1; news = prizes(); persist(); }
+    rec?.event('build', { ok: !!good, n: hit.room?.best || 0, size: plot.w * plot.h, capped: hit.capped });
+    drawBuild();
+    text('buildSay', [need ? t('buildNeed') : good ? t.count('buildOk', hit.room.best) : t(hit.capped ? 'buildBig' : 'buildNo'), ...news].join(' · '));
+  }, 30);
 };
-$('buildPlay').onclick = () => { if (plot.good) playMade(plot.good, 'build'); };
+$('buildPlay').onclick = () => { if (good) playMade(good, 'build'); };
 $('buildShare').onclick = async () => {
-  const out = await shareText(`${location.origin}/shadow/?room=${encodeURIComponent(plot.good)}`);
+  const out = await shareText(`${location.origin}/shadow/?room=${encodeURIComponent(good)}`);
   if (out === 'copied') text('buildSay', t('copied'));
 };
 
@@ -450,9 +491,10 @@ requestAnimationFrame(loop);
 addEventListener('resize', () => view?.fit());
 menu();
 const friend = query.get('room');
-if (friend && friend.length <= 140 && /^[#.KSDdwv*aAbBgpm123/]+(;[bplr\d]+)?$/.test(friend)) {
-  let ok = false; try { const r = parse(friend); const opts = (friend.split(';')[1] || '').match(/[bp][0-3]/g) || []; ok = r.w <= 7 && r.h <= 8 && playMade(friend.split(';')[0] + ';' + (opts.join('') || 'b2'), 'friend'); } catch { ok = false; }
-  if (!ok) { text('warning', t('buildNo')); $('warning').hidden = false; }
+if (friend !== null) {
+  let ok = friend.length <= 140 && /^[#.KSDdwv*aAbBgpm123/]+(;[bplr\d]+)?$/.test(friend);
+  if (ok) try { const r = parse(friend), opts = (friend.split(';')[1] || '').match(/[bp][0-3]/g) || []; ok = r.w <= 7 && r.h <= 8 && playMade(friend.split(';')[0] + ';' + (opts.join('') || 'b2'), 'friend'); } catch { ok = false; }
+  if (!ok) warn('linkBad', true);
 }
 // ?auto=1 : the page plays itself through real buttons, for the phone check.
 if (auto) {
@@ -464,7 +506,7 @@ if (auto) {
       playRoom(...want[at]);
     } else if (screen === 'menu') $('play').click();
     else if (screen === 'game' && !cur().out) {
-      const path = solve(game.room, { ...cur(), last: undefined }, step, 60000).path;
+      const { path } = wayOut(game.room, cur(), movesLeft(game, cur()));
       document.querySelector(`#pad [data-act="${path[0]}"]`).click();
     }
     setTimeout(tick, 40);

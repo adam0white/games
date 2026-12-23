@@ -6,6 +6,7 @@ import { choose, usual, lines, solve } from './bots.js';
 import { briefing, fromKey, pack, askedLive, names } from './people.js';
 import { table } from './answers.js';
 import { ask } from '../kit/people/hf.js';
+import { load, merge, bank, preset, keepCalls, heartChanges, flight, lastFlight, mayGo, oldDay, tipFor } from './club.js';
 
 const say = (ctx, plan, change) => { const b = briefing(ctx, plan); change?.(b); return ask(b); };
 const copy = x => JSON.parse(JSON.stringify(x));
@@ -96,10 +97,52 @@ assert.equal(wanting(tr('brave'), 2), false);
 assert.equal(wanting({ ...open, since:[4,0,0,0,0] }, 0), true);
 assert.equal(wanting({ ...tr('cool'), since:[4,0,0,0,0] }, 0), false);
 
+// ----- club.js: the save, crediting, and what the page works out around a play -----
+// A match in progress keeps the place of its mode; the old single place moves into it.
+const seasonRun = save(snubbed), dayRun = save(play(start({ day:'2027-01-02' }), { sub:null, calls:['hold','hold','hold'] }));
+assert.deepEqual(load({ v:1, current:seasonRun }).open, { season:seasonRun, pieces:null, daily:null });
+assert.deepEqual(load({ v:1, current:dayRun, open:{ season:seasonRun } }).open, { season:seasonRun, pieces:null, daily:dayRun });
+assert.deepEqual(load(load({ v:1, current:seasonRun, wins:3, best:{ sunday:700 } })), load({ v:1, current:seasonRun, wins:3, best:{ sunday:700 } }));
+assert.equal('current' in load({ v:1, current:seasonRun }), false);
+// Two tabs: whoever writes last keeps what the other earned.
+const tabA = load({ v:1, seed:4, wins:2, unlocked:2, cups:['cupClean'], best:{ sunday:500, bus:300 }, hearts:[2,2,2,2,2] });
+const tabB = load({ v:1, seed:3, wins:1, unlocked:1, cups:['cupFour'], best:{ sunday:800 }, solved:[0], open:{ daily:dayRun } });
+for (const both of [merge(tabA, tabB), merge(tabB, tabA)]) {
+  assert.deepEqual([both.seed, both.wins, both.unlocked, both.best, both.hearts, both.solved], [4, 2, 2, { sunday:800, bus:300 }, [2,2,2,2,2], [0]]);
+  assert.deepEqual([...both.cups].sort(), ['cupClean','cupFour']);
+}
+assert.deepEqual(merge(tabA, tabB).open.daily, dayRun);
+assert.equal(merge(tabA, null), tabA);
+assert.deepEqual(merge({ ...tabA, lineup:[4,1,2] }, tabA, true).lineup, [4,1,2]);       // the last write failed: this tab is the newer one
+// A finished match is credited once, clears only its own place, and a second tab adds nothing.
+let first = start({ team:0, seed:1 });
+while (!first.outcome) first = play(first, choose(first));
+const book = load({ v:1, open:{ season:save(first), daily:dayRun } }), got = bank(book, first);
+assert.deepEqual([first.outcome, book.wins, book.unlocked, book.seed, book.open.season, book.open.daily], ['won', 1, 1, 2, null, dayRun]);
+assert.ok(got.cups.length && book.best.sunday > 0);
+const once = copy(book);
+assert.deepEqual(bank(book, first), { cups:[], traits:[] });
+assert.deepEqual(book, once);
+// Hearts: one net number a player, counted from before the change on the bench.
+assert.deepEqual(heartChanges(open, open, snubbed), [{ id:1, n:-1, why:'unheard' }]);
+assert.deepEqual(heartChanges(open, changed, play(open, { sub:[0,1], calls:['hold','pass2','hold'] }))[0], { id:0, n:-1, why:'fresh' });
+assert.deepEqual(heartChanges(snubbed, snubbed, rested), [{ id:1, n:1, why:'gain' }]);
+// The last play of a finished match, for its end card: the same picture as when it was played.
+const before = replay({ ...save(first), moves:first.moves.slice(0, -1) });
+assert.deepEqual(lastFlight(save(first)), flight(swap(before, first.moves.at(-1).sub), first));
+// After a change on the bench only one Breather can stand on one sub.
+assert.deepEqual(keepCalls({ ...open, hearts:[0,0,1,1,1], subs:1 }, ['rest','rest','hold'], ['hold','hold','hold']), ['rest','hold','hold']);
+assert.deepEqual([mayGo(399, 0), mayGo(400, 0), mayGo(1, 0, true)], [false, true, true]);
+assert.deepEqual([oldDay('daily', '2027-01-01', '2027-01-02'), oldDay('daily', '2027-01-01', '2027-01-01'), oldDay('season', '', '2027-01-02')], [true, false, false]);
+assert.deepEqual([tipFor(open, []), tipFor(open, ['tip']), tipFor({ ...open, side:1, intent:{ opts:[] } }, ['tip']), tipFor(open, ['tip','tipArrows'])], ['tip','tipArrows','tipDefend','']);
+// The very first play teaches one refusal; without teaching nobody refuses what is chosen for them.
+assert.deepEqual(preset(open, council(open), true), ['run','pass0','hold']);
+assert.deepEqual(preset(open, council(open)), ['run','pass2','hold']);
+
 // ----- the gate -----
-const N = 100, bots = ['careless', 'usual', 'obeys', 'careful'], rows = [];   // usual: press Play on the pre-drawn play
+const N = 100, bots = ['careless', 'usual', 'obeys', 'careful'], rows = [];   // usual: the regular coach's play, refusals and all
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-let replays = 0;
+let replays = 0, drawn = 0;
 function finish(s) {
   assert.deepEqual(replay(copy(save(s))), s);
   assert.throws(() => play(s, { sub:null, calls:['hold','hold','hold'] }));
@@ -118,6 +161,10 @@ for (const [team, T] of teams.entries()) {
           // Same position, the coach who assumes obedience: is his play different, and would it be turned down?
           const o = choose(s, 'obeys'), told = council(swap(s, o.sub)), third = Math.min(2, Math.floor(s.turn * 3 / PLAYS));
           const no = LANES.some(l => told[l][o.calls[l]].action !== o.calls[l]);
+          // What the page has chosen for you here: legal, and nobody says no to it.
+          const heard = council(s), pre = preset(s, heard);
+          assert.ok(LANES.every(l => orders(s, l).includes(pre[l]) && heard[l][pre[l]].action === pre[l]), r.id + ': a chosen order is refused');
+          drawn++;
           row.mid.n[third]++;
           row.mid.differs[third] += !same(move, o);
           row.mid.no[third] += no;
@@ -139,7 +186,7 @@ for (const [team, T] of teams.entries()) {
 }
 const pct = (a, b) => a.map((x, i) => Math.round(100 * x / b[i]));
 console.log('wins/draws/losses in ' + N + ' seeds, same start for each coach');
-console.log('opponent  careless     pre-drawn    obeys-assumed  careful      gap  careful goal diff');
+console.log('opponent  careless     usual        obeys-assumed  careful      gap  careful goal diff');
 for (const r of rows) {
   const f = b => (r[b].w + '/' + r[b].d + '/' + r[b].l).padEnd(13);
   console.log(r.id.padEnd(9), f('careless'), f('usual'), f('obeys') + ' ', f('careful'), String(r.careful.w - r.obeys.w).padEnd(4), (r.gd / N).toFixed(2));
@@ -152,7 +199,7 @@ for (const r of rows) {
 }
 for (const r of rows) {
   assert.ok(r.careless.l >= 70, r.id + ': the careless coach must lose at least 70 in 100');
-  assert.ok(r.usual.l >= 70, r.id + ': pressing Play on the pre-drawn play must lose at least 70 in 100');
+  assert.ok(r.usual.l >= 70, r.id + ': the regular coach must lose at least 70 in 100');
   assert.ok(r.careful.w >= 70, r.id + ': the careful coach must win at least 70 in 100');
   assert.ok(r.careful.w - r.obeys.w >= 20, r.id + ': assuming obedience must cost at least 20 points');
   const m = r.mid;
@@ -217,4 +264,6 @@ if (!building) assert.equal(askedLive(), 0, 'answers.js is missing moments this 
 console.log('\ndaily, 360 days of 2027, careful coach W/D/L by opponent: ' + dayRows.map((r, i) => teams[i].id + ' ' + r.w + '/' + r.d + '/' + r.l).join(', ')
   + '. total wins ' + dayWins + '.\nreplays exact: ' + replays + '. answers.js: ' + keys.length
   + ' moments, ' + compared + ' asked again live and equal' + (every === 1 ? '' : ' (CHECK_ALL=1 asks all)') + '.');
+console.log('orders chosen for you: ' + drawn + ' plays, none refused.');
+if (!building) await import('./page-check.mjs');
 console.log('substitute check passed');
