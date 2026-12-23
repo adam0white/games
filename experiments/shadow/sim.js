@@ -170,8 +170,15 @@ export function blindStep(room, st, act) {
   return next;
 }
 
-// Shortest way out by breadth-first search. `move` is step or blindStep.
-export function solve(room, from = start(room), move = step, cap = 400000, goal = null) {
+// Steps from every square to your door and to her door, walls only. Nobody is ever nearer than this.
+export const far = room => room.far ??= [flood(room, [room.door], () => true), flood(room, [room.sdoor], () => true)];
+
+// Shortest way out by breadth-first search. `move` is step or blindStep. `most` is the moves left: with it,
+// a state is dropped when either of the two is too far from the door to make it, which keeps the search small.
+export function solve(room, from = start(room), move = step, cap = 400000, goal = null, most = Infinity) {
+  const [toDoor, toHers] = far(room), end = from.t + most;
+  const late = st => { const a = toDoor[st.k], b = toHers[st.s]; return a < 0 || b < 0 || st.t + Math.max(a, b) > end; };
+  if (most < Infinity && late(from)) return { path: null, seen: 0, capped: false };
   const free = { ...room, limit: 0, cache: room.cache };
   const seen = new Map([[code(room, from), null]]), q = [from];
   for (let n = 0; n < q.length && n < cap; n++) {
@@ -179,7 +186,7 @@ export function solve(room, from = start(room), move = step, cap = 400000, goal 
     for (const act of ACTS) {
       if (move === blindStep && act === GO) continue;
       const nx = move(free, st, act), c = code(room, nx);
-      if (seen.has(c)) continue;
+      if (seen.has(c) || (most < Infinity && late(nx))) continue;
       seen.set(c, [code(room, st), act]);
       if (nx.out === 'won' && goal && !goal(nx)) continue;
       if (nx.out === 'won') {

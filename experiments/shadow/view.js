@@ -15,13 +15,13 @@ const glowMat = (color, opacity = 1) => new T.MeshBasicMaterial({ color, transpa
 const box = (w, h, d, m) => new T.Mesh(new T.BoxGeometry(w, h, d), m);
 const disc = (r, m, seg = 24) => { const d = new T.Mesh(new T.CircleGeometry(r, seg), m); d.rotation.x = -Math.PI / 2; return d; };
 
-export function stage(canvas) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+// The renderer can be handed in, so the models and the motion can be run in Node.
+export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })) {
   renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio || 1));
   const scene = new T.Scene(), camera = new T.OrthographicCamera(-4, 4, 4, -4, .1, 60);
   scene.add(new T.HemisphereLight(0xcfd6ff, 0x3a2a6a, 1.5));
   const moon = new T.DirectionalLight(0xbfd0ff, 1.6); moon.position.set(-3, 8, 5); scene.add(moon);
-  let room, root, parts, state, shown = { k: null, s: null }, time = 0, still = false, hat = 'none', shake = 0, hop = 0;
+  let room, root, parts, state, shown = { k: null, s: null }, time = 0, still = false, hat = 'none', shake = 0, hop = 0, bump = 0, away = [0, 0], opened = 0;
 
   function fit() {
     const w = canvas.clientWidth || 360, h = canvas.clientHeight || 360;
@@ -73,6 +73,7 @@ export function stage(canvas) {
   }
   function wishModel(second) {
     const g = new T.Group(), m = glowMat(second ? 0x9ff7ff : C.wish);
+    if (!second) { const body = new T.Mesh(new T.CylinderGeometry(.035, .035, .26, 6), glowMat(0x6b4a1e)); g.add(body); }
     if (second) { const s = new T.Mesh(new T.OctahedronGeometry(.16), m); g.add(s); }
     else for (const s of [-1, 1]) { const wing = new T.Mesh(new T.CircleGeometry(.16, 3), new T.MeshBasicMaterial({ color: C.wish, side: T.DoubleSide })); wing.position.x = s * .1; wing.rotation.y = s * .5; g.userData[s] = wing; g.add(wing); }
     const halo = disc(.3, glowMat(second ? 0x9ff7ff : C.wish, .22)); halo.position.y = -.43; g.add(halo);
@@ -84,7 +85,9 @@ export function stage(canvas) {
     room = next; state = null; shown = { k: null, s: null };
     if (root) { scene.remove(root); root.traverse(o => { o.geometry?.dispose(); }); }
     root = new T.Group(); scene.add(root);
-    parts = { glow: [], gates: [], switches: {}, wishes: [], mirrors: [] };
+    parts = { glow: [], gates: [], switches: {}, wishes: [], mirrors: [], tall: [], doors: {} };
+    // A standing thing hides the square behind it, so it can fade.
+    const seeThrough = (i, ...meshes) => { for (const m of meshes) m.material.transparent = true; parts.tall.push({ i, meshes }); };
     for (let i = 0; i < room.g.length; i++) {
       const c = room.g[i], x = px(i), z = pz(i);
       if (c === '#') {
@@ -98,18 +101,23 @@ export function stage(canvas) {
         pane.rotation.z = Math.PI / 4; pane.scale.set(1.36, 1.36, 1); pane.position.set(x, .012, z); root.add(pane);
         const rim = disc(.12, glowMat(0xffffff, .5), 8); rim.position.set(x, .014, z); root.add(rim);
         parts.glow.push({ i, pane, rim });
+        if ('ab'.includes(c)) {      // a small bulb: this light belongs to a switch
+          const back = disc(.17, glowMat(0x4a2600), 16), bulb = disc(.12, glowMat(0xfff7d6), 16), foot = box(.1, .004, .1, glowMat(0x4a2600));
+          back.position.set(x, .016, z); bulb.position.set(x, .018, z); foot.position.set(x, .018, z + .19); root.add(back, bulb, foot);
+        }
       }
       if (c === 'D') {
         const slab = box(.66, .62, .08, mat(0xffb84d, { emissive: 0x8a4a00 })); slab.position.set(x, .31, z - .42); root.add(slab);
         const frame = box(.82, .72, .05, mat(C.door)); frame.position.set(x, .36, z - .46); root.add(frame);
         const knob = new T.Mesh(new T.SphereGeometry(.05, 8, 6), glowMat(0xfff7d6)); knob.position.set(x + .2, .3, z - .36); root.add(knob);
+        parts.doors.kid = { slab, knob, x }; seeThrough(i, slab, frame, knob);
         const mark = disc(.38, glowMat(0xffe9a0, .75)); mark.position.set(x, .012, z); root.add(mark);
         const inner = disc(.24, glowMat(0xfff7d6, .9)); inner.position.set(x, .014, z); root.add(inner);
       }
       if (c === 'd') {
         const ring = disc(.42, glowMat(C.ring, .9)); ring.position.set(x, .011, z); root.add(ring);
         const hole = disc(.33, glowMat(C.hole)); hole.position.set(x, .013, z); root.add(hole);
-        const eyes = disc(.05, glowMat(C.ring), 8); eyes.position.set(x, .015, z - .08); root.add(eyes);
+        parts.doors.hers = ring; const eyes = disc(.05, glowMat(C.ring), 8); eyes.position.set(x, .015, z - .08); root.add(eyes);
       }
       if (c === 'w' || c === 'v') { const w = wishModel(c === 'v'); w.position.x = x; w.position.z = z; root.add(w); parts.wishes[room.wishes.indexOf(i)] = w; }
       if (c === 'A' || c === 'B') {
@@ -121,17 +129,30 @@ export function stage(canvas) {
       if (c === 'p') { const ring = disc(.4, glowMat(C.gate, .85)); ring.position.set(x, .011, z); const inner = disc(.3, glowMat(C.plate)); inner.position.set(x, .013, z); root.add(ring, inner); }
       if (c === 'm') {
         const glass = new T.Mesh(new T.CircleGeometry(.4, 4), glowMat(C.mirror, .8)); glass.rotation.x = -Math.PI / 2; glass.position.set(x, .012, z); root.add(glass);
-        const frame = box(.7, .5, .06, mat(0xb8c8ff, { emissive: 0x334488 })); frame.position.set(x, .25, z - .42); root.add(frame);
+        const frame = box(.7, .5, .06, mat(0xb8c8ff, { emissive: 0x334488 })); frame.position.set(x, .25, z - .42); root.add(frame); seeThrough(i, frame);
         parts.mirrors.push(glass);
       }
     }
     parts.kid = kidModel(); parts.shade = shadeModel(); root.add(parts.shade, parts.kid);
+    // The square the child stands on: the head reaches into the row above, the ring does not.
+    parts.feet = new T.Mesh(new T.RingGeometry(.33, .43, 28), glowMat(0xffffff, .9)); parts.feet.rotation.x = -Math.PI / 2; root.add(parts.feet);
+    opened = bump = shake = hop = 0;
     fit();
   }
 
+  // Is there something to see on the square behind a door or a mirror? The child counts: the ring is under the feet.
+  function hides(i) {
+    const j = i - room.w, c = j < 0 ? '#' : room.g[j];
+    return j >= 0 && (state.s === j || state.k === j || (c === 'w' || c === 'v' ? !(state.done >> room.wishes.indexOf(j) & 1) : !'#.KS'.includes(c)));
+  }
   function show(st, snap) {
+    const fresh = st !== state && !snap;
     state = st;
+    for (const { i, meshes } of parts.tall) { const thin = hides(i); for (const m of meshes) { m.material.opacity = thin ? .3 : 1; m.material.depthWrite = !thin; } }
     if (snap || shown.k === null) { shown = { k: [px(st.k), pz(st.k)], s: [px(st.s), pz(st.s)] }; }
+    if (snap) bump = shake = hop = 0;
+    if (!fresh) return;
+    if (st.last?.act < 4 && !st.last.kidMoved) { bump = .3; away = [[0, -1], [1, 0], [0, 1], [-1, 0]][st.last.act]; }
     if (st.last?.pushed || st.last?.verdict === 'modified') shake = .5;
     if (st.last?.got >= 0) hop = .6;
   }
@@ -142,22 +163,33 @@ export function stage(canvas) {
     const k = [px(state.k), pz(state.k)], s = [px(state.s), pz(state.s)];
     for (const [key, to] of [['k', k], ['s', s]]) for (const a of [0, 1])
       shown[key][a] = still ? to[a] : follow(shown[key][a], to[a], 14, dt);
+    // Won: the door swings open, the child goes through, she sinks into hers.
+    opened = state.out === 'won' ? (still ? 1 : follow(opened, 1, 5, dt)) : 0;
+    bump = Math.max(0, bump - dt);
+    const push = still ? 0 : Math.sin(bump / .3 * Math.PI) * .2;
     const moving = Math.hypot(shown.k[0] - k[0], shown.k[1] - k[1]);
-    parts.kid.position.set(shown.k[0], still ? 0 : Math.abs(Math.sin(time * 9)) * .1 * Math.min(1, moving * 3), shown.k[1]);
+    parts.kid.position.set(shown.k[0] + away[0] * push, still ? 0 : Math.abs(Math.sin(time * 9)) * .1 * Math.min(1, moving * 3), shown.k[1] + away[1] * push - opened * .3);
+    parts.kid.scale.setScalar(1 - opened * .35);
+    parts.feet.position.set(shown.k[0], .02, shown.k[1]); parts.feet.material.color.setHex(bump > 0 ? 0xff5c7a : 0xffffff); parts.feet.visible = opened < .5;
+    const door = parts.doors.kid; door.slab.scale.x = 1 - opened * .85; door.slab.position.x = door.x - opened * .28; door.knob.position.x = door.x + .2 - opened * .42;
+    parts.doors.hers.scale.setScalar(1 + opened * .15);
     shake = Math.max(0, shake - dt); hop = Math.max(0, hop - dt);
     const sh = parts.shade;
     sh.position.set(shown.s[0] + (still ? 0 : Math.sin(time * 40) * shake * .12), .03, shown.s[1]);
-    const breathe = still ? 1 : 1 + Math.sin(time * 2.2) * .03 + hop * .5;
-    sh.scale.set(breathe, 1, breathe);
+    const breathe = still ? 1 : 1 + Math.sin(time * 2.2) * .03 + hop * .5, size = breathe * (1 - opened * .6);
+    sh.scale.set(size, 1, size);
     const mood = state.bond === 0 ? .25 : state.bond === 1 ? .6 : 1;
     for (const e of sh.userData.eyes) e.scale.set(1, 1, mood * (!still && time % 4 > 3.85 ? .1 : 1));
     for (const [name, h] of Object.entries(sh.userData.hats)) h.visible = name === hat;
     sh.scale.x *= state.mir ? -1 : 1;
+    const beamNext = parts.glow.some(({ i }) => /[123]/.test(room.g[i]) && lit(room, i, state.lamps, state.t + 1));
     for (const { i, pane, rim } of parts.glow) {
       const on = lit(room, i, state.lamps, state.t), c = room.g[i];
       const soon = /[123]/.test(c) && lit(room, i, state.lamps, state.t + 1);
-      pane.material.opacity = on ? .78 + (still ? 0 : Math.sin(time * 3 + i) * .08) : soon ? .2 : .07;
-      rim.visible = soon && !on;
+      pane.material.opacity = on ? .78 + (still ? 0 : Math.sin(time * 3 + i) * .08) : soon ? .32 : .07;
+      // White dot: the beam comes here next. Dark dot: it is here now and goes out next.
+      const out = on && /[123]/.test(c) && !beamNext;
+      rim.visible = (soon && !on) || out; rim.material.color.setHex(out ? 0x2a1650 : 0xffffff); rim.material.opacity = out ? .9 : .7;
     }
     parts.gates.forEach(g => { const to = state.gate ? -.22 : .31; g.position.y = still ? to : follow(g.position.y, to, 10, dt); });
     for (const [c, knob] of Object.entries(parts.switches)) { const on = state.lamps & (c === 'A' ? 1 : 2); knob.position.y = on ? .12 : .07; knob.material.emissive.setHex(on ? 0x7a2408 : 0x111111); }
