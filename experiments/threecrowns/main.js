@@ -42,7 +42,7 @@ const DAYS = [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 18, 21, 22, 24, 25, 26, 27, 28
 const daySeed = day => 5000 + DAYS[Math.floor(Date.parse(day + 'T00:00:00Z') / 864e5) % upTo(DAY_STEPS, day)];
 
 const KEY = 'threecrowns:table', CLOTH_AT = [0, 2, 5, 8];
-const prefs = { boardStyle: ['valleyView', 'mapView'], look: looks, cloth: cloths, sound: ['on', 'off'], motion: ['full', 'still'] };
+const prefs = { 'boardStyle': ['valleyView', 'mapView'], 'look': looks, 'cloth': cloths, 'sound': ['on', 'off'], 'motion': ['full', 'still'] }; // quoted: these names are also word keys (scripts/i18n.test.mjs)
 const defaults = { boardStyle: 'valleyView', look: looks[0], cloth: cloths[0], sound: 'on', motion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'still' : 'full' };
 const stored = auto ? null : readJson(KEY);
 const data = tidy(stored, prefs, defaults);

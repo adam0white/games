@@ -51,6 +51,7 @@ export const CHECKS = [
   ['experiments/nighttrain/check.mjs', []], // no browser
   ['experiments/threecrowns/check.mjs', []], // no browser
   ['experiments/threecrowns/puzzles.check.mjs', []], // no browser
+  ['experiments/threecrowns/page.check.mjs', []], // no browser
   ['experiments/shadow/check.mjs', []], // no browser
   ['experiments/substitute/check.mjs', []], // no browser
 ];
