@@ -1,0 +1,126 @@
+HF 4.18.0 trust: even 0.5 kept 0.550 broken 0.375
+L1 turn 1, homes in reach on 200 boards: {"yes":370,"draught":368,"first":371}; somebody would refuse on 200
+L2 turn 1, homes in reach on 200 boards: {"yes":169,"busy":255,"draught":151,"first":165}; somebody would refuse on 198
+L3 turn 1, homes in reach on 200 boards: {"draught":222,"busy":361,"first":236,"yes":257}; somebody would refuse on 200
+L4 turn 1, homes in reach on 200 boards: {"busy":222,"first":155,"yes":158,"draught":161}; somebody would refuse on 195
+L5 turn 1, homes in reach on 200 boards: {"first":158,"yes":185,"draught":164,"busy":297}; somebody would refuse on 199
+L6 turn 1, homes in reach on 200 boards: {"busy":483,"first":277,"yes":279,"draught":299}; somebody would refuse on 200
+Audit of 427 asks in random games: replies follow HF's answer.
+
+Wins of 100, seeds 8201-8300
+L1 A Place for One
+   short 100 | careless 1 | map: idea 71 | map: idea only 35 | map: promise 71 | map: promise,mend 84 | map: mend 84 | map: mend,promise 84 | map: sign 53 | sign>door 100 | breaker 100
+   short, then: careless@4 62 | map: idea@4 99 | map: idea only@4 99 | map: promise@4 99 | map: promise,mend@4 99 | map: mend@4 99 | map: mend,promise@4 99 | careless@7 100 | map: idea@7 100 | map: idea only@7 100 | map: promise@7 100 | map: promise,mend@7 100 | map: mend@7 100 | map: mend,promise@7 100
+   short: wins on turn 3.5; share of turns with a no, turns 1-12: 22 32 17 0 0 NaN NaN NaN NaN NaN NaN NaN NaN; turns 8-12 pooled NaN%; 0.7 noes a game
+   noes by voiced cause: elbow 38%, draught 30%, first 17%, alone 15%
+   the same, turns 8-12: 
+   noes in which the cause is present: elbow 38%, draught 30%, first 17%, alone 15%; two reasons at once 0%
+   replies: theirs 59%, mend 41%
+   games using each idea: elbow 14%, alone 11%, draught 10%, first 7%
+   asks of a second or third crown met with pride: 0 of 0
+   broken promises: 0 won of 0 games ()
+L2 Bread and Bees
+   short 92 | careless 0 | map: idea 18 | map: idea only 1 | map: promise 18 | map: promise,mend 33 | map: mend 33 | map: mend,promise 33 | map: sign 8 | sign>door 90 | breaker 72
+   short, then: careless@4 0 | map: idea@4 35 | map: idea only@4 10 | map: promise@4 35 | map: promise,mend@4 46 | map: mend@4 46 | map: mend,promise@4 46 | careless@7 11 | map: idea@7 73 | map: idea only@7 64 | map: promise@7 73 | map: promise,mend@7 75 | map: mend@7 75 | map: mend,promise@7 75
+   short: wins on turn 8.2; share of turns with a no, turns 1-12: 70 58 53 47 46 41 43 34 0 NaN NaN NaN NaN; turns 8-12 pooled 23%; 3.9 noes a game
+   noes by voiced cause: first 24%, busy 18%, draught 17%, alone 14%, proud 11%, keep 8%, elbow 8%
+   the same, turns 8-12: proud 68%, draught 18%, first 11%, keep 4%
+   noes in which the cause is present: first 24%, busy 22%, draught 17%, alone 14%, proud 13%, keep 8%, elbow 8%; two reasons at once 6%
+   replies: theirs 54%, mend 46%
+   games using each idea: alone 45%, proud 43%, keep 32%, busy 30%, first 23%, draught 14%, elbow 13%
+   asks of a second or third crown met with pride: 42 of 134
+   broken promises: 0 won of 0 games ()
+L3 The Saved Chair
+   short 89 | careless 0 | map: idea 3 | map: idea only 0 | map: promise 6 | map: promise,mend 14 | map: mend 5 | map: mend,promise 15 | map: sign 13 | sign>door 87 | breaker 8
+   short, then: careless@4 0 | map: idea@4 26 | map: idea only@4 10 | map: promise@4 29 | map: promise,mend@4 38 | map: mend@4 35 | map: mend,promise@4 39 | careless@7 1 | map: idea@7 60 | map: idea only@7 52 | map: promise@7 60 | map: promise,mend@7 64 | map: mend@7 64 | map: mend,promise@7 64
+   short: wins on turn 11.0; share of turns with a no, turns 1-12: 76 51 46 32 31 26 13 16 41 50 31 3 NaN; turns 8-12 pooled 32%; 4.1 noes a game
+   noes by voiced cause: proud 26%, draught 24%, busy 16%, first 14%, elbow 11%, keep 4%, alone 4%
+   the same, turns 8-12: proud 80%, elbow 8%, draught 6%, first 3%, busy 2%, keep 1%
+   noes in which the cause is present: proud 26%, draught 24%, busy 21%, first 14%, elbow 11%, keep 4%, alone 4%; two reasons at once 4%
+   replies: theirs 46%, promise 34%, mend 20%, stop 1%
+   games using each idea: proud 91%, first 18%, keep 17%, alone 16%, elbow 10%, draught 9%, busy 9%
+   asks of a second or third crown met with pride: 108 of 297
+   broken promises: 5 won of 147 games (short 1/2, careless 0/19, map: promise 0/8, map: promise,mend 0/10, map: mend,promise 0/6, map: sign 0/8, sign>door 1/2, breaker 3/92)
+L4 Rain by Eight
+   short 73 | careless 0 | map: idea 1 | map: idea only 0 | map: promise 10 | map: promise,mend 13 | map: mend 4 | map: mend,promise 13 | map: sign 12 | sign>door 68 | breaker 3
+   short, then: careless@4 0 | map: idea@4 17 | map: idea only@4 9 | map: promise@4 22 | map: promise,mend@4 27 | map: mend@4 23 | map: mend,promise@4 27 | careless@7 1 | map: idea@7 47 | map: idea only@7 39 | map: promise@7 46 | map: promise,mend@7 50 | map: mend@7 50 | map: mend,promise@7 50
+   short: wins on turn 11.2; share of turns with a no, turns 1-12: 86 67 50 43 37 36 18 20 27 42 40 2 NaN; turns 8-12 pooled 28%; 4.6 noes a game
+   noes by voiced cause: draught 22%, proud 20%, busy 19%, first 13%, keep 10%, elbow 10%, alone 6%, word 0%
+   the same, turns 8-12: proud 75%, draught 11%, elbow 5%, alone 2%, busy 2%, keep 2%, first 2%, word 1%
+   noes in which the cause is present: busy 24%, draught 22%, proud 20%, first 13%, keep 10%, elbow 10%, alone 6%, word 0%; two reasons at once 5%
+   replies: theirs 47%, promise 34%, mend 19%, stop 0%
+   games using each idea: proud 79%, keep 42%, alone 28%, first 17%, busy 15%, draught 13%, elbow 5%, word 1%
+   asks of a second or third crown met with pride: 93 of 265
+   broken promises: 2 won of 136 games (short 1/4, careless 0/16, map: promise 0/8, map: promise,mend 0/4, map: mend,promise 0/3, map: sign 0/3, sign>door 1/3, breaker 0/95)
+L5 Two Who Don't Speak
+   short 65 | careless 0 | map: idea 1 | map: idea only 0 | map: promise 4 | map: promise,mend 13 | map: mend 2 | map: mend,promise 12 | map: sign 13 | sign>door 61 | breaker 3
+   short, then: careless@4 0 | map: idea@4 1 | map: idea only@4 1 | map: promise@4 3 | map: promise,mend@4 10 | map: mend@4 8 | map: mend,promise@4 11 | careless@7 1 | map: idea@7 36 | map: idea only@7 29 | map: promise@7 35 | map: promise,mend@7 40 | map: mend@7 41 | map: mend,promise@7 41
+   short: wins on turn 11.5; share of turns with a no, turns 1-12: 87 73 56 55 45 40 35 25 35 43 48 0 NaN; turns 8-12 pooled 32%; 5.4 noes a game
+   noes by voiced cause: draught 19%, busy 17%, first 17%, proud 17%, tiff 9%, elbow 6%, keep 6%, alone 5%, feud 4%, word 1%
+   the same, turns 8-12: proud 60%, draught 13%, tiff 9%, feud 5%, first 3%, elbow 3%, keep 2%, busy 1%, alone 1%, word 1%
+   noes in which the cause is present: busy 20%, draught 20%, proud 17%, first 17%, tiff 9%, elbow 7%, keep 6%, alone 5%, feud 4%, word 1%; two reasons at once 5%
+   replies: theirs 46%, promise 31%, mend 22%, stop 1%
+   games using each idea: proud 78%, keep 29%, alone 26%, busy 24%, feud 22%, first 21%, draught 15%, tiff 8%, elbow 5%, word 4%
+   asks of a second or third crown met with pride: 89 of 245
+   broken promises: 3 won of 191 games (short 1/10, careless 0/26, map: promise 0/15, map: promise,mend 0/14, map: mend,promise 0/10, map: sign 0/14, sign>door 1/7, breaker 1/95)
+L6 A Lean Year
+   short 37 | careless 0 | map: idea 0 | map: idea only 0 | map: promise 0 | map: promise,mend 1 | map: mend 0 | map: mend,promise 1 | map: sign 1 | sign>door 38 | breaker 0
+   short, then: careless@4 0 | map: idea@4 1 | map: idea only@4 0 | map: promise@4 1 | map: promise,mend@4 4 | map: mend@4 4 | map: mend,promise@4 5 | careless@7 0 | map: idea@7 16 | map: idea only@7 15 | map: promise@7 16 | map: promise,mend@7 21 | map: mend@7 21 | map: mend,promise@7 21
+   short: wins on turn 10.7; share of turns with a no, turns 1-12: 86 72 53 46 34 49 32 22 31 48 1 NaN NaN; turns 8-12 pooled 26%; 4.7 noes a game
+   noes by voiced cause: draught 20%, first 17%, busy 14%, tiff 12%, proud 11%, alone 10%, elbow 9%, feud 4%, keep 3%, word 1%
+   the same, turns 8-12: proud 52%, tiff 14%, draught 8%, alone 6%, elbow 6%, feud 4%, first 4%, word 3%, keep 2%, busy 1%
+   noes in which the cause is present: draught 20%, first 17%, busy 16%, proud 12%, tiff 12%, alone 10%, elbow 10%, feud 4%, keep 3%, word 1%; two reasons at once 4%
+   replies: theirs 40%, promise 36%, mend 23%, stop 0%
+   games using each idea: proud 52%, alone 43%, first 24%, feud 18%, keep 16%, draught 10%, busy 9%, elbow 6%, tiff 4%, word 3%
+   asks of a second or third crown met with pride: 54 of 169
+   broken promises: 0 won of 185 games (short 0/8, careless 0/15, map: idea 0/1, map: promise 0/16, map: promise,mend 0/15, map: mend 0/3, map: mend,promise 0/13, map: sign 0/13, sign>door 0/8, breaker 0/93)
+   guess of the answer and the panel from the map alone: right 16310 of 16507. "Lost" shown in 0 games that were then won.
+
+L1 gap between the reference and sign>door: 0 points
+L2 gap between the reference and sign>door: 2 points
+L3 no on 32% of turns 8-12 (a target of 50 was dropped: it was only ever reached by a toll)
+L3 gap between the reference and sign>door: 2 points
+L4 no on 28% of turns 8-12 (a target of 50 was dropped: it was only ever reached by a toll)
+L4 gap between the reference and sign>door: 5 points
+L5 no on 32% of turns 8-12 (a target of 50 was dropped: it was only ever reached by a toll)
+L5 gap between the reference and sign>door: 4 points
+L6 no on 26% of turns 8-12 (a target of 50 was dropped: it was only ever reached by a toll)
+L6 gap between the reference and sign>door: -1 points
+PASS  a L1 careless 1% (at most 10)
+PASS  a L2 careless 0% (at most 10)
+PASS  a L3 careless 0% (at most 10)
+PASS  a L4 careless 0% (at most 10)
+PASS  a L5 careless 0% (at most 10)
+PASS  a L6 careless 0% (at most 10)
+PASS  b L1 reference 100% (at least 90)
+PASS  b L2 reference 92% (at least 85)
+PASS  b L3 reference 89% (at least 75)
+PASS  b L4 reference 73% (at least 60)
+PASS  b L5 reference 65% (at least 45)
+PASS  b L6 reference 37% (at least 20)
+PASS  c L3 best fixed habit "map: mend,promise" 15%, 74 under (at least 30); map with the house sign 13%
+PASS  c L4 best fixed habit "map: promise,mend" 13%, 60 under (at least 30); map with the house sign 12%
+PASS  c L5 best fixed habit "map: promise,mend" 13%, 52 under (at least 30); map with the house sign 13%
+PASS  c L6 best fixed habit "map: promise,mend" 1%, 36 under (at least 15); map with the house sign 1%
+PASS  d L3 then careless: from turn 4 0%, from 7 1% (at most 10)
+PASS  d L3 then map-only from turn 7, best "map: promise,mend@7" 64%, 25 under (at least 20)
+PASS  d L4 then careless: from turn 4 0%, from 7 1% (at most 10)
+PASS  d L4 then map-only from turn 7, best "map: promise,mend@7" 50%, 23 under (at least 20)
+PASS  d L5 then careless: from turn 4 0%, from 7 1% (at most 10)
+PASS  d L5 then map-only from turn 7, best "map: mend@7" 41%, 24 under (at least 20)
+PASS  d L6 then careless: from turn 4 0%, from 7 0% (at most 10)
+PASS  d L6 then map-only from turn 7, best "map: promise,mend@7" 21%, 16 under (at least 10)
+PASS  e L1 largest cause elbow 38% (at most 45)
+PASS  e L2 largest cause first 24% (at most 45)
+PASS  e L3 largest cause proud 26% (at most 45)
+PASS  e L4 largest cause draught 22% (at most 45)
+PASS  e L5 largest cause draught 19% (at most 45)
+PASS  e L6 largest cause draught 20% (at most 45)
+PASS  f L3 to L6 games using each idea: proud 75%, alone 28%, keep 26%, first 20%, busy 14%, curtain 13%, draught 12%, elbow 7%, word 2% (five at 10% or more)
+PASS  g L3 games with a broken promise won 5 of 147, reference 89%
+PASS  g L4 games with a broken promise won 2 of 136, reference 73%
+PASS  g L5 games with a broken promise won 3 of 191, reference 65%
+PASS  g L6 games with a broken promise won 0 of 185, reference 37%
+PASS  if everybody said yes, the map-only bot would win 100% of L2
+PASS  the "lost" notice never fired in a game that was then won
+all lines pass
