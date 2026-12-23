@@ -10,11 +10,13 @@ import { hubLink } from '../kit/home.js';
 import { utcDay } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { start, save, replay, play, council, swap, advance, orders, step, wanting, points,
-  canScore, theyScore, teams, pieces, traitList, LANES, TOP } from './sim.js';
+  canScore, theyScore, teams, season, traitList, LANES, TOP, CLOCK } from './sim.js';
 import { names, squad, HEARTS } from './people.js';
-import { load, merge, slotOf, bank, cupList, preset, restFree, keepCalls, heartChanges, flight, lastFlight, past, mayGo, oldDay, tipFor } from './club.js';
+import { gone as cannotSolve } from './bots.js';
+import { load, canPlay, nextPlace, aimOf, lists, solvedIn, winOpen, canSolve, firstLeft, nextPiece, merge, slotOf, bank, cupList, preset, restFree, keepCalls, heartChanges, flight, lastFlight, past, mayGo, oldDay, tipFor, backTipFor, dropLane,
+  nextMatch, placeOf, secondLeg, SIDES, PLACES, talks, giveTalk, dareOf, dareShort } from './club.js';
 import { pitch, spot, hair, kits, theirs } from './pitch.js';
-import { tables, speech, callName, cardLabel, sceneText } from './words.js';
+import { tables, speech, callName, cardLabel, clockWarn, sceneText } from './words.js';
 import { audio } from './sound.js';
 
 const $ = id => document.getElementById(id);
@@ -26,7 +28,7 @@ const el = (tag, content, cls) => { const e = document.createElement(tag); e.tex
 const auto = new URLSearchParams(location.search).get('auto') === '1';
 const { t, lang, setLang, apply } = words(tables);
 playZoom({ surface:null });
-const rec = auto ? null : lab('substitute', { lang, version:'2', notice:'a' });
+const rec = auto ? null : lab('substitute', { lang, version:'4', notice:'a' });
 rec?.notice($('notice'));
 rec?.toggle($('record'));
 hubLink('#more', { lang });
@@ -35,7 +37,8 @@ hubLink('#moreEnd', { lang });
 // ----- the club: one save -----
 const KEY = 'substitute:club';
 const kitAt = { 'sun':0, 'coral':1, 'mint':2, 'violet':4, 'snow':6 };   // trophies needed
-let data = load(auto ? null : readJson(KEY)), stuck = false;
+const stored = auto ? null : readJson(KEY);
+let data = load(stored), stuck = false;
 function warning(id) { text('warning', t(id)); $('warning').hidden = false; }
 // Another tab may have moved the club on: read it again before every change, then write the whole.
 function sync() { const now = auto ? null : readJson(KEY); if (now?.v === 1) data = merge(data, load(now), stuck); }
@@ -48,7 +51,7 @@ function update(change) {
 addEventListener('storage', event => {
   if (auto || event.key !== KEY) return;
   sync();
-  if (screen === 'menu') menu(); else if (screen === 'squad') room();
+  if (screen === 'menu') menu(); else if (screen === 'squad') room(); else if (screen === 'dressing') { if (data.talk) dressing(); else menu(); }
 });
 
 const prefs = { sound:['on','off'], motion:['full','still'], pace:['calm','quick'], arrows:['bold','thin'], kit:Object.keys(kits) };
@@ -63,10 +66,11 @@ try { view = pitch($('pitch')); } catch (error) { console.error(error); }
 $('board').classList.toggle('flat', !view);
 
 // ----- screens -----
-let screen, previous, mode = 'season', level = Math.min(teams.length - 1, data.unlocked), piece = 0;
+let screen, previous, mode = 'season', level = nextPlace(data), piece = 0;
 let state, sub, armed, calls, kept, sel, said, base, anim, before = null, award = [];
 let still = null, dirty = true, goAt = -Infinity, sure = false;      // the picture kept for the end card; the pitch needs drawing; the last play or start; Start new was pressed once
-let teaching = false, seen = [], tip = '', lastLine = null;          // the first match's tips; the last play in words, when nothing moved
+let over = false;                                                      // this puzzle cannot be solved any more, and the page has said so
+let teaching = false, seen = [], tip = '', coverLane = -1, lastLine = null;          // the first match's tips; the last play in words, when nothing moved
 const stir = () => { dirty = true; };
 // Redraws replace the pressed button. This puts the focus on the new one, or on `other` when it is gone.
 function keep(draw, other) {
@@ -77,12 +81,13 @@ function keep(draw, other) {
   const to = free(id) || free(other);
   if (to && document.activeElement !== to) to.focus({ preventScroll:true });
 }
-const headings = { menu:'title', game:'title', options:'optionsTitle', squad:'squadTitle', end:'outcome' };
-const show = screens(['menu','options','game','end','squad'], page => {
+const headings = { menu:'title', game:'title', options:'optionsTitle', squad:'squadTitle', end:'outcome', dressing:'title', ending:'title' };
+const show = screens(['menu','options','game','end','squad','dressing','ending'], page => {
   const moved = screen && screen !== page;
   screen = document.body.dataset.screen = page;
   $('language').hidden = page !== 'menu';
-  $('pause').hidden = page === 'end' || page === 'squad' || page === 'options';
+  $('clock').hidden = true;      // a play shows it again
+  $('pause').hidden = !['menu', 'game'].includes(page);
   text('pause', t(page === 'menu' ? 'options' : 'pause'));
   stir();
   if (!moved) return;
@@ -91,15 +96,20 @@ const show = screens(['menu','options','game','end','squad'], page => {
 });
 const motion = () => !auto && set.get('motion') === 'full' && view;
 const teamName = s => t(teams[s.team].id);
+const rematch = place => place >= SIDES ? t('rematch') + ' ' : '';
 const who = (s, l) => names[s.on[l]];
 const cupCount = () => data.cups.length;
-const nextPiece = () => { const i = pieces.findIndex((_, n) => !data.solved.includes(n)); return i < 0 ? 0 : i; };
+const starred = place => data.stars.includes(teams[season[place % SIDES]].id);
+// The challenge of a rematch: what to do for its star, or the star that is already there.
+const starLine = place => starred(place) ? '★ ' + t(dareOf(place)) : t('forStar', { what:t(dareOf(place)) });
+const placeIn = n => lists[aimOf(n)].indexOf(n);
+const pieceTitle = n => t(aimOf(n) === 'win' ? 'backName' : 'pieceName', { n:placeIn(n) + 1 });
 
 function fresh() {
   sync();
   if (mode === 'daily') return start({ day:utcDay() });
   if (mode === 'pieces') return start({ puzzle:piece });
-  return start({ team:level, seed:data.seed, hearts:data.hearts, sore:data.sore, traits:data.traits, on:data.lineup });
+  return start(nextMatch(data, level));
 }
 const menu = (note = '') => keep(() => drawMenu(note), document.activeElement?.id === 'next' ? 'prev' : 'next');
 function drawMenu(note) {
@@ -118,23 +128,31 @@ function drawMenu(note) {
   text('eyebrow', t('subtitle'));
   for (const id of ['season','pieces','daily']) pressed($(id), mode === id);
   $('prev').hidden = $('next').hidden = mode === 'daily';
-  const locked = mode === 'season' ? level > data.unlocked : mode === 'pieces' && piece > 0 && !data.solved.includes(piece - 1) && !data.solved.includes(piece);
+  const locked = mode === 'season' ? !canPlay(data, level) : mode === 'pieces' && !canSolve(data, piece);
+  // The second list shows once it is open, so a new player's menu stays as it is.
+  $('lists').hidden = mode !== 'pieces' || !winOpen(data);
   if (mode === 'season') {
     $('prev').disabled = level === 0;
-    $('next').disabled = level === teams.length - 1;
-    text('where', (level + 1) + ' / ' + teams.length + ' · ' + teamName(state));
-    const b = data.best[teams[level].id];
-    text('problem', locked ? t('locked') : t(teams[level].id + 'Info') + (b ? ' ' + t('best', { n:b }) : ''));
+    $('next').disabled = level === (secondLeg(data) ? PLACES : SIDES) - 1;
+    text('where', rematch(level) + (level % SIDES + 1) + ' / ' + SIDES + ' · ' + teamName(state));
+    const id = teams[state.team].id, again = level >= SIDES, b = data.best[id + (again ? ':2' : '')];
+    text('problem', locked ? t('locked') : (again ? t('rematchInfo') + ' ' + (data.stars.includes(id) ? '★ ' : '☆ ') + t(dareOf(level)) : t(id + 'Info')) + (b ? ' ' + t('best', { n:b }) : ''));
   } else if (mode === 'pieces') {
-    $('prev').disabled = piece === 0;
-    $('next').disabled = piece === pieces.length - 1;
-    text('where', t('pieceName', { n:piece + 1 }) + ' / ' + pieces.length);
-    text('problem', locked ? t('locked') : t('pieceGoal', { n:state.limit }) + (data.solved.includes(piece) ? ' ✓ ' + t('solved') : ''));
+    const aim = aimOf(piece), all = lists[aim];
+    text('listScore', t('listScore', { n:solvedIn(data, 'score'), m:lists.score.length }));
+    text('listWin', t('listWin', { n:solvedIn(data, 'win'), m:lists.win.length }));
+    pressed($('listScore'), aim === 'score');
+    pressed($('listWin'), aim === 'win');
+    $('prev').disabled = piece === all[0];
+    $('next').disabled = piece === all.at(-1);
+    text('where', pieceTitle(piece) + ' / ' + all.length);
+    text('problem', locked ? t('locked') : t(aim === 'win' ? 'backGoal' : 'pieceGoal', { n:state.limit }) + (data.solved.includes(piece) ? ' ✓ ' + t('solved') : ''));
   } else {
     text('where', state.day + ' UTC · ' + teamName(state));
     const b = data.best['day:' + state.day];
-    text('problem', (note ? t(note) + ' ' : '') + t('dailyInfo') + (b ? ' ' + t('best', { n:b }) : ''));
+    text('problem', (note === 'newDay' ? t(note) + ' ' : '') + t('dailyInfo') + (b ? ' ' + t('best', { n:b }) : ''));
   }
+  if (note === 'half') text('problem', t(note));
   $('play').disabled = locked;
   // A match left half-way waits in its own mode. Resume says which one it is.
   const open = data.open[mode];
@@ -143,15 +161,17 @@ function drawMenu(note) {
   $('play').classList.toggle('primary', !open);
   if (open) {
     text('play', t('startNew'));
-    text('resume', t('resume') + ' · ' + (open.day ? open.day : open.puzzle >= 0 ? t('pieceName', { n:open.puzzle + 1 }) : t(teams[open.team]?.id ?? 'season')));
+    text('resume', t('resume') + ' · ' + (open.day ? open.day : open.puzzle >= 0 && lists.score.concat(lists.win).includes(open.puzzle) ? pieceTitle(open.puzzle) : (open.leg === 2 ? t('rematch') + ' ' : '') + t(teams[open.team]?.id ?? 'season')));
   }
   $('toast').hidden = true;
   $('tags').replaceChildren();
 }
 $('language').onclick = () => { setLang(targetOf(lang())); menu(); };
-$('prev').onclick = () => { if (mode === 'season') level--; else piece--; menu(); };
-$('next').onclick = () => { if (mode === 'season') level++; else piece++; menu(); };
-for (const id of ['season','pieces','daily']) $(id).onclick = () => { mode = id; if (id === 'pieces') piece = nextPiece(); menu(); };
+$('prev').onclick = () => { if (mode === 'season') level--; else piece = lists[aimOf(piece)][placeIn(piece) - 1]; menu(); };
+$('next').onclick = () => { if (mode === 'season') level++; else piece = lists[aimOf(piece)][placeIn(piece) + 1]; menu(); };
+for (const id of ['season','pieces','daily']) $(id).onclick = () => { mode = id; if (id === 'pieces') piece = nextPiece(data); menu(); };
+$('listScore').onclick = () => { piece = firstLeft(data, 'score'); menu(); };
+$('listWin').onclick = () => { piece = firstLeft(data, 'win'); menu(); };
 
 // ----- settings -----
 const preferences = set.panel($('prefs'), { label:id => t(id), name:(id, value) => t(value), only:['sound','motion','pace','arrows'] });
@@ -233,16 +253,124 @@ function drawRoom() {
     b.onclick = () => { set.set('kit', id); room(); };
     $('kits').append(b);
   }
-  $('cups').replaceChildren(...cupList.map(id => el('span', (data.cups.includes(id) ? '🏆 ' : '○ ') + t(id), data.cups.includes(id) ? 'have' : '')));
+  $('cups').replaceChildren(...cupList.map(id => el('span', (data.cups.includes(id) ? '🏆 ' : '○ ') + t(id), data.cups.includes(id) ? 'have' : '')),
+    ...(secondLeg(data) ? [el('span', '★ ' + t('starCount', { n:data.stars.length, m:SIDES }), data.stars.length === SIDES ? 'have' : '')] : []));
 }
-$('club').onclick = () => { swapFrom = -1; room(); };
-$('squadBack').onclick = () => menu();
+let roomFrom = 'menu';                          // where Close leads
+for (const [id, from] of [['club', 'menu'], ['dressingSquad', 'dressing']]) $(id).onclick = () => { swapFrom = -1; roomFrom = from; room(); };
+$('squadBack').onclick = () => { sync(); if (roomFrom === 'dressing' && data.talk) dressing(); else menu(); };
+
+// ----- the dressing room -----
+// Every season match starts here. After a finished one there is an ending to see, or a talk to give, before the next.
+let pick = null, talked = null;
+// `sure`: the menu has asked about the match that is half-played.
+function toMatch(place, sure = false) {
+  mode = 'season';
+  level = place;
+  pick = null;
+  if (!sure && halfPlayed()) return;
+  sync();
+  if (data.finale) ending();
+  else if (data.talk) dressing();
+  else begin(fresh());
+}
+// An end card can be old: another tab may be playing in this mode now. Then the menu shows Resume and asks before anything goes.
+function halfPlayed() {
+  sync();
+  if (!data.open[mode]?.moves.length) return false;
+  menu('half');
+  return true;
+}
+const same = (a, b) => Boolean(a && b) && a[0] === b[0] && a[1] === b[1];
+const dressing = () => keep(drawDressing, 'kickoff');
+function drawDressing() {
+  show('dressing');
+  const { team } = nextMatch(data, level), on = talks(data);
+  if (pick && !on.some(x => same(x, pick))) pick = null;
+  text('eyebrow', rematch(level) + (level % SIDES + 1) + ' / ' + SIDES);
+  text('title', t('dressing'));
+  text('nextUp', t('nextUp', { name:t(teams[team].id) }) + ' ' + (level < SIDES ? t(teams[team].id + 'Info') : t('rematchInfo') + ' ' + starLine(level)));
+  text('talkHint', pick ? t('talkReady') : on.some(([kind]) => kind === 'sore') ? t('talkBoth') : on.length ? t('talkHint') : t('talkNone'));
+  // The three who start come first, each with the lane.
+  $('talkers').replaceChildren(...[...data.lineup, ...squad.map((_, i) => i).filter(i => !data.lineup.includes(i))].map((id, slot) => {
+    const p = squad[id], at0 = slot < 3 ? t('lane' + slot) : t('bench');
+    const card = document.createElement('div'), words = document.createElement('div'), listen = same(pick, ['heart', id]), settle = same(pick, ['sore', id]);
+    card.className = 'talker';
+    card.style.setProperty('--hair', hair[id]);
+    const line = el('b', p.name + ' · ' + at0 + '  ' + heartsOf(data.hearts[id] + listen) + (listen ? '▲' : '')), sore = data.sore[id] >= 0 && !settle ? t('sore', { name:names[data.sore[id]] }) : '';
+    line.setAttribute('aria-hidden', 'true');      // the card says it in words
+    card.setAttribute('role', 'group');
+    card.setAttribute('aria-label', [p.name, at0, t('sayTrust', { n:data.hearts[id] + listen }), sore].filter(Boolean).join(', '));
+    words.append(line);
+    const [what, n, at] = data.notes?.[id] ?? ['notePlayed', 1];
+    words.append(el('span', '“' + t(what, { name:names[at] ?? '' }) + '”' + (n > 1 && what !== 'notePlayed' ? ' ×' + n : '')));
+    if (sore) {
+      const mark = el('i', '↯ ' + sore);
+      mark.setAttribute('aria-hidden', 'true');
+      words.append(mark);
+    }
+    card.append(words);
+    for (const [kind, label] of [['heart', 'listen'], ['sore', 'settle']]) if (on.some(x => same(x, [kind, id]))) {
+      const b = el('button', t(label));
+      b.id = label + id;
+      b.setAttribute('aria-label', p.name + ': ' + t(label));
+      pressed(b, same(pick, [kind, id]));
+      b.onclick = () => { pick = same(pick, [kind, id]) ? null : [kind, id]; cue('select', b); dressing(); };
+      card.append(b);
+    }
+    return card;
+  }));
+}
+$('dressingBack').onclick = () => menu();      // the talk waits
+$('kickoff').onclick = () => {
+  sync();
+  if (!data.talk) return menu();               // another tab has gone on
+  update(d => { talked = giveTalk(d, pick) ? pick : null; d.talk = false; });
+  pick = null;
+  begin(fresh());
+};
+// The last side of the season, or of the rematches, is beaten.
+function ending() {
+  const T = data.finale, again = T.leg === 2;
+  show('ending');
+  cue('won');
+  text('eyebrow', t('season'));
+  text('title', t(again ? 'endingAgain' : 'ending'));
+  $('team').className = set.get('motion') === 'full' ? 'lively' : '';
+  $('team').replaceChildren(...squad.map((_, id) => {
+    const i = el('i', '');
+    i.style.setProperty('--hair', hair[id]);
+    i.style.setProperty('--shirt', kits[set.get('kit')] || kits.sun);
+    return i;
+  }));
+  text('endingText', t(again ? 'endingAgainText' : 'endingText'));
+  // Counts only when the whole season was counted. Goals for whoever scored most, so the others have something else to say.
+  const most = Math.max(...T.goals);
+  $('farewell').replaceChildren(...squad.map((p, id) => {
+    const line = T.whole && most && T.goals[id] === most ? t('byeGoals', { n:T.goals[id] }) : T.whole && T.mends[id] ? t('byeMends', { n:T.mends[id] }) : t(['byeCold','byeFair','byeWarm'][Math.min(2, data.hearts[id])]);
+    const card = el('div', '', 'talker');
+    card.style.setProperty('--hair', hair[id]);
+    const words = document.createElement('div');
+    words.append(el('b', p.name), el('span', '“' + line + '”'));
+    card.append(words);
+    return card;
+  }));
+  text('tale', T.whole ? t('tale', { played:T.played, won:T.won, us:T.us, them:T.them }) + (again ? ' ' + t('taleAgain') : '') : '');
+  text('rematches', again ? '★ ' + t('starCount', { n:data.stars.length, m:SIDES }) : t('rematches'));
+}
+$('endingOn').onclick = () => {
+  const again = data.finale?.leg === 2;
+  update(d => { d.finale = null; });
+  if (again) menu(); else toMatch(nextPlace(data));
+};
 
 // ----- a play -----
 function header() {
   const s = state;
-  text('eyebrow', (s.day ? s.day + ' · ' : '') + (s.puzzle >= 0 ? t('pieceName', { n:s.puzzle + 1 }) + ' · ' + t('pieceGoal', { n:s.limit }) : t('clock', { n:Math.min(s.limit, s.turn + 1), m:s.limit })));
-  text('title', t('us') + ' ' + s.goals[0] + ' – ' + s.goals[1] + ' ' + teamName(s));
+  text('eyebrow', (s.day ? s.day + ' · ' : '') + (s.puzzle >= 0 ? pieceTitle(s.puzzle) + ' · ' + (s.aim === 'win' ? t('clock', { n:Math.min(s.limit, s.turn + 1), m:s.limit }) : t('pieceGoal', { n:s.limit })) : t('clock', { n:Math.min(s.limit, s.turn + 1), m:s.limit }) + (s.leg === 2 ? ' · ' + (starred(placeOf(s)) ? '★ ' : '☆ ') + t(dareShort[dareOf(placeOf(s))]) : '')));
+  // The score of a puzzle is always 0 – 0 while it runs, so the line says what to do.
+  const left = s.limit - s.turn;
+  text('title', s.aim === 'win' && !s.outcome ? left > 1 ? t('backIn', { n:left }) : t('backNow') : t('us') + ' ' + s.goals[0] + ' – ' + s.goals[1] + ' ' + teamName(s));
 }
 function nextPlay() {
   sub = armed = null;
@@ -250,10 +378,17 @@ function nextPlay() {
   said = council(base);
   calls = preset(base, said, teaching && base.turn === 0);
   sel = LANES.find(l => said[l][calls[l]].action !== calls[l]) ?? base.lane;
-  tip = teaching ? tipFor(base, seen) : '';
+  // Someone who knew the game before the shot clock is told about it once.
+  over = base.turn > 0 && cannotSolve(base);
+  coverLane = dropLane(base);          // kept for the tip: a change of players does not change what he does
+  tip = over ? '' : base.aim === 'win' ? backTipFor(data, base) : base.leg === 2 && !base.turn ? 'forStar' : base.turn && !data.coverTold && coverLane >= 0 ? 'tipCover' : teaching ? tipFor(base, seen) : base.puzzle < 0 && base.poss >= 2 && !data.clockTold ? 'tipClock' : '';
+  if (tip === 'tipCover') update(d => { d.coverTold = true; });
+  if (tip === 'tipClock') update(d => { d.clockTold = true; });
   if (tip) seen.push(tip);
   rec?.event('council', { turn:state.turn, answers:LANES.map(l => [calls[l], said[l][calls[l]].verdict, said[l][calls[l]].reason, said[l][calls[l]].action]) });
+  if (over) rec?.event('gone', { turn:base.turn });
   render();
+  if (over) $('goneText').focus({ preventScroll:true });
 }
 function change(to) {          // a change on the bench keeps the calls that are still legal; undoing it (null) brings back the ones from before it
   sub = to;
@@ -283,6 +418,7 @@ function foresee(next, past = false) {
     if (kind === 'foul') lines.push(say('Foul', { name:name(a) }));
     if (kind === 'pass' && !c) lines.push(say('Pass', { from:name(a), name:name(b) }));
     if (kind === 'shield') lines.push(say('Shield', { name:name(a) }));
+    if (kind === 'late') { lines.push(say(b ? 'Held' : 'Late')); bad ||= !b; }
     if (kind === 'half') lines.push(t('seeHalf'));
     if (kind === 'mend') lines.push(say('Mend', { name:name(a), from:name(b) }));
     if (kind === 'snub') lines.push(say('Snub', { name:name(a), from:name(b) }));
@@ -292,6 +428,7 @@ function foresee(next, past = false) {
     lines.push(t(why === 'gain' ? 'seeTrust' : why === 'unheard' ? 'seeUnheard' : why === 'fresh' ? 'seeFresh' : 'seeDoubt', { name:names[id], n }));
   }
   if (!lines.length) lines.push(say(next.side ? 'They' : 'Keep'));
+  if (next.puzzle >= 0 && next.outcome === 'lost') bad = true;
   if (!next.outcome && !next.events.some(e => e[0] === 'goal')) {
     const L = next.lane;
     if (next.side === 0 && canScore(next, L)) lines.push(t('nextShot', { name:names[next.on[L]] }));
@@ -299,12 +436,26 @@ function foresee(next, past = false) {
   }
   return { line:lines.join(' '), bad };
 }
+// The shot clock, along the top of the pitch: whose ball, a dot for each play they have kept it, and a warning at the last one.
+function clock(s) {
+  $('clock').hidden = s.puzzle >= 0 || s.rules === 1;
+  const warn = clockWarn(s);
+  $('clock').className = (s.side ? 'them' : 'us') + (warn ? ' last' : '');
+  text('clockWho', t(s.side ? 'them' : 'us'));
+  $('clockDots').replaceChildren(...Array.from({ length:CLOCK }, (_, i) => el('i', '', i < s.poss ? 'full' : '')));
+  text('clockLast', warn ? t(warn) : '');
+}
 const render = () => keep(draw, 'card' + Math.max(0, sel));
 function draw() {
   stir();
   header();
   const s = base, busy = Boolean(anim);
   const next = busy ? null : advance(s, calls, said);
+  // No order can save this puzzle: the two ways on take the place of the orders.
+  $('gone').hidden = !over;
+  for (const id of ['cards','calls','benchrow','effect','go','voice']) $(id).hidden = over;
+  $('say').hidden = over && !lastLine;
+  clock(s);
   // Player cards.
   $('cards').replaceChildren();
   for (const l of LANES) {
@@ -367,12 +518,12 @@ function draw() {
   $('last').className = lastLine?.bad ? 'bad' : '';
   $('tip').hidden = !tip;
   document.body.classList.toggle('tipping', Boolean(tip));
-  text('tip', tip ? t(tip) : '');
+  text('tip', !tip ? '' : tip === 'forStar' ? t('rematchInfo') + ' ' + starLine(placeOf(state)) : t(tip, { name:tip === 'tipCover' ? names[s.on[coverLane]] : '' }));
   text('scene', busy ? '' : sceneText(t, s));
   tags();
 }
 function tapCard(l) {
-  if (anim) return;
+  if (anim || over) return;
   if (armed !== null) {
     change([l, armed]);
     armed = null;
@@ -381,6 +532,8 @@ function tapCard(l) {
   sel = l;
   render();
 }
+$('tryAgain').onclick = () => { rec?.end('gone', { turn:state.turn }); begin(start({ puzzle:state.puzzle })); };
+$('playOn').onclick = () => { over = false; render(); $('go').focus({ preventScroll:true }); };
 $('undo').onclick = () => { change(null); render(); };
 
 function tags() {
@@ -448,7 +601,7 @@ function paint(time = 0) {
       // Their carrier's ready moves, first choice drawn boldest. He takes the first one you leave open.
       for (const [i, o] of ready(s).entries()) spec.arrows.push({ from:o.from, to:o.to, color:o.act === 'pass' ? '#ff9aa5' : '#ff4d5e', thin:thin || i > 0 });
       if (I.act === 'shoot') spec.arrows.push({ from:spot(s.lane, s.opp[s.lane], 1), to:goalMouth(1), color:'#ff4d5e', thin });
-      const acts = LANES.map(l => said[l][calls[l]].action);
+      const acts = LANES.map(l => over ? 'hold' : said[l][calls[l]].action);
       const rows = LANES.map(l => Math.min(TOP, Math.max(0, s.row[l] + step(s, acts[l]))));
       for (const l of LANES) {
         const a = acts[l];
@@ -457,7 +610,7 @@ function paint(time = 0) {
         if (a === 'shoot') spec.arrows.push({ from:spot(l, s.row[l], 0), to:goalMouth(0), color:'#ffffff' });
         if (a === 'foul') spec.arrows.push({ from:spot(l, s.row[l], 0), to:spot(l, s.opp[l], 1), color:'#ff8a2a' });
       }
-      if (sel >= 0) spec.rings.push({ x:spec.mine[sel][0], z:spec.mine[sel][1], color:'#ffffff' });
+      if (sel >= 0 && !over) spec.rings.push({ x:spec.mine[sel][0], z:spec.mine[sel][1], color:'#ffffff' });
       for (const l of LANES) if (s.row[l] === s.opp[l]) spec.rings.push({ x:(spec.mine[l][0] + spec.opp[l][0]) / 2, z:spec.mine[l][1], color:'#ff4d5e', size:.82 });
     }
   }
@@ -466,33 +619,34 @@ function paint(time = 0) {
 
 function place(s) {            // the menu and Play again follow the match in hand
   mode = slotOf(s);
-  if (mode === 'season') level = s.team;
+  if (mode === 'season') level = placeOf(s);
   if (mode === 'pieces') piece = s.puzzle;
 }
 function begin(s, resumed = false) {
   state = s;
   place(s);
   anim = still = before = lastLine = null;
-  teaching = mode === 'season' && !data.wins && !data.solved.length;
+  teaching = mode === 'season' && !data.wins && !solvedIn(data, 'score');
   seen = s.turn ? ['tip'] : [];
   goAt = performance.now();
   snd.unlock();
   cue('whistle');
   open(s, resumed);
   show('game');
-  update(d => { d.open[mode] = save(s); });
+  update(d => { d.open[mode] = save(s); if (mode === 'season') d.talk = false; });
   nextPlay();
 }
 // The record of a run. A match taken up again is a run of its own, marked, so its result is kept too.
-function open(s, resumed) { rec?.start({ ...set.snapshot(), ...music.snapshot(), mode, ...(resumed ? { resumed:true, turn:s.turn } : {}), ...save(s) }); }
+function open(s, resumed) { rec?.start({ ...set.snapshot(), ...music.snapshot(), mode, ...(resumed ? { resumed:true, turn:s.turn } : {}), ...(talked ? { talk:talked } : {}), ...save(s) }); talked = null; }
 function toast(words, bad) {
   text('toast', words);
   $('toast').className = bad ? 'bad' : '';
   $('toast').hidden = false;
 }
-const loud = events => events.some(e => ['tackle','cut','block','foul'].includes(e[0]));
+const loud = events => events.some(e => ['tackle','cut','block','foul','late'].includes(e[0]));
+const noise = events => events.some(e => e[0] === 'late') ? 'whistle' : loud(events) ? 'thud' : 'kick';
 function commit() {
-  if (anim || screen !== 'game' || !mayGo(performance.now(), goAt, auto)) return;
+  if (anim || over || screen !== 'game' || !mayGo(performance.now(), goAt, auto)) return;
   const from = base, move = { sub, calls:calls.slice() };
   const next = play(state, move);
   rec?.event('play', { turn:state.turn, sub, calls:move.calls, acts:next.acts, why:LANES.map(l => said[l][calls[l]].reason),
@@ -506,12 +660,12 @@ function commit() {
     // A goal is told when the ball is in, not before.
     if (goal) anim.hold = set.get('pace') === 'quick' ? .5 : .9;
     else if (anim.bad || loud(next.events)) toast(anim.line, anim.bad);
-    cue(!goal && loud(next.events) ? 'thud' : 'kick');
+    cue(goal ? 'kick' : noise(next.events));
     render();
   } else {
     // Nothing moves, so the result stays in words until the next play.
     lastLine = { line:anim.line, bad:anim.bad };
-    cue(goal ? (anim.goal ? 'groan' : 'goal') : loud(next.events) ? 'thud' : 'kick');
+    cue(goal ? (anim.goal ? 'groan' : 'goal') : noise(next.events));
     goAt = performance.now();
     settle();
   }
@@ -545,7 +699,7 @@ $('play').onclick = () => {
     text('problem', t('replace'));
     return;
   }
-  begin(fresh());
+  if (mode === 'season') toMatch(level, true); else begin(fresh());
 };
 $('resume').onclick = () => {
   sync();
@@ -562,32 +716,52 @@ $('resume').onclick = () => {
   open(s, true);
   finish();
 };
-$('retry').onclick = () => { if (state.day || state.puzzle >= 0) begin(start(state.day ? { day:state.day } : { puzzle:state.puzzle })); else { mode = 'season'; begin(fresh()); } };
-$('forward').onclick = () => {
-  if (state.puzzle >= 0) { mode = 'pieces'; piece = state.puzzle + 1; } else { mode = 'season'; level = Math.min(teams.length - 1, state.team + 1); }
-  begin(fresh());
+$('retry').onclick = () => {
+  if (slotOf(state) === 'season') return toMatch(placeOf(state));
+  place(state);
+  if (!halfPlayed()) begin(start(state.day ? { day:state.day } : { puzzle:state.puzzle }));
 };
+$('forward').onclick = () => {
+  if (state.puzzle < 0) return toMatch(after(state));
+  mode = 'pieces';
+  piece = lists[aimOf(state.puzzle)][placeIn(state.puzzle) + 1];
+  if (!halfPlayed()) begin(fresh());
+};
+// From the end of a season match to the first "Win it back" puzzle that is left. The talk waits meanwhile.
+$('practise').onclick = () => {
+  mode = 'pieces';
+  piece = firstLeft(data, 'win');
+  if (!halfPlayed()) begin(fresh());
+};
+// The place after a won one, or the first side that is still to be beaten.
+const after = s => { const n = placeOf(s) + 1; return n < PLACES && canPlay(data, n) ? n : nextPlace(data); };
 $('home').onclick = () => menu();
 
 function finish() {
   const s = state, won = s.outcome === 'won', score = points(s);
   rec?.end(s.outcome, { turn:s.turn, goals:s.goals, points:score, hearts:s.hearts, subs:s.subs });
   const got = update(d => bank(d, s));
-  award = [...got.cups.map(cup => t('wonCup', { what:t(cup) })), ...got.traits.map(trait => t('wonTrait', { name:names[traitList.indexOf(trait)], what:t('trait' + Cap(trait)) }))];
+  award = [...(got.star ? ['★ ' + t(dareOf(placeOf(s)))] : won && s.leg === 2 && !starred(placeOf(s)) ? [t('noStar', { what:t(dareOf(placeOf(s))) })] : []), ...got.cups.map(cup => t('wonCup', { what:t(cup) })), ...got.traits.map(trait => t('wonTrait', { name:names[traitList.indexOf(trait)], what:t('trait' + Cap(trait)) }))];
   base = s;
   tip = '';
   cue(won ? 'won' : 'lost');
   show('end');
   header();
   $('tags').replaceChildren();
-  text('outcome', s.puzzle >= 0 ? t(won ? 'pieceWon' : 'pieceLost') : t(won ? 'win' : s.outcome === 'lost' ? 'loss' : 'draw'));
-  text('report', s.puzzle >= 0 ? t('pieceGoal', { n:s.limit }) : t('result', { us:s.goals[0], them:s.goals[1], points:Math.max(0, score) }));
+  text('outcome', s.puzzle >= 0 ? (s.aim === 'win' ? t(won ? 'backWon' : s.goals[1] ? 'backScored' : 'backLost') : t(won ? 'pieceWon' : 'pieceLost')) : t(won ? 'win' : s.outcome === 'lost' ? 'loss' : 'draw'));
+  text('report', s.puzzle >= 0 ? t(s.aim === 'win' ? 'backGoal' : 'pieceGoal', { n:s.limit }) : t('result', { us:s.goals[0], them:s.goals[1], points:Math.max(0, score) }));
   text('trustline', t('trust') + ' · ' + [...s.on, ...s.bench].map(id => names[id] + ' ' + heartsOf(s.hearts[id])).join('  '));
   text('award', award.join(' · '));
   // Not `hidden`: the other buttons must stay where they are from one result to the next.
-  const last = !won || Boolean(s.day) || (s.puzzle >= 0 ? s.puzzle === pieces.length - 1 : s.team === teams.length - 1);
+  const last = !won || Boolean(s.day) || (s.puzzle >= 0 ? s.puzzle === lists[aimOf(s.puzzle)].at(-1) : placeOf(s) === PLACES - 1 && !data.finale);
   $('forward').disabled = last;
   $('forward').classList.toggle('gone', last);
+  // Offered until the first one is solved, and after any season match that was not won.
+  const done = solvedIn(data, 'win');
+  const no = slotOf(s) !== 'season' || Boolean(data.finale) || done === lists.win.length || (won && done > 0);
+  $('practise').disabled = no;
+  $('practise').classList.toggle('gone', no);
+  $('retry').classList.toggle('primary', last && !won);
   tomorrow('#tomorrow', { on:Boolean(s.day), zone:'utc', day:s.day, lang });
 }
 
@@ -604,7 +778,7 @@ function frame(now) {
     }
   }
   // The pitch is drawn when something moves or has changed, not on every frame.
-  if ((anim || dirty) && screen !== 'options' && screen !== 'squad') { dirty = false; paint(now / 1000); }
+  if ((anim || dirty) && !['options','squad','dressing','ending'].includes(screen)) { dirty = false; paint(now / 1000); }
   requestAnimationFrame(frame);
 }
 menu();
@@ -628,7 +802,7 @@ if (auto) {
     }
     if (points(replay(data.last)) !== points(state)) throw Error('Replay mismatch');
     if (state.outcome === 'won') document.body.dataset.auto = 'won';
-    else { $('retry').click(); await wait(); }
+    else { $('retry').click(); if (screen === 'dressing') $('kickoff').click(); await wait(); }
   }
   if (document.body.dataset.auto !== 'won') document.body.dataset.auto = state.outcome;
 }
