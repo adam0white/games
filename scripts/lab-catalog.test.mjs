@@ -100,3 +100,14 @@ test('the hub renders the catalog filters and keeps their addresses', () => {
   assert.ifError(run.error);
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
+
+// Saves, marks and badges are keyed by slug, and thankful's address has two parts (2026-12-23).
+test('every main game has its own one-part slug, shared with no Pocket game', async () => {
+  const { MAIN, slugOf } = await import('../experiments/experiments/catalog.js');
+  const { SMALL, LEFT } = await import('../experiments/small/catalog.js');
+  const main = MAIN.map(([href]) => slugOf(href));
+  for (const slug of main) assert.match(slug, /^[a-z0-9-]+$/);
+  const listed = [...main, ...SMALL.map(game => game.slug)];
+  assert.equal(new Set(listed).size, listed.length, 'no game is listed twice');
+  for (const { slug, href } of LEFT) assert.equal(SMALL.some(game => game.slug === slug), false, `${slug} left Pocket (${href})`);
+});

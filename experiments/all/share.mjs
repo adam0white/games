@@ -126,7 +126,7 @@ const ROOT = {
 
 // The small games' home: its drawings in a grid on the right, its name and line on the left.
 function small() {
-  const pick = ['night-bells', 'wild-pour', 'pitch', 'night-sand', 'fixit', 'ducklings', 'ring', 'harvest', 'alibi', 'flock', 'night-saltplate', 'duel'];
+  const pick = ['night-bells', 'wild-pour', 'pitch', 'night-sand', 'vine', 'ducklings', 'ring', 'harvest', 'alibi', 'flock', 'night-saltplate', 'duel'];
   return `<style>${CSS}
     .text { position: absolute; left: 64px; top: 0; bottom: 0; width: 420px; display: flex; flex-direction: column; justify-content: center; gap: 24px; }
     h1 { font-size: 92px; line-height: 1; font-weight: 500; color: var(--amber); }

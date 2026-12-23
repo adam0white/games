@@ -46,7 +46,7 @@ const COUNTS = {
 // Games without a level total in the catalogue.
 const UNCOUNTED = new Set(['thankful', 'pitch', 'ring', 'wild2-face-shift', 'advisors', 'pair']);
 // The ten games that joined on 2026-11-29 and kept their own addresses.
-const ARRIVALS = ['alibi', 'borrowed', 'grapevine', 'fixit', 'ducklings', 'vine', 'flock', 'harvest', 'sling', 'duel'];
+const ARRIVALS = ['alibi', 'borrowed', 'grapevine', 'ducklings', 'vine', 'flock', 'harvest', 'sling', 'duel'];
 
 test('every small game with levels has the same total in the catalogue as in its own code', async () => {
   for (const game of SMALL) {
@@ -185,10 +185,9 @@ test('every small game says how it is played, in the shared words', () => {
     assert.ok(list.length > 0 && list.every(p => PLAYERS.includes(p)) && new Set(list).size === list.length, `${game.slug}: players ${JSON.stringify(game.players)}`);
   }
   // Read from the games' code on 2026-11-29: Paper Pitch has the computer, two on one phone and a friend's table by link;
-  // Thumb Duel two on one phone, the bot and a friend by link; Fix-It Stall races a friend's run sent by link.
+  // Thumb Duel two on one phone, the bot and a friend by link.
   assert.deepEqual(playersOf(SMALL.find(game => game.slug === 'pitch')), ['solo', 'same-phone', 'friend-link']);
   assert.deepEqual(playersOf(SMALL.find(game => game.slug === 'duel')), ['same-phone', 'solo', 'friend-link']);
-  assert.deepEqual(playersOf(SMALL.find(game => game.slug === 'fixit')), ['solo', 'friend-link']);
   assert.equal(SMALL.find(game => game.slug === 'pitch').friend, 'byLink', 'the older field stays');
 });
 

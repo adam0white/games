@@ -1,5 +1,7 @@
 # Thankful Sky
 
+On the main page since 2026-12-23 (`MAIN` in `experiments/experiments/catalog.js`; it left Pocket, `LEFT` in `experiments/small/catalog.js`). Address and saves unchanged.
+
 The lab's own idea: a short daily gratitude ritual, with no score or missed-day penalty.
 
 Three looks use the same saved entries and the same places. Sky draws blue night and constellations. Lamps draws paper lanterns and amber reflections. Garden draws flowers sharing a stem. Sky is the default. The three dots select and remember a look.
