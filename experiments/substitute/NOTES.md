@@ -12,7 +12,7 @@ The five players are Human Framework (HF) people in both.
 | Steps, who joins where, hearts between matches, your moment, the daily | `path.js` (pure) | `path.check.mjs` |
 | The pitch, every touch on it, sound, 3D, and the drawn pitch where there is no WebGL | `touch.js` `touch.css` `touch-words.js` `v3-sound.js` `v3-stage.js` `v3-flat.js` | `joined-check.mjs` (touches, not the 3D picture) |
 | The positions of the moments page | `moments.js` | `moments.check.mjs` |
-| Every other screen, the save, the record | `index.html` `coach.js` `coach.css` `coach-words.js` `coach-figures.js` `save.js` | `coach-check.mjs` (about 14 s, and 32 s for `joined-check.mjs`) |
+| Every other screen, the save, the record | `index.html` `coach.js` `coach.css` `coach-words.js` `coach-figures.js` `save.js` | `coach-check.mjs` (about 55 s, and 45 s for `joined-check.mjs`) |
 
 - `SCENE='F2|moments' node coach-check.mjs` runs the scenes with such a name alone, without `joined-check.mjs`.
 - `coach-check.mjs` runs the real `coach.js`, `save.js`, `path.js` and rules in Node on `page-stub.mjs`, with a stand-in
@@ -25,14 +25,19 @@ The five players are Human Framework (HF) people in both.
 
 ## Version 3: rules 6 (2026-12-24)
 
-The engine, the content and the checks are at rules 6. **The page is not yet**: the list of what it has to show, with fields and texts, stands in `V3.md` ("For the page"). Until that is done `touch.js` stops with an error at the Foxes (no label for the job `wait`)
-and when an order is asked about for which the stamina is missing (no text for 'spent'). `moments.check.mjs` plays through the real `touch.js` and stays red for exactly this. With the two texts added in a copy all 36 were solved by touch.
+The engine, the content, the page and the checks are at rules 6. What the page has to show, with fields and texts, stands in `V3.md` ("For the page").
 
+- The shot on arrival is an orange arrow from the square the ball reaches to our goal, never red like a run or a pass. It is drawn open for the arrow he takes now, thinner for the other one, and grey up to the player who shuts it.
+- An order without the stamina for it is pale (`cannot()` in `v3.js`). A touch on it says why and marks the bench.
+- What a change costs is `swap()` itself, asked before the change: the line, the button and the name show the lost heart.
+- Somebody with progress from the old rules reads one notice above the path (`met` holds `rules6`). Any other page or its button ends it. A new player gets the mark with the first game and never sees it.
+- `settled()` in `path.js` yields before every change, every new set of arrows and after 16 plays. In one long position, with the processor slowed 4 times in Chromium: the longest task 286 ms before and 63 ms now, tasks over 50 ms 106 to 122 before and 3 to 5 now. The search takes 23 to 26 s there instead of 17 s.
+- Left out: a button that passes plays in which nothing can be decided. In 720 plays with mixed orders that nobody refuses (12 seeds, each opponent) 381 had no order clearly better than standing still, but in every one of them some order led to another position. So such a button would skip decisions.
 - What changed: stamina comes back only on the bench, and there is less of it (two, Ela four). Everybody but Sunday kicks off. Foxes, Mirrors and Crown shoot in the play in which the ball arrives. Each opponent has a preference with the ball. After a match not won the next try starts one step kinder.
 - Why: a first-time player had won six of six with one player walking alone. On any kick-offs that player's way now wins 1 to 7% from the Hounds on (before, 23 to 33% at the three measured), and the coach who never changes anybody loses 38 to 57 points against the one who does (before, none).
 - Decided on the way: two stamina for all from the first match, and not an exception at one opponent; the Bus kicks off, too, otherwise standing still is too good there; the Mirrors, n2, n4 and n5 start 0-0, because a goal down was a near wall (careful 56, 22, 43, 33).
 - A finding that waits for people: more plays in which nothing changes the board at once (careful coach 11 to 40%, before 3 to 17%). Some of it is sparing stamina. Whether it feels like waiting, only a player can say.
-- `path.check.mjs` in its short form takes 8 to 9 minutes since rules 6 (513 s here), because the searches meet more positions. `scripts/nightly-checks.mjs` stops a check after 600 s unless its line allows more: that line needs its own limit. `v3.check.mjs` takes 4 to 8 minutes.
+- `path.check.mjs` in its short form takes 8 to 9 minutes since rules 6 (513 s here), because the searches meet more positions. `scripts/nightly-checks.mjs` stops a check after 600 s unless its line allows more: on a hosted runner it took 22 minutes and `v3.check.mjs` 524 s, so their lines allow 2400 and 1500 s. `v3.check.mjs` takes 4 to 8 minutes.
 - Figures, reasons, what lost and three matches by hand: `V3.md`.
 
 ## Version 3: how the page works
@@ -87,7 +92,7 @@ and when an order is asked about for which the stamina is missing (no text for '
 - Moments (page `moments`, positions in `moments.js`, six for each opponent): an opponent's six open when that match is won (a match cannot be passed over). One that needs a change opens after drill 4.3, which teaches changes (`needsChange`, `findReady` in `coach.js`); its row says so.
   Reached from the path, from the opponent's chapter page and from the card after one. "Next" is the first not solved, of the same opponent if there is one. They give no heart. Slot `find:<id>`, kind `find`.
   `moments.js` is loaded with a guarded `import()`: without it the page works and does not mention them. Hints as for a puzzle: from the third try on, or from the button on the card after two that failed.
-- "How it works" is two pages, a play and then passes and players: as one it was 780 px high on a phone of 640.
+- "How it works" is three pages (a play; passes and players; the bench and their shots): as one it did not fit a phone 640 px high.
 - The daily opens after chapter 4, for anybody with a save of the first season, and for anybody who comes by `?daily`. The last two get one line that offers the drills, and a button to them on the card of the daily.
   Version 3's days start 2026-12-30 (2026-12-27 until 2026-12-24: rules may still change before anybody has played one; the table moved with the date). Until then the button is shut, says that date and does nothing (it once opened the first
   season, and a player took that for lost progress). The date comes from `path.daily()`.

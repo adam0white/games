@@ -48,7 +48,7 @@ async function start(options) {
     // The orders of one play by touch, then Play.
     async give(s, { calls, sub = null }) {
       if (sub) { await press(one('bench').querySelectorAll('button')[sub[1]]); await tap(s.pos[sub[0]]); }
-      for (const [k, o] of calls.entries()) if (o !== 'hold') { await tap(s.pos[k]); await tap(o === 'shoot' ? 'goal' : o.startsWith('pass') ? s.pos[+o[4]] : o); }
+      for (const [k, o] of calls.entries()) if (o !== 'hold') { await tap(s.pos[k]); const x = o.startsWith('pass') ? +o[4] : -1; await tap(o === 'shoot' ? 'goal' : x < 0 ? o : x < k && !isNaN(calls[x]) ? calls[x] : s.pos[x]); }      // a pass to somebody already sent on is given where he goes: his old square may ask what is meant
       await press(one('go')); if (one('go').classList.contains('skip')) await press(one('go')); await tick();      // the film is cut short
     },
     // The result stays 1.5 s or until the next touch.
@@ -480,6 +480,45 @@ for (const lang of ['en', 'tr']) await pitch(lang + ' R5 A11: a square that is c
   }
   assert.ok(voided > 0 && true1 > 0, `${voided} ${true1}`);
 }, 460, {}, lang);
+
+// ----- rules 6: the shot on arrival, stamina only on the bench, the heart a change costs -----
+// Positions out of play: n plays with orders nobody refuses, chosen by the seed.
+const played = (team, seed, n) => { let s = v3.start({ seed, team, hearts:[2,2,2,2,2] }); for (let i = 0; i < n && !s.outcome; i++) s = play(s, { calls:s.pos.map((_, k) => { const o = v3.orders(s, k).filter(o => !reply(s, k, o).cause); return o[(seed * 7 + i * 3 + k) % o.length]; }), sub:null }); return s; };
+for (const lang of ['en', 'tr']) for (const flat of [false, true]) await scene(`${lang}${flat ? ', without WebGL' : ''}: an open shot on arrival is drawn as a shot exactly when standing still lets it in, and the play then says so`, async () => {
+  const g = await pitch3d(600, { flat, query:'?lang=' + lang }, lang), T = (await import('./touch-words.js')).words(lang); let hit = 0, shut = 0, said = 0;
+  try {
+    for (const team of [1, 3, 4, 5]) for (let seed = 1; seed < 9; seed++) for (const n of [1, 3, 4]) {
+      const s = played(team, seed, n); if (s.outcome || s.side !== 1) continue; g.open(s); await g.frames(3);
+      const now = play(s, { calls:['hold','hold','hold'], sub:null }), any = now.goals[1] > s.goals[1], shot = any && now.events.find(e => e.t === 'theyshoot' && e.quick), arrows = g.screen.peek().drawn.arrows, open = arrows.filter(a => a.style === 'theirshot' && !a.shut);
+      assert.equal(open.length, any ? 1 : 0, `${team} ${seed} ${n}`); if (team === 1) assert.ok(!shot, 'The Bus never shoots on arrival');
+      if (!shot) { shut += !any; continue; } hit++; assert.match(String(open[0].to), /^ourgoal/); if (said++ < 2) { await g.play(); assert.ok(g.state.goals[1] > s.goals[1]); assert.ok(g.one('line').textContent.includes(T.why.quickEmpty()), g.one('line').textContent); }
+    }
+    assert.ok(hit > 5 && shut > 5, [hit, shut].join());
+  } finally { g.done(); }
+});
+for (const lang of ['en', 'tr']) await scene(lang + ': an order without the stamina for it is pale, cannot be given, and says that the bench is the cure', async () => {
+  const g = await pitch3d(600, { query:'?lang=' + lang }, lang), T = (await import('./touch-words.js')).words(lang), s = v3.start({ team:0, seed:3, hearts:[2,2,2,2,2], en:[0,2,2,2,4] });
+  try {
+    const k = s.on.indexOf(0); g.open(s); await g.frames(3); g.p.clock.now += 700; g.press(g.cell(s.pos[k])); await g.frames(3);
+    const { pale, places } = g.screen.peek(); assert.ok(pale.length > 0); assert.ok(pale.every(o => !places.includes(o)));
+    g.press(g.cell(+pale[0])); await g.frames(3); assert.equal(g.screen.peek().calls[k], 'hold'); assert.ok(g.screen.peek().toast.includes(T.not.spent()), g.screen.peek().toast); assert.ok(g.one('bench').classList.contains('cure'), 'the bench is marked');
+  } finally { g.done(); }
+});
+for (const lang of ['en', 'tr']) await scene(lang + ': what a change costs is said before it is made and is what it costs, by two taps and by drag', async () => {
+  const g = await pitch3d(600, { query:'?lang=' + lang }, lang), box = g.root.querySelector('.tch'), T = (await import('./touch-words.js')).words(lang); let paid = 0, free = 0;
+  try {
+    for (const [en, hearts] of [[[0,2,2,2,4], [2,2,2,2,2]], [[1,2,1,2,4], [1,3,2,2,2]], [[2,2,2,2,4], [0,0,0,2,2]]]) for (const k of [0, 1, 2]) for (const way of ['taps', 'button', 'drag']) {
+      const s = v3.start({ team:0, seed:3, hearts, en }), id = s.on[k], after = v3.swap(s, [k, 0]), lost = s.hearts[id] - after.hearts[id]; g.open(s); await g.frames(3); g.p.clock.now += 700;
+      const b = g.one('bench').querySelectorAll('button')[0], chips = () => g.one('orders').querySelectorAll('button');
+      if (way !== 'drag') { g.press(b); await g.frames(3); const names = g.one('line').textContent; assert.equal(names.includes('♥−1'), s.on.some((x, j) => s.hearts[x] - v3.swap(s, [j, 0]).hearts[x] > 0), names); s.on.forEach((x, j) => assert.ok(chips()[j].textContent.endsWith(T.off(s.hearts[x] - v3.swap(s, [j, 0]).hearts[x])), chips()[j].textContent));
+        g.p.clock.now += 700; g.press(way === 'taps' ? g.cell(s.pos[k]) : chips()[k]); }
+      else { const c = g.screen.peek().spots[s.pos[k]], ev = (type, x, y, target) => { const e = { pointerId:1, isPrimary:true, button:0, clientX:x, clientY:y, target }; type === 'down' ? box.dispatch('pointerdown', e) : g.p.win.dispatch('pointer' + type, e); };
+        ev('down', 5, 590, b); await g.frames(2); ev('move', c.x, c.y - 6, g.cell(s.pos[k])); await g.frames(2); assert.equal(g.one('line').textContent.includes('♥−1'), lost > 0, 'while dragging: ' + g.one('line').textContent); ev('up', c.x, c.y - 6, g.cell(s.pos[k])); }
+      await g.frames(5); assert.deepEqual(g.screen.peek().sub, [k, 0], way); assert.equal(g.one('line').textContent.includes('♥−1'), lost > 0, 'after it: ' + g.one('line').textContent); lost ? paid++ : free++;
+    }
+    assert.ok(paid > 2 && free > 2, [paid, free].join());
+  } finally { g.done(); }
+});
 
 if (failed.length) { console.error(`joined: ${failed.length} of ${ran} scenes failed\n` + failed.join('\n')); process.exit(1); }
 console.log(`joined: ${ran} scenes passed in ${(Number(process.hrtime.bigint() - from) / 1e9).toFixed(1)} s`);

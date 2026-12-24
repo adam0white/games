@@ -73,7 +73,9 @@ let came = -1e9;
 const LATE = ['end','early'];
 for (const id of LATE) $(id).addEventListener('click', e => { if (e.detail && performance.now() - came < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
 // The pitch draws only while it is the page that shows.
-function show(page) { if (page === 'play') view?.go?.(); else if (screen === 'play' && LATE.includes(page)) came = performance.now(); turn(page); if (page !== 'play') view?.stop?.(); }
+function show(page) { if (page !== 'path' && (rulesDue() || page === 'play') && !isMet(NEWS)) meet(NEWS); if (page === 'play') view?.go?.(); else if (screen === 'play' && LATE.includes(page)) came = performance.now(); turn(page); if (page !== 'play') view?.stop?.(); }
+// The rules changed once for people who had already played: they read it once, above the path. New players never do.
+const NEWS = 'rules6', rulesDue = () => { const d = save.data; return !auto && !isMet(NEWS) && Boolean(d.p.done.length || d.p.passed.length || d.over.length || Object.keys(d.open).length || Object.keys(d.days).length); };
 function words2() { apply(); document.title = t('title'); langLabel($('language'), lang()); document.body.classList.toggle('still', auto || set.get('motion') === 'still'); }
 for (const b of document.querySelectorAll('.back')) b.onclick = () => back();
 function back() {
@@ -107,9 +109,10 @@ function drawPath(note = '') {
   $('go').onclick = () => st ? enter(next) : drawChapter(CHAPTERS.at(-1));
   drawMomentGo(); drawMomentsGo();
   $('chapters').replaceChildren(...CHAPTERS.filter(c => !isLast(c) || path.isOpen(d.p, c.steps[0])).map((c, i) => row(c, i, next)));
+  hide('changed', !rulesDue()); text('changedText', [t('rulesNewText'), d.found.some(id => !findOf(id)) ? t('rulesNewFinds') : ''].join(' ').trim()); $('changedOk').onclick = () => { meet(NEWS); hide('changed', true); $('title').focus({ preventScroll:true }); };
   text('dailyNote', note || dailyNote());
   $('daily').setAttribute('aria-disabled', String(!dailyOpen() || !dailyBegun()));
-  text('dailyFrom', !dailyBegun() ? t('dailyFrom', { day:firstDay() }) : !dailyOpen() ? t('dailyAfter', { name:say(DAILY_AFTER.name) }) : [t.day(utcDay()), d.days[utcDay()]?.goals.join(' : ')].filter(Boolean).join(' · '));      // with the first result once it is played
+  text('dailyFrom', !dailyBegun() ? t('dailyFrom', { day:firstDay() }) : !dailyOpen() ? t('dailyAfter', { name:say(DAILY_AFTER.name) }) : [t.day(utcDay()), d.days[utcDay()]?.goals.join(' : ') ?? say(path.daily(utcDay())?.title)].filter(Boolean).join(' · '));      // with the first result once it is played
   const old = earlierDay(); hide('dailyOld', !old); if (old) { text('dailyOld', t(d.open['daily:' + old] ? 'dailyLeft' : 'dailyLinked', { day:t.day(old) })); $('dailyOld').onclick = () => openDaily(old); }
 }
 // The seventh chapter comes after the six and is listed once it is open. Its twelve steps are a number, not dots.
@@ -257,6 +260,7 @@ function drawBefore(id, same = false) {
     return b;
   }));
   text('kickFacts', [playsWord(at.limit), us < them ? t('startDown', { n:them - us }) : `${us} : ${them}`, isDone(id) ? '' : t('winToGo')].filter(Boolean).join(' · '));
+  const easy = path.easier(save.data.p, id); hide('kinder', !easy); text('kinder', say(easy?.line));
   $('kick').disabled = needsChoice(st) && plan.on.length < 3;
   $('kick').onclick = () => { if (!needsChoice(st)) return begin(id, null); const on = plan.on.slice().sort((a, b) => a - b); save.update(d => { d.lineup = on; }); begin(id, on); };
 }
@@ -302,11 +306,14 @@ function startOver(r) {
 }
 const aimWord = (aim, n) => t({ score:'momentFindGoal', ball:'momentBallGoal' }[aim] ?? 'momentStopGoal', { k:playsWord(n) });
 const playsWord = n => t(n === 1 ? 'playOne' : 'playMany', { n });
+const goalFrom = s => t('matchGoal', { k:playsWord(s.limit), a:s.goals[0], b:s.goals[1] });
 function describe(r) {
   const st = r.step && stepOf(r.step), team = r.from.team;
-  if (r.kind === 'daily') return { kind:r.from.puzzle ? 'puzzle' : 'match', title:t('daily'), goal:say(r.title), line:'', team, guide:null, hints:[], canBack:false };
+  if (r.kind === 'daily') return { kind:r.from.puzzle ? 'puzzle' : 'match', title:t('daily'), goal:say(r.title), line:say(r.title) + '.', team, guide:null, hints:[], canBack:false };
   if (r.kind === 'moment' || r.kind === 'find') return { kind:'puzzle', title:r.find ? say(findOf(r.find)?.title) : t('yourMoment'), goal:aimWord(r.aim, r.from.limit - r.from.turn), line:r.kind === 'moment' && r.from.bench.length && !r.from.subs ? t('momentNoBench') : '', team, from:r.from.turn, guide:null, hints:r.find ? hintsOf(r.find) : [], canBack:true };
-  return { kind:st.kind, title:titleOf(st), goal:say(st.goal), line:say(st.line), team, guide:st.guide && !isDone(st.id) ? { ...st.guide, text:say(st.guide.text) } : null,
+  // Of a match: the plays and the score this run began with, which are kinder after a lost one. The page before the kick-off says so too, but a match without a choice of players begins without that page.
+  const match = st.kind === 'match', easy = match && r.tries > 1 ? path.easier(save.data.p, st.id) : null;
+  return { kind:st.kind, title:titleOf(st), goal:match ? goalFrom(r.from) : say(st.goal), line:say(easy?.line) || say(st.line), team, guide:st.guide && !isDone(st.id) ? { ...st.guide, text:say(st.guide.text) } : null,
     hints:(st.hints ?? []).map(h => h.text ? { ...h, text:say(h.text) } : h), canBack:st.kind === 'puzzle' };
 }
 function openRun(r, s = r.from, note = '') {
@@ -841,11 +848,11 @@ function drawSquad() {
   $('classic').href = classicUrl(); text('classic', t(old?.open ? 'classicOpen' : 'classic'));
 }
 // Two short pages, each of which fits the smallest phone: a play, then passes and players.
-const HOW = [['rule1','howTouch','rule2','rule5','rule6'], ['rule3','rule4','howPeople','howHearts','howLegs']];
+const HOW = [['rule1','howTouch','rule2','rule5','rule6'], ['rule3','rule4','howPeople','howHearts'], ['howLegs','howOff','ruleOurs','ruleArrive']], PAGE = ['howFirst','howSecond','howThird'];
 function drawHow(at = 0) {
   words2(); show('how'); window.scrollTo(0, 0);
-  $('rules').replaceChildren(...HOW[at].map(k => el('li', t(k)))); $('rules').setAttribute('start', String(at * HOW[0].length + 1)); $('rules').className = at ? 'second' : '';
-  text('howMore', t(at ? 'howFirst' : 'howSecond')); $('howMore').onclick = () => redraw(() => drawHow(1 - at));
+  $('rules').replaceChildren(...HOW[at].map(k => el('li', t(k)))); $('rules').setAttribute('start', String(HOW.slice(0, at).flat().length + 1)); $('rules').className = ['','second','third'][at];
+  const then = (at + 1) % HOW.length; text('howMore', t(PAGE[then])); $('howMore').onclick = () => redraw(() => drawHow(then));
 }
 let panel = null;
 function drawSettings() { words2(); show('settings'); panel ??= set.panel($('prefs'), { label:id => t('set_' + id), name:(id, v) => t(v), onChange:() => document.body.classList.toggle('still', set.get('motion') === 'still') }); panel(); }

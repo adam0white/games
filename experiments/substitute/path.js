@@ -57,7 +57,7 @@ export const STEPS = [
     L('Efe wants to shoot','Efe şut istiyor'), L('From row 3 or higher Efe does not pass. On row 2 he does.','Efe 3. sıradan ve daha ileriden pas vermez. 2. sırada verir.'), L('One step back and he passed. Do not mention it to him.','Bir adım geri gitti, pası verdi. Ona hiç söyleme.'),
     [{ k:0, text:L('Bring Efe back to row 2.','Efe 2. sıraya dönsün.') }, { k:0, order:'4' }]),
   pz('2.2', { team:1, met:WITH_KAAN, on:[2,3], pos:[6,4], opp:[18], jobs:['keep'], limit:3 },
-    L('Kaan runs','Kaan koşuyor'), L('Kaan runs two squares in one play. After any step, short or long, he rests for one play.','Kaan bir turda iki kare koşar. Bir adım da atsa sonra bir tur dinlenir.'), L('He ran, he rested, he scored.','Koştu, dinlendi, golü attı.'),
+    L('Kaan runs','Kaan koşuyor'), L('Kaan runs two squares in one play. After any step, short or long, he stands still for one play.','Kaan bir turda iki kare koşar. Bir adım da atsa sonra bir tur durur.'), L('He ran, he rested, he scored.','Koştu, dinlendi, golü attı.'),
     [{ k:1, text:L('Kaan can be on row 4 after one play.','Kaan bir turda 4. sıraya çıkabilir.') }, { k:1, order:'12' }], { joins:3, teaches:'pace' }),
   pz('5.3', { team:1, met:WITH_KAAN, on:[0,4], pos:[5,7], opp:[16], jobs:['keep'], k:1, limit:3 },
     L('The keeper is late','Kaleci geç kalır'), L('The keeper walks towards the column the ball is in now. When the ball moves on, he is one play late.','Kaleci, topun şu anki sütununa doğru yürür. Top yer değiştirirse bir tur geç kalır.'), L('He stood where the ball had been.','Topun az önce olduğu yerde duruyordu.'),
@@ -304,7 +304,7 @@ export const SAYS = [
     ['goal', L('A goal. The column in front of me was empty, that is all I ask for.','Bir gol. Önümdeki sütun boştu, başka bir şey istemem.'), 'row3'],
     ['greedy', L('You asked me for a pass and I said no. On row 2 I pass. On row 3 I see the goal.','Pas ver dedin, hayır dedim. 2. sırada veririm. 3. sırada gözüm kaleyi görür.'), 'pass2'],
     ['greedy', L('You wanted a pass and I was looking at the goal. Take me back to row 2, then I pass.','Pas istedin, ben kaleye bakıyordum. Beni 2. sıraya çek, o zaman veririm.'), 'pass2'],
-    ['bench', L('Nice bench. Did you know that I can shoot from row 3 and they cannot?','Yedek kulübesi güzelmiş. 3. sıradan bir tek ben şut çekebilirim, haberin olsun.'), 'row3'],
+    ['bench', L('Nice bench. Did you know that I can shoot from row 3 and my team-mates cannot?','Yedek kulübesi güzelmiş. Takımda 3. sıradan bir tek ben şut çekebilirim, haberin olsun.'), 'row3'],
     ['bench', L('I watched from the bench. Nobody of ours shot from row 3. That is my job.','Yedekten izledim. Bizden kimse 3. sıradan şut çekmedi. O benim işim.'), 'row3'],
     ['ignored', L('Nobody passed to me. Pass to me on row 3 and I can shoot in the next play.','Kimse bana pas vermedi. 3. sırada pas gelirse sonraki tur şut çekebilirim.'), 'row3'],
     ['ignored', L('A whole match and not one pass to me. Look for me on row 3.','Koca maçta bana tek pas gelmedi. Beni 3. sırada ara.'), 'row3'],
@@ -507,8 +507,8 @@ export function moment(end) { const g = searchMoment(end); let r = g.next(); whi
 // ----- is it decided? -----
 // null while both are possible or nothing could be proved; 'lost': whatever we do now, this match is not won any more (a draw is not a win); 'won': whatever we do now, it is won.
 // Proved, never guessed: every order, every change and the kick-offs to come, which seed and turn fix. After WORK plays tried without a proof it says null.
-// A generator like searchMoment: it yields after at most STEP plays tried.
-const WORK = 300000, STEP = 400;
+// A generator like searchMoment: it yields after at most STEP plays tried, before every change and before every new set of arrows, so that no single piece holds up a frame.
+const WORK = 300000, STEP = 16;
 const stateKey = s => [s.turn, s.assist, s.goals, s.side, s.k, s.subs, s.pos, s.opp, s.on, s.bench, IDS.map(i => [s.en[i], s.hearts[i], s.sore[i], s.ran[i]])].join('|');
 // The least plays in which a side can score g times: with the ball one for a goal, without it two (get it, shoot). After every goal the other side kicks off.
 const goalsTake = (g, ball) => g <= 0 ? 0 : (ball ? 1 : 2) + 2 * (g - 1);
@@ -526,6 +526,7 @@ function* reach(s, want, memo) {
   const subs = [null]; if (s.subs) for (const k of G.slots(s)) for (const b of s.bench.keys()) subs.push([k, b]);
   const later = new Map(); let found = false;
   for (const sub of subs) {
+    yield 0;
     const t = G.swap(s, sub), said = G.council(t), all = [];
     each(t, said.map(Object.keys), calls => { all.push(calls.slice()); return false; });
     for (const calls of all) {
@@ -538,7 +539,7 @@ function* reach(s, want, memo) {
     }
     if (found) break;
   }
-  if (!found) for (const n of later.values()) { n.intent = G.scheme(n); const r = yield* reach(n, want, memo); if (r === null) return null; if (r) { found = true; break; } }
+  if (!found) for (const n of later.values()) { yield 0; n.intent = G.scheme(n); const r = yield* reach(n, want, memo); if (r === null) return null; if (r) { found = true; break; } }
   memo.seen.set(at, found); return found;
 }
 export function* settled(s) {
