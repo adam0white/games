@@ -14,6 +14,7 @@ export const COVER = {
   cell: 400, rockP: 0.5, grassP: 0.6, // one chance of each per 400 x 400 cell (a screen is about one to two cells)
   rockR: [30, 50], grassR: [56, 90], clear: 330, // nothing within `clear` of the middle, where the player starts and comes back
   still: 0.45, near: 2.2,
+  creep: 0.4, // how fast the Shift key walks: under `still`, so the keyboard can hide in grass as a half-pushed stick does
   search: 0.55, // an animal that has lost you to cover walks (this much of its speed) to where it saw you last
   lose: 0.6, // seconds out of sight behind cover before an alert animal gives up (out of reach it is the animal's own hold time)
   rest: 2, // and once it gives up there it does not notice anyone for this many seconds (like a tired hunter), so a break is an escape

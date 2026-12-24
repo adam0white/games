@@ -203,7 +203,7 @@
 <div id="how" class="screen"><div>
   <h2 data-i18n="howToPlay">How to play</h2>
   <ul>
-    <li>Hold the left mouse button on the field to walk toward the pointer. On a touchscreen, drag to walk. On a keyboard, use the arrow keys or WASD.</li>
+    <li>Hold the left mouse button on the field to walk toward the pointer. On a touchscreen, drag to walk. On a keyboard, use the arrow keys or WASD. To creep, drag only a little, or hold Shift: in tall grass, animals outside it cannot see you while you creep or stand still, unless they are very close.</li>
     <li>Every animal has a power number over its head. So do you.</li>
     <li><span class="g">Green number</span>: weaker than you. Touch it to eat it.</li>
     <li><span class="r">Red number</span>: stronger than you. Touch it and you die.</li>
@@ -256,9 +256,9 @@
 </div></div>
 
 <script type="module">
-import { FORMS, ANT, WORLD, TOP, sightOf, sightWords, create, step, choose, revive, me, level, needFor, article, SPAWN_WEIGHTS, hideReady, fastBoost, SAME_SNEAK,
+import { FORMS, ANT, WORLD, TOP, sightOf, sightWords, create, step, choose, revive, me, level, needFor, article, SPAWN_WEIGHTS, hideReady, HIDE_S, fastBoost, SAME_SNEAK,
   crown, powerOf, nemesisMob, nemesisSave, TEMPERAMENTS, powerFor, skillFor, paceAgainst, placeOld, OLD_DIM, oldAims, coverOn } from './sim.js';
-import { sightCut } from './cover.js';
+import { sightCut, COVER } from './cover.js';
 import { rocks2d, grassUnder, grassOver, eyes2d, hiddenFromPlayer, playerHidden, rocks3d, grass3d, eyes3d } from './cover-draw.js'; // rocks and tall grass, from level 4
 import { drawForm, setLook, LOOKS } from './art.js';
 import { create3D, CAMERA_PITCH } from './look3d.js';
@@ -333,6 +333,15 @@ function store(preference) {
   if (progress(next) === savedProgress) return;
   next.revision = Number.isSafeInteger(latest.revision) ? latest.revision + 1 : 1;
   if (writeJson(KEY, next)) savedProgress = progress(next);
+}
+// A skill or a thick hide that is still filling when you leave goes on filling while you are away, and is not ready early when you come
+// back. Its own key, so the save is untouched: { form, cd, hide } in seconds left, and when they were written.
+const REST_KEY = 'ant-promotion:rest';
+function keepRest() { if (practice || labPace < 1 || progress(readJson(KEY, {})) !== savedProgress) return; const p = s.player; writeJson(REST_KEY, { form: p.stack.at(-1), cd: Math.max(0, p.cd || 0), hide: Math.max(0, p.hideAt - s.t), at: Date.now() }); }
+function takeRest() {
+  const r = readJson(REST_KEY, null), p = s.player; if (!r || r.form !== p.stack.at(-1)) return;
+  const away = Math.max(0, (Date.now() - r.at) / 1000), left = (n, most) => Math.min(most, Math.max(0, n - away)) || 0;
+  p.cd = left(r.cd, skillFor(me(s))?.cd || 0); p.hideAt = s.t + left(r.hide, HIDE_S);
 }
 
 let arrowTo = null; // the id the green food arrow points at, for the checks
@@ -454,6 +463,7 @@ function start(fresh) {
   // cover (cover.js): rocks and tall grass from level 4. The first rock is taught once per device (its own key, so the save is untouched); ?cover=0 turns it off.
   s = create(Number(query.get('seed')) || (Math.random() * 1e9 | 0), save.stack, save.xp, SPAWN_WEIGHTS, !!save.wild, save.nem?.sim, save.old, { cover: query.get('cover') !== '0', teach: !readJson(COVER_KEY, null)?.taught, meadow: mp.world() });
   if (save.nem && !s.nemesis) { save.nem = null; store(); }
+  if (!fresh) takeRest();
   L4.clear(); floats.length = 0; bits.length = 0; flash = 0; glow = 0; beam = 0; bubble = null; noticeAt = -99; riseNow = false; pendingOffer = false; offerAt = 0; hud(); show('play');
   const mouseIntro = level(s) === 1 && mouseDevice.matches;
   const message = retired ? t('oldStart') : level(s) === 1 ? t('firstSay') : t('youAre', nameVars(me(s).name));
@@ -481,7 +491,7 @@ function offer() {
     b.append(pic, Object.assign(document.createElement('b'), { textContent: animal(F.name) }), Object.assign(document.createElement('small'), { textContent: t('powerPace', { p: F.power, pace }) }), Object.assign(document.createElement('small'), { textContent: trait(F.trait) }), Object.assign(document.createElement('small'), { textContent: skillFor(F) ? t('skillIs', { label: skill(skillFor(F).label) }) : '', style: 'color:#ffd23a' }));
     if (skillFor(F)) b.append(Object.assign(document.createElement('small'), { className: 'does', textContent: t('does.' + F.name) }));
     const k = s.player.stack.filter(id => FORMS[id].role === F.role).length; // earlier picks of this kind make this one better
-    if (k && F.role === 'runner') b.append(Object.assign(document.createElement('small'), { textContent: t('fastAgain', { n: Math.round((fastBoost(k + 1) - 1) * 100) }), style: 'color:#8dff8a' }));
+    if (k && F.role === 'runner') b.append(Object.assign(document.createElement('small'), { textContent: t(fastBoost(k + 1) > fastBoost(k) ? 'fastAgain' : 'fastMost', { n: Math.round((fastBoost(k + 1) - 1) * 100) }), style: 'color:#8dff8a' }));
     if (k && F.role === 'sneak') b.append(Object.assign(document.createElement('small'), { textContent: t('sneakyAgain', { n: Math.round((1 - SAME_SNEAK ** k) * 100) }), style: 'color:#8dff8a' }));
     b.onclick = () => { if (!s.choosing) return; choose(s, i); skillTip = skillFor(F) ? 3 : 0; save.stack = s.player.stack.slice(); save.xp = 0; keepNem(); const fresh = !save.seen.includes(F.id); saw(save.stack); store(); blip(520, 0.3, 'triangle', 0.14, 500); blip(660, 0.9, 'sine', 0.1, 1400); petals(); beam = 1; beamColour = bright(F.e) ? F.e : bright(F.c) ? F.c : '#ffe27a'; buzz([20, 30, 60]); hud(); show('play'); say(fresh ? t('newInBook', { name: animal(F.name) }) : t('youAreNow', nameVars(F.name))); };
     box.append(b);
@@ -527,11 +537,11 @@ function back(restart) {
 
 $('continue').onclick = () => { unlock(); start(false); }; $('fresh').onclick = () => { unlock(); start(true); };
 $('toSkins').onclick = () => { skins(); show('skins'); }; $('toHow').onclick = () => show('how'); $('toBook').onclick = () => { book(); show('book'); };
-$('rules').onclick = () => { save.wild = !save.wild; store({ wild: save.wild }); menu(); say(t(save.wild ? 'rulesSayWild' : 'rulesSayClassic')); };
+$('rules').onclick = () => { save.wild = !save.wild; rec.event('setting', { name: 'rules', from: save.wild ? 'classic' : 'wild', to: save.wild ? 'wild' : 'classic', def: 'wild' }); store({ wild: save.wild }); menu(); say(t(save.wild ? 'rulesSayWild' : 'rulesSayClassic')); };
 $('look').onclick = () => { wearLook((save.look + 1) % LOOKS.length); };
 $('sound').onclick = () => { save.sound = !save.sound; store({ sound: save.sound }); menu(); blip(660); };
 for (const b of document.querySelectorAll('.back')) b.onclick = () => show('menu');
-for (const b of document.querySelectorAll('.toMenu')) b.onclick = () => { if (s?.dead) revive(s, false); riseNow = false; if (s) { save.stack = s.player.stack.slice(); save.xp = s.player.xp; keepNem(); store(); } s = null; show('menu'); };
+for (const b of document.querySelectorAll('.toMenu')) b.onclick = () => { if (s?.dead) revive(s, false); riseNow = false; if (s) { keepRest(); save.stack = s.player.stack.slice(); save.xp = s.player.xp; keepNem(); store(); } s = null; show('menu'); };
 $('goOn').onclick = () => back(false); $('restart').onclick = () => back(true);
 $('pause').onclick = () => show('paused'); $('resume').onclick = () => show('play');
 function practiceStart(F, words) {
@@ -556,7 +566,7 @@ for (const id of ['menu', 'dead', 'win']) {
   siteMark(card, { lang });
 }
 const life = () => s ? { level: level(s), form: me(s).name, xp: s.player.xp } : null;
-for (const id of ['continue', 'fresh', 'goOn', 'restart', 'winOn', 'winNew']) $(id).addEventListener('click', () => rec.start({ how: id, look: save.look, ...life() }));
+for (const id of ['continue', 'fresh', 'goOn', 'restart', 'winOn', 'winNew']) $(id).addEventListener('click', () => rec.start({ how: id, look: save.look, wild: !!save.wild, ...life() }));
 document.addEventListener('click', e => { if (e.target.closest?.('.toMenu')) rec.end('menu', life()); }, true);
 $('opts').addEventListener('click', e => { if (e.target.closest('.opt')) rec.event('promote', life()); });
 $('skins').addEventListener('click', e => { if (e.target.closest('button:not(.back)')) rec.event('skin', save.skin); });
@@ -574,6 +584,7 @@ const pad = stick(cv, { when: () => mode === 'play', reach: 55, leash: 70, dead:
 const mouseDevice = matchMedia('(hover: hover) and (pointer: fine)'), touchDevice = matchMedia('(any-pointer: coarse)');
 const steerHint = hint(cv, { kind: 'stick', key: 'ant-promotion:hint', when: () => mode === 'play' && (!mouseDevice.matches || touchDevice.matches), played: readJson(KEY) !== null, label: t('hint'), manual: true });
 const movementKeys = new Set(['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's']);
+let creeping = false; // Shift held: the keys walk at COVER.creep, slow enough to stay hidden in tall grass
 let pointerSteers = false, pointerIsMouse = false, pointerYScale = 1;
 cv.addEventListener('pointerdown', e => {
   if (pad.touch?.id !== e.pointerId) return;
@@ -588,13 +599,14 @@ addEventListener('keydown', e => {
     if (mode === 'play') show('paused'); else if (mode === 'paused') show('play');
     return;
   }
+  creeping = e.shiftKey;
   const key = e.key.toLowerCase();
   if (!movementKeys.has(key)) return;
   if (!keys.has(key) && !e.repeat) pointerSteers = false;
   keys.add(key); if (e.key.startsWith('Arrow')) e.preventDefault();
 });
-addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
-addEventListener('blur', () => { keys.clear(); if (pointerIsMouse) pad.drop(); });
+addEventListener('keyup', e => { creeping = e.shiftKey; keys.delete(e.key.toLowerCase()); });
+addEventListener('blur', () => { keys.clear(); creeping = false; if (pointerIsMouse) pad.drop(); });
 onLeave(() => { if (mode === 'play') show('paused'); }); // another app, a call, a locked phone, another window
 addEventListener('contextmenu', e => e.preventDefault());
 // The power button (and Space): asks the sim to use the animal's power on the next step.
@@ -607,7 +619,10 @@ addEventListener('keydown', e => { if (e.key === ' ' && mode === 'play') { wantP
 // The words are 'does.Frog' and so on in words.js.
 let skillTip = 0;
 const HUNTS = PREY_SKILLS; // these help when prey is close; the others when a hunter is (the list is in practice.js)
-function powerHelps(W) { // in practice, the staged hunter counts as coming once it walks in
+function powerHelps(W) { // never for a skill that would find nothing, such as a tongue with the food behind you
+  return !(W.can && !W.can({ s, p: s.player, F: me(s) })) && powerWanted(W);
+}
+function powerWanted(W) { // in practice, the staged hunter counts as coming once it walks in
   if (!W.kept) { const p = s.player, F = me(s); let near = 0; for (const m of s.mobs) { const d = Math.hypot(m.x - p.x, m.y - p.y), pw = powerOf(m); if (pw > F.power && (m.alert || practice && m.id === s.practiceHunter && s.t >= HUNTER_WAIT) && d < 170 && !HUNTS.has(W.name)) return true; if (pw < F.power && d < (W.reach || 160)) near++; } return HUNTS.has(W.name) && near > 0; }
   const p = s.player, F = me(s); let prey = 0;
   for (const m of s.mobs) { const d = Math.hypot(m.x - p.x, m.y - p.y), pw = powerOf(m); if (W.name !== 'Lion' && pw > F.power && m.alert && d < 170) return true; if (pw < F.power && d < 230) prey++; }
@@ -644,6 +659,7 @@ function input() {
   } else {
     if (keys.has('arrowleft') || keys.has('a')) x -= 1; if (keys.has('arrowright') || keys.has('d')) x += 1;
     if (keys.has('arrowup') || keys.has('w')) y -= 1; if (keys.has('arrowdown') || keys.has('s')) y += 1;
+    if (creeping && (x || y)) { const k = COVER.creep / Math.hypot(x, y); x *= k; y *= k; }
   }
   if (mode === 'play' && (x || y)) { if (labPace < 1) steerHint.dispose(); else steerHint.done(); }
   return { x, y };
@@ -1175,7 +1191,7 @@ for (const id of ['langMenu', 'langPause']) {
 translatePage();
 
 addEventListener('storage', e => { if (e.key === KEY && mode === 'menu') { refreshProgress(); menu(); } });
-addEventListener('pagehide', () => { if (s && !s.dead) { save.stack = s.player.stack.slice(); save.xp = s.player.xp; keepNem(); store(); } });
+addEventListener('pagehide', () => { if (s && !s.dead) { keepRest(); save.stack = s.player.stack.slice(); save.xp = s.player.xp; keepNem(); store(); } });
 if (agentRun()) window.__ant = { get s() { return s; }, get gardenTier() { return G?.tier; }, get mode() { return mode; }, get input() { return input(); }, get arrowTo() { return arrowTo; }, get save() { return save; }, get bubble() { return bubble; }, get beam() { return beam; }, get living() { return isLiving() ? L4 : null; }, get garden() { return save.look === 5 && G || null; }, get gardenState() { return G; }, get work() { return work.slice(); }, get meadow() { return mp; }, get practice() { return practice; }, look(n) { save.look = n; setLook(n); }, FORMS, me, level, step, powerOf, nemesisMob };
 show('menu'); requestAnimationFrame(frame);
 </script>
