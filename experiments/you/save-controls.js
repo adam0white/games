@@ -125,7 +125,7 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
       // Another tab may be syncing: say so once the wait can be felt.
       const waiting = setTimeout(() => say(t('localWaiting')), 1000);
       let result;
-      try { result = await resetInTurn(() => { clearTimeout(waiting); return resetSelectedGames(ready, localStorage, { fence: refuseEarlierUploads }); }); }
+      try { result = await resetInTurn(step => { clearTimeout(waiting); return resetSelectedGames(ready, localStorage, { fence: refuseEarlierUploads, step }); }); }
       finally { clearTimeout(waiting); }
       say([
         result.reset.length && t('localResetDone', { names: labels(result.reset) }),

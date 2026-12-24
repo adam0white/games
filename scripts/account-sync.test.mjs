@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { plan, readRecord, splitBundle, databaseGroup, accountGroup, mergeSite, keyHashes, hashGroup, realSave, RECORD, MAX_BODY, encodeBody, decodeBody, SETTINGS, TAKE_WINDOW, describeGroup, takeMark, databaseMismatch, keyProgress, TOOK } from '../experiments/kit/account-sync.js';
 import { createAccount, signIn, signOut, turn, Superseded, syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy, refuseEarlierUploads, resetInTurn } from '../experiments/kit/account.js';
 import { travels, groupOf, SLUGS } from '../experiments/kit/move.js';
-import { savedGames, resetGames } from '../experiments/you/local-saves.js';
+import { savedGames, resetGames, resetSelectedGames } from '../experiments/you/local-saves.js';
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -1522,6 +1522,32 @@ test('a reset waits for a first upload already on its way, and the copy it leave
   store.setItem('lantern-night', '1');
   assert.deepEqual((await syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true, turns })).choices, ['lantern']);
   assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '9', 'the old save is still in the account');
+});
+
+test('a reset that stood still until another tab took its turn clears nothing more', async () => {
+  const srv = server(), store = signedIn({ 'lantern-night': '9' });
+  const fence = held(srv, r => r === 'POST reset'), late = held(srv, r => r === 'PUT group/lantern', 'answer');
+  const reset = resetInTurn(async step => resetGames(await savedGames(store), store, { step, fence: slugs => refuseEarlierUploads(slugs, { storage: store, fetch: fence.fetch }) }), { storage: store, turns });
+  const told = assert.rejects(reset, Superseded);
+  await fence.reached;
+  const pass = syncAccount({ storage: store, fetch: late.fetch, sendOnly: true, turns }); // takes over after the silence
+  await late.reached;
+  fence.go(); await told;
+  assert.equal(store.getItem('lantern-night'), '9', 'the save is still here');
+  late.go(); await pass;
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '9');
+  assert.equal(store.getItem('hub:acct:reset:lantern'), null, 'no mark is left behind');
+  assert.deepEqual((await syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true, turns })).choices, []);
+});
+
+test('a reset taken over between two games says which it cleared and keeps the rest', async () => {
+  const store = signedIn({ 'lantern-night': '9', 'night-vine:save': '{"day":2}' });
+  let n = 0;
+  const result = await resetSelectedGames(await savedGames(store), store, { step: () => { if (++n > 1) throw new Superseded(); } });
+  assert.equal(result.reset.length, 1); assert.equal(result.skipped.length, 1);
+  const kept = result.skipped[0];
+  assert.equal(store.getItem(`hub:acct:reset:${kept}`), null);
+  assert.ok(store.getItem(kept === 'vine' ? 'night-vine:save' : 'lantern-night'));
 });
 
 test('a guest\'s reset waits for nobody', async () => {
