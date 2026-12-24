@@ -63,7 +63,7 @@ const W = words({
     out: 'Signed out. This browser\'s saves are still here.', deleted: 'Account deleted. This browser\'s saves are still here.',
     ended: 'You were signed out. This browser\'s saves are still here.',
     cancelled: 'Nothing was changed.', busy: 'Too many tries from this network. Wait a minute and try again.',
-    unknown: 'This passkey does not open an account here.', already: 'This device or passkey manager already has a passkey for this account.', failed: 'That did not work. Nothing was changed. Try again.',
+    unknown: 'This passkey does not open an account here.', already: 'This device or passkey manager already has a passkey for this account.', failed: 'That did not work. Nothing was changed. Try again.', otherTab: 'Another tab was using your account and went first. Try again.',
     someFailed: 'Some games did not sync: {names}. They will be tried again.',
     ...SAVE_WORDS.en,
   },
@@ -114,7 +114,7 @@ const W = words({
     out: 'Çıkış yaptın. Bu tarayıcının kayıtları hâlâ burada.', deleted: 'Hesap silindi. Bu tarayıcının kayıtları hâlâ burada.',
     ended: 'Oturumun kapandı. Bu tarayıcının kayıtları hâlâ burada.',
     cancelled: 'Hiçbir şey değişmedi.', busy: 'Bu ağdan çok fazla deneme yapıldı. Bir dakika bekleyip yeniden dene.',
-    unknown: 'Bu geçiş anahtarı burada bir hesap açmıyor.', already: 'Bu cihazda ya da anahtar yöneticisinde bu hesap için zaten bir geçiş anahtarı var.', failed: 'Olmadı. Hiçbir şey değişmedi. Yeniden dene.',
+    unknown: 'Bu geçiş anahtarı burada bir hesap açmıyor.', already: 'Bu cihazda ya da anahtar yöneticisinde bu hesap için zaten bir geçiş anahtarı var.', failed: 'Olmadı. Hiçbir şey değişmedi. Yeniden dene.', otherTab: 'Başka bir sekme hesabını kullanıyordu ve öne geçti. Yeniden dene.',
     someFailed: 'Bazı oyunlar eşitlenmedi: {names}. Yeniden denenecekler.',
     ...SAVE_WORDS.tr,
   },
@@ -145,6 +145,7 @@ function show(which) {
 const say = text => { $('status').textContent = text; };
 function sayError(error) {
   if (error?.confirmed) say(t('again'));
+  else if (error?.superseded) say(t('otherTab'));
   else if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') say(t('cancelled'));
   else if (error?.name === 'InvalidStateError') say(t('already'));
   else if (error?.status === 429 && error?.body?.error === 'daily limit') say(t('dailyLimit'));

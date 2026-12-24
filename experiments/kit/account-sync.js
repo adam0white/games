@@ -77,6 +77,8 @@ export const ACCOUNT_NEVER = [/^hub:acct$/, /^hub:acct:/, /^hub:seen$/, /^hub:st
   /^hf-lab[-:]/, /^notes\./, /^kit-room:/];
 /** A marker a take writes (slug and time) so an open page of that game reloads (kit/took.js). Never kept. */
 export const TOOK = 'hub:acct:took';
+/** Which tab's turn it is with the record and the session (account.js turn): its id and step. Never kept. */
+export const TURN = 'hub:acct:turn';
 /** After a take, how long a change here is asked about rather than sent. */
 export const TAKE_WINDOW = 15 * 60_000;
 
@@ -92,17 +94,20 @@ export function readRecord(text) {
         // hash before its last take of the group; w, when; pk and tk, per-key hashes before and of what was taken; pg,
         // the progress taken; tp, the progress per key taken; had, whether this device had any key or database of the game
         // before the take. hold: /you/ drew this group's card; asked about until the player picks. cc: the site group's
-        // club codes at the last sync.
+        // club codes at the last sync. pend: a take was begun and not seen finished. up: the hash of an upload sent whose
+        // answer is not on record yet (v 0: nothing is known of the account's copy).
         const take = ['p', 'w', 'pk', 'tk'].filter(f => f in g);
         const bad = ('t' in g && !Number.isFinite(g.t)) || ('k' in g && !hashMap(g.k)) || ('hold' in g && typeof g.hold !== 'boolean')
           || (take.length > 0 && (take.length < 4 || typeof g.p !== 'string' || !Number.isFinite(g.w) || !hashMap(g.pk) || !hashMap(g.tk)))
           || ('pg' in g && !(Array.isArray(g.pg) && g.pg.length === 2 && typeof g.pg[0] === 'string' && Number.isFinite(g.pg[1])))
           || ('tp' in g && !numberMap(g.tp)) || ('had' in g && typeof g.had !== 'boolean')
+          || ('pend' in g && g.pend !== true) || ('up' in g && typeof g.up !== 'string')
           || ('cc' in g && !(Array.isArray(g.cc) && g.cc.every(c => typeof c === 'string')));
         // A malformed group is kept as 'bad': it plans as if there were no record (compare), never a send or a take.
         groups[slug] = bad ? { v: g.v, h: g.h, bad: true } : { v: g.v, h: g.h, ...(Number.isFinite(g.t) ? { t: g.t } : {}), ...('k' in g ? { k: g.k } : {}),
           ...(take.length ? { p: g.p, w: g.w, pk: g.pk, tk: g.tk } : {}), ...('pg' in g ? { pg: g.pg } : {}), ...('tp' in g ? { tp: g.tp } : {}),
-          ...('had' in g ? { had: g.had } : {}), ...('cc' in g ? { cc: g.cc } : {}), ...(g.hold === true ? { hold: true } : {}) };
+          ...('had' in g ? { had: g.had } : {}), ...('cc' in g ? { cc: g.cc } : {}), ...(g.hold === true ? { hold: true } : {}),
+          ...(g.pend === true ? { pend: true } : {}), ...('up' in g ? { up: g.up } : {}) };
       }
   // checked: { slug: version } of the account's groups this browser holds nothing of, read once at that version to see
   // whether the client still owns them (disowned below).

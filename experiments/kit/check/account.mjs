@@ -35,6 +35,7 @@ const handler = createHandler([], [], null);
 
 // Every request of a context: the account server's go to wrangler dev with their own headers (Origin, Cookie), the
 // rest to the site Worker. Requests to /account-api/ are counted per context.
+function holdAnswer(context, path) { const h = { path }; const seen = new Promise(r => { h.seen = r; }); h.gone = new Promise(r => { h.go = r; }); context.hold = h; return { seen, go: h.go }; }
 async function serve(context) {
   context.accountCalls = [];
   await context.route(`${SITE}/**`, async route => {
@@ -47,6 +48,8 @@ async function serve(context) {
       if (!headers.cookie) { const jar = await context.cookies(req.url()); if (jar.length) headers.cookie = jar.map(c => `${c.name}=${c.value}`).join('; '); }
       const res = await fetch(`${API}${url.pathname}`, { method: req.method(), headers, body: ['GET', 'HEAD'].includes(req.method()) ? undefined : req.postDataBuffer() });
       const out = {}; res.headers.forEach((v, k) => { out[k] = v; });
+      // context.hold: one answer kept back, as on a slow line ({ path, seen, go }: seen resolves here, go lets it on).
+      const hold = context.hold; if (hold?.path === url.pathname) { context.hold = null; hold.seen(); await hold.gone; }
       const cookie = res.headers.getSetCookie(); if (cookie.length) out['set-cookie'] = cookie.join('\n');
       return route.fulfill({ status: res.status, headers: out, body: Buffer.from(await res.arrayBuffer()) });
     }
@@ -119,7 +122,9 @@ async function passkeyRun(name, engine, kind, results) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     await serve(context);
     const page = await context.newPage();
-    page.on('pageerror', e => errors.push(String(e)));
+    // WebKit words a request cut off by leaving the page (a preview picture, a body being compressed) as an access
+    // control error. A request the page's own policy refuses is caught by the listener below.
+    page.on('pageerror', e => { if (!(name === 'webkit' && /^(?:Error: )?(?:Fetch API cannot load|Cannot load blob:).* due to access control checks\.$/.test(e.message ?? String(e)))) errors.push(String(e)); });
     page.on('console', m => { if (/CSP violation|Content Security Policy/.test(m.text())) errors.push(m.text()); });
     if (process.env.CHECK_CONSOLE) page.on('console', m => console.log('console:', m.text()));
     return { context, page, auth: await AUTH[kind](context, page) };
@@ -346,6 +351,40 @@ async function passkeyRun(name, engine, kind, results) {
     await openYou(A.page);
     step('clubs: A follows B\'s pick', (await storage(A.page))['kit:clubs'] === clubs(['AAAAAAAA']));
 
+    // Two tabs of one browser (kit/account.js turn). The root page's pass has asked for the account's list when /you/ in
+    // another tab brings a newer save in: the take waits, and its marker is still on record after both.
+    const recordB = async () => JSON.parse((await storage(B.page))['hub:acct'] ?? 'null');
+    await A.page.evaluate(() => localStorage.setItem('lantern-night', '30')); await openYou(A.page); await openYou(B.page);
+    const second = await B.context.newPage();
+    let held = holdAnswer(B.context, '/account-api/state');
+    await second.goto(`${SITE}/`, { waitUntil: 'load' }); await held.seen;
+    await B.page.click('#bring'); await B.page.waitForTimeout(1500);
+    step('two tabs: a take waits for the pass of another tab', (await storage(B.page))['lantern-night'] !== '30');
+    held.go(); await settled(B.page);
+    const marked = (await recordB()).groups.lantern;
+    step(`two tabs: then it is written, with its marker on record (${Object.keys(marked)})`, (await storage(B.page))['lantern-night'] === '30' && marked.pk && marked.tk && !marked.pend);
+    // A tab that never gets its answer keeps the others for about half a minute, no longer.
+    held = holdAnswer(B.context, '/account-api/state');
+    await second.goto(`${SITE}/`, { waitUntil: 'load' }); await held.seen;
+    const from = Date.now();
+    await B.page.goto(`${SITE}/you/`, { waitUntil: 'domcontentloaded' });
+    await B.page.waitForFunction(() => window.youState && !window.youState().busy && window.youState().view !== 'none', null, { timeout: 60000 });
+    const waited = Math.round((Date.now() - from) / 1000), was = JSON.stringify(await recordB());
+    step(`two tabs: a silent tab is passed over (after ${waited} s)`, waited >= 25 && waited <= 45 && (await B.page.evaluate(() => !!window.youState().last)));
+    held.go(); await second.waitForTimeout(1000);
+    step('two tabs: the silent tab changes nothing when it goes on', JSON.stringify(await recordB()) === was);
+
+    // A tab passed over between a game's keys and its database: the transaction stops, whatever was saved since stays.
+    const dbWas = JSON.stringify(await idb(B.page, 'small-works-saves-hf4'));
+    const stopped = await B.page.evaluate(async () => {
+      const { applyGroup, Superseded, groupDatabases } = await import('/kit/account.js');
+      const now = await groupDatabases('smallworks'); let steps = 0;
+      const emptied = Object.fromEntries(Object.entries(now).map(([n, db]) => [n, { ...db, stores: Object.fromEntries(Object.entries(db.stores).map(([s, v]) => [s, { ...v, records: [] }])) }]));
+      try { await applyGroup('smallworks', { localStorage: {}, indexedDB: emptied }, localStorage, { step: () => { if (++steps > 1) throw new Superseded(); } }); return 'written'; }
+      catch (error) { return error.superseded ? 'stopped' : String(error); }
+    });
+    step(`two tabs: a tab that lost its turn does not write a database (${stopped})`, stopped === 'stopped' && dbWas.length > 4 && JSON.stringify(await idb(B.page, 'small-works-saves-hf4')) === dbWas);
+
     // 5. A second passkey on B, then B signs out: saves stay, the cookie and the record go, and no further request.
     // The copied passkey is already on B's authenticator, so adding one there is refused, as a passkey manager does.
     // A stale confirmation: the first press asks for the passkey (a confirm) and stops; the second press adds. Safari
@@ -364,7 +403,11 @@ async function passkeyRun(name, engine, kind, results) {
     await B.page.locator('#keys li').last().locator('button.remove').click(); await settled(B.page);
     step('B removed the passkey it added; the last one has no Remove', (await B.page.evaluate(() => window.youState().last.passkeys)) === 1 && (await B.page.locator('#keys button.remove').count()) === 0);
     const before = await storage(B.page);
-    await B.page.click('#signout'); await settled(B.page);
+    held = holdAnswer(B.context, '/account-api/state');
+    await second.goto(`${SITE}/`, { waitUntil: 'load' }); await held.seen;
+    await B.page.click('#signout'); await B.page.waitForTimeout(1000);
+    step('two tabs: sign-out waits for the pass of another tab', !B.context.accountCalls.includes('POST /account-api/signout'));
+    held.go(); await settled(B.page); await second.close();
     const after = await storage(B.page);
     step('sign-out: B is a guest again', (await B.page.evaluate(() => window.youState().view)) === 'guest');
     step('sign-out: the cookie is gone', (await B.context.cookies()).length === 0);

@@ -50,6 +50,7 @@ export const NEVER = [
   /^notes\.k$/, // the tester link for the notes page, which the new address does not serve
   /^kit:move:/, /^kit:moved-notice:/, // this module's own markers
   /^hub:acct:reset:/, // an explicit reset on this device must not travel
+  /^hub:acct:(?:turn|took)$/, // which tab has its turn, and the last take: news for this address's open tabs only
   /^hub:(?:room:outgoing|small:open-recording)$/, // in-flight navigation and its recording eligibility stay in the tab
 ];
 export const QUEUE = 'hf-lab-kit-queue'; // kit/lab.js: lab records not yet sent

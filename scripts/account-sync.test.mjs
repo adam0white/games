@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { plan, readRecord, splitBundle, databaseGroup, accountGroup, mergeSite, keyHashes, hashGroup, realSave, RECORD, MAX_BODY, encodeBody, decodeBody, SETTINGS, TAKE_WINDOW, describeGroup, takeMark, databaseMismatch, keyProgress, TOOK } from '../experiments/kit/account-sync.js';
-import { createAccount, signIn, signOut, syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy, refuseEarlierUploads } from '../experiments/kit/account.js';
+import { createAccount, signIn, signOut, turn, Superseded, syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy, refuseEarlierUploads } from '../experiments/kit/account.js';
 import { travels, groupOf, SLUGS } from '../experiments/kit/move.js';
 import { savedGames, resetGames } from '../experiments/you/local-saves.js';
 import { readdirSync, statSync } from 'node:fs';
@@ -812,7 +812,7 @@ test('a game the account has no room for is named as not kept', async () => {
 
 // M3: writing a group is all or nothing.
 test('a write that fails half way puts this browser\'s copy back', async () => {
-  class Failing extends Store { constructor(e, n) { super(e); this.n = n; } setItem(k, v) { if (--this.n === 0) throw new Error('quota'); super.setItem(k, v); } }
+  class Failing extends Store { constructor(e, n) { super(e); this.n = n; } setItem(k, v) { if (!k.startsWith('hub:acct') && --this.n === 0) throw new Error('quota'); super.setItem(k, v); } }
   const store = new Failing({ 'lantern-night': '3', 'lantern-bank': '90', 'lantern-owned': '["red"]', 'kit:lang': 'tr' }, 2);
   const before = store.dump();
   await assert.rejects(applyGroup('lantern', { localStorage: { 'lantern-night': '8', 'lantern-best': '12' }, indexedDB: {} }, store));
@@ -1444,4 +1444,301 @@ test('Thankful Garden: Start over sends the empty garden, and another signed-in 
   const words = readFileSync(new URL('../experiments/small/thankful/words.js', import.meta.url), 'utf8');
   assert.match(words, /clearText: '[^']*in your account if you are signed in/);
   assert.match(words, /clearText: '[^']*hesabındakileri de/);
+});
+
+// ---- One tab at a time (bead lab-vr4w; the design's review, 2026-12-24). Two tabs are two calls on one Store, with this
+// runtime's own Web Locks. ----
+const turns = { locks: globalThis.navigator?.locks, poll: 5, silence: 8 };
+const gate = () => { let open; const opened = new Promise(r => { open = r; }); return { open, opened }; };
+const soon = () => new Promise(r => setTimeout(r, 15));
+/** srv.fetch that stops at the first request `at` matches, before it ('ask') or after the server did it ('answer'). */
+function held(srv, at, where = 'ask') {
+  const reached = gate(), go = gate(); let once = false;
+  const fetch = async (url, init = {}) => {
+    const stop = !once && at(`${init.method ?? 'GET'} ${url.replace('/account-api/', '')}`);
+    if (!stop) return srv.fetch(url, init);
+    once = true;
+    const early = where === 'answer' ? await srv.fetch(url, init) : null;
+    reached.open(); await go.opened;
+    return early ?? srv.fetch(url, init);
+  };
+  return { fetch, reached: reached.opened, go: go.open };
+}
+// A device whose lantern save is older than the account's.
+async function behind() {
+  const srv = server(), other = signedIn({ 'lantern-night': '3' }); await sync(other, srv);
+  const store = signedIn({}); await sync(store, srv); store.removeItem(TOOK);
+  store.setItem(RECORD, JSON.stringify({ ...JSON.parse(store.getItem(RECORD)), groups: { lantern: { v: 1, h: (await describeGroup('lantern', { localStorage: { 'lantern-night': '3' } })).h, t: 1 } } }));
+  other.setItem('lantern-night', '4'); await sync(other, srv);
+  return { srv, store };
+}
+
+test('two tabs: a pass begun before a take does not write the older record back over the take\'s marker', async () => {
+  const { srv, store } = await behind();
+  const slow = held(srv, r => r === 'GET state', 'answer');
+  const first = syncAccount({ storage: store, fetch: slow.fetch, sendOnly: true, turns });
+  await slow.reached;
+  const second = syncAccount({ storage: store, fetch: srv.fetch, turns }); // Bring them in, in the other tab
+  await soon(); slow.go(); await first; await second;
+  assert.equal(store.getItem('lantern-night'), '4');
+  store.setItem('lantern-night', '3'); // a game tab left open writes its old state
+  const later = await syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true, turns });
+  assert.deepEqual(later.choices, ['lantern'], 'asked about');
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '4', 'never sent over the newer save');
+});
+
+test('a sign-out waits for the pass that is running, and no pass brings the record back', async t => {
+  const srv = server(), store = signedIn({ 'lantern-night': '3' });
+  const slow = held(srv, r => r.startsWith('PUT'));
+  const pass = syncAccount({ storage: store, fetch: slow.fetch, turns });
+  await slow.reached;
+  let out = false; t.mock.method(globalThis, 'fetch', async () => { out = true; return Response.json({ ok: true }); });
+  const leaving = signOut({ storage: store, turns });
+  await soon(); assert.equal(out, false, 'the session is not ended under a running pass');
+  slow.go(); await pass; await leaving;
+  assert.equal(store.getItem(RECORD), null);
+  assert.deepEqual(await syncAccount({ storage: store, fetch: srv.fetch, turns }), { signedIn: false });
+  assert.deepEqual(Object.keys(Object.fromEntries(store.map)), ['lantern-night'], 'nothing of the turn is left either');
+});
+
+test('a sign-in to another account waits: the running pass sends nothing there', async t => {
+  const a = server(), b = server(), store = signedIn({ 'lantern-night': '3', 'vine-night': '2' });
+  let session = a; const jar = { fetch: (url, init) => session.fetch(url, init) }; // one cookie jar, as in a browser
+  const slow = held(jar, r => r === 'PUT group/lantern');
+  const pass = syncAccount({ storage: store, fetch: slow.fetch, turns });
+  await slow.reached;
+  const credential = async () => ({ rawId: new ArrayBuffer(0), response: { clientDataJSON: new ArrayBuffer(0) } });
+  t.mock.getter(globalThis, 'navigator', () => ({ credentials: { create: credential, get: credential } }));
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url.endsWith('/options')) return Response.json({ id: 'test', options: { challenge: 'AA', user: { id: 'AA' } } });
+    if (url.endsWith('/verify')) { session = b; return Response.json({ ok: true }); }
+    return jar.fetch(url, init);
+  });
+  const entering = signIn({ storage: store, turns });
+  await soon(); assert.equal(session, a, 'the session does not change under a running pass');
+  slow.go(); await pass; assert.ok(a.groups.has('lantern'));
+  await entering; assert.ok(store.getItem(RECORD));
+});
+
+test('a tab that is silent while it holds the turn is passed over, and does nothing when it goes on', async () => {
+  const { srv, store } = await behind();
+  const stuck = held(srv, r => r === 'GET group/lantern', 'answer');
+  const first = syncAccount({ storage: store, fetch: stuck.fetch, turns }); const ended = assert.rejects(first, Superseded);
+  await stuck.reached;
+  const second = await syncAccount({ storage: store, fetch: srv.fetch, turns });
+  assert.deepEqual(second.taken, ['lantern']);
+  store.setItem('lantern-night', '5'); store.setItem('lantern-best', '5');
+  const now = store.getItem(RECORD), asked = srv.log.length;
+  stuck.go(); await ended;
+  assert.equal(store.getItem('lantern-night'), '5'); assert.equal(store.getItem(RECORD), now); assert.equal(srv.log.length, asked);
+});
+
+test('a turn that keeps moving is never taken over, however long others wait', async () => {
+  const store = new Store(), order = [];
+  const long = turn(store, async step => { for (let i = 0; i < 30; i++) { await new Promise(r => setTimeout(r, 5)); step(); } order.push('long'); }, turns);
+  const short = [1, 2].map(n => turn(store, async () => { order.push(n); }, turns));
+  await Promise.all([long, ...short]);
+  assert.deepEqual(order, ['long', 1, 2]);
+});
+
+test('without Web Locks the last turn to start goes on and the earlier one stops', async () => {
+  const srv = server(), store = signedIn({ 'lantern-night': '3' });
+  const slow = held(srv, r => r === 'GET state', 'answer');
+  const first = assert.rejects(syncAccount({ storage: store, fetch: slow.fetch }), Superseded);
+  await slow.reached;
+  assert.deepEqual((await syncAccount({ storage: store, fetch: srv.fetch })).sent, ['lantern']);
+  slow.go(); await first;
+});
+
+test('the 401 of an old pass does not remove the record of a newer sign-in', async () => {
+  const store = signedIn({}), wait = gate();
+  const old = assert.rejects(syncAccount({ storage: store, fetch: async () => { await wait.opened; return new Response('{}', { status: 401 }); } }), Superseded);
+  await turn(store, async () => store.setItem(RECORD, '{"groups":{},"account":"abcd0002abcd0002"}'));
+  wait.open(); await old;
+  assert.ok(store.getItem(RECORD));
+});
+
+test('a tab that ends between the save and the record leaves the take\'s marker; the next pass finishes the take', async () => {
+  for (const by of ['bring', 'use']) {
+    const { srv, store } = await behind();
+    if (by === 'use') store.setItem('lantern-night', '2');
+    // The tab ends here: from the first write of the save on, nothing else of this pass reaches storage.
+    let dead = false; const own = store.setItem.bind(store);
+    store.setItem = (k, v) => { if (dead) throw new Error('gone'); own(k, v); if (k === 'lantern-night') { dead = true; store.removeItem = () => {}; } };
+    await (by === 'bring' ? syncAccount({ storage: store, fetch: srv.fetch }) : resolveConflict('lantern', 'use', { storage: store, fetch: srv.fetch })).catch(() => {});
+    delete store.setItem; delete store.removeItem; store.removeItem('hub:acct:turn');
+    assert.equal(store.getItem('lantern-night'), '4', `${by}: the save was written`);
+    const next = await syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true });
+    assert.deepEqual([next.sent, next.conflicts], [[], []], by);
+    assert.equal(JSON.parse(store.getItem(TOOK) ?? '{}').slug, 'lantern', `${by}: an open page of the game is told`);
+    store.setItem('lantern-night', by === 'use' ? '2' : '3');
+    assert.deepEqual((await syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true })).choices, ['lantern'], `${by}: old state is asked about`);
+    assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '4');
+  }
+});
+
+test('storage that cannot keep the marker keeps the save as it is', async () => {
+  const { srv, store } = await behind(), own = store.setItem.bind(store);
+  store.setItem = (k, v) => { if (k === RECORD) throw new Error('quota'); own(k, v); };
+  await assert.rejects(syncAccount({ storage: store, fetch: srv.fetch }), /quota/);
+  assert.equal(store.getItem('lantern-night'), '3');
+});
+
+test('an upload whose answer is lost is this browser\'s own: play goes on and no card is drawn', async () => {
+  const srv = server(), store = signedIn({ 'lantern-night': '3' });
+  const lost = async (url, init = {}) => { const r = await srv.fetch(url, init); if (init.method === 'PUT') throw new TypeError('network'); return r; };
+  const first = await syncAccount({ storage: store, fetch: lost });
+  assert.deepEqual([first.failed, first.groups], [['lantern'], {}], 'not named as kept');
+  store.setItem('lantern-night', '4');
+  await syncAccount({ storage: store, fetch: lost }); store.setItem('lantern-night', '5'); // twice in a row
+  const next = await syncAccount({ storage: store, fetch: srv.fetch });
+  assert.deepEqual([next.sent, next.conflicts], [['lantern'], []]);
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '5');
+  // Another device's save there is still a choice.
+  const c = server(), theirs = signedIn({ 'lantern-night': '9' }); await sync(theirs, c);
+  const mine = signedIn({ 'lantern-night': '3' }); mine.setItem(RECORD, JSON.stringify({ groups: { lantern: { v: 0, h: '', up: 'ff' } } }));
+  assert.deepEqual((await syncAccount({ storage: mine, fetch: c.fetch, sendOnly: true })).choices, ['lantern']);
+});
+
+test('full storage does not stop a sign-out', async t => {
+  const store = signedIn({}); store.setItem = () => { throw new Error('quota'); };
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ok: true }));
+  await signOut({ storage: store, turns });
+  assert.equal(store.getItem(RECORD), null);
+});
+
+test('the turn and the take marker never leave this browser', () => {
+  for (const key of ['hub:acct:turn', TOOK]) { assert.equal(accountGroup(key), null); for (const mode of ['same-browser', 'another-device']) assert.equal(travels(key, mode), false); }
+});
+
+// Ends the tab at a storage write: after `last` is written, nothing more of this pass reaches storage.
+async function dies(store, last, work) {
+  let dead = false; const own = store.setItem.bind(store), take = store.removeItem.bind(store);
+  store.setItem = (k, v) => { if (dead) throw new Error('gone'); own(k, v); if (k === last) dead = true; };
+  store.removeItem = k => { if (!dead) take(k); };
+  await work().catch(() => {});
+  delete store.setItem; delete store.removeItem; store.removeItem('hub:acct:turn');
+  assert.ok(dead, `the tab ended at ${last}`);
+}
+const at = (store, srv, minutes = 0, more = {}) => syncAccount({ storage: store, fetch: srv.fetch, now: () => Date.now() + minutes * 60_000, ...more });
+
+test('a take cut in half is never sent over the account\'s whole save, however late', async () => {
+  const srv = server(), other = signedIn({ 'lantern-night': '5', 'lantern-best': '7', 'lantern-owned': '["red"]' }); await sync(other, srv);
+  const store = signedIn({}); await sync(store, srv);
+  store.removeItem('lantern-night'); store.removeItem('lantern-best'); store.removeItem('lantern-owned'); // gone here, whole there
+  await dies(store, 'lantern-best', () => sync(store, srv));
+  assert.equal(store.getItem('lantern-owned'), null, 'half of it is here');
+  const later = await at(store, srv, 16, { sendOnly: true });
+  assert.deepEqual([later.sent, later.choices], [[], ['lantern']]);
+  assert.equal((await srv.body('lantern')).localStorage['lantern-owned'], '["red"]');
+});
+
+test('a take that was cut off is finished by the next one, though the account moved on', async () => {
+  const { srv, store } = await behind(), other = signedIn({ 'lantern-night': '4' }); await sync(other, srv);
+  await dies(store, 'lantern-night', () => sync(store, srv));
+  other.setItem('lantern-night', '6'); await sync(other, srv);
+  const next = await sync(store, srv);
+  assert.deepEqual([next.taken, next.conflicts, store.getItem('lantern-night')], [['lantern'], [], '6']);
+  // Settings: what a cut-off take wrote is not this device's own change.
+  const s = server(), a = signedIn({ 'kit:lang': 'en' }), b = signedIn({ 'kit:lang': 'en' }); await sync(a, s); await sync(b, s);
+  a.setItem('kit:lang', 'tr'); await sync(a, s);
+  await dies(b, 'kit:lang', () => sync(b, s));
+  a.setItem('kit:lang', 'de'); await sync(a, s); await sync(b, s); await sync(a, s);
+  assert.deepEqual([a.getItem('kit:lang'), b.getItem('kit:lang'), (await s.body('site')).localStorage['kit:lang']], ['de', 'de', 'de']);
+});
+
+test('the window in which old state is asked about counts from when a cut-off take was finished', async () => {
+  const { srv, store } = await behind();
+  await dies(store, 'lantern-night', () => sync(store, srv));
+  const finished = Date.now() + 30 * 60_000;
+  await at(store, srv, 30, { sendOnly: true });
+  const R = JSON.parse(store.getItem(RECORD)).groups.lantern;
+  assert.ok(R.w >= finished && R.pend === undefined);
+});
+
+test('a take that fails leaves the group\'s record as it was', async () => {
+  const { srv, store } = await behind(), before = JSON.parse(store.getItem(RECORD)).groups.lantern;
+  const own = store.setItem.bind(store); let once = true;
+  store.setItem = (k, v) => { if (k === 'lantern-night' && once) { once = false; throw new Error('quota'); } own(k, v); };
+  assert.deepEqual((await sync(store, srv)).failed, ['lantern']);
+  assert.deepEqual(JSON.parse(store.getItem(RECORD)).groups.lantern, before);
+});
+
+test('a tab that lost its turn writes no save, and puts nothing back over what came after', async () => {
+  const group = { localStorage: { 'lantern-night': '9', 'lantern-best': '9' }, indexedDB: {} };
+  const store = new Store({ 'lantern-night': '3' });
+  await assert.rejects(applyGroup('lantern', group, store, { step: () => { throw new Superseded(); } }), Superseded);
+  assert.deepEqual(store.dump(), { 'lantern-night': '3' });
+  let steps = 0; const own = store.setItem.bind(store);
+  store.setItem = (k, v) => { if (k === 'lantern-best') throw new Error('quota'); own(k, v); };
+  await assert.rejects(applyGroup('lantern', group, store, { step: () => { if (++steps > 1) throw new Superseded(); } }), Superseded);
+  assert.equal(store.getItem('lantern-night'), '9');
+});
+
+test('with storage full a tab that was passed over still stops', async () => {
+  const store = new Store({ 'hub:acct:turn': 'left-by-a-closed-tab 4' }), wait = gate(), done = [];
+  store.setItem = () => { throw new Error('quota'); };
+  const old = assert.rejects(turn(store, async step => { await wait.opened; step(); done.push('old'); }, turns), Superseded);
+  await turn(store, async step => { step(); done.push('new'); }, turns);
+  wait.open(); await old;
+  assert.deepEqual(done, ['new']);
+});
+
+test('a sign-out passed over while the server answered is still a sign-out, and spares a sign-in made since', async t => {
+  for (const since of [false, true]) {
+    const store = signedIn({ 'kit:name': 'Fern', 'lantern-night': '3' }), wait = gate(), reached = gate(); let session = true;
+    t.mock.method(globalThis, 'fetch', async url => {
+      if (url.endsWith('/signout')) { session = false; reached.open(); await wait.opened; return Response.json({ ok: true }); }
+      return session ? Response.json({ account: 'abcd0002abcd0002', passkeys: 1, groups: [] }) : Response.json({}, { status: 401 });
+    });
+    const leaving = signOut({ storage: store, turns });
+    await reached.opened;
+    await turn(store, async () => { if (since) { session = true; store.setItem('kit:name', 'Ivy'); } }, turns);
+    wait.open(); await leaving;
+    assert.deepEqual([store.getItem(RECORD) !== null, store.getItem('kit:name')], since ? [true, 'Ivy'] : [false, null]);
+    assert.equal(store.getItem('lantern-night'), '3');
+  }
+});
+
+test('settings taken only in part are not this device\'s own change', async () => {
+  for (const moved of [false, true]) {
+    const s = server(), a = signedIn({ 'kit:lang': 'en', 'kit:music': '1' }), b = signedIn({ 'kit:lang': 'en', 'kit:music': '1', 'kit:mine': 'x' }); await sync(a, s); await sync(b, s); await sync(a, s);
+    a.setItem('kit:lang', 'tr'); a.setItem('kit:music', '0'); a.setItem('kit:new', 'n'); await sync(a, s);
+    await dies(b, 'kit:lang', () => sync(b, s));
+    assert.equal(b.getItem('kit:music'), '1', 'not written yet');
+    b.setItem('kit:mine', 'y'); // changed here since: that one is
+    if (moved) { a.setItem('kit:lang', 'de'); await sync(a, s); }
+    await sync(b, s); await sync(a, s);
+    const want = { 'kit:lang': moved ? 'de' : 'tr', 'kit:music': '0', 'kit:new': 'n', 'kit:mine': 'y' };
+    for (const got of [Object.fromEntries(a.map), Object.fromEntries(b.map), (await s.body('site')).localStorage]) for (const [k, v] of Object.entries(want)) assert.equal(got[k], v, k);
+    assert.equal(JSON.parse(b.getItem(RECORD)).groups.site.pend, undefined);
+  }
+});
+
+test('a pass or a pick that waited while another tab signed out asks the server nothing', async () => {
+  for (const work of [(store, srv) => syncAccount({ storage: store, fetch: srv.fetch, turns }), (store, srv) => settleConflict('lantern', 'keep', 1, { storage: store, fetch: srv.fetch, turns }).catch(e => ({ signedIn: false, e }))]) {
+    const srv = server(), store = signedIn({ 'lantern-night': '3' }), wait = gate(), began = gate();
+    const leaving = turn(store, async () => { began.open(); await wait.opened; store.removeItem(RECORD); }, turns);
+    await began.opened; const pass = work(store, srv); wait.open(); await leaving;
+    assert.equal((await pass).signedIn, false);
+    assert.deepEqual(srv.log, []);
+  }
+});
+
+test('a list changed here after a take was cut off before it is combined, and clubs ask', async () => {
+  const clubs = (...cs) => JSON.stringify({ v: 1, list: cs.map(c => ({ c, k: 'k'.repeat(16) + c[0], n: `Club ${c[0]}` })) });
+  const start = { 'aa:first': '1', 'hub:opened': JSON.stringify({ lantern: 100 }), 'kit:clubs': clubs('AAAAAAAA'), 'kit:lang': 'en' };
+  const s = server(), a = signedIn(start), b = signedIn(start); await sync(a, s); await sync(b, s); await sync(a, s);
+  a.setItem('hub:opened', JSON.stringify({ lantern: 100, vine: 200 })); a.setItem('kit:lang', 'tr'); await sync(a, s);
+  await dies(b, 'kit:lang', () => sync(b, s));
+  b.setItem('hub:opened', JSON.stringify({ lantern: 900 })); // the root page notes a visit
+  assert.deepEqual((await sync(b, s)).choices ?? [], []); await sync(a, s);
+  for (const got of [a.getItem('hub:opened'), b.getItem('hub:opened'), (await s.body('site')).localStorage['hub:opened']]) assert.deepEqual(JSON.parse(got), { lantern: 900, vine: 200 });
+
+  a.setItem('kit:clubs', clubs('AAAAAAAA', 'BBBBBBBB')); a.setItem('kit:lang', 'de'); await sync(a, s);
+  await dies(b, 'kit:lang', () => sync(b, s));
+  b.setItem('kit:clubs', clubs('AAAAAAAA', 'CCCCCCCC'));
+  const out = await sync(b, s);
+  assert.deepEqual(out.choices, ['site'], 'the player is asked');
+  assert.deepEqual(JSON.parse((await s.body('site')).localStorage['kit:clubs']).list.map(x => x.c), ['AAAAAAAA', 'BBBBBBBB'], 'the club joined there is still in the account');
 });
