@@ -188,3 +188,5 @@ Fixed: cards that moved when a hurt crew was picked, a last tap that opened "Mor
 explained, stars shown on a lost line, trust and frost missing from How it works, an injury that hid a broken promise.
 Not built: they rarely weighed a promise, since a night off fits most plans. Their idea is a rule: let a promised night
 fall on a night that crew is badly needed, and show what breaking it would gain. The free nightly visit is a chore.
+They found line 6 easier than line 5 (one run, no storm fell); the bots say the opposite, 16 against 19 of 20.
+One fixed habit is still too good: always promising rest wins 15 of 20 on line 1 and 11 of 20 on line 6.

@@ -54,6 +54,8 @@ async function open(kind, width, height, { stored, search = '', still = false } 
     const real = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return /webgl/.test(type) || (all && this.id === 'valley') ? null : real.call(this, type, ...rest); };
   }, broken === 'picture');
+  // Seven frames a second, as a browser without a graphics card manages.
+  if (kind === 'slow') await context.addInitScript(() => { const real = requestAnimationFrame; window.requestAnimationFrame = f => setTimeout(() => real(f), 130); });
   if (broken === 'blank') await context.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.head.append(Object.assign(document.createElement('style'), { textContent: '#valley{opacity:0}' })); }));
   if (stored) await context.addInitScript(value => { localStorage['nighttrain:works'] ??= value; }, stored);
   const page = await context.newPage();
@@ -191,6 +193,8 @@ try {
     const tops = [], hurtOne = replay(HURT).crews.findIndex(c => c.hurt);
     for (const i of [(hurtOne + 1) % 4, hurtOne]) { await press(v, 'crew' + i); tops.push(await v.page.locator('#crew0').evaluate(b => Math.round(b.getBoundingClientRect().top))); }
     assert.ok(Math.abs(tops[0] - tops[1]) <= 2, `${v.name}: the crew cards moved from ${tops[0]} to ${tops[1]}`);
+    await v.page.keyboard.press('t');
+    assert.equal(await v.page.getAttribute('#job-camp', 'aria-pressed'), 'true', 'a key cannot send a hurt crew to work');
     await shot(v, 'hurt'); await v.context.close();
 
     // A wet bridge keeps everybody in: the page says what would change that.
@@ -211,6 +215,14 @@ try {
     console.log(`${v.name} ok`);
   }
   if (!only) {
+    // Without ?picture, a browser that draws 3D slowly gets the flat valley by itself.
+    {
+      const v = await open('slow', 390, 844);
+      assert.equal(await v.page.evaluate(() => document.body.dataset.picture), '3d', 'it starts in 3D');
+      await v.page.waitForFunction(() => document.body.dataset.picture === 'flat', null, { timeout: 15000 });
+      console.log(`slow 3D goes flat after ${await v.page.evaluate(() => (performance.now() / 1000).toFixed(1))} s`);
+      await v.context.close();
+    }
     // Reduced motion: Send goes straight to the result. Keys: a number picks, Enter sends.
     const v = await open('flat', 1440, 813, { still: true, search: '&keys=1' });
     await v.page.click('#play');

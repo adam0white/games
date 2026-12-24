@@ -378,7 +378,7 @@ function sendWord(after) {
   if (pass) return t('skipNight');
   const { events, said } = after.last, n = left(state) - left(after), rails = said.reduce((sum, r) => sum + (r.job === 'haul' ? r.out : 0), 0);
   const hurt = events.filter(e => e[0] === 'hurt').map(e => e[1]);
-  if (hurt.length) return t('sendHurt', { name: names(hurt) });
+  if (hurt.length) return t(broke(after).length ? 'sendBoth' : 'sendHurt', { name: names(hurt) });
   if (broke(after).length) return t('sendBreak', { name: names(broke(after).map(e => e[1])) });
   if (after.outcome === 'won') return t('sendWin');
   if (after.outcome) return t.count('sendLost', left(after));
@@ -733,7 +733,7 @@ function animate(now) {
   // A browser that draws 3D in software manages a few frames a second. Two spells of that in a row and the flat picture takes over; one is only a busy moment.
   if (document.body.dataset.picture === '3d' && !wanted && !document.hidden) {
     const gap = now - beat;
-    if (gap > 1000) slow = drawn = 0; else { slow += gap; drawn++; }
+    if (gap > 1000) slow = drawn = spells = 0; else { slow += gap; drawn++; }
     if (slow > 2500) { spells = drawn < 36 ? spells + 1 : 0; if (spells > 1) picture('flat'); slow = drawn = 0; }
   }
   beat = now;

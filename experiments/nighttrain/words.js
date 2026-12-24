@@ -52,7 +52,7 @@ const tables = { en: {
   oweBonus: 'You missed {name}’s bonus.', oweNight: 'You owe {name} a night in camp.',
   payNow: 'Pay {n} coin', paying: 'Paying {n} coin', giveCamp: 'Give them camp', campClears: 'Camp tonight settles it.', campOther: 'Tonight is the other night you promised, so one is still owed.', needCoin: 'That takes {n} coin.',
   send: 'Send crews · +{n} yards', 'send.one': 'Send crews · +1 yard', sendZero: 'Send anyway · 0 yards tonight', sendRails: 'Send crews · +{n} rails, 0 yards',
-  sendBreak: 'Send and break your word to {name}', sendHurt: 'Send and get {name}’s crew hurt', sendWin: 'Send crews and finish the line', sendLost: 'Send the last shift · {n} yards short', 'sendLost.one': 'Send the last shift · 1 yard short',
+  sendBreak: 'Send and break your word to {name}', sendHurt: 'Send and get {name} hurt', sendBoth: 'Send: {name} hurt, your word broken', sendWin: 'Send crews and finish the line', sendLost: 'Send the last shift · {n} yards short', 'sendLost.one': 'Send the last shift · 1 yard short',
   skipNight: 'Skip to dawn', skip: 'See results', unsafe: 'Dangerous tonight', and: ' and ',
 
   // First line, night by night
@@ -90,7 +90,7 @@ const tables = { en: {
   didKeptRest: 'You kept your word to {name}.', didKeptPay: 'You paid {name}’s bonus.', didBroke: 'You broke your word to {name}.',
   dawnYards: 'Night {k}: {n} yards done.', 'dawnYards.one': 'Night {k}: 1 yard done.', dawnNone: 'Night {k}: no yards done.', dawnRails: '{n} rails hauled.', dawnBuilt: 'A stretch is finished: +{n} coin.',
   dawnBrokeRest: 'You promised {name} a night off, then sent them to work.', dawnBrokePay: 'You missed the bonus you promised {name}.', dawnHeard: 'The other crews heard.',
-  dawnForced: '{name} went out only because you insisted, and will remember it.', dawnHurt: '{name}’s crew is hurt for two nights.',
+  dawnForced: '{name} went out only because you insisted, and will remember it.', dawnHurt: 'Hurt for two nights: {name}.',
   startTired: '{name} came straight from another job and starts tired.', startTiredMany: '{name} came straight from another job and start tired.', startTrust: 'Since the last line, trust has drifted halfway back to fair (50).',
   square0: 'Paid is paid. My crew will be on the bank before you are.', square1: 'You came back and made it right. Few do.',
   square2: 'Huh. I had a bet you wouldn’t.', square3: 'We’re square. The horses never held it against you.',
