@@ -153,3 +153,13 @@ assert.ok($('note').textContent.startsWith(puzzles[0].info), $('note').textConte
   click('r-way'); assert.match($('r-seat').textContent, /Supper is served/);
   console.log('The last turn opens on the way that wins.');
 }
+
+{ // Somebody out of reach: the first part can be laid, and Other way offers another start.
+  const S = await import('./sim.js'), { partWays } = await import('./ways.js'), s = start({ level: 1, seed: 1 });
+  const far = [...s.hs.map((h, i) => ['home' + i, h]), ...s.halls.map((h, i) => ['hall' + i, h])].find(([, h]) => S.price(s, S.route(s, h.c)) > s.planks && partWays(s, h.c).length > 1);
+  seed({ current: { v: 1, setup: s.setup, moves: [] }, unlocked: 1 }); await load(); click('resume');
+  aim(far[0]); assert.ok(!$('r-way').hidden, 'no other way for a line that can only be started'); assert.match($('r-way').textContent, /1 of/);
+  const note = $('voice').textContent; click('r-way'); assert.match($('r-way').textContent, /2 of/); assert.match(note, /planks away/); assert.match($('voice').textContent, /planks away/);
+  click('r-lay'); assert.deepEqual(JSON.parse(saves.get(key)).current.moves[0].line, partWays(s, far[1].c)[1].part);
+  console.log('Somebody out of reach: another start can be laid.');
+}

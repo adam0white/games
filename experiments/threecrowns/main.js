@@ -1,4 +1,4 @@
-import { approaches, opening as openOn, worth, forecast, doomed, noneKeeps, winKnown, fewestTurns, cutOff, findWin, before } from './ways.js';
+import { approaches, opening as openOn, worth, forecast, doomed, noneKeeps, winKnown, fewestTurns, cutOff, findWin, before, partWays } from './ways.js';
 import * as bots from './bots.js';
 import { books as BOOKS, slots as SLOTS, tidy, restore } from './storage.js';
 import { tableMap } from './map.js';
@@ -34,9 +34,10 @@ rec?.toggle($('record'));
 
 // Boards the reference bot wins: a seed that was never won could be a supper nobody can serve.
 // If a rule number in sim.js changes, run `node boards.mjs check`, and search again if a board is lost. After release the daily list only grows, with a new step.
-// boards.mjs also says what each level's list is ordered for.
+// boards.mjs also says what each level's list is ordered for. On level 4 the first eight are, by hand, the boards where a good plan made without
+// the rain is washed, blocked or lost by it (2026-12-24).
 const BOARDS = [[3, 4, 7, 9, 11, 12, 14, 1, 2, 5, 8, 10], [88, 4, 14, 16, 8, 1, 2, 3, 5, 6, 7, 9], [8, 24, 58, 71, 10, 12, 9, 17, 1, 7, 11, 14],
-  [98, 47, 3, 15, 27, 80, 115, 46, 89, 108, 111, 121], [9, 11, 13, 19, 40, 44, 47, 53, 56, 2, 58, 3], [129, 51, 68, 5, 6, 36, 53, 58, 59, 148, 61, 115]];
+  [3, 27, 47, 98, 80, 89, 108, 121, 15, 46, 115, 111], [9, 11, 13, 19, 40, 44, 47, 53, 56, 2, 58, 3], [129, 51, 68, 5, 6, 36, 53, 58, 59, 148, 61, 115]];
 const DAYS = [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 18, 21, 22, 24, 25, 26, 27, 28, 29, 34, 36, 37, 38, 41, 42, 43, 44, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 58, 60, 62, 64, 65, 66, 67, 68, 69,
   70, 71, 72, 73, 74, 79, 81, 82, 83, 84, 85, 86, 87, 88, 90, 91, 93, 94, 95, 96, 98, 99, 100, 105, 107, 108, 109, 111, 112, 114, 115, 117, 118, 120, 121, 122, 123, 124, 125, 126, 127,
   129, 130, 131, 132, 133, 134, 136, 137, 138, 140, 141, 142, 143, 147, 148, 149, 150, 151, 154, 157, 162, 165, 166, 167, 169, 173, 174, 176, 178, 179, 181], DAY_STEPS = [['', 120]], DAY_LEVEL = 4;
@@ -633,6 +634,7 @@ function goalLines() {
 let customWay = null;
 function alternatives() {
   const w = heard.w;
+  if (!w && scout && puzzle < 0) return starts(human(scout.w)); // out of reach today: the line can still set off another way
   if (!w || w.kind === 'keep' || puzzle >= 0) return; // in a puzzle the way is often the answer
   const to = person(w).c, first = openOn(state, to), rank = l => worth(state, l), routes = [...first && legal(state, first) ? [first] : [], ...approaches(state, to).filter(l => l.join() !== first?.join()).sort((a, b) => rank(b) - rank(a))]; // the way a tap opens on, then the best of the others
   const index = () => routes.findIndex(l => l.join() === line.join());
@@ -644,6 +646,12 @@ function alternatives() {
   const gain = rank(other) > rank(line) && rank(other), better = !!gain, gives = gain === 2 ? t('wayWins') : t('wayYes'); // the page says so, or a shut answer reads as a dead end
   b.classList.toggle('better', better); b.replaceChildren(t('another'), el('i', better ? gives : t('nextWay', { n: i + 1, m: routes.length }))); b.setAttribute('aria-label', t('anotherLong', { n: i + 1, m: routes.length }) + (better ? ' ' + gives : ''));
   b.onclick = () => { cue('back'); setLine(other); if (keyboard) focus(b); };
+}
+function starts(w) {
+  const list = partWays(state, person(w).c), i = list.findIndex(x => x.part.join() === line.join()); if (list.length < 2 || i < 0) return;
+  const { part, way } = list[(i + 1) % list.length], b = $('r-way'), n = { n: i + 1, m: list.length };
+  b.hidden = false; b.classList.toggle('better', false); b.replaceChildren(t('another'), el('i', t('nextWay', n))); b.setAttribute('aria-label', t('anotherLong', n));
+  b.onclick = () => { cue('back'); setLine(part, t('short', { name: nameOf(state, w), n: price(state, way), m: state.planks }) + ' ' + t('shortLay'), { ...ask(state, way), way }); pick = w; render(); if (keyboard) focus(b); };
 }
 function answers(box, none) {
   alternatives();

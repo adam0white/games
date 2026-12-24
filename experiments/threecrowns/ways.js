@@ -63,6 +63,20 @@ export function opening(s, to, yesOnly = false) {
   return best;
 }
 
+// Ways to a door that costs more than the planks in hand, each with the part that can be laid today. The cheapest way comes first.
+// A part that would end at somebody else's door is left out: it asks that person, and is no step on the way.
+const starts = new WeakMap();
+export function partWays(s, to) {
+  if (!starts.has(s)) starts.set(s, new Map());
+  const by = starts.get(s); if (by.has(to)) return by.get(to);
+  const rich = { ...s, planks: 99 }, out = new Map(), first = route(s, to);
+  for (const way of [...first ? [first] : [], ...approaches(rich, to)]) {
+    let part = way; while (part.length && !legal(s, part)) part = part.slice(0, -1);
+    if (part.length && part.length < way.length && !ask(s, part).w && !out.has(part.join())) out.set(part.join(), { part, way });
+  }
+  const list = [...out.values()]; by.set(to, list); return list;
+}
+
 // The projection includes rain, broken promises, the plank limit and the end of play.
 const seen = new WeakMap(); // a drag renders often, and each reply asks Human Framework again
 export function forecast(s, line, reply) {
