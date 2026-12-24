@@ -5,7 +5,7 @@ import * as T from '../kitchen/vendor/r187/three.module.js';
 //
 // view { figures, arrows, ghosts, marks, numbers, rings, team, trim, restart }   restart: they walk to these places, after a goal
 //   figures { id, side:'us'|'them', square (or null and bench:0|1), look:0..4 for ours, job:'press'|'mark'|'keep'|'guard'|'mid' for theirs,
-//             word, legs, max, hearts, tired, ball, chosen }
+//             legs, max, hearts, tired, ball, chosen }
 //   arrows  { from, to, style:'theirs1'|'theirs2'|'theirs3'|'run'|'order'|'refused'|'will'|'pass'|'shot', dash, bend, shut }
 //   ghosts  { id, square, tone:'order'|'will'|'them' }
 //   marks   { square, kind:'place'|'no'|'danger'|'take'|'covered'|'will'|'near', hot }
@@ -323,7 +323,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     m.onBeforeCompile = s => { s.uniforms.time = clock; s.vertexShader = 'attribute vec2 fx; varying vec2 vFx;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFx = fx;');
       s.fragmentShader = 'uniform float time; varying vec2 vFx;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'if (vFx.x > 1.5) { float w = fract(vFx.y * .45 - time * .9); outgoingLight = mix(outgoingLight, vec3(1.), .55 * smoothstep(.72, .95, w) * (1. - smoothstep(.95, 1., w))); } else if (vFx.x > .5) diffuseColor.a *= .78 + .22 * sin(time * 4.2 + vFx.y);\n#include <opaque_fragment>'); };
     const o = new T.Mesh(new T.BufferGeometry(), m); o.position.y = .022; o.renderOrder = 2; o.frustumCulled = false; scene.add(o); keep(o.geometry);
-    // Where a figure stands in front of one of their arrows, the arrow shows through him, weaker: an order needs to see where it goes.
+    // Where a figure stands in front of one of their arrows, a pass or a shot, the arrow shows through him, weaker: an order needs to see where it goes.
     const m2 = keep(m.clone()); m2.onBeforeCompile = m.onBeforeCompile; m2.depthFunc = T.GreaterDepth; m2.opacity = .85; m2.polygonOffset = false; const top = new T.Mesh(new T.BufferGeometry(), m2); top.position.y = .022; top.renderOrder = 7; top.frustumCulled = false; scene.add(top); keep(top.geometry);
     let P = [], C = [], F = [], through = [];
     const shape = (pts, c, a, fx = 0, s = null) => { col.set(c); pts.forEach(([x, z], k) => { P.push(x, 0, z); C.push(col.r, col.g, col.b, a); F.push(fx, s ? s[k] : 0); }); };
@@ -364,12 +364,12 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       },
     };
   })();
-  // Letters (his first and second choice) and words are cells of one drawn sheet.
+  // The letters of their arrows (his first and second choice) are cells of one drawn sheet.
   const sheet = document.createElement('canvas'); sheet.width = 1024; sheet.height = 512;
-  const sg = sheet.getContext('2d'), sheetMap = keep(new T.CanvasTexture(sheet)); sheetMap.colorSpace = T.SRGBColorSpace; sheetMap.anisotropy = 4; let written = null;
-  const signs = [[2.5, true], [8, false]].map(([order, depth]) => { const o = new T.Mesh(keep(new T.BufferGeometry()), keep(new T.MeshBasicMaterial({ map:sheetMap, transparent:true, depthWrite:false, depthTest:depth, side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3 }))); o.renderOrder = order; o.frustumCulled = false; o.visible = false; scene.add(o); return o; });
-  function letter(words) {
-    const key = words.join('|'); if (key === written) return; written = key;
+  const sg = sheet.getContext('2d'), sheetMap = keep(new T.CanvasTexture(sheet)); sheetMap.colorSpace = T.SRGBColorSpace; sheetMap.anisotropy = 4; let written = false;
+  const signs = (() => { const o = new T.Mesh(keep(new T.BufferGeometry()), keep(new T.MeshBasicMaterial({ map:sheetMap, transparent:true, depthWrite:false, depthTest:false, side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3 }))); o.renderOrder = 8; o.frustumCulled = false; o.visible = false; scene.add(o); return o; })();
+  function letters() {
+    if (written) return; written = true;
     sg.clearRect(0, 0, 1024, 512); sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.lineJoin = 'round';
     for (let n = 0; n < 3; n++) for (let s = 0; s < 3; s++) {       // rows of the sheet: he will do it, second choice, covered
       const x = 56 + (n * 3 + s) * 112, y = 60, on = s === 0;
@@ -377,7 +377,6 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       sg.font = '900 68px system-ui, sans-serif'; sg.fillStyle = s === 2 ? '#d5dbe8' : '#ffffff'; sg.fillText('ABC'[n], x, y + 4);
       if (s === 2) { sg.beginPath(); sg.moveTo(x - 34, y + 34); sg.lineTo(x + 34, y - 34); sg.lineWidth = 12; sg.strokeStyle = '#ffffff'; sg.stroke(); }
     }
-    words.slice(0, 8).forEach((w, k) => { const x = 256 + (k % 2) * 512, y = 176 + (k >> 1) * 96; sg.font = '900 74px system-ui, sans-serif'; sg.lineWidth = 14; sg.strokeStyle = 'rgba(70,8,24,.9)'; sg.strokeText(w, x, y, 490); sg.fillStyle = '#ffd9dd'; sg.fillText(w, x, y, 490); });
     sheetMap.needsUpdate = true;
   }
   const quads = (o, list) => { const p = [], uv = [], idx = []; for (const { c, u, v, x0, y0, x1, y1 } of list) { const b = p.length / 3; for (const [s, t] of [[-1,-1],[1,-1],[1,1],[-1,1]]) { p.push(c[0] + u[0] * s + v[0] * t, c[1] + u[1] * s + v[1] * t, c[2] + u[2] * s + v[2] * t); uv.push((s < 0 ? x0 : x1) / 1024, 1 - (t < 0 ? y1 : y0) / 512); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
@@ -461,7 +460,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   const ndc = (x, y, z) => v3.set(x, y, z).project(cam);
   // Fit: width decides the distance, height decides the tilt; height left over goes to the dugout and the crowd.
   function fit() {
-    const t = Math.tan(cam.fov * Math.PI / 360), roof = Math.max(40, H * .105) / H * 2, tight = .165; let top = tight;
+    const t = Math.tan(cam.fov * Math.PI / 360), roof = Math.max(52, H * .105) / H * 2, tight = .165; let top = tight;
     const far = (e, zb) => {      // width fills at our goal line, the point zb sits on the lower edge; answers where their bar lands
       const s = Math.sin(e), c = Math.cos(e), k = .985 * t / (s + .985 * t * c), near = (EX + .16) / (t * W / H);
       let d = 40; for (let j = 0; j < 30; j++) d = near + (EZ - zb + k * d) * c;
@@ -517,12 +516,11 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       if (s.max) for (let k = 0; k < s.max; k++) { const span = Math.min(.5, 2 / s.max), a = Math.PI / 2 + (s.max / 2 - k - 1) * span + .05; ink.ring(x, z + .02, .64, .17, k < (s.legs ?? 0) ? US : '#0d2b3a', k < (s.legs ?? 0) ? 1 : .75, 0, a, a + span - .1); }
     }
     for (const r of view.rings || []) { const [x, z] = spot(r.at); ink.ring(x, z + .02, r.size || .88, .13, r.color || US, 1, r.pulse === false ? 0 : 1); }
-    for (const a of view.arrows || []) { const { c, ...o } = ARROW[a.style] || ARROW.order, one = () => { const p = spot(a.from), q = spot(a.to); ink.arrow(p, q, a.shut ? '#a3aec3' : c, { ...o, ...(a.shut ? { w:.12, flow:false, a:.8 } : {}), ...(a.dash === undefined ? {} : { dash:a.dash }), ...(a.bend === undefined ? {} : { bend:a.bend }), ...(a.via === undefined ? {} : { bend:corner(p, q, centre(a.via)) }), ...(people.has(a.to) && !o.stop ? { stop:.62 } : {}) }); }; /^theirs/.test(a.style) ? ink.over(one) : one(); }
+    for (const a of view.arrows || []) { const { c, ...o } = ARROW[a.style] || ARROW.order, one = () => { const p = spot(a.from), q = spot(a.to); ink.arrow(p, q, a.shut ? '#a3aec3' : c, { ...o, ...(a.shut ? { w:.12, flow:false, a:.8 } : {}), ...(a.dash === undefined ? {} : { dash:a.dash }), ...(a.bend === undefined ? {} : { bend:a.bend }), ...(a.via === undefined ? {} : { bend:corner(p, q, centre(a.via)) }), ...(people.has(a.to) && !o.stop ? { stop:.62 } : {}) }); }; /^(theirs|pass|shot)/.test(a.style) ? ink.over(one) : one(); }
     ink.end();
-    const words = [...new Set((view.figures || []).map(f => f.word).filter(Boolean))]; letter(words);
-    quads(signs[0], (view.figures || []).filter(f => f.word && f.square != null).map(f => { const k = words.indexOf(f.word), [x, z] = centre(f.square); return { c:[x, .03, z + .74], u:[1.15, 0, 0], v:[0, 0, -.216], x0:(k % 2) * 512, x1:(k % 2) * 512 + 512, y0:128 + (k >> 1) * 96, y1:224 + (k >> 1) * 96 }; }));
+    letters();
     const se = Math.sin(base.e), ce = Math.cos(base.e);
-    quads(signs[1], (view.numbers || []).map(n => { const [x, z] = typeof n.at === 'number' ? centre(n.at) : spot(n.at), s = n.shut ? 2 : n.on ? 0 : 1, r = n.on && !n.shut ? .36 : .28, k = ((n.n - 1) * 3 + s) * 112, px = typeof n.at === 'number' ? GX / 2 - .42 : 0, pz = typeof n.at === 'number' ? -GZ / 2 + .48 : 0; return { c:[x + px, .1, z + pz], u:[r, 0, 0], v:[0, r * ce, -r * se], x0:k, x1:k + 112, y0:4, y1:116 }; }));
+    quads(signs, (view.numbers || []).map(n => { const [x, z] = typeof n.at === 'number' ? centre(n.at) : spot(n.at), s = n.shut ? 2 : n.on ? 0 : 1, r = n.on && !n.shut ? .36 : .28, k = ((n.n - 1) * 3 + s) * 112, px = typeof n.at === 'number' ? GX / 2 - .42 : 0, pz = typeof n.at === 'number' ? -GZ / 2 + .48 : 0; return { c:[x + px, .1, z + pz], u:[r, 0, 0], v:[0, r * ce, -r * se], x0:k, x1:k + 112, y0:4, y1:116 }; }));
     // Ghosts: a pale copy of the same person, drawn in two passes so that it stays one flat shape.
     const want = new Set();
     for (const g of view.ghosts || []) {
@@ -657,7 +655,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     return promise;
   }
   const run = (c, u, dt) => { if (c.over) return; if (!c.on) { c.on = true; c.start?.(); } c.tick(u, dt); if (u >= 1) { c.over = true; c.end?.(); } };
-  const marksOff = () => { ink.begin(); ink.end(); for (const o of signs) o.visible = false; for (const o of ghosts.values()) unrig(o); ghosts.clear(); };
+  const marksOff = () => { ink.begin(); ink.end(); signs.visible = false; for (const o of ghosts.values()) unrig(o); ghosts.clear(); };
   function finish() {
     if (!cut) return; const c = cut; for (const f of people.values()) { f.aim ??= pose({}); }
     mute = true; for (const x of c.clips) run(x, 1, 0); mute = false; cut = null; tense = 0; crowdJoy = [0, 0]; trail.on = false; trail.pts.length = 0; netT = null; freeze = 0; fresh = null; nets[0].push.value = nets[1].push.value = 0; dust.list = []; paper.list = []; shake = 0; lens = { zoom:1, x:0, z:0, k:0 };

@@ -69,7 +69,10 @@ The engine, the content, the page and the checks are at rules 6. What the page h
 - "Back one play" is hidden once the button says "Finished". It keeps its place.
 - "Back one play": `touch.js` reads the earlier states at every `open()`, from `view.history` or else from `opts.history`, and uses them only when the last of them is one play before the state it opens. So it works after a reload.
 - A moment and any other part of a match counts its own plays: `view.from` is the play it starts at ("Play 1 of 2").
-- Texts for the strip above the pitch fit two lines at 360 wide in both languages (measured 2026-12-23 for every text in `path.js`); a result may need three small lines. The forecast has one line: about 60 letters.
+- Texts for the strip above the pitch fit two lines at 360 wide in both languages (measured 2026-12-23 for every text in `path.js`); a result may need three small lines. The forecast wraps in two lines and has a fixed height, so Play never moves (measured 2026-12-24 in Chromium at 320, 360 and 390, both languages, 3D and drawn). A long line above the pitch grows down over the crowd, never over the score.
+- A goal of theirs stands on Play: red with "They score" for this play, orange with "Then they can shoot" for the next (`warn()` in `touch.js`). Compared with a sign on our goal and a red forecast strip: the button is what the finger goes to, and it covers nothing.
+- Names and job words are placed by `setLabels()` where they cover least of the heads, numbers and other labels. The words are text on the page, not painted on the grass. A job word without any room is left out; a touch on that opponent says it with its meaning.
+- A drag that gives a player the order he has already says so. A finger on a head means that player, also when somebody stands behind.
 - When the 3D picture is lost and is not back after two seconds in sight, `toDrawn()` in `touch.js` puts the drawn pitch in its place until the page is loaded again: same position, same orders; a film that runs ends and its play counts once.
 - "Speed of a play": `touch.js` reads the setting at every film and gives `play(list, pace)` 1.7 for Quick. Sounds hang on the film's steps, so they keep in step. What is written stays as long as in Calm.
 - A key or a second finger during a touch ends that touch (`deaf()`): its release gives no order.

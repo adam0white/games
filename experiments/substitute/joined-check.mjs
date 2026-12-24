@@ -520,6 +520,53 @@ for (const lang of ['en', 'tr']) await scene(lang + ': what a change costs is sa
   } finally { g.done(); }
 });
 
+// ----- what a first-time player did not see -----
+const { story } = await import('./touch.js');
+const sheetCss = (await import('node:fs')).readFileSync(new URL('./touch.css', import.meta.url), 'utf8'), rule = name => [...sheetCss.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => m[1].split(',').some(x => x.trim() === name)).map(m => m[2]).join(';');
+await scene('the forecast, the orders and the line wrap instead of being cut, and a long line grows away from the score', async () => {
+  for (const x of ['.tch-fore', '.tch .tch-fore', '.tch-fore b', '.tch-orders span', '.tch-orders .long', '.tch-line p']) assert.ok(!/nowrap|ellipsis|overflow:hidden/.test(rule(x)), x + ' {' + rule(x) + '}'); assert.match(rule('.tch-line p'), /inset:0 0 auto/);
+});
+for (const lang of ['en', 'tr']) await pitch(lang + ': a goal of theirs stands on Play before it is pressed, and Play stays usable', async (g, h, T) => {
+  const seen = { now:0, then:0, no:0 }, go = g.one('go'), hold = ['hold','hold','hold'];
+  for (let seed = 1; seed < 9; seed++) for (const team of [3, 5]) for (let s = v3.start({ team, seed }), n = 0; n < 8 && !s.outcome; n++) {
+    g.open(s); await g.frames(2); const next = v3.next(s, hold), r = story(s, next), what = r.key === 'theirs' || r.key === 'quick' ? 'now' : r.then === 'danger' || r.then === 'quick' ? 'then' : 'no'; seen[what]++;
+    assert.equal(next.goals[1] > s.goals[1], what === 'now', 'the sign is true'); assert.equal(go.classList.contains('danger'), what === 'now'); assert.equal(go.classList.contains('risk'), what === 'then'); assert.equal(go.textContent, T.play + (what === 'no' ? '' : T.warn[what])); assert.ok(!go.disabled);
+    if (r.then === 'quick' && what === 'then') assert.ok(g.screen.peek().drawn.marks.some(m => m.kind === 'danger' && String(m.square).startsWith('ourgoal')), 'the column of the next shot is marked');
+    s = next;
+  }
+  assert.ok(seen.now > 3 && seen.then > 3 && seen.no > 3, JSON.stringify(seen));
+}, 460, { query:'?lang=' + lang }, lang);
+for (const flat of [false, true]) await pitch((flat ? 'drawn' : '3D') + ': the name of the player further up does not lie on the head of the one in front of him', async (g, h) => {
+  for (const pos of [[5,1,2], [9,5,1], [8,4,14], [10,6,5]]) {
+    const s = v3.setPuzzle({ team:4, on:[0,1,2], bench:[], pos, opp:[16,12,15], jobs:['guard','mark','press'], side:0, k:1, limit:3, en:five }); g.open(s); await g.frames(5); const { seen } = g.screen.peek();
+    for (const [k, q] of pos.entries()) { const c = g.cell(q), e = c.querySelector('.pl'), num = x => parseFloat(x); assert.ok(e.style.top, 'the name has a place of its own'); const x = num(c.style.left) + num(e.style.left), y = num(c.style.top) + num(e.style.top);
+      for (const [j, r] of pos.entries()) { const [X, Y] = seen['p' + s.on[j]].head; if (j !== k) assert.ok(!(Math.abs(X - x) < 25 && Y + 8 > y && Y + 4 < y + 20), `${pos}: the name on ${q} covers the head on ${r}`); } }
+  }
+}, 460, { flat });
+for (const lang of ['en', 'tr']) await pitch(lang + ': a touch on one of theirs explains the word on him, also while somebody is chosen, and the line says so once', async (g, h, T) => {
+  for (const job of ['press','mark','keep','mid','guard','wait']) for (const side of [0, 1]) {
+    const s = v3.setPuzzle({ team:4, on:[0,1], bench:[], pos:[5,2], opp:[15,16], jobs:[job,'press'], side, k:side ? 1 : 0, limit:3, en:five }); g.open(s); await g.frames(3); await h.tap(15); assert.ok(h.line().includes(T.num(1)) && h.line().includes(T.job[job]), h.line()); assert.ok(side ? h.line().includes(T.jobRests(T.job[job])) : h.line().includes(T.hisJob[job]) || job === 'guard', h.line());
+    if (!side) { await h.tap(5); await h.tap(15); assert.ok(h.line().includes(T.job[job]), h.line()); assert.equal(g.screen.peek().calls[0], 'hold'); }
+  }
+  let told = 0; for (let seed = 1; seed < 12; seed++) for (let s = v3.start({ team:0, seed }), n = 0; n < 8 && !s.outcome; n++) { g.open(s); await g.frames(2); if (h.line().includes(T.jobTip)) told++; s = v3.next(s, ['hold','hold','hold']); } assert.ok(told <= 1, 'once');
+}, 460, { query:'?lang=' + lang }, lang);
+for (const flat of [false, true]) await pitch((flat ? 'drawn' : '3D') + ': a drag from two figures that overlap takes the nearer one by the head, and a drag that changes nothing says so', async (g, h, T) => {
+  const s = v3.setPuzzle({ team:4, on:[0,1,2], bench:[], pos:[5,1,2], opp:[16,8,15], jobs:['guard','mark','press'], side:0, k:1, limit:3, en:five }), box = g.root.querySelector('.tch');
+  const pull = async (from, to) => { const r = g.one('board').getBoundingClientRect(), ev = (type, [x, y], target) => { const e = { pointerId:1, isPrimary:true, button:0, clientX:x + (r.left || 0), clientY:y + (r.top || 0), target }; type === 'down' ? box.dispatch('pointerdown', e) : g.p.win.dispatch('pointer' + type, e); }; g.p.clock.now += 700; ev('down', from, g.cell(1)); await g.frames(2); const sel = g.screen.peek().sel; ev('move', to, g.cell(1)); await g.frames(2); ev('up', to, g.cell(1)); await g.frames(3); return sel; };
+  g.open(s); await g.frames(5); await h.drag(5, 9); assert.equal(g.screen.peek().calls[0], '9'); const { seen, spots } = g.screen.peek(), [x, y] = seen.p1.head;
+  if (!flat) assert.equal(await pull([x, y + 6], [spots[6].x, spots[6].y]), 1, 'her head is hers');
+  g.open(s); await g.frames(5); await h.drag(5, 9); await h.drag(5, 9); assert.equal(g.screen.peek().calls[0], '9'); assert.ok(h.line().includes(T.sameOrder('Efe')), h.line());
+  const near = v3.setPuzzle({ team:0, on:[0,1,2], bench:[], pos:[5,6,15], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five }); g.open(near); await g.frames(3); await h.tap(5); const pass = g.screen.peek().spots[6]; await pull([pass.x, pass.y + 10], [g.screen.peek().spots[7].x, pass.y - 6]); assert.deepEqual(h.calls(), ['hold','7','hold'], 'from the word of a pass, the drag moves the team-mate under it');
+}, 460, { flat });
+await scene('3D: the arrow of a pass and of a shot shows through a figure that stands in front of it', async () => {
+  const { Object3D, GreaterDepth } = await import('../kitchen/vendor/r187/three.module.js'), add = Object3D.prototype.add, through = []; Object3D.prototype.add = function (...l) { for (const o of l) if (o.material?.depthFunc === GreaterDepth) through.push(o); return add.apply(this, l); };
+  const s = v3.setPuzzle({ team:0, on:[0,1], bench:[], pos:[1,9], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five }); let g; try { g = await pitch3d(460); g.open(s); await g.frames(3); } finally { Object3D.prototype.add = add; }
+  try { const h = hand(g), shown = () => through.some(o => o.visible && o.geometry.attributes.position?.count > 0); assert.ok(through.length > 0);
+    assert.ok(!shown(), 'nothing is ordered'); await h.drag(1, 9); assert.equal(h.calls()[0], 'pass1'); await g.frames(3); assert.ok(shown(), 'the pass');
+    g.open(two({ pos:[13,5], opp:[19] })); await g.frames(3); await h.tap(13); g.p.clock.now += 700; g.press(g.cell('goal')); await g.frames(3); assert.equal(h.calls()[0], 'shoot'); assert.ok(shown(), 'the shot');
+  } finally { g.done(); }
+});
+
 if (failed.length) { console.error(`joined: ${failed.length} of ${ran} scenes failed\n` + failed.join('\n')); process.exit(1); }
 console.log(`joined: ${ran} scenes passed in ${(Number(process.hrtime.bigint() - from) / 1e9).toFixed(1)} s`);
 process.exit(0);

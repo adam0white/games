@@ -26,7 +26,7 @@ import { words } from './touch-words.js';
 const A = (a, i) => a.indexOf(i), html = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
 const name = id => squad[id].name;
 const BACK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/></svg>';
-let several = 0, legsAt = null, keeperAt = null;      // plays with two orders or more; the states at which the line explained stamina and the keeper, once each
+let several = 0, legsAt = null, keeperAt = null, jobsAt = null;      // plays with two orders or more; the states at which the line explained stamina and the keeper, once each
 let spentAt = null;      // the state at which the line said that the bench is the cure for a player without stamina, once
 let heartDue = false, heartAt = null;      // a heart has changed; the state at which the line explained hearts, once
 let taught = 0;      // how often the line has said how to give an order; after that it says who the chosen player is
@@ -248,10 +248,10 @@ export function playScreen(root, opts = {}) {
   }
   const ahead = q => cells.map((_, x) => x).filter(x => col(x) === col(q) && row(x) > row(q)), behind = q => cells.map((_, x) => x).filter(x => col(x) === col(q) && row(x) < row(q));
   function picture() {
-    const plan = t, figures = [], arrows = [], ghosts = [], marks = [], numbers = [], rings = [], keepWords = sel < 0 && !over_all();
+    const plan = t, figures = [], arrows = [], ghosts = [], marks = [], numbers = [], rings = [];
     plan.on.forEach((id, k) => figures.push({ id:'p' + id, side:'us', look:id, square:(over_all() && s.end && !resetAfter() ? s.end.pos : plan.pos)[k], hearts:plan.hearts[id], tired:plan.en[id] < 1, ball:plan.side === 0 && plan.k === k, chosen:sel === k }));
     if (benchShown()) plan.bench.forEach((id, b) => figures.push({ id:'p' + id, side:'us', look:id, square:null, bench:b, hearts:plan.hearts[id] }));
-    plan.opp.forEach((q, i) => figures.push({ id:'o' + i, side:'them', job:plan.jobs[i], square:q, word:keepWords ? T.job[plan.jobs[i]] : '', ball:plan.side === 1 && plan.k === i }));
+    plan.opp.forEach((q, i) => figures.push({ id:'o' + i, side:'them', job:plan.jobs[i], square:q, ball:plan.side === 1 && plan.k === i }));
     if (F) {
       const ev = f => F.events.some(f), won = F.goal === 0, end = F.end, tackled = F.tackles.find(x => x.side === 0);
       // Theirs. An arrow that will not be walked to its end is drawn shut.
@@ -278,6 +278,8 @@ export function playScreen(root, opts = {}) {
       if (!over_all()) {
         const g = guide(), k = sel >= 0 ? places.some(m => m.order === 'shoot' && m.tone !== 'no' && !m.spent) ? sel : -1 : need() >= 0 && g.orders.includes('shoot') ? need() : F.acts.indexOf('shoot'); if (k >= 0) for (const q of ahead(plan.pos[k])) marks.push({ square:q, kind:'lane' });
         const from = plan.side === 1 && theyScore(plan) ? tackled ? -1 : plan.opp[plan.k] : F.goal < 0 && N.side === 1 && !N.outcome && theyScore(N) ? end.opp[N.k] : -1; if (from >= 0) for (const q of behind(from)) marks.push({ square:q, kind:'theirlane' });
+        // A shot at once in the next play: its goal is marked now, while a player can still go into the column.
+        const soon = F.goal < 0 && !N.outcome ? scoresAtOnce(N) : null; if (soon) { marks.push({ square:`ourgoal:${soon.at}`, kind:'danger' }); for (const q of behind(soon.from)) if (!marks.some(m => m.square === q && m.kind === 'theirlane')) marks.push({ square:q, kind:'theirlane' }); }
       }
       if (look >= 0) {
         const f = follows(look); if (f) rings.push({ at:f, color:'#ff4b5c' });
@@ -324,6 +326,26 @@ export function playScreen(root, opts = {}) {
     return `<span class="nr${hot ? ' hot' : ''}" style="left:${(x - lens[q].l).toFixed(0)}px;top:${(Math.max(8, y) - lens[q].t).toFixed(0)}px">${i + 1}${hot ? row(to) < row(q) ? '↓' : row(to) > row(q) ? '↑' : col(to) < col(q) ? '←' : '→' : ''}</span>`;
   };
 
+  // Where the names, and the words of their jobs, stand: at the feet, or beside them when that covers somebody. Each takes the place that covers least of the heads, bodies, numbers and labels.
+  // tags: the box of every name, which a finger on it means.
+  let tags = [];
+  function setLabels() {
+    // The word on a place stays inside the board.
+    for (const { m } of pills) { const el = m.q >= 0 && cells[m.q]?.querySelector('.do'); if (!el) continue; const half = el.offsetWidth / 2 * (hover?.order === m.order ? 1.2 : 1) + 2, x = lens[m.q].x, to = Math.max(half, Math.min(box2[0] - half, x)); if (to !== x) el.style.marginLeft = (to - x).toFixed(0) + 'px'; }
+    tags = []; const men = [...slots(t).map(k => [P(k), t.pos[k]]), ...t.opp.map((q, i) => ['o' + i, q])].filter(([, q]) => q >= 0).map(([id, q]) => { const [x, y] = V.project(id, 'head'), foot = V.project(q)[1]; return { id, q, x, y, foot }; });
+    const boxOf = (x, y, w, h) => [x - w / 2, y, x + w / 2, y + h], over = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    const taken = men.flatMap(m => { const el = cells[m.q].querySelector('.nr'), head = Math.min(30, (m.foot - m.y) * .5); return [[boxOf(m.x, m.y, 30, head), 4, m.id], [boxOf(m.x, m.y + head, 28, m.foot - m.y - head), 1.4, m.id], ...(el ? [[boxOf(parseFloat(el.style.left) + lens[m.q].l, parseFloat(el.style.top) + lens[m.q].t - 11, el.classList.contains('hot') ? 40 : 21, 21), 9, '']] : [])]; });
+    for (const m of [...men].sort((a, b) => a.id[0] === b.id[0] ? b.q - a.q : a.id[0] === 'p' ? -1 : 1)) {
+      const el = cells[m.q].querySelector('.pl,.mn'); if (!el) continue; const c = lens[m.q], ours = m.id[0] === 'p', id = ours ? +m.id.slice(1) : -1, two = el.classList.contains('tight');
+      const w = ours ? two ? 62 : Math.max(el.offsetWidth || 0, 30 + name(id).length * 7) : el.offsetWidth || 50, h = ours ? two ? 33 : 20 : 15, side = w / 2 + 13, low = c.b - h, mid = Math.min(low, m.foot - 9), up = m.y + (m.foot - m.y) * .4;
+      let best = null; for (const [n, [x, y]] of [[c.x, low], [c.x, mid], [m.x + side, mid], [m.x - side, mid], [m.x + side, up], [m.x - side, up], [m.x + side, low], [m.x - side, low], [m.x + side, m.y + 2], [m.x - side, m.y + 2]].entries()) {
+        const X = Math.max(w / 2 + 2, Math.min(box2[0] - w / 2 - 2, x)), Y = Math.max(2, Math.min(box2[1] - h - 1, y)), b = boxOf(X, Y, w, h), cost = n * 14 + taken.reduce((sum, [r, much, who]) => sum + over(b, r) * (who === m.id ? much * .5 : much), 0); if (!best || cost < best.cost) best = { cost, X, Y, b, over:cost - n * 14 };
+      }
+      if (!ours && best.over > 250) { el.style.visibility = 'hidden'; continue; }      // no room at all: a touch on him says the word
+      Object.assign(el.style, { left:(best.X - c.l).toFixed(0) + 'px', top:(best.Y - c.t).toFixed(0) + 'px', bottom:'auto' }); taken.push([best.b, 9, '']); if (ours) tags.push({ k:A(t.on, id), q:m.q, b:best.b });
+    }
+  }
+
   function draw() {
     if (!s || box.hidden) return; plan(); if (!lens.length || stopped) return;      // no size yet: fit() draws when there is one
     if (film) { frame(); return; }
@@ -336,7 +358,7 @@ export function playScreen(root, opts = {}) {
         const id = t.on[k], sore = t.sore[id]; L.push(who(k)); if (t.side === 0 && t.k === k) L.push(T.ball); L.push(T.has(t.en[id], squad[id].max, t.hearts[id])); if (sore >= 0) L.push(T.soreAt(name(sore)).trim());
         if (!m || m.what === 'hold') h += `<span class="pl e${col(q)}${beside(t.pos) && !guide() ? ' tight' : ''}${sel === k ? ' on' : ''}${F?.asked[k].cause ? ' no' : ''}"><b>${who(k)}</b>${guide() ? '' : bars(id, !beside(t.pos) && (sel === k && !places.some(m => m.x >= 0 && row(m.q) === row(q)) || legsAt === s && sel < 0 && k === slots(t).find(x => t.en[t.on[x]] < squad[t.on[x]].max)), k)}${sore >= 0 && t.on.includes(sore) ? '<u>!</u>' : ''}</span>`;
         if (sel === k) L.push(T.chosen); if (calls[k] !== 'hold') L.push(T.order(T.does[passTo(calls[k]) >= 0 ? 'pass' : kind(t, k, calls[k])](...args(k, calls[k]))));
-      } else if (i >= 0) { L.push(T.theirMan(i + 1) + ', ' + T.job[t.jobs[i]].toLocaleLowerCase(lang())); if (t.side === 1 && t.k === i) L.push(T.ball); h += badge(i, q); if (flat && !m && sel < 0) h += `<span class="mn${t.side === 1 && t.k === i ? ' b' : ''}">${T.job[t.jobs[i]]}</span>`; }
+      } else if (i >= 0) { L.push(T.theirMan(i + 1) + ', ' + T.job[t.jobs[i]].toLocaleLowerCase(lang())); if (t.side === 1 && t.k === i) L.push(T.ball); h += badge(i, q); if (!m && sel < 0) h += `<span class="mn${t.side === 1 && t.k === i ? ' b' : ''}">${T.job[t.jobs[i]]}</span>`; }
       else L.push(T.empty);
       if (!over_all()) { for (const x of n) if (t.intent.acts[x - 1].at === q) L.push(T.numbered(x)); if (did('robbed', e => e.at === q && e.k === k)) L.push(T.red); else if (comes(q)) L.push(T.comes); }
       if (m && m.what !== 'hold') {
@@ -346,6 +368,7 @@ export function playScreen(root, opts = {}) {
       if (b.innerHTML !== h) b.innerHTML = h;
       b.setAttribute('aria-label', `${L.map(x => x.replace(/\.$/, '')).join(', ')}. ${T.place(row(q) + 1, COLS[col(q)])}`); b.tabIndex = m || k >= 0 || i >= 0 ? 0 : -1; b.setAttribute('aria-pressed', String(sel >= 0 && k === sel));
     });
+    setLabels();
     const sh = places.find(m => m.order === 'shoot'); goalB.innerHTML = sh ? `<span class="do ${sh.e.tone}${hover?.order === 'shoot' ? ' hot' : ''}">${sh.e.tone === 'no' ? '<s>✕</s>' : ''}${sh.word}</span>` : ''; goalB.tabIndex = sh ? 0 : -1;
     goalB.setAttribute('aria-label', (sh ? `${sh.word}${sh.e.tone !== 'plain' ? ', ' + T.tone[sh.e.tone] : ''}. ` : '') + T.goalButton);
     if (sh) { const x = V.project(`theirgoal:${col(t.pos[sel])}`)[0], pill = goalB.firstChild; pill.style.left = x - parseFloat(goalB.style.left) + 'px'; pills.push({ m:sh, x, y:parseFloat(goalB.style.top) + 22 }); }
@@ -393,6 +416,7 @@ export function playScreen(root, opts = {}) {
       const out = slots(t).find(k => t.en[t.on[k]] < 1); if (out !== undefined && s.subs && !sub && s.bench.some(id => s.en[id] > 0) && (!spentAt || spentAt === s)) { spentAt = s; return T.spentTip(who(out)); }
       if (legsAt === s) return T.legTip; if (heartDue && !heartAt || heartAt === s) { heartAt = s; return T.heartTip; }
       if (t.side === 0 && row(t.pos[t.k]) > 1 && (!keeperAt || keeperAt === s) && F?.events.some(e => e.t === 'run' && isKeeper(e.i))) { keeperAt = s; return T.keeperTip; }
+      if (t.side === 0 && !s.puzzle && s.turn > 0 && (!jobsAt || jobsAt === s)) { jobsAt = s; return T.jobTip; }
     }
     if (t.side === 1) return T.theirs(t.intent.acts.filter(a => a.act !== 'hold').length, t.k + 1);
     if (shot) return T.canShoot(who(t.k)); if (chaser >= 0) return (gift(t, t.k) === 'shield' && t.en[t.on[t.k]] > 0 ? T.chasedHold : T.chased)(who(t.k), chaser + 1);
@@ -428,11 +452,19 @@ export function playScreen(root, opts = {}) {
     if (show) { const [word, left] = T.benchLeft(s.subs - (sub ? 1 : 0)), h = `<span><b>${word}</b>${left}</span>` + t.bench.map((id, b) => { const undo = sub && sub[1] === b; return `<button type="button" data-n="${b}" class="${coming === b ? 'on' : ''}${undo ? ' un' : ''}${!s.subs && !sub ? ' off' : ''}" aria-pressed="${coming === b}" aria-label="${undo ? T.undo + ', ' : ''}${T.benchButton(name(id), t.en[id], squad[id].max, t.hearts[id])}"><b>${name(id)}</b>${undo ? `<small>${T.undo}</small>` : bars(id)}</button>`; }).join(''); if (bs.innerHTML !== h) { const had = bs.contains(document.activeElement) ? document.activeElement.dataset.n : null; bs.innerHTML = h; if (had !== null) bs.querySelector(`[data-n="${had}"]`)?.focus(); } }
     const bk = $('back'); bk.hidden = !view.canBack || !past.length || over_all(); $('dock').classList.toggle('keep', Boolean(view.canBack)); { const w = backN > 1 ? T.backBy(backN) : T.back; if (bk.textContent !== w) bk.innerHTML = `${BACK}<span>${w}</span>`; } bk.disabled = Boolean(film);
     go.textContent = film ? T.skip : over_all() ? T.over : T.play; go.classList.toggle('ready', !film && !over_all() && calls.some(c => c !== 'hold') && wait < 0 && st < 0); go.classList.toggle('skip', Boolean(film)); go.setAttribute('aria-disabled', String(over_all() || st >= 0)); go.classList.toggle('wait', !film && !over_all() && (st >= 0 || wait >= 0));
-    crowd();
+    warn(film || over_all() || st >= 0 || wait >= 0); fitOrders(); crowd();
   }
-  // The line has the height of two lines of text. A longer one gets smaller letters, then room for three lines, and only then grows upwards, over the score and never over the pitch.
-  const fitLine = p => { const most = p.className === 'ask' ? 84 : $('line').clientHeight + 1; p.style.fontSize = p.style.padding = p.style.lineHeight = ''; for (let z = 14; z >= 12.5 && p.scrollHeight > most; z -= .5) p.style.fontSize = z + 'px'; if (p.className !== 'ask' && p.scrollHeight > most) Object.assign(p.style, { fontSize:'12px', padding:'0 12px', lineHeight:'1.15' }); };
-  const shrink = el => { el.style.fontSize = ''; for (let z = 15; z >= 11 && el.scrollWidth > el.clientWidth + 1; z -= .5) el.style.fontSize = z + 'px'; };
+  // The line has the height of two lines of text. A longer one gets smaller letters, and a still longer one grows downwards over the crowd: never over the score, the menu or a player.
+  const fitLine = p => { const most = p.className === 'ask' ? 84 : $('line').clientHeight + 1, room = Math.max(most, $('line').clientHeight + 4 + Math.min(40, ...t.opp.map((_, i) => V.project('o' + i, 'head')[1] - 14))); p.style.fontSize = p.style.padding = p.style.lineHeight = ''; for (let z = 14; z >= 13 && p.scrollHeight > most; z -= .5) p.style.fontSize = z + 'px'; if (p.className !== 'ask' && p.scrollHeight > room) Object.assign(p.style, { fontSize:'12px', padding:'0 12px', lineHeight:'1.15' }); };
+  // The forecast wraps, and its letters get smaller until every line of it fits. Nothing in it is ever cut.
+  const shrink = () => { const f = $('fore'); f.style.fontSize = ''; for (let z = 15; z >= 11 && f.scrollHeight > f.clientHeight + 1; z -= .5) f.style.fontSize = z + 'px'; };
+  // An order of two lines gets smaller letters.
+  const fitOrders = () => { for (const x of $('orders').querySelectorAll('span')) { x.className = ''; if (x.scrollHeight > 20 || x.scrollWidth > x.clientWidth + 1) x.className = 'long'; } };
+  // A goal of theirs, or a shot that comes in the next play, stands on Play itself: nobody presses it without reading that.
+  function warn(off) {
+    const r = off || !kept ? null : story(t, kept.N), what = !r ? '' : r.key === 'theirs' || r.key === 'quick' ? 'now' : r.then === 'danger' || r.then === 'quick' ? 'then' : '';
+    go.classList.toggle('danger', what === 'now'); go.classList.toggle('risk', what === 'then'); if (what) go.innerHTML = `${T.play}<small>${T.warn[what]}</small>`; if (what) go.setAttribute('aria-label', `${T.play}: ${T.warn[what]}`); else go.removeAttribute('aria-label');
+  }
   function crowd() { if (over_all() || !s) return; const r = t.side === 0 ? row(t.pos[t.k]) / 4 : 1 - row(t.opp[t.k]) / 4, hot = t.side === 0 ? canScore(t) : theyScore(t); if (!film) snd.crowd(hot ? .85 : Math.max(s.turn === s.limit - 1 && !s.puzzle ? .5 : 0, r * .55)); }
   let heard = '';
   const hear = x => { if (x === heard) x += '\u00a0'; heard = x; $('sr').textContent = x; };
@@ -458,9 +490,10 @@ export function playScreen(root, opts = {}) {
     let m = null, best = 1; if (sel >= 0) for (const p of pills) { const d = Math.max(Math.abs(p.x - x) / 38, Math.abs(p.y - y) / 19); if (d < best) { best = d; m = p.m; } }
     if (y < 0 || x < 0 || x > box2[0] || y > box2[1]) return { m:null, k:-1, i:-1, q:null, goal:null, out:true, x, y };
     const p = V.pick(x, y); let id = p.person; const owner = q => t.pos.includes(q) ? P(t.pos.indexOf(q)) : t.opp.includes(q) ? 'o' + t.opp.indexOf(q) : null;
-    // A name lies over the head of whoever stands a row nearer, and so do the feet: both belong to the player further up.
-    const named = t.pos.findIndex(q => Math.abs(lens[q].x - x) < 40 && y > lens[q].b - 23 && y < lens[q].b + 2), up = p.ground === null ? null : owner(p.ground);
-    if (named >= 0) id = P(named); else if (id && up && up !== id && y < V.project(id, 'head')[1] + 14) id = up;
+    // A name belongs to its player. So do the feet of the player further up, where they show above the hair of whoever stands a row nearer.
+    // While somebody is chosen, a free square under a name is that square. The middle of a figure is always that figure, also where the name of a neighbour reaches it.
+    const free = q => q !== null && !t.pos.includes(q) && !t.opp.includes(q), whose = p.ground === null ? null : owner(p.ground), middle = whose && Math.abs(V.project(whose, 'head')[0] - x) < 13 ? p.ground : -1, tag = tags.find(({ b, q }) => x > b[0] - 3 && x < b[2] + 3 && y > b[1] - 2 && y < b[3] + 2 && (middle < 0 || middle === q) && !(sel >= 0 && q !== p.ground && free(p.ground))), named = tag ? tag.k : -1, up = p.ground === null ? null : owner(p.ground);
+    if (named >= 0) id = P(named); else if (id && up && up !== id && y < V.project(id, 'head')[1] + 4) id = up;
     // The one who is dragged stands in front of the square ahead. There the finger means the square.
     if (D?.drag && D.mine >= 0 && D.mine === sel && id === P(sel) && p.ground !== null && p.ground !== t.pos[sel] && Math.hypot(x - D.x, y - D.y) > 24) id = owner(p.ground);
     // A ghost is that player where he will stand: with the ball chosen it takes the pass, with nobody chosen it chooses him.
@@ -474,7 +507,8 @@ export function playScreen(root, opts = {}) {
   // One of theirs, a square or a goal, touched or held with nobody chosen.
   function about(h) {
     look = h.i;
-    if (h.i >= 0) return `${T.num(h.i + 1)}. ` + (t.side === 1 && t.k === h.i ? T.heCarries(theyScore(t) ? -1 : t.intent.acts.filter(a => a.act !== 'hold').length) : t.side === 1 ? isKeeper(h.i) ? T.keeperOff : T.jobOff : (t.jobs[h.i] === 'guard' && nobodyUp(h.i) ? T.guardBall : T.hisJob[t.jobs[h.i]]) + (isKeeper(h.i) && t.side === 0 && F?.events.some(e => e.t === 'run' && e.i === h.i) ? ' ' + T.keeperTip : ''));
+    const job = h.i >= 0 && T.job[t.jobs[h.i]];      // the word that stands on him, then what it means
+    if (h.i >= 0) return `${T.num(h.i + 1)}${t.side === 0 ? `, ${job}: ` : '. '}` + (t.side === 1 && t.k === h.i ? T.heCarries(theyScore(t) ? -1 : t.intent.acts.filter(a => a.act !== 'hold').length) : t.side === 1 ? `${isKeeper(h.i) ? T.keeperOff : T.jobOff} ${T.jobRests(job)}` : (t.jobs[h.i] === 'guard' && nobodyUp(h.i) ? T.guardBall : T.hisJob[t.jobs[h.i]]) + (isKeeper(h.i) && t.side === 0 && F?.events.some(e => e.t === 'run' && e.i === h.i) ? ' ' + T.keeperTip : ''));
     if (h.k >= 0) { const id = t.on[h.k]; return `${T.has(t.en[id], squad[id].max, t.hearts[id])} ${T.about[id](t.met.includes(squad[id].gift))}${t.sore[id] >= 0 ? T.soreAt(name(t.sore[id])) : ''}`; }
     if (h.goal === 'theirgoal') return T.goalUp; if (h.goal) return T.goalDown; if (h.q === null) return T.not.off();
     const n = onArrow(h.q)[0]; if (n) { const a = t.intent.acts[n - 1]; return T.arrowOn(n, a.act === 'pass', two() ? 2 : 1) + (a.then ? T.arrowQuick(a.shut >= 0 ? who(a.shut) : '') : ''); } if (comes(h.q)) return T.arrowTo;
@@ -486,7 +520,7 @@ export function playScreen(root, opts = {}) {
       const g = target(h); if (g?.fork) return asks(g.fork);
       if (g?.m) { if (g.m.order === 'hold') { const p = who(sel); give(g.m); return answer(T.stays(p), 'press'); } return give(g.m); }
       if (h.k >= 0) { const from = sel, mine = t.side === 0 && t.k === from; choose(h.k); if (mine && g?.o) refuse(from, g.o); return; }
-      if (g?.o) return refuse(sel, g.o);
+      if (g?.o) { refuse(sel, g.o); if (h.i >= 0 && t.side === 0) toast.text += ' ' + about(h); return; }      // whoever taps one of theirs also reads who that is
       if (h.goal === 'ourgoal') return answer(T.not.ownGoal);
       sel = -1; return answer(about(h));
     }
@@ -593,7 +627,7 @@ export function playScreen(root, opts = {}) {
     if (n) { clear(); draw(); D = { id:e.pointerId, x, y, bench:+n.dataset.n }; return; }
     if (!e.target.closest('.tch-board')) { clear(); draw(); return; } e.preventDefault();
     clear(); if (over_all()) { D = { id:e.pointerId, dead:true }; answer(T.finished); draw(); return; }
-    const h = under(x, y), g = sel >= 0 ? target(h) : null; D = { id:e.pointerId, x, y, h, was:sel, mine:h.k >= 0 && !h.m ? h.k : -1, g };
+    const h = under(x, y), g = sel >= 0 ? target(h) : null; D = { id:e.pointerId, x, y, h, was:sel, mine:h.m?.x >= 0 ? h.m.x : h.k >= 0 && !h.m ? h.k : -1, g };      // a drag from a team-mate moves him, also while a pass to him stands on offer
     if (D.mine >= 0 && sel < 0 && coming < 0) { const gd = guide(); if (!gd || gd.k === undefined || gd.k === D.mine) { sel = D.mine; taught++; D.fresh = true; snd.cue('press'); } }
     try { board.setPointerCapture?.(e.pointerId); } catch {}
     D.timer = setTimeout(() => { if (!D || D.drag || D.dead) return; D.held = true; look = -1; const m = D.g?.m; note = m && m.order !== 'hold' ? sentence(sel, m) : D.g?.fork ? D.g.fork.text : D.g?.o && D.h.k < 0 ? reason(sel, D.g.o).text : about(D.h); if (D.h.k >= 0 && !(m && m.order !== 'hold')) note = `${who(D.h.k)}. ${note}`; if (m && m.order !== 'hold') hover = m; event('read'); hear(note); draw(); }, 450);
@@ -621,8 +655,8 @@ export function playScreen(root, opts = {}) {
     if (d.held && !d.drag) { hover = null; if (d.fresh) sel = -1; draw(); return; }        // reading gives no order; the sentence stays until the next touch
     if (d.drag) {
       note = ''; if (d.idle) { hover = null; const g = guide(); answer(d.mine >= 0 && g ? T.not.lesson(say(g.text)) : T.dragFrom); draw(); return; }
-      if (hover) { give(hover); draw(); return; } const g = d.g2; if (d.h2?.k === sel && !d.h2.m) { answer(T.not.outside); draw(); return; } hover = null;
-      if (g?.fork) { asks(g.fork); draw(); return; } if (g?.m) { draw(); return; } if (g?.o) refuse(sel, g.o); else answer(d.h2?.goal === 'ourgoal' ? T.not.ownGoal : T.not.outside); draw(); return;
+      if (hover) { const k = sel, same = calls[k] === hover.order; give(hover); if (same && standing() < 0) answer(T.sameOrder(who(k))); draw(); return; } const g = d.g2; if (d.h2?.k === sel && !d.h2.m) { answer(T.not.outside); draw(); return; } hover = null;
+      if (g?.fork) { asks(g.fork); draw(); return; } if (g?.m) { answer(T.not.outside); draw(); return; } if (g?.o) refuse(sel, g.o); else answer(d.h2?.goal === 'ourgoal' ? T.not.ownGoal : T.not.outside); draw(); return;
     }
     if (d.fresh) { hear(T.choose(who(sel))); draw(); return; }
     act(d.h); draw();

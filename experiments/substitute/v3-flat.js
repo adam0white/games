@@ -2,7 +2,7 @@ import { pitchman, TALL } from './coach-figures.js';
 
 // The pitch for a browser without WebGL 2: seen from above, drawn as SVG. It takes the same calls, the same view and the same film as
 // stage() in v3-stage.js, where both are described, so touch.js does not need to know which one it has. No bench: it stands below the pitch.
-const COLS = 4, ROWS = 5, TOP = 44, LOW = 17, SIDE = 8;
+const COLS = 4, ROWS = 5, TOP = 54, LOW = 17, SIDE = 8;
 const US = '#ffd23f', THEM = '#ff4356', FREE = '#ffffff', WILL = '#b58cff', INK = '#0b2a1c';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), part = (u, a, b) => clamp((u - a) / (b - a), 0, 1), n1 = x => x.toFixed(1);
 const ARROW = { theirs1:[THEM, 9, 1], theirs2:['#c93b52', 5, 0], theirs3:['#9c3a50', 5, 0], theirshot:['#ff8a1f', 10, 1], theirshot2:['#d9771f', 5, 0], run:['#ff9aa5', 5, 0], order:[US, 8, 0], refused:['#cfd6e6', 5, 0], will:[WILL, 8, 0], pass:[FREE, 6, 1], shot:[FREE, 9, 1] };      // colour, width, moving dashes. theirshot: a shot of theirs; theirshot2: one that follows the arrow he does not take now
