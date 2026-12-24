@@ -66,7 +66,7 @@ function age(t, now, { t: word, num }) {
 
 export function renderRoom(doc, club, room, { t, num, lang, link = href => withLab(withLang(href, lang)), view = {}, changed, botRows = [] }) {
   const box = el(doc, 'section', 'club-room');
-  const lend = () => { const me = room.here?.find(p => p.me); lendLabel(me ? labelWords(me.w, lang) : ''); }; // the name to start with (kit/my-name.js)
+  const lend = () => { const me = (view.room ?? room).here?.find(p => p.me); lendLabel(me ? labelWords(me.w, lang) : ''); }; // the name to start with (kit/my-name.js)
   const title = g => g === 'lantern-race' ? t('clubRace') : gameName(g, lang);
   if (room.here) {
     const here = el(doc, 'p', 'club-here');

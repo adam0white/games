@@ -53,7 +53,7 @@ const storeLocal = () => writeJson(LOCAL, local);
 // these two setters and `me` are the only places this game reads or writes "my name and colour".
 const merged = mergeWho(readJson(WHO, null), me, local);
 if (merged.changed) { storeMe(); storeLocal(); writeJson(WHO, merged.who); }
-me.name = myName(me.name, 14); local.names[0] = myName(local.names[0], 14); // the name typed last in any game (kit/my-name.js); stored with the next change here
+me.name = myName(me.name, 14); { const n = myName(local.names[0], 14); if (n !== local.names[1]) local.names[0] = n; } // the name typed last in any game (kit/my-name.js), unless it is this phone's second player; stored with the next change here
 const setMyName = v => { me.name = String(v ?? '').slice(0, 14); local.names[0] = me.name; storeMe(); storeLocal(); };
 const setMyColour = c => { me.colour = c; local.colours[0] = c; if (local.colours[1] === c) local.colours[1] = COLOURS[(COLOURS.indexOf(c) + 1) % COLOURS.length]; storeMe(); storeLocal(); };
 // What was answered the last time each question came up (saves.js pair:past:v1): a question may then come back.
@@ -826,8 +826,8 @@ function linkScreen() {
     $('linkOwn').hidden = next !== 'own'; $('linkHere').hidden = !bad;
     steps('link', 'status');
   };
-  if (bad === 'unreachable' && !whyNot) roomTrouble(lang()).then(line => { whyNot = line; if (['unreachable', 'failed'].includes(link.state.status) && screen === 'link') linkScreen(); });
-  if (bad) return status(t(bad), bad === 'full' ? t('fullHint') : bad === 'unreachable' ? whyNot : '', bad === 'version' ? 'reload' : bad === 'full' || bad === 'stranger' ? 'own' : 'retry');
+  if (s.status === 'unreachable' && !whyNot) roomTrouble(lang()).then(line => { whyNot = line; if (link.state.status === 'unreachable' && screen === 'link') linkScreen(); });
+  if (bad) return status(t(bad), bad === 'full' ? t('fullHint') : s.status === 'unreachable' ? whyNot : '', bad === 'version' ? 'reload' : bad === 'full' || bad === 'stranger' ? 'own' : 'retry');
   if (s.status === 'connecting') return status(t('connecting'));
   if (inviting && maker) {
     head(3, t('st_share'), t('codeHelp'));
@@ -876,7 +876,8 @@ const atTable = how => { snd.unlock?.(); if (!me.name) setMyName(unnamed()); mad
 function openPair(p) { firstTapAt ??= performance.now(); atTable('again'); link.openPair(p); show('link'); linkScreen(); }
 function makeCode() { atTable(true); link.make(); linkScreen(); }
 $('two').addEventListener('click', () => { firstTapAt ??= performance.now(); fx('two', voice.button, null); link.leave(); made = false; invite = ''; whoOpen = false; show('link'); linkScreen(); });
-$('myName').addEventListener('input', e => { setMyName(e.target.value); typedName(me.name); });
+$('myName').addEventListener('input', e => setMyName(e.target.value));
+$('myName').addEventListener('change', e => typedName(e.target.value));
 $('myName').addEventListener('keydown', e => { if (e.key === 'Enter') (invite ? $('joinGo') : $('whoNext')).click(); });
 $('whoNext').addEventListener('click', () => { fx('next', voice.button, null); myNameNow(); whoOpen = false; if (!me.name) setMyName(unnamed()); linkScreen(); });
 $('whoEdit').addEventListener('click', () => { fx('who', voice.button, null); whoOpen = true; linkScreen(); $('myName').focus({ preventScroll: true }); });
@@ -1487,7 +1488,8 @@ function localize() {
 for (const b of document.querySelectorAll('.language')) b.addEventListener('click', () => { setLang(lang() === 'en' ? 'tr' : 'en'); localize(); fx('lang', voice.button, () => bump(b)); });
 const toggleSound = () => { prefs.sound = !prefs.sound; storePrefs(); soundLabel(); if (prefs.sound) { snd.unlock?.(); if (!paused) snd.release?.(); } else snd.hold?.(); fx('sound', voice.button, () => bump('#sound')); };
 $('sound').addEventListener('click', toggleSound); $('sound2').addEventListener('click', toggleSound);
-$('name0').addEventListener('input', e => { setMyName(e.target.value); typedName(me.name); });
+$('name0').addEventListener('input', e => setMyName(e.target.value));
+$('name0').addEventListener('change', e => typedName(e.target.value));
 $('name1').addEventListener('input', e => { local.names[1] = e.target.value.slice(0, 14); storeLocal(); });
 // Names and colours, about you, the options, sound and the kept notes: one folded area under the two ways to play.
 $('moreButton').addEventListener('click', () => { const open = $('menuMore').hidden; $('menuMore').hidden = !open; $('menu').firstElementChild.classList.toggle('naming', open); $('moreButton').setAttribute('aria-expanded', String(open)); fx('names', voice.button, () => bump('#moreButton')); });

@@ -15,7 +15,12 @@ test('one name: the name typed last wins, a game’s own name is read and never 
     typedName('Nora'); assert.equal(myName('Mira'), 'Nora');
     typedName('Alexandria the Great'); // the shared name holds 16
     assert.equal(myName('Alexandria the Great'), 'Alexandria the Great'); assert.equal(myName('', 14), 'Alexandria the');
-    typedName(''); assert.equal(myName(''), '');
+    assert.equal(myName('Mira', 14), 'Alexandria the', 'cut to what the game holds');
+    typedName('Alex'); assert.equal(myName('Alexandria the Great'), 'Alex', 'a shorter name typed later wins');
+    typedName(''); assert.equal(myName('Mira'), 'Alex', 'an emptied box is not a new name');
+    local.m.set('kit:name', 'ivy_92'); assert.equal(myName('Mira'), 'Mira', 'a board name does not replace a name the game has');
+    assert.equal(myName(''), 'ivy_92', 'and fills an empty one');
+    local.m.delete('kit:name'); assert.equal(myName('Mira'), 'Mira', 'signed out: the typed name is forgotten'); assert.equal(myName(''), '');
     lendLabel('Soft Bee'); assert.equal(lentLabel(14), 'Soft Bee'); assert.equal(myName(''), '');
     lendLabel('Rainbow Butterfly'); assert.equal(lentLabel(14), 'Butterfly');
   } finally { Object.assign(globalThis, { localStorage: was[0], sessionStorage: was[1] }); }

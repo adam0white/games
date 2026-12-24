@@ -750,7 +750,7 @@ function watchRoomReach() {
 function roomMessage() {
   if (roomTroubleLine) return `${t('noTable')} ${roomTroubleLine}`;
   switch (room?.status) {
-    case 'connecting': return t(roomInviting ? 'waitingFriend' : 'connecting');
+    case 'connecting': return t('connecting');
     case 'waiting': return t(roomSeat === null ? 'connecting' : 'reconnecting'); // no seat yet: never connected
     case 'full': return t('tableFull');
     case 'version': return t('reloadVersion');
@@ -1377,7 +1377,8 @@ $('bookMenu').onclick = () => { show('menu'); refreshMenu(); };
 // Every button answers with a click of sound (once audio is open) and its own press motion (CSS).
 document.addEventListener('click', e => { if (e.target.closest?.('button')) fx('button', () => snd.tone(1250, 0.025, 0.025, 'square')); }, true);
 $('friend').onclick = friendCard;
-$('friendName').oninput = e => { save.name = e.target.value.slice(0, 24); store(); typedName(save.name); };
+$('friendName').oninput = e => { save.name = e.target.value.slice(0, 24); store(); };
+$('friendName').onchange = e => typedName(e.target.value);
 $('newTable').onclick = () => { snd.unlock(); openRoom(newCode(), true); };
 $('joinForm').onsubmit = e => {
   e.preventDefault();
