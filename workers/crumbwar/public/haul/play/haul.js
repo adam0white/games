@@ -1007,10 +1007,11 @@ function update() {
     $("loss-line").textContent = lost ? [
       sawRope ? (partialRope ? w.seenPeaks : w.ropePeaks)(name, peakGrips[otherSeat], peakGrips[seat]) : "",
       tick === null || partialRope ? "" : w.movedAt(name, Math.floor(tick / HZ)),
-      underCrewed ? w.sendMore(name, id === "practice" && Math.floor(state.difficulty.unlockTick / HZ)) : "",
+      // More ants just before the rope opens is too late against the second lesson; its own tip names the time.
+      underCrewed && !state.lesson ? w.sendMore(name, id === "practice" && Math.floor(state.difficulty.unlockTick / HZ)) : "",
     ].filter(Boolean).join(" ") : "";
     // Only the match inside this page has a second lesson; a table's Coach keeps to the first.
-    const next = activeMode === "practice" && !state.lesson && state.result.winner === seat && !state.series?.finished;
+    const next = activeMode === "practice" && !state.lesson && state.result.winner === seat;
     $("loss-tip").textContent = lost ? (!id && !underCrewed ? w.compareRope : lossTip(id, state.layout))
       : next ? `${name} · ${lobbyWords[lang].nextLesson}` : "";
   }
