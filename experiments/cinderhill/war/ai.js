@@ -240,7 +240,7 @@ export function think(sim, t, mind = 1) {
   if (foes >= 3 && cg[o + CG.RALLY_HOLD] < 100) out.push({ team: t, type: CMD.RALLY, x: dx, y: dy, hold: 400 });
   // Stones that pay while held: its soldiers stand on the nearest ones (timid one, steady two, bold three), a raid trail each.
   if (sim.sites.length) {
-    const want = sim.sites.map(c => [sim.doorF[t][c], c]).sort((a, b) => a[0] - b[0]).slice(0, Math.max(1, Math.min(1 + mood, Math.floor(majors / 3)))).map(e => e[1]); // three soldiers a stone, or it cannot hold one
+    const want = sim.sites.map(c => sim.ownCell(t, c)).map(c => [sim.doorF[t][c], c]).sort((a, b) => a[0] - b[0]).slice(0, Math.max(1, Math.min(1 + mood, Math.floor(majors / 3)))).map(e => e[1]); // three soldiers a stone, or it cannot hold one
     const by = (e, c) => Math.abs((e % sw) - (c % sw)) <= 2 && Math.abs(Math.floor(e / sw) - Math.floor(c / sw)) <= 2;
     const end = k => { const s2 = t * TRAILS + k; return sim.trPath[s2 * PATH_MAX + sim.trLen[s2] - 1]; };
     const kept = raids.filter(k => majors >= 2 && want.some(c => by(end(k), c)));
@@ -279,7 +279,7 @@ export function think(sim, t, mind = 1) {
   const strike = !(siege && t === 1) && foe >= 0 && sim.tick >= sim.cfg.truce && (late || (mood > 0 && majors >= need && sim.tick >= from && (mood === 2 ? majors >= foeMajors : majors * 4 >= foeMajors * 5)));
   // A hunt: its soldiers go for the beast and not for the other hill. Bold goes with four, steady with six, timid with ten.
   if (sim.mission.goals.beast && (sim.beast[0] > 0 || (sim.mission.goals.carry && sim.beast[1] >= 0)) && (typeof mind === 'number' || mind.hunt !== false)) {
-    const bc = sim.beast[1], atBeast = k => { const s2 = t * TRAILS + k; return sim.trPath[s2 * PATH_MAX + sim.trLen[s2] - 1] === bc; };
+    const bc = sim.ownCell(t, sim.beast[1]), atBeast = k => { const s2 = t * TRAILS + k; return sim.trPath[s2 * PATH_MAX + sim.trLen[s2] - 1] === bc; };
     if (raids.length && (majors < 2 || !atBeast(raids[0]))) for (const k of raids) out.push({ team: t, type: CMD.ERASE, trail: k });
     else if (!raids.length && live.length < TRAILS && majors >= (sim.beast[0] === 0 ? 2 : mind.huntAt ?? (mood === 2 ? 12 : mood === 1 ? 10 : 4))) out.push({ team: t, type: CMD.TRAIL, kind: KIND.RAID, level: majors >= 12 ? 3 : 2, points: [bc % sw, Math.floor(bc / sw)] });
     // After the fall the meat has to be carried: one full Forage trail to the body, kept for as long as there is meat on it.

@@ -77,9 +77,9 @@ export const TIERS = {
 
 /** Maps, in cells of a 160 by 112 field, mirrored left to right. wall: what runs down the middle ('water', 'stone' or
  *  none), open at the rows in `gaps` (each `gapHalf` rows either side). piles: [x, y, food kind (0 seeds, 1 meat),
- *  amount] on the left half, twinned on the right. mid: piles on the middle line, [x offset, y, kind, amount].
+ *  amount] on the left half, twinned on the right. mid: piles on the middle line, [y, kind, amount].
  *  clumps: how many small clumps of stones are scattered on each half. */
-// Caches buried in the clay, as [x from the shaft, row, food (0 seed, 1 meat), loads]. Each hill has the same ones, mirrored.
+// Caches buried in the clay, as [x from the shaft, row, food (0 seed, 1 meat), loads]. Each hill has the same ones, at the same offsets.
 // A mission takes `caches` of them (default 4), starting from a row the seed picks. Digging one open carries it to the stores.
 export const CACHES = [[12, 5, 0, 16], [-13, 9, 1, 12], [9, 22, 0, 20], [-8, 24, 1, 14], [14, 17, 1, 12], [-14, 20, 0, 18], [3, 28, 0, 24], [-3, 31, 1, 18]];
 
@@ -87,15 +87,15 @@ export const MAPS = {
   // Two hills either side of a creek with two fords. The big food lies on the fords.
   crossing: { wall: 'water', gaps: [28, 84], gapHalf: 2, clumps: 16,
     piles: [[27, 49, 0, 60], [45, 66, 1, 50], [50, 34, 0, 80], [30, 84, 1, 70], [58, 70, 0, 70], [20, 22, 1, 60]],
-    mid: [[-1, 28, 1, 160], [0, 84, 0, 160]] },
+    mid: [[28, 1, 160], [84, 0, 160]] },
   // A ridge of stone with one narrow pass. All the rich food lies in the pass and just beyond it.
   pass: { wall: 'stone', gaps: [56], gapHalf: 2, clumps: 10,
     piles: [[24, 30, 0, 50], [26, 84, 1, 40], [48, 20, 0, 40], [52, 92, 0, 40], [66, 50, 1, 60], [68, 62, 0, 90]],
-    mid: [[0, 56, 0, 200], [-1, 54, 1, 120]] },
+    mid: [[56, 0, 200], [54, 1, 120]] },
   // Open ground, no wall at all: nothing to hold, every flank is open. Food is spread wide, in many small piles.
   flat: { wall: null, gaps: [], gapHalf: 0, clumps: 24,
     piles: [[22, 20, 0, 40], [20, 92, 0, 40], [44, 40, 1, 40], [46, 74, 0, 40], [60, 14, 1, 40], [62, 98, 0, 50], [70, 56, 1, 40], [56, 56, 0, 40]],
-    mid: [[0, 20, 0, 80], [-1, 56, 1, 80], [0, 92, 0, 80]] },
+    mid: [[20, 0, 80], [56, 1, 80], [92, 0, 80]] },
   // A wall of stone with no way through, and the two hills close under it. The only way to the other queen is to dig.
   wall: { wall: 'stone', gaps: [], gapHalf: 0, clumps: 12, door: 58,
     piles: [[40, 50, 0, 60], [44, 66, 1, 50], [30, 30, 0, 80], [28, 84, 1, 70], [14, 62, 0, 70], [18, 22, 1, 60], [68, 28, 0, 60], [70, 86, 1, 50]],
@@ -200,7 +200,7 @@ export const MISSIONS = {
     from: 'frost', id: 'stones', name: 'The Stones', map: 'crossing',
     kit: { ants: 30, sugar: 10, protein: 5, eggs: 20, larvae: 20, pupae: 12, duskTick: 10800, queenHp: 2400 },
     goals: { queen: true, points: 400, dusk: 'points' },
-    sites: [[79, 28], [80, 84], [54, 100], [105, 100]],
+    sites: [[80, 28], [80, 84], [54, 100], [105, 100]],
     deeds: [{ id: 'a', text: 'Win on points with fewer than fifty dead.', won: true, why: 'POINTS', max: { DIED: 49 }, opens: 'hold' }, { id: 'b', text: 'Win with a hundred and thirty ants or more.', won: true, min: { ADULTS: 130 }, opens: 'post' }],
     picks: [CASTE.SPITTER, CASTE.WARDEN],
     rooms: [ROOM.STORE, ROOM.NURSERY, ROOM.REST],

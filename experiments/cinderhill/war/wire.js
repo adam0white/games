@@ -5,9 +5,9 @@
 import { Host, TICK_MS } from './host.js';
 import { act, THINK_EVERY } from './ai.js';
 import { MISSIONS } from './tables.js';
-import { TEAMS, CMD, TICK_HZ as HZ } from './sim.js';
+import { TEAMS, CMD, TICK_HZ as HZ, WAR_VERSION } from './sim.js';
 
-export const WIRE = 4; // raise when simulation, AI, mission or wire rules change
+export const WIRE = 5; // raise when simulation, AI, mission or wire rules change
 export const START = 0, HELLO = -1; // wire-only types: the match begins on the next room tick; a seat says which colony it plays
 const SCALARS = ['team', 'trail', 'level', 'kind', 'on', 'mode', 'x', 'y', 'special', 'hold', 'craft', 'caste', 'share', 'dig', 'branch'];
 const LISTS = ['points', 'cells', 'under'];
@@ -132,9 +132,16 @@ export class NetHost {
 /** The room's sealed frame (workers/cinderhill/src/protocol.mjs, PROTO 1): every tick up to `through`, with the commands of the ticks it covers. */
 /** Everything that shapes a room's sim comes from its link, so a page and a script build the same world. */
 export const roomSeed = code => 1 + [...String(code).toUpperCase()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7);
+/** What the loaded rules, map and rival make of ten seconds on this mission. Browsers cache each module on its own, so a page
+ *  can hold this file from one release and sim.js from another; the number then differs from a whole page's (lab-di26). */
+const probes = new Map();
+export function probe(mission, make = o => new Host(o)) {
+  const h = make({ seed: 1, mission, ai: { 0: 1, 1: 1 } }); h.run(200); return (h.sim.hash() + WAR_VERSION) % 99991;
+}
+const probed = mission => { if (!probes.has(mission)) probes.set(mission, probe(mission)); return probes.get(mission); };
 /** One number for the code version and the link's rules: the room sends away a page whose number differs,
  *  so two links that would build different worlds can never share a room. */
-export const roomSim = ({ mission, bot = null, botSide = 1 }) => WIRE * 100000 + [...`${mission}|${bot}|${bot === null ? '' : botSide === 0 ? 0 : 1}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 99991, 7);
+export const roomSim = ({ mission, bot = null, botSide = 1 }) => WIRE * 100000 + [...`${mission}|${bot}|${bot === null ? '' : botSide === 0 ? 0 : 1}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 99991, 7 + probed(mission));
 export function roomOptions({ code, mission, bot = null, botSide = 1 }) {
   return { seed: roomSeed(code), mission, ...(MISSIONS[mission]?.long ? { duskTick: 24000, truce: 9600 } : {}), ai: bot === null ? {} : { [botSide === 0 ? 0 : 1]: { mood: bot, natural: true } } }; // a room's machine rival always has a person's manners
 }

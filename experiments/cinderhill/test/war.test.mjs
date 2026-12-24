@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Sim, CG, CMD, KIND, MODE, CASTE, TASK, TEAMS, ROOM, EVENT, MAT, SURFACE } from '../war/sim.js';
 import { Host } from '../war/host.js';
 import { think, THINK_EVERY, cacheRun, breachRun, mouth } from '../war/ai.js';
-import { PLUG, C, FOOD, TRAILS, PATH_MAX } from '../war/sim.js';
+import { PLUG, C, FOOD, TRAILS, PATH_MAX, WAR_VERSION } from '../war/sim.js';
 import { CAMPAIGN, TRAITS, MISSIONS, MAPS, TIERS, BRANCH, ROAD } from '../war/tables.js';
 
 test('the sweep counts a High Summer win at dusk', () => {
@@ -696,9 +696,10 @@ test('The Hunt: the beetle bites the two nearest ants, takes harm from both hill
   assert.equal(s.beast[0], B.hp); assert.ok(bc >= 0);
   const a = [s.spawn(0, CASTE.MAJOR, bc + 1), s.spawn(0, CASTE.MAJOR, bc + 1), s.spawn(0, CASTE.MAJOR, bc - 1), s.spawn(0, CASTE.WORKER, bc + 4 * s.L.sw)];
   const hp0 = a.map(i => s.hp[i]);
-  for (let k = 0; k < B.every + 1; k++) s.step();
-  const hurt = a.filter((i, k) => s.hp[i] < hp0[k]).length;
-  assert.equal(hurt, B.hits, 'two ants bitten, not all of them');
+  const bites = [];
+  for (let k = 0; k < B.every + 1; k++) { s.step(); const ev = s.drainEvents(); for (let j = 0; j < ev.length; j += 4) if (ev[j] === EVENT.BEAST_BIT) bites.push(ev[j + 2]); }
+  assert.ok(bites.length > 0 && bites.every(n => n === B.hits), 'two ants a bite, not all three beside it');
+  assert.ok(a.slice(0, 3).some((i, k) => s.hp[i] < hp0[k]));
   assert.equal(s.hp[a[3]], hp0[3], 'an ant four cells off is out of its reach');
   s.spawn(1, CASTE.MAJOR, bc - 2 * s.L.sw); s.spawn(1, CASTE.MAJOR, bc - 2 * s.L.sw);
   for (let k = 0; k < 60; k++) s.step();
@@ -737,9 +738,10 @@ for (const free of [0, 1]) {
     assert.equal(s.fallen, true); assert.equal(s.result, 0, 'the body is the prize, not the kill');
     const carcass = s.pileNear(bc);
     assert.ok(carcass >= 0, 'the carcass must have a food pile');
-    assert.equal(carcass, free ? filled : 0);
-    assert.equal(s.pileKind[carcass], FOOD.PROTEIN);
-    assert.equal(s.pileAmount[carcass], s.mission.beast.meat);
+    // It fell on the middle line: half its meat on either side of it.
+    const meat = [...s.pileKind.keys()].filter(p => s.pileAmount[p] > 0 && s.pileKind[p] === FOOD.PROTEIN);
+    assert.deepEqual(meat.map(p => s.pileCell[p]).sort((a, b) => a - b), [bc - 1, bc]);
+    assert.deepEqual(meat.map(p => s.pileAmount[p]), [s.mission.beast.meat / 2, s.mission.beast.meat / 2]);
     s.order({ team: 0, type: CMD.TRAIL, kind: KIND.FORAGE, level: 3, points: [bc % sw, Math.floor(bc / sw)] });
     for (let i = 0; i < 20; i++) s.spawn(0, CASTE.WORKER, s.store[0]);
     while (s.tick < 3000 && !s.result) s.step();
@@ -961,7 +963,8 @@ test('a war save without a queue survives plain JSON, but pre-combat-fix saves c
   const s = new Sim({ seed: 1 });
   const saved = JSON.parse(JSON.stringify(s.save()));
   assert.throws(() => Sim.load({ ...saved, v: 8 }), /save is version 8/);
-  assert.equal(saved.v, 9);
+  assert.throws(() => Sim.load({ ...saved, v: 9 }), /save is version 9/); // its map gave one hill the nearer food
+  assert.equal(saved.v, WAR_VERSION);
   assert.equal('queue' in saved, false);
   assert.equal(Sim.load(saved).hash(), s.hash());
 });
@@ -989,14 +992,34 @@ test('queued orders survive a save in tick and insertion order, independent of t
 });
 
 test('a restored replay agrees through the same-tick store deliveries on The Crossing', () => {
-  // lab-5w7.67. On tick 193 three carriers find their local bin full.
+  // lab-5w7.67. On tick 193 seven loads find their nearest cell full.
   // Retrying those deliveries would change the version 8 replay.
   const run = new Host({ seed: 1, ai: { 0: 1, 1: 1 } }).run(194);
-  assert.equal(run.sim.hash(), 3269895230);
+  assert.equal(run.sim.hash(), 3831019414);
   const replay = new Sim({ seed: 1 });
   for (const order of run.log) replay.order(order);
   while (replay.tick < 193) replay.step();
   const restored = Sim.load(JSON.parse(JSON.stringify(replay.save())));
   restored.step();
   assert.equal(restored.hash(), run.sim.hash());
+});
+
+test('no mission lays anything nearer to one hill than to the other', () => {
+  for (const mission of Object.keys(MISSIONS)) for (const seed of [1, 2, 3]) {
+    const s = new Sim({ seed, mission }), L = s.L, sw = L.sw;
+    const far = (t, c) => Math.abs((c % sw) - (s.door[t] % sw)) + Math.abs(Math.floor(c / sw) - Math.floor(s.door[t] / sw));
+    const said = f => [0, 1].map(t => f(t).sort((a, b) => a - b).join());
+    const food = said(t => [...s.pileCell.keys()].filter(p => s.pileAmount[p] > 0).map(p => far(t, s.pileCell[p]) * 4096 + s.pileAmount[p] * 2 + s.pileKind[p]));
+    assert.equal(food[0], food[1], `${mission}: food`);
+    const things = [...s.sites, ...(s.beast[0] > 0 ? [s.beast[1]] : [])], stood = said(t => things.map(c => far(t, s.ownCell(t, c))));
+    assert.equal(stood[0], stood[1], `${mission}: stones and beetle`);
+    // The two nests are copies, not mirror images, so the caches must be too.
+    const caches = [0, 1].map(t => [...s.cache.keys()].filter(k => s.cache[k] && s.owner(k) === t).map(k => k - (s.door[t] % sw) + ':' + s.cache[k]).join());
+    assert.ok(caches[0]); assert.equal(caches[0], caches[1], `${mission}: caches`);
+  }
+});
+
+test('a stone on the middle line is held from the same distance on either side', () => {
+  const held = (dx) => { const s = new Sim({ seed: 1, mission: 'stones' }), c = s.sites[0]; for (let k = 0; k < 4; k++) s.task[s.spawn(0, CASTE.MAJOR, c + dx)] = 0; s.paySites(); return s.siteHold[0]; };
+  assert.deepEqual([-5, -4, -1, 0, 3, 4].map(held), [-1, 0, 0, 0, 0, -1]); // four cells either side of a line between -1 and 0
 });
