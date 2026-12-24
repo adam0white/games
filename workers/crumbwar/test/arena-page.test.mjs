@@ -1198,3 +1198,13 @@ test('Cancel leaves the line when another tab holds the guest lock', { skip: !gl
   release(); await held; await flush();
   assert.equal(guestCalls(p), 0, 'the cancelled request never runs');
 });
+
+test('a browser without AbortSignal.any still gets a guest', async t => {
+  const any = AbortSignal.any;
+  delete AbortSignal.any;
+  t.after(() => { AbortSignal.any = any; });
+  const p = await page(t, 'en');
+  await p.press('ranked');
+  assert.equal(guestCalls(p), 1);
+  assert.equal(p.network.guest, true);
+});
