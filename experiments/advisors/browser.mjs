@@ -371,6 +371,8 @@ const P = { width: 390, height: 844 };
   });
   await r3('beekeeper', P, { v: 3, seasons: [{ seed: 7, r: 3, acts: [...'wwww'] }] }, async ({ page }) => {
     await toPlay(page);
+    ok(!/Later:/.test(await page.textContent('#choices')), 'day 5: by default no choice says what comes later');
+    await page.evaluate(() => localStorage.setItem('advisors:set:later', 'always')); await page.reload(); await toPlay(page);
     const buy = await page.textContent('#choices [data-side=left]'), help = await page.textContent('#choices [data-side=right]');
     ok(/Buy his hives.*−1 coin · Later: it comes back to you/.test(buy), 'buying hives costs one coin and brings a question');
     ok(/Carry his honey.*Later: a large gain/.test(help), 'helping the beekeeper brings the gain');
@@ -616,9 +618,9 @@ const P = { width: 390, height: 844 };
     ok(JSON.stringify((await pressed('#menuOpts')).slice().sort()) === JSON.stringify(both.slice().sort()) && both.length > 12, `r3 F22: menu and pause agree (${both.length} buttons)`);
     await page.click('#moreOpts'); await sleep(150);
     // every setting behind "More options" turned on the pause card: the menu follows, name by name
-    for (const id of ['forecast', 'news', 'memory', 'aims', 'year2', 'ledger']) await page.click(`#pauseMore .setting[data-setting="${id}"] button[aria-pressed="false"]`);
+    for (const id of ['forecast', 'news', 'memory', 'aims', 'later', 'year2', 'ledger']) await page.click(`#pauseMore .setting[data-setting="${id}"] button[aria-pressed="false"]`);
     const now2 = await same('after turning six on the pause card');
-    ok(['forecast', 'news', 'memory', 'aims', 'year2', 'ledger'].every(id => now2[id] !== was[id]) && now2.numbers === was.numbers, 'r3 F22: the six turned, the others stayed');
+    ok(['forecast', 'news', 'memory', 'aims', 'later', 'year2', 'ledger'].every(id => now2[id] !== was[id]) && now2.numbers === was.numbers, 'r3 F22: the six turned, the others stayed');
     // the pause card's Ledgers button follows its setting at once
     ok(!(await page.isVisible('#ledgerPause')), 'review 7: with ledgers turned off on the pause card, its button goes at once');
     await page.click('#pauseMore .setting[data-setting="ledger"] button[aria-pressed="false"]'); await sleep(100);
@@ -1122,7 +1124,7 @@ if (!ONLY || ONLY === 'polish') {
     }
     ok(due >= 30 && !bad.length, `review later notes 320x568 ${lang} season ${n}: all ${due} notes due are drawn: ${bad.slice(0, 4).join(' ; ')}`);
     if (n === 2) ok(memories > 5 && !hidden, `review memory 320x568 ${lang}: the line of the last meeting is drawn to its last word (${memories} lines, ${hidden} cut)`);
-  });
+  }, { set: { 'advisors:set:later': 'always' } });
   // the longest lines at 320 px need a fourth line; none may lose its end. Known bad: three lines at most
   for (const [lang, seed, n, id] of [['tr', 14, 2, 'fire'], ['en', 10, 5, 'flock']]) await (async () => {
     const y = playYear('random', seed, undefined, n); let sv = null;
@@ -1290,8 +1292,14 @@ if (!ONLY || ONLY === 'polish') {
       await play(page); let s = await st(page); const told = Object.values(s.texts).filter(x => x.later).length;
       await setKeys(page, { 'advisors:set:year2': 'remembered' }); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu'); await play(page); s = await st(page);
       ok(told >= 1 && Object.values(s.texts).every(x => !x.later) && Object.values(s.marks).every(x => !x), `polish 10: in year two "from memory" the lights no longer say what comes later (told: ${told} marks; remembered: ${JSON.stringify(s.marks)})`);
+    }, { set: { 'advisors:set:later': 'always' } });
+    await pol('from memory year one', P, 'en', saveOf(careYear, 1, 6), async ({ page }) => { await play(page); const s = await st(page); ok(!s.options || Object.values(s.texts).some(x => x.later), 'polish 10: year one keeps its marks under "from memory"'); }, { set: { 'advisors:set:later': 'always', 'advisors:set:year2': 'remembered' } });
+    // 2026-12-24: by default the marks teach on the first two days of a village only. Known bad: the marks on every day.
+    for (const [cut, want] of [[0, true], [6, false]]) await pol(`later first ${cut}`, P, 'en', saveOf(careYear, 1, cut), async ({ page }) => {
+      await play(page); const s = await st(page);
+      ok(!!s.options && Object.values(s.texts).some(x => x.later) === want, `later: day ${s.day} ${want ? 'has' : 'has no'} mark`);
     });
-    await pol('from memory year one', P, 'en', saveOf(careYear, 1, 6), async ({ page }) => { await play(page); const s = await st(page); ok(!s.options || Object.values(s.texts).some(x => x.later), 'polish 10: year one keeps its marks under "from memory"'); }, { set: { 'advisors:set:year2': 'remembered' } });
+    await pol('later never', P, 'en', saveOf(careYear, 1, 0), async ({ page }) => { await play(page); const s = await st(page); ok(Object.values(s.texts).every(x => !x.later), 'later: never means not on day 1 either'); }, { set: { 'advisors:set:later': 'never' } });
   }
   await pol('stretch', SIZES[0], 'en', saveOf(careYear, 2, 4), async ({ page }) => {
     await play(page); const text = await page.textContent('#forecast');
@@ -1309,7 +1317,7 @@ if (!ONLY || ONLY === 'polish') {
   // no setting of this round changes what a season's acts do: the same acts, every setting turned, the same save
   {
     const acts = careYear[0].acts, out = [];
-    for (const set of [null, { 'advisors:set:forecast': 'full', 'advisors:set:news': 'together', 'advisors:set:memory': 'off', 'advisors:set:ledger': 'off', 'advisors:set:aims': 'stretch', 'advisors:set:year2': 'remembered' }]) await pol(`settings ${set ? 'turned' : 'default'}`, P, 'en', null, async ({ page }) => {
+    for (const set of [null, { 'advisors:set:forecast': 'full', 'advisors:set:news': 'together', 'advisors:set:memory': 'off', 'advisors:set:ledger': 'off', 'advisors:set:aims': 'stretch', 'advisors:set:later': 'never', 'advisors:set:year2': 'remembered' }]) await pol(`settings ${set ? 'turned' : 'default'}`, P, 'en', null, async ({ page }) => {
       await page.evaluate(() => { history.replaceState(null, '', location.pathname + '?lang=en&seed=7&labRunSource=agent'); }); await page.reload(); await page.waitForFunction(() => window.advisorsState?.().screen === 'menu');
       await play(page); await playOut(page, acts); await sleep(300);
       const s = await st(page); out.push(JSON.stringify([await stored(page), s.vil, s.ending]));
