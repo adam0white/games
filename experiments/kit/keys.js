@@ -73,19 +73,23 @@ if (assist && typeof addEventListener === 'function') addEventListener('keydown'
 // Keys on a result card, one rule for every game. `main` gives the card's main button while the card is up, else null.
 //   const card = cardKeys(() => screen === 'end' ? $('next') : null);   card.shown() when the card opens
 // For `quiet` ms after it opens, Enter and Space do nothing: a press meant for the board used to skip the card (2026-12-15
-// playtest, Night Sand). After that Enter presses the main button when focus is on no control; Space is left to the game.
+// playtest, Night Sand); a Space tapped again in that time starts it over, up to three times as long, because Space is a play
+// key and a player still tapping has not seen the card. After that Enter presses the main button when focus is on no control; Space is left to the game.
 export function cardKeys(main, { quiet = 700 } = {}) {
-  let at = -Infinity, eaten = false;
+  let at = -Infinity, opened = at, eaten = false;
   const stop = e => { e.preventDefault(); e.stopImmediatePropagation(); };
   addEventListener('keydown', e => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const b = main(); if (!b) return;
-    if (Date.now() - at < quiet || (e.repeat && eaten)) { eaten = true; stop(e); return; }
+    if (Date.now() - at < quiet || (e.repeat && eaten)) {
+      if (e.key === ' ' && !e.repeat) at = Math.max(at, Math.min(Date.now(), opened + quiet * 2));
+      eaten = true; stop(e); return;
+    }
     eaten = false;
     if (e.key === 'Enter' && !e.repeat && !e.target.closest?.('button, a, input, select, textarea, summary')) { stop(e); b.click(); }
   }, true);
-  addEventListener('keyup', e => { if (eaten && (e.key === 'Enter' || e.key === ' ')) { eaten = false; stop(e); } }, true);
-  return { shown() { at = Date.now(); } };
+  addEventListener('keyup', e => { if (eaten && (e.key === 'Enter' || e.key === ' ')) { eaten = false; if (main()) stop(e); } }, true); // play has the key back once the card is gone
+  return { shown() { at = opened = Date.now(); } };
 }
 
 // A game's result card (won, lost, over) for keyboard and screen-reader players; a game opts in, card by card:
@@ -96,19 +100,24 @@ export function cardKeys(main, { quiet = 700 } = {}) {
 // that are shown, so a screen reader has the result to read before the button. A key still held from play never presses it.
 const CONTROL = 'button, a, input, select, textarea, summary, [contenteditable]';
 const visible = el => el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length > 0;
-const noRepeat = e => { if (e.repeat) e.preventDefault(); };
+const noRepeat = e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); }; // a held Tab or arrow still moves
 export function resultCard(id, main, { title = [], text = [], quiet = 700 } = {}) {
   const button = () => {
     const b = main();
     if (!b || b.hidden || b.disabled || !visible(b)) return null;
     return [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].some(d => visible(d) && !d.contains(b)) ? null : b;
   };
-  const keys = cardKeys(button, { quiet });
-  let timer = 0;
+  let keys = null, timer = 0, named = false;
   return { shown() {
+    // It listens from the first card on, behind the lab recorder, so the presses it keeps from the game are still recorded.
+    keys ??= cardKeys(button, { quiet });
     keys.shown();
-    if (!button()) return; // no main button on this one (a won Sling daily): the card stays as it was
     const card = document.getElementById(id);
+    if (!button()) { // no main button on this one (a won Sling daily): no focus, and not the last card's words either
+      if (named) for (const name of ['aria-labelledby', 'aria-describedby']) card.removeAttribute(name);
+      return;
+    }
+    named = true;
     if (!card.hasAttribute('role')) card.setAttribute('role', 'dialog');
     for (const [name, ids] of [['aria-labelledby', title], ['aria-describedby', text]]) {
       const said = ids.filter(i => { const el = document.getElementById(i); return visible(el) && (el.textContent.trim() || el.hasAttribute('aria-label')); });

@@ -59,8 +59,9 @@ test('resultCard: the button takes focus once, after the quiet time, without scr
 test('resultCard: a held key that first repeats after the quiet time does not press the button', async () => {
   const all = page(), card = resultCard('end', () => all.next, words);
   card.shown(); await waitFor(50);
-  const event = repeat => { const e = { repeat, prevented: false, preventDefault() { e.prevented = true; } }; for (const f of all.next.heard) f(e); return e.prevented; };
+  const event = (repeat, key = 'Enter') => { const e = { key, repeat, prevented: false, preventDefault() { e.prevented = true; } }; for (const f of all.next.heard) f(e); return e.prevented; };
   assert.equal(event(true), true); assert.equal(event(false), false, 'a new press is the button\'s');
+  assert.equal(event(true, ' '), true); assert.equal(event(true, 'Tab'), false, 'a held Tab goes on past the button');
 });
 test('resultCard: focus stays where the player put it, and under an open dialog or a closed card', async () => {
   for (const [what, options, open] of [['a control', { focus: { isConnected: true, checkVisibility: () => true, closest: () => ({}) } }, true],
@@ -78,4 +79,25 @@ test('resultCard: a card whose main button is hidden this time is left alone', a
   card.shown(); await waitFor(50);
   assert.deepEqual(all.end.attrs, {}); assert.deepEqual(all.next.focused, []);
   press('keydown', 'Enter'); assert.equal(all.next.clicks, 0);
+});
+test('resultCard: it listens only from the first card on, so a lab recorder attached before that hears every press', () => {
+  const all = page(), before = heard.keydown.length, card = resultCard('end', () => all.next, words);
+  assert.equal(heard.keydown.length, before); card.shown(); card.shown(); assert.equal(heard.keydown.length, before + 1);
+});
+test('resultCard: a card without its main button does not keep the last card\'s words', async () => {
+  const all = page(), card = resultCard('end', () => all.next, words);
+  card.shown(); assert.ok(all.end.attrs['aria-describedby']);
+  all.next.hidden = true; card.shown();
+  assert.deepEqual(Object.keys(all.end.attrs), ['role']);
+});
+test('cardKeys: Space tapped over and over does not press the button, up to three quiet times', async () => {
+  const card = cardKeys(() => ({ click() {} }), { quiet: 60 }); card.shown();
+  await waitFor(40); assert.ok(press('keydown', ' ', { control: true }).prevented); press('keyup', ' ');
+  await waitFor(40); assert.ok(press('keydown', ' ', { control: true }).prevented, 'after 60 ms, but only 40 since the last tap'); press('keyup', ' ');
+  await waitFor(150); assert.ok(!press('keydown', ' ', { control: true }).prevented);
+});
+test('cardKeys: a release that never came does not take the next one from play', () => {
+  let up = true; const card = cardKeys(() => (up ? { click() {} } : null), { quiet: 40 });
+  card.shown(); press('keydown', ' '); up = false;
+  assert.ok(!press('keyup', ' ').prevented);
 });
