@@ -206,8 +206,9 @@ a.top-acct:hover { background: #ffffff14; }
   .trailer .line { font-size: 17px; }
   .trailer .go { align-self: flex-start; margin-top: 8px; padding: 13px 26px; }
 }
-/* Ten or more games on a phone: two rows of at most eight, the second centred. Nothing scrolls. One row from 700 px. */
-@media (max-width: 699px) { .dots.two { flex-wrap: wrap; justify-content: center; } .dots.two .dot { height: 44px; } }
+/* Nine or more games on a phone: rows of --cols picks (hub.js), at most eight, so 18 are three rows of six and not
+   8, 8 and 2. A narrower phone fits seven. Nothing scrolls. One row from 700 px. */
+@media (max-width: 699px) { .dots.two { flex-wrap: wrap; justify-content: center; padding-inline: calc((100% + 31px - var(--cols, 8) * 44px) / 2); } .dots.two .dot { height: 44px; } }
 /* A phone on its side: little height, so the page's head is small and the slide's line is left out. */
 @media (max-height: 500px) and (min-width: 560px) {
   .top { padding-top: 10px; } .top h1 { font-size: 26px; } .title p { display: none; }

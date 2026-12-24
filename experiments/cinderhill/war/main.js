@@ -382,7 +382,7 @@ function startRun() {
   rec.start({ ...choices, caste: camp.caste ?? 'none', way: camp.forks.way ?? 'none', craft: camp.forks.craft ?? 'none', nodes: nodesNow().join('+') || 'none', mode: NET ? 'room' : way === 'quick' ? 'skirmish' : 'war', mission: missionId, ants: sim.cfg.antsBy?.[ME] ?? sim.cfg.ants, road: late(missionId) ? 'late' : camp.forks.road === missionId ? 'first' : 'none', hill: hillOf(missionId)?.from ?? 'new', dug: sim.cfg.nests ? sim.cfg.nests[ME].length / 3 : 0, look: `war:${set.get('view')}/${set.get('light')}/${set.get('style')}`, seed, v: 1 });
   runWay = way; marched = false;
   if (runWay === 'quick') host.ai[FOE] = quickMind(); else if (!NET) { host.ai[FOE] = rivalMind(); pickCaste(); } // a room's rules come from its link, not this page's campaign
-  running = true; opening(); guideStart(); if (teaching) host.ai[FOE] = null; /* the rival waits for the tutorial */
+  running = true; opening(); keysHome(); guideStart(); if (teaching) host.ai[FOE] = null; /* the rival waits for the tutorial */
 }
 function play() { if (!renderer || graphics.blocked()) return; snd.unlock(); startSong(); if (NET) { if (host.started) { setScreen('play'); lastT = 0; snd.release(); } else host.begin(); return; } if (way === 'mission' && !isOpen(missionId)) return; if (!running) restart(false); else { setScreen('play'); lastT = 0; snd.release(); } }
 // The menu: the campaign's missions in order, the fork between them, and what the chosen mission asks.
@@ -487,7 +487,9 @@ $('treeBtn').addEventListener('click', () => { const open = $('tree').hidden; $(
 let freshArmed = false;
 renderPath();
 function toMenu() { dropTouches(); if (running && !NET) { rec.end('left', summary()); running = false; } /* a room's match runs on: the menu's 'Back to the match' returns to it */ document.body.classList.remove('frost'); if (nestOpen) setNest(false); $('toast').classList.remove('on'); setScreen('menu'); renderPath(); }
-function dropTouches() { run(Gs.reset('pause')); strokeW = []; nestDrag = nestPinch = paint = null; keyPaint = false; nestPts.clear(); }
+function dropTouches() { dropKeyPaint(); run(Gs.reset('pause')); strokeW = []; nestDrag = nestPinch = paint = null; nestPts.clear(); }
+/** Escape, a pause, a finger on the nest, or focus leaving it: the keys' stroke is dropped, and the live line stops counting it. */
+function dropKeyPaint() { if (!keyPaint) return false; keyPaint = false; paint = null; $('keySay').textContent = sayNest(keyNest.x, keyNest.y); return true; }
 function pauseGame() { if (screen !== 'play') return; dropTouches(); redraw(); setScreen('paused'); snd.hold(); }
 function resume() { if (graphics.blocked() || renderer?.lost) return; $('idlePause').hidden = true; setScreen('play'); lastT = 0; snd.release(); startSong(); }
 function restart(newSeed = true) {
@@ -536,7 +538,7 @@ $('next').addEventListener('click', () => { if (NET) { location.href = roomHref(
 $('fresh').addEventListener('click', () => { if (!freshArmed) { freshArmed = true; $('fresh').textContent = 'Tap again to erase the campaign'; return; } camp = { v: 1, done: {}, caste: null, forks: {} }; saveCamp(); line = { v: 1, deeds: {} }; saveLine(); hills = { v: 1, after: {} }; saveHills(); doors = { v: 1, after: {} }; saveDoors(); rec.event('campaign', { fresh: 1 }); missionId = STEPS[0]; way = 'mission'; renderPath(); });
 $('harder').addEventListener('click', () => { const v = set.get('rival'); set.set('rival', won ? (v === 'timid' ? 'steady' : 'bold') : v === 'bold' ? 'steady' : 'timid'); restart(); });
 onLeave(pauseGame);
-addEventListener('keydown', e => { if (isPauseKey(e)) { if (e.key === 'Escape' && keyPaint) { keyPaint = false; paint = null; e.preventDefault(); return; } if (screen === 'play') pauseGame(); else if (screen === 'paused') resume(); e.preventDefault(); } });
+addEventListener('keydown', e => { if (isPauseKey(e)) { if (e.key === 'Escape' && dropKeyPaint()) { e.preventDefault(); return; } if (screen === 'play') pauseGame(); else if (screen === 'paused') resume(); e.preventDefault(); } });
 for (const c of document.querySelectorAll('.chip[data-say]')) c.addEventListener('click', () => toast(c.dataset.say, 2800));
 
 // ---- tools and orders ----
@@ -594,9 +596,13 @@ function snapEnd(x, y, kind) {
 const trailMid = new Map();
 const ownsTrail = slot => Math.floor(slot / TRAILS) === ME;
 const badgeLabel = s => sim.trDry[s] ? 'dry' : sim.crew[s] >= sim.want[s] ? String(sim.crew[s]) : `${sim.crew[s]}/${sim.want[s]}`;
-function pickTrailAt(sx, sy) {
+function badgeAt(sx, sy) {
   let best = -1;
   for (const [k, m] of trailMid) { if (!ownsTrail(k) || !sim.trLive[k]) continue; if (onBadge(toScreen(m.x, m.y, 1.6), sx, sy, badgeLabel(k))) best = k; }
+  return best;
+}
+function pickTrailAt(sx, sy) {
+  const best = badgeAt(sx, sy);
   if (best < 0) {
     // A tap is a short order: Raid sends the soldiers to that spot, Forage sends workers to a food pile under the finger.
     routeUntil = 0;
@@ -707,7 +713,7 @@ nestCanvas.addEventListener('contextmenu', e => e.preventDefault());
 nestCanvas.addEventListener('pointerdown', e => {
   if (screen !== 'play' || e.button !== 0 || !pointers.begin(nestCanvas, e)) return;
   if (homeChip && !nestPts.size) { const r = nestCanvas.getBoundingClientRect(); if (Math.abs(e.clientX - r.left - homeChip.x) <= 40 && e.clientY - r.top <= 34) { nestHome(); return; } } // the way home: no stroke starts under it
-  nestPts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (keyPaint) { keyPaint = false; paint = null; }
+  nestPts.set(e.pointerId, { x: e.clientX, y: e.clientY }); dropKeyPaint();
   if (nestPts.size === 2) { const [p, q] = [...nestPts.values()]; if (paint) rec.event('nestPinch', { cut: paint.cells.length / 2, at: sim.tick }); paint = null; nestDrag = null; nestPinch = { d: Math.hypot(p.x - q.x, p.y - q.y) || 1, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; return; }
   if (nestPts.size > 2 || nestDrag) return;
   nestDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
@@ -768,15 +774,33 @@ const keyAt = { x: Math.floor(doorXY(ME).x), y: Math.floor(doorXY(ME).y) }, keyN
 $('nestWrap').inert = true; ui.setAttribute('aria-label', 'The map'); nestCanvas.setAttribute('aria-label', 'The nest');
 keyBoard(ui, () => 'Keys: arrows move the ring, Shift moves it faster, Enter or Space gives the order of the tool in hand there.');
 keyBoard(nestCanvas, () => 'Keys: arrows move the ring. Enter or Space starts a dig with the room in hand, arrows carry it, Enter sends it, Escape drops it.');
-nestCanvas.addEventListener('blur', () => { if (keyPaint) { keyPaint = false; paint = null; } });
+nestCanvas.addEventListener('blur', dropKeyPaint);
+nestCanvas.addEventListener('focus', () => { if (nestCanvas.matches(':focus-visible')) seeNestRing(); }); // by keys only: a finger never moves the view this way
+/** Each run starts with both rings at your own door and nothing said. */
+function keysHome() { const d = doorXY(ME); keyAt.x = keyNest.x = Math.floor(d.x); keyAt.y = Math.floor(d.y); keyNest.y = 2; $('keySay').textContent = ''; }
+/** Moves the nest view, if it must, so that the keys' ring is in it and above the room sheet. */
+function seeNestRing() {
+  const z = nestCam.z, cols = NW / 2 / z - 1, sheet = $('diet').getBoundingClientRect().top - nestCanvas.getBoundingClientRect().top;
+  const rows = ((sheet > 26 + z * 3 ? Math.min(NH, sheet) : NH) - 26) / z - 1;
+  if (Math.abs(keyNest.x + 0.5 - nestCam.x) > cols) nestCam.x = keyNest.x + 0.5;
+  if (keyNest.y < nestCam.y || keyNest.y > nestCam.y + rows) nestCam.y = keyNest.y - rows / 2;
+  nestPan(0, 0);
+}
 function sayAt(x, y) {
-  const c = y * L0.sw + x;
-  for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0 && sim.pileCell[p] === c) return `food, ${sim.pileAmount[p]} left`;
+  const c = y * L0.sw + x, beetle = sim.beast[0] > 0 && Math.hypot(x - sim.beast[1] % L0.sw, y - Math.floor(sim.beast[1] / L0.sw)) < 3; // about its drawn size
+  for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0 && sim.pileCell[p] === c) return `${sim.pileKind[p] === FOOD.PROTEIN ? 'meat' : 'seeds'}, ${sim.pileAmount[p]} left${beetle ? ', by the beetle' : ''}`;
   if (c === sim.door[ME]) return 'your door';
   if (c === sim.door[FOE]) return 'the rival door';
+  if (beetle) return 'the beetle';
+  const p = toScreen(x + 0.5, y + 0.5), trail = badgeAt(p.x, p.y); if (trail >= 0) return `your trail ${trail % TRAILS + 1}`; // Enter picks it, as a tap on its badge would
   return sim.mat[c] === MAT.OPEN ? 'open ground' : 'blocked';
 }
-function sayNest(x, y) { const k = y * L0.nw + x; return `${sim.mat[L0.nestBase + k] === MAT.OPEN ? 'dug' : 'earth'}${sim.owner(k) === ME ? '' : ', not your ground'}${keyPaint ? `, ${paint ? paint.cells.length / 2 : 0} cells marked` : ''}`; }
+const ROOM_SAY = { [ROOM.STORE]: 'Store', [ROOM.NURSERY]: 'Nursery', [ROOM.REST]: 'Quarters', [ROOM.POST]: 'Guard post', [ROOM.GARDEN]: 'Garden', [ROOM.MESS]: 'Mess' };
+function sayNest(x, y) {
+  const k = y * L0.nw + x, mat = sim.mat[L0.nestBase + k], mine = sim.owner(k) === ME, room = ROOM_SAY[sim.room[k]];
+  const here = mat === MAT.OPEN ? room ?? 'dug' : mat !== MAT.CLAY ? 'blocked' : sim.room[k] === PLUG ? `a plug${mine && sim.mark[k] ? ', to dig' : ''}` : !mine ? 'earth' : sim.mark[k] ? `${room ?? 'tunnel'}, to dig` : 'earth, can be dug';
+  return `${here}${mine ? '' : ', not your ground'}${keyPaint ? `, ${paint ? paint.cells.length / 2 : 0} cells marked` : ''}`;
+}
 addEventListener('keydown', e => {
   if (screen !== 'play' || onControl(e) || e.altKey || e.ctrlKey || e.metaKey) return;
   const onMap = e.target === ui && !nestOpen, inNest = e.target === nestCanvas && nestOpen;
@@ -795,10 +819,7 @@ addEventListener('keydown', e => {
         keyNest.x = Math.max(0, Math.min(L0.nw - 1, keyNest.x + Math.sign(dx))); keyNest.y = Math.max(0, Math.min(L0.nh - 1, keyNest.y + Math.sign(dy)));
         if (keyPaint && paint) paintCell(keyNest.x, keyNest.y);
       }
-      const z = nestCam.z, cols = NW / 2 / z - 1, rows = (NH - 26) / z - 1;
-      if (Math.abs(keyNest.x + 0.5 - nestCam.x) > cols) nestCam.x = keyNest.x + 0.5;
-      if (keyNest.y < nestCam.y || keyNest.y > nestCam.y + rows) nestCam.y = keyNest.y - rows / 2;
-      nestPan(0, 0); $('keySay').textContent = sayNest(keyNest.x, keyNest.y);
+      seeNestRing(); $('keySay').textContent = sayNest(keyNest.x, keyNest.y);
     }
     return;
   }
@@ -1529,6 +1550,7 @@ window.game = {
   linked: () => sim.linked, strike: (x, y) => strikeAt(x, y), queen: t => { const q = sim.queen[t] - L0.nestBase; return [q % L0.nw, Math.floor(q / L0.nw)]; },
   piles: () => { const o = []; for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0) o.push([sim.pileCell[p] % L0.sw, Math.floor(sim.pileCell[p] / L0.sw)]); return o; },
   trails: () => { let n = 0; for (let k = 0; k < TRAILS; k++) if (sim.trLive[ME * TRAILS + k]) n++; return n; },
+  keys: () => ({ map: { ...keyAt }, nest: { ...keyNest } }), dug: (x, y) => sim.mat[L0.nestBase + y * L0.nw + x] === MAT.OPEN, // tests: the keys' rings
   order, marks: () => { const n = [0, 0]; for (let k = 0; k < sim.mark.length; k++) if (sim.mark[k]) n[sim.mark[k] - 1]++; return n; },
   setTool, setNest, setNestTool, canPaint: (x, y) => sim.owner(y * L0.nw + x) === ME && sim.mat[L0.nestBase + y * L0.nw + x] === MAT.CLAY && !sim.mark[y * L0.nw + x], nestXY: (x, y) => { const r = nestCanvas.getBoundingClientRect(); return [r.left + (x + 0.5 - nestCam.x) * nestCam.z + NW / 2, r.top + (y + 0.5 - nestCam.y) * nestCam.z + 26]; }, setSpeed, order, run: n => { host.run(n); news(); uploadAnts(); }, log: () => JSON.parse(JSON.stringify(host.log)), hash: () => sim.hash(),
 };

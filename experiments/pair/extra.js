@@ -11,8 +11,8 @@ const forTwo = players => [].concat(players ?? []).some(p => TWO.includes(p));
 export async function gamesForTwo() {
   const out = [];
   try {
-    const [{ SMALL }, { MAIN }] = await Promise.all([import('../small/catalog.js'), import('../experiments/catalog.js')]);
-    for (const [href, title, , o = {}] of MAIN) if (forTwo(o.players)) out.push({ slug: href.replace(/\//g, ''), href, en: title, tr: o.trTitle ?? title });
+    const [{ SMALL }, { MAIN, slugOf }] = await Promise.all([import('../small/catalog.js'), import('../experiments/catalog.js')]);
+    for (const [href, title, , o = {}] of MAIN) if (slugOf(href) !== 'pair' && forTwo(o.players)) out.push({ slug: slugOf(href), href, en: title, tr: o.trTitle ?? title });
     for (const s of SMALL) if (s.slug !== 'pair' && forTwo(s.players)) out.push({ slug: s.slug, href: s.href, en: s.name.en, tr: s.name.tr ?? s.name.en });
   } catch { return []; }
   return out;
@@ -20,7 +20,7 @@ export async function gamesForTwo() {
 
 // The pick for this pair: by the pair's strongest trait, a game that suits it, else the first one. The reason is a playful
 // line (rec_<trait>), not a measured fit.
-const SUITS = { cosy: 'lantern', calm: 'lantern', bold: 'duel', playful: 'duel', social: 'pitch', curious: 'pitch', maker: 'fixit', foodie: 'fixit' };
+const SUITS = { cosy: 'lantern', calm: 'lantern', bold: 'duel', playful: 'duel', social: 'pitch', curious: 'pitch', maker: 'cinderhill', foodie: 'haul' };
 export function recommend(games, trait) {
   if (!games.length) return null;
   const game = games.find(x => x.slug === SUITS[trait]) ?? games[0];
@@ -33,7 +33,7 @@ export function recommend(games, trait) {
 // /all/previews/<slug>-s.webp); a game with neither gets its first letter. Nothing is loaded until the end screen opens.
 const PREVIEWS = ['lantern', 'cinderhill', 'haul'];
 // In this order: Paper Pitch first, since it is the one both phones land in together at one table (FOLLOW, room).
-const HOOKS = ['pitch', 'lantern', 'duel', 'fixit', 'cinderhill'];
+const HOOKS = ['pitch', 'lantern', 'duel', 'cinderhill'];
 export const OTHERS = 2;
 export function nextGames(games, trait) {
   const pick = recommend(games, trait); if (!pick) return [];
@@ -76,6 +76,7 @@ export const FOLLOW = [
   { slug: 'haul', href: '/haul/', en: 'Haul', tr: 'Haul' },
   { slug: 'cinderhill', href: '/cinderhill/', en: 'Cinderhill', tr: 'Cinderhill' },
   { slug: 'pitch', href: '/small/pitch/', en: 'Paper Pitch', tr: 'Kâğıt Futbolu', room: true },
+  // Left the site on 2026-12-23. Its place stays, since the index goes over the table; no page offers it.
   { slug: 'fixit', href: '/fixit/', en: 'Fix-It Stall', tr: 'Tamir Tezgâhı' },
   { slug: 'duel', href: '/duel/', en: 'Thumb Duel', tr: 'Thumb Duel' },
   { slug: 'crumbwar', href: '/crumbwar/', en: 'Crumbwar', tr: 'Crumbwar' }, // joined the friend filter 2026-12-22; no shared table code, both phones open the game

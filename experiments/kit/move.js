@@ -90,6 +90,7 @@ export const SLUGS = [
   'watch',
   'bucketline',
   'nighttrain',
+  'threecrowns',
   'shadow', 'substitute',
 ];
 // Prefixes that name a game other than by its slug.

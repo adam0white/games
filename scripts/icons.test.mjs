@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ICONS, iconUrl } from '../experiments/all/icons.js';
 import { MAIN } from '../experiments/experiments/catalog.js';
-import { SMALL } from '../experiments/small/catalog.js';
+import { SMALL, LEFT } from '../experiments/small/catalog.js';
 
 const slugs = [
   ...MAIN.map(([href]) => href.split('/').filter(Boolean).at(-1)),
@@ -11,7 +11,9 @@ const slugs = [
 
 test('every catalogued game has exactly one dedicated icon', () => {
   assert.equal(new Set(slugs).size, slugs.length, 'catalogue slugs are unique');
-  assert.deepEqual(Object.keys(ICONS).sort(), slugs.toSorted());
+  // A game that left the site keeps its icon while its page is up (LEFT).
+  const left = LEFT.map(g => g.slug).filter(slug => !slugs.includes(slug) && Object.hasOwn(ICONS, slug));
+  assert.deepEqual(Object.keys(ICONS).sort(), [...slugs, ...left].toSorted());
 });
 
 test('icons are small, distinct, self-contained 48 × 48 drawings', () => {

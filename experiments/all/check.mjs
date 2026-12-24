@@ -5,6 +5,7 @@ import { createContext, SourceTextModule } from 'node:vm';
 import { encode } from '../fox/compact.js';
 import { SMALL, playersOf } from '../small/catalog.js';
 import { iconUrl } from './icons.js';
+import { slugOf } from '../experiments/catalog.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 // Only the DOM operations needed to dispatch hub events and inspect their output.
@@ -153,10 +154,10 @@ test('Save-Data aborts the next loop request unless Motion was explicitly enable
 // The main games' order on 9037e76f, before the Story filter. Since 2026-12-15 the story games follow them in All and Solo.
 const MAIN_ORDER = 'lantern,ant-promotion,kitchen,haul,cinderhill,exile,crumbwar,defence,fox', STORY_ORDER = 'murmur,stairwell,watch,pass,glance,rope';
 const existingFilters = {
-  all: [`${MAIN_ORDER},${STORY_ORDER}`, 'All 15 games', '15 oyunun hepsi'],
-  solo: [`lantern,ant-promotion,kitchen,haul,cinderhill,exile,defence,fox,${STORY_ORDER}`, '14 of 15 games', '15 oyundan 14 tanesi'],
-  friend: ['lantern,haul,cinderhill,crumbwar', '4 of 15 games', '15 oyundan 4 tanesi'],
-  online: ['lantern,haul,crumbwar', '3 of 15 games', '15 oyundan 3 tanesi'],
+  all: [`${MAIN_ORDER},${STORY_ORDER},advisors,pair,thankful`, 'All 18 games', '18 oyunun hepsi'],
+  solo: [`lantern,ant-promotion,kitchen,haul,cinderhill,exile,defence,fox,${STORY_ORDER},advisors,thankful`, '16 of 18 games', '18 oyundan 16 tanesi'],
+  friend: ['lantern,haul,cinderhill,crumbwar,pair', '5 of 18 games', '18 oyundan 5 tanesi'],
+  online: ['lantern,haul,crumbwar', '3 of 18 games', '18 oyundan 3 tanesi'],
 };
 const renderedSlugs = (p, selector) => p.get('main').querySelectorAll(selector).map(e => e.dataset.slug).join(',');
 const storyGames = [
@@ -182,7 +183,7 @@ test('the original filters keep their exact game order and count text in both lo
 });
 
 test('the Story address shows only the six story games in both looks', async () => {
-  for (const [lang, label, count, tag] of [['en', 'Story', '6 of 15 games', 'People can say no'], ['tr', 'Hikâye', '15 oyundan 6 tanesi', 'İnsanlar hayır diyebilir']]) {
+  for (const [lang, label, count, tag] of [['en', 'Story', '6 of 18 games', 'People can say no'], ['tr', 'Hikâye', '18 oyundan 6 tanesi', 'İnsanlar hayır diyebilir']]) {
     const p = await page(lang === 'en' ? '?who=story' : '?who=story&lang=tr');
     const buttons = p.get('who').children;
     assert.deepEqual(buttons.map(b => b.dataset.who), ['all', 'solo', 'friend', 'online', 'story']);
@@ -225,7 +226,7 @@ test('no heading stands over the games, and the story games have no layout of th
 
 test('With a friend links every eligible Pocket game in catalog order', async () => {
   const pairs = SMALL.filter(game => playersOf(game).some(way => way === 'same-phone' || way === 'friend-link'));
-  assert.ok(pairs.some(game => game.slug === 'pair'));
+  assert.ok(pairs.length > 0);
   for (const who of ['friend', 'all', 'story', 'online']) {
     const p = await page(`?who=${who}`), links = p.get('also').querySelectorAll('a');
     assert.equal(p.get('also').hidden, who !== 'friend', who);
@@ -275,7 +276,7 @@ test('Continue shows the visit line in both languages from day two', async () =>
 test('the root fallback links every main game and omits the retired experiments page', () => {
   const html = read('./index.html');
   const plain = html.match(/<ul class="plain">.*?<\/ul>/s)[0];
-  assert.equal([...plain.matchAll(/href="\/([^/]+)\/"/g)].map(([, slug]) => slug).join(','), existingFilters.all[0]);
+  assert.equal([...plain.matchAll(/href="(\/[^"]+\/)"/g)].map(([, href]) => slugOf(href)).join(','), existingFilters.all[0]);
   assert.doesNotMatch(html, /href="\/experiments\/"/);
 });
 

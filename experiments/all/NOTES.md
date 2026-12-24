@@ -905,3 +905,7 @@ Story Games."
 - **The slide.** `.dot.was .thumb` set `position: relative` on an absolute picture, so a played game's picture hung 3 to
   4 px out of the row (PR 1000). The check `games strip` holds it: eight widths, nothing and everything played.
 - The story games have no link-preview tags yet (scripts/share-tags.test.mjs leaves them out until they do).
+
+## 2026-12-23: 18 games
+
+Two Advisors, Know Each Other and Thankful Garden joined the end of `MAIN`. `slugOf` in `experiments/catalog.js` gives a game's slug from its address, because Thankful Garden stays at `/small/thankful/`. The strip on a phone takes even rows (`--cols` in `hub.js`): 18 picks are three rows of six, each 44 px. The third row's height comes from the picture. The page still does not scroll from 360 by 660 up.

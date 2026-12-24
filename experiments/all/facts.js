@@ -1,7 +1,7 @@
 // What the home page and the Party room know about each main game beyond the catalog (experiments/catalog.js).
 // Games that have files in previews/. A main game added to the catalog before it is captured gets a plain card.
 export const PREVIEWS = new Set(['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar', 'defence', 'fox',
-  'murmur', 'stairwell', 'watch', 'pass', 'glance', 'rope']);
+  'murmur', 'stairwell', 'watch', 'pass', 'glance', 'rope', 'advisors', 'pair', 'thankful']);
 // Games with a 960 px still (previews/<slug>-l.webp, written by capture.mjs only where the capture is that sharp). It is
 // offered to the large pictures only: the lead card and the Trailer slides.
 export const LARGE = new Set(['lantern']);
@@ -30,4 +30,8 @@ export const FACTS = {
   pass: { focus: 34, facts: ['sayNo'], enOnly: true, tr: 'Teyzenin mutfağında işleri dağıt ve banka borcunu ödeyecek para kazan.' },
   glance: { focus: 25, facts: ['sayNo'], enOnly: true, tr: 'Görevlilerin raporlarını oku ve barajdan ne kadar su bırakacağına karar ver.' },
   rope: { focus: 26, facts: ['sayNo'], enOnly: true, tr: 'Beş kişiyi dağa çıkar ve hep birlikte ne zaman döneceğinize karar ver.' },
+  // From Pocket, 2026-12-23. Their Turkish lines are the ones Pocket showed.
+  advisors: { focus: 40, facts: ['season16', 'hardChoices'], keys: true, tr: 'İki danışmanı dinle ve köyün kışı karşılarken ne yapacağına karar ver.' },
+  pair: { focus: 45, facts: ['questions8', 'guessEach'], keys: true, tr: 'Soruları kendin için cevapla ve arkadaşının ne dediğini tahmin et.' },
+  thankful: { focus: 42, facts: ['minuteDay', 'flowerDiary'], keys: true, tr: 'Şükretmek için bir an ayır. Her teşekkürle bahçende bir çiçek açsın.' },
 };

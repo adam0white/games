@@ -237,3 +237,7 @@ committed `capture.mjs`, and both passed verify.
 
 The second round's recipes are in `../recipes.mjs`; `capture.mjs` puts each under the game's own key. The first
 round's are runnable as `<slug>:round1`.
+
+## 2026-12-23: Two Advisors, Know Each Other and Thankful Garden
+
+Recipes in `../recipes-promoted.mjs`, recorded from the live site with real taps. Two Advisors makes two choices. Know Each Other plays one question with both players and ends on a right guess. Thankful Garden opens a seeded 24-day garden and gives three thanks, at 8 frames a second to stay under the 400 kB cap. The views are phone-sized with a clip, because a small view hid the advice and made the flowers tiny.

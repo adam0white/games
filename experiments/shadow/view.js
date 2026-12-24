@@ -1,231 +1,328 @@
-// The room as a small toy stage: a child, lamp light, and a shadow lying on
-// the floor with her own eyes. Every model is made here in code.
+// The room as a small stage: a child, lamp light, and the child's own shadow, come loose, with eyes.
+// The models are in models.js, the scene behind the menu is in title.js.
+//
+//   load(room, { look, page })   build a room            show(state, snap, has)   go to a state (snap: without motion)
+//   mark(cells)                  what Hint lights up      warn(cells)              squares she will refuse: a rose cross
+//   react(name)                  refuse, joy, sulk, own, wave, look: she does it once; oops: the child does
+//   title({ bond, hat })         the scene for the menu   place(host)              move the canvas into another element
 import * as T from '../kitchen/vendor/r187/three.module.js';
 import { follow } from '../kit/feel.js';
 import { lit } from './sim.js';
 import { LOOKS, PIECE } from './looks.js';
+import { Pile, block, mat, glow, disc, mix, shade, picture, softDot, kidModel, shadeModel, doorModel, stayModel, tieModel, dustModel, windowModel, furnish, floorTile, backdrop, face, MOODS } from './models.js';
+import { titleScene } from './title.js';
 
-const C = {
-  ...PIECE, hole: 0x0b0820, skin: 0xffcfa8, hair: 0x5b2e1f, eye: 0xffffff, ink: 0x8a7fb8,
-};
-const mat = (color, extra = {}) => new T.MeshStandardMaterial({ color, flatShading: true, roughness: .9, ...extra });
-const glowMat = (color, opacity = 1) => new T.MeshBasicMaterial({ color, transparent: opacity < 1, opacity });
-const box = (w, h, d, m) => new T.Mesh(new T.BoxGeometry(w, h, d), m);
-const disc = (r, m, seg = 24) => { const d = new T.Mesh(new T.CircleGeometry(r, seg), m); d.rotation.x = -Math.PI / 2; return d; };
+const C = { ...PIECE, ink: 0x8a7fb8, no: 0xff5c7a };
+const STEP = [[0, -1], [1, 0], [0, 1], [-1, 0]], KID_Z = .2, SHE_Z = .4, KID = .88, SHE = .79, NAP = 14, SIN = .9, PITCH = Math.asin(SIN);      // the camera looks from high up, so a thing that stands hides little behind it
+const white = new T.Color(0xffffff), ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+const erf = x => Math.tanh(1.2 * x);      // near enough for a soft edge
+const LAMPS = ['*', 'a', 'b', '1', '2', '3'];
 
 // The renderer can be handed in, so the models and the motion can be run in Node.
 export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })) {
   renderer.setPixelRatio(Math.min(2, globalThis.devicePixelRatio || 1));
-  const scene = new T.Scene(), camera = new T.OrthographicCamera(-4, 4, 4, -4, .1, 60);
-  scene.add(new T.HemisphereLight(0xcfd6ff, 0x3a2a6a, 1.5));
-  const moon = new T.DirectionalLight(0xbfd0ff, 1.6); moon.position.set(-3, 8, 5); scene.add(moon);
-  let room, root, parts, state, shown = { k: null, s: null }, time = 0, still = false, hat = 'none', shake = 0, hop = 0, bump = 0, away = [0, 0], opened = 0, page = -1, held = false;
+  const scene = new T.Scene(), camera = new T.OrthographicCamera(-4, 4, 4, -4, .1, 80), dot = softDot();
+  scene.add(new T.HemisphereLight(0xe4e6ff, 0x5a4a9a, 2.1));
+  const moon = new T.DirectionalLight(0xdfe6ff, 1.7); moon.position.set(-4, 8, 5); scene.add(moon);
+  let room, root, parts, state, menu = null, titles = null, time = 0, still = false, hat = 'none', page = -1, held = false;
+  let kid, she, opened = 0, bump = 0, away = [0, 0], act = { name: '', t: 0, dir: [0, 0] }, oops = 0, mood, aside = 0, spent = 0;
 
   function fit() {
     const w = canvas.clientWidth || 360, h = canvas.clientHeight || 360;
     renderer.setSize(w, h, false);
+    if (menu) menu.fit(w, h);
     if (!room) return;
-    // Show the whole board from a steep angle; leave room for walls and the child's head.
-    const bw = room.w + .5, bh = room.h * .72 + 1.7, aspect = w / h;
-    const half = Math.max(bw / 2, bh / 2 * aspect);
-    camera.left = -half; camera.right = half; camera.top = half / aspect; camera.bottom = -half / aspect;
-    camera.position.set(0, 12, 11.5); camera.lookAt(0, .35, .1);
+    // The squares stand in the middle, with a little more room above them for the wall.
+    const wide = room.w + .5, top = .62, low = .3, aspect = w / h, half = Math.max(wide / aspect, room.h * SIN + top + low) / 2, spare = half * 2 - room.h * SIN - top - low;
+    camera.left = -half * aspect; camera.right = half * aspect; camera.top = half; camera.bottom = -half;
+    const cz = room.h / 2 - (half - low - spare * .5) / SIN;
+    camera.position.set(0, 20 * SIN, cz + 20 * Math.cos(PITCH)); camera.lookAt(0, 0, cz); camera.updateMatrixWorld();
     camera.updateProjectionMatrix();
+    if (parts.flames) parts.flames.material.size = h / half / 2 * .8 * Math.min(2, globalThis.devicePixelRatio || 1);
+    // The window fills the wall that shows.
+    const wall = (top + spare * .5) / Math.cos(PITCH), size = Math.max(.7, Math.min(1, (wall - .7) * .45));
+    parts.window.scale.set(size, size * 2, size); parts.window.position.y = .5 + size * .22;
   }
-  const px = i => i % room.w - (room.w - 1) / 2, pz = i => (i / room.w | 0) - (room.h - 1) / 2;
+  const px = i => i % room.w - (room.w - 1) / 2, pz = i => (i / room.w | 0) - (room.h - 1) / 2, at = i => [px(i), pz(i)];
 
-  function kidModel() {
-    const g = new T.Group();
-    const body = new T.Mesh(new T.CylinderGeometry(.2, .26, .42, 10), mat(C.kid)); body.position.y = .42;
-    const head = new T.Mesh(new T.SphereGeometry(.21, 14, 10), mat(C.skin)); head.position.y = .82;
-    const hair = new T.Mesh(new T.SphereGeometry(.225, 14, 8, 0, Math.PI * 2, 0, Math.PI * .55), mat(C.hair)); hair.position.y = .84; hair.rotation.x = -.55;
-    const legL = box(.1, .22, .12, mat(0x2a8f9a)); legL.position.set(-.09, .11, 0);
-    const legR = legL.clone(); legR.position.x = .09;
-    const eyeL = new T.Mesh(new T.SphereGeometry(.03, 6, 6), glowMat(0x2a1a12)); eyeL.position.set(-.07, .83, .19);
-    const eyeR = eyeL.clone(); eyeR.position.x = .07;
-    g.add(body, head, hair, legL, legR, eyeL, eyeR);
-    return g;
-  }
-  function shadeModel() {
-    const g = new T.Group(), dark = glowMat(C.shade, .93);
-    const edge = glowMat(C.rim, .95);
-    const rimB = disc(.35, edge); rimB.scale.set(1, 1, 1.22); rimB.position.set(0, -.004, .12);
-    const rimH = disc(.245, edge); rimH.position.set(0, -.003, -.3);
-    g.add(rimB, rimH);
-    const body = disc(.3, dark); body.scale.set(1, 1, 1.25); body.position.set(0, 0, .12);
-    const head = disc(.2, dark); head.position.set(0, .002, -.3);
-    const eyeL = disc(.05, glowMat(C.eye), 10); eyeL.position.set(-.08, .006, -.32);
-    const eyeR = eyeL.clone(); eyeR.position.x = .08;
-    const armL = disc(.09, dark, 10); armL.position.set(-.33, .001, .05);
-    const armR = armL.clone(); armR.position.x = .33;
-    const hats = {
-      cap: (() => { const c = disc(.17, glowMat(0xff6b6b), 12); c.scale.set(1, 1, .55); c.position.set(0, .008, -.46); return c; })(),
-      crown: (() => { const c = new T.Mesh(new T.CircleGeometry(.17, 5), glowMat(0xffd447)); c.rotation.x = -Math.PI / 2; c.scale.set(1, .6, 1); c.position.set(0, .008, -.5); return c; })(),
-      bow: (() => { const c = new T.Group(); for (const s of [-1, 1]) { const t = new T.Mesh(new T.CircleGeometry(.1, 3), glowMat(0xff7ad9)); t.rotation.x = -Math.PI / 2; t.rotation.z = s * Math.PI / 2; t.position.set(s * .08, .008, -.5); c.add(t); } return c; })(),
-      star: (() => { const c = new T.Mesh(new T.CircleGeometry(.12, 5), glowMat(0x9ff7ff)); c.rotation.x = -Math.PI / 2; c.position.set(0, .008, -.52); return c; })(),
-    };
-    for (const h of Object.values(hats)) { h.visible = false; g.add(h); }
-    g.add(body, head, eyeL, eyeR, armL, armR);
-    g.userData = { eyes: [eyeL, eyeR], hats, body };
-    return g;
-  }
   function wishModel(second) {
-    const g = new T.Group(), m = glowMat(second ? C.gem : C.moth);
-    if (!second) { const body = new T.Mesh(new T.CylinderGeometry(.035, .035, .26, 6), glowMat(0x6b4a1e)); g.add(body); }
-    if (second) { const s = new T.Mesh(new T.OctahedronGeometry(.16), m); g.add(s); }
-    else for (const s of [-1, 1]) { const wing = new T.Mesh(new T.CircleGeometry(.16, 3), new T.MeshBasicMaterial({ color: C.moth, side: T.DoubleSide })); wing.position.x = s * .1; wing.rotation.y = s * .5; g.userData[s] = wing; g.add(wing); }
-    const halo = disc(.3, glowMat(second ? C.gem : C.moth, .22)); halo.position.y = -.43; g.add(halo);
-    g.position.y = .45;
-    return g;
+    const g = new T.Group(), body = new Pile(), hex = second ? C.gem : C.moth;
+    if (second) { g.add(new T.Mesh(new T.OctahedronGeometry(.2), mat(C.gem, { emissive: 0x2f8fa8, flatShading: true }))); }
+    else {
+      body.add(new T.SphereGeometry(.05, 8, 6), 0x7a5528, 0, 0, 0, { sy: 2.4, smooth: true }); for (const s of [-1, 1]) body.add(block(.012, .13, .012, .002), 0x7a5528, s * .03, .1, 0, { rz: -s * .4 });
+      g.add(body.mesh(glow(0xffffff)));
+      for (const s of [-1, 1]) {
+        const wing = new T.Group(), p = new Pile().add(new T.CircleGeometry(.15, 14), C.moth, s * .15, .06, 0, { sy: .85 }).add(new T.CircleGeometry(.095, 12), mix(C.moth, 0xffa95c, .45), s * .11, -.1, .001).add(new T.CircleGeometry(.04, 10), 0xff9f5c, s * .17, .07, .003);
+        wing.add(p.mesh(new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }))); g.userData[s] = wing; g.add(wing);
+      }
+    }
+    const halo = new T.Mesh(new T.PlaneGeometry(1.15, 1.15), new T.MeshBasicMaterial({ color: hex, map: dot, transparent: true, opacity: .5, blending: T.AdditiveBlending, depthWrite: false })); halo.rotation.x = -Math.PI / 4; halo.position.z = -.04; halo.renderOrder = 7; g.add(halo);
+    const outer = new T.Group(); outer.userData = g.userData; g.rotation.x = second ? 0 : -.7; outer.add(g); return outer;
   }
 
   // A sheet of the diary. It floats low, so it stays on its own square, and it is drawn last, over doors and blocks, so nothing can hide it.
   function paperModel() {
     const g = new T.Group(), sheet = new T.Group();
     const over = (m, n) => { m.material.depthTest = false; m.material.transparent = true; m.renderOrder = n; return m; };
-    const flat = (w, h, color, n) => over(new T.Mesh(new T.PlaneGeometry(w, h), glowMat(color)), n);
+    const flat = (w, h, color, n) => over(new T.Mesh(new T.PlaneGeometry(w, h), glow(color)), n);
     sheet.add(flat(.42, .5, 0x2a1650, 20), flat(.36, .44, C.paper, 21));
     for (const [n, w] of [.24, .24, .15].entries()) { const line = flat(w, .035, C.ink, 22); line.position.set((w - .24) / 2, .11 - n * .1, 0); sheet.add(line); }
-    sheet.rotation.x = -.76; g.add(sheet);      // it faces the camera
+    sheet.rotation.x = -.9; g.add(sheet);      // it faces the camera
     g.userData.sheet = sheet; return g;
   }
 
+  // Light on the floor. All squares of one lamp are one pool with a soft edge, painted once into a picture as big as the room.
+  // It lies over the boards and lets them show, so a lit square never looks like a yellow tile.
+  function pool(cells, cold, spots = cells) {
+    const w = room.w + 1, h = room.h + 1, blur = (u, v, s) => { let f = 0; for (const [x, z] of cells) { const a = u - x, b = v - z; if (Math.abs(a) < 1.6 && Math.abs(b) < 1.6) f += (erf((a + .5) / s) - erf((a - .5) / s)) * (erf((b + .5) / s) - erf((b - .5) / s)) / 4; } return f; };
+    const tex = picture(w * NAP, h * NAP, (a, b) => {
+      const u = (a - .5) * w, v = (.5 - b) * h, f = ease((blur(u, v, .14) - .36) / .28), core = Math.min(1, blur(u, v, .55) * 1.15), out = blur(u, v, .5) ** 1.6 * .1, by = Math.exp(-Math.min(...spots.map(([x, z]) => Math.hypot(u - x, v - z))) * 1.5), k = f * (.4 + .3 * core + .38 * by) + out * (1 - f);
+      return [k, k * (cold ? .7 : .55 + .12 * core * f + .2 * by), k * (cold ? .4 : .1 + .1 * core * f + .38 * by * by), f * (.42 + .3 * core)];
+    });
+    const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor }));
+    m.rotation.x = -Math.PI / 2; m.position.y = .008; m.renderOrder = 2; return m;
+  }
+  // Where the light comes from: a small lantern in the corner of every second square of the pool.
+  function lantern(p, cells) {
+    const seen = new Set(), key = ([x, z]) => x + ' ' + z, all = new Map(cells.map(c => [key(c), c])), spots = [];
+    for (const c of cells) { if (seen.has(key(c))) continue; const q = [c]; seen.add(key(c)); for (const [x, z] of q) for (const [a, b] of STEP) { const o = all.get(key([x + a, z + b])); if (o && !seen.has(key(o))) { seen.add(key(o)); q.push(o); } } q.forEach((s, n) => { if (n % 3 === 0) spots.push(s); }); }
+    for (const [x, z] of spots) p.at(x - .33, 0, z - .33).add(new T.CylinderGeometry(.1, .12, .05, 12), 0x8a5524, 0, .025, 0).add(new T.CylinderGeometry(.055, .075, .13, 10), 0xfff0c0, 0, .11, 0).add(new T.SphereGeometry(.07, 10, 7), 0xffffff, 0, .19, 0, { sy: 1.25, smooth: true });
+    p.at(0, 0, 0); return spots;
+  }
+  // Soft dark where furniture meets the floor, painted the same way.
+  function contact() {
+    const solid = [...room.g].flatMap((c, i) => (c === '#' ? [at(i)] : [])), w = room.w, h = room.h;
+    const gap = (u, v) => { let d = 9; for (const [x, z] of solid) d = Math.min(d, Math.hypot(Math.max(0, Math.abs(u - x) - .4), Math.max(0, Math.abs(v - z) - .4))); return d; };
+    const tex = picture(w * NAP, h * NAP, (a, b) => {
+      const u = (a - .5) * w, v = (.5 - b) * h, near = Math.exp(-gap(u, v) * 9) * .5, cast = Math.exp(-gap(u - .13, v - .1) * 7) * .34, edge = Math.exp(-(v + h / 2) * 3.2) * .4;
+      return [.03, .01, .1, 1 - (1 - near) * (1 - cast) * (1 - edge)];
+    });
+    const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = .006; m.renderOrder = 1; return m;
+  }
+  // The border of every square, over the light: how many squares there are is to be seen at a glance.
+  function grid(hex) {
+    const p = new Pile(), seen = new Set(), t = .05;
+    for (let i = 0; i < room.g.length; i++) if (room.g[i] !== '#') for (const [a, b] of STEP) {
+      const x = px(i) + a / 2, z = pz(i) + b / 2; if (seen.has(x + ' ' + z)) continue; seen.add(x + ' ' + z);
+      p.add(new T.PlaneGeometry(b ? 1 + t : t, b ? t : 1 + t), hex, x, .011, z, { rx: -Math.PI / 2 });
+    }
+    const m = p.mesh(glow(0xffffff, .95, { depthWrite: false })); m.renderOrder = 3; return m;
+  }
+  const corners = (p, x, z, hex, r = .42, l = .16, t = .035) => { for (const a of [-1, 1]) for (const b of [-1, 1]) p.add(block(l, .004, t, .001), hex, x + a * (r - l / 2), .012, z + b * r).add(block(t, .004, l, .001), hex, x + a * r, .012, z + b * (r - l / 2)); return p; };
+
+  function clear() {
+    if (!root) return;
+    scene.remove(root); root.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { if (m.map && m.map !== dot) m.map.dispose(); m.dispose(); } });
+  }
   // look: which colour set of looks.js. page: the square where a paper lies, or -1.
   function load(next, { look = 0, page: paper = -1 } = {}) {
-    room = next; state = null; page = paper;
-    const { floor, wall } = LOOKS[look] || LOOKS[0];
-    shown = { k: null, s: null };
-    if (root) { scene.remove(root); root.traverse(o => { o.geometry?.dispose(); }); }
+    clear(); room = next; state = null; page = paper; menu = null;
+    const n = LOOKS[look] ? look : 0, set = LOOKS[n];
     root = new T.Group(); scene.add(root);
-    parts = { glow: [], gates: [], switches: {}, wishes: [], mirrors: [], tall: [], doors: {} };
-    // A standing thing hides the square behind it, so it can fade.
-    const seeThrough = (i, ...meshes) => { for (const m of meshes) m.material.transparent = true; parts.tall.push({ i, meshes }); };
+    parts = { lamps: [], dots: [], gates: [], switches: {}, wishes: [], mirrors: [], doors: {} };
+    const solid = new Pile(), floors = [new Pile(), new Pile()], deco = new Pile(), lamps = Object.fromEntries(LAMPS.map(c => [c, []]));      // deco: flat signs on the floor
+    const hang = -room.w * .06;
+    backdrop(solid, set, n, room.w, room.h, hang); parts.furniture = furnish(solid, room, n, set, at);
     for (let i = 0; i < room.g.length; i++) {
       const c = room.g[i], x = px(i), z = pz(i);
-      if (c === '#') {
-        const hgt = .3 + ((i * 7) % 3) * .08, b = box(.9, hgt, .9, mat(wall[(i * 5 + (i / room.w | 0)) % wall.length]));
-        b.position.set(x, hgt / 2, z); root.add(b);
-        continue;
-      }
-      const tile = box(.95, .14, .95, mat((i % room.w + (i / room.w | 0)) % 2 ? floor[0] : floor[1])); tile.position.set(x, -.07, z); root.add(tile);
-      if ('*ab123'.includes(c)) {
-        const pane = disc(.47, glowMat(c === '*' ? C.glow : /[ab]/.test(c) ? C.lamp : C.beam, .8), 4);
-        pane.rotation.z = Math.PI / 4; pane.scale.set(1.36, 1.36, 1); pane.position.set(x, .012, z); root.add(pane);
-        const rim = disc(.12, glowMat(0xffffff, .5), 8); rim.position.set(x, .014, z); root.add(rim);
-        parts.glow.push({ i, pane, rim });
-        if ('ab'.includes(c)) {      // a small bulb: this light belongs to a switch
-          const back = disc(.17, glowMat(0x4a2600), 16), bulb = disc(.12, glowMat(0xfff7d6), 16), foot = box(.1, .004, .1, glowMat(0x4a2600));
-          back.position.set(x, .016, z); bulb.position.set(x, .018, z); foot.position.set(x, .018, z + .19); root.add(back, bulb, foot);
+      if (c === '#') continue;
+      floorTile(floors[(i % room.w + (i / room.w | 0)) % 2], x, z, (i % room.w + (i / room.w | 0)) % 2 === 0);
+      if (lamps[c]) {
+        lamps[c].push([x, z]);
+        if (c !== '*') corners(deco, x, z, /[ab]/.test(c) ? 0xb0742a : 0xa9803a);
+        if (/[123]/.test(c)) { const d = disc(.1, glow(0xffffff, .7), 14); d.position.set(x, .02, z); d.renderOrder = 3; root.add(d); parts.dots.push({ c, d }); }
+        if (/[ab]/.test(c)) {      // a glass lamp in the floor: this light belongs to a switch
+          deco.add(new T.CylinderGeometry(.17, .19, .03, 18), 0x6b3d12, x, .015, z);
+          const glass = disc(.125, glow(0xfff7d6), 18); glass.position.set(x, .034, z); root.add(glass); parts.dots.push({ c, d: glass, glass: true });
         }
       }
-      if (c === 'D') {
-        const slab = box(.66, .62, .08, mat(C.slab, { emissive: 0x8a4a00 })); slab.position.set(x, .31, z - .42); root.add(slab);
-        const frame = box(.82, .72, .05, mat(C.door)); frame.position.set(x, .36, z - .46); root.add(frame);
-        const knob = new T.Mesh(new T.SphereGeometry(.05, 8, 6), glowMat(0xfff7d6)); knob.position.set(x + .2, .3, z - .36); root.add(knob);
-        parts.doors.kid = { slab, knob, x }; seeThrough(i, slab, frame, knob);
-        const mark = disc(.38, glowMat(0xffe9a0, .75)); mark.position.set(x, .012, z); root.add(mark);
-        const inner = disc(.24, glowMat(0xfff7d6, .9)); inner.position.set(x, .014, z); root.add(inner);
+      if (c === 'D' || c === 'd') {
+        const d = doorModel(c === 'd'), halo = new T.Mesh(new T.PlaneGeometry(1.5, 1.5), new T.MeshBasicMaterial({ color: c === 'd' ? C.ring : C.kid, map: dot, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
+        halo.rotation.x = -Math.PI / 2; halo.position.y = .03; halo.renderOrder = 4; d.add(halo); d.userData.halo = halo; d.position.set(x, 0, z); root.add(d); parts.doors[c === 'd' ? 'hers' : 'kid'] = d;
       }
-      if (c === 'd') {
-        const ring = disc(.42, glowMat(C.ring, .9)); ring.position.set(x, .011, z); root.add(ring);
-        const hole = disc(.33, glowMat(C.hole)); hole.position.set(x, .013, z); root.add(hole);
-        parts.doors.hers = ring; const eyes = disc(.05, glowMat(C.ring), 8); eyes.position.set(x, .015, z - .08); root.add(eyes);
-      }
-      if (c === 'w' || c === 'v') { const w = wishModel(c === 'v'); w.position.x = x; w.position.z = z; root.add(w); parts.wishes[room.wishes.indexOf(i)] = w; }
+      if (c === 'w' || c === 'v') { const w = wishModel(c === 'v'); w.position.set(x, 0, z + .1); root.add(w); parts.wishes[room.wishes.indexOf(i)] = w; }
       if (c === 'A' || c === 'B') {
-        const base = new T.Mesh(new T.CylinderGeometry(.34, .38, .08, 14), mat(0x39406e)); base.position.set(x, .04, z);
-        const knob = new T.Mesh(new T.CylinderGeometry(.24, .24, .12, 14), mat(C.button, { emissive: 0x7a2408 })); knob.position.set(x, .12, z);
-        root.add(base, knob); parts.switches[c] = knob;
+        deco.add(new T.CylinderGeometry(.35, .39, .09, 20), 0x4a3f7e, x, .045, z).add(new T.CylinderGeometry(.29, .29, .02, 20), 0x231b4a, x, .095, z);
+        const knob = new T.Mesh(new T.CylinderGeometry(.22, .25, .13, 18), mat(C.button, { emissive: 0x7a2408 })); knob.position.set(x, .14, z);
+        root.add(knob); parts.switches[c] = knob;
       }
-      if (c === 'g') { const bar = box(.9, .62, .16, mat(C.gate, { emissive: 0x0d4f66 })); bar.position.set(x, .31, z); root.add(bar); parts.gates.push(bar); }
-      if (c === 'p') { const ring = disc(.4, glowMat(C.gate, .85)); ring.position.set(x, .011, z); const inner = disc(.3, glowMat(C.plate)); inner.position.set(x, .013, z); root.add(ring, inner); }
+      if (c === 'g') {      // bars that sink into the floor
+        const bars = new Pile(); for (let k = -2; k <= 2; k++) bars.add(block(.08, .6, .08, .035), C.gate, k * .19, 0, 0); for (const y of [.12, .42]) bars.add(block(.92, .06, .06, .01), mix(C.gate, 0x0d4f66, .35), 0, y, 0);
+        const bar = bars.mesh(mat(0xffffff, { emissive: 0x0d3f55 })); bar.position.set(x, 0, z); root.add(bar); parts.gates.push(bar);
+        deco.add(block(.96, .012, .2, .003), 0x123c52, x, 0, z); }
+      if (c === 'p') {      // a plate for her: her two eyes are on it
+        deco.add(new T.CylinderGeometry(.4, .42, .035, 26), C.gate, x, .017, z).add(new T.CylinderGeometry(.31, .31, .012, 26), C.plate, x, .038, z);
+        for (const s of [-1, 1]) deco.add(new T.CircleGeometry(.055, 12), 0xeafcff, x + s * .09, .046, z, { rx: -Math.PI / 2, sy: 1.4 });
+      }
       if (c === 'm') {
-        const glass = new T.Mesh(new T.CircleGeometry(.4, 4), glowMat(C.mirror, .8)); glass.rotation.x = -Math.PI / 2; glass.position.set(x, .012, z); root.add(glass);
-        const frame = box(.7, .5, .06, mat(0xb8c8ff, { emissive: 0x334488 })); frame.position.set(x, .25, z - .42); root.add(frame); seeThrough(i, frame);
-        parts.mirrors.push(glass);
+        const glass = new T.Mesh(new T.CircleGeometry(.37, 32), glow(C.mirror, .85)); glass.rotation.x = -Math.PI / 2; glass.position.set(x, .03, z); glass.renderOrder = 2; root.add(glass); parts.mirrors.push(glass);
+        deco.add(new T.CylinderGeometry(.42, .45, .04, 28), 0x7f93d6, x, .006, z);
+        for (const [o, w] of [[-.1, .07], [.04, .03]]) deco.add(block(w, .003, .5 - Math.abs(o), .001), 0xffffff, x + o, .033, z, { ry: -.6 });
       }
     }
+    floors.forEach((p, k) => { const m = p.mesh(mat(set.floor[k])); root.add(m); });
+    // Furniture near a lamp that is always on takes some of its light.
+    solid.tint((x, y, z, nx, ny, nz) => { if (y < -.05) return null; let k = 0; for (const [a, b] of lamps['*']) { const d = Math.hypot(a - x, b - z, y * .7); if (d < 1.7) k = Math.max(k, (1 - d / 1.7) * Math.max(.25, .5 + .5 * ((a - x) * nx + (b - z) * nz - y * ny * .2) / (d || 1))); } return k ? [k * 1.1, k * .6, k * .05] : null; });
+    const burning = new Pile(), flames = lantern(burning, lamps['*']);
+    if (flames.length) {
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(flames.flatMap(([x, z]) => [x - .33, .2, z - .33]), 3));
+      parts.flames = new T.Points(g, new T.PointsMaterial({ color: 0xffb050, map: dot, transparent: true, opacity: .6, blending: T.AdditiveBlending, depthWrite: false, depthTest: false, sizeAttenuation: false })); parts.flames.renderOrder = 9; root.add(burning.mesh(glow(0xffffff)), parts.flames);
+    }
+    root.add(parts.solid = solid.mesh(mat(0xffffff)), grid(shade(set.floor[0], .3)), deco.mesh(mat(0xffffff, { emissive: 0x1a1430 })), contact());
+    for (const c of LAMPS) if (lamps[c].length) { const floor = pool(lamps[c], /[123]/.test(c), c === '*' ? flames.map(([x, z]) => [x - .2, z - .2]) : lamps[c]); root.add(floor); parts.lamps.push({ c, floor, level: -1 }); }
+    parts.window = windowModel(set, set.night, dot); parts.window.position.set(hang, 1, -room.h / 2 - .06); root.add(parts.window);
+    parts.dust = dustModel(dot); parts.dust.material.size = 6 * Math.min(2, globalThis.devicePixelRatio || 1); root.add(parts.dust);
     if (page >= 0) { parts.paper = paperModel(); parts.paper.position.set(px(page), .22, pz(page)); root.add(parts.paper); }
-    parts.kid = kidModel(); parts.shade = shadeModel(); root.add(parts.shade, parts.kid);
+    parts.kid = kidModel(); parts.shade = shadeModel(); parts.tie = tieModel();
+    // The dark under her feet; the child has none.
+    parts.ink = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ color: 0x05020f, map: dot, transparent: true, depthWrite: false })); parts.ink.rotation.x = -Math.PI / 2; parts.ink.renderOrder = 3;
+    root.add(parts.tie, parts.ink, parts.shade, parts.kid);
     // The square the child stands on: the head reaches into the row above, the ring does not.
-    parts.feet = new T.Mesh(new T.RingGeometry(.33, .43, 28), glowMat(0xffffff, .9)); parts.feet.rotation.x = -Math.PI / 2; root.add(parts.feet);
+    parts.stay = stayModel(); parts.stay.rotation.x = -PITCH; root.add(parts.stay);
+    parts.feet = new T.Mesh(new T.RingGeometry(.36, .4, 40), glow(0xffffff, .85)); parts.feet.rotation.x = -Math.PI / 2; parts.feet.renderOrder = 3; root.add(parts.feet);
     // Hint's first press lights up to two squares.
-    parts.marks = [0, 1].map(() => { const m = new T.Mesh(new T.RingGeometry(.36, .49, 4), glowMat(0xff4df0, .95)); m.rotation.set(-Math.PI / 2, 0, Math.PI / 4); m.position.y = .035; m.visible = false; root.add(m); return m; });
-    opened = bump = shake = hop = 0;
+    parts.marks = [0, 1].map(() => { const m = new T.Mesh(new T.RingGeometry(.36, .49, 4), glow(0xff4df0, .95)); m.rotation.set(-Math.PI / 2, 0, Math.PI / 4); m.position.y = .05; m.renderOrder = 5; m.visible = false; root.add(m); return m; });
+    parts.warns = Array.from({ length: 4 }, () => {      // a cross on a dark round sign, over everything: her head may be in front of it
+      const g = new T.Group(), sign = new Pile().add(new T.CircleGeometry(.23, 26), C.no).add(new T.CircleGeometry(.19, 26), 0x3b0b22, 0, 0, .002); for (const s of [-1, 1]) sign.add(new T.PlaneGeometry(.25, .065), 0xffc2cd, 0, 0, .004 + s * .001, { rz: s * Math.PI / 4 });
+      const top = sign.mesh(glow(0xffffff, .999, { depthTest: false })); top.rotation.x = -.95; top.position.set(0, .1, -.14); top.renderOrder = 15;
+      const edge = corners(new Pile(), 0, 0, C.no, .43, .24, .06).mesh(glow(0xffffff, .95)); edge.renderOrder = 5; g.add(top, edge); g.position.y = .02; g.visible = false; root.add(g); return g;
+    });
+    kid = { from: [0, 0], to: [0, 0], x: 0, z: 0, t: 1, dur: .2, yaw: 0 }; she = { from: [0, 0], to: [0, 0], x: 0, z: 0, t: 1, dur: .3, wait: 0 };
+    opened = bump = oops = aside = spent = 0; act = { name: '', t: 0, dir: [0, 0] }; mood = null;
     fit();
   }
 
-  // Is there something to see on the square behind a door or a mirror? The child counts: the ring is under the feet.
-  function hides(i) {
-    const j = i - room.w, c = j < 0 ? '#' : room.g[j];
-    return j >= 0 && (j === page && !held || state.s === j || state.k === j || (c === 'w' || c === 'v' ? !(state.done >> room.wishes.indexOf(j) & 1) : !'#.KS'.includes(c)));
-  }
+  const go = (who, to, dur, wait = 0) => { if (who.to[0] === to[0] && who.to[1] === to[1]) return; Object.assign(who, { from: [who.x, who.z], to, t: 0, dur, wait }); };
+  const put = (who, to) => Object.assign(who, { from: to, to, x: to[0], z: to[1], t: 1, wait: 0 });
+  function react(name, dir = [0, 0]) { if (name === 'oops') oops = still ? 0 : .7; else act = { name, t: 0, dir }; }
   // has: she picked the paper up in this run.
   function show(st, snap, has = false) {
-    const fresh = st !== state && !snap;
+    if (!room) return;
+    if (menu) { menu = null; fit(); }
+    const first = !state, was = state, fresh = st !== state && !snap && !first;
     state = st; held = has;
-    for (const { i, meshes } of parts.tall) { const thin = hides(i); for (const m of meshes) { m.material.opacity = thin ? .3 : 1; m.material.depthWrite = !thin; } }
-    if (snap || shown.k === null) { shown = { k: [px(st.k), pz(st.k)], s: [px(st.s), pz(st.s)] }; }
-    if (snap) bump = shake = hop = 0;
+    if (still) act.name = '';      // in stillness a face is held until the next thing happens
+    if (snap || first) { put(kid, at(st.k)); put(she, at(st.s)); bump = oops = 0; act.name = ''; }
     if (!fresh) return;
-    if (st.last?.act < 4 && !st.last.kidMoved) { bump = .3; away = [[0, -1], [1, 0], [0, 1], [-1, 0]][st.last.act]; }
-    if (st.last?.pushed || st.last?.verdict === 'modified') shake = .5;
-    if (st.last?.got >= 0) hop = .6;
+    const l = st.last, dir = l?.act < 4 ? STEP[l.act] : [0, 0], hers = st.mir || was.mir ? [-dir[0], dir[1]] : dir;
+    if (l?.act < 4) kid.yaw = Math.atan2(dir[0], dir[1]);
+    go(kid, at(st.k), .19); go(she, at(st.s), .27, l?.kidMoved ? .09 : 0);      // she copies a beat later
+    if (l?.act < 4 && !l.kidMoved) { bump = .3; away = dir; }
+    if (l?.pushed || l?.verdict === 'refused') { react('refuse', hers); react('oops'); }
+    else if (l?.verdict === 'modified') react('refuse');
+    else if (l?.action === 'wish') react('own');
+    if (l?.got >= 0) { react('joy'); parts.dust.userData.burst(px(st.s), .5, pz(st.s), room.g[st.s] === 'v' ? C.gem : C.moth, 16); }
+    if (st.out === 'won') react('joy');
   }
 
-  function mark(cells) { parts?.marks.forEach((m, n) => { m.visible = n < cells.length; if (m.visible) { m.position.x = px(cells[n]); m.position.z = pz(cells[n]); } }); }
+  const place3 = (list, cells) => list?.forEach((m, n) => { m.visible = n < cells.length; if (m.visible) { m.position.x = px(cells[n]); m.position.z = pz(cells[n]); } });
+  function mark(cells) { if (parts) place3(parts.marks, cells); }
+  function warn(cells = []) { if (parts) place3(parts.warns, cells); }
+
+  function walk(who, dt) {      // how far along the step is, 0 to 1; 1 at rest
+    if (still) { put(who, who.to); return 1; }
+    if (who.wait > 0) { who.wait -= dt; return 1; }
+    who.t = Math.min(1, who.t + dt / who.dur); const e = ease(who.t);
+    who.x = who.from[0] + (who.to[0] - who.from[0]) * e; who.z = who.from[1] + (who.to[1] - who.from[1]) * e; return who.t;
+  }
+  const near = (a, b, dt, rate = 9) => (still ? b : follow(a, b, rate, dt));
+
+  function moveKid(dt) {
+    const m = parts.kid, u = m.userData, t = walk(kid, dt), hop = Math.sin(t * Math.PI), going = t < 1;
+    bump = Math.max(0, bump - dt); oops = Math.max(0, oops - dt);
+    const push = still ? 0 : Math.sin(bump / .3 * Math.PI) * .2, leave = ease(opened * 1.6 - .5);
+    m.position.set(kid.x + away[0] * push - aside * .2, still ? 0 : hop * .16, kid.z + KID_Z + away[1] * push - leave * .3);
+    const land = still || going ? 0 : Math.max(0, 1 - (kid.rest = (kid.rest ?? 1) + dt) / .16); if (going) kid.rest = 0;
+    const breathe = still ? 0 : Math.sin(time * 2.4) * .012, tall = 1 + hop * .1 - Math.sin(land * Math.PI) * .13 + breathe, size = KID * (1 - leave * .8);
+    m.scale.set(size * (2 - tall), size * tall, size * (2 - tall)); m.visible = opened < .97;
+    // The child turns to where the step goes, then half back to you, with an eye on her.
+    const look = Math.max(-.55, Math.min(.55, (she.x - kid.x) * .22)), face = leave > 0 ? Math.PI : going || bump ? kid.yaw * .8 : look;
+    let d = face - u.turn.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); u.turn.rotation.y += still ? d : d * (1 - Math.exp(-14 * dt));
+    u.head.rotation.set(oops ? .12 : -.06 + spent * .5, still || !oops ? 0 : Math.sin(time * 20) * .1, still ? 0 : Math.sin(time * 1.3) * .03);
+    u.legs.forEach((l, n) => { l.rotation.x = still || !going ? 0 : Math.sin(t * Math.PI * 2 + n * Math.PI) * .75; });
+    u.arms.forEach((a, n) => { const s = n ? 1 : -1; a.rotation.z = s * (.35 + hop * .5 + (opened && leave < .6 ? 2.1 * Math.min(1, opened * 5) : 0) + (oops ? .7 : 0)); a.rotation.x = still || !going ? 0 : Math.sin(t * Math.PI * 2 + n * Math.PI + Math.PI) * .7; });
+    const warm = lit(room, state.k, state.lamps, state.t) ? 1 : 0; kid.warm = near(kid.warm ?? warm, warm, dt); u.skin.emissive.setRGB(.2 * kid.warm, .1 * kid.warm, .01 * kid.warm);
+    parts.feet.position.set(kid.x, .024, kid.z + .06); parts.feet.material.color.setHex(bump > 0 ? C.no : 0xffffff); parts.feet.visible = opened < .3;
+  }
+
+  function moveShe(dt) {
+    const m = parts.shade, u = m.userData, t = walk(she, dt), going = t < 1 && !(she.wait > 0), goal = MOODS[state.bond];
+    mood ??= { ...goal, arms: [...goal.arms] };
+    for (const k of ['lid', 'brow', 'tall', 'lean', 'sway']) mood[k] = near(mood[k], goal[k], dt);
+    act.t += dt; const lasts = still ? Infinity : { refuse: .85, joy: .9, sulk: 1.2, own: .5, wave: 1.4, look: 1 }[act.name] || 0; if (act.t > lasts) act.name = '';
+    const on = !act.name ? 0 : still ? .6 : Math.sin(Math.min(1, act.t / lasts) * Math.PI), no = act.name === 'refuse' ? Math.min(1, on * 1.7) : 0, joy = act.name === 'joy' ? on : 0, own = act.name === 'own' ? on : 0, wave = act.name === 'wave' ? on : 0, sulk = act.name === 'sulk' ? on : 0;
+    spent = near(spent, state.out === 'lost' ? 1 : 0, dt, 5);      // no moves left: she sinks down where she stands, her head to one side and her eyes shut
+    const wig = still ? 0 : 1, big = SHE, sink = ease(opened * 1.5 - .5);
+    // On the way she lies down on the floor and stretches; then she stands up again.
+    const down = going ? Math.sin(Math.min(1, t * 1.15) * Math.PI) ** .6 : 0, dx = Math.abs(she.to[0] - she.from[0]), dz = Math.abs(she.to[1] - she.from[1]), far = Math.min(1, dx + dz);
+    m.position.set(she.x + aside * .22 - act.dir[0] * no * .15 * wig, .03 + Math.abs(Math.sin(act.t * 9)) * joy * .22 * wig, she.z + SHE_Z - act.dir[1] * no * .12 * wig - sink * .18);
+    u.stand.rotation.x = -(PITCH * .7 + (Math.PI / 2 - PITCH * .7 - .03) * Math.max(down, sink * .9));
+    const breathe = wig * Math.sin(time * 2.1) * .018 * mood.sway, tall = (mood.tall + breathe) * (1 - no * .24 - sulk * .2 + joy * .1 + down * .3 * far * (dz > dx ? 1 : .1)) * (1 - sink * .85), broad = (1.04 - breathe) * (1 + no * .1 + down * .4 * far * (dx > dz ? 1 : 0)) * (1 - sink * .75) * (state.mir ? -1 : 1);
+    u.up.scale.set(broad * big * (1 + spent * .16), tall * big * (1 - spent * .42), 1);
+    u.up.rotation.z = mood.lean * (she.x > kid.x ? -1 : 1) + wig * (Math.sin(time * 1.5) * .025 * mood.sway + joy * Math.sin(act.t * 14) * .14);
+    // No: the head goes from side to side. The face goes further than the head, so a flat head seems to turn.
+    const side = still ? 0 : no * Math.sin(act.t * 21) * .05, wish = left(), aim = own || (state.pat < 2 && wish) ? wish : [kid.x, kid.z], gx = aim ? aim[0] - she.x : 0, gz = aim ? aim[1] - she.z : 0, gl = Math.hypot(gx, gz) || 1, shy = state.bond === 0 ? -1 : 1;
+    u.head.position.x = side; u.head.rotation.z = -side * 1.6 + spent * .38 + wig * Math.sin(time * 1.1) * .03;
+    const lx = near(u.pupil.position.x, gx / gl * .03 * shy * (state.mir ? -1 : 1) + side * .6, dt, 12), ly = near(u.pupil.position.y, -gz / gl * .028 * shy, dt, 12); u.pupil.position.set(lx, ly, .006); u.eye.position.x = side * .7;
+    const blink = spent > .5 || wig && time % 3.7 > 3.58 ? .12 : 1, open = no ? 1.12 : joy ? .55 : 1; u.eye.scale.y = u.pupil.scale.y = blink * open;
+    u.lids.forEach((l, n) => { const s = n ? 1 : -1; l.position.y = mood.lid + (no ? -.02 : 0) + (joy ? .1 : 0); l.position.x = s * .1 + side * .7; l.rotation.z = s * (no ? .45 : mood.brow); });
+    u.arms.forEach((a, n) => { const s = n ? 1 : -1; a.rotation.z = near(a.rotation.z, no ? s * -.9 : joy ? s * 2.5 : wave && n ? 2.4 + Math.sin(act.t * 16) * .35 * wig : goal.arms[n] + wig * Math.sin(time * 1.8 + n * 2) * .06 * mood.sway + s * down * 1.1, dt, 18); });
+    face(m, act.name === 'refuse' ? 0 : joy ? 3 : state.bond, hat); m.visible = sink < .98;
+    parts.ink.position.set(m.position.x, .021, she.z + SHE_Z - .06); parts.ink.scale.set(1.15 * (1 - sink), .62 * (1 - sink), 1);
+    // She will not follow: she sulks, or she was told to wait, or she said no, also to a press that only asked.
+    const l = state.last; parts.stay.visible = !going && !state.out && (state.bond === 0 || act.name === 'refuse' || !!l && l.act !== 5 && state.s === l.from && (l.act === 4 || l.verdict === 'refused'));
+    parts.stay.position.set(m.position.x + (she.x > 0 ? -.3 : .3), .04, she.z + SHE_Z - .02);
+    // The stretch between them: firm when she trusts, a thin loose thread when she sulks.
+    const near2 = Math.hypot(she.x - kid.x, she.z - kid.z), tie = parts.tie, slack = [.34, .22, .12, .05][state.bond]; tie.visible = near2 > .35 && opened < .4;
+    if (tie.visible) { tie.userData.pull(parts.kid.position.x, kid.z + KID_Z + .03, m.position.x, she.z + SHE_Z, (slack + wig * Math.sin(time * 1.4) * .04) * Math.min(1, near2 / 2), [.5, .7, .9, 1.15][state.bond] * (1 + wig * no * .3)); tie.material.opacity = [.5, .65, .8, .9][state.bond]; }
+  }
+  function left() { let best = null, d = 99; room.wishes.forEach((w, i) => { const q = Math.hypot(px(w) - she.x, pz(w) - she.z); if (!(state.done >> i & 1) && q < d) { d = q; best = at(w); } }); return best; }
 
   function frame(dt) {
+    if (menu) { time += dt; menu.frame(still ? 0 : dt, time, still); renderer.render(menu.scene, menu.camera); return; }
     if (!room || !state) return;
     time += dt;
-    const k = [px(state.k), pz(state.k)], s = [px(state.s), pz(state.s)];
-    for (const [key, to] of [['k', k], ['s', s]]) for (const a of [0, 1])
-      shown[key][a] = still ? to[a] : follow(shown[key][a], to[a], 14, dt);
-    // Won: the door swings open, the child goes through, she sinks into hers.
-    opened = state.out === 'won' ? (still ? 1 : follow(opened, 1, 5, dt)) : 0;
-    bump = Math.max(0, bump - dt);
-    const push = still ? 0 : Math.sin(bump / .3 * Math.PI) * .2;
-    const moving = Math.hypot(shown.k[0] - k[0], shown.k[1] - k[1]);
-    parts.kid.position.set(shown.k[0] + away[0] * push, still ? 0 : Math.abs(Math.sin(time * 9)) * .1 * Math.min(1, moving * 3), shown.k[1] + away[1] * push - opened * .3);
-    parts.kid.scale.setScalar(1 - opened * .35);
-    parts.feet.position.set(shown.k[0], .02, shown.k[1]); parts.feet.material.color.setHex(bump > 0 ? 0xff5c7a : 0xffffff); parts.feet.visible = opened < .5;
-    const door = parts.doors.kid; door.slab.scale.x = 1 - opened * .85; door.slab.position.x = door.x - opened * .28; door.knob.position.x = door.x + .2 - opened * .42;
-    parts.doors.hers.scale.setScalar(1 + opened * .15);
-    shake = Math.max(0, shake - dt); hop = Math.max(0, hop - dt);
-    const sh = parts.shade;
-    sh.position.set(shown.s[0] + (still ? 0 : Math.sin(time * 40) * shake * .12), .03, shown.s[1]);
-    const breathe = still ? 1 : 1 + Math.sin(time * 2.2) * .03 + hop * .5, size = breathe * (1 - opened * .6);
-    sh.scale.set(size, 1, size);
-    const mood = state.bond === 0 ? .25 : state.bond === 1 ? .6 : 1;
-    for (const e of sh.userData.eyes) e.scale.set(1, 1, mood * (!still && time % 4 > 3.85 ? .1 : 1));
-    for (const [name, h] of Object.entries(sh.userData.hats)) h.visible = name === hat;
-    sh.scale.x *= state.mir ? -1 : 1;
-    const beamNext = parts.glow.some(({ i }) => /[123]/.test(room.g[i]) && lit(room, i, state.lamps, state.t + 1));
-    for (const { i, pane, rim } of parts.glow) {
-      const on = lit(room, i, state.lamps, state.t), c = room.g[i];
-      const soon = /[123]/.test(c) && lit(room, i, state.lamps, state.t + 1);
-      pane.material.opacity = on ? .78 + (still ? 0 : Math.sin(time * 3 + i) * .08) : soon ? .32 : .07;
-      // White dot: the beam comes here next. Dark dot: it is here now and goes out next.
-      const out = on && /[123]/.test(c) && !beamNext;
-      rim.visible = (soon && !on) || out; rim.material.color.setHex(out ? 0x2a1650 : 0xffffff); rim.material.opacity = out ? .9 : .7;
+    // Won: both doors shine, the child goes into one and she sinks into the other.
+    if (state.out === 'won') { if (!opened && !still) { parts.dust.userData.burst(px(room.door), .5, pz(room.door), 0xffe6a0, 14, 1.2); parts.dust.userData.burst(px(room.sdoor), .3, pz(room.sdoor), C.ring, 14, 1.2); } opened = still ? 1 : Math.min(1, opened + dt / .95); } else opened = 0;
+    aside = near(aside, state.k === state.s ? 1 : 0, dt, 12);
+    moveKid(dt); moveShe(dt);
+    // The rim of a door is bright while the one it belongs to stands on it.
+    for (const [d, on] of [[parts.doors.kid, state.k === room.door], [parts.doors.hers, state.s === room.sdoor]]) {
+      const u = d.userData, k = u.on = near(u.on ?? +on, +on, dt, 10); u.ring.material.color.copy(u.rim).lerp(white, k * .72); u.halo.material.opacity = k * (.75 + (still ? 0 : Math.sin(time * 3) * .1)); u.halo.visible = k > .02; d.scale.setScalar(1 + Math.sin(ease(opened) * Math.PI) * .15);
     }
-    parts.gates.forEach(g => { const to = state.gate ? -.22 : .31; g.position.y = still ? to : follow(g.position.y, to, 10, dt); });
-    for (const [c, knob] of Object.entries(parts.switches)) { const on = state.lamps & (c === 'A' ? 1 : 2); knob.position.y = on ? .12 : .07; knob.material.emissive.setHex(on ? 0x7a2408 : 0x111111); }
+    for (const l of parts.lamps) {
+      const on = lamp(l.c), soon = '123'.includes(l.c) && lamp(l.c, 1), want = on ? 1 : soon ? .16 : 0; l.level = l.level < 0 ? want : near(l.level, want, dt, 13);
+      const k = l.level * (still ? 1 : 1 + Math.sin(time * 2.3 + l.c.charCodeAt()) * .025); l.floor.material.color.setScalar(k); l.floor.material.opacity = Math.min(1, k); l.floor.visible = k > .01;
+    }
+    for (const { c, d, glass } of parts.dots) {
+      const on = lamp(c);
+      if (glass) { d.material.color.setHex(on ? 0xfff7d6 : 0x3a2a4a); continue; }
+      // White dot: the beam comes here next. Dark dot: it is here now and goes out next.
+      const soon = lamp(c, 1), out = on && !soon;
+      d.visible = (soon && !on) || out; d.material.color.setHex(out ? 0x2a1650 : 0xffffff); d.material.opacity = out ? .9 : .8;
+    }
+    parts.gates.forEach(g => { g.position.y = near(g.position.y, state.gate ? -.63 : 0, dt, 10); });
+    for (const [c, knob] of Object.entries(parts.switches)) { const on = state.lamps & (c === 'A' ? 1 : 2); knob.position.y = near(knob.position.y, on ? .14 : .08, dt, 20); knob.material.emissive.setHex(on ? 0x7a2408 : 0x111111); }
     parts.wishes.forEach((w, i) => {
-      w.visible = !(state.done >> i & 1);
-      w.position.y = .45 + (still ? 0 : Math.sin(time * 2 + i) * .07);
-      for (const s of [-1, 1]) if (w.userData[s]) w.userData[s].rotation.y = s * (.5 + (still ? 0 : Math.sin(time * 16) * .5));
-      if (!w.userData[1]) w.rotation.y = time;
+      w.visible = !(state.done >> i & 1); const under = state.k === room.wishes[i]; w.position.x = px(room.wishes[i]) + (under ? .32 : 0); w.position.z = pz(room.wishes[i]) + (under ? .3 : 0); w.position.y = .34 + (still ? 0 : Math.sin(time * 2 + i) * .06);
+      for (const s of [-1, 1]) if (w.userData[s]) w.userData[s].rotation.y = s * (.35 + (still ? 0 : Math.sin(time * 13) * .45));
+      if (!w.userData[1]) w.children[0].children[0].rotation.y = still ? .5 : time;
     });
-    // Over the child's head when the child stands on its square.
-    if (parts.paper) { parts.paper.visible = !held; parts.paper.position.y = (state.k === page ? 1.3 : .22) + (still ? 0 : Math.sin(time * 1.8) * .04); }
+    // Beside the child's head when the child stands on its square.
+    if (parts.paper) { parts.paper.position.x = px(page) + (state.k === page ? .32 : 0); parts.paper.visible = !held; parts.paper.position.y = .22 + (still ? 0 : Math.sin(time * 1.8) * .04); }
     for (const m of parts.marks) m.scale.setScalar(still ? 1.3 : 1.3 + Math.sin(time * 5) * .08);
-    for (const m of parts.mirrors) m.material.opacity = .65 + (still ? 0 : Math.sin(time * 2.5) * .15);
+    for (const m of parts.warns) m.scale.setScalar(still ? 1 : 1 + Math.sin(time * 4) * .03);
+    for (const m of parts.mirrors) m.material.opacity = .72 + (still ? 0 : Math.sin(time * 2.5) * .1);
+    parts.dust.visible = !still; if (!still) parts.dust.userData.move(dt, time, room.w, room.h);
     renderer.render(scene, camera);
   }
+  const lamp = (c, more = 0) => c === '*' || (c === 'a' ? !!(state.lamps & 1) : c === 'b' ? !!(state.lamps & 2) : (state.t + more) % 3 === +c - 1);
+
+  function title(opts = {}) { menu = titles ??= titleScene(dot); menu.set(opts); fit(); }      // one scene, used again each time
+  function place(host) { if (host && canvas.parentNode !== host) host.prepend(canvas); fit(); }
   // Where a cell is on the page, for the speech mark above her head.
   function spot(i) {
-    const v = new T.Vector3(px(i), .3, pz(i)).project(camera);
+    const v = new T.Vector3(px(i), .62, pz(i) - .1).project(camera);
     return [(v.x + 1) / 2 * canvas.clientWidth, (1 - v.y) / 2 * canvas.clientHeight];
   }
   function cellAt(x, y) {     // page point to the cell under it, on the floor plane
@@ -236,5 +333,5 @@ export function stage(canvas, renderer = new T.WebGLRenderer({ canvas, antialias
     const cx = Math.round(p.x + (room.w - 1) / 2), cy = Math.round(p.z + (room.h - 1) / 2);
     return cx < 0 || cy < 0 || cx >= room.w || cy >= room.h ? -1 : cy * room.w + cx;
   }
-  return { load, show, mark, frame, fit, spot, cellAt, set still(v) { still = v; }, set hat(v) { hat = v; } };
+  return { camera, get parts() { return parts; }, load, show, mark, warn, react, title, place, frame, fit, spot, cellAt, set still(v) { still = v; }, set hat(v) { hat = v; } };
 }

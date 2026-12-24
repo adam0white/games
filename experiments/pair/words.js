@@ -162,7 +162,7 @@ export const tables = {
     moreGames: 'More games for two',
     recTitle: 'Picked for you two',
     rec_cosy: 'Cosy pairs like a calm game side by side.', rec_bold: 'You two like a dare.', rec_foodie: 'Good taste deserves a good game.',
-    rec_social: 'A bit of company and a bit of rivalry.', rec_maker: 'Makers like to mend things together.', rec_calm: 'A slow game for two calm minds.',
+    rec_social: 'A bit of company and a bit of rivalry.', rec_maker: 'Makers like to build things together.', rec_calm: 'A slow game for two calm minds.',
     rec_playful: 'Quick fun for two gigglers.', rec_curious: 'A puzzle for two question askers.',
     recPlay: 'Play {game}',
     fillFor: 'Fill in for {other}',
@@ -419,7 +419,7 @@ export const tables = {
     moreGames: 'İki kişilik başka oyunlar',
     recTitle: 'Size özel seçtik',
     rec_cosy: 'Rahatına düşkün çiftler yan yana sakin bir oyunu sever.', rec_bold: 'İkiniz meydan okumayı seviyorsunuz.', rec_foodie: 'İyi zevk iyi bir oyunu hak eder.',
-    rec_social: 'Biraz arkadaşlık, biraz rekabet.', rec_maker: 'Üretenler birlikte bir şeyler onarmayı sever.', rec_calm: 'İki sakin kafa için ağır akan bir oyun.',
+    rec_social: 'Biraz arkadaşlık, biraz rekabet.', rec_maker: 'Üretenler birlikte bir şeyler kurmayı sever.', rec_calm: 'İki sakin kafa için ağır akan bir oyun.',
     rec_playful: 'İki gülen yüz için hızlı eğlence.', rec_curious: 'İki meraklı için bir bulmaca.',
     recPlay: '{game} oyna',
     fillFor: '{other} için doldur',
@@ -555,7 +555,7 @@ const R6 = {
     st_peacemaker: 'Peacemaker', stl_peacemaker: 'gives way first, and wins by it', st_cheerer: 'Cheerleader', stl_cheerer: 'keeps the other going with a cheer',
     st_eager: 'Quick off the mark', stl_eager: 'answers first and waits kindly',
     gamesTitle: 'Play next',
-    hook_lantern: 'Keep one flame lit together', hook_duel: 'Two thumbs, one rope', hook_pitch: 'Pencil football for two', hook_fixit: 'Mend it before they leave', hook_cinderhill: 'Raise an ant colony',
+    hook_lantern: 'Keep one flame lit together', hook_duel: 'Two thumbs, one rope', hook_pitch: 'Pencil football for two', hook_cinderhill: 'Raise an ant colony',
   },
   tr: {
     namesHelp: 'Sen ve yanındaki oyuncu. Adın ve rengin iki telefonda da aynı.',
@@ -583,7 +583,7 @@ const R6 = {
     st_peacemaker: 'Arabulucu', stl_peacemaker: 'ilk o alttan alır, kazanan da o olur', st_cheerer: 'Tezahüratçı', stl_cheerer: 'karşısındakini alkışla yüreklendirir',
     st_eager: 'Eli çabuk', stl_eager: 'önce cevaplar, sabırla bekler',
     gamesTitle: 'Sırada',
-    hook_lantern: 'Tek alevi birlikte koruyun', hook_duel: 'İki başparmak, tek halat', hook_pitch: 'İki kişilik kalem futbolu', hook_fixit: 'Müşteri gitmeden onar', hook_cinderhill: 'Bir karınca kolonisi kur',
+    hook_lantern: 'Tek alevi birlikte koruyun', hook_duel: 'İki başparmak, tek halat', hook_pitch: 'İki kişilik kalem futbolu', hook_cinderhill: 'Bir karınca kolonisi kur',
   },
 };
 Object.assign(tables.en, R6.en); Object.assign(tables.tr, R6.tr);

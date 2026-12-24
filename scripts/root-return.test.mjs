@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { earnedGames, playedGames, stickerGames, openedNext, openedAt, seenNext, streakNext, localDay, newsSince, SEEN_GAP, SAVES } from '../experiments/all/played.js';
-import { MAIN } from '../experiments/experiments/catalog.js';
+import { MAIN, slugOf } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { oldSave } from '../experiments/fox/fixtures.mjs';
 import { compact } from '../experiments/fox/traces.js';
@@ -14,7 +14,6 @@ import { NEWS } from '../experiments/today/news.js';
 import * as home from '../experiments/kit/home.js';
 import { mark, pocketProgress, status } from '../experiments/small/marks.js';
 
-const slugOf = href => href.replace(/^\/|\/$/g, '');
 const GAMES = [...MAIN.map(([href]) => ({ slug: slugOf(href) })), ...SMALL.map(g => ({ slug: g.slug }))];
 const SLUGS = GAMES.map(g => g.slug);
 // A store over a plain object of strings, read the way kit/save.js reads: text as stored, JSON parsed or null.
