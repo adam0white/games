@@ -20,6 +20,7 @@ import {
   step,
 } from '../src/sim/climb.ts';
 import { ENGINE_VERSION, packState } from '../src/sim/hf4.ts';
+import { legsUp } from '../src/sim/mountain.ts';
 import { memberOf } from '../src/sim/party.ts';
 import { exportClimb, newSeason, replayExport, type SeasonState } from '../src/sim/season.ts';
 import { hurtCall } from '../src/ui/calls.ts';
@@ -353,6 +354,38 @@ it('P5: a wait deferral says the person has not agreed yet, in the result and th
   d.panel = 'answers';
   d.renderSheet();
   expect(document.querySelector('.answers-sheet')?.textContent).toContain('has not agreed to wait yet');
+});
+
+it('says what you are looking at, until when, and that moving ends it with nothing learned', async () => {
+  const d = await boot();
+  const c = d.climb;
+  led(c, 60);
+  const text = () => document.querySelector('.movement-status')?.textContent ?? '';
+  const m = MOUNTAINS[c.mountain]!;
+  const place = m.places.find((x) => x.id !== m.summit && legsUp(m, x.id).length > 0)!;
+  const leg = legsUp(m, place.id)[0]!;
+  c.leader.follow = null;
+  c.leader.near = undefined;
+  c.leader.move = null;
+  c.leader.pos = { place: place.id, leg: null, t: 0 };
+  c.leader.scouting = { leg: leg.id, until: c.minute + 12 };
+  d.renderSheet();
+  expect(text()).toMatch(/^You: looking at .+ until \d+:\d\d at /);
+  expect(text()).toContain('If you move before then, you learn nothing about the way.');
+  c.leader.scouting = null;
+  c.leader.fixing = { leg: leg.id, until: c.minute + 25 };
+  d.renderSheet();
+  expect(text()).toContain('securing a rope until');
+  expect(text()).toContain('If you move before then, the rope is not secured.');
+  // Leading on ends the look, which is why the line says so first.
+  c.leader.fixing = null;
+  c.leader.scouting = { leg: leg.id, until: c.minute + 12 };
+  const known = c.known.length;
+  queueInput(c, { t: 'lead', dir: 'up' });
+  for (let i = 0; i < 14; i++) step(c);
+  expect(c.leader.scouting).toBeNull();
+  expect(c.journal.some((j) => j.text.startsWith('You came back from'))).toBe(false);
+  expect(c.known.length).toBe(known);
 });
 
 it('R5: Stay with them describes the real rule and names who cannot hear', async () => {
