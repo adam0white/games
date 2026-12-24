@@ -143,8 +143,8 @@ li:nth-child(2n)>.band{background:var(--grass2)}
 #end{text-align:center}#end.on{min-height:100svh}#endButtons{margin-top:auto}#endDots{align-self:center;gap:14px;margin:4px 0}#endDots .dot{width:20px;height:20px;background-color:var(--ink)}#endDots .dot.done{background:#fff}#endDots .dot.now{background:var(--sun)}#endDots .dot.match{width:26px;height:26px}#endDots .ball{width:26px;height:26px}#outcome{font-size:32px}#score{font:900 34px/1 system-ui;font-variant-numeric:tabular-nums;color:var(--sun)}
 #scorers{font-size:14px;color:#d9e2ff}#endSay{text-align:left}
 #endCast .scorer b{background:var(--sun);color:#2a1d05}#endCast .prize{align-self:flex-end;width:62px;flex:0 0 62px}#endCast .prize .cup{width:62px;height:62px;animation:beat 1.1s ease-in-out infinite alternate}
-/* Four or five lines of news on a small phone: every button still fits. */
-@media (max-height:700px){#endScene:has(~#news li:nth-child(4)),#endScene:has(~#news li:nth-child(2)):has(~#endButtons>.over:not([hidden])){min-height:104px;flex-basis:104px}#news:has(li:nth-child(4)) li{padding-block:4px;margin-block:2px}#endScene#endScene#endScene:has(~#news li:nth-child(5)){min-height:72px;flex-basis:72px}#endDots:has(~#news li:nth-child(4)),#endDots:has(~#endButtons>.over:not([hidden])){display:none}}
+/* Three to five lines of news on a small phone: every button still fits. */
+@media (max-height:700px){#endScene:has(~#news li:nth-child(4)),#endScene:has(~#news li:nth-child(2)):has(~#endButtons>.over:not([hidden])){min-height:104px;flex-basis:104px}#news:has(li:nth-child(3)) li{padding-block:4px;margin-block:2px}#endScene#endScene#endScene:has(~#news li:nth-child(5)),#endScene#endScene#endScene:has(~#news li:nth-child(3)):has(~#endButtons>.over:not([hidden])){min-height:72px;flex-basis:72px}#endDots:has(~#news li:nth-child(4)),#endDots:has(~#endButtons>.over:not([hidden])){display:none}}
 #news li{margin:3px 0;padding:7px 12px;border-radius:10px;background:#174a3f;color:var(--mint);font-weight:700}
 #moment{padding:4px 12px 10px;border:2px solid var(--coral);border-radius:14px;background:#3b1c3a}#moment h2{color:var(--coral);margin-top:4px}
 

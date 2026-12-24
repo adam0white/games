@@ -12,7 +12,7 @@ const OPEN_MAX = 80, FOUND_MAX = 200, OVER_MAX = 60, DAYS_MAX = 60, DAYS_KEPT = 
 const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
 const list = (x, ok) => [...new Set(Array.isArray(x) ? x.filter(ok) : [])];
 const word = x => typeof x === 'string' && x.length > 0 && x.length < 80;
-const isDay = x => /^\d{4}-\d{2}-\d{2}$/.test(x);
+const isDay = x => /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(Date.parse(x + 'T00:00:00Z')) && new Date(x + 'T00:00:00Z').toISOString().slice(0, 10) === x;      // February 31 is no day
 
 // A match or puzzle in progress: { uid, slot, kind, step, day, find, of, tries, from, moves, now, rev, at, send }. `from` is the whole state before
 // the first play, `moves` is every play since, `now` is the state after the last of them. rev names the write: tab and number.

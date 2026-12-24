@@ -167,7 +167,7 @@ function body({ us, look, job, skin, trim, coach }) {
   else if (role === 'keep') { cap(1.05, '#1b1420', .45, 1.7); M.add(new T.SphereGeometry(1, 14, 6, 0, TAU, 0, 1.5), '#f03a50', ID.head, { at:[0,hy + .05,-.01], turn:[-.14,0,0], size:[R * 1.13,R * 1.1,R * 1.15] }); M.box([0,hy + .09,.33], [.32,.03,.22], '#ffffff', ID.head, [.12,0,0]); }
   const rest = { hips:[0,hip,0], spine:[0,waist,0], head:[0,neck - .02,0], armL:[-ax,sho,0], foreL:[-ax,el,0], armR:[ax,sho,0], foreR:[ax,el,0], legL:[-lx,hip,0], shinL:[-lx,knee,0], legR:[lx,hip,0], shinR:[lx,knee,0],
     tail:[0,hy + .16,-.28], brows:[0,hy + R * .37,0], mouth:[0,hy - R * .42,0], eyes:[0,hy,0] };
-  return { geo:M.done(), rest, thigh:hip - knee, shin:knee, hip, tall:hy + R };
+  return { geo:M.done(), rest, thigh:hip - knee, shin:knee, hip, tall:hy + R, hy, R, wide:.27 * W + .1 };
 }
 const PARENT = { hips:'', spine:'hips', head:'spine', armL:'spine', foreL:'armL', armR:'spine', foreR:'armR', legL:'hips', shinL:'legL', legR:'hips', shinR:'legR', tail:'head', brows:'head', mouth:'head', eyes:'head' };
 
@@ -720,9 +720,13 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     let ghost = null; const far = (f, g, k) => { const [ax, ay] = css(g.x, .1, g.z), [bx, by] = css(g.x, f.b.tall * k, g.z), t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1); return Math.hypot(x - mix(ax, bx, t), y - mix(ay, by, t)); };
     for (const f of people.values()) { if (f.coach || !f.g.visible) continue; const d = far(f, f, f.seat >= 0 ? .75 : 1); if (d < best && d < Math.max(22, W * .062)) { best = d; who = f; } }
     for (const g of view.ghosts || []) { const f = people.get(g.id); if (f?.side !== 'us') continue; const [gx, gz] = centre(g.square), d = far(f, { x:gx, z:gz }, 1); if (d < best && d < Math.max(22, W * .062)) { best = d; ghost = f; } }
+    // Where a head or a body is really drawn under the point, the nearest of them is meant, however close the middle of somebody behind may be. Somebody who still walks to his square counts as there already, as his name does.
+    const covers = (b, gx, gz) => { const [hx, hy] = css(gx, b.hy + .05, gz), [sx, sy] = css(gx + b.R * 1.15, b.hy + .05, gz), [fx, fy] = css(gx, 0, gz), [nx, ny] = css(gx, b.hy - b.R, gz), [ex] = css(gx + b.wide, b.hip, gz), [mx] = css(gx, b.hip, gz); if (Math.hypot(x - hx, y - hy) < Math.hypot(sx - hx, sy - hy)) return true; const k = (y - fy) / (ny - fy); return k > 0 && k < 1 && Math.abs(x - mix(fx, nx, k)) < Math.abs(ex - mx); };
+    const drawn = [...[...people.values()].filter(f => !f.coach && f.g.visible && !(f.seat >= 0)).map(f => ({ f, x:f.go ? f.go.x : f.x, z:f.go ? f.go.z : f.z })), ...(view.ghosts || []).filter(g => people.get(g.id)?.side === 'us').map(g => { const [gx, gz] = centre(g.square); return { f:people.get(g.id), x:gx, z:gz - .01, pale:true }; })].sort((a, b) => b.z - a.z).find(o => covers(o.f.b, o.x, o.z));
+    if (drawn) { who = drawn.f; ghost = drawn.pale ? drawn.f : null; }
     ray.setFromCamera(p2.set(x / W * 2 - 1, 1 - y / H * 2), cam); let ground = null, goal = null;
     if (ray.ray.intersectPlane(flat, hit)) { const c = Math.floor(hit.x / GX + 2), r = Math.floor(2.5 - hit.z / GZ), inside = c >= 0 && c < COLS; if (inside && r >= 0 && r < ROWS) ground = r * COLS + c; else if (Math.abs(hit.x) < EX && hit.z < -EZ && hit.z > -EZ - 3.4) goal = 'theirgoal'; else if (Math.abs(hit.x) < EX && hit.z > EZ && hit.z < EZ + 1.2) goal = 'ourgoal'; }
-    if (ghost) who = null; return { square:who ? who.sq : ground, person:who ? who.id : null, side:who ? who.side : null, ghost:ghost?.id ?? null, ground, goal };
+    if (ghost) who = null; return { square:who ? who.sq : ground, sure:Boolean(drawn && who), person:who ? who.id : null, side:who ? who.side : null, ghost:ghost?.id ?? null, ground, goal };
   }
   // What is really drawn of every figure, for checks: read from the scene and the camera in use, not from the plan. Feet and head in page points.
   function seen() {

@@ -507,7 +507,7 @@ await scene('the picture of a shot on arrival agrees with the play for every ord
         const calls = s.pos.map(() => 'hold'); for (const [k, o] of set) calls[k] = o; const end = play(s, { calls, sub:null }), shot = end.events.some(e => e.t === 'theyshoot' && e.quick), went = end.events.some(e => e.t === 'theypass' || e.t === 'run' && e.ball) && end.opp[end.k] !== undefined; if (!went || end.side !== 1 && !shot) continue;
         g.open(s); await g.frames(2); for (const [k, o] of set) { g.p.clock.now += 700; g.press(g.cell(s.pos[k])); g.press(g.cell(+o)); await g.frames(2); } if (g.screen.peek().calls.join() !== calls.join()) continue; const d = g.screen.peek().drawn, into = d.arrows.filter(x => x.style === 'theirshot'), held = into.filter(x => x.shut);
         assert.equal(into.some(x => !x.shut), shot, `${team} ${seed} ${n} ${calls}`); if (shot) { open++; continue; }
-        if (held.length) { assert.ok(d.rings.some(r => r.at === held[0].to), 'no ring'); const k = s.on.findIndex(i => 'p' + i === held[0].to); assert.ok(a.then.includes(end.end.pos[k])); set.length > 1 ? relief++ : stays++; }
+        if (held.length) { const k = end.end.pos.indexOf(held[0].to); assert.ok(k >= 0, 'nobody of ours stands where the shot ends'); assert.ok(d.rings.some(r => r.at === 'p' + s.on[k]), 'no ring'); assert.ok(a.then.includes(end.end.pos[k])); set.length > 1 ? relief++ : stays++; }
       }
     }
     assert.ok(open > 5 && stays > 5 && relief > 2, [open, stays, relief].join());
@@ -544,7 +544,7 @@ await scene('every arrow of theirs that is drawn open ends where the man ends, a
   for (let seed = 1; seed < 400; seed++) { let s = v3.start({ team:2, seed, on:[[1,2,3],[1,0,4],[0,3,4]][seed % 3] }); for (let i = 0; i < 6 && !s.outcome; i++) { if (!s.side && s.intent.via.some(v => v >= 0)) for (const c of sets(s, false)) if (c[s.k].startsWith('pass')) ask(s, c); const own = sets(s); s = v3.next(s, own[(seed * 31 + i * 17) % own.length]); } }
   assert.ok(n > 5000 && first > 10, [n, first].join());
 });
-for (const lang of ['en', 'tr']) await scene(lang + ': whoever is named as the one who stops a shot by staying stops it, and an arrow is only named as the one to cover when covering it is enough', async () => {
+for (const lang of ['en', 'tr']) await scene(lang + ': whoever is named as the one who stops a shot by staying stops it, and an arrow is only named as the one to cover when every order that covers it is enough', async () => {
   const g = await pitch3d(600, { query:'?lang=' + lang }, lang), T = (await import('./touch-words.js')).words(lang); let stay = 0, cover = 0, both = 0; const lets = (s, c) => { const n = v3.next(s, c); return n.goals[1] > s.goals[1]; };
   try {
     for (const team of [3, 4, 5]) for (let seed = 1; seed < 40; seed++) for (const n of [0, 1, 2]) {
@@ -553,26 +553,29 @@ for (const lang of ['en', 'tr']) await scene(lang + ': whoever is named as the o
         g.open(s); await g.frames(2); for (const [k, o] of c.entries()) if (o !== 'hold') { g.p.clock.now += 700; g.press(g.cell(s.pos[k])); await g.frames(1); g.p.clock.now += 700; g.press(g.cell(+o)); await g.frames(1); }
         await g.frames(3); if (g.screen.peek().calls.join() !== c.join()) continue; const text = g.one('line').textContent;
         for (const [k, id] of s.on.entries()) if (text.includes(T.quickStay(v3.squad[id].name))) { stay++; assert.ok(!lets(s, c.map((o, x) => x === k ? 'hold' : o)), `team ${team} seed ${seed} after ${n}: ${c}: ${text}`); }
-        for (const [i, a] of s.intent.acts.entries()) for (const of2 of [1, 2]) if (text.includes(T.quick(i + 1, of2))) { cover++; assert.ok(all.some(x => !lets(s, x) && x.filter((o, k) => o !== c[k]).length === 1 && x.some(o => a.path.includes(+o) && !isNaN(o))), `team ${team} seed ${seed} after ${n}: ${c}: ${text}`); }
-        both += [1, 2].some(i => text.includes(T.quickBoth(i)));
+        const alone = all.filter(x => x.filter((o, k) => o !== c[k]).length === 1), given = x => +x.find((o, k) => o !== c[k]), take = alone.some(x => given(x) === s.opp[s.k] && !lets(s, x)), where = `team ${team} seed ${seed} after ${n}: ${c}: ${text}`;
+        for (const [i, a] of s.intent.acts.entries()) for (const of2 of [1, 2]) for (const or of [true, false]) if (text.includes(T.quick(i + 1, of2, or))) { cover++; assert.equal(or, take, where); const over = alone.filter(x => a.path.includes(given(x))); assert.ok(over.length && over.every(x => !lets(s, x)), where); }
+        if ([1, 2].some(i => text.includes(T.quickBoth(i)))) { both++; assert.ok(alone.every(x => lets(s, x)), where); }
       }
     }
     assert.ok(stay > 5 && cover > 5 && both > 0, [stay, cover, both].join());
   } finally { g.done(); }
 });
-for (const lang of ['en', 'tr']) await scene(lang + ': the forecast says that nothing stops a goal in the next play exactly when that is so', async () => {
-  const { doomed } = await import('./touch.js'), g = await pitch3d(600, { query:'?lang=' + lang }, lang), T = (await import('./touch-words.js')).words(lang), subs = s => s.subs ? [null, ...s.on.flatMap((_, k) => s.bench.map((_, b) => [k, b]))] : [null]; let yes = 0, no = 0, shown = 0;
+for (const lang of ['en', 'tr']) await scene(lang + ': the forecast says that nothing stops a goal in the next play exactly when that is so, below what this play does, and what still helps now', async () => {
+  const { doomed, escape, tell, story } = await import('./touch.js'), ways = {}, kinds = {}, safe = (s, c, u) => { const n = v3.next(s, c, u); if (n.goals[1] > s.goals[1]) return false; if (n.outcome || n.side !== 1) return true; const d = doomed(n); let r = d.next(); while (!r.done) r = d.next(); return !r.value; }, g = await pitch3d(600, { query:'?lang=' + lang }, lang), T = (await import('./touch-words.js')).words(lang), subs = s => s.subs ? [null, ...s.on.flatMap((_, k) => s.bench.map((_, b) => [k, b]))] : [null]; let yes = 0, no = 0, shown = 0;
   try {
     for (const team of [3, 4, 5]) for (let seed = 1; seed < 40; seed++) {
       const s = played(team, seed, seed % 3); if (s.outcome) continue; const all = sets(s);
       for (let q = seed % 11; q < all.length; q += 11) { const n = v3.next(s, all[q]); if (n.outcome || n.side !== 1 || n.goals[1] > s.goals[1]) continue;
         const truth = subs(n).every(u => sets(v3.swap(n, u)).every(c => v3.next(n, c, u).goals[1] > n.goals[1])), d = doomed(n); let r = d.next(); while (!r.done) r = d.next(); assert.equal(Boolean(r.value), truth, `team ${team} seed ${seed} ${all[q]}`); truth ? yes++ : no++;
-        const said = r.value && T.nextShot(r.value.col < 0 ? '' : 'KLMN'[r.value.col]); if (truth ? shown > 12 : no > 12) continue;
+        const cols = truth && new Set(subs(n).flatMap(u => sets(v3.swap(n, u)).map(c => { const e = v3.next(n, c, u).events.find(e => e.t === 'theyshoot'); return `${e.at} ${Boolean(e.quick)}`; }))); if (truth) assert.equal(r.value.quick, [...cols].every(x => x.endsWith('true')), 'at once is said of a shot on arrival only');
+        const said = r.value && T.nextShot(r.value.col < 0 ? '' : 'KLMN'[r.value.col], r.value.quick); if (truth ? shown > 12 : no > 12) continue;
         g.open(s); await g.frames(2); for (const [k, o] of all[q].entries()) if (o !== 'hold') { g.p.clock.now += 700; g.press(g.cell(o.startsWith('pass') ? s.pos[+o[4]] : s.pos[k])); if (o.startsWith('pass') || o === 'shoot') break; await g.frames(1); g.p.clock.now += 700; g.press(g.cell(+o)); await g.frames(1); }
         if (g.screen.peek().calls.join() !== all[q].join()) continue; for (let i = 0; i < 60; i++) { await g.frames(1); await new Promise(f => setImmediate(f)); }
-        const fore = g.one('fore').textContent, line = [T.nextShot(''), ...'KLMN'].slice(1).some(c => fore.includes(T.nextShot(c))) || fore.includes(T.nextShot('')); assert.equal(line, truth, fore); if (truth) { shown++; assert.ok(fore.includes(said), fore); } }
+        const fore = g.one('fore').textContent, line = [T.nextHow(''), ...['order','change','no'].map(T.nextHow)].some(x => fore.includes(x)); assert.equal(line, truth, fore); if (truth) { shown++; assert.ok(fore.includes(said), fore); const own = g.one('fore').querySelectorAll('b')[0].textContent; assert.equal(own, tell(T, { ...story(s, n), then:'', soon:false }), 'what this play does stays'); kinds[r.value.quick] = 1;
+          const e = escape(s); let w = e.next(); while (!w.done) w = e.next(); ways[w.value] = (ways[w.value] ?? 0) + 1; const now = all.some(c => safe(s, c, null)), other = subs(s).slice(1).some(u => sets(v3.swap(s, u)).some(c => safe(s, c, u))); assert.equal(w.value, now ? 'order' : other ? 'change' : 'no'); assert.ok(fore.includes(T.nextHow(w.value)), fore); } }
     }
-    assert.ok(yes > 20 && no > 100 && shown > 3, [yes, no, shown].join());
+    assert.ok(yes > 20 && no > 100 && shown > 3 && ways.order && kinds.true && kinds.false, JSON.stringify([yes, no, shown, ways, kinds]));
   } finally { g.done(); }
 });
 
@@ -594,7 +597,7 @@ for (const lang of ['en', 'tr']) await pitch(lang + ': a goal of theirs stands o
 }, 460, { query:'?lang=' + lang }, lang);
 for (const flat of [false, true]) await pitch((flat ? 'drawn' : '3D') + ': the name of the player further up does not lie on the head of the one in front of him', async (g, h) => {
   for (const pos of [[5,1,2], [9,5,1], [8,4,14], [10,6,5]]) {
-    const s = v3.setPuzzle({ team:4, on:[0,1,2], bench:[], pos, opp:[16,12,15], jobs:['guard','mark','press'], side:0, k:1, limit:3, en:five }); g.open(s); await g.frames(5); const { seen } = g.screen.peek();
+    const s = v3.setPuzzle({ team:4, on:[0,1,2], bench:[], pos, opp:[16,12,15], jobs:['guard','mark','press'], side:0, k:1, limit:3, en:five }); g.open(s); await g.frames(45); const { seen } = g.screen.peek();
     for (const [k, q] of pos.entries()) { const c = g.cell(q), e = c.querySelector('.pl'), num = x => parseFloat(x); assert.ok(e.style.top, 'the name has a place of its own'); const x = num(c.style.left) + num(e.style.left), y = num(c.style.top) + num(e.style.top);
       for (const [j, r] of pos.entries()) { const [X, Y] = seen['p' + s.on[j]].head; if (j !== k) assert.ok(!(Math.abs(X - x) < 25 && Y + 8 > y && Y + 4 < y + 20), `${pos}: the name on ${q} covers the head on ${r}`); } }
   }
@@ -620,6 +623,113 @@ await scene('3D: the arrow of a pass and of a shot shows through a figure that s
   try { const h = hand(g), shown = () => through.some(o => o.visible && o.geometry.attributes.position?.count > 0); assert.ok(through.length > 0);
     assert.ok(!shown(), 'nothing is ordered'); await h.drag(1, 9); assert.equal(h.calls()[0], 'pass1'); await g.frames(3); assert.ok(shown(), 'the pass');
     g.open(two({ pos:[13,5], opp:[19] })); await g.frames(3); await h.tap(13); g.p.clock.now += 700; g.press(g.cell('goal')); await g.frames(3); assert.equal(h.calls()[0], 'shoot'); assert.ok(shown(), 'the shot');
+  } finally { g.done(); }
+});
+
+// ----- the second review of rules 6 (V3.md): what is said is what the play does -----
+await scene('one of theirs takes the ball from us exactly when it is on his arrow after our orders, whatever his job, and only Umut keeps it by staying', async () => {
+  const jobs = {}, begin = []; let kept = 0; for (const team of [0,1,2,3,4,5]) for (let seed = 1; seed < 25; seed++) begin.push(v3.start({ team, seed, met:['long','vision','shield','pace'] }));
+  for (let q = 8; q < 16; q++) begin.push(v3.setPuzzle({ team:0, on:[0,2], bench:[], pos:[q,1], opp:[17,12], jobs:['mid','wait'], side:0, k:0, limit:3, en:five, met:['shield'] }));      // a keeper who has the ball beside him
+  for (let s of begin) { for (let i = 0; i < 8 && !s.outcome; i++) {
+    const all = sets(s, false); if (s.side === 0) for (let q = i; q < all.length; q += 5) {
+      const n = v3.next(s, all[q]), ev = t => n.events.find(e => e.t === t); if (ev('goal') || ev('cut') || ev('theyshoot') || ev('shot')) continue;
+      const pass = ev('pass'), move = ev('move') && n.events.find(e => e.t === 'move' && e.ball), ball = pass ? pass.at : move ? move.at : s.pos[s.k], on = s.opp.map((q, i) => i).filter(i => s.intent.to[i] !== s.opp[i] && (s.intent.to[i] === ball || s.intent.via[i] === ball)), rob = ev('robbed'), shield = ev('shield');
+      assert.equal(Boolean(rob || shield), on.length > 0, `team ${s.team} seed ${s.seed} turn ${s.turn} ${all[q]}`); if (rob) { assert.ok(on.includes(rob.i)); jobs[s.jobs[rob.i]] = (jobs[s.jobs[rob.i]] ?? 0) + 1; } if (shield) { kept++; assert.equal(s.on[s.k], 2); assert.equal(n.acts[s.k], 'hold'); }
+    }
+    const own = sets(s); s = v3.next(s, own[((s.seed ?? 1) * 31 + i * 17) % own.length]);
+  } }
+  for (const job of ['press','mark','keep','mid','guard','wait']) assert.ok(jobs[job] > 0, job + ' ' + JSON.stringify(jobs)); assert.ok(kept > 0);
+});
+for (const lang of ['en', 'tr']) await pitch(lang + ': the text on every man of theirs says when he takes the ball, and none says that he does not', async (g, h, T) => {
+  const rule = lang === 'tr' ? 'Emirlerinden sonra top okunun üstündeyse' : 'on his arrow after your orders';
+  for (const job of ['press','mark','keep','mid','guard','wait']) { const s = v3.setPuzzle({ team:4, on:[0,1], bench:[], pos:[5,2], opp:[15,16], jobs:[job,'press'], side:0, k:0, limit:3, en:five }); g.open(s); await g.frames(3); await h.tap(15); assert.ok(h.line().includes(rule), h.line()); assert.doesNotMatch(h.line(), /beside|front or|does not take|does not go to the ball|Yanındaki|yandan|kapmaz|gitmez/); }
+  assert.ok(T.guardBall.includes(rule));
+}, 460, { query:'?lang=' + lang }, lang);
+for (const lang of ['en', 'tr']) await pitch(lang + ': Umut keeps the ball by staying, and the line does not call that the only way', async (g, h, T) => {
+  const s = at('4.1'); g.open(s); await g.frames(3); assert.doesNotMatch(h.line() + T.chasedHold('Umut', 1), /only|ancak|red square|kırmızı/); 
+  const k = s.k, chaser = s.intent.to.indexOf(s.pos[k]); assert.ok(chaser >= 0); assert.ok(sets(s).some(c => c[k] !== 'hold' && c[k] !== 'shoot' && v3.next(s, c).side === 0), 'there is another way'); assert.ok(v3.next(s, s.on.map(() => 'hold')).side === 0, 'staying is one');
+  g.open({ ...s }, { title:'' }); await g.frames(3); assert.ok(h.line().includes(T.chasedHold('Umut', chaser + 1)), h.line());
+}, 460, { query:'?lang=' + lang }, lang);
+for (const lang of ['en', 'tr']) await pitch(lang + ': a square on both arrows is explained as both, and standing there takes the ball', async (g, h, T) => {
+  const s = path.setup(path.fresh(), 'r6'); const { arrowBoth } = T, all = [s]; let seen = 0; assert.ok(arrowBoth); for (const team of [0,1,2,3,4,5]) for (let seed = 1; seed < 40; seed++) all.push(played(team, seed, seed % 4));
+  for (const x of all) { if (x.outcome || x.side !== 1 || x.intent.acts.length < 2 || x.intent.acts.some(a => a.act === 'shoot' || a.act === 'hold')) continue; const both = x.intent.acts[0].path.filter(q => x.intent.acts[1].path.includes(q) && !x.pos.includes(q) && !x.opp.includes(q)); for (const q of both) {
+    g.open(x); await g.frames(2); g.p.clock.now += 700; g.press(g.cell(q)); await g.frames(2); assert.ok(h.line().includes(arrowBoth), h.line()); seen++;
+    for (const c of sets(x).filter(c => c.includes(String(q)) && !v3.next(x, c).events.some(e => e.t === 'stuck'))) assert.equal(v3.next(x, c).side, 0, `${x.pos} ${x.opp} ${c}`);
+  } }
+  assert.ok(seen > 1, String(seen));
+}, 460, { query:'?lang=' + lang }, lang);
+for (const lang of ['en', 'tr']) await scene(lang + ': after a reload and Back the first play of a lesson is still the one the lesson asks for', async () => {
+  const storage = kept({ done:done('1.2') }), q = { storage, query:'?lang=' + lang }, p = await start(q); p.click('go'); const s = at('1.2'), T = (await import('./touch-words.js')).words(lang), go = x => x.one('go');
+  await p.press(go(p)); assert.equal(Object.values(p.save()?.open ?? {})[0]?.moves.length ?? 0, 0, 'the first time Play waits for the order');
+  await p.give(s, { calls:s.on.map((_, k) => k === 0 ? String(s.pos[0] - 1) : 'hold') }); assert.equal(Object.values(p.save().open)[0].moves.length, 1);
+  const r = await start(q); r.click('go'); const n = Object.values(r.save().open)[0].moves.length; assert.equal(n, 1); assert.ok(!r.one('fore').textContent.includes(T.need('Efe')), 'the lesson is about the first play only');
+  await r.press(r.one('back')); assert.ok(r.one('fore').textContent.includes(T.need('Efe')), r.one('fore').textContent); await r.press(go(r)); assert.equal(Object.values(r.save().open)[0]?.moves.length ?? 0, 0, 'standing still is not taken');
+});
+for (const lang of ['en', 'tr']) {
+  const { words } = await import('./touch-words.js'), { walks, story, tell } = await import('./touch.js'), T = words(lang), who = (s, k) => v3.squad[s.on[k]].name;
+  const ends = (s, c) => { const n = v3.next(s, c); return n.goals[1] > s.goals[1]; };
+  const opened = async (s, orders = []) => { const g = await pitch3d(460, { query:'?lang=' + lang }, lang); g.open(s, { canBack:true }); await g.frames(2); for (const [k, o] of orders) { g.p.clock.now += 700; g.press(g.cell(s.pos[k])); await g.frames(1); g.p.clock.now += 700; g.press(g.cell(o)); await g.frames(2); } await g.frames(3); return g; };
+  await scene(lang + ': an arrow is not named as the one to cover when one order that covers it lets the goal in', async () => {
+    const s = v3.next(v3.start(path.daily('2027-02-18').args), ['10','hold','11']); assert.ok(!ends(s, ['14','hold','hold']) && ends(s, ['9','hold','hold']));
+    const g = await opened(s); try { const text = g.one('line').textContent; for (const n of [1, 2]) for (const all of [1, 2]) for (const take of [true, false]) assert.ok(!text.includes(T.quick(n, all, take)), text); assert.ok(text.includes(who(s, 0)) && text.includes('M4'), text); } finally { g.done(); }
+  });
+  await scene(lang + ': the stopped shot is drawn to where the one who stops it stands after the orders', async () => {
+    let n = 0, moved = 0;
+    const s0 = v3.next(v3.start({ team:3, seed:126 }), ['2','0','5']);
+    for (const s of [s0, ...[3,4,5].flatMap(team => [1,2,3,4,5,6,7,8].flatMap(seed => [0,1,2].map(i => played(team, seed, i))))]) {
+      if (s.outcome || s.side !== 1 || !s.intent.acts.some(a => a.then)) continue;
+      for (const c of [['hold','hold','hold'], ...sets(s).filter((_, i) => i % 23 === 5).slice(0, 3)]) {
+        const g = await opened(s, c.flatMap((o, k) => o === 'hold' || isNaN(o) ? [] : [[k, +o]])); try { if (g.screen.peek().calls.join() !== c.join()) continue; const end = v3.forecast(s, c).end; for (const a of g.screen.peek().drawn.arrows.filter(a => a.shut && a.style === 'theirshot')) { n++; const act = s.intent.acts.find(x => x.at === a.from && x.then); assert.ok(typeof a.to === 'number' && a.to % 4 === a.from % 4, JSON.stringify(a)); assert.ok(end.pos.includes(a.to), `${JSON.stringify(a)} ${end.pos}`); assert.ok(!act || !end.pos.some(q => act.then.includes(q) && q > a.to), 'the first the ball meets'); if (!s.pos.includes(a.to)) moved++; } } finally { g.done(); }
+      }
+    }
+    assert.ok(n > 5 && moved > 0, [n, moved].join());
+  });
+  if (lang === 'en') await scene('a man who cuts a pass where he stands and then runs is shown where he ends', async () => {
+    const s = v3.setPuzzle({ team:3, on:[0,4,2], pos:[7,9,12], opp:[11,16,17,10], side:0, k:0, limit:2 }), f = v3.forecast(s, ['pass1','13','hold']); assert.ok(f.events.some(e => e.t === 'cut' && e.i === 3) && f.end.opp[3] !== s.opp[3]);
+    const w = walks(s, f).find(w => w.i === 3); assert.ok(w && !w.shut && w.to === f.end.opp[3], JSON.stringify([w, f.end.opp]));
+  });
+  await scene(lang + ': a goal of ours after which they can shoot at once is told before Play, and only when it is certain', async () => {
+    let s = v3.start({ team:3, seed:104 }); s = v3.next(s, ['6','hold','hold'], [1,0]); s = v3.next(s, ['10','12','hold']); const c = ['shoot','hold','hold'], n = v3.next(s, c), r = story(s, n); assert.ok(n.goals[0] > s.goals[0] && r.soon); assert.ok(tell(T, r, false).includes(T.soon)); assert.ok(!tell(T, r, true).includes(T.soon));
+    let yes = 0, no = 0; for (const team of [0,1,2,3,4,5]) for (let seed = 1; seed < 60; seed++) for (const i of [0,1,2,3]) { const s = played(team, seed, i); if (s.outcome || s.side !== 0) continue; const x = ['hold','hold','hold']; x[s.k] = 'shoot'; if (!v3.orders(s, s.k).includes('shoot') || reply(s, s.k, 'shoot').cause) continue; const n = v3.next(s, x); if (n.goals[0] === s.goals[0]) continue; const real = !n.outcome && n.side === 1 && n.intent.acts.length && v3.next(n, ['hold','hold','hold']).goals[1] > n.goals[1]; assert.equal(Boolean(story(s, n).soon), Boolean(real), `team ${team} seed ${seed} after ${i}`); real ? yes++ : no++; }
+    assert.ok(yes > 0 && no > 0, [yes, no].join());
+    const g = await opened(s, [[0, 'goal']]); try { assert.equal(g.screen.peek().calls[0], 'shoot'); const seen = g.one('line').textContent; assert.ok(seen.includes(T.goalThenShot) || g.one('fore').textContent.includes(T.soon), seen + ' | ' + g.one('fore').textContent); assert.ok(g.one('go').className.includes('risk') && g.one('go').textContent.includes(T.warn.then), g.one('go').innerHTML); } finally { g.done(); }
+  });
+}
+for (const flat of [false, true]) await pitch((flat ? 'drawn' : '3D') + ': a finger on the visible part of a figure means that figure, and a drag from there moves nobody else', async (g, h, T) => {
+  const box = g.root.querySelector('.tch'), pull = async (from, to) => { const r = g.one('board').getBoundingClientRect(), ev = (type, [x, y]) => { const e = { pointerId:1, isPrimary:true, button:0, clientX:x + (r.left || 0), clientY:y + (r.top || 0), target:g.cell(1) }; type === 'down' ? box.dispatch('pointerdown', e) : g.p.win.dispatch('pointer' + type, e); }; g.p.clock.now += 700; ev('down', from); await g.frames(2); const sel = g.screen.peek().sel; ev('move', to); await g.frames(2); ev('up', to); await g.frames(3); return sel; };
+  let n = 0; const states = [...['1.4', '1.6', '4.1', 'm1'].map(id => [id, at(id)]), ...[0,1,2,3,4,5].flatMap(team => [1,2,3,4,5,6].map(seed => [`team ${team} seed ${seed}`, played(team, seed, seed % 4)]))].filter(([, s]) => !s.outcome);
+  for (const [id, s] of states) {
+    for (const k of s.on.keys()) { g.open(s); await g.frames(45); const { seen } = g.screen.peek(), me = seen['p' + s.on[k]], [x, y] = me.head;
+      // Nobody nearer stands over him here: the head of a man in a nearer row may cover his feet, never his face.
+      for (const [dx, dy] of [[0, flat ? 12 : 0], [flat ? 6 : 3, flat ? 8 : 0]]) { g.open(s); await g.frames(45); const hit = await pull([x + dx, y + dy], [x + dx + 40, y + dy + 14]); assert.equal(hit, k, `${id} ${v3.squad[s.on[k]].name} ${dx},${dy}`); assert.ok(h.calls().every((c, i) => i === k || c === 'hold'), h.calls().join()); n++; } }
+  }
+  assert.ok(n > 15);
+  if (flat) { const s = at('1.6'); g.open(s); await g.frames(5); const ela = s.on.indexOf(4), foe = g.screen.peek().seen.o1; assert.ok(ela >= 0); assert.equal(await pull([309, 286], [223, 320]), ela, 'the hair of Ela'); assert.ok(h.calls().every((c, i) => i === ela || c === 'hold')); assert.ok(foe); }
+}, 460, { flat });
+await pitch('drawn, 360 by 600: the top of a head that reaches into the next square belongs to the head', async (g, h) => {
+  const s = at('1.4'); g.open(s); await g.frames(5); const box = g.root.querySelector('.tch'), r = g.one('board').getBoundingClientRect(); g.p.clock.now += 700; box.dispatch('pointerdown', { pointerId:1, isPrimary:true, button:0, clientX:137 + (r.left || 0), clientY:369 + (r.top || 0), target:g.cell(1) }); await g.frames(2); assert.equal(s.on[g.screen.peek().sel], 4, 'Ela, not Umut');
+}, 600, { flat:true });
+for (const lang of ['en', 'tr']) await scene(lang + ': a match that cannot be won any more goes on; the line says which play decided it, and its button starts again and counts one try', async () => {
+  const { tables } = await import('./coach-words.js'), Y = tables[lang], id = 'm1'; let hit = null;
+  const proof = g => { let x = g.next(); while (!x.done) x = g.next(); return x.value; };
+  for (let seed = 1; seed < 40 && !hit; seed++) { let s = path.setup({ ...path.fresh(), done:done(id) }, id, { seed }); const from = s; while (!s.outcome && s.limit - s.turn > 2) { const was = s; s = v3.next(s, s.on.map(() => 'hold')); if (s.outcome) break; const lost = proof(path.settled(s)) === 'lost'; if (lost && !path.tooFew?.(s) && s.goals[0] <= s.goals[1] && (!path.winnable || proof(path.winnable(was)) === true)) { hit = { from, s, seed }; break; } if (lost) break; } }
+  assert.ok(hit, 'no such match'); const { moves, args, ...now } = hit.s, slot = 'step:' + id, run = { uid:'t', slot, kind:'step', step:id, tries:1, from:hit.from, moves, now, rev:'a.1', at:1 };
+  const make = async () => { const p = await start({ query:'?lang=' + lang, storage:new Map([[KEY, JSON.stringify({ v:1, p:{ ...path.fresh(), done:done(id) }, met:['p0','p1','p2','p3','p4', ...path.CHAPTERS.map(c => c.id)], open:{ [slot]:run } })]]) }); p.click('go'); for (let i = 0; i < 4000 && p.screen() === 'play' && !p.box().querySelector('.news'); i++) await p.frames(1); return p; }, want = Y.lostBy?.replace('{n}', moves.length);
+  const p = await make(); assert.equal(p.screen(), 'play'); assert.ok(p.line().includes(want), p.line()); const b = p.box().querySelector('.news').querySelector('button'); assert.equal(b.textContent, Y.tryAgain);
+  await p.press(p.one('go')); if (p.one('go').classList.contains('skip')) await p.press(p.one('go')); await tick(); assert.ok(!p.line().includes(want), 'once'); assert.equal(p.screen(), 'play'); assert.equal(p.save().open[slot].moves.length, moves.length + 1);
+  const q = await make(); await q.press(q.box().querySelector('.news').querySelector('button')); assert.notEqual(q.screen(), 'end'); assert.equal(q.save().open[slot]?.uid === 't', false); assert.equal(path.failed(q.save().p, id), 1);
+});
+await scene('what Play says about a shot fits beside two on the bench', async () => {
+  // 96 px is the narrowest Play. Both words were measured there at 320, 360 and 390 wide, in every match and moment.
+  const { words } = await import('./touch-words.js'); for (const l of ['en','tr']) for (const [k, x] of Object.entries(words(l).warn)) assert.ok(x.length <= 13, `${l} ${k}: ${x}`);
+});
+await scene('news of the match that comes while orders are given is not lost: it stands there after the play', async () => {
+  const g = await pitch3d(600, { query:'?lang=en' }, 'en'); try { const s = v3.start({ team:1, seed:3 }), has = () => Boolean(g.one('line').querySelector('.news')); let pressed = 0, left = null; g.open(s); await g.frames(3);
+    g.press(g.cell(s.pos[0])); await g.frames(2); assert.equal(g.screen.peek().sel, 0); g.screen.news(() => 'NEWS ' + g.screen.state().turn, () => 'Again', () => pressed++); await g.frames(3); assert.ok(!has(), 'orders come first'); left = g.screen.state().turn;
+    const go = () => g.play(true);
+    await go(); assert.equal(g.screen.state().turn, left + 1); await new Promise(r => setTimeout(r, 4600)); await g.frames(3);      // the words about the play stand for 4.5 s
+    assert.ok(has(), g.one('line').textContent); assert.ok(g.one('line').textContent.includes('NEWS ' + (left + 1)));
+    for (let i = 0; i < 300; i++) await g.frames(1); g.p.clock.now += 9000; await g.frames(3); await go(); assert.equal(g.screen.state().turn, left + 2); assert.ok(!has(), 'read once, it goes');
   } finally { g.done(); }
 });
 

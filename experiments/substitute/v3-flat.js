@@ -153,9 +153,14 @@ export function flatStage(svg, { still = false, cue = () => {} } = {}) {
 
   // ----- the page's questions -----
   const project = (what, up = 0) => { const [x, y] = where(what); return [x, y - (up === 'head' ? TALL * size : 0)]; };
+  // The one whose drawn head or body lies at a point, the nearest first: a head reaches into the square above. The sizes are those of pitchman() (coach-figures.js), the feet at 0,0.
+  const touched = (x, y) => [...men.values()].filter(m => m.sq != null).sort((a, b) => where(b.id)[1] - where(a.id)[1]).find(m => {
+    const [ax, ay] = where(m.id), dx = Math.abs(x - ax) / size, dy = (y - ay) / size, wide = m.who.us && [1, 3, 4].includes(m.who.look) ? 32 : 25;
+    return (dx / wide) ** 2 + ((dy + 88) / 32) ** 2 < 1 || dx < 19 && dy > -60 && dy < 4;
+  });
   function pick(x, y) {
-    const c = Math.floor((x - SIDE) / cw), r = ROWS - 1 - Math.floor((y - TOP) / ch), q = c >= 0 && c < COLS && r >= 0 && r < ROWS ? r * COLS + c : null, m = q === null ? null : [...men.values()].find(m => m.sq === q), g = q === null || m ? null : (view.ghosts || []).find(g => g.square === q && men.get(g.id)?.side === 'us');
-    return { square:q, ground:q, person:m?.id ?? null, side:m?.side ?? null, ghost:g?.id ?? null, goal:q !== null ? null : y < TOP ? 'theirgoal' : y > h - LOW ? 'ourgoal' : null };
+    const c = Math.floor((x - SIDE) / cw), r = ROWS - 1 - Math.floor((y - TOP) / ch), q = c >= 0 && c < COLS && r >= 0 && r < ROWS ? r * COLS + c : null, on = touched(x, y), m = on ?? (q === null ? null : [...men.values()].find(m => m.sq === q)), g = q === null || m ? null : (view.ghosts || []).find(g => g.square === q && men.get(g.id)?.side === 'us');
+    return { square:on ? on.sq : q, ground:q, sure:Boolean(on), person:m?.id ?? null, side:m?.side ?? null, ghost:g?.id ?? null, goal:on || q !== null ? null : y < TOP ? 'theirgoal' : y > h - LOW ? 'ourgoal' : null };
   }
   // For checks: read from what is drawn, not from the plan.
   const seen = () => Object.fromEntries([...men.values()].filter(m => m.sq != null).map(m => { const [, x, y] = /translate\((\S+) (\S+)\)/.exec(m.el.getAttribute('transform')) ?? [0, NaN, NaN], k = +(/scale\((\S+)\)/.exec(m.body.getAttribute('transform'))?.[1] ?? 0); return [m.id, { sq:m.sq, shown:m.el.getAttribute('visibility') === 'visible' && m.body.children[0].children.length > 0 && [...L.men.children].includes(m.el), foot:[+x, +y], head:[+x, +y - TALL * k], scale:k / size }]; }));

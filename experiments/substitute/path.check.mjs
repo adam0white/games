@@ -412,6 +412,8 @@ if (turn()) { // 3.3 leaves Nil at peace; lost or left open it does not. A new s
 clock('matches');
 
 // ----- your moment -----
+// An order that is refused cannot be played, so it is no first play, neither a right one nor a wrong one.
+const willing = s => G.council(s).map(x => Object.fromEntries(Object.entries(x).filter(([, r]) => !r.cause)));
 if (turn()) {
   const MOST = { score:.3, keep:.7 }, SLICE = 400;      // sets of three orders one slice may try; three players with everything on offer have fewer
   let asked = 0, wins = 0, after = 0, against = 0, offered = 0, keeps = 0, slow = 0, slice = 0, most = 0, lines = new Set();
@@ -422,7 +424,7 @@ if (turn()) {
     const g = P.searchMoment(copy(s)); let r; for (;;) { const t1 = performance.now(); r = g.next(); slice = Math.max(slice, performance.now() - t1); if (r.done) break; most = Math.max(most, r.value); }
     assert.deepEqual(r.value, m); if (!m) continue;
     if (won) after++; else offered++; lines.add(m.plays);
-    const q = copy(m.state), f = solver().firsts(q), share = f.filter(x => x.ok).length / f.length;
+    const q = copy(m.state), f = solver({ ask:willing }).firsts(q), share = f.filter(x => x.ok).length / f.length;
     assert(share > 0 && share <= MOST[m.aim], `${id}/${i}: ${share}`); assert(q.puzzle && q.limit - q.turn === m.plays && m.turn === q.turn + 1 && q.subs === 0);
     // What the player really did from there does not meet the aim; "stop it" is said only where they really scored, in the last of these plays.
     let x = q, z = G.start(s.args); for (const mv of s.moves.slice(q.turn, q.turn + m.plays)) { if (mv.sub || x.outcome) break; x = G.play(x, mv); } assert.notEqual(x.outcome, 'won');
@@ -465,5 +467,39 @@ if (turn()) {
   const last = (pos, opp) => { const s = { ...G.start({ team:2, limit:10, score:[1,0], on:[0,2,4], bench:[], jobs:['press','press'], seed:1 }), turn:9, side:1, k:0, pos, opp, subs:0 }; s.intent = G.scheme(s); return s; };
   assert.equal(settle(last([5,3,2], [4,19])).value, null); assert.equal(settle(last([8,3,2], [4,18])).value, 'lost'); assert.equal(settle(last([8,3,2], [17,19])).value, 'won');
   assert.equal(settle({ ...last([8,3,2], [4,19]), goals:[0,3] }).value, 'lost'); assert.equal(P.settled(null).next().value, null);
+}
+// ----- the second review of rules 6 (V3.md) -----
+if (turn()) {
+  let s = P.setup(P.fresh(), 'm2', { seed:6 }); for (const c of ['8 6 0','9 hold 1','hold 5 2','hold hold hold','hold hold 5','hold hold hold','hold hold hold']) s = G.play(s, { calls:c.split(' '), sub:null });
+  assert.equal(s.outcome, 'lost'); const at2 = P.moment(s); assert(at2); const f = solver({ ask:willing }).firsts(copy(at2.state)); assert(f.filter(x => x.ok).length <= .7 * f.length, `${f.filter(x => x.ok).length} of ${f.length} first plays keep them out`);
+}
+if (turn()) { // The day of a link is a day of the calendar.
+  for (const d of ['2027-02-29','2027-02-31','2027-04-31','2027-13-01','2027-00-10','2027-01-00','2027-1-01']) assert.equal(P.daily(d), null, d); for (const d of ['2027-02-28','2028-02-29','2027-12-31']) assert(P.daily(d), d);
+}
+if (turn()) { // n1 has one play more than m1, and says so.
+  const [m1, n1] = ['m1','n1'].map(step); assert.equal(n1.at.limit, m1.at.limit + 1); assert.match(n1.line.en, /one more than in the first match/); assert.match(n1.line.tr, /ilk maçtan bir tur fazla/); assert.equal(step('n5').at.limit, step('m5').at.limit - 2);
+}
+// What stands on the card after a puzzle is true for every way to solve it. A new sentence needs a new line here.
+if (turn()) {
+  // Every way: { b (the position), sub, c (the orders), e (what happened), on } for each play of it.
+  const ways = id => { const out = []; let level = [{ s:P.setup(P.fresh(), id), h:[] }]; while (level.length) { const later = new Map(); for (const { s, h } of level) { if (s.aim === 'score' && s.limit - s.turn === 1 && s.side === 1 && !s.subs) continue;
+    for (const { t, sub, calls } of plays(s, willing)) { if (s.aim === 'score' && s.limit - s.turn === 1 && !(t.side === 0 && G.canScore(t))) continue; const n = G.next(s, calls, sub), way = [...h, { b:t, sub, c:n.acts, e:n.events, end:n.end.pos, on:t.on }]; if (n.outcome === 'won') out.push(way); else if (!n.outcome) later.set(JSON.stringify(way.map(x => [x.e, x.sub])) + key(n, 0), { s:n, h:way }); } } level = [...later.values()]; } return out; };
+  const all = (h, t) => h.flatMap((w, n) => w.e.filter(x => x.t === t).map(x => ({ ...x, n, w, p:w.on[x.k] ?? -1, to:w.on[x.x] ?? -1 }))), goal = h => { const g = all(h, 'goal')[0]; return { ...g, p:g.w.on[g.i], col:G.col(g.w.b.pos[g.i]) }; }, runs = (h, i) => all(h, 'run').filter(x => x.i === i), always = () => true;
+  const TRUE = {
+    'That is all a goal needs.':always, 'A whole attack, and you planned it.':always, 'Four plays and not one too many.':h => h.length === 4, 'Two plays, and no goal for the Foxes.':h => h.length === 2,
+    'Number 1 came for the ball. The ball had left.':h => runs(h, 0).some(x => x.at === x.w.b.pos[x.w.b.k]), 'He ran, and the ball was there.':h => all(h, 'pass').some(x => x.to === 0 && x.w.e.some(m => m.t === 'move' && x.w.on[m.k] === 0)),
+    'Clean. Number 2 is still looking for the ball.':h => all(h, 'tackle').length > 0, 'One ran, one passed, one stood in the way. Nobody was standing around.':h => ['move','pass','held'].every(t => all(h, t).length),
+    'One step back and he passed. Do not mention it to him.':h => { const m = all(h, 'move').find(x => x.p === 0 && G.row(x.at) < G.row(x.w.b.pos[x.k])), p = all(h, 'pass').find(x => x.p === 0); return m && p && p.n >= m.n; },
+    'He ran, he rested, he scored.':h => { const g = goal(h), m = all(h, 'move').find(x => x.p === 3); return m && g.p === 3 && h.some((w, n) => n > m.n && n < g.n && w.c[w.on.indexOf(3)] === 'hold'); },
+    'He stood where the ball had been.':h => { const g = goal(h), was = h[g.n - 1].b; return G.col(g.w.b.opp[0]) === G.col(was.pos[was.k]); }, 'He had two ideas. You had two players.':h => all(h, 'stop').length > 0, 'Efe saw the goal from the best seat.':h => !goal(h).w.on.includes(0),
+    'Number 2 ran to stop a pass that never came.':h => runs(h, 1).length > 0 && !all(h, 'pass').length, 'It went past number 1 and he did nothing about it.':h => all(h, 'pass').some(x => x.through),
+    'He passed, she passed back. That was all it took.':h => all(h, 'pass').map(x => x.p + '>' + x.to).join() === '0>1,1>0', 'Number 1 came for the ball and did not get it.':h => all(h, 'shield').length > 0 && !all(h, 'robbed').length,
+    'Their keeper left column N, and you scored there.':h => goal(h).col === 3 && runs(h, 0).some(x => G.col(x.at) !== 3) && G.col(goal(h).w.b.opp[0]) !== 3, 'They were about to shoot. Then you did.':h => G.theyScore(h[0].b) && Boolean(goal(h)),
+    'Umut came on, and the ball changed sides.':h => h.some(w => w.sub && w.on.includes(2)) && all(h, 'tackle').length + all(h, 'stop').length > 0, 'Umut never touched the ball. The keeper went with him all the same.':h => goal(h).p !== 2 && !all(h, 'pass').some(x => x.p === 2 || x.to === 2),
+    'Taken on one side, scored on the other.':h => { const x = all(h, 'tackle')[0] ?? all(h, 'stop')[0]; return (G.col(x.w.end[x.k]) < 2) !== (goal(h).col < 2); }, 'From one end to the other.':h => all(h, 'pass').some(x => G.row(x.at) === 4 && G.row(x.w.b.pos[x.k]) < 2),
+    'Nil, Umut, Efe, goal. Nobody had to say sorry.':h => all(h, 'pass').map(x => x.p + '>' + x.to).join() === '1>2,2>0' && goal(h).p === 0, 'Umut waited. Nil did not.':h => h[0].c[h[0].on.indexOf(2)] === 'hold' && h[0].c[h[0].on.indexOf(1)] !== 'hold', 'He passed and Nil was standing there. Very kind of him.':h => all(h, 'stop').some(x => x.act === 'pass' && x.p === 1),
+  };
+  let n = 0; for (const st of puzzles) { const is = TRUE[st.win.en]; assert(is, st.id + ': nobody has said when this is true: ' + st.win.en); const list = st.id === 'r6' ? [] : ways(st.id); assert(list.length || st.id === 'r6', st.id); n += list.length; for (const h of list) assert(is(h), `${st.id}: "${st.win.en}" is not true after ${JSON.stringify(h.map(w => [w.sub, w.c]))}`); }
+  assert(ways('5.1').some(h => goal(h).p === 4), 'the known bad case: Ela, whom the keeper followed, can score herself'); console.log(`${n} ways to solve the puzzles, and what the card says is true after each`);
 }
 clock('all good');

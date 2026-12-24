@@ -56,7 +56,7 @@ export const CHECKS = [
   ['experiments/shadow/check.mjs', []], // no browser
   ['experiments/substitute/check.mjs', []], // no browser
   ['experiments/substitute/v3.check.mjs', [], [], 1500], // no browser: the rules; 524 s on a hosted runner under rules 6 (2026-12-24)
-  ['experiments/substitute/path.check.mjs', [], [], 2400], // no browser: matches and lessons; 22 minutes on a hosted runner under rules 6 (2026-12-24)
+  ['experiments/substitute/path.check.mjs', [], [], 2400], // no browser: matches and lessons; 10.5 minutes on a hosted runner under rules 6 (2026-12-24)
   ['experiments/substitute/moments.check.mjs', []], // no browser, 40 s
 ];
 // path -> why it is left out, with its tracker item.

@@ -93,7 +93,7 @@ export const STEPS = [
     NAMES[3], L('They shoot from row 4 as soon as the ball is there. Stand in its column one play before.','4. sırada top gelir gelmez şut çekerler. Bir tur önceden topun sütununda dur.'), L('They shoot as soon as the ball is there. You won all the same.','Top gelir gelmez şut çekerler. Sen yine de kazandın.'), { must:[2] }),
   // 5
   pz('5.1', { team:4, met:ALL, on:[0,4], pos:[11,15], opp:[19,6,16], jobs:['guard','mark','press'], k:0, limit:3 },
-    L('Ela is furthest up','Ela en ileride'), L('Their keeper follows your player furthest up without the ball. Here that is Ela.','Kaleci, topsuz en ilerideki oyuncunu takip eder. Burada o oyuncu Ela.'), L('The keeper followed one of yours. The other one scored.', 'Kaleci birinizi izledi, golü öbürü attı.'),
+    L('Ela is furthest up','Ela en ileride'), L('Their keeper follows your player furthest up without the ball. Here that is Ela.','Kaleci, topsuz en ilerideki oyuncunu takip eder. Burada o oyuncu Ela.'), L('Their keeper left column N, and you scored there.','Kaleci N sütunundan çıktı, sen de oradan gol attın.'),
     [{ k:1, text:L('Ela can lead the keeper out of the column. Efe needs one step back to keep the ball safe.','Ela kaleciyi o sütundan çekebilir. Efe topu korumak için bir adım geri gelsin.') }, { k:1, order:'14' }]),
   pz('6.1', { team:4, met:ALL, on:[0,2], pos:[10,4], opp:[17,6,5], jobs:['press','mark','mark'], side:1, k:2, limit:3 },
     L('Take it and score','Kap ve gol at'), L('Number 3 shoots next. Take the ball, then score yourself.','3 numara şut çekmek üzere. Topu kap, sonra golü sen at.'), L('They were about to shoot. Then you did.','Şut çekeceklerdi. Sen çektin.'),
@@ -113,7 +113,7 @@ export const STEPS = [
   pz('r1', { team:0, met:ALL, on:[0,2], pos:[5,13], opp:[19,17,6], jobs:['mid','press','press'], side:1, k:2, limit:3 },
     L('From one side to the other','Bir yandan öbür yana'), L('Number 3 shoots next. Umut waits far up.','3 numara şut çekmek üzere. Umut çok ileride.'), L('Taken on one side, scored on the other.','Bir yanda kaptın, öbür yanda attın.'),
     [{ k:1, text:L('Efe takes the ball. Where can a pass from there go?','Efe topu kapar. Oradan pas nereye gider?') }, { k:1, order:'12' }]),
-  mt('n1', { team:0, on:[0,1,4], limit:8 }, again(0), L('A shorter match this time: eight plays.','Bu sefer maç daha kısa: sekiz tur.'), L('Eight plays were enough.','Sekiz tur yetti.')),
+  mt('n1', { team:0, on:[0,1,4], limit:8 }, again(0), L('Eight plays this time, one more than in the first match.','Bu sefer sekiz tur var, ilk maçtan bir tur fazla.'), L('Eight plays were enough.','Sekiz tur yetti.')),
   pz('r2', { team:1, met:ALL, on:[2,3], pos:[6,8], opp:[5,9], jobs:['mark','mark'], limit:3 },
     L('The long pass','Uzun pas'), L('Kaan can be on row 5 after one play. A pass needs a straight or diagonal way.','Kaan bir turda 5. sıraya çıkar. Pas düz ya da çapraz gider.'), L('From one end to the other.','Bir uçtan öbür uca.'),
     [{ k:0, text:L('Umut can move the ball before he passes.','Umut pastan önce topla yer değiştirebilir.') }, { k:0, order:'7' }]),
@@ -456,6 +456,8 @@ export function easeWith(p0, id, person, owed = false) {
 const shot = s => s.side === 0 && G.canScore(s) && !G.reply(s, s.k, 'shoot').cause;
 const safe = s => s.side === 0 || (G.theyScore(s) ? stops(s) : arrives({ ...s, intent:G.scheme(s) }));
 const stops = s => G.slots(s).some(k => { const o = String(s.opp[s.k]); return G.orders(s, k).includes(o) && !G.reply(s, k, o).cause; });
+// What each player can be told: an order that is refused cannot be played, so it is neither a way to the aim nor a wrong first order.
+const agreed = said => said.map(x => Object.keys(x).filter(o => !x[o].cause));
 // Every play from here: all orders together that do not send two to one square. go(calls) returns true to stop.
 function each(s, lists, go) {
   const calls = [];
@@ -473,12 +475,12 @@ function open(s, n, aim, memo) {
   if (!n) return aim === 'keep';
   if (n === 1) return aim === 'score' ? shot(s) : safe(s);
   const at = n + keyOf(s); if (memo.seen.has(at)) return memo.seen.get(at);
-  const t = { ...s, intent:G.scheme(s) }, said = G.council(t), yes = each(t, said.map(Object.keys), calls => { memo.work++; return open(G.advance(t, calls, said), n - 1, aim, memo); });
+  const t = { ...s, intent:G.scheme(s) }, said = G.council(t), yes = each(t, agreed(said), calls => { memo.work++; return open(G.advance(t, calls, said), n - 1, aim, memo); });
   memo.seen.set(at, yes); return yes;
 }
 function arrives(s) {
   if (!s.intent.acts.some(a => a.then)) return true;
-  const said = G.council(s); return each(s, said.map(Object.keys), calls => !G.advance(s, calls, said).goals[1]);
+  const said = G.council(s); return each(s, agreed(said), calls => !G.advance(s, calls, said).goals[1]);
 }
 // The largest share of first plays after which the aim may still be met. An easier one would be a free heart: the page shows what an order leads to before it is given.
 // To keep them out more is allowed: there are many ways to stand in the way of one shot, and what matters is to see it a play before.
@@ -487,7 +489,7 @@ const MANY = { score:.3, keep:.7 };
 // It yields after every first play, so no part tries more plays than there are sets of three orders in one position (the number it yields).
 function* worthIt(s, n, aim) {
   const said = G.council(s), first = new Map(), memo = { seen:new Map(), work:0 };
-  each(s, said.map(Object.keys), calls => { const x = G.advance(s, calls, said), at = keyOf(x); memo.work++; if (!first.has(at)) first.set(at, x); });
+  each(s, agreed(said), calls => { const x = G.advance(s, calls, said), at = keyOf(x); memo.work++; if (!first.has(at)) first.set(at, x); });
   let good = 0;
   for (const x of first.values()) {
     if (memo.work) { yield memo.work; memo.work = 0; }
@@ -538,7 +540,7 @@ function* reach(s, want, memo) {
   for (const sub of subs) {
     yield 0;
     const t = G.swap(s, sub), said = G.council(t), all = [];
-    each(t, said.map(Object.keys), calls => { all.push(calls.slice()); return false; });
+    each(t, agreed(said), calls => { all.push(calls.slice()); return false; });
     for (const calls of all) {
       if (++memo.work > WORK) return null;
       if (memo.work % STEP === 0) yield STEP;
@@ -560,6 +562,9 @@ export function* settled(s) {
   for (const want of s.goals[0] > s.goals[1] ? [false, true] : [true, false]) { const r = yield* reach(now, want, { seen:new Map(), work:0 }); if (r === null) return null; if (!r) return want ? 'lost' : 'won'; }
   return null;
 }
+// For the line that tells it: whether too few plays are left, whatever the position; and whether a win was still possible from s (true, false, or null without a proof).
+export const tooFew = s => certain(s, s.limit - s.turn) === 'lost';
+export function* winnable(s) { return s.outcome ? s.outcome === 'won' : yield* reach({ ...s, intent:G.scheme(s) }, true, { seen:new Map(), work:0 }); }
 
 // ----- today's match -----
 // The same for everybody. Everything about a day comes from its date and this table and is written out in full, so a later change on the path does not change a day.
@@ -575,7 +580,7 @@ const DAILY = { from:'2026-12-30', teams:[1,2,3,0,4,5], trios:[[0,1,2],[1,2,4],[
   [[13,17,19,26,27,31,53,54],[13,17,19,22,26,27,32,38],[13,17,19,22,26,27,32,38],[13,19,31,38,45,49,51,53],[13,17,19,22,26,27,32,38],[13,17,19,22,26,27,32,40],[13,17,19,27,45,51,53,64]]] };
 export function daily(day) {
   const at = typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(day + 'T00:00:00Z') : NaN;
-  if (Number.isNaN(at) || day < DAILY.from) return null;
+  if (Number.isNaN(at) || day < DAILY.from || new Date(at).toISOString().slice(0, 10) !== day) return null;      // Date.parse reads February 31 as March 3
   const n = Math.round((at - Date.parse(DAILY.from + 'T00:00:00Z')) / 864e5), team = DAILY.teams[n % 6], on = DAILY.trios[n % 7].slice(), seeds = DAILY.seeds[n % 6][n % 7], score = DAILY.score[n % 6];
   return { args:{ team, on, bench:[0,1,2,3,4].filter(i => !on.includes(i)), limit:DAILY.limit, score:score.slice(), seed:seeds[Math.floor(n / 42) % seeds.length], met:['long','vision','shield','pace'], hearts:[1,1,1,1,1], sore:[-1,0,-1,-1,-1], subs:3 },
     title:L(`${NAMES[team].en}. You start ${score.join('-')}`, `${NAMES[team].tr}. Maç ${score.join('-')} başlıyor`) };
