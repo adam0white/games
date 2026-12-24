@@ -1,5 +1,7 @@
 # Know Each Other: notes
 
+On the main page since 2026-12-23 (`MAIN` in `experiments/experiments/catalog.js`; it left Pocket, `LEFT` in `experiments/small/catalog.js`). Address and saves unchanged.
+
 Served at /pair/. A small game since games PR 725 (graduated from the experiments, 2026-12-02); first slice
 2026-11-30, round 2 (two phones, both sides, colours, about you) 2026-12-02, round 4 (owner feedback: one-screen
 answers, keep going, stop early, hidden guide, argue it out, other games, follow, club) 2026-12-03, round 5 (owner:

@@ -1498,7 +1498,7 @@ async function polishTour(browser, phone) {
   await step('Reveal price: 10 is charged and shown, a continued life keeps its price, the Daily charges 5', async () => {
     const page = await open({ set: { reveal: '10' }, query: '&seed=11' });
     await page.locator('#optsButton').tap();
-    assert.ok((await page.locator('#menuOpts').innerText()).replace(/\s+/g, ' ').includes('Reveal price 5 years 8 years 10 years'.replace(/ (?=\d)/g, ' ')) || /Reveal price\s*5 years\s*8 years\s*10 years/.test(await page.locator('#menuOpts').innerText()), 'the menu options offer 5, 8 and 10');
+    assert.ok(/Reveal price\s*5 years\s*8 years\s*10 years/.test(await page.locator('#menuOpts').innerText()), 'the menu options offer 5, 8 and 10');
     await page.locator('#optsButton').tap();
     await page.locator('#play').tap(); await playing(page);
     assert.equal((await state(page)).reveal, 10, 'the life carries the price');

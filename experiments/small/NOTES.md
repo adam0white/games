@@ -229,3 +229,21 @@ The eligible cutover is 2026-12-04 UTC. Follow Me remains the pick, and Harvest 
 | December 29 | Calm | Carbon Cabinet |
 
 The 390 px small-page layout and deck still need a browser check.
+
+## 2026-12-23 — three games move to the main page
+
+The owner chose Two Advisors, Know Each Other and Thankful Garden for the main page. All three keep their addresses (Thankful Garden stays at `/small/thankful/`), saves, sign, marks and badge progress.
+
+They moved from `SMALL` to `LEFT` in `catalog.js`, each with `left: '2026-12-26'`. Before that UTC day `marks.js` still draws them, so December 24 and 25 keep Thankful Garden as a stop. None of the three is drawn on December 26, so no day under way changes. The first changed day is December 27. From then on, a day that would have drawn one of them takes the next-ranked game (172 of the 407 days from 2026-11-20 to 2027-12-31).
+
+| UTC day | Slot | Was | Next-ranked game |
+| --- | --- | --- | --- |
+| December 27 | Pick | Know Each Other | Saltplate |
+| December 28 | Calm | Thankful Garden | Saltplate |
+| December 30 | Quick | Know Each Other | Pour |
+| January 1 | Quick | Know Each Other | Thumb Duel |
+| January 2 | Quick | Know Each Other | Harvest Morning |
+
+Fix-It Stall leaves on the same day (owner, 2026-12-23: "Delete fix it stall"). It was December 23's pick, and December 24 and 25 draw it too, so `/fixit/` stays up through December 25. From December 26 it moves to `archive/` and the address redirects to `/small/`. The deck has 20 games. Later days that would have drawn it (January 2, 4, 5 and 7 first) take the next-ranked game.
+
+"Full pockets" counts a game that left Pocket, so nobody's count goes down. The phone grid takes even rows (`--cols` in `main.js`): 20 games are rows of seven, 22 to 24 are rows of eight.

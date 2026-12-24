@@ -15,7 +15,7 @@ Archived code lives under `archive/` and is not built, served or checked; `archi
 The live experiments share plumbing through `experiments/kit/`. Its `README.md` holds the rules.
 Before you write input, sound, pause, menu, save, shop or feedback-button code in a game, use or extend the kit.
 Run `node experiments/kit/check/phone.mjs` before and after your changes.
-A new experiment that records play adds its slug to `LAB_PROTOTYPES` in `lab/apps/site/src/lab/games.ts` (in this repository since 2026-12-15; see `lab/README.md`), and the lab Worker is deployed from `lab/` for it to take effect. A Worker route under play.adamwhite.work adds its path to `reservedPaths` in `worker-settings.mjs`.
+A new experiment that records play adds its slug to `LAB_PROTOTYPES` in `lab/apps/site/src/lab/games.ts` (in this repository since 2026-12-15; see `lab/README.md`), and the lab Worker is deployed from `lab/` for it to take effect: nothing deploys it by itself. Merge, deploy the lab (`npm run deploy` in `lab/`), then run the Deploy workflow; it stops with the missing name while the live lab does not accept a page's records (`scripts/lab-slugs.mjs`, after 2026-12-23). A Worker route under play.adamwhite.work adds its path to `reservedPaths` in `worker-settings.mjs`.
 Storage keys and formats never change.
 Difficulty, prices, luck and feel have shared formulas (`curve.js`, `econ.js`, `feel.js`) and one page of principles with sources: `docs/design/principles.md`. Read it before you tune a scalar.
 Reuse before you build. When two games need the same thing, move it to the kit in the same change.

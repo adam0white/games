@@ -56,6 +56,7 @@ class Node extends Target {
   }
   querySelectorAll(sel) { const last = sel.split(',').map(s => s.trim().replace(/^:scope\s*>\s*/, '').split(/\s+/).pop()); return [...this.walk()].filter(n => last.some(s => n.is(s))); }
   querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }
+  contains(n) { for (; n; n = n.parent) if (n === this) return true; return false; }
   closest(sel) { for (let n = this; n; n = n.parent) if (sel.split(',').some(s => n.is(s.trim()))) return n; return null; }
   get shut() { for (let n = this; n; n = n.parent) if (n.hidden) return true; return false; }
   focus() { if (!this.disabled && this.isConnected && !this.shut && (this.tag === 'button' || this.tag === 'a' || 'tabindex' in this.attrs)) page.focused = this; }
@@ -99,11 +100,11 @@ export async function open({ query = '', storage = new Map(), still = false, vie
     location:new URL('http://localhost/shadow/' + query), history:{ replaceState() {}, length:1 }, navigator:{ language:'en', languages:['en'] }, Date:PageDate,
     matchMedia:() => ({ matches:still, addEventListener() {} }), requestAnimationFrame:fn => frames.push(fn), scrollTo() {}, innerWidth:390, innerHeight:844,
     MutationObserver:class { observe() {} }, addEventListener:win.addEventListener.bind(win), removeEventListener:win.removeEventListener.bind(win),
-    fetch:async (_, o) => { sent.push(o); return { status:200, json:async () => ({}) }; }, fakeView:view ? { load:(room, more = {}) => { self.room = room; self.look = more.look; self.page = more.page; }, show:(st, snap, held) => { self.st = st; self.held = held; }, frame() {}, fit() {}, spot:() => [0, 0], cellAt:() => -1, mark:cells => { self.marked = [...cells]; } } : null,
+    fetch:async (_, o) => { sent.push(o); return { status:200, json:async () => ({}) }; }, fakeView:view ? { warn:c => { self.crosses = c; }, react:(...a) => self.seen.push(['react', ...a]), title:o => self.seen.push(['title', o.bond]), place:el => self.seen.push(['place', el.id]), load:(room, more = {}) => { self.room = room; self.look = more.look; self.page = more.page; }, show:(st, snap, held) => { self.st = st; self.held = held; }, frame() {}, fit() {}, spot:() => [0, 0], cellAt:() => -1, mark:cells => { self.marked = [...cells]; } } : null,
     performance:{ now:() => clock.now, timeOrigin:0, getEntriesByType:() => [] } };
   for (const [k, v] of Object.entries(env)) put(k, v);
   const $ = id => doc.getElementById(id);
-  const self = { $, doc, win, storage, sent, clock, marked:[],
+  const self = { seen:[], crosses:[], $, doc, win, storage, sent, clock, marked:[],
     save:() => JSON.parse(storage.get('shadow:save') || 'null'),
     // One frame each 40 ms of page time.
     async frames(n = 1) { for (let i = 0; i < n; i++) { clock.now += 40; for (const fn of frames.splice(0)) fn(clock.now); await new Promise(r => setImmediate(r)); } },

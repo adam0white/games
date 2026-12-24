@@ -42,8 +42,9 @@ Only if it applies:
 
 ## Removing a game
 
-1. Remove its line from `SMALL`.
-2. Remove its hook (both languages), still, live preview and `P` reader, and its fixture and any `UNCOUNTED` or `NO_PROGRESS` entry in the test. The test fails on a live preview for a slug not in `SMALL`.
+1. Move its line from `SMALL` to `LEFT` in the same file, with the first UTC day it is no longer drawn (step 6). Days before that keep it.
+   For a move to the main page, keep its hook, still and preview while a day before `left` can draw it, skip step 2, and add the game to the end of `MAIN`.
+2. Remove its hook (both languages), still, live preview and `P` reader, and its fixture and any `UNCOUNTED` or `NO_PROGRESS` entry in the test. The test fails on a live preview for a slug in neither `SMALL` nor `LEFT`.
 3. Remove its README link and lower the count.
 4. If it returns to stand-alone testing, add it to `EXPERIMENTS` in `experiments/experiments/catalog.js`. If it is archived, move it under `archive/` and list it in `archive/README.md` (see `AGENTS.md`).
 5. If its address stops serving, add a redirect (next section).

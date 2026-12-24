@@ -75,6 +75,7 @@ export const LAB_PROTOTYPES: readonly string[] = [
   'otterbend',
   'bucketline',
   'nighttrain',
+  'threecrowns',
   'shadow',
   'substitute',
 ];
