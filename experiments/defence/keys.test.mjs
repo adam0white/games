@@ -24,7 +24,8 @@ test('the spots carry their numbers only while someone plays by keys', () => {
 test('the key line and the spoken spot exist in both languages, and touch play turns the numbers off', () => {
   for (const lang of ['en', 'tr']) for (const k of ['keys', 'spotSay', 'spotEmpty']) assert.ok(tables[lang][k], `${lang} ${k}`);
   const page = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
-  assert.match(page, /addEventListener\('pointerdown', \(\) => \{ keyed = keyAssist\(\); \}, true\)/);
+  assert.match(page, /addEventListener\('pointerdown', \(\) => \{ keyed = keyAssist\(\);/);
+  assert.match(page, /choose\(n - 1\); canvas\.focus/, 'a digit brings focus back to the field, so Enter works for the next spot too');
 });
 
 test('the spoken level is the level on the screen (levels are stored from 0)', () => {

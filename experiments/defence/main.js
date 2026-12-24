@@ -1122,7 +1122,7 @@ let keyed = keyAssist();
 const keyTip = keyBoard(canvas, () => t('keys'));
 canvas.tabIndex = -1;
 canvas.setAttribute('aria-label', t('title'));
-addEventListener('pointerdown', () => { keyed = keyAssist(); }, true);
+addEventListener('pointerdown', () => { keyed = keyAssist(); if (!keyed) keyTip.el.classList.remove('on'); }, true);
 addEventListener('keydown', e => { if (!e.ctrlKey && !e.metaKey && !e.altKey && !/^(Shift|Control|Meta|Alt)$/.test(e.key)) keyed = true; }, true);
 const spotLine = n => { const p = s.pools[n]; return t('spotSay', { n: n + 1, what: p ? `${t('g_' + p.kind)}, ${t('level', { n: p.lv + 1 })}` : t('spotEmpty') }); };
 addEventListener('keydown', e => {
@@ -1135,7 +1135,7 @@ addEventListener('keydown', e => {
   if (screen !== 'play' || paused || !s) return;
   const n = Number(e.key);
   // The same number again lets go of the spot, and the status line (call the next wave early) comes back.
-  if (n >= 1 && n <= site().niches.length) { choose(n - 1); if (sel !== null) say(spotLine(sel)); fx('select', voice.select, null); return; }
+  if (n >= 1 && n <= site().niches.length) { choose(n - 1); canvas.focus({ preventScroll: true }); if (sel !== null) say(spotLine(sel)); fx('select', voice.select, null); return; }
   // Enter on the field goes to the chosen spot's buttons.
   if (e.key === 'Enter' && e.target === canvas && sel !== null) {
     const b = [...document.querySelectorAll('#tray button')].find(x => !x.disabled && x.getClientRects().length);
