@@ -2,8 +2,8 @@ name: Game checks
 # The per-game checks (experiments/**/check.mjs) on Chromium, nightly and by hand (lab-6v5m). Their own workflow, so a
 # failure turns this run red without touching the required `ci` check, pull requests, or Deploy (which follows CI only).
 # The list, the arguments that pick Chromium, and the checks left out are in scripts/nightly-checks.mjs.
-# Cost: two runners a night, each about 40 minutes (estimate: the whole list took 76 minutes in one process on a busy Mac
-# mini, 2026-12-02); nothing runs on a pull request or a push.
+# Cost: three runners a night, each about 45 to 60 minutes (estimate; two took 66 and 69 on 2026-12-23, and one check grew to
+# 22 minutes since); nothing runs on a pull request or a push.
 on:
   # An hour after CI's nightly run (09:17 UTC), so the two do not queue behind each other.
   schedule:
@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/2', '2/2']
+        shard: ['1/3', '2/3', '3/3']
     runs-on: ubuntu-24.04
     # The same pinned Playwright image as CI's phone job: browsers and their system packages are already in it.
     container: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f

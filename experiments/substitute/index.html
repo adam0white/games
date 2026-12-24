@@ -14,6 +14,7 @@
 <div id="warning" role="alert" hidden></div>
 <main id="path" class="page">
   <header><h1 id="title" tabindex="-1" data-i18n="title"></h1><button id="language"></button><button id="howGo" class="icon" data-i18n-aria="how">?</button><button id="options" class="icon" data-i18n-aria="settings">⚙</button></header>
+  <section id="changed" aria-labelledby="changedTitle" hidden><h2 id="changedTitle" data-i18n="rulesNew"></h2><p id="changedText"></p><div id="changedTo" class="ways"></div><button id="changedOk" data-i18n="rulesNewOk"></button></section>
   <div id="scene"><div id="stand" aria-hidden="true"></div><div id="cast"></div></div>
   <button id="go" class="primary"><small id="goWhere"></small><b id="goTitle"></b><span id="goWord"></span></button>
   <div class="row" id="waiting"><button id="giftGo" class="slim moment" hidden></button><button id="momentGo" class="slim moment" hidden></button><button id="dailyOld" class="slim" hidden></button></div>
@@ -62,6 +63,7 @@
   <div id="beforeCast" class="lineup"></div>
   <p id="beforeAbout"></p>
   <section id="who"><h2><span data-i18n="whoStarts"></span><small id="whoCount"></small></h2><p id="whoHelp" role="status"></p><div id="five"></div></section>
+  <p id="kinder" hidden></p>
   <p id="kickFacts"></p>
   <button id="kick" class="primary" data-i18n="kick"></button>
 </main>
@@ -76,7 +78,7 @@
   <h1 id="earlyTitle" tabindex="-1"></h1>
   <p id="earlyScore"></p>
   <p id="earlyText"></p>
-  <div class="stack"><button id="earlyMoment"></button><button id="earlyFinish"></button><button id="earlyAgain"></button><button id="earlyOn" data-i18n="playOn"></button></div>
+  <div class="stack"><button id="earlyFinish" class="primary" data-i18n="finish"></button><button id="earlyOn" data-i18n="playOn"></button></div>
 </main>
 <main id="end" class="page">
   <div id="endScene"><div id="endCast" class="lineup"></div></div>

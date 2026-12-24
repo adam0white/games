@@ -16,7 +16,7 @@ export function playScreen(root, opts) {
     play(calls, sub = null) { if (shut) throw Error('the pitch is closed'); me.past.push(s); s = play(s, { calls, sub }); opts.onState(s); if (s.outcome && me.film) me.end(); return s; },
     end() { opts.onEnd(s); },
     move(m) { return me.play(m.calls, m.sub); } };
-  return { open(state, v) { s = state; view = v; shut = false; me.past = past(); me.opened++; }, close() { shut = true; }, state:() => s, busy:() => me.busy, peek:() => ({ calls:[], sub:null, sel:me.sel, coming:-1 }), stop() { me.drawing = false; }, go() { me.drawing = true; }, dispose() {},
+  return { open(state, v) { s = state; view = v; shut = false; me.past = past(); me.opened++; }, close() { shut = true; }, state:() => s, busy:() => me.busy, peek:() => ({ calls:[], sub:null, sel:me.sel, coming:-1 }), stop() { me.drawing = false; }, go() { me.drawing = true; }, news(text, label, on) { me.news = { text:text(), label:label?.() ?? '', on }; }, dispose() {},
     back() { if (!me.past.length) return false; s = me.past.pop(); opts.onEvent('back'); return true; }, hint(n) { me.hints.push(n); return true; } };
 }`;
 registerHooks({ load(url, context, next) { return !globalThis.realPitch && url === here + 'touch.js' ? { format:'module', source:pitch, shortCircuit:true } : next(url, context); },

@@ -73,7 +73,9 @@ let came = -1e9;
 const LATE = ['end','early'];
 for (const id of LATE) $(id).addEventListener('click', e => { if (e.detail && performance.now() - came < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
 // The pitch draws only while it is the page that shows.
-function show(page) { if (page === 'play') view?.go?.(); else if (screen === 'play' && LATE.includes(page)) came = performance.now(); turn(page); if (page !== 'play') view?.stop?.(); }
+function show(page) { if (page !== 'path' && (rulesDue() || page === 'play') && !isMet(NEWS)) meet(NEWS); if (page === 'play') view?.go?.(); else if (screen === 'play' && LATE.includes(page)) came = performance.now(); turn(page); if (page !== 'play') view?.stop?.(); }
+// The rules changed once for people who had already played: they read it once, above the path. New players never do.
+const NEWS = 'rules6', rulesDue = () => { const d = save.data; return !auto && !isMet(NEWS) && Boolean(d.p.done.length || d.p.passed.length || d.over.length || Object.keys(d.open).length || Object.keys(d.days).length); };
 function words2() { apply(); document.title = t('title'); langLabel($('language'), lang()); document.body.classList.toggle('still', auto || set.get('motion') === 'still'); }
 for (const b of document.querySelectorAll('.back')) b.onclick = () => back();
 function back() {
@@ -107,11 +109,17 @@ function drawPath(note = '') {
   $('go').onclick = () => st ? enter(next) : drawChapter(CHAPTERS.at(-1));
   drawMomentGo(); drawMomentsGo();
   $('chapters').replaceChildren(...CHAPTERS.filter(c => !isLast(c) || path.isOpen(d.p, c.steps[0])).map((c, i) => row(c, i, next)));
+  hide('changed', !rulesDue()); wayTo(); text('changedText', [t('rulesNewText'), d.found.some(id => !findOf(id)) ? t('rulesNewFinds') : ''].join(' ').trim()); $('changedOk').onclick = () => { meet(NEWS); hide('changed', true); $('title').focus({ preventScroll:true }); };
   text('dailyNote', note || dailyNote());
+  shownDay = utcDay();
   $('daily').setAttribute('aria-disabled', String(!dailyOpen() || !dailyBegun()));
-  text('dailyFrom', !dailyBegun() ? t('dailyFrom', { day:firstDay() }) : !dailyOpen() ? t('dailyAfter', { name:say(DAILY_AFTER.name) }) : [t.day(utcDay()), d.days[utcDay()]?.goals.join(' : ')].filter(Boolean).join(' · '));      // with the first result once it is played
+  text('dailyFrom', !dailyBegun() ? t('dailyFrom', { day:firstDay() }) : !dailyOpen() ? t('dailyAfter', { name:say(DAILY_AFTER.name) }) : [t.day(shownDay), d.days[shownDay]?.goals.join(' : ') ?? say(path.daily(shownDay)?.title)].filter(Boolean).join(' · '));      // with the first result once it is played
   const old = earlierDay(); hide('dailyOld', !old); if (old) { text('dailyOld', t(d.open['daily:' + old] ? 'dailyLeft' : 'dailyLinked', { day:t.day(old) })); $('dailyOld').onclick = () => openDaily(old); }
 }
+// The lessons that are new with these rules, each with a way to it once the path is there.
+const NEWER = ['4.3','5.2'];
+let shownDay = '';      // the day whose match the button of today names
+function wayTo() { $('changedTo').replaceChildren(...NEWER.filter(id => path.isOpen(save.data.p, id)).map(id => { const b = live('button', 'new-' + id, titleOf(stepOf(id)), () => { meet(NEWS); enter(id); }); return b; })); }
 // The seventh chapter comes after the six and is listed once it is open. Its twelve steps are a number, not dots.
 const isLast = c => c.id === 'again';
 const titleOf = st => st.kind === 'match' ? say(st.title) || say(chapterOf(st.id).name) : say(st.title);
@@ -198,7 +206,8 @@ function enter(id) {
 }
 // One player at a time, large and speaking. The small heads above are the others who want a word. The answer is the talk: the rest of the lines come after it.
 function drawTalk(id, at = 0) {
-  const st = stepOf(id), list = talksFor(st), k = list[at] ?? list[0], heartsOf = i => path.people(save.data.p).includes(i) ? save.data.p.hearts[i] : 0;
+  const st = stepOf(id), list = talksFor(st), k = list[at] ?? list[0]; if (!k) return enter(id);      // another tab had the talk
+  const heartsOf = i => path.people(save.data.p).includes(i) ? save.data.p.hearts[i] : 0;
   // Who starts for certain: that may decide who gets the heart.
   const sure = st.kind !== 'match' ? [] : needsChoice(st) ? st.must ?? [] : st.at.on; hide('talkMust', !sure.length); text('talkMust', sure.length ? t('talkMust', { names:listOf(sure.map(nameOf)) }) : '');
   words2(); show('talk');
@@ -235,12 +244,12 @@ function drawBefore(id, same = false) {
   const st = stepOf(id), ch = chapterOf(id), must = st.must ?? [], here = people();
   if (!same || plan?.id !== id) {
     const size = 3, kept = save.data.lineup.filter(i => here.includes(i)), on = [...new Set([...must, ...kept, ...st.at.on, ...here])].filter(i => here.includes(i)).slice(0, size);
-    plan = { id, on:needsChoice(st) ? on : st.at.on.slice(), note:'' };
+    plan = { id, p:structuredClone(save.data.p), on:needsChoice(st) ? on : st.at.on.slice(), note:'' };      // p: what this page tells is worked out from it, and so is the match that begins here
   }
   words2(); show('before');
   text('beforeTitle', titleOf(st));
   text('beforeAbout', say(st.line) || say(ch.about));
-  const at = path.setup(save.data.p, id, { on:plan.on.slice().sort((a, b) => a - b), seed:1 }), [us, them] = at.goals, board = el('span', `${us} : ${them}`, 'board'); board.setAttribute('aria-hidden', 'true');
+  const at = path.setup(plan.p, id, { on:plan.on.slice().sort((a, b) => a - b), seed:1 }), [us, them] = at.goals, board = el('span', `${us} : ${them}`, 'board'); board.setAttribute('aria-hidden', 'true');
   cast('beforeCast', [...plan.on.slice().sort((a, b) => a - b).map(i => drawn(person(i, { mood:'calm' }), 'who')), board, drawn(captain(st.at.team), 'who rival')]);
   hide('who', !(st.choose > 0));
   const full = plan.on.length === 3;
@@ -256,9 +265,10 @@ function drawBefore(id, same = false) {
     b.setAttribute('aria-label', [nameOf(i), place, t('hearts', { n:at.hearts[i] }), can].join('. '));
     return b;
   }));
-  text('kickFacts', [playsWord(at.limit), us < them ? t('startDown', { n:them - us }) : `${us} : ${them}`, isDone(id) ? '' : t('winToGo')].filter(Boolean).join(' · '));
+  text('kickFacts', [playsWord(at.limit), us < them ? t('startDown', { n:them - us }) : `${us} : ${them}`, plan.p.done.includes(id) ? '' : t('winToGo')].filter(Boolean).join(' · '));
+  const easy = path.easier(plan.p, id); hide('kinder', !easy); text('kinder', say(easy?.line));
   $('kick').disabled = needsChoice(st) && plan.on.length < 3;
-  $('kick').onclick = () => { if (!needsChoice(st)) return begin(id, null); const on = plan.on.slice().sort((a, b) => a - b); save.update(d => { d.lineup = on; }); begin(id, on); };
+  $('kick').onclick = () => { const p = plan.p; if (!needsChoice(st)) return begin(id, null, '', p); const on = plan.on.slice().sort((a, b) => a - b); save.update(d => { d.lineup = on; }); begin(id, on, '', p); };
 }
 const listOf = names => new Intl.ListFormat(lang()).format(names);
 const hearts = n => { const e = el('span', '♥'.repeat(n) + '♡'.repeat(HEARTS - n), 'hearts'); e.setAttribute('aria-hidden', 'true'); return e; };
@@ -281,10 +291,11 @@ const log = (r, name, data) => { if (r?.send) rec?.event(name, data); };
 let told = null;
 const logStart = (r, more) => { told = null; if (!r.send) return; told = r; rec?.start({ ...set.snapshot(), step:r.step ?? r.find ?? r.day, try:r.tries, rules:RULES, from:slim(r.from), moves:r.moves.length ? r.moves : undefined, ...more }); };
 const logEnd = (r, outcome, more) => { if (told === r) rec?.end(outcome, more); told = null; };
-function begin(id, on, note = '') {
+// p: the progress the page before the kick-off showed. What it promised is played, whatever another tab has won or lost since.
+function begin(id, on, note = '', p = null) {
   const going = save.sync().open['step:' + id]; if (going) return resume(going, 'moved');      // another tab began it meanwhile
-  const st = stepOf(id), s = path.setup(save.data.p, id, { on:on ?? undefined, seed:save.seed(id) });      // the same position however often the page is opened before the first play
-  openRun({ uid:uid(), slot:'step:' + id, kind:'step', step:id, tries:path.failed(save.data.p, id) + 1, from:s, moves:[] }, s, note);
+  p ??= save.data.p; const s = path.setup(p, id, { on:on ?? undefined, seed:save.seed(id) });      // the same position however often the page is opened before the first play
+  openRun({ uid:uid(), slot:'step:' + id, kind:'step', step:id, tries:path.failed(p, id) + 1, from:s, moves:[] }, s, note);
 }
 function resume(going, note = '') {
   const s = resumed(going);
@@ -302,11 +313,14 @@ function startOver(r) {
 }
 const aimWord = (aim, n) => t({ score:'momentFindGoal', ball:'momentBallGoal' }[aim] ?? 'momentStopGoal', { k:playsWord(n) });
 const playsWord = n => t(n === 1 ? 'playOne' : 'playMany', { n });
+const goalFrom = s => t('matchGoal', { k:playsWord(s.limit), a:s.goals[0], b:s.goals[1] });
 function describe(r) {
   const st = r.step && stepOf(r.step), team = r.from.team;
-  if (r.kind === 'daily') return { kind:r.from.puzzle ? 'puzzle' : 'match', title:t('daily'), goal:say(r.title), line:'', team, guide:null, hints:[], canBack:false };
+  if (r.kind === 'daily') return { kind:r.from.puzzle ? 'puzzle' : 'match', title:t('daily'), goal:say(r.title), line:say(r.title) + '.', team, guide:null, hints:[], canBack:false };
   if (r.kind === 'moment' || r.kind === 'find') return { kind:'puzzle', title:r.find ? say(findOf(r.find)?.title) : t('yourMoment'), goal:aimWord(r.aim, r.from.limit - r.from.turn), line:r.kind === 'moment' && r.from.bench.length && !r.from.subs ? t('momentNoBench') : '', team, from:r.from.turn, guide:null, hints:r.find ? hintsOf(r.find) : [], canBack:true };
-  return { kind:st.kind, title:titleOf(st), goal:say(st.goal), line:say(st.line), team, guide:st.guide && !isDone(st.id) ? { ...st.guide, text:say(st.guide.text) } : null,
+  // Of a match: the plays and the score this run began with, which are kinder after a lost one. The page before the kick-off says so too, but a match without a choice of players begins without that page.
+  const match = st.kind === 'match', easy = match ? path.kinderIn(st.id, r.from) : null;
+  return { kind:st.kind, title:titleOf(st), goal:match ? goalFrom(r.from) : say(st.goal), line:say(easy?.line) || say(st.line), team, guide:st.guide && !isDone(st.id) ? { ...st.guide, text:say(st.guide.text) } : null,
     hints:(st.hints ?? []).map(h => h.text ? { ...h, text:say(h.text) } : h), canBack:st.kind === 'puzzle' };
 }
 function openRun(r, s = r.from, note = '') {
@@ -317,7 +331,6 @@ function openRun(r, s = r.from, note = '') {
   logStart(r, { mode:r.kind === 'step' ? stepOf(r.step).kind : r.kind, resumed:r.moves.length > 0 || undefined, turn:s.turn });
   thinking = performance.now();
   const v = describe(r);
-  if (r.moves.length) v.guide = null, v.hints = [];      // both are about the first play
   screenOf().open(s, v);
   if (r.kind === 'step' && stepOf(r.step).kind === 'puzzle' && r.tries > 2 && !r.moves.length || r.kind === 'find' && r.tries > 2 && !r.moves.length) hint();
   else if (r.kind === 'step' && stepOf(r.step).lead && !r.moves.length && !isDone(r.step)) { const { lead } = stepOf(r.step), one = x => ({ ...x, text:say(x.text) }); view.hint(Array.isArray(lead) ? lead.map(one) : one(lead)); }      // points at an order and leaves the others free
@@ -418,7 +431,7 @@ function pause() {
   $('restart').disabled = !s.moves.length;
 }
 const maySkip = () => run?.kind === 'step' && stepOf(run.step).kind === 'puzzle' && !isDone(run.step) && !isPassed(run.step) && path.failed(save.data.p, run.step) >= 3;
-$('resume').onclick = () => { if (!current()) return; words2(); show('play'); view.refresh?.(); thinking = performance.now(); if (run && canFinish(view.state())) tellEarly(); };
+$('resume').onclick = () => { if (!current()) return; words2(); show('play'); view.refresh?.(); thinking = performance.now(); if (run && canFinish(view.state())) tellEarly(view.state()); };
 $('finish').onclick = () => stopHere();
 $('hint').onclick = () => { show('play'); hint(); };
 $('leave').onclick = () => { logEnd(run, 'left', { turn:view.state().turn }); view.close(); const { find } = run; run = null; find ? drawMoments(findOf(find)?.team) : drawPath(); };
@@ -426,7 +439,7 @@ $('leave').onclick = () => { logEnd(run, 'left', { turn:view.state().turn }); vi
 $('restart').onclick = () => {
   if (!current()) return;
   if (!run.from.puzzle && !asked) { asked = 1; text('restart', t('leaveSure')); return; }
-  const r = run; if (save.close(r) !== 'kept') return current(); logEnd(r, 'restart', { turn:view.state().turn }); again(r);
+  const r = run, s = view.state(), step = r.kind === 'step' && stepOf(r.step).kind === 'match'; if (save.close(r, d => { if (step) d.p = path.gaveUp(d.p, r.step, s); }) !== 'kept') return current(); logEnd(r, 'restart', { turn:view.state().turn }); again(r);
 };
 $('skip').onclick = () => skip();
 function skip() {
@@ -450,10 +463,10 @@ let verdict = null, weighs = 0;
 function weigh(s) {
   const r = run, nth = ++weighs;
   if (r.from.puzzle || s.outcome || s.limit - s.turn < 2) return;      // with one play left there is nothing to save
-  if (verdict?.uid === r.uid) return tellEarly();
-  if (!path.settled) { if (stillWon(s)) tellEarly(); return; }
+  if (verdict?.uid === r.uid) return tellEarly(s);
+  if (!path.settled) { if (stillWon(s)) tellEarly(s); return; }
   let g; try { g = path.settled(s); } catch (error) { console.error(error); return; }
-  requestAnimationFrame(() => inSlices(g, () => nth === weighs && run === r && !ended, value => { if (value && (value === 'won') === s.goals[0] > s.goals[1]) { verdict = { uid:r.uid, value }; log(r, 'settled', { value, turn:s.turn }); } if (verdict?.uid === r.uid || stillWon(s)) tellEarly(); }));
+  requestAnimationFrame(() => inSlices(g, () => nth === weighs && run === r && !ended, value => { if (value && (value === 'won') === s.goals[0] > s.goals[1]) { verdict = { uid:r.uid, value }; log(r, 'settled', { value, turn:s.turn }); } if (verdict?.uid === r.uid || stillWon(s)) tellEarly(s); }));
 }
 // The end of the match when everybody stands still from here on, or null when that does not win it. It is what the forecast shows, play after play.
 // A won match is finished with it: goals, hearts, trophies and marks are those of playing on that way. True for the position it is asked for, not for the rest of the match.
@@ -468,42 +481,35 @@ function inSlices(g, alive, done, wait = () => {}, late = false) {
   if (x.done) return done(x.value ?? null, late);
   wait(); requestAnimationFrame(() => inSlices(g, alive, done, wait, true));
 }
-// Told once, on a page of its own: after the film, and not while the player is giving orders. Then it waits for the next play.
-function tellEarly() {
-  const r = run; if (earlyDone(r)) return;
+// s: the position it is true for. A match that cannot be won any more goes on, and the line on the pitch says it. A match that is won may be finished on a page of its own.
+// That page opens once, after the film, and not while the player is giving orders. Then it waits for the next play.
+function tellEarly(s) {
+  const r = run; if (verdict?.uid === r.uid && verdict.value !== 'won') return tellLost(r, s); if (r.earlyTold) return;
   const wait = () => {
-    if (run !== r || ended || earlyDone(r) || screen !== 'play') return;
+    if (run !== r || ended || r.earlyTold || screen !== 'play') return;
     if (view.busy()) return requestAnimationFrame(wait);
     const x = view.peek?.(); if (x && (x.sub || x.sel >= 0 || x.coming >= 0 || x.calls?.some(c => c && c !== 'hold'))) return;
     if (canFinish(view.state())) drawEarly();
   };
   wait();
 }
+// Said once in each match, and again when the page was opened anew: with the play after which no win was possible any more, where that can be proved, or that too few plays are left.
+let lostTold = '';
+function tellLost(r, s) {
+  if (lostTold === r.uid) return; lostTold = r.uid; const live = () => run === r && !ended, all = [r.from, ...states(r.from, s.moves)];
+  const tell = words => { if (!live()) return; if (view.busy()) return requestAnimationFrame(() => tell(words)); const now = view.state(); if (now.outcome) return; view.news?.(() => words(now), r.kind === 'step' ? () => t('tryAgain') : null, () => stopHere(() => again(r))); };
+  if (path.tooFew(s)) return tell(now => t('lostFew', { k:playsWord(now.limit - now.turn) }));
+  const back = i => { if (i < 0) return tell(() => t('lostPlain')); inSlices(path.winnable(all[i]), live, could => could === false ? back(i - 1) : tell(() => could ? t('lostBy', { n:i + 1 }) : t('lostPlain'))); };
+  back(s.moves.length - 1);
+}
 // The match as it is, with the result it is certain to have. The plays that are left are not played.
 const certain = s => ({ ...s, outcome:verdict.value === 'won' ? 'won' : s.goals[0] < s.goals[1] ? 'lost' : 'drew' });
-// Once for each match. An offer to finish by standing still does not use up the news that the match is lost.
-function earlyDone(r) { return r.earlyTold === 'sure' || r.earlyTold === 'still' && !(verdict?.uid === r.uid && verdict.value !== 'won'); }
 function drawEarly() {
-  const r = run, s = view.state(), sure = verdict?.uid === r.uid, end = sure && verdict.value !== 'won' ? null : stillWon(s), won = Boolean(end), left = playsWord(s.limit - s.turn), own = r.kind === 'step';
-  const offers = !won && own && wantsMoment(r);
+  const r = run, s = view.state(), sure = verdict?.uid === r.uid, end = stillWon(s);
   r.earlyTold = sure ? 'sure' : 'still'; words2(); show('early');
-  cast('earlyCast', s.on.map(i => who(i, { mood:won ? 'glad' : offers ? 'calm' : 'even' })));
-  text('earlyTitle', t(won ? sure ? 'earlyWon' : 'earlyStill' : 'earlyLost')); text('earlyScore', s.goals.join(' : '));
-  const body = more => text('earlyText', [t(won ? sure ? 'earlyWonText' : 'earlyStillText' : 'earlyLostText', { k:left, a:end?.goals[0], b:end?.goals[1] }), won || !own ? '' : t('lossFree'), more].filter(Boolean).join(' '));
-  const label = (id, words, on) => { hide(id, !words); $(id).disabled = false; if (words) { text(id, words); $(id).onclick = on; } };
-  // The moment comes first and is the yellow button. When there is none, the next best thing is.
-  const first = id => { for (const b of ['earlyMoment','earlyFinish','earlyAgain','earlyOn']) $(b).className = b === id ? 'primary' : ''; };
-  body(''); label('earlyMoment', ''); label('earlyFinish', won || !own ? t('finish') : '', () => stopHere()); label('earlyAgain', won || !own ? '' : t('tryAgain'), () => stopHere(() => again(r)));
-  $('earlyOn').onclick = playOn; first(offers ? 'earlyMoment' : won ? 'earlyFinish' : own ? 'earlyAgain' : 'earlyOn');
-  if (!offers) return;
-  const none = () => { label('earlyMoment', ''); first('earlyAgain'); };
-  label('earlyMoment', t('looking'), () => {}); $('earlyMoment').disabled = true;
-  let g; try { g = path.searchMoment(certain(s)); } catch (error) { console.error(error); return none(); }
-  inSlices(g, () => run === r && !ended && screen === 'early', found => {
-    if (!found) return none();
-    label('earlyMoment', t('solveIt'), () => stopHere(() => { keepMoment(r, found); openMoment(); }));
-    body(t(found.aim === 'score' ? 'momentFind' : 'momentStop', { n:found.turn, k:playsWord(found.plays) }));
-  });
+  cast('earlyCast', s.on.map(i => who(i, { mood:'glad' })));
+  text('earlyTitle', t(sure ? 'earlyWon' : 'earlyStill')); text('earlyScore', s.goals.join(' : '));
+  text('earlyText', t(sure ? 'earlyWonText' : 'earlyStillText', { k:playsWord(s.limit - s.turn), a:end.goals[0], b:end.goals[1] })); $('earlyFinish').onclick = () => stopHere(); $('earlyOn').onclick = playOn;
 }
 function playOn() { if (!current()) return; log(run, 'early', { on:true }); words2(); show('play'); view.refresh?.(); thinking = performance.now(); }
 // Ends the match here. Then its card, or whatever the pressed button is for.
@@ -624,7 +630,7 @@ function drawEnd() {
   const dots = won && ch && !isLast(ch);      // the way through the chapter, so only when a step of it is done
   hide('endDots', !dots); $('endDots').replaceChildren(...(dots ? dotsOf(ch, ch.steps.map(id => markOf(id, next))) : []));
   // The one who joins stands in front and speaks. After the last team everybody comes, with the cup.
-  const mood = won ? 'glad' : s.outcome === 'drew' ? 'even' : 'low', team = guest >= 0 ? [guest] : six || all ? IDS : s.on;
+  const mood = won ? 'glad' : s.outcome === 'drew' ? 'even' : 'low', team = guest >= 0 ? [guest] : six || all ? IDS : won ? [...new Set([...s.on, ...goals.map(g => g.id)])] : s.on;
   const crowd = team.map(i => { const e = who(i, { mood:i === guest ? 'glad' : mood }); if (won && goals.some(g => g.id === i)) e.classList.add('scorer'); return e; });
   if (six || all) crowd.splice(3, 0, drawn(cup(true), 'prize')); else if (!puzzle) crowd.push(drawn(captain(r.from.team, { mood:won ? 'low' : s.outcome === 'drew' ? 'even' : 'glad' }), 'who rival'));
   cast('endCast', crowd);
@@ -668,7 +674,7 @@ function backOne() {
   ended = null;
   words2(); show('play');
   if (!view?.back()) {      // after a reload the pitch has nothing to go back to
-    r.moves = r.moves.slice(0, -1); run = r; const s = r.moves.reduce(play, structuredClone(r.from)); screenOf().open(s, { ...describe(r), guide:null, hints:[] });
+    r.moves = r.moves.slice(0, -1); run = r; const s = r.moves.reduce(play, structuredClone(r.from)); screenOf().open(s, describe(r));
   }
   run = r; const how = save.keep(r, view.state()); if (how !== 'kept') return elsewhere(how);
   logStart(r, { mode:r.kind === 'step' ? 'puzzle' : r.kind, back:true }); thinking = performance.now();
@@ -687,8 +693,10 @@ function openMoment(note = '', tries = 0) {
   if (rulesOf(m.state) !== RULES) { dropMoment(); return drawPath(t('oldMoment')); }
   openRun({ uid:uid(), slot:'moment', kind:'moment', of:m.uid, step:m.step, aim:m.aim, turn:m.turn, tries:tries + 1, from:m.state, moves:[] }, m.state, note);
 }
-function dropMoment() { const id = save.data.moment?.uid; save.update(d => { if (id && d.moment?.uid === id) { d.over.push(id); d.moment = null; dropRun(d); } }); }
+// r: the run whose moment goes. Another tab may have put a new one in its place, and that one stays.
+function dropMoment(r = null) { const m = save.sync().moment, id = m && (!r || belongs(r, m)) ? m.uid : ''; save.update(d => { if (id && d.moment?.uid === id) { d.over.push(id); d.moment = null; dropRun(d); } }); }
 function drawMomentGo() {
+  if (save.data.moment && rulesOf(save.data.moment.state) !== RULES) dropMoment();      // saved under other rules: it cannot be played, so nothing is offered for it
   const m = save.data.moment, heart = m && pays(save.data.p, m.step), gift = save.data.owed[0];
   hide('giftGo', !gift); if (gift) text('giftGo', '♥ ' + t('momentGift'));
   hide('momentGo', !m); if (m) text('momentGo', (heart ? '♥ ' : '') + t(isDone(m.step) ? 'momentExtra' : 'momentWaits'));
@@ -796,7 +804,8 @@ function openDaily(day = utcDay(), note = '') {
   const from = d.args.pos ? setPuzzle(d.args) : start(d.args);
   openRun({ uid:uid(), slot, kind:'daily', day, title:d.title, tries:save.data.days[day] ? 2 : 1, from, moves:[] }, from, note);
 }
-$('daily').onclick = () => { if (!dailyBegun()) return; if (dailyOpen()) openDaily(); else drawPath(t('dailyShut', { name:say(DAILY_AFTER.name) })); };
+// The button starts the match it names, also when midnight has passed since it was drawn.
+$('daily').onclick = () => { if (!dailyBegun()) return; if (dailyOpen()) path.daily(shownDay) ? openDaily(shownDay) : drawPath(); else drawPath(t('dailyShut', { name:say(DAILY_AFTER.name) })); };
 // A link names its day: ?daily=2026-12-31. Without one, or with a day that has not come, it means today.
 let linkUsed = false;      // its match has been played to the end since this page was opened
 const asked1 = query.get('daily'), linked = asked1 && asked1 <= utcDay() && path.daily(asked1) ? asked1 : '';
@@ -841,11 +850,11 @@ function drawSquad() {
   $('classic').href = classicUrl(); text('classic', t(old?.open ? 'classicOpen' : 'classic'));
 }
 // Two short pages, each of which fits the smallest phone: a play, then passes and players.
-const HOW = [['rule1','howTouch','rule2','rule5','rule6'], ['rule3','rule4','howPeople','howHearts','howLegs']];
+const HOW = [['rule1','howTouch','rule2','rule5','rule6'], ['rule3','rule4','howPeople','howHearts'], ['howLegs','howOff','ruleOurs','ruleArrive']], PAGE = ['howFirst','howSecond','howThird'];
 function drawHow(at = 0) {
   words2(); show('how'); window.scrollTo(0, 0);
-  $('rules').replaceChildren(...HOW[at].map(k => el('li', t(k)))); $('rules').setAttribute('start', String(at * HOW[0].length + 1)); $('rules').className = at ? 'second' : '';
-  text('howMore', t(at ? 'howFirst' : 'howSecond')); $('howMore').onclick = () => redraw(() => drawHow(1 - at));
+  $('rules').replaceChildren(...HOW[at].map(k => el('li', t(k)))); $('rules').setAttribute('start', String(HOW.slice(0, at).flat().length + 1)); $('rules').className = ['','second','third'][at];
+  const then = (at + 1) % HOW.length; text('howMore', t(PAGE[then])); $('howMore').onclick = () => redraw(() => drawHow(then));
 }
 let panel = null;
 function drawSettings() { words2(); show('settings'); panel ??= set.panel($('prefs'), { label:id => t('set_' + id), name:(id, v) => t(v), onChange:() => document.body.classList.toggle('still', set.get('motion') === 'still') }); panel(); }

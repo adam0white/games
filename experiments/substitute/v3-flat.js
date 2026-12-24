@@ -2,10 +2,10 @@ import { pitchman, TALL } from './coach-figures.js';
 
 // The pitch for a browser without WebGL 2: seen from above, drawn as SVG. It takes the same calls, the same view and the same film as
 // stage() in v3-stage.js, where both are described, so touch.js does not need to know which one it has. No bench: it stands below the pitch.
-const COLS = 4, ROWS = 5, TOP = 44, LOW = 17, SIDE = 8;
+const COLS = 4, ROWS = 5, TOP = 54, LOW = 17, SIDE = 8;
 const US = '#ffd23f', THEM = '#ff4356', FREE = '#ffffff', WILL = '#b58cff', INK = '#0b2a1c';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t), part = (u, a, b) => clamp((u - a) / (b - a), 0, 1), n1 = x => x.toFixed(1);
-const ARROW = { theirs1:[THEM, 9, 1], theirs2:['#c93b52', 5, 0], theirs3:['#9c3a50', 5, 0], run:['#ff9aa5', 5, 0], order:[US, 8, 0], refused:['#cfd6e6', 5, 0], will:[WILL, 8, 0], pass:[FREE, 6, 1], shot:[FREE, 9, 1] };      // colour, width, moving dashes
+const ARROW = { theirs1:[THEM, 9, 1], theirs2:['#c93b52', 5, 0], theirs3:['#9c3a50', 5, 0], theirshot:['#ff8a1f', 10, 1], theirshot2:['#d9771f', 5, 0], run:['#ff9aa5', 5, 0], order:[US, 8, 0], refused:['#cfd6e6', 5, 0], will:[WILL, 8, 0], pass:[FREE, 6, 1], shot:[FREE, 9, 1] };      // colour, width, moving dashes. theirshot: a shot of theirs; theirshot2: one that follows the arrow he does not take now
 const TOGETHER = new Set(['move','stuck','shake','tackle','stolen']), names = s => [s.id, s.on, s.by, s.off, s.from].filter(x => x !== undefined);
 
 export function flatStage(svg, { still = false, cue = () => {} } = {}) {
@@ -48,11 +48,11 @@ export function flatStage(svg, { still = false, cue = () => {} } = {}) {
   }
   // Where an arrow leaves or meets somebody on the side of (dx, dy): over the head, under the feet or beside the body, so that nobody is crossed out.
   const edge = ([x, y], dx, dy) => Math.abs(dy) > Math.abs(dx) * .8 ? [x + dx * .15, dy < 0 ? y - TALL * size + 8 : y + 3] : [x + Math.sign(dx) * cw * .24, y - TALL * size * .3];
-  function arrow({ from, to, style, dash, bend, shut }) {
+  function arrow({ from, to, style, dash, bend, via, shut }) {
     let [c, t, flow] = ARROW[style] || ARROW.order; if (shut) [c, t, flow] = ['#b9c3d6', 5, 0]; const square = p => men.get(p)?.sq ?? p, someone = q => typeof q === 'number' && [...men.values()].some(m => m.sq === q), A0 = square(from), B0 = square(to), pass = style === 'pass' || dash && style.startsWith('theirs');
     let a = where(A0), b = where(B0); const vx = b[0] - a[0], vy = b[1] - a[1]; if (someone(A0)) a = edge(stand(A0), vx, vy); if (someone(B0)) b = edge(stand(B0), -vx, -vy);
     let dx = b[0] - a[0], dy = b[1] - a[1], D = Math.hypot(dx, dy) || 1; if (D < 26 || dx * vx + dy * vy < 0) { const V = Math.hypot(vx, vy) || 1; a = [b[0] - vx / V * 26, b[1] - vy / V * 26]; [dx, dy, D] = [vx / V * 26, vy / V * 26, 26]; }      // neighbours in one column stand close
-    const ux = dx / D, uy = dy / D, k = bend ?? (pass ? .16 : 0), m = [(a[0] + b[0]) / 2 - uy * D * k, (a[1] + b[1]) / 2 + ux * D * k], A = Math.atan2(b[1] - m[1], b[0] - m[0]), hd = t + 8, p = s => `${n1(b[0] - hd * Math.cos(A + s))} ${n1(b[1] - hd * Math.sin(A + s))}`, e = [b[0] - hd * .7 * Math.cos(A), b[1] - hd * .7 * Math.sin(A)];
+    const ux = dx / D, uy = dy / D, v = via === undefined ? null : centre(via), k = v ? 1.5 * ((v[0] - (a[0] + b[0]) / 2) * -uy + (v[1] - (a[1] + b[1]) / 2) * ux) / D : bend ?? (pass ? .16 : 0), m = [(a[0] + b[0]) / 2 - uy * D * k, (a[1] + b[1]) / 2 + ux * D * k], A = Math.atan2(b[1] - m[1], b[0] - m[0]), hd = t + 8, p = s => `${n1(b[0] - hd * Math.cos(A + s))} ${n1(b[1] - hd * Math.sin(A + s))}`, e = [b[0] - hd * .7 * Math.cos(A), b[1] - hd * .7 * Math.sin(A)];
     const line = `M${n1(a[0])} ${n1(a[1])}Q${n1(m[0])} ${n1(m[1])} ${n1(e[0])} ${n1(e[1])}`, head = `M${n1(b[0])} ${n1(b[1])}L${p(.52)}L${p(-.52)}z`, broken = pass || dash || style === 'refused';
     return `<g data-arrow="${style}"${shut ? ' data-shut="1"' : ''}><path d="${line}" fill="none" stroke="${INK}" stroke-opacity=".65" stroke-width="${t + 3}" stroke-linecap="round"/><path d="${head}" fill="${INK}" fill-opacity=".65" stroke="${INK}" stroke-opacity=".65" stroke-width="3" stroke-linejoin="round"/><path d="${line}" fill="none" stroke="${c}" stroke-width="${t}"${broken ? ` stroke-dasharray="9 6"${flow ? ' class="flow"' : ''}` : ' stroke-linecap="round"'}/>${flow && !broken ? `<path d="${line}" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2.500" stroke-dasharray="5 10" class="flow"/>` : ''}<path d="${head}" fill="${c}"/>${shut ? cross((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 7, '#fff', 4) : ''}</g>`;
   }
@@ -94,7 +94,7 @@ export function flatStage(svg, { still = false, cue = () => {} } = {}) {
   const calmDown = m => { m.up = m.tilt = 0; m.act = null; }, far = (a, b) => Math.hypot((a[0] - b[0]) / cw, (a[1] - b[1]) / ch) * 2.1, burst = ([x, y], c = '#fff') => { if (!still) L.fx.innerHTML += `<circle class="burst" cx="${n1(x)}" cy="${n1(y)}" r="16" fill="none" stroke="${c}" stroke-width="4"/>`; };
   const party = (side, u, sad) => { for (const m of men.values()) if (m.sq != null) if (m.side === side) { m.act = 'glad'; m.up = Math.abs(Math.sin(u * 12 + m.x)) * 9; } else if (sad) m.act = 'low'; }, quiet = () => { for (const m of men.values()) calmDown(m); };
   const CLIP = {
-    move(s) { const m = men.get(s.id), a = stand(m.sq), b = stand(m.sq = s.to); return { d:.56, start() { tell('run', m.side); }, tick(u) { put(m, a, b, u); }, end() { calmDown(m); } }; },
+    move(s) { const m = men.get(s.id), a = stand(m.sq), b = stand(m.sq = s.to), v = s.via === undefined ? null : stand(s.via); return { d:v ? .76 : .56, start() { tell('run', m.side); }, tick(u) { v && u < .5 ? put(m, a, v, u * 2) : v ? put(m, v, b, u * 2 - 1) : put(m, a, b, u); }, end() { calmDown(m); } }; },
     stuck(s) { const m = men.get(s.id), a = stand(m.sq), b = stand(s.to), c = [mix(a[0], b[0], .3), mix(a[1], b[1], .3)]; return { d:.5, tick(u) { u < .5 ? put(m, a, c, u * 2) : put(m, c, a, u * 2 - 1); }, end() { [m.x, m.y] = a; calmDown(m); } }; },
     tackle(s) {
       const f = men.get(s.id), g = men.get(s.on), a = stand(f.sq), b = stand(g.sq), q = f.sq; let hit = false; const take = () => { if (hit) return; hit = true; tell('tackle', f.side); burst([(f.x + g.x) / 2, (f.y + g.y) / 2], f.side === 'us' ? US : '#fff'); own(s.id); };
@@ -135,7 +135,7 @@ export function flatStage(svg, { still = false, cue = () => {} } = {}) {
       if (!CLIP[s.do]) throw Error('No such step: ' + s.do); const side = men.get(s.id ?? s.by ?? s.off)?.side, joined = s.with ?? (last && TOGETHER.has(s.do) && TOGETHER.has(last.do) && last.side === side && !names(s).some(n => group.includes(n)));
       if (!joined) { from = t; group = []; } const c = CLIP[s.do](s, i, steps); clips.push(Object.assign(c, { at:from })); t = Math.max(t, from + c.d); group.push(...names(s)); last = { do:s.do, side };
     }
-    const cap = (steps.some(s => s.do === 'goal') ? 3.2 : 1.6) + (steps.some(s => s.do === 'fresh') ? .6 : 0) + (steps.some(s => s.do === 'change') ? .8 : 0); let done; const promise = new Promise(r => done = r); cut = { clips, t:0, rate:Math.max(1, t / cap) * pace, done };
+    const cap = (steps.some(s => s.do === 'goal') ? 3.2 : 1.6) + (steps.some(s => s.do === 'fresh' || s.quick) ? .6 : 0) + (steps.some(s => s.do === 'change') ? .8 : 0); let done; const promise = new Promise(r => done = r); cut = { clips, t:0, rate:Math.max(1, t / cap) * pace, done };
     if (still) { const c = cut; for (const x of clips) run(x, 1); draw(); setTimeout(() => { if (cut === c) finish(); }, 300); } else wake();
     return promise;
   }
@@ -153,9 +153,14 @@ export function flatStage(svg, { still = false, cue = () => {} } = {}) {
 
   // ----- the page's questions -----
   const project = (what, up = 0) => { const [x, y] = where(what); return [x, y - (up === 'head' ? TALL * size : 0)]; };
+  // The one whose drawn head or body lies at a point, the nearest first: a head reaches into the square above. The sizes are those of pitchman() (coach-figures.js), the feet at 0,0.
+  const touched = (x, y) => [...men.values()].filter(m => m.sq != null).sort((a, b) => where(b.id)[1] - where(a.id)[1]).find(m => {
+    const [ax, ay] = where(m.id), dx = Math.abs(x - ax) / size, dy = (y - ay) / size, wide = m.who.us && [1, 3, 4].includes(m.who.look) ? 32 : 25;
+    return (dx / wide) ** 2 + ((dy + 88) / 32) ** 2 < 1 || dx < 19 && dy > -60 && dy < 4;
+  });
   function pick(x, y) {
-    const c = Math.floor((x - SIDE) / cw), r = ROWS - 1 - Math.floor((y - TOP) / ch), q = c >= 0 && c < COLS && r >= 0 && r < ROWS ? r * COLS + c : null, m = q === null ? null : [...men.values()].find(m => m.sq === q), g = q === null || m ? null : (view.ghosts || []).find(g => g.square === q && men.get(g.id)?.side === 'us');
-    return { square:q, ground:q, person:m?.id ?? null, side:m?.side ?? null, ghost:g?.id ?? null, goal:q !== null ? null : y < TOP ? 'theirgoal' : y > h - LOW ? 'ourgoal' : null };
+    const c = Math.floor((x - SIDE) / cw), r = ROWS - 1 - Math.floor((y - TOP) / ch), q = c >= 0 && c < COLS && r >= 0 && r < ROWS ? r * COLS + c : null, on = touched(x, y), m = on ?? (q === null ? null : [...men.values()].find(m => m.sq === q)), g = q === null || m ? null : (view.ghosts || []).find(g => g.square === q && men.get(g.id)?.side === 'us');
+    return { square:on ? on.sq : q, ground:q, sure:Boolean(on), person:m?.id ?? null, side:m?.side ?? null, ghost:g?.id ?? null, goal:on || q !== null ? null : y < TOP ? 'theirgoal' : y > h - LOW ? 'ourgoal' : null };
   }
   // For checks: read from what is drawn, not from the plan.
   const seen = () => Object.fromEntries([...men.values()].filter(m => m.sq != null).map(m => { const [, x, y] = /translate\((\S+) (\S+)\)/.exec(m.el.getAttribute('transform')) ?? [0, NaN, NaN], k = +(/scale\((\S+)\)/.exec(m.body.getAttribute('transform'))?.[1] ?? 0); return [m.id, { sq:m.sq, shown:m.el.getAttribute('visibility') === 'visible' && m.body.children[0].children.length > 0 && [...L.men.children].includes(m.el), foot:[+x, +y], head:[+x, +y - TALL * k], scale:k / size }]; }));

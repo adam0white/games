@@ -16,14 +16,15 @@
 .tch-menu{flex:none;width:44px;height:40px;border-radius:12px!important;background:var(--panel)!important}
 .tch-menu i{display:block;width:18px;height:2.5px;border-radius:2px;background:#fff;margin:3.5px auto}
 .tch-line{flex:none;height:42px;margin:0 8px 4px;position:relative;z-index:6}
-/* A long text grows upwards, over the score. Below it lies the pitch, and no text covers that. */
-.tch-line p{position:absolute;inset:auto 0 0;min-height:42px;pointer-events:none;padding:3px 12px;border-radius:12px;background:#f6f8ff;color:#14203f;font-weight:650;font-size:14.5px;line-height:1.2;display:flex;align-items:center;box-shadow:0 2px 6px #0004}
+/* A long text grows downwards over the crowd. The score, the menu and the players stay in sight. */
+.tch-line p{position:absolute;inset:0 0 auto;min-height:42px;pointer-events:none;padding:3px 12px;border-radius:12px;background:#f6f8ff;color:#14203f;font-weight:650;font-size:14.5px;line-height:1.2;display:flex;align-items:center;box-shadow:0 2px 6px #0004}
 /* the result of a play, in its colour, until the next touch */
 .tch-line p.good,.tch-line p.bad,.tch-line p.plain{animation:tch-told .35s;font-weight:600}
 .tch-line p.good{background:var(--mint);color:#0b2b22}.tch-line p.bad{background:#ffc9d0;color:#6d0a18}.tch-line p.plain{background:#d9e2f7}
 .tch-line p b{font-weight:850}
 .tch-line p.said{background:#fff6d6;animation:tch-told .2s}
 .tch-line p.ask{pointer-events:auto;display:block;min-height:84px;padding:5px 8px 4px;background:#fff;box-shadow:inset 0 0 0 3px var(--violet),0 2px 6px #0004;line-height:1.18;animation:tch-in .12s}
+.tch-line p.news{pointer-events:auto;gap:8px;padding:2px 3px 2px 10px;background:#d9e2f7}.tch-line .news span{flex:1;min-width:0}.tch .news button{flex:none;height:36px;padding:0 10px;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 2px var(--violet);color:#14203f;font-weight:800;font-size:12.5px}
 .tch-line .ask>span{display:block;padding:0 4px}
 .tch-line .ask .two{display:flex;gap:8px;margin-top:4px;padding:0}
 .tch .ask button{flex:1;height:40px;padding:0 4px;border-radius:11px;background:#e6e9f4;font-weight:800;font-size:12.5px;line-height:1.1}
@@ -50,7 +51,7 @@
 .pl.no{box-shadow:0 0 0 2px var(--violet)}
 .pl u{position:absolute;right:-6px;top:-8px;text-decoration:none;width:14px;height:14px;border-radius:50%;background:var(--violet);color:#2b1259;font-weight:850;font-size:12px;line-height:14px;text-align:center}
 .tch .lg{position:static;display:inline-flex;gap:1.5px}
-.lg i{width:3.5px;height:10px;border-radius:2px;background:#ffffff4d}
+.lg i{width:4.5px;height:11px;border-radius:2px;background:#ffffff4d}
 .lg i.f{background:#7fe9ff}
 .pl.on .lg i{background:#0003}.pl.on .lg i.f{background:#0b5f8a}
 .tch em{font-style:normal;font-weight:800;font-size:12px;color:#ff8fa8}
@@ -67,6 +68,7 @@
 .do.good{background:var(--mint)}
 .do.bad{background:#ffc9d0;color:#8c1020}
 .do.no{background:#5b6780;color:#fff}
+.do.spent{background:#3d4965d9;color:#c3ccdf;font-weight:650;font-size:12.5px}
 .do.dead{background:#4b5670f2;color:#e6ebf6;font-weight:700;width:86px;height:auto;padding:4px 6px;font-size:12px;line-height:1.1;white-space:normal!important}
 .do.two.dead{width:78px;padding:4px 3px}
 .do s{text-decoration:none;margin-right:4px}
@@ -89,17 +91,18 @@
 .tch-orders{flex:none;height:42px;display:flex;gap:6px;padding:2px 8px 0}
 .tch .tch-orders button{flex:1 1 0;min-width:0;height:40px;border-radius:11px;background:var(--panel);padding:0 4px;line-height:1.15;overflow:hidden}
 .tch-orders b{display:block;font-size:12px;font-weight:700;color:var(--pale)}
-.tch-orders span{display:block;font-size:13px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tch-orders span{display:block;font-size:13px;font-weight:750}.tch-orders .long{font-size:11.5px;line-height:1.05}
 .tch .tch-orders .set{box-shadow:inset 0 0 0 2px var(--sun)}
 .tch .tch-orders .dead{box-shadow:inset 0 0 0 2px #8f9bbb}.tch-orders .dead span{color:#c5cede}
 .tch .tch-orders .no{box-shadow:inset 0 0 0 2px var(--violet)}
 .tch .tch-orders .on{background:var(--sun);color:#2a1d05}.tch-orders .on b{color:#5a4310}
 .tch-orders.seen{opacity:.45}
-.tch-fore{flex:none;height:40px;width:100%;padding:2px 10px!important;text-align:center;overflow:hidden}
+/* Room for the forecast in two lines and one line about the play after it. Its height never changes, so Play stays where it is. */
+.tch .tch-fore{flex:none;height:58px;width:100%;padding:0 10px;text-align:center;font-size:15px;line-height:1.12;display:flex;flex-direction:column;justify-content:safe center}
 .tch-fore small{display:block;font-size:12px;font-weight:650;color:var(--pale)}
 .tch-fore small i{font-style:normal;font-weight:800;color:#ff9db0;margin-left:9px}.tch-fore small i.u{color:var(--mint)}
-.tch-fore b{display:block;font-size:15.5px;white-space:nowrap;overflow:hidden}
-.tch-fore.seen{opacity:.45}
+.tch-fore b{display:block;font-size:1em;text-wrap:balance}
+.tch-fore .next{color:#ffd9a0}.tch-fore.bad .next{color:#ffd9a0}.tch-fore.three{line-height:1.06}.tch-fore.seen{opacity:.45}
 .tch-fore.good b{color:var(--mint)}.tch-fore.bad b{color:#ffadb8}
 .tch-dock{flex:none;height:50px;display:flex;gap:7px;padding:2px 8px 4px}
 .tch-bench{display:flex;gap:6px;flex:0 1 auto;min-width:0}
@@ -110,12 +113,21 @@
 .tch .tch-bench .on{background:var(--sun);color:#2a1d05}.tch-bench .on em{color:#a3123a}.tch-bench .on .lg i{background:#0003}.tch-bench .on .lg i.f{background:#0b5f8a}
 .tch .tch-bench .un{background:#3b2f6b;box-shadow:inset 0 0 0 2px var(--violet)}
 .tch-bench .off{opacity:.5}
+/* Who can go off, and the bench as the cure for a player without stamina: a light outline, over nothing. */
+.tch .tch-orders .free{box-shadow:inset 0 0 0 2px #7fe9ff}
+.tch .tch-bench.cure button:not(.off){box-shadow:0 0 0 3px #7fe9ff}
+.tch:not(.still) .tch-bench.cure button:not(.off){animation:tch-cure 1s ease-in-out 3}
+@keyframes tch-cure{50%{box-shadow:0 0 0 6px #7fe9ff99}}
 .tch .tch-back{flex:none;width:92px;border-radius:12px;background:var(--panel);font-size:13px;font-weight:700;line-height:1.1;display:flex;align-items:center;justify-content:center;gap:6px}
 .tch-back svg{flex:none}
 .tch .tch-back:disabled{opacity:.4}
 /* Its room is kept from the first play on, so Play stays where it is when Back appears. */
 .tch .tch-dock.keep .tch-back[hidden]{display:flex!important;visibility:hidden}
 .tch .tch-go{flex:1 0 96px;border-radius:14px;background:var(--sun);color:#1d1503;font-weight:850;font-size:19px}
+.tch-go small{display:block;font-size:12.5px;line-height:1.1;font-weight:800}
+.tch .tch-go.risk{background:linear-gradient(#ffd23f 50%,#ff9d3c 50%);line-height:1.05}
+.tch .tch-go.danger{background:#e3203a;color:#fff;line-height:1.05}.tch .tch-go.danger small{font-size:15px}
+@media (max-width:349px){.tch .tch-go.risk small{font-size:11px;letter-spacing:-.02em}.pl small{display:none}}
 .tch .tch-go.ready{box-shadow:0 0 0 3px #fff8}
 .tch .tch-go.skip{background:var(--panel);color:#fff}
 .tch .tch-go[aria-disabled=true]{opacity:1}
@@ -126,9 +138,9 @@
 @media(max-width:380px){.tch-dock{gap:6px}.tch .tch-back{width:64px;flex-direction:column;gap:0;font-size:12px}.tch-back svg{width:16px;height:14px}.tch .tch-bench button{flex-basis:62px}.do{padding:0 6px}.pl,.pl em{font-size:11.5px}.pl{padding:0 4px;gap:2.5px}}
 /* without 3D: v3-flat.js */
 .flat .tch-flat{display:block}.flat canvas{display:none}
-.flat .mn{bottom:1px;transform:translateX(-50%);height:18px;padding:0 6px;border-radius:7px;background:#7d1420e6;color:#fff;font-size:11.5px;font-weight:750;line-height:18px}
-.flat .pl.e0{left:-2px;transform:none}.flat .pl.e3{left:auto;right:-2px;transform:none}
-.flat .mn.b{box-shadow:0 0 0 2px #fff}
+/* the word of his job */
+.mn{bottom:1px;transform:translateX(-50%);height:15px;padding:0 5px;border-radius:5px;background:#7d1420d9;color:#ffe3e6;font-size:11px;font-weight:800;line-height:15px;letter-spacing:.01em}
+.mn.b{box-shadow:0 0 0 2px #fff}
 .tch-flat .br{animation:tch-breathe 1.8s infinite alternate ease-in-out}.tch-flat [data-man]:nth-child(even) .br{animation-delay:-.9s}
 .tch-flat .flow{animation:tch-flow .7s linear infinite}
 .tch-flat .pulse{animation:tch-pulse .7s infinite alternate}
@@ -139,7 +151,7 @@
 @keyframes tch-pulse{to{stroke-opacity:.45}}
 @keyframes tch-burst{from{transform:scale(.2)}to{transform:scale(1.7);opacity:0}}
 @keyframes tch-bit{to{transform:translate(var(--x),300px) rotate(500deg);opacity:0}}
-@media(min-height:740px){.tch header{height:46px}.tch-line,.tch-line p{height:auto;min-height:46px}.tch-line{height:46px}.tch-line p{font-size:15.5px}.tch-fore{height:44px}.tch-orders{height:46px}.tch .tch-orders button{height:44px}.tch-dock{height:58px;padding-bottom:8px}}
+@media(min-height:740px){.tch header{height:46px}.tch-line,.tch-line p{height:auto;min-height:46px}.tch-line{height:46px}.tch-line p{font-size:15.5px}.tch .tch-fore{height:66px}.tch-orders{height:46px}.tch .tch-orders button{height:44px}.tch-dock{height:58px;padding-bottom:8px}}
 @keyframes tch-hot{to{scale:1.15}}
 @keyframes tch-told{from{scale:.96;opacity:.3}}
 @keyframes tch-in{from{opacity:0}}

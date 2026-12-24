@@ -12,7 +12,7 @@ export const ideas = {
   sprint:(s, n) => slots(s).some(k => kind(s, k, n.acts[k]) === 'sprint'),
   no:(s, n, calls) => calls.some((c, k) => c !== n.acts[k]),       // give an order you know is refused
 };
-const key = s => [s.pos, s.opp, s.side, s.k, s.on.map(i => Math.min(3, s.en[i]) + '' + s.hearts[i] + s.sore[i] + s.ran[i])].join('|');
+const key = s => [s.pos, s.opp, s.side, s.k, s.assist, s.on.map(i => s.en[i] + '' + s.hearts[i] + s.sore[i] + s.ran[i])].join('|');
 export function solver(ask = council, ban = null) {
   const memo = new Map();
   const shot = s => s.side === 0 && canScore(s) && (ask === obeys ? true : orders(s, s.k).some(o => reply(s, s.k, o).action === 'shoot' && (ban !== 'no' || o === 'shoot')));

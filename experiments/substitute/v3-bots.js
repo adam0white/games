@@ -30,12 +30,13 @@ export function worth(s, aware = true) {
   for (const id of s.on) if (s.sore[id] >= 0 && s.on.includes(s.sore[id])) v -= 12;
   return v;
 }
+// Changes worth a look: off goes who has fewer than two stamina or a reason to refuse, on comes who has two.
 export function* subs(s) {
   yield null;
   if (!s.subs) return;
   for (const k of slots(s)) {
     const id = s.on[k];
-    if (s.en[id] > 0 && !(id === 2 && s.hearts[2] < FAR) && !s.on.includes(s.sore[id]) && s.hearts[id]) continue;
+    if (s.en[id] > 1 && !(id === 2 && s.hearts[2] < FAR) && !s.on.includes(s.sore[id]) && s.hearts[id]) continue;
     for (const b of s.bench.keys()) if (s.en[s.bench[b]] >= 2) yield [k, b];
   }
 }
@@ -72,22 +73,24 @@ const bans = {
   nopass:(s, k, o) => o.startsWith('pass'),
   solo:(s, k, o) => o.startsWith('pass') || (s.side === 0 && k !== s.k && o !== 'hold'),
 };
-// One play ahead; then the best 40 are looked at one play further, with their real next arrows.
-export function rank(s, ask = council, deep = 0, ban = null) {
+// One play ahead; then the best 40 (half of them with a change, when there is one to make) are looked at one play further, with their real next arrows.
+export function rank(s, ask = council, deep = 0, ban = null, bench = true) {
   const out = [], aware = ask === council;
-  for (const sub of subs(s)) {
+  for (const sub of bench ? subs(s) : [null]) {
     const t = swap(s, sub), said = ask(t);
     for (const [calls, n] of every(t, said)) if (!ban || !calls.some((o, k) => ban(t, k, o))) out.push({ sub, calls, n, v:worth(n, aware) - (sub ? 1 : 0) });
   }
   out.sort((a, b) => b.v - a.v);
-  if (deep) for (const o of out.slice(0, deep)) {
+  if (!deep) return out;
+  const plain = out.filter(o => !o.sub), top = plain.length < out.length ? [...plain.slice(0, deep / 2), ...out.filter(o => o.sub).slice(0, deep / 2)] : plain.slice(0, deep);
+  for (const o of top) {
     if (o.n.outcome) { o.v += 1e4; continue; }
     const n = { ...o.n, intent:scheme(o.n) }, said = ask(n);
     let best = -1e9;
     for (const [calls, m] of every(n, said)) if (!ban || !calls.some((o, k) => ban(n, k, o))) best = Math.max(best, worth(m, aware));
-    o.v = best + 1e4;
+    o.v = best + 1e4 - (o.sub ? 1 : 0);
   }
-  return deep ? out.slice(0, deep).sort((a, b) => b.v - a.v) : out;
+  return top.sort((a, b) => b.v - a.v);
 }
 // The orders the page would draw: shoot in range, else pass to the furthest man on a clear line, else dribble up; the others go up;
 // without the ball the nearest goes at the ball. Each one is changed to what the player says he does.
@@ -109,7 +112,22 @@ export function preset(s) {
   const said = council(s);
   return usual(s).map((o, k) => said[k][o].action === o ? o : said[k][said[k][o].action] ? said[k][o].action : 'hold');
 }
+// The lone walker: one player acts, nobody passes, the others stand still. Three plays ahead with their real arrows.
+export function walk(s) {
+  const go = (t, k, n) => {
+    const said = council(t); let best = -1e9, call = null;
+    for (const o of Object.keys(said[k])) if (!o.startsWith('pass') && !said[k][o].cause) {
+      const calls = slots(t).map(j => j === k ? o : 'hold'), m = advance(t, calls, said), end = m.outcome || n === 1 || m.goals.join() !== t.goals.join();
+      const v = end ? 100 * facts(m) + n : go({ ...m, intent:scheme(m) }, m.side ? k : m.k, n - 1).best;
+      if (v > best) { best = v; call = calls; }
+    }
+    return { best, call };
+  };
+  return (s.side ? slots(s) : [s.k]).map(k => go(s, k, 3)).sort((a, b) => b.best - a.best)[0].call;
+}
 export function choose(s, bot = 'careful') {
+  if (bot === 'walk') return { sub:null, calls:walk(s) };
+  if (bot === 'nobench') return rank(s, council, DEEP, null, false)[0];
   if (bot === 'hold') return { sub:null, calls:slots(s).map(() => 'hold') };
   if (bot === 'careless') return { sub:null, calls:slots(s).map(k => orders(s, k)[1] ?? 'hold') };
   if (bot === 'usual') return { sub:null, calls:usual(s) };

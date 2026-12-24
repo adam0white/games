@@ -5,13 +5,13 @@ import * as T from '../kitchen/vendor/r187/three.module.js';
 //
 // view { figures, arrows, ghosts, marks, numbers, rings, team, trim, restart }   restart: they walk to these places, after a goal
 //   figures { id, side:'us'|'them', square (or null and bench:0|1), look:0..4 for ours, job:'press'|'mark'|'keep'|'guard'|'mid' for theirs,
-//             word, legs, max, hearts, tired, ball, chosen }
+//             legs, max, hearts, tired, ball, chosen }
 //   arrows  { from, to, style:'theirs1'|'theirs2'|'theirs3'|'run'|'order'|'refused'|'will'|'pass'|'shot', dash, bend, shut }
 //   ghosts  { id, square, tone:'order'|'will'|'them' }
 //   marks   { square, kind:'place'|'no'|'danger'|'take'|'covered'|'will'|'near', hot }
 //   numbers { at, n:1..3, on, shut }      rings { at, color, size, pulse }
 //   A place (from, to, at) is a square 0..19, a figure's id, 'theirgoal:column', 'ourgoal:column' or [x, z].
-// film [ { do, id, ... } ] in order; neighbours that move together are found here, `with` forces it either way.
+// film [ { do, id, ... } ] in order; quick on a shot: it follows the pass or run of the same play, and the film may last longer. via on a move: the square between, for a run of two squares. Neighbours that move together are found here, `with` forces it either way.
 //   move { id, to }   stuck { id, to }   pass { id, to, over }   cut { id, to, by, at }
 //   tackle { id, on, back, stay } and stolen (the same): id has the ball and stands in the other's square; the other goes to `back`,
 //     by default the square id came from. stay: `on` ran into id, and both keep their squares
@@ -167,7 +167,7 @@ function body({ us, look, job, skin, trim, coach }) {
   else if (role === 'keep') { cap(1.05, '#1b1420', .45, 1.7); M.add(new T.SphereGeometry(1, 14, 6, 0, TAU, 0, 1.5), '#f03a50', ID.head, { at:[0,hy + .05,-.01], turn:[-.14,0,0], size:[R * 1.13,R * 1.1,R * 1.15] }); M.box([0,hy + .09,.33], [.32,.03,.22], '#ffffff', ID.head, [.12,0,0]); }
   const rest = { hips:[0,hip,0], spine:[0,waist,0], head:[0,neck - .02,0], armL:[-ax,sho,0], foreL:[-ax,el,0], armR:[ax,sho,0], foreR:[ax,el,0], legL:[-lx,hip,0], shinL:[-lx,knee,0], legR:[lx,hip,0], shinR:[lx,knee,0],
     tail:[0,hy + .16,-.28], brows:[0,hy + R * .37,0], mouth:[0,hy - R * .42,0], eyes:[0,hy,0] };
-  return { geo:M.done(), rest, thigh:hip - knee, shin:knee, hip, tall:hy + R };
+  return { geo:M.done(), rest, thigh:hip - knee, shin:knee, hip, tall:hy + R, hy, R, wide:.27 * W + .1 };
 }
 const PARENT = { hips:'', spine:'hips', head:'spine', armL:'spine', foreL:'armL', armR:'spine', foreR:'armR', legL:'hips', shinL:'legL', legR:'hips', shinR:'legR', tail:'head', brows:'head', mouth:'head', eyes:'head' };
 
@@ -323,7 +323,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     m.onBeforeCompile = s => { s.uniforms.time = clock; s.vertexShader = 'attribute vec2 fx; varying vec2 vFx;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFx = fx;');
       s.fragmentShader = 'uniform float time; varying vec2 vFx;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'if (vFx.x > 1.5) { float w = fract(vFx.y * .45 - time * .9); outgoingLight = mix(outgoingLight, vec3(1.), .55 * smoothstep(.72, .95, w) * (1. - smoothstep(.95, 1., w))); } else if (vFx.x > .5) diffuseColor.a *= .78 + .22 * sin(time * 4.2 + vFx.y);\n#include <opaque_fragment>'); };
     const o = new T.Mesh(new T.BufferGeometry(), m); o.position.y = .022; o.renderOrder = 2; o.frustumCulled = false; scene.add(o); keep(o.geometry);
-    // Where a figure stands in front of one of their arrows, the arrow shows through him, weaker: an order needs to see where it goes.
+    // Where a figure stands in front of one of their arrows, a pass or a shot, the arrow shows through him, weaker: an order needs to see where it goes.
     const m2 = keep(m.clone()); m2.onBeforeCompile = m.onBeforeCompile; m2.depthFunc = T.GreaterDepth; m2.opacity = .85; m2.polygonOffset = false; const top = new T.Mesh(new T.BufferGeometry(), m2); top.position.y = .022; top.renderOrder = 7; top.frustumCulled = false; scene.add(top); keep(top.geometry);
     let P = [], C = [], F = [], through = [];
     const shape = (pts, c, a, fx = 0, s = null) => { col.set(c); pts.forEach(([x, z], k) => { P.push(x, 0, z); C.push(col.r, col.g, col.b, a); F.push(fx, s ? s[k] : 0); }); };
@@ -364,12 +364,12 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       },
     };
   })();
-  // Letters (his first and second choice) and words are cells of one drawn sheet.
+  // The letters of their arrows (his first and second choice) are cells of one drawn sheet.
   const sheet = document.createElement('canvas'); sheet.width = 1024; sheet.height = 512;
-  const sg = sheet.getContext('2d'), sheetMap = keep(new T.CanvasTexture(sheet)); sheetMap.colorSpace = T.SRGBColorSpace; sheetMap.anisotropy = 4; let written = null;
-  const signs = [[2.5, true], [8, false]].map(([order, depth]) => { const o = new T.Mesh(keep(new T.BufferGeometry()), keep(new T.MeshBasicMaterial({ map:sheetMap, transparent:true, depthWrite:false, depthTest:depth, side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3 }))); o.renderOrder = order; o.frustumCulled = false; o.visible = false; scene.add(o); return o; });
-  function letter(words) {
-    const key = words.join('|'); if (key === written) return; written = key;
+  const sg = sheet.getContext('2d'), sheetMap = keep(new T.CanvasTexture(sheet)); sheetMap.colorSpace = T.SRGBColorSpace; sheetMap.anisotropy = 4; let written = false;
+  const signs = (() => { const o = new T.Mesh(keep(new T.BufferGeometry()), keep(new T.MeshBasicMaterial({ map:sheetMap, transparent:true, depthWrite:false, depthTest:false, side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3 }))); o.renderOrder = 8; o.frustumCulled = false; o.visible = false; scene.add(o); return o; })();
+  function letters() {
+    if (written) return; written = true;
     sg.clearRect(0, 0, 1024, 512); sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.lineJoin = 'round';
     for (let n = 0; n < 3; n++) for (let s = 0; s < 3; s++) {       // rows of the sheet: he will do it, second choice, covered
       const x = 56 + (n * 3 + s) * 112, y = 60, on = s === 0;
@@ -377,7 +377,6 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       sg.font = '900 68px system-ui, sans-serif'; sg.fillStyle = s === 2 ? '#d5dbe8' : '#ffffff'; sg.fillText('ABC'[n], x, y + 4);
       if (s === 2) { sg.beginPath(); sg.moveTo(x - 34, y + 34); sg.lineTo(x + 34, y - 34); sg.lineWidth = 12; sg.strokeStyle = '#ffffff'; sg.stroke(); }
     }
-    words.slice(0, 8).forEach((w, k) => { const x = 256 + (k % 2) * 512, y = 176 + (k >> 1) * 96; sg.font = '900 74px system-ui, sans-serif'; sg.lineWidth = 14; sg.strokeStyle = 'rgba(70,8,24,.9)'; sg.strokeText(w, x, y, 490); sg.fillStyle = '#ffd9dd'; sg.fillText(w, x, y, 490); });
     sheetMap.needsUpdate = true;
   }
   const quads = (o, list) => { const p = [], uv = [], idx = []; for (const { c, u, v, x0, y0, x1, y1 } of list) { const b = p.length / 3; for (const [s, t] of [[-1,-1],[1,-1],[1,1],[-1,1]]) { p.push(c[0] + u[0] * s + v[0] * t, c[1] + u[1] * s + v[1] * t, c[2] + u[2] * s + v[2] * t); uv.push((s < 0 ? x0 : x1) / 1024, 1 - (t < 0 ? y1 : y0) / 512); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
@@ -461,7 +460,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   const ndc = (x, y, z) => v3.set(x, y, z).project(cam);
   // Fit: width decides the distance, height decides the tilt; height left over goes to the dugout and the crowd.
   function fit() {
-    const t = Math.tan(cam.fov * Math.PI / 360), roof = Math.max(40, H * .105) / H * 2, tight = .165; let top = tight;
+    const t = Math.tan(cam.fov * Math.PI / 360), roof = Math.max(52, H * .105) / H * 2, tight = .165; let top = tight;
     const far = (e, zb) => {      // width fills at our goal line, the point zb sits on the lower edge; answers where their bar lands
       const s = Math.sin(e), c = Math.cos(e), k = .985 * t / (s + .985 * t * c), near = (EX + .16) / (t * W / H);
       let d = 40; for (let j = 0; j < 30; j++) d = near + (EZ - zb + k * d) * c;
@@ -496,7 +495,9 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     if (!(next.figures || []).some(f => f.ball)) ball.owner = null;
     ball.free = false; ball.rest = null; marks(); seats(); wake(); if (still || manual) draw(0);
   }
-  const ARROW = { theirs1:{ c:THEM, w:.26, flow:true }, theirs2:{ c:'#c93b52', w:.12, a:.75 }, theirs3:{ c:'#9c3a50', w:.12, a:.9 }, run:{ c:'#ff9aa5', w:.11, a:.7, from:.42 }, order:{ c:US, w:.24, from:.42 }, refused:{ c:'#cfd6e6', w:.13, dash:true, a:.85 }, will:{ c:WILL, w:.24, from:.42 }, pass:{ c:FREE, w:.18, dash:true, bend:.35, stop:.5, flow:true }, shot:{ c:FREE, w:.26, flow:true, stop:.05 } };
+  const ARROW = { theirs1:{ c:THEM, w:.26, flow:true }, theirs2:{ c:'#c93b52', w:.12, a:.75 }, theirs3:{ c:'#9c3a50', w:.12, a:.9 }, theirshot:{ c:'#ff8a1f', w:.32, flow:true, from:.3, stop:.05 }, theirshot2:{ c:'#ff8a1f', w:.13, a:.8, from:.3, stop:.05 }, run:{ c:'#ff9aa5', w:.11, a:.7, from:.42 }, order:{ c:US, w:.24, from:.42 }, refused:{ c:'#cfd6e6', w:.13, dash:true, a:.85 }, will:{ c:WILL, w:.24, from:.42 }, pass:{ c:FREE, w:.18, dash:true, bend:.35, stop:.5, flow:true }, shot:{ c:FREE, w:.26, flow:true, stop:.05 } };
+  // How far an arrow bends to pass near the square v, when a run goes round a corner.
+  const corner = (p, q, v) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return 1.5 * ((v[0] - (p[0] + q[0]) / 2) * -(q[1] - p[1]) + (v[1] - (p[1] + q[1]) / 2) * (q[0] - p[0])) / l; };
   function marks() {
     const spot = p => { const f = people.get(p); return f?.go ? [f.go.x, f.go.z] : where(p); };
     ink.begin();
@@ -515,12 +516,11 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       if (s.max) for (let k = 0; k < s.max; k++) { const span = Math.min(.5, 2 / s.max), a = Math.PI / 2 + (s.max / 2 - k - 1) * span + .05; ink.ring(x, z + .02, .64, .17, k < (s.legs ?? 0) ? US : '#0d2b3a', k < (s.legs ?? 0) ? 1 : .75, 0, a, a + span - .1); }
     }
     for (const r of view.rings || []) { const [x, z] = spot(r.at); ink.ring(x, z + .02, r.size || .88, .13, r.color || US, 1, r.pulse === false ? 0 : 1); }
-    for (const a of view.arrows || []) { const { c, ...o } = ARROW[a.style] || ARROW.order, one = () => ink.arrow(spot(a.from), spot(a.to), a.shut ? '#a3aec3' : c, { ...o, ...(a.shut ? { w:.12, flow:false, a:.8 } : {}), ...(a.dash === undefined ? {} : { dash:a.dash }), ...(a.bend === undefined ? {} : { bend:a.bend }), ...(people.has(a.to) && !o.stop ? { stop:.62 } : {}) }); /^theirs/.test(a.style) ? ink.over(one) : one(); }
+    for (const a of view.arrows || []) { const { c, ...o } = ARROW[a.style] || ARROW.order, one = () => { const p = spot(a.from), q = spot(a.to); ink.arrow(p, q, a.shut ? '#a3aec3' : c, { ...o, ...(a.shut ? { w:.12, flow:false, a:.8 } : {}), ...(a.dash === undefined ? {} : { dash:a.dash }), ...(a.bend === undefined ? {} : { bend:a.bend }), ...(a.via === undefined ? {} : { bend:corner(p, q, centre(a.via)) }), ...(people.has(a.to) && !o.stop ? { stop:.62 } : {}) }); }; /^(theirs|pass|shot)/.test(a.style) ? ink.over(one) : one(); }
     ink.end();
-    const words = [...new Set((view.figures || []).map(f => f.word).filter(Boolean))]; letter(words);
-    quads(signs[0], (view.figures || []).filter(f => f.word && f.square != null).map(f => { const k = words.indexOf(f.word), [x, z] = centre(f.square); return { c:[x, .03, z + .74], u:[1.15, 0, 0], v:[0, 0, -.216], x0:(k % 2) * 512, x1:(k % 2) * 512 + 512, y0:128 + (k >> 1) * 96, y1:224 + (k >> 1) * 96 }; }));
+    letters();
     const se = Math.sin(base.e), ce = Math.cos(base.e);
-    quads(signs[1], (view.numbers || []).map(n => { const [x, z] = typeof n.at === 'number' ? centre(n.at) : spot(n.at), s = n.shut ? 2 : n.on ? 0 : 1, r = n.on && !n.shut ? .36 : .28, k = ((n.n - 1) * 3 + s) * 112, px = typeof n.at === 'number' ? GX / 2 - .42 : 0, pz = typeof n.at === 'number' ? -GZ / 2 + .48 : 0; return { c:[x + px, .1, z + pz], u:[r, 0, 0], v:[0, r * ce, -r * se], x0:k, x1:k + 112, y0:4, y1:116 }; }));
+    quads(signs, (view.numbers || []).map(n => { const [x, z] = typeof n.at === 'number' ? centre(n.at) : spot(n.at), s = n.shut ? 2 : n.on ? 0 : 1, r = n.on && !n.shut ? .36 : .28, k = ((n.n - 1) * 3 + s) * 112, px = typeof n.at === 'number' ? GX / 2 - .42 : 0, pz = typeof n.at === 'number' ? -GZ / 2 + .48 : 0; return { c:[x + px, .1, z + pz], u:[r, 0, 0], v:[0, r * ce, -r * se], x0:k, x1:k + 112, y0:4, y1:116 }; }));
     // Ghosts: a pale copy of the same person, drawn in two passes so that it stays one flat shape.
     const want = new Set();
     for (const g of view.ghosts || []) {
@@ -535,7 +535,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
 
   // ----- film: each step becomes a clip, a function of its own progress 0..1 -----
   let film = null, T0 = 0, cut = null, crowdJoy = [0, 0], tense = 0, kick = 0, netT = null, shake = 0, freeze = 0, fresh = null, lens = { zoom:1, x:0, z:0, k:0 };
-  const travel = (f, a, b, u, dt, face = true) => { const e = ease(u), x = mix(a[0], b[0], e), z = mix(a[1], b[1], e), d = Math.hypot(x - f.x, z - f.z); f.x = x; f.z = z; f.ph += d * 4.1; f.run = Math.max(f.run, Math.min(1, 5.2 * u * (1 - u) + (u < 1 && u > 0 ? .15 : 0))); if (face) f.dir = Math.atan2(b[0] - a[0], b[1] - a[1]); if (f.run > .7 && Math.random() < dt * 14) puff(f.x, f.z, 1); };
+  const travel = (f, a, b, u, dt, face = true, e = ease(u)) => { const x = mix(a[0], b[0], e), z = mix(a[1], b[1], e), d = Math.hypot(x - f.x, z - f.z); f.x = x; f.z = z; f.ph += d * 4.1; f.run = Math.max(f.run, Math.min(1, 5.2 * u * (1 - u) + (u < 1 && u > 0 ? .15 : 0))); if (face) f.dir = Math.atan2(b[0] - a[0], b[1] - a[1]); if (f.run > .7 && Math.random() < dt * 14) puff(f.x, f.z, 1); };
   const fly = (a, b, u, high) => { ball.free = true; ball.x = mix(a[0], b[0], u); ball.z = mix(a[1], b[1], u); ball.y = mix(a[2] || 0, b[2] || 0, u) + 4 * high * u * (1 - u); };
   const own = id => { for (const f of people.values()) f.has = f.id === id; ball.owner = id; ball.free = false; };
   const spotOf = (f, xz) => { const x = f.x, z = f.z; if (xz) { f.x = xz[0]; f.z = xz[1]; } const p = foot(f); f.x = x; f.z = z; return p; };
@@ -551,7 +551,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   // The moment of a tackle, a blocked pass or a block: everything stops for a blink, and the grass flies. Bigger when it is ours.
   const strike = (x, z, side) => { const us = side === 'us'; puff(x, z, us ? 12 : 6); if (us) puff(x, z, 5, 0, 0, '#ffe58a'); if (!mute && !still) { freeze = us ? .09 : .05; shake = Math.max(shake, us ? .4 : .2); } };
   const CLIP = {
-    move(s) { const f = people.get(s.id), a = centre(f.sq), b = centre(s.to); f.sq = s.to; return { d:.56 + (Math.hypot(a[0] - b[0], a[1] - b[1]) > 3 ? .2 : 0), start() { tell('run', f.side); }, tick:(u, dt) => travel(f, a, b, u, dt), end() { f.dir = null; } }; },
+    move(s) { const f = people.get(s.id), a = centre(f.sq), b = centre(s.to), v = s.via === undefined ? null : centre(s.via); f.sq = s.to; return { d:.56 + (v || Math.hypot(a[0] - b[0], a[1] - b[1]) > 3 ? .2 : 0), start() { tell('run', f.side); }, tick(u, dt) { const e = ease(u) * 2; v ? e < 1 ? travel(f, a, v, u, dt, true, e) : travel(f, v, b, u, dt, true, e - 1) : travel(f, a, b, u, dt); }, end() { f.dir = null; } }; },
     stuck(s) { const f = people.get(s.id), a = centre(f.sq), b = centre(s.to), m = [mix(a[0], b[0], .3), mix(a[1], b[1], .3)]; return { d:.5, tick(u, dt) { u < .5 ? travel(f, a, m, u * 2, dt) : (f.x = mix(m[0], a[0], out(u * 2 - 1)), f.z = mix(m[1], a[1], out(u * 2 - 1)), f.dir = null); if (u > .45) act(f, NO, .8 * (1 - part(u, .85, 1))); }, end() { f.dir = null; } }; },
     tackle(s) {
       const f = people.get(s.id), g = people.get(s.on), a = centre(f.sq), b = centre(g.sq), c0 = s.back === undefined ? a : centre(s.back), dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L, from = spotOf(g, b), to = spotOf(f, b); { const q = f.sq; if (!s.stay) { f.sq = g.sq; g.sq = s.back ?? q; } }
@@ -649,13 +649,13 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       if (!joined) { from = Math.max(0, t - (last && !['goal','save','block'].includes(s.do) ? .07 : 0)); group = []; } else if (last?.do !== 'change') from += .035;
       const c = CLIP[s.do](s, i, steps); clips.push(Object.assign(c, { at:from, on:false, over:false })); t = Math.max(t, from + c.d); group.push(...names(s)); last = { do:s.do, side };
     }
-    const cap = (steps.some(s => s.do === 'goal') ? 3.2 : 1.6) + (steps.some(s => s.do === 'fresh') ? .6 : 0) + (steps.some(s => s.do === 'change') ? .8 : 0);
+    const cap = (steps.some(s => s.do === 'goal') ? 3.2 : 1.6) + (steps.some(s => s.do === 'fresh' || s.quick) ? .6 : 0) + (steps.some(s => s.do === 'change') ? .8 : 0);
     let done; const promise = new Promise(r => done = r); T0 = 0; cut = { clips, total:t, rate:Math.max(1, t / cap) * pace, done, hold:0 }; film = promise; seats(); wake();
     if (still) { const c = cut; for (const x of clips) run(x, 1, 0); cut = { ...c, clips:[], hold:.3, total:0, rate:1 }; ball.free = steps.some(s => s.do === 'goal') || ball.free; draw(0); if (!manual) setTimeout(() => { if (cut?.done === done) finish(); }, 300); }
     return promise;
   }
   const run = (c, u, dt) => { if (c.over) return; if (!c.on) { c.on = true; c.start?.(); } c.tick(u, dt); if (u >= 1) { c.over = true; c.end?.(); } };
-  const marksOff = () => { ink.begin(); ink.end(); for (const o of signs) o.visible = false; for (const o of ghosts.values()) unrig(o); ghosts.clear(); };
+  const marksOff = () => { ink.begin(); ink.end(); signs.visible = false; for (const o of ghosts.values()) unrig(o); ghosts.clear(); };
   function finish() {
     if (!cut) return; const c = cut; for (const f of people.values()) { f.aim ??= pose({}); }
     mute = true; for (const x of c.clips) run(x, 1, 0); mute = false; cut = null; tense = 0; crowdJoy = [0, 0]; trail.on = false; trail.pts.length = 0; netT = null; freeze = 0; fresh = null; nets[0].push.value = nets[1].push.value = 0; dust.list = []; paper.list = []; shake = 0; lens = { zoom:1, x:0, z:0, k:0 };
@@ -720,9 +720,13 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     let ghost = null; const far = (f, g, k) => { const [ax, ay] = css(g.x, .1, g.z), [bx, by] = css(g.x, f.b.tall * k, g.z), t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1); return Math.hypot(x - mix(ax, bx, t), y - mix(ay, by, t)); };
     for (const f of people.values()) { if (f.coach || !f.g.visible) continue; const d = far(f, f, f.seat >= 0 ? .75 : 1); if (d < best && d < Math.max(22, W * .062)) { best = d; who = f; } }
     for (const g of view.ghosts || []) { const f = people.get(g.id); if (f?.side !== 'us') continue; const [gx, gz] = centre(g.square), d = far(f, { x:gx, z:gz }, 1); if (d < best && d < Math.max(22, W * .062)) { best = d; ghost = f; } }
+    // Where a head or a body is really drawn under the point, the nearest of them is meant, however close the middle of somebody behind may be. Somebody who still walks to his square counts as there already, as his name does.
+    const covers = (b, gx, gz) => { const [hx, hy] = css(gx, b.hy + .05, gz), [sx, sy] = css(gx + b.R * 1.15, b.hy + .05, gz), [fx, fy] = css(gx, 0, gz), [nx, ny] = css(gx, b.hy - b.R, gz), [ex] = css(gx + b.wide, b.hip, gz), [mx] = css(gx, b.hip, gz); if (Math.hypot(x - hx, y - hy) < Math.hypot(sx - hx, sy - hy)) return true; const k = (y - fy) / (ny - fy); return k > 0 && k < 1 && Math.abs(x - mix(fx, nx, k)) < Math.abs(ex - mx); };
+    const drawn = [...[...people.values()].filter(f => !f.coach && f.g.visible && !(f.seat >= 0)).map(f => ({ f, x:f.go ? f.go.x : f.x, z:f.go ? f.go.z : f.z })), ...(view.ghosts || []).filter(g => people.get(g.id)?.side === 'us').map(g => { const [gx, gz] = centre(g.square); return { f:people.get(g.id), x:gx, z:gz - .01, pale:true }; })].sort((a, b) => b.z - a.z).find(o => covers(o.f.b, o.x, o.z));
+    if (drawn) { who = drawn.f; ghost = drawn.pale ? drawn.f : null; }
     ray.setFromCamera(p2.set(x / W * 2 - 1, 1 - y / H * 2), cam); let ground = null, goal = null;
     if (ray.ray.intersectPlane(flat, hit)) { const c = Math.floor(hit.x / GX + 2), r = Math.floor(2.5 - hit.z / GZ), inside = c >= 0 && c < COLS; if (inside && r >= 0 && r < ROWS) ground = r * COLS + c; else if (Math.abs(hit.x) < EX && hit.z < -EZ && hit.z > -EZ - 3.4) goal = 'theirgoal'; else if (Math.abs(hit.x) < EX && hit.z > EZ && hit.z < EZ + 1.2) goal = 'ourgoal'; }
-    if (ghost) who = null; return { square:who ? who.sq : ground, person:who ? who.id : null, side:who ? who.side : null, ghost:ghost?.id ?? null, ground, goal };
+    if (ghost) who = null; return { square:who ? who.sq : ground, sure:Boolean(drawn && who), person:who ? who.id : null, side:who ? who.side : null, ghost:ghost?.id ?? null, ground, goal };
   }
   // What is really drawn of every figure, for checks: read from the scene and the camera in use, not from the plan. Feet and head in page points.
   function seen() {
