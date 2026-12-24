@@ -35,7 +35,7 @@ const text = {
     ropePeaks: (name, theirs, yours) => `Most on the rope: ${name} ${theirs}, you ${yours}.`,
     seenPeaks: (name, theirs, yours) => `Most you saw on the rope: ${name} ${theirs}, you ${yours}.`,
     movedAt: (name, s) => `At ${s}s the cracker moved toward ${name}.`,
-    sendMore: (name, coach) => `Send more than ${name} ${coach ? "before 11s" : "before the cracker moves"}.`,
+    sendMore: (name, s) => `Send more than ${name} ${s ? `before ${s}s` : "before the cracker moves"}.`,
     compareRope: "Compare both rope counts before you move the slider.",
     arrival: s => `Already sent · rope in ~${s}s`, enRoute: "Walking to the rope", tooLate: "Next ant after the horn",
     bankFirst: "Cracker home before next ant",
@@ -104,8 +104,8 @@ const text = {
     fullRope: name => `${name} yirmi karıncayla çekiyor.`,
     ropePeaks: (name, theirs, yours) => `İpte en çok: ${name} ${theirs}, sen ${yours}.`,
     seenPeaks: (name, theirs, yours) => `Gördüğün en yüksek sayılar: ${name} ${theirs}, sen ${yours}.`,
-    movedAt: (name, s) => `${s}. saniyede krakeri ${name} çekti.`,
-    sendMore: (_, coach) => `${coach ? "11. saniyeden önce" : "Kraker hareket etmeden önce"} rakibinden fazla karınca gönder.`,
+    movedAt: (name, s) => `${s}. saniyede kraker ${name} tarafına kaymaya başladı.`,
+    sendMore: (_, s) => `${s ? `${s}. saniyeden önce` : "Kraker hareket etmeden önce"} rakibinden fazla karınca gönder.`,
     compareRope: "Kaydırıcıyı oynatmadan önce iki tarafın ipteki karınca sayılarını karşılaştır.",
     arrival: s => `Yoldaki karınca ipe ~${s} sn içinde varır`, enRoute: "Karıncalar ipe gidiyor", tooLate: "Sıradaki karınca süreye yetişemez",
     bankFirst: "Sıradaki karınca varmadan kraker yuvada",
@@ -1007,7 +1007,7 @@ function update() {
     $("loss-line").textContent = lost ? [
       sawRope ? (partialRope ? w.seenPeaks : w.ropePeaks)(name, peakGrips[otherSeat], peakGrips[seat]) : "",
       tick === null || partialRope ? "" : w.movedAt(name, Math.floor(tick / HZ)),
-      underCrewed ? w.sendMore(name, id === "practice") : "",
+      underCrewed ? w.sendMore(name, id === "practice" && Math.floor(state.difficulty.unlockTick / HZ)) : "",
     ].filter(Boolean).join(" ") : "";
     $("loss-tip").textContent = lost ? (!id && !underCrewed ? w.compareRope : lossTip(id, state.layout)) : "";
   }

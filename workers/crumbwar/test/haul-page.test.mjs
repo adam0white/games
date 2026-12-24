@@ -1550,10 +1550,10 @@ test("first Coach loss shows the cue, both rope peaks and the first pull after u
   send(1);
   assert.equal(el("rope-callout").textContent, "");
   assert.match(el("loss-tip").textContent, /Send ten ants at four seconds/);
-  assert.equal(el("loss-line").textContent, "Most on the rope: Coach 6, you 3. At 9s the cracker moved toward Coach. Send more than Coach before 11s.");
+  assert.equal(el("loss-line").textContent, "Most on the rope: Coach 6, you 3. At 9s the cracker moved toward Coach. Send more than Coach before 9s.");
   p.click("language");
   assert.match(el("loss-tip").textContent, /Dördüncü saniyede/);
-  assert.match(el("loss-line").textContent, /Antrenör 6, sen 3.*9\. saniyede.*11\. saniyeden önce/);
+  assert.match(el("loss-line").textContent, /Antrenör 6, sen 3.*9\. saniyede.*9\. saniyeden önce/);
   send(2);
   assert.equal(el("loss-line").textContent, "", "a result alone gives no evidence about the opening");
   s.result = { winner: null };
