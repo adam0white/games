@@ -103,7 +103,7 @@ const feast = {
   'night-flock-2:daily': { date: day, stars: 1 },
   'night-vine:garden': { daily: { date: day, stars: 1 } },
   'sling-save': { days: { [day]: { seeds: 1, seconds: 4, score: 30 } } },
-  'night-bells:daily': { v: 1, day, plays: 1, best: 0 },
+  'night-bells:daily': { v: 1, day, plays: 1, best: 9 },
   'wild2-face-shift:daily': { v: 1, day, best: 10 },
   'wild-pour:daily': { v: 1, day, off: 0, spilled: 0 },
 };
@@ -114,6 +114,8 @@ test('a feast counts today’s unlocked dailies only, including a newly opened t
   const data = { ...feast, 'harvest-save': { stars: [1] } };
   assert.equal(byId(data).feast.earned, false);
   data['harvest-save'].daily = { [day]: 0 };
+  assert.equal(byId(data).feast.earned, false, 'a field with nothing brought in fills no plate');
+  data['harvest-save'].daily = { [day]: 1 };
   assert.ok(byId(data).feast.earned);
   assert.equal(badges(store(data), now + 864e5).find(b => b.id === 'feast').earned, true);
   assert.equal(byId({ ...data, 'lantern-daily': { d: '2026-12-21' } }).feast.n, 7);
@@ -216,7 +218,7 @@ test('bad Harvest history gives no credit for a daily, sticker or third course',
     data['lantern-daily'] = feast['lantern-daily'];
     data['sling-save'] = feast['sling-save'];
     assert.equal(byId(data).dishes.n, 2);
-    data['harvest-save'].daily[day] = 0;
+    data['harvest-save'].daily[day] = 1;
     assert.ok(byId(data).dishes.earned);
   }
 });
@@ -225,12 +227,12 @@ test('all nine dailies require a result for both today and history, including La
   const cases = [
     ['lantern-daily', s => ({ d: day, s }), 0, -1],
     ['grapevine-save', n => ({ daily: { [day]: n } }), 1, 4],
-    ['harvest-save', n => ({ daily: { [day]: n } }), 0, -1],
+    ['harvest-save', n => ({ daily: { [day]: n } }), 1, -1],
     ['night-flock-2:daily', stars => ({ date: day, stars }), 0, 8],
     ['night-vine:garden', stars => ({ daily: { date: day, stars } }), 1, 0],
     ['sling-save', score => ({ days: { [day]: { seeds: 1, seconds: 0, score } } }), 0, -1],
     ['night-bells:daily', best => ({ v: 1, day, plays: 1, best }), 0, -1],
-    ['wild2-face-shift:daily', best => ({ v: 1, day, best }), 0, -1],
+    ['wild2-face-shift:daily', best => ({ v: 1, day, best }), 1, -1],
     ['wild-pour:daily', off => ({ v: 1, day, off, spilled: 0 }), 0, -1],
   ];
   assert.equal(cases.length, DAILIES.length);
@@ -244,6 +246,18 @@ test('all nine dailies require a result for both today and history, including La
         if (v !== valid) assert.equal(items.find(b => b.id === 'picnic').n, 0);
       }
     }
+  }
+});
+
+test('a daily played without scoring counts as played and fills no plate', () => {
+  for (const data of [
+    { 'harvest-save': { daily: { [day]: 0 } } },
+    { 'wild2-face-shift:daily': { v: 1, day, best: 0 } },
+    { 'night-bells:daily': { v: 1, day, plays: 1, best: 0, rings: 0, won: false } },
+  ]) {
+    const b = byId(data), key = Object.keys(data)[0];
+    assert.ok(b.first.earned, key); assert.equal(b.dish.earned, false, key); assert.equal(b.feast.n, 0, key);
+    assert.equal(today(store(data), now).filter(d => d.done).length, 0, `${key}: the tile agrees`);
   }
 });
 

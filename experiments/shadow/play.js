@@ -1,6 +1,6 @@
 // What happens around a turn: the hint, the end of a room, the save, the room builder. The Night walk is in walk.js.
 // Pure: no page, no clock, no storage, so check.mjs can run all of it in Node.
-import { parse, start, solve, step, blindStep, happy, far, left, GO } from './sim.js';
+import { parse, start, solve, step, blindStep, happy, far, left, lit, toward, GO } from './sim.js';
 import { DAILY } from './rooms.js';
 import { level } from './daily.js';
 
@@ -34,10 +34,21 @@ export function wants(room, st) {
   const near = i => room.dist[room.wishes.indexOf(i)][st.s], [first] = left(room, st).filter(i => near(i) >= 0).sort((a, b) => near(a) - near(b));
   return first === undefined ? '' : room.g[first] === 'v' ? 'gem' : 'moth';
 }
-// Out of moves: who still has the longer way, and how far. Walls only, so it is no count of the moves a way out needs.
+// The steps she can walk to her dark door at the trust she has now: around the light below trust 3, through it at trust 3. -1: light is in the way.
+// The lighthouse beam moves on, so it blocks nothing.
+export function herWay(room, st) {
+  const d = new Map([[st.s, 0]]), q = [st.s];
+  for (const i of q) { if (i === room.sdoor) return d.get(i); for (let dir = 0; dir < 4; dir++) { const j = toward(room, i, dir); if (j >= 0 && !d.has(j) && (st.bond > 2 || /[123]/.test(room.g[j]) || !lit(room, j, st.lamps, st.t))) { d.set(j, d.get(i) + 1); q.push(j); } } }
+  return -1;
+}
+// A no that costs a heart and a moth or stone that gives it back in the same move: the sum is nothing, but both happen.
+export const swaps = (room, st, act) => { const { last } = step({ ...room, limit: 0 }, { ...st, last: undefined }, act); return st.bond > 0 && last.pushed && last.got >= 0; };
+// Out of moves: who still has the longer way, and how far. No count of the moves a way out needs. 'Light': she has no way around the light.
 export function short(room, st) {
   const [you, her] = [far(room)[0][st.k], far(room)[1][st.s]];
-  return you < 1 && her < 1 ? { who: 'Both', n: 0 } : her >= you ? { who: 'Her', n: her } : { who: 'You', n: you };
+  if (you < 1 && her < 1) return { who: 'Both', n: 0 };
+  if (her < you) return { who: 'You', n: you };
+  const n = herWay(room, st); return n < 0 ? { who: 'Light', n: her } : { who: 'Her', n };
 }
 // A lost room: how many moves to take back until there is a way out again, and what went wrong with the first of them.
 // { n, at, why, need, left }. at: the number of that move. need: the shortest way out from there, when there is one with more moves.

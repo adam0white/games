@@ -130,8 +130,8 @@ test('every word is in English and Turkish', () => {
 });
 
 test('the daily status describes a missing result even when the player has played', () => {
-  assert.equal(TABLES.en.notYet, 'No result saved today');
-  assert.equal(TABLES.tr.notYet, 'Bugün sonuç kaydedilmedi');
+  assert.equal(TABLES.en.notYet, 'Not done yet today');
+  assert.equal(TABLES.tr.notYet, 'Bugün henüz tamamlanmadı');
 });
 
 test('each daily reads its game’s own save format', () => {
@@ -176,20 +176,36 @@ test('each daily reads its game’s own save format', () => {
   for (const game of Object.keys(BOARDS)) assert.ok(TABLES.en['b_' + game] && TABLES.tr['b_' + game], game);
 });
 
-test('a daily is done only with a result its game would read back (sweep 2026-12-02); a real zero counts', () => {
+test('a daily is done only with a result its game would read back (sweep 2026-12-02)', () => {
   const now = new Date('2026-11-30T12:00:00Z'), day = '2026-11-30';
   const read = (key, v) => Object.fromEntries(today({ json: k => (k === key ? v : null) }, now).map(d => [d.slug, d]));
   const cases = [
-    ['harvest', 'harvest-save', { v: 1, daily: { [day]: null } }, { v: 1, daily: { [day]: 0 } }],
+    ['harvest', 'harvest-save', { v: 1, daily: { [day]: null } }, { v: 1, daily: { [day]: 1 } }],
     ['sling', 'sling-save', { v: 1, days: { [day]: {} } }, { v: 1, days: { [day]: { seeds: 4, seconds: 0, score: 996_000 } } }],
-    ['wild2-face-shift', 'wild2-face-shift:daily', { v: 1, day }, { v: 1, day, best: 0 }],
+    ['wild2-face-shift', 'wild2-face-shift:daily', { v: 1, day }, { v: 1, day, best: 1 }],
     ['wild-pour', 'wild-pour:daily', { v: 1, day }, { v: 1, day, off: 0, spilled: 0 }],
   ];
   for (const [slug, key, bad, good] of cases) {
     assert.equal(read(key, bad)[slug].done, false, `${slug}: an incomplete record is not done`);
-    assert.equal(read(key, good)[slug].done, true, `${slug}: a whole record is done, zero included`);
+    assert.equal(read(key, good)[slug].done, true, `${slug}: a whole record is done`);
   }
   assert.deepEqual(read('harvest-save', { v: 1, daily: { [day]: 0 } }).harvest.best, ['kept', 0]);
+});
+
+test('a daily left untouched fills no plate, and still counts as a day played (playtest, 2026-12-23)', () => {
+  const now = new Date('2026-12-24T12:00:00Z'), day = '2026-12-24';
+  const read = (key, v) => Object.fromEntries(today({ json: k => (k === key ? v : null) }, now).map(d => [d.slug, d]));
+  const bells = { v: 1, day, plays: 1, best: 120, won: false, rings: 0, together: 0, misses: 28 };
+  for (const [slug, key, save, done] of [
+    ['harvest', 'harvest-save', { v: 1, daily: { [day]: 0 } }, false],
+    ['wild2-face-shift', 'wild2-face-shift:daily', { v: 1, day, best: 0 }, false],
+    ['night-bells', 'night-bells:daily', bells, false],
+    ['night-bells', 'night-bells:daily', { ...bells, rings: 1 }, true],
+    ['night-bells', 'night-bells:daily', { ...bells, rings: undefined }, true], // an older save without the count keeps its plate
+  ]) {
+    const d = read(key, save)[slug];
+    assert.equal(d.done, done, `${slug} ${JSON.stringify(save)}`); assert.deepEqual(d.days, [day], slug);
+  }
 });
 
 test('a daily board links to the same place as its daily card', () => {
@@ -238,7 +254,7 @@ test('the feed is well-formed Atom with every news entry', () => {
   for (const n of NEWS) {
     assert.match(n.at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/); assert.ok(n.at >= '2026-11-20', n.id);
     assert.ok(Date.parse(n.at) <= Date.now(), `${n.id} is dated ahead: its "new" dot could not clear`);
-    assert.match(n.href, /^\/[a-z0-9/?=&-]*$/); assert.ok(n.title.en && n.title.tr && n.text.en && n.text.tr, n.id);
+    assert.match(n.href, /^\/[a-z0-9/?=&-]*(#[a-z]+)?$/); assert.ok(n.title.en && n.title.tr && n.text.en && n.text.tr, n.id);
   }
   assert.deepEqual(NEWS.map(n => n.at), [...NEWS.map(n => n.at)].sort().reverse(), 'news.js is newest first');
   assert.ok(wellFormed(atom([{ id: 'a&b', at: '2026-11-30T00:00:00Z', href: '/x/?a=1&b=2', title: { en: '<b> & "q"' }, text: { en: "it's" } }])), 'text is escaped');

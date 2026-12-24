@@ -1179,3 +1179,45 @@ The Garden look's quality control ignored frames over 200 ms, so the slowest dev
 - A mouse press previously started the same floating stick as a finger. Hold the left mouse button on the field to steer toward the pointer. Releasing the button stops steering and moving over the field with no button held leaves the animal still. A new movement key or a held pointer move takes over. Touch keeps its floating stick and first-finger ownership.
 - `?labRunSource=agent&labPace=0.5` halves the game clock and marks each life record with `labPace`. Promotions, animal book entries, rivals, trophies, the meadow and tutorial marks from slowed play do not persist. Ant Promotion has no best, daily result or board.
 - `node --test experiments/ant-promotion/playtest.test.mjs` checks the clock, life record, progress writes and input events. Pointer feel and the start hint still need a browser check.
+
+## 2026-12-23: Raptor practice, and a practice check that catches a skill that does nothing (lab-jsy)
+
+`sim.js` and `skills.js` are unchanged, so real climbs, the bots' balance and recorded runs are too. The changes are in `practice.js` and `practice-bots.mjs`.
+
+### What was wrong
+- **Raptor.** The staged prey started alert, but the rules clear that while you are safe (the first 2.5 s). Over 50 seeds the skill worked in 50 when pressed on the first step and in 0 after 1, 15, 60 or 120 steps.
+- **The check.** Its two copies of the world steered differently after the press, so any skill passed. With the Giraffe's or the Dog's skill replaced by one that does nothing it still said 8 of 8.
+- **Mantis**, found by the new check. Its words say it eats what walks into it, "even a bit stronger" (10 power). The staged hunter was a Crab, 14 stronger, so standing still as told got you caught every time.
+
+### Done
+- **Raptor:** no safe time at the start. The staged prey runs off, then circles you about 210 away, inside the skill's 380, until you press. The rules move it at its own speed; `practiceTick` only turns it. Animals that would eat it start 900 away, and the staged hunter starts fed. When that prey is eaten, by you or by another animal, the next one starts running 300 ahead of you. Without this, a player who walked straight at the prey ate it within 2 s, and the skill then worked in 16 of 50 seeds at 120 steps; now it works in all 50.
+- **Mantis:** the hunter is a Mouse, 7 stronger, which it can eat.
+- **`practice-bots.mjs`:** both copies get the same input every step, and only one presses, once. Nothing clears a wait. `SHOW` holds one line per skill for what its words promise (the Giraffe's is measured with the page's own zoom lines). For each skill the check also swaps in one that fires and does nothing, and fails if that passes.
+- `scripts/ant-practice-check.test.mjs` runs in `npm test`: the Raptor at 0 to 240 steps standing still and at 1 to 150 walking at the prey, over 50 seeds each, and one seed of every skill, real and inert.
+
+### Known limits
+- A practice hunter that has not noticed you still walks straight at you (`practiceTick`), so standing still inside the Ostrich's dust or the Owl's darkness gets you bumped into and caught. The skill works; the staging is unkind. Not changed here.
+- A Raptor that walks away from the prey for about 4 s leaves it behind (over 340 away), and the skill then has only wild prey to turn: 28 of 50 seeds at 240 steps.
+- On seeds past the eight that `practice-bots.mjs` uses, a few real skills miss their line now and then: over seeds 1 to 48, Python 43, Sabertooth 41, Komodo 46, Mole and Panther 47. Python is at the limit on the eight (7 of 8). Thirteen other moments to press or ways to steer gave Python at most 43 of 48, so its moment stays. If a later change to spawning turns it red, look at the seeds before blaming the skill.
+- Nobody has watched the circling prey on a phone.
+
+## 2026-12-23 — Wild hunts begin at level 4
+
+A playtest newcomer died twice inside the first minute on the default Wild rules. The timed hunt came at 45 s, at levels 1 to 3, where the meadow has no rocks or grass to hide in.
+
+- The timed hunt now starts at `HUNT_FROM` = 4, the level where cover starts (`COVER.from`), and `HUNT_WARM` = 20 s after reaching it. From there it is as before. The hide, sight and every other rule are unchanged.
+- The rules line and How to play say "From level 4" in English and Turkish.
+
+Measured with three newcomer bots (60 seeds, 3 minutes, start as an Ant, decide every 0.4 s, eat the nearest weaker animal):
+
+| Newcomer | Died in the first minute: Classic | Wild before | Wild now |
+| --- | --- | --- | --- |
+| Turns away at 220 | 3% | 28% | 5% |
+| Turns away at 120 | 53% | 55% | 52% |
+| Never turns away | 68% | 78% | 65% |
+
+A player who does not yet turn away dies as often on Classic, so the hunt is not the cause there. That is still open: the game may need to teach "stay out of its sight" sooner. No person has played this change.
+
+`node --test experiments/ant-promotion/first-hunt.test.mjs` checks the wait, the pause after reaching level 4, and that hunts at level 4 come as before.
+
+`node bots.mjs 10 12`: careful bot on Wild, median highest level 7 always strong, 12 always fast, 16 always sneaky (6, 12 and 14 on 2026-12-05 at the same settings). Every section passed but one page test, "a held pause key", which also failed on main: its stand-in page lacked `movementKeys`. The stand-in now has it; that test was rerun alone.

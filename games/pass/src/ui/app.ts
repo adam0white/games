@@ -1,3 +1,4 @@
+import { homePlay } from '../../../../experiments/kit/home.js';
 import { siteMark } from '../../../../experiments/kit/mark.js';
 import { required } from '../required.ts';
 import { episodeText, INVITATIONS } from '../sim/cast-scenes.ts';
@@ -1087,6 +1088,7 @@ async function board(draft?: BoardRow[], editing: string | null = null): Promise
   const st = s;
   cancelAnimationFrame(raf);
   lab.screen(`night ${st.night}: board`);
+  homePlay('pass', Date.now());
   if (!boardRepliesReady(st)) {
     try {
       await whileWorking(planWait(st), (pieces) => pieces(boardReplySlices(st)));
@@ -1325,6 +1327,7 @@ function service() {
   if (!s) return;
   paused = false;
   lab.screen(`night ${s.night}: service`);
+  homePlay('pass', Date.now());
   railOrder = [];
   selected = null;
   sheetKey = '';

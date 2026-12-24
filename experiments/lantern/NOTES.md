@@ -3623,3 +3623,23 @@ play, difficulty, the daily river's pick, a storage key or a list order changed.
   (lantern-freeze.md, known limits).
 - Versions: `words.js?v=36`; modes spark, tide, duet, race `?v=36`, flame `?v=30`.
 - Check: phone `lantern revisit` (a WITH extra of `lantern`).
+
+## The first night after the practice (2026-12-23, playtest)
+
+A blind playtest finished the practice, then ended night 1 at 36, 36 and 51 s on rocks. A boat nobody steered lasted 38 s.
+
+- **A third heart until the first dawn.** Night 1 on the gentle river starts with three hearts while no dawn is reached. It is the Hearts
+  stat, so a dare link carries it and the friend starts with the same hearts; Same river keeps it. `sim.js`, the daily river, the tower
+  and the endless river are unchanged. Measured on 300 seeds with a scripted slow player (0.35 s delay, one rock in five not
+  noticed): 76 dawns with two hearts, 162 with three. A much slower one (0.5 s, one in three) still rarely gets there (1, then 5) but lasts
+  57 s in place of 47 s. These are scripts, not people. The run record has `firstHeart: 1`.
+- **The rock line comes before the first rock** for every player with no dawn. It was said only to a browser with no save, so the practice
+  itself, or one banked ember, turned it off.
+- **The practice says what was not done.** A lesson failed `LESSON_CAP` times still moves on, but the end card then reads "The practice is
+  over" with the lessons still to practise, and a button that starts a practice of only those. "You know the river" is kept for a
+  practice whose every lesson was done. Skip now reads "Skip practice".
+- **The reed glow sits on the bank** beside the boat, in all three views, not at the window's edge.
+- **After View and controls, Back puts the focus on Go on**, because the card says Enter goes on.
+- **Not reproduced:** a washed-out, shifted river after a pause or a resize. Tried in Chromium with and without WebGL, with the reported
+  steps. Each frame now starts with a plain blend mode; whether that was the cause is unknown.
+- Versions: `pt1.7`, `words.js?v=37`, `tutorial.js?v=15`, modes one up.

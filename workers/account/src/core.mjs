@@ -363,6 +363,15 @@ const routes = {
     if ((await env.DB.prepare(siteBytes).first()).bytes + text.length > SITE_MAX) return json(413, { error: 'site full' });
     return json(413, { error: 'account full' });
   },
+  // A browser is about to clear these games. Each version moves on and the save stays, so an upload that browser built
+  // before (its base is the old version) gets the ordinary 409. Another device's upload does too; its next pass reads
+  // the save, finds it unchanged and sends again. updated_at stays: the save itself is no newer.
+  async 'POST reset'({ env, body, me }) {
+    const { slugs } = body;
+    if (!Array.isArray(slugs) || !slugs.length || slugs.length > MAX_GROUPS || !slugs.every(s => typeof s === 'string' && SLUG.test(s))) throw new Refused(400, 'bad request');
+    await env.DB.prepare('UPDATE "groups" SET version = version + 1 WHERE account_id = ? AND slug IN (SELECT value FROM json_each(?))').bind(me.account, JSON.stringify(slugs)).run();
+    return json(200, { ok: true });
+  },
   // A group the page no longer sends anything of (kit/account.js deletes it on its next pass). The row goes with its
   // previous copy. No row is no error: two tabs may both delete it.
   async 'DELETE group'({ env, me, slug }) {
@@ -413,7 +422,7 @@ export async function handle(request, env, { now: clock = Date.now } = {}) {
       context.me = await session(request, env, now);
       if (!context.me) return json(401, { error: 'signed out' }, name === 'POST signout' ? { 'Set-Cookie': clearCookie } : {});
     }
-    if (name === 'PUT group' || name === 'DELETE group') {
+    if (name === 'PUT group' || name === 'DELETE group' || name === 'POST reset') {
       // Per account and per address; both are asked, so neither count is skipped.
       const refused = await Promise.all([limited(env, 'WRITE_LIMIT', `write:acct:${await tagOf(context.me.account)}`), limited(env, 'WRITE_LIMIT', `write:ip:${ip}`)]);
       if (refused.some(Boolean)) throw new Refused(429, 'busy');

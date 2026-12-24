@@ -85,6 +85,11 @@ body[data-screen=game] #tops{flex:none}
 #waiting,#guests{display:flex;gap:5px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
 #waiting button,#guests button{flex:none;white-space:nowrap;border-left:6px solid var(--flag);font-size:14px}
 #waiting{position:relative;flex:1 1 0;min-width:0;margin:-3px -3px -3px -3px;padding:3px;scrollbar-width:none}#waiting:last-child,#folk:has(#r-way[hidden]) #waiting{margin-right:-9px}
+/* The row fades at the side where more names wait. */
+#waiting{--l:0px;--r:0px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--l),#000 calc(100% - var(--r)),transparent)}
+#waiting.before{--l:22px}#waiting.after{--r:34px}
+/* The number key of each answer, seen while the keyboard is in use. The empty text after the slash keeps it out of the spoken name. */
+body[data-keys=on] #choices button::before{content:attr(data-key);content:attr(data-key) / '';display:inline-block;min-width:16px;margin-right:5px;border-radius:4px;background:#0006;color:#fff;font:700 13px/16px system-ui,sans-serif;text-align:center}
 #waiting .on{background:var(--paper);color:#2c1a22}#waiting .on :is(.n,.yes,.no,.doubt){color:inherit}
 #rest,#choices{flex:none}
 #waiting .far{opacity:.85}#waiting b{display:inline-block;width:15px;margin-left:3px;text-align:center}#waiting .doubt{color:#ffd9a0}#waiting .yes{color:var(--mint)}#waiting .no{color:var(--red)}#waiting .over{outline:2px solid #fff}
@@ -99,7 +104,7 @@ body[data-screen=game] #tops{flex:none}
 .count{background:#4a3048}
 #tonight{display:grid;gap:3px;background:#35222f;border-radius:12px;padding:8px 10px;margin-top:10px;font-size:15px}#tonight b{color:var(--lamp)}
 #lostBack{width:100%;margin-top:7px}
-#rules details{border-bottom:1px solid var(--line)}#rules summary{min-height:44px;display:flex;align-items:center;font-weight:750;cursor:pointer}#rules summary::before{content:'+';width:20px;color:var(--lamp)}#rules details[open] summary::before{content:'-'}#rules p{margin:0 0 .8em}
+#rules details{border-bottom:1px solid var(--line)}#rules summary{min-height:44px;display:flex;align-items:center;font-weight:750;cursor:pointer}#rules summary::before{content:'+';content:'+' / '';width:20px;color:var(--lamp)}#rules details[open] summary::before{content:'-';content:'-' / ''}#rules p{margin:0 0 .8em}
 #goals{font-size:14px;color:var(--lamp);margin-top:4px}#goals:empty{display:none}
 #backEnd{width:100%;margin-top:7px}
 @media(max-width:300px){body[data-screen=game] main{height:auto}body[data-screen=game] #board{flex:none;height:44svh}#game.on{height:auto}#game #says{flex:none;min-height:120px;overflow:visible}#game #choices{display:flex;flex-direction:column}#flags{grid-template-columns:1fr}body[data-screen=game] :is(#title,#eyebrow){flex-wrap:wrap;white-space:normal}}

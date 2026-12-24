@@ -1599,7 +1599,7 @@ if (BOOK && words) {
     assert.match(PAGE, /floatBox\[k\] = /); assert.ok(!/y \+ 18 - \(reduced \? 0 : age \* 10\)/.test(PAGE), 'the float still rises through its count');
     // every setting of this round is read by the page only: sim.js and the save know none of them
     const SIMSRC = readFileSync(new URL('./sim.js', import.meta.url), 'utf8');
-    for (const id of ['forecast', 'news', 'memory', 'ledger', 'aims', 'year2']) { assert.match(PAGE, new RegExp(`\\b${id}: \\{ values: \\[`), `no setting ${id}`); assert.ok(!new RegExp(`setOn\\(|opts\\.get\\(`).test(SIMSRC)); for (const l of ['en', 'tr']) assert.ok(words.tables[l][`set_${id}`], `${l} set_${id}`); }
+    for (const id of ['forecast', 'news', 'memory', 'ledger', 'aims', 'year2', 'later']) { assert.match(PAGE, new RegExp(`\\b${id}: \\{ values: \\[`), `no setting ${id}`); assert.ok(!new RegExp(`setOn\\(|opts\\.get\\(`).test(SIMSRC)); for (const l of ['en', 'tr']) assert.ok(words.tables[l][`set_${id}`], `${l} set_${id}`); }
     assert.match(PAGE, /news: \{ values: \['one', 'together'\], def: 'one' \}/); assert.match(PAGE, /aims: \{ values: \['village', 'stretch'\], def: 'village' \}/); assert.match(PAGE, /year2: \{ values: \['told', 'remembered'\], def: 'told' \}/);
     // a morning read together makes one ack for each card, then one write
     assert.match(PAGE, /for \(let i = 0, n = shown\.multi \?\? 1; i < n; i\+\+\) \{\s*const c = card\(s\); if \(!c \|\| !quiet\(c\)\) break;\s*ack\(s\);/);

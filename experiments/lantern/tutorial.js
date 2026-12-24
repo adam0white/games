@@ -25,7 +25,7 @@ const CLEAR = 0.10;
 const WAIT = 20;
 const ASSIST_CAP = 3;
 // Round eighteen-A (a scripted blind player looped the force-field lesson about eight times): a lesson repeated LESSON_CAP times counts
-// as done and the next one starts. Not the first, steering: without it no river can be played. Skip shows from the third repeat (tutorCanSkip) and the assist grows to ASSIST_CAP before this.
+// as over and the next one starts; tutor.undone keeps it, so the end card does not claim it was learnt. Not the first, steering: without it no river can be played. Skip shows from the third repeat (tutorCanSkip) and the assist grows to ASSIST_CAP before this.
 export const LESSON_CAP = 6;
 // The practice rock after the field is taken arrives in FIELD_READ seconds, more on a repeat, so the line can be read; the field lasts 4 s.
 const FIELD_READ = 2.5, FIELD_MORE = 0.25;
@@ -38,8 +38,9 @@ export function rock(x, y, rad) {
   return { x, x0: x, y, y0: y, rad, kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false };
 }
 
-export function createTutor() {
-  return { at: 0, repeats: TUTOR.map(() => 0) };
+// only: practise just these lessons (the ones an earlier practice moved on from). undone: the lessons this practice moved on from.
+export function createTutor(only = null) {
+  return { at: only ? only[0] : 0, only, undone: [], repeats: TUTOR.map(() => 0) };
 }
 
 export function startTutor(s, tutor) {
@@ -117,13 +118,13 @@ function retry(s, tutor, why) {
   if (tutor.field) s.field = 0;
   tutor.repeats[tutor.at]++;
   s.over = null;
-  if (tutor.at > 0 && tutor.repeats[tutor.at] >= LESSON_CAP) return complete(s, tutor);
+  if (tutor.at > 0 && tutor.repeats[tutor.at] >= LESSON_CAP) { tutor.undone.push(tutor.at); return complete(s, tutor); }
   reset(s, tutor, true);
   return 'retry';
 }
 
 function complete(s, tutor) {
-  tutor.at++;
+  do tutor.at++; while (tutor.only && tutor.at < TUTOR.length && !tutor.only.includes(tutor.at));
   if (tutor.at === TUTOR.length) return 'done';
   reset(s, tutor);
   return 'next';

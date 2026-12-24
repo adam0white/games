@@ -6,7 +6,9 @@
 // until kit/daily.js SHARED_DAY_FROM and by the UTC date from then on (zone 'local' below means exactly that).
 // A save in a format a reader does not know reads as not played; a reader never throws (today() catches).
 //
-// Read, and what "done" means there:
+// One rule for a filled plate (playtest, 2026-12-23): the daily gave a result, which is a win or a score above zero. A run left
+// untouched fills none, except in Lantern, where the boat drifts and scores by itself. `done` says that; `days` still lists every day with a run, because a sticker is given for playing.
+// Read, and what is written there:
 //   lantern     lantern-daily { d, s }: this phone's best on Today's river, written at the end of any daily run (index.html 1112)
 //   grapevine   grapevine-save .daily { <local day>: stars }: villages solved on their own day; locked until village 25 (DAILY_AT)
 //   harvest     harvest-save .daily { <UTC day>: wheat kept }: written at the end of a daily field (main.js 277)
@@ -54,7 +56,7 @@ export const DAILIES = [
     const save = obj(store.json('harvest-save')), d = obj(save?.daily) ?? {};
     const has = Object.hasOwn(d, day) && Number.isFinite(d[day]);   // as harvest/main.js reads it: null is not a result
     const locked = !(Array.isArray(save?.stars) && int(save.stars[0]) > 0) && !daysOf(d).length;
-    return { done: has, best: has ? ['kept', int(d[day])] : null, days: daysOf(d), locked, seen: !!save };
+    return { done: has && int(d[day]) > 0, best: has ? ['kept', int(d[day])] : null, days: daysOf(d), locked, seen: !!save };
   } },
   { slug: 'flock', href: '/flock/?daily=1', zone: 'utc', read(store, day) {
     const r = obj(store.json('night-flock-2:daily')); if (!r || !DAY.test(r.date)) return { done: false, best: null, days: [] };
@@ -73,11 +75,14 @@ export const DAILIES = [
   } },
   { slug: 'night-bells', href: '/small/night-bells/?daily=1', zone: 'utc', read(store, day) {
     const r = obj(store.json('night-bells:daily')); if (!r || r.v !== 1 || !DAY.test(r.day) || !(int(r.plays) > 0)) return { done: false, best: null, days: [] };
-    return { done: r.day === day, best: r.day === day ? ['points', int(r.best)] : null, days: [r.day] };
+    // The game scores the calm it is left in, so an untouched peal still has points: a ring struck or a win is the result. A save
+    // without the count of rings keeps its plate.
+    const rang = r.won === true || !Number.isFinite(r.rings) || r.rings > 0;
+    return { done: r.day === day && rang, best: r.day === day ? ['points', int(r.best)] : null, days: [r.day] };
   } },
   { slug: 'wild2-face-shift', href: '/small/wild2-face-shift/?daily=1', zone: 'utc', read(store, day) {
     const r = obj(store.json('wild2-face-shift:daily')); if (!r || r.v !== 1 || !DAY.test(r.day) || !Number.isFinite(r.best)) return { done: false, best: null, days: [] };
-    return { done: r.day === day, best: r.day === day ? ['points', int(r.best)] : null, days: [r.day] };
+    return { done: r.day === day && int(r.best) > 0, best: r.day === day ? ['points', int(r.best)] : null, days: [r.day] };
   } },
   { slug: 'wild-pour', href: '/small/wild-pour/?daily=1', zone: 'utc', read(store, day) {
     const r = obj(store.json('wild-pour:daily')); if (!r || !DAY.test(r.day) || !validBest(r, r.day)) return { done: false, best: null, days: [] };

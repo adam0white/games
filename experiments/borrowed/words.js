@@ -240,7 +240,7 @@ export const tables = {
     back: 'Geri',
     notice: 'Oyun laboratuvarı oynanışını kaydeder. Bu kaydı cihazındaki diğer laboratuvar oyunlarının kayıtlarıyla eşleştirir ve {days} gün saklar. Kaydı duraklatma menüsünden kapatabilirsin.',
     privacy: 'Gizlilik',
-    record: 'Oyunu laboratuvar için kaydet',
+    record: 'Bu oyunu oyun laboratuvarı için kaydet',
     feedback: 'Notlar',
     tapMemory: 'Parlayan anıya dokun',
     child: 'Çocukluk',
