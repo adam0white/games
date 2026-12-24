@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, copyFileSync } 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAIN } from '../experiments/catalog.js';
+import { MAIN, slugOf } from '../experiments/catalog.js';
 import { ART } from '../small/art.js';
 
 const require = createRequire(process.env.PLAYWRIGHT ? process.env.PLAYWRIGHT + '/' : import.meta.url);
@@ -61,12 +61,13 @@ const OUT = {
   cinderhill: 'experiments/cinderhill/share.jpg', exile: 'experiments/exile/share.jpg',
   haul: 'workers/crumbwar/public/haul/share.jpg', crumbwar: 'workers/crumbwar/public/crumbwar/share.jpg',
   defence: 'experiments/defence/share.jpg', fox: 'experiments/fox/share.jpg',
+  advisors: 'experiments/advisors/share.jpg', pair: 'experiments/pair/share.jpg', thankful: 'experiments/small/thankful/share.jpg',
   small: 'experiments/small/share.jpg', root: 'experiments/all/share.jpg',
 };
 
 // One game: the frame on the right at full height, the same frame blurred behind, the name and line on the left.
 function game(slug) {
-  const [, title, line] = MAIN.find(([href]) => href === `/${slug}/`);
+  const [, title, line] = MAIN.find(([href]) => slugOf(href) === slug);
   const src = frame(slug), size = title.length > 10 ? 92 : 112;
   return `<style>${CSS}
     .bg { background: url(${src}) center/cover; filter: blur(34px) brightness(.42) saturate(1.15); transform: scale(1.15); }
@@ -80,8 +81,8 @@ function game(slug) {
 
 // The root: the lead games first (Lantern, Ant Promotion, Haul), then the rest, in catalog order.
 const LEAD = ['lantern', 'ant-promotion', 'haul'];
-const ORDER = [...LEAD, ...MAIN.map(([href]) => href.slice(1, -1)).filter(s => !LEAD.includes(s))];
-const nameOf = slug => MAIN.find(([href]) => href === `/${slug}/`)[1];
+const ORDER = [...LEAD, ...MAIN.map(([href]) => slugOf(href)).filter(s => !LEAD.includes(s))];
+const nameOf = slug => MAIN.find(([href]) => slugOf(href) === slug)[1];
 const TAG = 'Browser games for a phone or a computer. Nothing to install.';
 const ROOT = {
   // A: the address and line on the left, the three lead games as tall cards on the right, each named.
@@ -125,7 +126,7 @@ const ROOT = {
 
 // The small games' home: its drawings in a grid on the right, its name and line on the left.
 function small() {
-  const pick = ['night-bells', 'wild-pour', 'pitch', 'night-sand', 'fixit', 'ducklings', 'ring', 'harvest', 'alibi', 'flock', 'night-saltplate', 'duel'];
+  const pick = ['night-bells', 'wild-pour', 'pitch', 'night-sand', 'vine', 'ducklings', 'ring', 'harvest', 'alibi', 'flock', 'night-saltplate', 'duel'];
   return `<style>${CSS}
     .text { position: absolute; left: 64px; top: 0; bottom: 0; width: 420px; display: flex; flex-direction: column; justify-content: center; gap: 24px; }
     h1 { font-size: 92px; line-height: 1; font-weight: 500; color: var(--amber); }
@@ -150,7 +151,7 @@ async function shoot(html, file) {
   }
   console.log(file, statSync(join(REPO, file)).size);
 }
-for (const slug of ['ant-promotion', 'kitchen', 'haul', 'cinderhill', 'exile', 'crumbwar', 'defence', 'fox']) if (pick(slug)) await shoot(game(slug), OUT[slug]);
+for (const slug of ['ant-promotion', 'kitchen', 'haul', 'cinderhill', 'exile', 'crumbwar', 'defence', 'fox', 'advisors', 'pair', 'thankful']) if (pick(slug)) await shoot(game(slug), OUT[slug]);
 if (pick('small')) await shoot(small(), OUT.small);
 if (pick('root')) {
   for (const [k, make] of Object.entries(ROOT)) await shoot(make(), `docs/share-variants/root-${k}.jpg`);

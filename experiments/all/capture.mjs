@@ -17,6 +17,7 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync,
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { MAIN, slugOf } from '../experiments/catalog.js';
 
 const require = createRequire(process.env.PLAYWRIGHT ? process.env.PLAYWRIGHT + '/' : import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url)), OUT = process.env.OUT ? resolve(process.env.OUT) : join(HERE, 'previews');
@@ -975,6 +976,8 @@ Object.assign(GAMES, {
 Object.assign(GAMES, await (await import('./recipes2.mjs')).make({ sleep }));
 // The story games (recipes-story.mjs).
 Object.assign(GAMES, (await import('./recipes-story.mjs')).make({ sleep }));
+// The three that moved from Pocket (recipes-promoted.mjs).
+Object.assign(GAMES, (await import('./recipes-promoted.mjs')).make({ sleep }));
 const roundTwo = await import('./recipes-round-two.mjs');
 for (const [key, recipe] of Object.entries(roundTwo.make({ GAMES, stick, routeCapture, hideCaptureUi }))) {
   GAMES[key + ':previous'] = GAMES[key];
@@ -1011,7 +1014,7 @@ export async function openGame(key, context, my) {
   const game = GAMES[key], slug = key.split(':')[0];
   if (game.route) await game.route(context, my);
   const page = await context.newPage();
-  const url = new URL(slug === 'haul' ? '/haul/play/' : `/${slug}/`, SITE);
+  const url = new URL(slug === 'haul' ? '/haul/play/' : MAIN.find(([href]) => slugOf(href) === slug)?.[0] ?? `/${slug}/`, SITE);
   url.search = new URLSearchParams({ labRunSource: 'agent', lang: 'en', ...game.query });
   if (slug === 'haul') url.searchParams.set('mode', 'practice');
   await page.goto(url.href, { waitUntil: 'load' });

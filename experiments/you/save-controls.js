@@ -1,5 +1,5 @@
 import { PREVIEWS } from '/all/facts.js';
-import { MAIN } from '/experiments/catalog.js';
+import { MAIN, slugOf } from '/experiments/catalog.js';
 import { SMALL } from '/small/catalog.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { downloadSave } from '/kit/save-export.js';
@@ -8,7 +8,7 @@ import { ALL, backupFile, readBackup, resetSelectedGames, restoreGames, savedGam
 
 const archived = ['smallworks', 'neighbours', 'lefthand', 'warren', 'word'];
 const links = new Map([
-  ...MAIN.map(([path]) => [path.slice(1, -1), path]),
+  ...MAIN.map(([path]) => [slugOf(path), path]),
   ...SMALL.map(g => [g.slug, g.href]),
   ...archived.map(slug => [slug, `/saves/${slug}/`]),
 ]);

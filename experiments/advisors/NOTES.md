@@ -1,5 +1,7 @@
 # Two Advisors: notes
 
+On the main page since 2026-12-23 (`MAIN` in `experiments/experiments/catalog.js`; it left Pocket, `LEFT` in `experiments/small/catalog.js`). Address and saves unchanged.
+
 Built 2026-11-30 on branch exp/advisors from DESIGN.md. Address: /advisors/. Listed in experiments/experiments/catalog.js (EXPERIMENTS) until round 3; since 2026-12-02 a small game in experiments/small/catalog.js (SMALL, no `of`: a village has no fixed level count), at the same address. Round 2 (same day) applied the reviewers' fix list: endings read outcomes, per-card sides, winter, dilemmas, honest blur, reviewed words, and the phone review items A to G.
 
 ## Files

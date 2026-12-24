@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {}, key: () => null, length: 0 };
-const { SMALL } = await import('../experiments/small/catalog.js');
+const { SMALL, LEFT } = await import('../experiments/small/catalog.js');
 const marks = await import('../experiments/small/marks.js');
 const { pickFor, threeFor } = marks;
 const RANK_FROM = marks.RANK_FROM ?? '2026-12-07';
@@ -41,9 +41,22 @@ const SEEN = [
   ['2026-12-06', 'night-podwire', 'duel borrowed thankful'],
 ];
 
+// The ranked days played before the move of 2026-12-23, as main drew them, where one of the three was drawn.
+const SEEN_RANKED = [
+  ['2026-12-07', 'night-podwire', 'harvest night-channels thankful'],
+  ['2026-12-08', 'pitch', 'wild-pour night-splitlight thankful'],
+  ['2026-12-11', 'advisors', 'ducklings grapevine sling'],
+  ['2026-12-14', 'ducklings', 'pair night-splitlight sling'],
+  ['2026-12-15', 'wild2-face-shift', 'pair alibi night-saltplate'],
+  ['2026-12-17', 'borrowed', 'harvest grapevine thankful'],
+  ['2026-12-24', 'harvest', 'fixit night-splitlight thankful'],
+  ['2026-12-25', 'fixit', 'duel ring thankful'],
+  ['2026-12-26', 'flock', 'duel grapevine sling'],
+];
+
 test('the days players saw keep their pick and three', () => {
   assert.equal(RANK_FROM, '2026-12-07', 'the old draw ends after 2026-12-06; moving this moves those days');
-  for (const [day, pick, three] of SEEN) {
+  for (const [day, pick, three] of [...SEEN, ...SEEN_RANKED]) {
     assert.equal(pickFor(day).slug, pick, day + ' pick');
     assert.deepEqual(threeFor(day).map(game => game.slug), three.split(' '), day + ' three');
   }
@@ -64,6 +77,29 @@ test('every day draws one game of each kind, never the pick, all joined by that 
     assert.ok(!three.includes(pick), day);
     if (day >= '2026-11-24') for (const game of [pick, ...three]) assert.ok(game.joined <= day, `${day}: ${game.slug} joined ${game.joined}`);
   }
+});
+
+// Games that leave Pocket (catalog.js LEFT). The days before `left` are what players saw: putting the games back on the list
+// for good changes none of them. From `left` on, only what a leaving game would have won moves.
+test('a game that leaves changes no day before it leaves, and later days only where it was drawn', () => {
+  const now = draw(), gone = new Set(LEFT), leaves = LEFT.map(game => game.left);
+  const slugs = d => [d.pick, ...d.three].map(game => game.slug);
+  assert.ok(LEFT.length && LEFT.every(game => /^\d{4}-\d{2}-\d{2}$/.test(game.left) && game.left > game.joined && !SMALL.some(s => s.slug === game.slug)));
+  LEFT.forEach(game => { game.left = '9999-12-31'; });
+  let stayed; try { stayed = draw(); } finally { LEFT.forEach((game, i) => { game.left = leaves[i]; }); }
+  const last = [...leaves].sort().at(-1), first = [...leaves].sort()[0];
+  let moved = 0;
+  for (const [i, was] of stayed.entries()) {
+    const is = now[i];
+    if (is.day < first) { assert.deepEqual(slugs(is), slugs(was), is.day); continue; }
+    if (is.day < last) continue;
+    assert.ok(![is.pick, ...is.three].some(game => gone.has(game)), is.day + ' draws a game that left');
+    if (!gone.has(was.pick)) assert.equal(is.pick, was.pick, is.day + ' pick');
+    for (const [k, slot] of was.three.entries()) if (!gone.has(slot) && slot !== is.pick) assert.equal(is.three[k], slot, `${is.day} stop ${k}`);
+    if (slugs(is).join() !== slugs(was).join()) moved++;
+  }
+  assert.ok(moved > 0, 'the leaving games were drawn on some day (else the test proves nothing)');
+  for (const day of new Set(leaves)) { const d = stayed.find(x => x.day === day); assert.ok(![d.pick, ...d.three].some(game => gone.has(game)), `${day}: a leaving game is drawn on the day it leaves; choose another day`); }
 });
 
 // The known-bad case: on main before 2026-12-03 this fails (the old draw indexes over the whole list, so a new game moves
@@ -94,9 +130,11 @@ for (const kind of ['quick', 'think', 'calm']) for (const joined of ['2026-12-04
 // ---------- order: lists only grow at the end ----------
 // Every entry must be here, in order. A new entry goes at the end here too. Body Defense and Intern to CEO moved from
 // the small list to the main list on 2026-12-04 UTC. Their old catalogue positions still contribute to the legacy draw.
+// Two Advisors, Know Each Other and Thankful Garden moved the same way on 2026-12-23 (catalog.js LEFT).
+// Fix-It Stall left on 2026-12-23 (owner: delete it), drawn through 2026-12-25.
 // On 2026-12-13 The Fox took Intern’s main slot. The historical small-game draw stays unchanged.
-const KNOWN_SMALL = ['night-bells', 'wild-pour', 'night-podwire', 'wild2-face-shift', 'night-channels', 'night-sand', 'night-splitlight', 'ring', 'pitch', 'night-saltplate', 'night-rubbing', 'thankful', 'fixit', 'ducklings', 'harvest', 'duel', 'alibi', 'grapevine', 'borrowed', 'flock', 'advisors', 'pair', 'sling', 'vine'];
-const KNOWN_MAIN = ['/lantern/', '/ant-promotion/', '/kitchen/', '/haul/', '/cinderhill/', '/exile/', '/crumbwar/', '/defence/', '/fox/', '/murmur/', '/stairwell/', '/watch/', '/pass/', '/glance/', '/rope/'];
+const KNOWN_SMALL = ['night-bells', 'wild-pour', 'night-podwire', 'wild2-face-shift', 'night-channels', 'night-sand', 'night-splitlight', 'ring', 'pitch', 'night-saltplate', 'night-rubbing', 'ducklings', 'harvest', 'duel', 'alibi', 'grapevine', 'borrowed', 'flock', 'sling', 'vine'];
+const KNOWN_MAIN = ['/lantern/', '/ant-promotion/', '/kitchen/', '/haul/', '/cinderhill/', '/exile/', '/crumbwar/', '/defence/', '/fox/', '/murmur/', '/stairwell/', '/watch/', '/pass/', '/glance/', '/rope/', '/advisors/', '/pair/', '/small/thankful/'];
 const KNOWN_DAILIES = ['lantern', 'grapevine', 'harvest', 'flock', 'vine', 'sling', 'night-bells', 'wild2-face-shift', 'wild-pour'];
 const KNOWN_BOARD_DAILY = ['lantern-daily', 'sling-daily'];
 const KNOWN_CLUB = ['lantern-daily', 'sling-daily'];

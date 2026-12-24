@@ -17,7 +17,7 @@ import { stickerGames, openedNext, OPENED } from '/all/played.js';
 import { drawStickers, pressSticker, shownStickers, stickerPic, stickerSaves } from './stickers.js';
 import { FACTS } from '/all/facts.js';
 import { iconUrl } from '/all/icons.js';
-import { MAIN } from '/experiments/catalog.js';
+import { MAIN, slugOf } from '/experiments/catalog.js';
 import { SMALL, playersOf } from '/small/catalog.js';
 import { pocketProgress } from '/small/marks.js';
 import { rooms } from '/all/rooms.js';
@@ -35,7 +35,7 @@ let pulse = null, pulseState = 'waiting', mine = {}, clubs = null;
 // ---------- what is new ----------
 const said = words => words[lang()] ?? words.en;
 // The picture an entry leads with: its own `pic`, else the game it links to, else Lantern's.
-const main = MAIN.map(([href, title, , more = {}]) => { const slug = href.split('/')[1]; return { slug, href, title, name: more.trTitle, play: FACTS[slug]?.play }; });
+const main = MAIN.map(([href, title, , more = {}]) => { const slug = slugOf(href); return { slug, href, title, name: more.trTitle, play: FACTS[slug]?.play }; });
 const picOf = n => iconUrl(n.pic) ?? iconUrl(n.href.split('/').filter(Boolean).at(-1)) ?? iconUrl('lantern');
 const picture = (slug, cls) => {
   if (!main.some(g => g.slug === slug)) return artFrame(document, slug, cls);

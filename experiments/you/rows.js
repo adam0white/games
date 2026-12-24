@@ -2,6 +2,8 @@
 // everything else the account keeps (the site's settings, saves of retired pages, anything this page has no name for).
 // Pure functions; you.js draws them. The account still keeps and syncs every group on its own: folding is display only.
 
+import { slugOf } from '../experiments/catalog.js';
+
 /** The slug of the one folded row. Not a group slug (those never hold a space). */
 export const OTHER = 'other saved data';
 
@@ -14,7 +16,7 @@ export function gameNames({ games = [], small = [], main = [] } = {}, lang = 'en
   const names = {};
   for (const g of games) if (g?.slug && g.name) names[g.slug] = g.name;
   for (const [address, title, , facts] of main) {
-    const slug = /^\/([a-z0-9-]+)\/$/.exec(address)?.[1];
+    const slug = slugOf(String(address ?? ''));
     if (slug) names[slug] = (lang === 'tr' && facts?.trTitle) || title;
   }
   for (const g of small) if (g?.slug && g.name) names[g.slug] = g.name[lang] ?? g.name.en;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { badges, storyEnd } from '../experiments/all/badges.js';
 import { IDS } from '../experiments/all/badge-store.js';
 import { GLYPHS, badgeArt } from '../experiments/all/badge-art.js';
-import { MAIN, STORY } from '../experiments/experiments/catalog.js';
+import { MAIN, STORY, slugOf } from '../experiments/experiments/catalog.js';
 import { SMALL } from '../experiments/small/catalog.js';
 import { DAILIES, today } from '../experiments/today/dailies.js';
 import { pocketProgress } from '../experiments/small/marks.js';
@@ -15,8 +15,8 @@ const store = data => ({
 });
 const byId = (data, opts) => Object.fromEntries(badges(store(data), now, opts).map(b => [b.id, b]));
 const earned = (data, opts) => badges(store(data), now, opts).filter(b => b.earned).map(b => b.id);
-const main = MAIN.map(([href]) => href.split('/')[1]).filter(slug => slug !== 'crumbwar'), small = SMALL.map(g => g.slug);
-const stories = STORY.map(([href]) => href.split('/')[1]);
+const main = MAIN.map(([href]) => slugOf(href)).filter(slug => slug !== 'crumbwar'), small = SMALL.map(g => g.slug);
+const stories = STORY.map(([href]) => slugOf(href));
 const played = slugs => ({ 'hub:results': Object.fromEntries(slugs.map(s => [s, { runs: 1, wins: 0 }])) });
 
 test('empty, unreadable and malformed saves leave a usable sheet', () => {
@@ -184,11 +184,12 @@ test('the tour, ant combination and complete set need no Crumbwar evidence', () 
     'lantern-bank': 0, 'kitchen-save': { served: 1 }, 'defence:prefs': { runs: 1 },
     'fox:run:v1': { at: now, run: { v: 1, company: { completed: 1 } } },
     'hub:results': { exile: { runs: 1 } },
+    'advisors:prefs': { seasons: 1 }, 'pair:prefs': { games: 1 }, 'thankful:v1': { days: { '2026-12-01': [{ k: 'bread' }] } },
   };
   const progress = [...stories, ...small];
   const all = byId(data, { progress });
   assert.ok(all.colony.earned && all.picnic.earned && all['stickers-all'].earned);
-  assert.equal(all['stickers-all'].goal, 38);
+  assert.equal(all['stickers-all'].goal, 37);
   delete data['cinderhill:war:taught'];
   data['hub:results'].crumbwar = { runs: 50, wins: 50 };
   const short = byId(data, { progress: [...progress, 'crumbwar'] });
@@ -256,4 +257,12 @@ test('bad current results cannot combine with good history to finish a feast or 
   assert.deepEqual(earned({ 'sling-save': { days: { [day]: { seeds: 0, seconds: 0, score: 0 } } } }), []);
   assert.deepEqual(earned({ 'wild-pour:daily': { day, v: 1, off: 0 } }), []);
   assert.deepEqual(earned({ 'lantern-daily': { d: day }, 'lantern-bank': 0 }), ['first']);
+});
+
+test('a game that left the site keeps the rounds, wins and sticker it gave, and is not needed for a complete set', () => {
+  const b = byId({ 'hub:results': { fixit: { runs: 10, wins: 3, last: 'won', at: now } }, 'fixit-save': { v: 1, levels: { 1: 3 } } }, { progress: ['fixit'] });
+  assert.ok(b['runs-10'].earned && b.win.earned && b.first.earned);
+  assert.equal(b['pocket-5'].n, 1);
+  assert.equal(b['pocket-all'].n, 0);
+  assert.equal(b['stickers-all'].n, 0);
 });

@@ -211,6 +211,31 @@ test('trail badges select only the player’s colony-local slot', () => {
   }
 });
 
+test('the live line names the beetle and the trail whose badge Enter would pick', () => {
+  const p = fixture('?mission=crossing&seed=1', 'timid', { expose: 'sayAt, toWorld' }), { sim } = p, sw = sim.L.sw;
+  const door = sim.door[0], end = [door % sw + 9, Math.floor(door / sw)];
+  sim.apply({ team: 0, type: CMD.TRAIL, kind: KIND.FORAGE, points: end });
+  p.trailMesh();
+  const mid = p.trailMid.get(0), badge = p.toScreen(mid.x, mid.y, 1.6), on = p.toWorld(badge.x, badge.y);
+  assert.equal(p.sayAt(Math.floor(on.x), Math.floor(on.y)), 'your trail 1');
+  const k = sim.pileKind.findIndex((kind, i) => kind === war.actual.FOOD.PROTEIN && sim.pileAmount[i] > 0), c = sim.pileCell[k], x = c % sw, y = Math.floor(c / sw);
+  assert.equal(p.sayAt(x, y), `meat, ${sim.pileAmount[k]} left`);
+  sim.beast[0] = 100; sim.beast[1] = c;
+  assert.equal(p.sayAt(x, y), `meat, ${sim.pileAmount[k]} left, by the beetle`);
+  assert.equal(p.sayAt(x + 2, y), 'the beetle');
+  assert.notEqual(p.sayAt(x + 3, y), 'the beetle');
+});
+
+test('the live line names a plug, marked or not', () => {
+  const p = fixture('?mission=crossing&seed=1', 'timid', { expose: 'sayNest' }), { sim } = p, { nw, nestBase } = sim.L;
+  const k = sim.room.findIndex((r, i) => !r && !sim.mark[i] && sim.owner(i) === 0 && sim.mat[nestBase + i] === war.actual.MAT.CLAY), x = k % nw, y = Math.floor(k / nw);
+  assert.equal(p.sayNest(x, y), 'earth, can be dug');
+  sim.room[k] = war.actual.PLUG;
+  assert.equal(p.sayNest(x, y), 'a plug');
+  sim.mark[k] = 1;
+  assert.equal(p.sayNest(x, y), 'a plug, to dig');
+});
+
 test('ending a room preserves a newer campaign in storage', () => {
   const key = 'cinderhill:war:campaign', latest = JSON.stringify({ v: 1, done: { crossing: { won: true, best: 40 } }, caste: 'warden', forks: {} });
   const room = fixture('?room=ABCD&mission=crossing');

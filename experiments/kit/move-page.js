@@ -11,7 +11,7 @@
 //                                                 what it sent, so a later visit carries only what changed)
 import { alreadyMoved, DONE, QUEUE, encodeSite, collectSite, digest, groupOf, importSite, isEmpty, isNew, isOld, moveDigest, MOVE_PATH, NEW, OLD, PULL, resetKey, safeTarget, SENT, unpack } from './move.js';
 import { downloadSave } from './save-export.js';
-import { MAIN } from '../experiments/catalog.js';
+import { MAIN, slugOf } from '../experiments/catalog.js';
 import { backupFile, moveBackupOptions, selectMoveBackup } from '../you/local-saves.js';
 
 const tr = (() => { try { return (localStorage.getItem('kit:lang') ?? navigator.language ?? '').toLowerCase().startsWith('tr'); } catch { return false; } })();
@@ -216,7 +216,7 @@ async function names() {
   try { return Object.fromEntries((await (await fetch('/kit/games.json', { credentials: 'omit' })).json()).games.map(g => [g.slug, g.name])); } catch { return {}; }
 }
 async function unsupportedSaves(slugs) {
-  const titles = Object.fromEntries(MAIN.map(([path, title, , facts]) => [path.slice(1, -1), (tr && facts?.trTitle) || title]));
+  const titles = Object.fromEntries(MAIN.map(([path, title, , facts]) => [slugOf(path), (tr && facts?.trTitle) || title]));
   const named = { unity: 'Exile', hearsay: 'Hearsay', goodhands: 'Good Hands', commonstead: 'Commonstead',
     neighbours: 'Neighbours', smallworks: 'Small Works', valley: 'Valley', warren: 'The Warren', ...await names(), ...titles };
   return T.unsupported([...new Set(slugs.map(slug => named[slug] ?? T.other))].join(', '));

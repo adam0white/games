@@ -43,7 +43,10 @@ export function offer(walk, list = WALK, best = BEST) {
   const rand = mulberry32((walk.seed + Math.imul(walk.n + 1, 0x9e3779b1)) >>> 0);      // from the seed and the place, so a kept walk goes on with the same doors
   const take = from => from.splice(rand() * from.length | 0, 1)[0];
   const one = take(found), a = door(walk, one, list, best);
-  const other = found.filter(k => { const b = door(walk, k, list, best); return b.has.join() !== a.has.join() || Math.abs(b.best - a.best) > 1; });
+  // The other door must be a choice: other pieces or another length, and neither door both longer and poorer than the other.
+  const worth = d => d.add - d.best, prize = d => d.has.filter(x => x === 'moth' || x === 'gem').length;
+  const worse = (x, y) => x.best > y.best && worth(x) < worth(y) && prize(x) <= prize(y);
+  const other = found.filter(k => { const b = door(walk, k, list, best); return (b.has.join() !== a.has.join() || Math.abs(b.best - a.best) > 1) && !worse(a, b) && !worse(b, a); });
   walk.doors = [one, ...(found.length ? [take(other.length ? other : found)] : [])].sort((x, y) => x - y);
   return offer(walk, list, best);
 }
@@ -132,8 +135,9 @@ export function rescue(room, trail, walk, cap = 12000) {
 // ---- a walk that outlives the page ----
 // What is kept after every move and at every choice of doors. k: the room she is in, -1 between rooms. acts: the moves so far, so Undo still
 // works and closing the page takes nothing back.
-export const packWalk = (walk, k = -1, trail = [], { hinted = false, undos = 0 } = {}) => ({ v: 1, seed: walk.seed, n: walk.n, candle: walk.candle, bond: walk.bond, record: walk.record, sits: walk.sits,
-  used: [...walk.used], paid: walk.paid, doors: walk.doors, k, acts: trail.slice(1).map(s => s.last.act).join(''), hinted, undos });
+export const packWalk = (walk, k = -1, trail = [], { hinted = false, undos = 0, hint = null } = {}) => ({ v: 1, seed: walk.seed, n: walk.n, candle: walk.candle, bond: walk.bond, record: walk.record, sits: walk.sits,
+  used: [...walk.used], paid: walk.paid, doors: walk.doors, k, acts: trail.slice(1).map(s => s.last.act).join(''), hinted, undos,
+  ...(hint && hint.st === trail.at(-1) ? { hint: { cells: hint.cells, shown: hint.shown } } : {}) });      // a clue that was paid for in this position
 // { walk, k, room, trail, hinted, undos }, or null for anything that is not a walk one could be in.
 export function openWalk(raw) {
   const whole = (v, low, high) => Number.isInteger(v) && v >= low && v <= high, room = k => whole(k, 0, WALK.length - 1);
@@ -148,5 +152,7 @@ export function openWalk(raw) {
   if (!walk.candle || !BEST[raw.k][walk.bond]) return null;
   const here = roomOf(walk, raw.k), trail = [start(here)];
   for (const a of raw.acts) { if (trail.at(-1).out) return null; trail.push(step(here, { ...trail.at(-1), last: undefined }, +a)); }
-  return trail.at(-1).out ? null : { ...more, room: here, trail };
+  if (trail.at(-1).out) return null;
+  const { cells, shown } = raw.hint || {}, paid = Array.isArray(cells) && cells.length && cells.every(i => whole(i, 0, here.g.length - 1)) && (shown === undefined || whole(shown, 0, 5));
+  return { ...more, room: here, trail, hint: paid ? { st: trail.at(-1), cells, shown } : null };
 }

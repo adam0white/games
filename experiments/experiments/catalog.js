@@ -12,6 +12,10 @@
 // way the game offers; the page shows them on the card and filters by them: Solo ('solo'), With a friend ('same-phone'
 // or 'friend-link') and Online ('online'). trTitle: the game's own Turkish title, only where the game itself shows one
 // (its words.js), so the all-games page and /today/ call it what the game calls it. story: a story game (the Story filter).
+// The game's slug: the last part of its address. Thankful Garden kept /small/thankful/ when it moved here (2026-12-23), so an
+// address may have two parts; nothing else should take an address apart by itself.
+export const slugOf = href => href.split('/').filter(Boolean).at(-1) ?? '';
+
 export const MAIN = [
   ['/lantern/', 'Lantern', 'Steer a boat down a dark river and keep its flame lit until dawn.', { players: ['solo', 'same-phone', 'friend-link', 'online'], trTitle: 'Fener' }], // Duet: two thumbs on one phone; Race: a quick race or a room code; Pass the Flame: a relay handed on by link
   ['/ant-promotion/', 'Ant Promotion', 'Start as an ant, eat weaker animals and choose what you become next.', { players: ['solo'], trTitle: 'Karınca Terfisi' }],
@@ -30,6 +34,10 @@ export const MAIN = [
   ['/pass/', 'The Pass', 'Assign jobs in your aunt’s kitchen and earn enough to pay the bank.', { players: ['solo'], story: true }],
   ['/glance/', 'Glance', 'Read the keepers’ reports and decide how much water to let downstream.', { players: ['solo'], story: true }],
   ['/rope/', 'The Rope', 'Lead five people up a mountain and decide when to turn back together.', { players: ['solo'], story: true }],
+  // Moved from the small games on 2026-12-23 (owner's pick); their addresses did not move.
+  ['/advisors/', 'Two Advisors', 'Hear two advisers and make choices as your village faces winter.', { players: ['solo'], trTitle: 'İki Danışman' }],
+  ['/pair/', 'Know Each Other', 'Answer questions about yourself and guess how your friend answers.', { players: ['same-phone', 'friend-link'], trTitle: 'Birbirimizi Tanıyor muyuz?' }],
+  ['/small/thankful/', 'Thankful Garden', 'Take a moment for thanks and grow a flower for each one you give.', { players: ['solo'], trTitle: 'Teşekkür Bahçesi' }],
 ];
 
 // The story games: the main games marked `story`. The people in them are simulated and can say no.
@@ -52,6 +60,7 @@ export const UNLISTED = [
   ['/saves/', 'Archived game saves', 'Export the saves from games that have closed.'],
   ['/bucketline/', 'Bucket Line', 'Save a burning village with a bucket brigade.'],
   ['/nighttrain/', 'The Night Train', 'Build a railway by night with four gangs who remember your word.'],
+  ['/threecrowns/', 'Three Crowns', 'Lay one supper table across a valley of people who can say no.'],
   ['/shadow/', 'My Shadow Has Plans', 'Puzzle rooms with a shadow who decides for herself.'],
   ['/substitute/', 'The Substitute', 'Coach three-a-side footballers who sometimes ignore your play.'],
 ];

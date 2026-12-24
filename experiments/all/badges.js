@@ -1,7 +1,7 @@
 // Read-only. The browser supplies Pocket marks and IndexedDB results alongside played.js's store.
 // A press counts for exploring Picnic. Playing requires the same evidence as a sticker.
-import { MAIN, STORY } from '../experiments/catalog.js';
-import { SMALL } from '../small/catalog.js';
+import { MAIN, STORY, slugOf } from '../experiments/catalog.js';
+import { SMALL, LEFT } from '../small/catalog.js';
 import { clubs } from '../kit/club.js';
 import { earnedGames, playedAll, RESULTS, STREAK, STORY_KEYS } from './played.js';
 import { visitRun } from './badge-chip.js';
@@ -24,7 +24,7 @@ export const storyEnd = {
   watch: page => page?.kind === 'volume' || ['a volume closed', 'the end'].includes(page?.when),
 };
 
-const slugs = list => list.map(([href]) => href.split('/')[1]);
+const slugs = list => list.map(([href]) => slugOf(href));
 export function badges(store, now, { progress = [], endings = [], lang = 'en', earned: saved = new Set(), seen = new Set() } = {}) {
   // Crumbwar records admission only. Exclude it from every badge, including the tour and totals.
   const main = slugs(MAIN).filter(slug => slug !== 'crumbwar'), stories = slugs(STORY), small = SMALL.map(g => g.slug);
@@ -33,14 +33,18 @@ export function badges(store, now, { progress = [], endings = [], lang = 'en', e
   // Continue accepts a Lantern date alone. Only the validated daily above can prove play here.
   const gameStore = { ...store, json: key => key === 'lantern-daily' ? null : json(store, key) };
   for (const slug of progress) proof.add(slug);
-  const stickers = new Set(earnedGames(gameStore, games, proof, now).map(g => g.slug));
+  // A game that left the site or moved keeps the stickers, rounds and wins it gave, so nobody's count falls. Only the
+  // complete sets ("all") ask for the games on the lists today.
+  const ever = [...new Set([...games.map(g => g.slug), ...LEFT.map(g => g.slug)])].map(slug => ({ slug }));
+  const stickers = new Set(earnedGames(gameStore, ever, proof, now).map(g => g.slug));
   const unmarked = main.filter(slug => !stickers.has(slug)).map(slug => ({ slug }));
   const toured = main.length - unmarked.length + playedAll(gameStore, unmarked, now).length;
   const played = list => list.filter(s => stickers.has(s)).length;
-  const pocket = played(small);
+  // A game that moved out of Pocket still counts toward the two smaller badges, so nobody's progress falls.
+  const pocket = played(small), pocketEver = played([...new Set([...small, ...LEFT.map(g => g.slug)])]);
   const results = object(json(store, RESULTS));
   let runs = 0, wins = 0, winners = 0;
-  for (const { slug } of games) {
+  for (const { slug } of ever) {
     const r = results[slug], n = count(r?.runs), w = Math.min(n, count(r?.wins));
     runs += n; wins += w;
     if (w) winners++;
@@ -72,8 +76,8 @@ export function badges(store, now, { progress = [], endings = [], lang = 'en', e
   add('wins-50', wins, 50, ['Golden crown', 'Win 50 rounds in Pocket games.'], ['Altın taç', 'Cep oyunlarında 50 tur kazan.']);
   add('trio', winners, 3, ['Triple scoop', 'Win in 3 different Pocket games.'], ['Üç top dondurma', '3 farklı Cep oyununda kazan.']);
 
-  add('pocket-5', pocket, 5, ['Handful', 'Play 5 different Pocket games.'], ['Bir avuç', '5 farklı Cep oyunu oyna.']);
-  add('pocket-12', pocket, 12, ['A dozen', 'Play 12 different Pocket games.'], ['Bir düzine', '12 farklı Cep oyunu oyna.']);
+  add('pocket-5', pocketEver, 5, ['Handful', 'Play 5 different Pocket games.'], ['Bir avuç', '5 farklı Cep oyunu oyna.']);
+  add('pocket-12', pocketEver, 12, ['A dozen', 'Play 12 different Pocket games.'], ['Bir düzine', '12 farklı Cep oyunu oyna.']);
   add('pocket-all', pocket, small.length, ['Full pockets', 'Play every Pocket game.'], ['Dolu cepler', 'Tüm Cep oyunlarını oyna.']);
   add('picnic', toured, main.length, ['Grand tour', `Open all ${main.length} Picnic games that award stickers.`], ['Büyük tur', `Piknik’te çıkartma veren ${main.length} oyunun hepsini aç.`]);
   add('story', begun, 1, ['Once upon a time', 'Begin a story game.'], ['Bir varmış bir yokmuş', 'Bir hikâye oyununa başla.']);
@@ -88,7 +92,7 @@ export function badges(store, now, { progress = [], endings = [], lang = 'en', e
   add('visit-30', visit, 30, ['Beacon', 'Visit Picnic 30 days in a row.'], ['Deniz feneri', '30 gün üst üste Piknik’e uğra.']);
   add('stickers-10', stickers.size, 10, ['Scrapbook', 'Collect 10 stickers.'], ['Hatıra defteri', '10 çıkartma topla.']);
   add('stickers-25', stickers.size, 25, ['Gallery', 'Collect 25 stickers.'], ['Galeri', '25 çıkartma topla.']);
-  add('stickers-all', stickers.size, games.length, ['Complete set', `Collect ${games.length} different stickers.`], ['Tam takım', `${games.length} farklı çıkartma topla.`]);
+  add('stickers-all', played(games.map(g => g.slug)), games.length, ['Complete set', `Collect ${games.length} different stickers.`], ['Tam takım', `${games.length} farklı çıkartma topla.`]);
   add('club', Number(member), 1, ['A seat at the table', 'Join or start a club.'], ['Sofrada bir yer', 'Bir kulübe katıl veya kulüp kur.']);
 
   const all = (...group) => Number(group.every(s => stickers.has(s)));
