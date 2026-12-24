@@ -881,7 +881,7 @@ for (const [lang,t] of Object.entries(tables)) {
     seed({fires:{buckets:[]}});
     const a=await page(lang);
     a.click('townLink');
-    assert.equal(a.get('goals').children.length,4);
+    assert.equal(a.get('goals').children.length,3);
     a.click('continue');
     const s=replay(saved().campaignCurrent), rows=()=>a.get('aims').children.map(el=>el.textContent);
     assert.equal(s.fireId,'pasture');
@@ -2460,7 +2460,10 @@ for (const [lang,t] of Object.entries(tables)) test(lang+' the most urgent words
   d.click('townLink');
   let full=0;
   for (const i of sites) {
-    const row=all(d.get('neighbour'+i)), at=[t.repairs,t.hurt,t.watchName,t.favour].map(tag=>row.indexOf(tag)).filter(k=>k>=0);
+    // One tag is drawn. The row's spoken label has them all.
+    const drawn=[t.repairs,t.hurt,t.watchName,t.favour].filter(tag=>all(d.get('neighbour'+i)).includes(tag));
+    assert.deepEqual(drawn,[t.repairs]);
+    const row=d.get('neighbour'+i)['aria-label'], at=[t.repairs,t.hurt,t.watchName,t.favour].map(tag=>row.indexOf(tag)).filter(k=>k>=0);
     assert.deepEqual(at,[...at].sort((x,y)=>x-y),row);
     assert.equal(at[0],row.indexOf(t.repairs));
     const tags=[t.repairs,t.hurt,t.watchName,t.favour].filter(tag=>row.includes(tag));

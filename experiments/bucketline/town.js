@@ -226,7 +226,9 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
       const line=memory(p,i);
       add(detail,'span',line);
       const tags=tagsOf(p,i);
-      if (tags.length) add(title,'small',tags[0]);
+      // The visit that explains first watch also shows who has it.
+      const mark=show.fresh==='newWatch' && tags.includes(t('watchName'))?t('watchName'):tags[0];
+      if (mark) add(title,'small',mark);
       const said=[names[i],line];
       if (show.trust) {
         // Closeness only matters on first watch, so it arrives with it.

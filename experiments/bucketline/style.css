@@ -185,7 +185,7 @@ body[data-look=dusk] .story{background:#27263e;color:var(--paper);box-shadow:ins
 .neighbour>div{min-width:0}
 .neighbour b{display:flex;gap:8px;align-items:baseline;line-height:1.2;overflow-wrap:normal}
 .neighbour b small{min-width:0}
-.neighbour span,.neighbour small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.neighbour small,.neighbour span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .neighbour span{line-height:1.25;color:#c9dde0}
 .neighbour small,.works small{text-transform:none;letter-spacing:normal;color:var(--amber)}
 .neighbour em{color:var(--foam);font-style:normal;text-align:right}
