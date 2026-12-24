@@ -50,8 +50,8 @@ export function noteArrival(href = globalThis.location?.href, store = globalThis
 export const PRIVACY = '/about/#privacy';
 export const PRIVACY_TR = '/about/#gizlilik';
 export const WORDS = {
-  en: { notice: 'The game lab records play, links it to other lab play on this device, and keeps it for 180 days. To stop it, untick “Record this play for the game lab”.', privacy: 'Privacy', href: PRIVACY, toggle: 'Record this play for the game lab', noTracking: 'Your browser asks sites not to track, so play is not recorded here.' },
-  tr: { notice: 'Oyun laboratuvarı oyunu kaydeder, bu cihazdaki diğer laboratuvar oyunlarıyla ilişkilendirir ve 180 gün saklar. Durdurmak için “Bu oyunu oyun laboratuvarı için kaydet” işaretini kaldır.', privacy: 'Gizlilik', href: PRIVACY_TR, toggle: 'Bu oyunu oyun laboratuvarı için kaydet', noTracking: 'Tarayıcın sitelerden seni takip etmemelerini istiyor, bu yüzden burada oyun kaydedilmiyor.' },
+  en: { notice: 'The game lab records play, links it to other lab play on this device, and keeps it for 180 days. To stop it, untick “Record this play for the game lab”.', privacy: 'Privacy', href: PRIVACY, toggle: 'Record this play for the game lab', noTracking: 'Your browser asks sites not to track, so play is not recorded here.', stuck: 'Play is not being recorded right now. It stays on this device, to be sent later.', stuckShort: 'not recording right now' },
+  tr: { notice: 'Oyun laboratuvarı oyunu kaydeder, bu cihazdaki diğer laboratuvar oyunlarıyla ilişkilendirir ve 180 gün saklar. Durdurmak için “Bu oyunu oyun laboratuvarı için kaydet” işaretini kaldır.', privacy: 'Gizlilik', href: PRIVACY_TR, toggle: 'Bu oyunu oyun laboratuvarı için kaydet', noTracking: 'Tarayıcın sitelerden seni takip etmemelerini istiyor, bu yüzden burada oyun kaydedilmiyor.', stuck: 'Oyun şu anda kaydedilmiyor. Daha sonra gönderilmek üzere bu cihazda tutuluyor.', stuckShort: 'şu anda kaydedilmiyor' },
 };
 // Notice styles for an owner pick before the public launch (2026-11-30; draft, not chosen). '' is the notice above,
 // unchanged and the default. A page opts in with lab(slug, { notice: 'a' }); `?notice=a|b|c` on any page overrides it
@@ -110,7 +110,7 @@ export const MAX_EVENTS = 300, MAX_BYTES = 96 * 1024;
 // page is hidden, only when it has grown; the last such record of a session holds the total.
 export const BETWEEN_MAX = 500;
 export const PART_BYTES = 64 * 1024, MAX_PARTS = 120, PRE_ITEMS = 600, MAX_GAME_EVENTS = 20000, FINAL_BYTES = 384 * 1024;
-export const QUEUE_MAX = 60, QUEUE_BYTES = 1024 * 1024, QUEUE_DAYS = 30, QUEUE_TRIES = 20;
+export const QUEUE_MAX = 60, QUEUE_BYTES = 1024 * 1024, QUEUE_DAYS = 30, QUEUE_TRIES = 20, DRAIN_NOS = 5;
 
 const hex = () => { const b = new Uint8Array(16); crypto.getRandomValues(b); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); };
 const isHex = v => typeof v === 'string' && /^[a-f0-9]{32}$/.test(v);
@@ -197,7 +197,7 @@ export function lab(game, options = {}) {
   const self = { sent: 0 };
   // Words: the page's language when it passed one (only 'en' and 'tr' have tables), English otherwise.
   // A styled notice (below) without options.lang follows the page's <html lang>, so a page that translates itself still gets its words.
-  const say = key => { let l = 'en'; try { if (typeof options.lang === 'function') l = String(options.lang() || '').slice(0, 2).toLowerCase(); else if (style || quiet || key === 'noTracking') l = String(document.documentElement.lang || 'en').slice(0, 2).toLowerCase(); } catch {} return (WORDS[l] ?? WORDS.en)[key] ?? (STYLE_WORDS[l] ?? STYLE_WORDS.en)[key]; };
+  const say = (key, follow = key === 'noTracking' || key.startsWith('stuck')) => { let l = 'en'; try { if (typeof options.lang === 'function') l = String(options.lang() || '').slice(0, 2).toLowerCase(); else if (style || quiet || follow) l = String(document.documentElement.lang || 'en').slice(0, 2).toLowerCase(); } catch {} return (WORDS[l] ?? WORDS.en)[key] ?? (STYLE_WORDS[l] ?? STYLE_WORDS.en)[key]; };
   const made = { notices: [], toggles: [], styled: [] };
   // The notice has been shown: one of this page's notices was laid out and not hidden (display: none on it or a card
   // around it, visibility: hidden) at some moment since notice(). On the page is not enough (lab-7rr, 2026-12-02: a daily
@@ -244,6 +244,19 @@ export function lab(game, options = {}) {
   };
   const viewport = () => { const w = innerWidth; return w < 600 ? 'phone' : w < 1024 ? 'tablet' : 'desktop'; };
 
+  // Games whose records the lab turns down at the moment, and the answers that mean so: a 4xx other than "busy". On
+  // 2026-12-23 a new game's page went live before the lab knew its name: every record got "bad game" while the menu still
+  // said play is recorded, and that one game's queued record held back the others and put the warning on their pages. So:
+  // while this game is in the list its notice and switch say play is not being recorded, its queue waits without losing
+  // tries, and other games' records go past it. The next stored record takes it off the list.
+  const refused = new Set(), refusals = new Set();
+  const stuck = () => refused.has(game) && allowed();
+  const told = (g, answer) => {
+    const was = refused.has(g);
+    if (answer === 'ok') refused.delete(g); else if (refusals.has(answer)) refused.add(g);
+    if (g === game && was !== refused.has(g)) resync();
+  };
+
   // Answers: 'ok' (stored), 'skip' (never retried: too large, or the lab dropped it for a privacy signal), or a reason code.
   async function post(record, still) {
     if (typeof CompressionStream !== 'function') return 'skip';
@@ -261,7 +274,9 @@ export function lab(game, options = {}) {
     if (res && res.status === 204) { warn('privacy-signal', true); return 'skip'; }
     let code = '';
     try { const j = await res.json(); if (typeof j?.error === 'string') code = j.error; } catch {}
-    return (code || `http ${res?.status ?? 'none'}`).replace(/[^\w .:-]/g, '').slice(0, 40);
+    code = (code || `http ${res?.status ?? 'none'}`).replace(/[^\w .:-]/g, '').slice(0, 40);
+    if (res?.status >= 400 && res.status < 500 && ![408, 425, 429].includes(res.status)) refusals.add(code);
+    return code;
   }
 
   // The queue: records the lab did not store, oldest first, shared by every kit page on this origin.
@@ -300,7 +315,7 @@ export function lab(game, options = {}) {
   }
   async function drain() {
     if (draining || onlineWait || !on()) return; draining = true;
-    const deferred = new Set();
+    const deferred = new Set(); let no = 0;
     try {
       for (const item of readQueue()) {
         if (!on()) break;
@@ -309,11 +324,14 @@ export function lab(game, options = {}) {
         // The list was read before the wait for a place: by then a send of this page may have taken the record, or
         // recording may be off for this game or that one.
         const { id, kind, runId } = item.r, key = `${kind}:${runId}`;
-        if (deferred.has(key)) continue; // keep parts of one run in order
+        if (deferred.has(key) || refused.has(item.r.game)) continue; // keep parts of one run in order
         const still = () => on() && current(item.r) && !inFlight.has(id) && readQueue().some(x => x.r?.id === id);
         // The privacy flag says what holds when it is sent, not what held when the record was made.
         const out = () => { const o = { ...item.r }; delete o.privacyOverride; if (signal()) o.privacyOverride = true; return o; };
+        // Only "bad game" speaks for the whole game; another refusal can be about this one old record.
+        const heard = a => { if (a === 'ok' || a === 'bad game') told(item.r.game, a); };
         const answer = await limited(() => post(out(), still), still, a => {
+          heard(a);
           if (a !== GONE && settle(id, a) && (a === 'ok' || a === 'skip')) {
             // Pick up any deferred parts in order, even if another post is under way.
             if (draining) resumeDrain = true;
@@ -323,7 +341,13 @@ export function lab(game, options = {}) {
         // Timeout is not a refusal. Keep this id for the next drain and let other runs through.
         if (answer === LATE) { if (runId) deferred.add(key); continue; }
         if (answer === GONE || !settle(id, answer)) continue;
-        if (answer !== 'ok' && answer !== 'skip') { warn(answer); break; }
+        heard(answer);
+        if (answer === 'ok' || answer === 'skip') continue;
+        // The warning is about this page's play: another game's refused record only goes to the console.
+        if (item.r.game === game) warn(answer); else try { console.warn(`Lab not recording ${item.r.game}: ${answer}`); } catch {}
+        // No connection, or a busy lab: the rest would fail too. A few refusals in a row end this round as well.
+        if (!refusals.has(answer) || ++no >= DRAIN_NOS) break;
+        if (runId) deferred.add(key);
       }
     } finally {
       draining = false;
@@ -331,11 +355,12 @@ export function lab(game, options = {}) {
     }
   }
   // A drained record's answer: stored or never retried leaves the queue, anything else counts one try. False when the
-  // record has left the queue meanwhile.
+  // record has left the queue meanwhile. "bad game" costs no try: the record is sound and the lab has yet to learn the
+  // game, so it waits (at most QUEUE_DAYS) rather than being dropped after 20 page opens.
   const settle = (id, answer) => {
     const q = readQueue(), i = q.findIndex(x => x.r?.id === id);
     if (i < 0) return false;
-    if (answer === 'ok' || answer === 'skip') q.splice(i, 1); else q[i].n = (q[i].n ?? 0) + 1;
+    if (answer === 'ok' || answer === 'skip') q.splice(i, 1); else if (answer !== 'bad game') q[i].n = (q[i].n ?? 0) + 1;
     writeQueue(q); return true;
   };
   const dequeue = id => { const q = readQueue(), i = q.findIndex(x => x.r?.id === id); if (i >= 0) { q.splice(i, 1); writeQueue(q); } };
@@ -358,10 +383,11 @@ export function lab(game, options = {}) {
       // leaves noticed false, and the final record, accepted while the notice showed, still goes (before the cap it was
       // posted in the same tick).
       const still = () => offs === was && current(r);
-      try { answer = await limited(() => post(r, still), still, a => { if (a === 'ok' || a === 'skip') dequeue(r.id); }); } catch { answer = 'network'; } finally { inFlight.delete(r.id); }
+      try { answer = await limited(() => post(r, still), still, a => { told(r.game, a); if (a === 'ok' || a === 'skip') dequeue(r.id); }); } catch { answer = 'network'; } finally { inFlight.delete(r.id); }
       if (answer === GONE) return;
       if (answer === 'ok' || answer === 'skip') dequeue(r.id);
       if (!still()) return;
+      told(r.game, answer);
       if (answer === 'ok') { clearWarn(); drain().catch(() => {}); return; }
       if (answer !== 'skip') warn(answer === LATE ? 'timeout' : answer);
     }).catch(() => {});
@@ -612,17 +638,17 @@ export function lab(game, options = {}) {
     if (had) try { p.querySelector('.' + had)?.focus(); } catch {}
   }
   function draw(p) {
-    const on = allowed(), dot = ' · ';
+    const on = allowed(), off = stuck(), dot = ' · ';
     if (style === 'a' && !quiet) {
       const b = linkButton(); b.textContent = say(on ? 'off' : 'on'); b.onclick = () => turn(!allowed());
-      p.replaceChildren(...(on ? [say('short') + ' '] : [say('short') + ' ', say('isOff') + ' ']), privacyLink(), dot, b);
+      p.replaceChildren(...(on ? [say(off ? 'stuck' : 'short') + ' '] : [say('short') + ' ', say('isOff') + ' ']), privacyLink(), dot, b);
     } else if (style === 'b' || quiet) {
       // Not <details>: WebKit draws a closed <details> as a block, which broke the one line.
       const open = p.dataset.open === '1', s = linkButton(), more = document.createElement('span');
       s.className = 'lab-notice-more'; s.style.textDecoration = 'none'; s.setAttribute('aria-expanded', String(open));
-      s.textContent = say(on ? (quiet ? 'mini' : 'chip') : 'isOff') + (open ? ' ▾' : ' ▸');
+      s.textContent = say(off ? 'stuck' : on ? (quiet ? 'mini' : 'chip') : 'isOff') + (open ? ' ▾' : ' ▸');
       s.onclick = () => { p.dataset.open = open ? '0' : '1'; drawStyled(p); };
-      more.textContent = ' ' + say('more') + ' '; more.hidden = !open;
+      more.textContent = off ? ' ' : ' ' + say('more') + ' '; more.hidden = !open;
       const b = linkButton(); b.textContent = say(on ? 'off' : 'on'); b.onclick = () => turn(!allowed());
       if (quiet) p.style.opacity = open ? (style === 'b' ? '1' : '.8') : '.6';
       p.replaceChildren(s, more, ...(open ? [privacyLink(), dot, b] : quiet ? [] : [dot, b]));
@@ -633,9 +659,26 @@ export function lab(game, options = {}) {
       Object.assign(label.style, { pointerEvents: 'auto', cursor: 'pointer', padding: '.6em 0', margin: '-.6em 0' });
       input.addEventListener('click', () => turn(input.checked)); // click, not change: the switch is redrawn, and change never fires on a detached copy (Haul's notice starts detached)
       lead.textContent = say('lead') + ':'; label.append(input, lead);
-      p.replaceChildren(label, ' ' + say('switched') + ' ', privacyLink());
+      p.replaceChildren(label, ' ' + say(off ? 'stuck' : 'switched') + ' ', privacyLink());
     }
   }
+  // The unstyled notice. The kit's own words are swapped while records are turned down. A page's own words (Lantern, Vine)
+  // are put aside whole, since they say play is recorded, and come back as they were; the Privacy link stays in reach.
+  const aside = new Map();
+  function drawPlain(p) { try {
+    const off = stuck(), first = p.firstChild, held = aside.get(p);
+    if (!held && first?.nodeType === 3 && [...kit('notice'), ...kit('stuck')].includes(first.data.trim())) { first.data = say(off ? 'stuck' : 'notice') + ' '; return; }
+    if (held && p.contains(held.line)) { if (off) { held.line.textContent = say('stuck') + ' '; held.link.textContent = say('privacy', true); held.link.href = say('href', true); } else { p.replaceChildren(...held.nodes); aside.delete(p); } return; }
+    aside.delete(p);
+    if (off) { const line = document.createElement('span'), link = privacyLink(); aside.set(p, { nodes: [...p.childNodes], line, link }); link.textContent = say('privacy', true); link.href = say('href', true); line.textContent = say('stuck') + ' '; p.replaceChildren(line, link); }
+  } catch {} }
+  const toggleWords = () => ' ' + say('toggle') + (stuck() ? ` (${say('stuckShort')})` : '');
+  function drawToggle(l) { try {
+    const n = l.lastChild;
+    if (n?.nodeType === 3 && kit('toggle').some(w => n.data.trim().startsWith(w))) { n.data = toggleWords(); return; }
+    l.querySelector('.lab-stuck')?.remove(); // a page's own words for the switch: the state goes after them
+    if (stuck()) { const s = document.createElement('small'); s.className = 'lab-stuck'; s.textContent = ` (${say('stuckShort')})`; l.append(s); }
+  } catch {} }
   self.notice = parent => { try {
     const p = document.createElement('p'); p.className = 'lab-notice'; Object.assign(p.style, { fontSize: '12px', lineHeight: '1.3', margin: '.5em 0 0', opacity: '.8', pointerEvents: 'auto' });
     // Once a page load: has this device seen the notice often enough to get the quiet line?
@@ -647,7 +690,7 @@ export function lab(game, options = {}) {
         width: 'max-content', maxWidth: 'min(560px, calc(100vw - 16px))', boxSizing: 'border-box', margin: '0', padding: '6px 12px', borderRadius: '14px',
         background: 'rgba(16,16,16,.86)', color: '#fff', opacity: '1', zIndex: '2147483000', textAlign: 'left', boxShadow: '0 2px 10px rgba(0,0,0,.35)' });
       made.styled.push(p); syncs.add(() => drawStyled(p));
-    } else p.append(say('notice') + ' ', privacyLink());
+    } else { p.append(say(stuck() ? 'stuck' : 'notice') + ' ', privacyLink()); syncs.add(() => drawPlain(p)); }
     parent.append(p); made.notices.push(p); noticed = p.isConnected;
     // A run the page started before its first notice (a game that starts play at load) keeps recording only if the
     // notice is in sight now; one started behind a hidden notice stays dark to its end.
@@ -660,10 +703,10 @@ export function lab(game, options = {}) {
     // A card may switch off taps on everything but its buttons; the switch must still take a finger.
     Object.assign(label.style, { pointerEvents: 'auto', display: 'inline-flex', alignItems: 'center', gap: '.5em', minHeight: '44px', cursor: 'pointer' });
     Object.assign(input.style, { width: '22px', height: '22px', margin: '0' });
-    const sync = () => { input.checked = allowed(); };
+    const sync = () => { input.checked = allowed(); drawToggle(label); };
     input.addEventListener('change', () => turn(input.checked));
-    syncs.add(sync); sync();
-    label.append(input, ' ' + say('toggle')); parent.append(label); made.toggles.push(label); watch(); return label;
+    label.append(input, toggleWords());
+    syncs.add(sync); sync(); parent.append(label); made.toggles.push(label); watch(); return label;
   } catch { return null; } };
   // Puts the kit's words in the page's language again (after the page switched language). Called by itself when the
   // page's <html lang> changes, which kit/i18n.js does on setLang. A page that rewrote the notice with its own words
@@ -674,11 +717,12 @@ export function lab(game, options = {}) {
     for (const p of made.styled) drawStyled(p);
     for (const p of made.notices) {
       if (made.styled.includes(p)) continue;
-      if (p.firstChild?.nodeType === 3 && kit('notice').includes(p.firstChild.data.trim())) p.firstChild.data = say('notice') + ' ';
+      drawPlain(p);
+      if (aside.has(p)) continue;
       const a = p.querySelector('a'); if (a && kit('privacy').includes(a.textContent)) a.textContent = say('privacy');
       if (a && kit('href').includes(a.getAttribute('href'))) a.href = say('href');
     }
-    for (const l of made.toggles) { const n = l.lastChild; if (n?.nodeType === 3 && kit('toggle').includes(n.data.trim())) n.data = ' ' + say('toggle'); }
+    made.toggles.forEach(drawToggle);
   } catch {} };
   let watching = false;
   function watch() { try {
