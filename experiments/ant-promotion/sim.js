@@ -89,7 +89,10 @@ export const SPAWN_WEIGHTS = [[-3, 1], [-2, 3], [-1, 5], [0, 3], [1, 2], [2, 1]]
 // Wild rules (a variant; classic is the default and is unchanged):
 //   thick hide: a strong (brute) animal survives one bite, then the hide needs HIDE_S seconds to grow back
 //   the hunt: every HUNT_EVERY seconds the nearest stronger animal within HUNT_REACH tracks you for HUNT_S seconds, wherever it is looking
-export const HIDE_S = 25, HUNT_EVERY = 45, HUNT_S = 5, HUNT_REACH = 700;
+//   it starts at HUNT_FROM, the level where rocks and grass to hide in appear (COVER.from), and HUNT_WARM seconds after reaching it.
+//   Before that a newcomer was hunted at 45 s with nowhere to hide: a player who turned away in time died in the first minute
+//   in 28% of lives on Wild and 3% on Classic (60 seeds, 2026-12-23).
+export const HIDE_S = 25, HUNT_EVERY = 45, HUNT_S = 5, HUNT_REACH = 700, HUNT_FROM = 4, HUNT_WARM = 20;
 export const hideReady = s => !!s.wild && me(s).role === 'brute' && s.t >= s.player.hideAt;
 
 // ---------- the rival (from the wildcard lab, where it is called the Nemesis)
@@ -338,6 +341,7 @@ export function step(s, input) {
 
   if (p.fx || s.zones.length || s.items.length || s.skilled) { skillTick(s, F, il > 0.01, dt); wideBites(s, F); F = me(s); }
   if (s.oldAt && s.t >= s.oldAt) callOld(s);
+  if (s.wild && p.stack.length < HUNT_FROM) s.huntAt = Math.max(s.huntAt, s.t + HUNT_WARM);
   if (s.wild && s.t >= s.huntAt) {
     let hunter = null, near = HUNT_REACH;
     for (const m of s.mobs) { const d = Math.hypot(m.x - p.x, m.y - p.y); if (powerOf(m) > F.power && !m.alert && !m.old && d < near) { near = d; hunter = m; } }

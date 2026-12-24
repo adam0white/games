@@ -1332,6 +1332,11 @@ async function run(name, engine, device, localizationOnly = false) {
     const curbY = st.mom.sy - .48 * page.viewportSize().width;
     await page.touchscreen.tap(Math.round(st.mom.sx), Math.round(curbY));
     await until(page, () => document.querySelector('#guideLabel').textContent.includes('Wait for the car'), 'car wait cue');
+    {
+      // The wait ring asks for a place no car reaches, with room to overshoot (2026-12-23 playtest: it stood at the lane, two hearts lost).
+      const { waitRing } = await state(page), lane = 1.04 - .063 - .034; // sim.js: the car's reach and her radius
+      assert.ok(waitRing < lane - .08, `the wait ring at ${waitRing} is clear of the lane, which starts at ${lane}`);
+    }
     await shot('road-wait');
     await until(page, () => document.querySelector('#guideLabel').textContent.includes('far bank'), 'car passed and the whole flock has time to cross');
     await shot('road-crossing');

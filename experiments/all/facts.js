@@ -23,13 +23,14 @@ export const FACTS = {
   crumbwar: { focus: 50, facts: ['bots', 'modes3'], play: '/crumbwar/feast/', tr: 'Yiyecek toplayıp büyü, küçük karıncaları avla ve büyüklerden uzak dur.' },
   defence: { focus: 42, facts: ['towerDefense', 'storyCampaign'], tr: 'Bağışıklık hücrelerini çoğalt, bedenin beş yerini korumaya çağır.' },
   fox: { focus: 45, facts: ['idle', 'paperTheatre'], keys: true, enOnly: true, tr: 'Kâğıt bir ayla masal anlat, alkış kazandıkça kendi tiyatronu büyüt.' },
-  // The story games: what sets them apart is the people, who are simulated and can refuse.
-  murmur: { focus: 58, facts: ['sayNo'], enOnly: true, tr: 'Dilan’ın ya da Halil’in zihnindeki ses ol. Sen öner, o karar versin.' },
-  stairwell: { focus: 42, facts: ['sayNo'], enOnly: true, tr: 'Siparişleri kapılara bırak, oyları topla, kapıcı ikramiyesini al.' },
-  watch: { focus: 40, facts: ['sayNo'], enOnly: true, tr: 'Sur içindeki köyü korumak için akşam nöbetçi seç, gece feneri taşı.' },
-  pass: { focus: 34, facts: ['sayNo'], enOnly: true, tr: 'Teyzenin mutfağında işleri dağıt ve banka borcunu ödeyecek para kazan.' },
-  glance: { focus: 25, facts: ['sayNo'], enOnly: true, tr: 'Görevlilerin raporlarını oku ve barajdan ne kadar su bırakacağına karar ver.' },
-  rope: { focus: 26, facts: ['sayNo'], enOnly: true, tr: 'Beş kişiyi dağa çıkar ve hep birlikte ne zaman döneceğinize karar ver.' },
+  // The story games: the Story tag comes first, then one tag for what each game is about (2026-12-24: all six said
+  // "People can say no", so the tags told nobody which one to pick). The Turkish has not been read by a native speaker.
+  murmur: { focus: 58, facts: ['innerVoice'], enOnly: true, tr: 'Dilan’ın ya da Halil’in zihnindeki ses ol. Sen öner, o karar versin.' },
+  stairwell: { focus: 42, facts: ['winVote'], enOnly: true, tr: 'Siparişleri kapılara bırak, oyları topla, kapıcı ikramiyesini al.' },
+  watch: { focus: 40, facts: ['nightRounds'], enOnly: true, tr: 'Sur içindeki köyü korumak için akşam nöbetçi seç, gece feneri taşı.' },
+  pass: { focus: 34, facts: ['kitchenDebt'], enOnly: true, tr: 'Teyzenin mutfağında işleri dağıt ve banka borcunu ödeyecek para kazan.' },
+  glance: { focus: 25, facts: ['nights5'], enOnly: true, tr: 'Görevlilerin raporlarını oku ve barajdan ne kadar su bırakacağına karar ver.' },
+  rope: { focus: 26, facts: ['climbers5'], enOnly: true, tr: 'Beş kişiyi dağa çıkar ve hep birlikte ne zaman döneceğinize karar ver.' },
   // From Pocket, 2026-12-23. Their Turkish lines are the ones Pocket showed.
   advisors: { focus: 40, facts: ['season16', 'hardChoices'], keys: true, tr: 'İki danışmanı dinle ve köyün kışı karşılarken ne yapacağına karar ver.' },
   pair: { focus: 45, facts: ['questions8', 'guessEach'], keys: true, tr: 'Soruları kendin için cevapla ve arkadaşının ne dediğini tahmin et.' },

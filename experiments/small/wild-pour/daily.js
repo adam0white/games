@@ -11,11 +11,14 @@ export const TARGETS = [27, 34, 41], TARGETS_FROM = '2026-12-03', TARGET_STEPS =
 // From RULES_FROM the daily plays sim.js's `settle` rules (review 2026-12-07 F4, F14): at the deadline the drops already
 // falling land before the verdict, and an empty jug held tipped stops counting as pouring. Earlier days keep the old end.
 export const RULES_FROM = '2026-12-10';
+// From TOP_UP_FROM a glass that rests low in the band waits longer, so it can be topped up (sim.js `topUp`).
+export const TOP_UP_FROM = '2026-12-27';
 export function dailyPour(now = new Date()) {
   const day = now.toISOString().slice(0, 10), seed = fnv1a(day);
   const pour = { day, seed, level: 1 };
   if (day >= TARGETS_FROM) { const lines = onDay(TARGETS, TARGET_STEPS, day); pour.target = lines[fnv1a(day + ':line') % lines.length]; }
   if (day >= RULES_FROM) pour.settle = true;
+  if (day >= TOP_UP_FROM) pour.topUp = true;
   return pour;
 }
 export function validBest(value, day) {

@@ -6,7 +6,7 @@ import { openSave } from './storage.js';
 import { setup, tonight, launch, launchDry, visit, advance, stamp } from './brigade.js';
 import { dryBoard } from './season.js';
 import { villageState } from './community.js';
-import { showTown, dailyRecord, bonuses, changes, achievements, snapshot, wasted } from './town.js';
+import { showTown, dailyRecord, dailyShort, bonuses, changes, achievements, snapshot, wasted } from './town.js';
 import { screens } from '../kit/screens.js';
 import { settings } from '../kit/settings.js';
 import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
@@ -21,8 +21,10 @@ import { campaign, mission, earned } from './campaign.js';
 import { available, nextFire, bestScore, checkpointKey } from './progress.js';
 import { village, colors } from './village.js';
 import { tables, answerWords, label, goalText, shown as names } from './words.js';
-import { aims, falls, goatOwner, threatened, wetBy, firstRoof } from './aims.js';
+import { advice, aims, falls, goatOwner, threatened, wetBy, firstRoof } from './aims.js';
 import { face } from './faces.js';
+import { plan as ground } from './plan.js';
+import { picture, corner } from './picture.js';
 import { moments } from './moments.js';
 import { guide, newcomer, newsText, parts, stages, taught } from './guide.js';
 import { audio } from './sound.js';
@@ -60,7 +62,16 @@ $('board').classList.toggle('flat',!draw);
 
 let screen, previous, daily=false, selected;
 const coach=guide();
-let job='line', call, moment, asked, guiding=false, dirty=true;
+const paint=picture($('picture'),{t});
+const paintCorner=corner($('corner'),{t,onStars:()=>pause(),onWind:()=>remark(windWords()),onNight:()=>remark(nightWords())});
+// The village as it lies on this screen, and a remark the player asked for.
+let lie=ground(390,600), remarkText='';
+function survey() {
+  const {clientWidth:w,clientHeight:h}=$('board');
+  if (w && h && screen==='game') lie=ground(w,h);
+}
+addEventListener('resize',function resized() { if (screen==='game') renderOrder(); });
+let job='line', call, moment, asked, looked=-1, guiding=false, dirty=true, taughtNow='';
 const recap=()=>{ moment=moments(state,t); dirty=true; };
 function ambience() {
   bed?.(screen==='game' && !film ? state.heat.reduce((sum,h)=>sum+(burning(h)?h:0),0) : null);
@@ -120,7 +131,7 @@ function header() {
   text('wind',t('wind')+' '+(both?arrow(-wind):'')+arrow(wind)+(s.wind[s.turn+1]?'  › '+arrow(s.wind[s.turn+1]):''));
   const direction=d=>t(({1:'right','-1':'left',3:'down','-3':'up'})[d]);
   $('wind').setAttribute('aria-label',[t('wind'),wind&&direction(wind),both&&direction(-wind),
-    s.wind[s.turn+1] && t('windNext')+' '+direction(s.wind[s.turn+1])].filter(Boolean).join(' '));
+    s.wind[s.turn+1] && t('windNext')+' '+direction(s.wind[s.turn+1])].filter(Boolean).join(', ').replace(', ',' '));
   text('water',t('water')+' '+s.water+'/'+capacity(s)+(s.outcome?'':' +'+spring(s)));
   const pips=document.createElement('span');
   pips.setAttribute('aria-hidden','true');
@@ -174,7 +185,6 @@ function map() {
   $('map').setAttribute('aria-label',t('map'));
   // Before the first win one chapter is enough to see.
   const calm=!Object.keys(data.fires).length;
-  $('next').disabled=selected.index===(calm?2:campaign.length-1);
   for(const m of calm?campaign.slice(0,3):campaign) {
     if(m.index%3===0) {
       const name=document.createElement('b');
@@ -184,10 +194,13 @@ function map() {
     const b=document.createElement('button'), got=data.fires[m.id];
     const status=got?'cleared':available(data,m)?'open':'shut';
     b.dataset.status=status;
-    b.textContent=(m.index+1)+(got?' ✓':status==='shut'?' 🔒':'');
-    const stars=document.createElement('span');
-    stars.textContent=m.goals.map(g=>got?.includes(g)?'★':'☆').join('');
-    b.append(stars);
+    // Stars only where a win has earned or missed them. A dim number is locked.
+    b.textContent=m.index+1;
+    if (got) {
+      const stars=document.createElement('span');
+      stars.textContent=m.goals.map(g=>got.includes(g)?'★':'☆').join('');
+      b.append(stars);
+    }
     b.id='fire'+m.index;
     b.setAttribute('aria-label',[m.index+1,t(m.id),t(status),(got?.length??0)+'/3'].join(' · '));
     pressed(b,selected===m);
@@ -216,7 +229,7 @@ function savedButtons(id,...records) {
     if (!record) return;
     const title=record.fireId?t(record.fireId):record.day||locationName(record);
     text(key,t(id)+' · '+title);
-    button.onclick=()=>load(record,id==='watch');
+    button.onclick=()=>{ snd.release(); load(record,id==='watch'); };
   });
 }
 // Where the player is: an unfinished fire, else the next one to win.
@@ -248,15 +261,13 @@ function menu() {
   recap();
   map();
   text('title',t('title'));
-  text('eyebrow',t('subtitle'));
-  $('prev').hidden=$('next').hidden=daily;
-  $('prev').disabled=selected.index===0;
-  text('where',daily?state.day+' UTC · '+locationName(state):missionNo(state)+t(selected.id));
+  text('eyebrow','');
+  text('where',daily?new Date(state.day+'T00:00Z').toLocaleDateString(lang()==='tr'?'tr':'en-GB',{day:'numeric',month:'short',timeZone:'UTC'})+' · '+locationName(state):missionNo(state)+t(selected.id));
   const intro=(!daily && lessons(selected)) || t(villages[state.level]+'Info');
   const old=!daily && selected.index%3===0 && data.fires[selected.id] && data.best[state.level];
-  const mark=best(state)?t('best',{n:best(state)}):old?t('credit',{n:old}):'';
-  const help=!daily && bonuses(t,state);
-  text('problem',[locked?t('locked'):'',intro,mark,daily?t('dailyRule')+' '+dailyRecord(t,data):help && t('helpNext')+': '+help].filter(Boolean).join(' '));
+  // The score keeps its word with it at the end of a line.
+  const mark=best(state)?t('best',{n:best(state)}).replaceAll(' ','\u00a0'):old?t('credit',{n:old}):'';
+  text('problem',[locked?t('locked'):'',intro,mark,daily?t('dailyRule')+' '+dailyShort(t,data):''].filter(Boolean).join(' '));
   goalList('goals',state,data.fires[selected.id]??[]);
   // One slot holds the unfinished fire, so a new one deletes it. Resume leads.
   // The other button says what it deletes.
@@ -265,7 +276,7 @@ function menu() {
   captioned('play',t(again?'startOver':'play'),
     kept && t('drops',{name:kept.fireId?t(kept.fireId):kept.day,n:kept.moves.length+1}),
     !daily && !locked && unspent(data.town,data.tool));
-  $('play').className=kept?'':'primary';
+  $('play').className=kept?'quiet':'primary';
   $('resume').className=kept?'primary':'';
   $('play').disabled=locked;
   const revision=data.revision;
@@ -273,9 +284,7 @@ function menu() {
   if (daily) savedButtons('resume',data.dailyCurrent,data.campaignCurrent,data.current);
   else savedButtons('resume',data.campaignCurrent,data.current,data.dailyCurrent);
   savedButtons('watch',data.campaignLast,data.last);
-  $('legacy').hidden=$('resumeOld').hidden && $('watchOld').hidden;
-  text('tool',t('kit')+' · '+t(state.tool));
-  $('tool').disabled=daily;
+  $('legacy').hidden=$('resumeOld').hidden && $('resumeDaily').hidden;
   $('roofs').replaceChildren();
   if (daily) roofs();
 }
@@ -331,7 +340,8 @@ function town(view='people',before) {
   achievements('milestones',t,lang(),before,data.ledger);
   showTown({t,lang:lang(),d:data,v,tab,dry,board,select,buy,settled:s?.outcome && s,show:unlocked,later,before,
     pending:Boolean(pending),over:run?.over,survived:run?.survived??0});
-  goalList('townGoals',board,data.fires[board.fireId]??[]);
+  // With evenings to spend the neighbours come first.
+  $('continue').className=v.evenings && !pending && !run?.over?'':'primary';
   $('continue').onclick=()=>{
     if (!dry && pending) load(pending,false);
     else begin(board,false,revision);
@@ -340,8 +350,6 @@ function town(view='people',before) {
   $('seasonReplay').onclick=()=>load(save(s),true);
   $(view==='people' && !before?'continue':'panel').focus?.({preventScroll:true});
 }
-$('prev').onclick=()=>{selected=campaign[selected.index-1];menu();};
-$('next').onclick=()=>{selected=campaign[selected.index+1];menu();};
 $('daily').onclick=()=>{daily=true;menu();};
 $('campaign').onclick=()=>{daily=false;menu();};
 
@@ -359,7 +367,9 @@ function preferences() {
     const row=document.createElement('p');
     row.setAttribute('role','group');
     row.setAttribute('aria-label',t(id==='tool'?'kit':id));
-    row.append(t(id==='tool'?'kit':id),document.createElement('br'));
+    const name=document.createElement('b'), choices=document.createElement('span');
+    name.textContent=t(id==='tool'?'kit':id);
+    row.append(name,choices);
     for (const [i,value] of values.entries()) {
       const b=document.createElement('button');
       b.id='pref-'+id+'-'+value;
@@ -372,9 +382,13 @@ function preferences() {
       }
       pressed(b,data[id]===value);
       b.onclick=()=>change(id,value);
-      row.append(b);
+      choices.append(b);
     }
-    if (id==='tool') row.append(document.createElement('br'),t('gearRule'));
+    if (id==='tool') {
+      const rule=document.createElement('small');
+      rule.textContent=t('gearRule');
+      row.append(rule);
+    }
     $('prefs').append(row);
   }
 }
@@ -385,7 +399,15 @@ function pause() {
   const m=mission(state.fireId);
   text('rule1',t('rule1',{n:state.sparks[7].length}));
   goalList('progress',state,data.fires[m?.id]??[]);
-  if(m && !dry && screen==='game' && !$('progress').hidden) $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
+  // The map already lists the goals of the fire it shows.
+  if (screen!=='game') $('progress').hidden=true;
+  // Where a goal counts heat or spares, say how much there is so far.
+  if(m && !dry && screen==='game' && !$('progress').hidden && m.goals.some(goal=>/^(heat|spare)/.test(goal))) $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
+  // What the fire screen leaves out: where this is, what wins it and what helps.
+  const fire=screen==='game', helping=fire?bonuses(t,state):'';
+  $('thisFire').hidden=$('barKey').hidden=!fire;
+  text('thisFire',fire?[missionNo(state)+(m?t(m.id):state.day??locationName(state)),t('goal')].join('. ')+'.'+(helping?' '+t('helping')+': '+helping+'.':''):'');
+  text('barKey',t('barKey'));
   $('special').replaceChildren();
   for(const rule of m?.rules??[]) {
     const p=document.createElement('p');
@@ -397,6 +419,10 @@ function pause() {
   $('return').focus?.({preventScroll:true});
   preferences();
   $('leave').hidden=previous!=='game';
+  // The first fires stay clear of it. Ending the advice is one tap away here.
+  $('skip').hidden=previous!=='game' || !guiding || !coach.step || coach.step==='done';
+  $('closeRule').hidden=!parts(data).watch;
+  $('replays').hidden=previous!=='menu' || $('watch').hidden && $('watchOld').hidden;
   text('leave',t(film?'menu':'leave'));
   text('return',t(previous==='game'?'resume':'close'));
 }
@@ -404,10 +430,14 @@ function resume() {
   snd.release();
   if (previous==='menu') menu();
   else if (previous==='town') town(tab);
-  else show('game');
+  else {
+    show('game');
+    // The phone may have turned while this was paused.
+    renderOrder();
+  }
   $('pause').focus?.({preventScroll:true});
 }
-$('pause').onclick=$('tool').onclick=pause;
+$('pause').onclick=pause;
 $('return').onclick=resume;
 $('leave').onclick=()=>{
   if (!film && !dry) rec?.end('left',{turn:pass?.next.turn??state.turn});
@@ -415,6 +445,8 @@ $('leave').onclick=()=>{
   if (dry) town(); else menu();
 };
 onLeave(()=>{ if (!auto && screen==='game') pause(); });
+// Reduced motion draws only on a change, and a browser may drop the picture of a hidden page.
+page.addEventListener('visibilitychange',()=>{ dirty=true; });
 addEventListener('keydown',event=>{
   if (owner.active && !onControl(event) && isPauseKey(event)) {
     if (screen==='game') pause();
@@ -483,6 +515,7 @@ function selectRoof(i) {
   if (pass||film) return;
   if (guiding && burning(state.heat[i])) coach.roof();
   post=i;
+  looked=-1;
   selectJob('line');
   cue(replies.some(r=>r.action!==r.plan)?'answer':'select');
 }
@@ -501,7 +534,13 @@ function toggle(i) {
   if (i!==owner) {
     if (pair.includes(i)) pair=pair.filter(j=>j!==i);
     else if (owner>=0) pair=[owner,i];
-    else pair=[...pair.slice(1-size()),i];
+    else if (pair.length<size()) pair=[...pair,i];
+    else {
+      // The advice names who leaves. Else the latest pick gives way.
+      const {swap}=guiding?coach.judge(state,post,pair,call,dispatch(state,order(),replies),t):{};
+      const out=swap?.who===i?swap.out:pair.at(-1);
+      pair=[...pair.filter(j=>j!==out),i];
+    }
   }
   if (!pair.includes(call)) {
     call=undefined;
@@ -509,8 +548,9 @@ function toggle(i) {
   }
   speak(i);
   asked=true;
+  looked=i;
   renderOrder();
-  cue(replies[i].action===replies[i].plan?'select':'answer',motion()?$('crew'+i):null);
+  cue(replies[i].action===replies[i].plan?'select':'answer');
 }
 function order() {
   const [a,b,c]=pair.toSorted((x,y)=>x-y);
@@ -542,15 +582,21 @@ function orders(s) {
   // Each job this fire can offer keeps its place, also when it is not on offer.
   const open=jobs(s,post), choices=m?['line','shed','promise','river'].filter(key=>key==='line' || m.rules.includes(key)):open;
   $('jobs').replaceChildren();
-  $('jobs').hidden=choices.length===1;
   if(choices.length>1) for(const key of choices) {
     const b=document.createElement('button');
     b.textContent=label(t,'ask',key);
     b.id='ask'+key;
     b.disabled=Boolean(pass||film) || !open.includes(key);
+    // The well is what everyone does. The rest stand where they happen.
+    // An owner who stands there for the goat keeps the shed too.
+    b.dataset.away=String(key==='line' || b.disabled || !asked || key==='shed' && pair.includes(post) && replies[post].action==='rescue');
+    const spot=key==='river'?lie.at([lie.dock,lie.river+.75],.3):lie.at(lie.home(key==='shed'?post:Math.max(0,required(s,post,'promise'))));
+    b.style.setProperty('--x',spot[0]+'px');
+    b.style.setProperty('--y',spot[1]+'px');
     pressed(b,key===job);
     b.onclick=()=>{
-      selectJob(key);
+      // Tap it again to go back to the well.
+      selectJob(key===job?'line':key);
       cue('select');
       $('ask'+key).focus?.({preventScroll:true});
     };
@@ -571,13 +617,10 @@ function orders(s) {
     if (when[lesson]===s.turn) tip=tipFor(m,lesson);
   }
 
-  // Keep each row's space for the whole fire. It comes and goes between taps.
-  const keep=(name,on)=>$('game').classList.toggle(name,Boolean(on));
-  keep('hasGuide',guiding);
-  keep('hasNews',guiding && s.fireId==='buckets');
-  keep('hasJobs',m?.rules.some(rule=>rule!=='goat'));
-  keep('hasFavour',!film && s.prep?.favours?.length);
-  keep('hasMarks',['favours','covers','restored'].some(key=>s.prep?.[key]?.length));
+  // The picture has room for one sentence, so it takes the first new rule.
+  const fresh=m && !film && !s.turn?m.rules.filter(k=>!data.seenRules?.includes(k)):[];
+  taughtNow=film || guiding || !m?'':fresh.length?t(fresh[0]+'Tip',fresh[0]==='goat'?goatNames(s):{})
+    :when[m.lesson]===s.turn || m.lesson==='wind' && !s.turn && !data.seenRules?.length?t(m.lesson+'Tip'):'';
   text('tip',tip);
 }
 // Say why the owner of the chosen roof will not take the shed down.
@@ -625,7 +668,7 @@ function showGuide() {
   const plan=guiding && pair.length===size()?dispatch(state,order(),replies):undefined;
   const prompt=guiding?coach.prompt(state,pair,speaker,replies,t,plan,post,call):'';
   $('guide').hidden=!prompt;
-  $('skip').disabled=$('readAnswer').disabled=false;
+  $('readAnswer').disabled=false;
   $('readAnswer').hidden=coach.step!=='read';
   text('prompt',prompt);
   $('game').dataset.step=prompt?coach.step:'';
@@ -641,12 +684,17 @@ $('readAnswer').onclick=()=>{
 $('skip').onclick=()=>{
   coach.skip();
   rememberTips();
-  // Everything appears at once, in the space it already had.
-  renderOrder();
+  // Back to the fire, which draws itself again without the advice.
+  resume();
   $('roofs'+post).focus?.({preventScroll:true});
 };
 addEventListener('pagehide',rememberTips,true);
 // No roof burns and the fire goes on. Say what ends it and what to do now.
+// The same for the fire screen, in one sentence.
+function calm(s) {
+  const i=threatened(s), by=i<0?'':wetBy(s,i);
+  return i<0?t.count('waitSafe',toHold(s)):t(by==='shed'?'waitShed':by?'waitWet':'waitRest',{name:names[i],own:t('own'+i)});
+}
 function toWait(s) {
   const i=threatened(s), by=i<0?'':wetBy(s,i);
   // The guide gives the advice while it is on. This line gives the state.
@@ -656,6 +704,10 @@ function toWait(s) {
 }
 function renderOrder() {
   dirty=true;
+  // Measure with the right row of buttons showing. Everything lies by this.
+  $('send').parentElement.hidden=Boolean(film);
+  $('film').hidden=!film;
+  survey();
   if (guiding) coach.picked(pair.length===size());
   restage();
   header();
@@ -695,12 +747,20 @@ function renderOrder() {
   const calls=$(guiding?'guideCalls':'calls');
   $('calls').replaceChildren();
   $('guideCalls').replaceChildren();
+  // On a guided fire a favour would take the owner away from the goat.
+  const freeing=i=>guiding && replies[i].action==='rescue' && advice(s).goat;
   for (const i of s.favours??[]) {
-    if (film || pass || !pair.includes(i) || (i!==call && replies[i].action===replies[i].plan)) continue;
+    if (freeing(i) || film || pass || !pair.includes(i) || (i!==call && replies[i].action===replies[i].plan)) continue;
     const b=document.createElement('button');
     b.id='call'+i;
     const words=t(i===call?'undoCall':'call',{name:names[i]});
-    b.textContent=guiding && i!==call?t('callShort',{name:names[i]}):words;
+    b.textContent=t(i===call?'undoHere':'callHere');
+    // It takes the place of their answer: beside them at home, above them in line.
+    const act=replies[i].action, spot=lie.stand(i,pair.indexOf(i),act,post,size());
+    const [x,y]=lie.at(spot), away=act!=='rescue' && spot.join()!==lie.home(i).join();
+    // Beside a rescuer lies the goat, so it goes on their other side.
+    b.style.setProperty('--x',Math.max(4,Math.min(lie.w-68,x+(act==='rescue'?-92:away?-46:15)))+'px');
+    b.style.setProperty('--y',y-lie.person*(away?1.05:.3)-46+'px');
     b.setAttribute('aria-label',words);
     b.onclick=()=>{
       call=call===i?undefined:i;
@@ -747,7 +807,7 @@ function renderOrder() {
     }
   }
   roofs(preview);
-  let effect=film?t('fill'):job==='river'?t('pickRiver'):s.heat.some(burning)?t('solo'):toWait(s);
+  let effect=film?restWords(s):job==='river'?t('pickRiver'):s.heat.some(burning)?t('solo'):toWait(s);
   if (plan) {
     // The box holds two rows. A promise and the well come first, and a sixth
     // item is left out. The roofs and the cards show it too.
@@ -777,14 +837,173 @@ function renderOrder() {
   // One place above Send. The tip holds it until there is an order to judge.
   $('tip').hidden=!$('tip').textContent || Boolean(plan || film);
   $('effect').hidden=!$('tip').hidden;
-  $('send').parentElement.hidden=Boolean(film);
-  $('film').hidden=!film;
   $('back').disabled=s.turn===0;
   $('advance').disabled=false;
   $('send').disabled=!ready || Boolean(pass);
-  text('send',t(ready?(job==='river'?'sendThree':'send'):['','one','two','three'][size()-pair.length]));
-  text('fill',t('fill')+(s.due>=0?' · ♥→0':''));
+  text('send',t(ready?(job==='river'?'sendThree':plan.actions.some(a=>['home','watchRoof','screen','pump','dry'].includes(a))?'sendAs':'send'):['','one','two','three'][size()-pair.length]));
+  text('fill',restWords(s)+(s.due>=0?' · ♥→0':''));
   $('fill').disabled=Boolean(pass);
+  if (screen==='game') scene(plan,preview);
+}
+// What a rest really brings: four from the hands, the spring's one, up to the brim.
+function restWords(s) {
+  const n=s.outcome?0:play(s,[]).water-s.water;
+  return n?t('fill',{n}):t('fillFull');
+}
+const nightWords=()=>falls(state)?t.count('nightTrack',falls(state)):t('nightClear');
+const windWords=()=>$('wind').getAttribute('aria-label');
+function remark(words) {
+  remarkText=words;
+  sentence();
+}
+// The picture, its corner and the one sentence under it.
+const beatWords={kept:'beatKept',broken:'beatBroken',pledged:'beatPledged',ignored:'beatIgnored',freed:'beatFreed',spareGone:'beatSpare',lostHome:'beatHome'};
+let shown={};
+function scene(plan,preview) {
+  shown={plan,preview};
+  remarkText='';
+  const s=state, open=Boolean(asked || film || pass), beats={}, tones={};
+  for (const {i,key} of moment.beats) if (beatWords[key]) {
+    beats[i]=t(beatWords[key]);
+    tones[i]=['kept','freed','pledged'].includes(key)?'good':'bad';
+  }
+  // The engine lists the order by name, not by who was tapped first.
+  const ids=pair.toSorted((a,b)=>a-b), done=i=>plan?.actions[ids.indexOf(i)] ?? replies[i].action;
+  let point;
+  // Fire 2 opens on the goat, so the hand shows the roof and then its owner.
+  if (guiding && coach.step!=='done' && !pass && (s.fireId==='buckets'?s.turn<2:!s.turn)) {
+    if (!asked && s.heat.some(burning)) point={roof:post};
+    else if (asked && pair.length<2) {
+      // Someone from the pair the guide would praise, so it never has to take a pick back.
+      const {goat,good}=advice(s), fits=o=>o.roof===post && o.plan.actions.every(action=>action==='line' || action==='rescue') && pair.every(j=>o.move.slice(1,3).includes(j));
+      const best=good.find(fits), owner=goat && s.goat;
+      const i=best?.move.slice(1,3).includes(owner) && !pair.includes(owner)?owner:best?.move.slice(1,3).find(j=>!pair.includes(j)) ?? replies.findIndex((r,j)=>r.action==='line' && !pair.includes(j));
+      if (i>=0) point={person:i};
+    }
+  }
+  paint(lie,{s,post,open,pair,replies,plan,preview,job,shows,film,point,done,busy:pass,freeing:guiding && advice(s).goat,call,beats,tones,moods:moment.moods});
+  // A season's fires earn no stars. The first two fires show the goal itself,
+  // and the stars once the guide is done.
+  const hold=toHold(s);
+  paintCorner({s,aims:dry || stage?[]:aims(t,s),goal:!stage || film?'':hold>0?t.count('holdShort',hold):t('goalShort'),
+    night:nightWords(),label:windWords(),shows,film:Boolean(film || pass)});
+  for (const i of sites) {
+    const roof=$('roofs'+i), who=$('crew'+i), k=open?pair.indexOf(i):-1;
+    const [x,y]=lie.at(lie.house(i),1), [px,py]=lie.at(lie.stand(i,k,done(i),post,size()));
+    for (const [b,left,top] of [[roof,x,y],[who,px,py]]) {
+      b.style.setProperty('--x',left+'px');
+      b.style.setProperty('--y',top+'px');
+    }
+    who.dataset.home=String(k<0);
+  }
+  $('board').style.setProperty('--column',lie.column*lie.k+'px');
+  $('board').style.setProperty('--person',lie.person+'px');
+  $('game').dataset.ready=String(!$('send').disabled);
+  // With nothing to wet or put out, Rest is the move.
+  $('game').dataset.rest=String(!film && !pass && !pair.length && !s.heat.some(burning) && threatened(s)<0);
+  sentence();
+}
+// What matters most now, in one sentence. A face goes with it if someone says it.
+function line() {
+  const s=state, {plan,preview}=shown, own=i=>t('own'+i), fallen=heat=>sites.filter(i=>s.heat[i]!==RUIN && heat[i]===RUIN);
+  const list=ids=>ids.map(i=>names[i]).join(t('and'));
+  const quote=i=>{
+    const r=replies[i];
+    if (r.action===r.plan) { const {quote}=says(i); return {who:i,text:quote.slice(quote.indexOf('“'))}; }
+    if (job==='shed' && i===post && !film && shedRefusal(s)) return {who:i,text:shedRefusal(s)};
+    return {who:i,text:t(r.action==='watchRoof'?s.gap===i?'sayGap':'sayStay'
+      :r.action==='screen' && r.reason==='norm:risk'?'sayHot':label(k=>k,'say',r.action))};
+  };
+  if (remarkText) return {text:remarkText};
+  if (film) return moment.beats.length?{who:moment.beats[0].i,text:moment.beats[0].text}:quote(speaker);
+  const tip=guiding?$('prompt').textContent:'';
+  if (plan) {
+    const lost=fallen(preview.heat), dry=crew(order()).filter((_,k)=>plan.actions[k]==='dry');
+    if (guiding) {
+      const {text,ok,falls,change}=coach.judge(s,post,pair,call,plan,t), no=crew(order()).find(i=>replies[i].action!==replies[i].plan);
+      if (dry.length && (ok || !text)) return {text:s.water?t('drySay',{name:list(dry)}):t('dry')};
+      if (!s.turn && no===undefined && (ok || !text)) return {text:t('guideSend')};
+      // The home that falls is marked on the picture, so say what saves it.
+      if (text) return {text:falls?change:text};
+      // Nobody at this roof does as well, so name the roof that matters.
+      return {text:coach.tip(s,t)};
+    }
+    const worn=sites.filter(i=>s.energy[i] && !preview.energy[i]);
+    const first=[
+      lost.length && t('stillFalls',{name:list(lost)}),
+      s.due>=0 && preview.kept===s.kept && t('breaksWord',{name:names[s.due]}),
+      job==='promise' && plan.due<0 && t('noDeal'),
+      job==='river' && !plan.trip && t('failedTrip'),
+      goatStays(plan,preview) && t('goatStays',{own:own(s.goat)}),
+      dry.length && t('dryFor',{name:list(dry)}),
+      worn.length && t(!s.day && closeTold && worn.some(i=>closeness[i] && !moment.worn.has(i))?'tires':'tiresOnly',{name:list(worn)}),
+      job==='promise' && t('owesNext',{own:own(plan.due)}),
+      plan.gap>=0 && t('costShed'),
+      job==='river' && t('lastBoat'),
+      s.due>=0 && t('willKeep'),
+    ].find(Boolean);
+    return first?{text:first}:quote(speaker);
+  }
+  if (asked) {
+    const agrees=looked>=0 && replies[looked].action===replies[looked].plan;
+    if (looked>=0 && !agrees) return quote(looked);
+    if (guiding && coach.step==='pick') return {text:pair.length?t('guideOne'):tip};
+    if (agrees && pair.includes(looked)) return quote(looked);
+    if (guiding) {
+      // Energy is over everyone's head now, so this is when to say what it is.
+      if (!pair.length && stage?.news==='energy') return {text:t('newEnergy')};
+      const {goat,roof}=advice(s);
+      if (goat && roof===post) return {text:tip};
+    }
+    if (job!=='line') return {text:job==='shed' && shedRefusal(s) || t(job+'Tip')};
+    return {text:t(job==='river'?'pickRiver':'pickFor',{own:own(post)})};
+  }
+  const falling=fallen(play(s,[]).heat);
+  if (guiding) return {text:guided(s,tip,falling.length>0)};
+  if (s.due>=0) return {who:s.due,text:t('dueNow',{own:own(s.due)})};
+  if (taughtNow) return {text:taughtNow};
+  if (falling.length) return {text:t('fallsNow',{name:list(falling)})};
+  const bad=moment.beats.find(b=>['lostHome','gone','broken'].includes(b.key)) ;
+  if (bad) return {who:bad.i,text:bad.text};
+  // The first fire that shows stars instead of the goal says what they are.
+  if (s.turn<2 && s.fireId && !dry && data.paced===true && Object.keys(data.fires).length===2) return {text:t('starsHere')};
+  if (!s.heat.some(burning)) return {text:calm(s)};
+  const next=s.sparks.findIndex((wave,k)=>k>=s.turn && wave.some(([i])=>i!==s.gap));
+  if (next>s.turn+1) return {text:t('farSparks',{n:next+1,name:list(s.sparks[next].map(([i])=>i))})};
+  return {text:t('whichRoof')};
+}
+// Before a roof is tapped. The words and the hand always mean the same roof.
+function guided(s,tip,falling) {
+  if (coach.step!=='evening' || falling) return tip;
+  const {kind,roof,goat,call}=advice(s), first=s.fireId==='buckets', part=stage?.news, lit=s.heat.filter(burning).length;
+  // Fire 1 leaves out what is not in the picture yet: embers are told by the
+  // roof they hit, energy when the numbers show, trust by who refuses for it.
+  // The first roof is often not the goat's. One pair can carry there and free it.
+  if (part==='goat' && goat && s.goat>=0) return t('goatFirst',{own:t('own'+s.goat),roof:t('own'+roof)});
+  if (part && !(first && ['trust','energy','embers'].includes(part))) return newsText(t,part,s);
+  if (goat || call!==undefined) return tip;
+  if (!lit) {
+    if (kind==='hold') return t.count('waitSafe',toHold(s));
+    if (kind!=='wet') return tip;
+    return s.water<2?t('guideLow',{name:names[roof],own:t('own'+roof)}):!first || s.turn<4?t('guideWet',{name:names[roof]}):t('waitChoose');
+  }
+  if (first && s.turn===1 && s.heat[roof]>1 && s.heat[roof]<SPREAD) return t('guideNotch',{name:names[roof],own:t('own'+roof)});
+  // Three turns with a hand to follow. Then which roof is the player's choice
+  // on fire 1, which forgives it. On fire 2 the hottest roof often loses.
+  if (first && s.turn>2 && lit+Number(threatened(s)>=0)>1 && ['cool','wet'].includes(kind)) return t('whichRoof');
+  return kind==='wet' && !s.heat[roof]?t('guideWet',{name:names[roof]}):coach.tip(s,t);
+}
+function sentence() {
+  const {who,text:words,more}=line();
+  const text=document.createElement('p');
+  text.textContent=words;
+  if (more) {
+    const small=document.createElement('small');
+    small.textContent=more;
+    text.append(small);
+  }
+  $('say').dataset.voice=String(who!==undefined);
+  $('say').replaceChildren(...(who===undefined?[]:[face(who,moment.moods[who],44)]),text);
 }
 
 // Putting the house out leaves the goat inside. Say so while the owner can
@@ -833,6 +1052,7 @@ function begin(s,resuming=false,revision=data.revision) {
 }
 function nextOrder() {
   asked=false;
+  looked=-1;
   pair=[];
   job='line';
   // The roof the guide is about to name.
@@ -858,7 +1078,8 @@ function commit(move) {
   })) return conflict();
   checkpointId=stamp(data,next,dry);
   cue(plan.cool.some(Boolean)?'pass':'select');
-  pair=crew(move);
+  // Everyone keeps the place they walked to.
+  if (crew(move).join()!==pair.toSorted((a,b)=>a-b).join()) pair=crew(move);
   pass={plan,next,u:0,at:performance.now()};
   if (!move.length || !motion() || !draw) return settle();
   // Keep the committed preview in place until the water lands.
@@ -916,6 +1137,8 @@ function finish() {
   achievements('honours',t,lang(),result?.before,data.ledger);
   text('dailyStreak',s.day?dailyRecord(t,data):'');
   $('lesson').hidden=dry;
+  // The village and its map are one tap away. A daily and a replay have no village to go to.
+  $('home').hidden=!s.day && !replaying;
   $('retry').hidden=dry;
   const revision=data.revision;
   // After the very first win nothing here should read as a warning.
@@ -932,9 +1155,11 @@ function finish() {
     }
     begin(s.fireId?setup(data,mission(s.fireId),s.seed):start(s),false,revision);
   };
-  const summary=t('result',{n:6-losses(s),turns:s.turn,points:score(s)})+' · '+t('best',{n:best(s)});
+  const summary=t('result',{points:score(s)})+' · '+t('best',{n:best(s)});
   text('report',dry ? t('survived',{n:result?.survived??tonight(data,true).survived,best:data.ledger.dryBest})
     : summary);
+  // Dry season has no sum to open.
+  $('report').tabIndex=dry?-1:0;
   text('lesson',t('damage',{n:s.damage,trust:s.trust.reduce((a,b)=>a+b)*5,water:s.water*3,
     saved:(6-losses(s))*200, win:s.outcome==='won'?1000:0, time:15*(LIMIT-s.turn)}));
   goalList('results',s,earned(s),!replaying && result?.first);
@@ -971,6 +1196,7 @@ function load(record,watch) {
   }
 }
 function frame(turn) {
+  survey();
   state=replay({...film,moves:film.moves.slice(0,turn)});
   recap();
   const move=film.moves[turn];
@@ -991,10 +1217,10 @@ function animate(now) {
     last=now;
     if (motion()) time+=dt;
     if (pass) {
-      pass.u=Math.max(0,(now-pass.at)/480);
+      pass.u=Math.max(0,(now-pass.at)/750);
       if (pass.u>=1 || !motion()) settle();
     }
-    draw?.(state,post,pair,time,motion()?dt:1,data.look,pass,replies);
+    draw?.(state,screen!=='game' || asked || film || pass?post:-1,screen==='game' && !asked && !film?[]:pair,time,motion()?dt:1,data.look,pass,replies,screen==='game'?lie:null);
     dirty=false;
   }
   requestAnimationFrame(animate);

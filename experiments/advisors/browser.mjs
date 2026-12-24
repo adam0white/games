@@ -892,7 +892,8 @@ if (!ONLY || ONLY === 'polish') {
     const ink = window.__ink = [], P = CanvasRenderingContext2D.prototype, real = P.fillText; window.__watch = [];
     P.fillText = function (txt, x, y, ...rest) {
       if (this.canvas.id !== 'c' || !window.__watch.some(w => w.text === txt && this.font.includes(w.font))) return real.call(this, txt, x, y, ...rest);
-      const m = this.getTransform(), w = this.measureText(txt).width, q = m.transformPoint({ x, y: y - 9 }), W = Math.max(1, Math.ceil(w * m.a)), H = Math.ceil(18 * m.d);
+      // a centred line starts half its width to the left of x: sampled from x, half the box is empty (WebKit's lighter ink then fell under the limit)
+      const m = this.getTransform(), w = this.measureText(txt).width, q = m.transformPoint({ x: this.textAlign === 'center' ? x - w / 2 : x, y: y - 9 }), W = Math.max(1, Math.ceil(w * m.a)), H = Math.ceil(18 * m.d);
       const a = this.getImageData(q.x, q.y, W, H).data; real.call(this, txt, x, y, ...rest); const b = this.getImageData(q.x, q.y, W, H).data;
       let px = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 200) px++;
       ink.push({ text: txt, share: px / (W * H), x: q.x / m.a, y: q.y / m.d });

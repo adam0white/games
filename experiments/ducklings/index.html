@@ -324,7 +324,7 @@ import { PARS, swift } from './pars.js?v=1';
 import * as art from './art.js?v=6';
 import { icon } from './icons.js';
 import { edgeMark, spread, inReach } from './edge.js';
-import { t, lang, setLang, apply, langs, number } from './words.js';
+import { t, lang, setLang, apply, langs, number, duckName } from './words.js';
 import * as save from '../kit/save.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c, #quack' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -826,7 +826,7 @@ function finish() {
     // costs nothing but the picture.
     absent = [...s.lost, ...s.gone, ...s.line];
     if (absent.length) {
-      const names = absent.map(f => f.name).join(', ');
+      const names = absent.map(f => duckName(f.name)).join(', ');
       missedRow = document.createElement('span');
       missedRow.className = 'stat missed';
       if (won || absent.length <= MISSED_NAMES) {
@@ -1729,6 +1729,7 @@ function drawRoute(from, points, now) {
   drawRing(sx(x), sy(y), 13);
 }
 
+let waitRing = null; // where the road lesson last asked her to wait (check.mjs)
 function drawRoadGuide(now) {
   const road = s.hazards[0], v = view(road, s.t);
   const last = s.line.at(-1);
@@ -1740,24 +1741,27 @@ function drawRoadGuide(now) {
   if (!waitTouch && (v.warn || v.visible)) sawCar = true;
   const readyToCross = sawCar && carClear && tailCanCross(road, last?.delay ?? 0);
   if (waitTouch || s.mom.y < curb[1] - .11) {
-    showGuideLabel('roadCurb');
+    showGuideLabel(byKeys ? 'roadCurbKeys' : 'roadCurb');
     drawRoute([s.mom.x, s.mom.y], [curb], now);
     if (!help.shown) ghostFinger(g, sx(curb[0]), sy(curb[1]), u, time);
   } else if (s.mom.y >= road.y1 + .10) {
     showGuideLabel(tail.y <= road.y1 ? 'roadTail' : null);
     if (tail.y <= road.y1) drawRing(sx(tail.x), sy(tail.y), 18, '#bf8734');
   } else if (s.mom.y > road.y0) {
-    showGuideLabel('roadCross');
+    showGuideLabel(byKeys ? 'roadCrossKeys' : 'roadCross');
     drawRoute([s.mom.x, s.mom.y], [bank], now);
     if (last && tail.y <= road.y1) drawRing(sx(tail.x), sy(tail.y), 18, '#bf8734');
   } else if (readyToCross) {
-    showGuideLabel('roadCross');
+    showGuideLabel(byKeys ? 'roadCrossKeys' : 'roadCross');
     drawRoute([s.mom.x, s.mom.y], [bank], now);
     art.chevron(g, sx(bank[0]), sy(road.y) + 4 * dpr, 10 * dpr, 0);
     if (!help.shown) ghostFinger(g, sx(bank[0]), sy(bank[1]), u, time);
   } else {
     showGuideLabel('roadWait');
-    const x = sx(s.mom.x), y = sy(road.y0 - .035);
+    // The wait ring stays where the first ring stood, clear of the lane. It used to move up to the road's edge once she
+    // was near, and a player who followed it stood where the cars pass (2026-12-23 playtest: two hearts in 15 s).
+    const x = sx(s.mom.x), y = sy(curb[1]);
+    waitRing = curb[1];
     drawRing(x, y, 12, '#a95238');
     g.strokeStyle = '#a95238'; g.lineWidth = 3 * dpr; g.lineCap = 'round'; g.beginPath();
     for (const offset of [-3, 3]) { g.moveTo(x + offset * dpr, y - 5 * dpr); g.lineTo(x + offset * dpr, y + 5 * dpr); }
@@ -2099,9 +2103,9 @@ function drawAlbum() {
     c.width = 92; c.height = 80; c.setAttribute('aria-hidden', 'true');
     portrait(c, seen.at(-1) ?? lookOf(i), i, !known);
     button.dataset.name = NAMES[i]; button.disabled = !known;
-    button.setAttribute('aria-label', known ? t('albumCell', { name: NAMES[i], n: number(n), k: number(seen.length), total: number(LOOKS.length) }) : t('albumUnmet'));
+    button.setAttribute('aria-label', known ? t('albumCell', { name: duckName(NAMES[i]), n: number(n), k: number(seen.length), total: number(LOOKS.length) }) : t('albumUnmet'));
     const name = document.createElement('span'), small = document.createElement('small');
-    name.textContent = known ? NAMES[i] : '?'; name.setAttribute('aria-hidden', 'true');
+    name.textContent = known ? duckName(NAMES[i]) : '?'; name.setAttribute('aria-hidden', 'true');
     small.textContent = known ? (n ? '×' + number(n) + ' · ' : '') + number(seen.length) + '/' + number(LOOKS.length) : ''; small.setAttribute('aria-hidden', 'true');
     button.append(c, name, small);
     button.addEventListener('click', () => { albumPick = NAMES[i]; albumLook = seen.at(-1) ?? lookOf(i); drawAlbum(); $('albumBack').focus({ preventScroll: true }); $('albumCard').scrollTop = 0; });
@@ -2113,7 +2117,7 @@ let albumLook = null;
 function drawAlbumPage() {
   const i = NAMES.indexOf(albumPick), n = albumCounts()[i], seen = seenOf(i);
   portrait($('albumBig'), albumLook, i);
-  $('albumName').textContent = albumPick;
+  $('albumName').textContent = duckName(albumPick);
   $('albumHome').replaceChildren(graphic(countText(n === 1 ? 'albumHomeOnce' : 'albumHome', n), icon('nest') + '×' + number(n)),
     document.createTextNode(' · ' + t('look_' + albumLook)));
   $('albumLooks').replaceChildren(...LOOKS.map(look => {
@@ -2309,6 +2313,7 @@ function drawLeafClock(h) {
 window.ducklingsState = () => ({
   screen, mode, chapter: tab + 1, stage: s.stage, seed: s.seed, aiming: !!destination, need: s.endless ? null : LEVELS[s.stage].need, playing, paused, waiting: waitTouch, t: s.t, over: s.over, why: s.why, score: s.score, hearts: s.hearts,
   line: s.line.length, lost: s.lost.length, arrived: s.arrived.length, total: s.total, stars: stars(s), home: s.home, quackCool: s.quackCool,
+  waitRing,
   mom: { x: s.mom.x, y: s.mom.y, sx: sx(s.mom.x) / dpr, sy: sy(s.mom.y) / dpr },
   nest: s.nest ? { sx: sx(s.nest.x) / dpr, sy: sy(s.nest.y) / dpr } : null,
   lesson: !s.endless ? LEVELS[s.stage].lesson ?? null : null,

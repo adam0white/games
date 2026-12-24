@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { dailyPour, dailyBest, validBest, validFirst, firstStart, firstFinish, firstUnknown, streakNow, streakWin, STREAK_KEY, FIRST_KEY, DAILY_KEY, TARGETS, TARGETS_FROM, RULES_FROM } from './daily.js';
-import { create, step, starsFor, starsOff, starLimits, level, more, digest, LEVELS, MORE, MAX_TILT } from './sim.js';
+import { dailyPour, dailyBest, validBest, validFirst, firstStart, firstFinish, firstUnknown, streakNow, streakWin, STREAK_KEY, FIRST_KEY, DAILY_KEY, TARGETS, TARGETS_FROM, RULES_FROM, TOP_UP_FROM } from './daily.js';
+import { create, step, starsFor, starsOff, starLimits, level, more, digest, forecast, LEVELS, MORE, MAX_TILT } from './sim.js';
 const a = dailyPour(new Date('2026-11-24T00:00:00Z'));
 assert.deepEqual(a, dailyPour(new Date('2026-11-24T23:59:59Z')));
 assert.notEqual(a.seed, dailyPour(new Date('2026-11-25T00:00:00Z')).seed);
@@ -37,6 +37,23 @@ assert.equal(iv(1410, 1760, false).won, true, 'old rules: an overpour still in t
 assert.equal(iv(1410, 1760, true).why, 'over', 'settle: the overpour lands and loses');
 { const a = iv(1551, 1770, true), b = iv(1551, 1770, true, true); assert.equal(b.glass.n, a.glass.n, 'holding past the deadline adds nothing'); }
 { const s = create(1, 1, { settle: true }); for (let i = 0; i < 4000 && !s.over; i++) step(s, MAX_TILT); assert.ok(s.t < 15, `a dry jug held tipped ends at ${s.t.toFixed(1)} s`); }
+// topUp from TOP_UP_FROM (2026-12-23 playtest): a pour resting low in the band can be topped up. Earlier dailies end as before.
+assert.equal(dailyPour(new Date(TOP_UP_FROM + 'T00:00:00Z')).topUp, true);
+assert.equal('topUp' in dailyPour(new Date(Date.parse(TOP_UP_FROM + 'T00:00:00Z') - 1)), false);
+{
+  // Pour until the glass is just in the band, stop, and pour again 1.5 s after it comes to rest.
+  const play = topUp => {
+    const s = create(1, 1, { settle: true, ...(topUp ? { topUp } : {}) }), lo = s.L.target - s.L.band; let rested = 0;
+    for (let i = 0; i < 4000 && !s.over; i++) {
+      if (s.calm > 1.5) rested = s.glass.n;
+      step(s, forecast(s) < (rested ? s.L.target : lo + 1) ? MAX_TILT : 0);
+    }
+    return { stars: s.stars, rested, t: s.t };
+  };
+  const before = play(false), after = play(true);
+  assert.equal(before.rested, 0, 'old rule: counted after one second');
+  assert.ok(before.stars < 3 && after.rested > 0 && after.stars > before.stars, `topped up from ${before.stars} to ${after.stars} stars`);
+}
 // The first try (2026-12-22): a second record beside the best, in its own key. The best's record and rule are as above.
 {
   assert.notEqual(FIRST_KEY, DAILY_KEY);
