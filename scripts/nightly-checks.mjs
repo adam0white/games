@@ -48,8 +48,7 @@ export const CHECKS = [
   ['experiments/today/check.mjs', ['chromium']], // lab-7rr: daily links and friends' links record nothing before the first input
   ['experiments/vine/check.mjs', ['chromium'], [], 1200], // fifteen beds in real time plus three polish parts: 483 s in parts on the Mac (2026-12-22)
   ['experiments/bucketline/check.mjs', []], // no browser
-  // No browser. One line of the railway at a time: the whole gate takes longer than one check may (2026-12-24)
-  ...['meadow', 'river', 'hill', 'frost', 'gorge', 'coast'].map(line => ['experiments/nighttrain/check.mjs', ['20', `--line=${line}`], [], 1500]), // no browser
+  ['experiments/nighttrain/check.mjs', []], // no browser
   ['experiments/nighttrain/page.check.mjs', ['chromium'], [], 1200], // software WebGL draws a few frames a second
   ['experiments/threecrowns/check.mjs', []], // no browser
   ['experiments/threecrowns/puzzles.check.mjs', []], // no browser

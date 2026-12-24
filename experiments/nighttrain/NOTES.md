@@ -91,32 +91,31 @@ delivery has 2, downpour 26, rock 12, crossing 60.
 every line. It asserts only with 20 or more runs a line; below that it prints. `NT_CACHE=<file>` keeps HF answers
 between runs (delete it after any change to `people.js` or the adapter); `NT_FAST=1` skips the mid-game switches.
 
-**The whole gate has not passed in its final form.** The last version asserted at 20 runs on meadow (complete) and
-river (without the switches). Hill and frost passed at 20 on earlier versions. Gorge and coast were never asserted at
-20 by this version, and coast is the likely one to fail. To run it, from the root of the checkout, inside
-one `suite-lock` command: `node check.mjs 20` with `--line=meadow,river`, `--line=hill,frost`, `--line=gorge`, `--line=coast`.
+The whole gate passed on 2026-12-24 at 20 runs on every line, with the switches and the browserless tests, in 74 seconds
+on the Mac mini. The coast failed first ("too quiet": eight evenings in a row with nothing to settle). Its rules 2 plan
+went from twelve nights to eleven, with shorter works and more frost, and the check stayed as it was.
 
-Wins of 20, from several runs on 2026-12-23; meadow and river are from the final version, the others from earlier ones:
+Wins of 20 (careless, rota, driver and breaker win 0 everywhere):
 
-| line   | habit, rules 1 | habit, rules 2 | thrift | careful |
-|--------|---:|---:|---:|---:|
-| meadow | 20 | 10 | 0 | 20 |
-| river  | 17 | 1  | 1 | 18 |
-| hill   | 20 | 0  | 2 | 20 |
-| frost  | 19 | 0  | 0 | 20 |
-| gorge  | 7  | 1  | 0 | 19 |
-| coast  | 13 | 4  | 4 | 13 |
+| line   | habit, rules 1 | habit, rules 2 | thrift | careful | careful with three stars |
+|--------|---:|---:|---:|---:|---:|
+| meadow | 20 | 10 | 0 | 20 | 5 |
+| river  | 17 | 1 | 1 | 18 | 8 |
+| hill   | 20 | 0 | 2 | 20 | 3 |
+| frost  | 19 | 0 | 0 | 20 | 16 |
+| gorge  | 7 | 1 | 0 | 19 | 14 |
+| coast  | 13 | 4 | 5 | 16 | 12 |
 
-Wins of 8 with the final version, printed and not asserted (careless, rota, driver and breaker win 0 everywhere):
+The same runs, all the other bots:
 
 | line   | appease | habit | thrift | shopper | restful | careful | cold | spare nights |
 |--------|---:|---:|---:|---:|---:|---:|---:|---:|
-| meadow | 0 | 4 | 0 | 0 | 6 | 8 | 2 | 0.75 |
-| river  | 0 | 1 | 1 | 1 | 3 | 8 | 1 | 1.00 |
-| hill   | 0 | 0 | 1 | 1 | 1 | 8 | 0 | 0.63 |
-| frost  | 0 | 0 | 0 | 0 | 2 | 8 | 4 | 0.75 |
-| gorge  | 0 | 0 | 0 | 1 | 0 | 7 | 4 | -0.13 |
-| coast  | 2 | 1 | 2 | 2 | 3 | 4 | 2 | -2.63 |
+| meadow | 0 | 10 | 0 | 0 | 15 | 20 | 5 | 0.75 |
+| river  | 0 | 1 | 1 | 2 | 6 | 18 | 5 | 0.45 |
+| hill   | 0 | 0 | 2 | 4 | 1 | 20 | 0 | 0.55 |
+| frost  | 0 | 0 | 0 | 0 | 3 | 20 | 10 | 0.85 |
+| gorge  | 2 | 1 | 0 | 2 | 2 | 19 | 9 | 0.65 |
+| coast  | 4 | 4 | 5 | 9 | 11 | 16 | 6 | -0.05 |
 
 - careless: random jobs. rota: every crew on its own trade, every night. driver: insists on everything.
   breaker: promises whenever refused and never keeps a night off. appease: promises whenever refused and keeps what it can.
