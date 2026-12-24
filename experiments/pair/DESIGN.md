@@ -32,8 +32,11 @@ default), and which fit: parent, student, works, cooks, travels, has pets, outdo
 is not asked again; a link on the menu ("About you") opens it any time. These are never guessed: they shape the next
 draw (a question with `need` comes only when both ticked that tag; `boost` makes a question three times as likely when
 either did; `grown` questions are not asked when either is under 18) and add one idea line per tag to the other's
-cheat sheet. Gender is stored and steers nothing (no gendered gift lists). On two phones the details are shared with
-the partner (sealed) and the screen says so.
+cheat sheet. Gender picks the gift (owner, 2026-12-24; until then it steered nothing): for a woman or a man each
+detail line is the one written for that gender (`words.js` GENDERED), and with nothing ticked there is one general line.
+"Another" and "prefer not to say" keep the plain lines, and no question is gated on gender. The ideas are worked out on
+the phone that shows them. Nothing of this form goes to the lab (owner, 2026-12-24). On two phones a player's own
+details go to the partner's phone sealed (both phones draw the same questions from them), and the screen says so.
 
 ## The cheat sheet (not advertised)
 
@@ -113,7 +116,7 @@ off (`trace: false`); answer cards are still `role="radio"`, labelled "Answer n"
   builds, offers or shows a sheet. Limit: it is the same static code on both phones; a partner who reads the source or
   the storage can find out a sheet exists. Nothing of A's sheet ever goes to B's phone.
 - Fill for a lazy partner: About ... can be filled for the other player (one phone: for the other player; two phones:
-  for the partner, kept only on this phone). Their own answers win; filled lines say "you said".
+  for the partner, kept only on this phone and offered only where the ideas are shown). Their own answers win; filled lines say "you said".
 - Play style: from the picks alone, a kind word per player (Kindred spirit, Sharp eye, Open mind, Easy-going, Free spirit): never a score of a person.
 - Default names: two random animals (24, EN/TR) instead of "Player 1/2".
 - Share: the score and the address, never an answer.
@@ -134,8 +137,7 @@ off (`trace: false`); answer cards are still `role="radio"`, labelled "Answer n"
 
 ## Round 4 lab record
 
-rec.start: settings, language, mode, flow, n, about ids per seat (age band, gender id, tag ids; 'other' when filled by
-the partner). Events while a run is open: `round` {q, k, p, s, g, hit, mirror, ms, ch, them, mode, flow} per seat and
+rec.start: settings, language, mode, flow, n (until 2026-12-24 also the About you ids per seat, `about`; no longer sent). Events while a run is open: `round` {q, k, p, s, g, hit, mirror, ms, ch, them, mode, flow} per seat and
 question; `more` {sets}; `stop` {k}; `poke` {kind}; `argue` {v, kind, seats: [{p, push, give, win, loud}]}; `promo`
 {step, shown, tap} (slugs). Outside a run (own record): `promo` taps from the end screen and follows, `club` {kind:
 make|join}. End: score, of, best, rounds, sets, stopped, seconds, cues per seat {style, mirror, right, extra, them, ms,

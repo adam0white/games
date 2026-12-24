@@ -373,8 +373,8 @@ da o olur", "acele etmiyor", "devamına karar veriyor", "Yine: öğrendiniz mi?"
 - Round 6: the repeat memory (`pair:past:v1` and the PAST move) covers the first 160 bank rows. The bank has 118.
 - Round 6: a just-for-fun pick made in a game is in that game's final lab record. A reload before the game ends loses
   it (kit/lab.js keeps a run's events in memory). A pick on the end hub is sent at once.
-- Round 6: just-for-fun picks and details filled in for the partner go to the lab and the sheet only; they do not
-  change gift ideas. Cues (speed, changes of mind, nudges) change the play style and one sheet line, not the gifts.
+- Round 6: just-for-fun picks and details filled in for the partner do not change the ideas from picks (since
+  2026-12-24 the filled-in details stay on the phone and go to no record). Cues (speed, changes of mind, nudges) change the play style and one sheet line, not the gifts.
 - Round 6: the pick card's reason line can run to about nine words.
 - Round 6: a phone's own answer lives in memory until its LOCK is on the table (link.js keeps `picks` in memory and
   reads them back from the table after a reload; read in the code, 2026-12-04). Submit waits 260 ms, and the LOCK can
@@ -416,3 +416,27 @@ da o olur", "acele etmiyor", "devamına karar veriyor", "Yine: öğrendiniz mi?"
 ## 2026-12-14 — the roles heading names who is described (lab-bqfs)
 
 Filling in the other player's details, the roles heading said "Which fit you?". It now says "Which fit Robin?" (`tagsLabelFor`). `check.mjs` 90 passed; `page-check.mjs` 32 passed; the new heading has no assertion of its own. Not changed and waiting for the owner (lab-bqfs): the lab record carries details one player filled in for the other (`about[].by = 'other'`), including the age band.
+
+## 2026-12-24: the About you form stays off the server, and gender picks the gift
+
+Owner: "maybe we can switch to doing the gift thing locally so that tiny PII isn't sent to the server?" and "Gender would
+be useful for gift picking, use it." What left the phone before, read in the code: (1) every run's lab record held the
+age band, gender and ticks of each player, and of a player described by the other one; (2) on two phones a player's own
+details went to the partner sealed, and so did what they filled in for the partner; (3) a player who made an account has
+all this game's saves copied to it, as for every game.
+
+- (1) is gone: `labStart` sends the mode, the flow and the number of questions. Records already stored keep the old
+  values until they expire (180 days).
+- (2) What one player fills in for the other is no longer sent (move 8 is retired). A player's own details still go to
+  the partner, sealed with the pair key: both phones draw the same questions from both players' details, and the
+  partner's phone needs them for its ideas. The table server relays bytes it cannot read (check 9).
+- (3) is unchanged: it is the player's own backup, and dropping these keys would drop names and pairs too.
+- A question about something both share ("the kids") is only drawn when both ticked it, so its id in a round record still
+  hints at that tick.
+- Gender: `GENDERED` in `words.js` (18 ideas, EN and TR), chosen by `detailIds` in `sim.js`. The Turkish has not been read
+  by a native speaker.
+- A small phone shows one line from details or play style, so what somebody ticked now comes before the play style line.
+- Checks: `page-check.mjs` picks each gender on the real page and reads every lab record for the form (known bads
+  `gendermute`, `aboutlab`). `link-check.mjs` had stopped passing on `main`: the club calls had changed (`make`, and the
+  code in the body of `join`), and Paper Pitch waits for a tap on Join. The game was right in both. `ENGINE=webkit` runs
+  either check in Safari's engine.

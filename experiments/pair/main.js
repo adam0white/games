@@ -110,8 +110,8 @@ const voice = {
 
 // ---------------------------------------------------------------- lab and options
 // The lab hears (sim.js labStart, labRound, labEnd): the mode, each answer by its option id with whether the guess was
-// right, how long it took, how often it changed and which row came first; play styles; keep going and stop early; the
-// details players ticked, as ids, and who gave them. Never a name, a colour, a code, a seed, a pair or anything typed.
+// right, how long it took, how often it changed and which row came first; play styles; keep going and stop early.
+// Never a name, a colour, a code, a seed, a pair, anything typed, or anything from the About you form.
 // On two phones each phone tells only about its own player.
 const labRec = lab('pair', { lang, trace: false });
 const rec = home(labRec, { slug: 'pair', back: ['#menu > .card'], lang });
@@ -259,7 +259,7 @@ let lastOne = null; // the one-phone game before this one (its questions, the ex
 function started() {
   gameNo++; keptThis = false; startedAt = performance.now(); busy = false; asked = []; ahead = false; runOpen = true; lockTimes = []; funSeen = []; sinceAt = Date.now(); argueStop(); argue = null;
   g.before = [0, 1].map(pastSelf); // what each picked the last time, before this game writes over it
-  rec.start({ ...opts.snapshot(), lang: lang(), mode, ...labStart(labGame(), { mode, seats: labSeats(), filled: filledLocal() }) });
+  rec.start({ ...opts.snapshot(), lang: lang(), mode, ...labStart(g, { mode }) });
 }
 function endRun(outcome, summary) { if (!runOpen) return; runOpen = false; rec.end(outcome, summary); }
 
@@ -607,7 +607,7 @@ function linkChanged(s) {
     if (finished && screen === 'link') { g = prev; mode = prevMode; seat = prevSeat; gameKey = key; link.again(); return linkScreen(); } // an old finished game: start a new one
     gameKey = key; snd.unlock?.();
     while (g.rev < g.qs.length && both(g, g.rev)) g.rev++;
-    started(); twoSync(); sendFill(); twoRender(true); fx('begin', voice.pass, null);
+    started(); twoSync(); twoRender(true); fx('begin', voice.pass, null);
     return;
   }
   if (g && mode === 'two' && gameKey === key) { twoSync(); stopNotice(); twoRender(); $('pokes').hidden = !pokesShown(); argueCheck(); if (argueShown()) argueDraw(); followCheck(); clubNotice(); if (screen === 'end') { clubCard(); if (!argueShown()) hubDraw(); } strip(); }
@@ -659,7 +659,7 @@ function waitCard(num) {
   put('waitSub', here ? t('waitSub') : t('awayHint2', { other: nameOf(o) }));
   $('aheadGo').hidden = $('waitHint').hidden = g.stopped || g.picks.every(p => p[seat]);
   // About you; once that is given, the same button fills in the other player's details for them.
-  const forThem = !!me.details && !theirDetails();
+  const forThem = !!me.details && mayFill();
   $('aboutGo').textContent = forThem ? t('fillFor', { other: nameOf(o) }) : t('aboutGo'); $('aboutGo').dataset.fill = forThem ? '1' : '';
   $('aboutGo').hidden = !!me.details && !forThem;
 }
@@ -1134,7 +1134,7 @@ const HUB = ['learnedGo', 'sheetLater', 'argueRow', 'funRow', 'fillRow'], HUB_KE
 // Whose details the hub offers to fill in: the other phone's player while they have given none themself; on one phone
 // the player with none of their own (or only what the other one filled in).
 function fillTarget() {
-  if (mode === 'two') return linkView?.key && !theirDetails() ? 'partner' : null;
+  if (mode === 'two') return mayFill() ? 'partner' : null;
   const f = filledStore().local;
   return [1, 0].find(p => !local.details[p] || f[p]) ?? null;
 }
@@ -1223,7 +1223,8 @@ $('fillRow').addEventListener('click', () => {
   fx('fill', voice.button, null);
   aboutFor(fill === 'partner' ? seat : 1 - fill, () => toHub(), fill);
 });
-// About you, or (fill) about the other player: on one phone player `fill`, on two phones 'partner'.
+// About you, or (fill) about the other player: on one phone player `fill`, on two phones 'partner' (kept on this phone,
+// never sent: owner, 2026-12-24).
 let aboutWho = 0, fillFor = null, aboutThen = null, draftDetails = null;
 const pairId = () => linkView?.pair?.id ?? null;
 function aboutFor(p, then, fill = null) {
@@ -1232,28 +1233,30 @@ function aboutFor(p, then, fill = null) {
   if (fill === 'partner') had = filledStore().pairs[pairId()] ?? null;
   else if (fill !== null) had = local.details[fill];
   else if (p === 'me') had = me.details;
-  else if (mode === 'two') had = me.details ?? linkView?.view.fills[1 - seat] ?? null;
+  else if (mode === 'two') had = me.details;
   else had = local.details[p];
   draftDetails = cleanDetails(had) ?? { age: '', gender: 'n', tags: [] };
   aboutCard(); show('about');
 }
+// Two phones: what this player fills in for the other only shapes this phone's own ideas, so it is offered only where
+// they are shown, and only while the other has given none.
+const mayFill = () => !!linkView?.key && !theirDetails() && mayShowSheet();
 const theirDetails = () => (mode === 'two' ? theirs()?.details ?? null : null);
 function aboutCard() {
   const name = aboutWho === 'me' ? nameOf(mode === 'two' && g ? seat : 0) : nameOf(aboutWho);
   const fillName = fillFor === 'partner' ? nameOf(1 - seat) : fillFor !== null ? nameOf(fillFor) : '';
   $('aboutTitle').textContent = fillFor !== null ? t('fillTitle', { name, other: fillName }) : t('aboutTitle', { name });
-  $('aboutSub').textContent = fillFor !== null ? t('fillSub', { other: fillName }) : t('aboutSub') + (mode === 'two' && aboutWho !== 'me' ? ' ' + t('aboutTwo') : '');
+  $('aboutSub').textContent = fillFor !== null ? t(fillFor === 'partner' ? 'fillSubTwo' : 'fillSub', { other: fillName }) : t('aboutSub') + ' ' + t(mode === 'two' && aboutWho !== 'me' ? 'aboutTwo' : 'aboutLocal');
   // The roles' heading names who is being described (2026-12-14 playtest: it said "Which fit you?" about the other player).
   document.querySelector('legend[data-i18n="tagsLabel"]').textContent = fillFor !== null ? t('tagsLabelFor', { other: fillName }) : t('tagsLabel');
   // Filled in by the other player: say so, so they can check it.
   let note = '';
-  if (fillFor === null && mode === 'two' && aboutWho !== 'me' && !me.details && linkView?.view.fills[1 - seat]) note = t('filledBy', { name: nameOf(1 - seat) });
   if (fillFor === null && mode === 'one' && typeof aboutWho === 'number' && filledStore().local[aboutWho]) note = t('filledBy', { name: nameOf(1 - aboutWho) });
   $('aboutNote').textContent = note; $('aboutNote').hidden = !note;
   // Offer to fill in for the other player, when they have given nothing.
   // (Also when what is there came from the other player before: it can be changed. Never what they gave themself.)
   const open = p => !local.details[p] || filledStore().local[p];
-  const target = aboutWho === 'me' ? (!g && open(1) ? 1 : null) : mode === 'two' ? (g && !theirDetails() ? 'partner' : null) : typeof aboutWho === 'number' && open(1 - aboutWho) ? 1 - aboutWho : null;
+  const target = aboutWho === 'me' ? (!g && open(1) ? 1 : null) : mode === 'two' ? (g && mayFill() ? 'partner' : null) : typeof aboutWho === 'number' && open(1 - aboutWho) ? 1 - aboutWho : null;
   $('fillGo').hidden = fillFor !== null || target === null;
   $('fillGo').textContent = target === null ? '' : t('fillFor', { other: target === 'partner' ? nameOf(1 - seat) : nameOf(target) });
   $('fillGo').dataset.target = target ?? '';
@@ -1269,7 +1272,7 @@ function aboutCard() {
 }
 function saveAbout(d) {
   const f = filledStore();
-  if (fillFor === 'partner') { if (pairId()) { f.pairs[pairId()] = d; writeJson(FILLED, f); } link.fill(d); return; }
+  if (fillFor === 'partner') { if (pairId()) { f.pairs[pairId()] = d; writeJson(FILLED, f); } return; }
   if (fillFor !== null) { local.details[fillFor] = d; storeLocal(); f.local[fillFor] = true; writeJson(FILLED, f); if (g && mode === 'one') g.details[fillFor] = d; return; }
   if (aboutWho === 'me') { me.details = d; local.details[0] = d; storeMe(); storeLocal(); f.local[0] = false; writeJson(FILLED, f); }
   else if (mode === 'two') { me.details = d; storeMe(); if (g) g.details[seat] = d; link.profile(); }
@@ -1297,8 +1300,6 @@ $('fillGo').addEventListener('click', () => {
   aboutFor(aboutWho, aboutThen, target === 'partner' ? 'partner' : Number(target));
 });
 $('aboutStart').addEventListener('click', () => { fx('about', voice.button, null); aboutFor('me', () => show('menu')); });
-// Two phones: details this player filled in for this partner before go again with each game.
-function sendFill() { const d = pairId() && filledStore().pairs[pairId()]; if (d) link.fill(d); }
 
 // The hidden cheat sheet (two phones). The phone that makes a code may tick "keep the gift ideas for me": the tick is
 // beside the code and stays until Start, on every phone that makes one (round 5; before, only a phone that had seen a
@@ -1349,7 +1350,7 @@ function ideaItems(picks, another = false, clues = {}) {
     const ideas = o.ideas[lang()] ?? o.ideas.en; if (!ideas.length) continue;
     const li = document.createElement('li'), b = document.createElement('b'), why = document.createElement('span');
     b.textContent = ideas[0]; why.className = 'why';
-    why.textContent = o.style ? t('sheet_becauseCue') : o.filled ? t('sheet_becauseFill', { tag: t('tag_' + o.tag) }) : o.tag ? t('sheet_becauseTag', { tag: t('tag_' + o.tag) }) : t('sheet_because', { pick: sayIn(o) });
+    why.textContent = o.style ? t('sheet_becauseCue') : o.gender && !o.tag ? t(o.filled ? 'sheet_becauseAboutFill' : 'sheet_becauseAbout') : o.filled ? t('sheet_becauseFill', { tag: t('tag_' + o.tag) }) : o.tag ? t('sheet_becauseTag', { tag: t('tag_' + o.tag) }) : t('sheet_because', { pick: sayIn(o) });
     // A small clue from how they answered (sim.js cluesFor), on the first pick that has one: soft words, never a number.
     if (clues[id] && !clued) { clued = true; const c = document.createElement('span'); c.className = 'why clue'; c.textContent = t('sheet_clue_' + clues[id]); li.dataset.clue = clues[id]; why.after?.(c); li.clue = c; }
     const pic = document.createElement('span'); pic.className = 'ico'; pic.innerHTML = icon(o.icon);

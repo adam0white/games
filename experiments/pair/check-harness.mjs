@@ -72,7 +72,9 @@ export const server = createServer(async (req, res) => {
 await new Promise(done => server.listen(0, '127.0.0.1', done));
 export const base = `http://127.0.0.1:${server.address().port}`;
 const require = createRequire(import.meta.url);
-export const { chromium, devices } = (process.env.PLAYWRIGHT ? createRequire(join(resolve(process.env.PLAYWRIGHT), 'package.json')) : require)('playwright');
+const played = (process.env.PLAYWRIGHT ? createRequire(join(resolve(process.env.PLAYWRIGHT), 'package.json')) : require)('playwright');
+export const { devices } = played;
+export const chromium = process.env.ENGINE === 'webkit' ? played.webkit : played.chromium; // ENGINE=webkit: the same checks in Safari's engine
 export const P = (page, fn, arg) => page.evaluate(fn, arg);
 export const shot = async (page, name) => { await page.waitForTimeout(450); return page.screenshot({ path: join(SHOTS, `${name}.png`), timeout: 60000 }); };
 export async function until(page, fn, what, arg, ms = 20000) {
@@ -91,7 +93,7 @@ export async function phone(browser, name, device) {
   await context.route(/\/lab-api\/club\//, route => {
     const r = route.request(), path = new URL(r.url()).pathname.split('/').pop(), body = r.postDataJSON?.() ?? null;
     club.push({ path, body });
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(path === 'new' ? { code: CLUB, name: body?.name ?? '' } : { name: 'x', members: 2 }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(path === 'make' ? { code: CLUB, name: body?.name ?? '' } : { name: 'x', members: 2 }) });
   });
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !(m.text().startsWith('Failed to load resource') && /\/notes\//.test(m.location()?.url ?? ''))) errors.push(`${m.text()} ${m.location()?.url ?? ''}`); }); // /notes/ is the site's feedback button, not served here
