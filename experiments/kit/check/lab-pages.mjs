@@ -9,7 +9,7 @@ const utcDay = checkDay;
 const saves = {
   face: { v: 1, best: 300, runs: 3, stars: [2, 1, 0, 0], sound: true },
   faceBooth: { v: 1, best: 2400, runs: 2, bestStreak: 6, photos: 40 },
-  pour: { v: 1, stars: [0, 0, 0, 0, 0, 0, 0, 0], sound: true, tries: 3 },
+  pour: { v: 1, stars: [2, 0, 0, 0, 0, 0, 0, 0], sound: true, tries: 3 },
   bells: { v: 1, stars: [2, 0, 0, 0, 0, 0, 0, 0], best: 120, sound: true, tries: 3, look: 'moon' },
   channels: { unlocked: 3, completed: false, sound: true },
   podwire: { v: 1, next: 2, complete: false, sound: true },
