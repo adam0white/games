@@ -30,6 +30,7 @@ Two players who had never seen the game (agents, still pictures, one English and
 - **The guide chose every roof.** From turn 4, with two roofs in need, it asks “Which roof first?” and judges the pair only once it is picked. Homes about to fall, the goat and a lone roof are still named.
 - Ember marks sit above the bar, so the answers under it do not cover them.
 - Not changed: 10 turns at least and four taps a turn, because that is a rule. The result page and the village page between fires, where one newcomer would have quit. No newcomer has played this round.
+- The check “Daily Play leaves both…” failed on 2026-12-24 because that day’s fire is lost after two rests. It now runs on a fixed day.
 - `farSparks` never came up on 15 fires × 29 seeds, because embers come at least every second turn.
 
 ## Presentation · round three

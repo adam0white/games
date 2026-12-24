@@ -423,7 +423,9 @@ for(const lang of ['en','tr']) test(lang+' call a marked favour, cancel, send, r
   assert.ok(b.get('voice').textContent.includes(t.agree));
 });
 
-test('Daily Play leaves both the village and campaign resumable across reloads',async()=>{
+test('Daily Play leaves both the village and campaign resumable across reloads',async t=>{
+  // A day whose fire outlasts two rests. On 2026-12-24 two rests lose it.
+  t.mock.timers.enable({apis:['Date'],now:Date.UTC(2026,11,23,12)});
   const current=save(play(start({seed:10}),[]));
   const campaignCurrent=save(play(start({fireId:'oath',seed:3}),[0,0,5,'promise']));
   seed({current,campaignCurrent});

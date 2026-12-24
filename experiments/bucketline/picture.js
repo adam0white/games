@@ -102,7 +102,7 @@ export function picture(host,{t}) {
       const soaks=plan && (plan.shield.includes(i) || plan.gap===i || plan.cool[i]>0 && plan.cool[i]>=h);
       const stops=[s.wet[i]>0 || soaks, plan?.gap===i || (preview?preview.wet[i]:s.wet[i]-1)>0];
       m.sparks.replaceChildren(...[[now,'sparkNow','now'],[later,'sparkNext','later']].map((row,k)=>[...row,stops[k]]).filter(([a])=>a && shows('embers')).map(([a,key,kind,stop])=>
-        make('span',stop?'stop':kind,svg('0 0 36 34',spark),t(stop?'sparkBlocked':short && kind==='later'?'sparkSoon':key,{n:a}))));
+        make('span',stop?'stop':kind,svg('0 0 36 34',spark),t(stop?'sparkBlocked':key,{n:a}))));
       const tags=[s.wet[i]?['wet',t('wetFor',{n:s.wet[i]})]:0, s.gap===i?['gap',t('gap')]:0,
         s.due===i?['due',t(preview?(preview.kept>s.kept?'keptShort':'brokenShort'):'dueShort')]:0].filter(Boolean);
       m.tag.replaceChildren(...tags.map(([kind,text])=>{ const el=make('span',kind); el.textContent=text; return el; }));
