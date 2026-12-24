@@ -470,8 +470,9 @@ function liveKeys() {
 const KNOWN_SETTINGS = ['all:set:look', 'all:set:previews', 'hub:opened', 'hub:results', 'hub:small:at', 'hub:small:open', 'hub:small:order', 'hub:small:sound', 'hub:small:three', 'hub:small:view',
   'kit:ask:done:', 'kit:ask:first:', 'kit:clubs', 'kit:home:done:', 'kit:lang', 'kit:music', 'kit:name',
   'kit:room:residents'];
-// Literals the walk finds that are not storage keys (an event name, a channel tag, a message type).
-const NOT_STORAGE = [];
+// Literals the walk finds that no sync can meet: not storage keys (an event name, a channel tag, a message type), or
+// keys of session storage, which stays in its tab (kit:fresh:at, kit/fresh.js).
+const NOT_STORAGE = ['kit:fresh:at'];
 const unlisted = keys => keys.filter(k => !NOT_STORAGE.includes(k) && accountGroup(k) === 'site' && !KNOWN_SETTINGS.includes(k)).sort();
 test('no literal key in the live games merges silently unless it is a known setting', () => {
   assert.equal(accountGroup('kit-room:quiet'), null);
