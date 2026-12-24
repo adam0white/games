@@ -1550,16 +1550,35 @@ test("first Coach loss shows the cue, both rope peaks and the first pull after u
   send(1);
   assert.equal(el("rope-callout").textContent, "");
   assert.match(el("loss-tip").textContent, /Send ten ants at four seconds/);
-  assert.equal(el("loss-line").textContent, "Most on the rope: Coach 6, you 3. At 9s the cracker moved toward Coach. Send more than Coach before 11s.");
+  assert.equal(el("loss-line").textContent, "Most on the rope: Coach 6, you 3. At 9s the cracker moved toward Coach. Send more than Coach before 9s.");
   p.click("language");
   assert.match(el("loss-tip").textContent, /Dördüncü saniyede/);
-  assert.match(el("loss-line").textContent, /Antrenör 6, sen 3.*9\. saniyede.*11\. saniyeden önce/);
+  assert.match(el("loss-line").textContent, /Antrenör 6, sen 3.*9\. saniyede.*9\. saniyeden önce/);
   send(2);
   assert.equal(el("loss-line").textContent, "", "a result alone gives no evidence about the opening");
   s.result = { winner: null };
   send(2);
   assert.equal(el("loss-line").textContent, "");
   assert.equal(el("loss-tip").textContent, "");
+});
+
+test("the Coach's loss advice names the second the rope opens on the near-sugar table", async t => {
+  const p = await page(t, { search: "?mode=practice", scriptedPractice: true });
+  const [ws] = p.sockets;
+  ws.receive({ kind: "welcome", seat: 1 });
+  const s = createHaul(1, { layout: "short-sugar" });
+  const send = () => ws.receive(packFrame(s, 1, [false, true], []));
+  s.mode = "practice";
+  send();
+  s.tick = s.difficulty.unlockTick;
+  s.grips = [6, 0]; s.pull = [6, 3]; s.cracker.dir = -1;
+  send();
+  s.tick += 5;
+  send();
+  s.tick = s.difficulty.roundTicks;
+  s.cracker.owner = 0; s.result = { winner: 0 };
+  send();
+  assert.match(p.doc.getElementById("loss-line").textContent, /At 11s .* before 11s\./);
 });
 
 test("slider callout uses grip counts, movement direction and the open rope for either seat", async t => {
