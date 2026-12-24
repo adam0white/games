@@ -1423,7 +1423,7 @@ function refreshRun() {
   if (s && done(s)) showLost(); else show('menu');
 }
 // A lost run that still has its second chance, found in storage: its end card again, counted once (finish() is not run).
-function showLost() { gained = []; newTraits = []; lastSite = s.site; advice = explain.advise(explain.sinceTry(result(s)), told[s.site] ?? []); endCard(result(s)); show('end'); }
+function showLost() { gained = []; newTraits = []; lastSite = s.site; advice = explain.advise(explain.sinceTry(result(s)), told[s.site] ?? []); endCard(result(s)); show('end'); endKeys.shown(); }
 addEventListener('storage', e => {
   if (e.key === RUN_KEY || e.key === SAVE_KEY || e.key === null) refreshRun();
   // A removed primary signals a reset. Award deletions alone must never trigger a mirror write.

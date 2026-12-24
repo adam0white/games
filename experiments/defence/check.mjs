@@ -577,7 +577,7 @@ if (mutate === 'noending') swapIn("const complete = r.won && !r.wild && i === OR
 if (mutate === 'ringalways') swapIn("const whereThreat = previewWarning(w) ? '' : '_live';", "const whereThreat = '';");
 const leave = readFileSync(new URL('../kit/pause.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 function page(initial, { old = null, conf = {}, store = {}, failWrite = () => false, reverseStorage = false } = {}) {
-  const events = {}, elements = {}, writes = [], removals = [], recs = [], timers = [];
+  const events = {}, elements = {}, writes = [], removals = [], recs = [], timers = [], cards = [];
   const data = new Map([...(initial ? [[RUN_KEY, JSON.stringify(toSave(initial))]] : []), ...(old ? [[SAVE_KEY, old]] : []), ...Object.entries(store)]);
   const set = { hints: 'on', speed: '1', buy: 'preview', names: 'on', retry: 'on', story: 'off', training: 'off', ...conf };
   let clock = 0;
@@ -607,13 +607,13 @@ function page(initial, { old = null, conf = {}, store = {}, failWrite = () => fa
     writeJson: (key, value) => put(key, JSON.stringify(value)),
     art: new Proxy({ view: (w, h, box) => ({ s: 1, ox: 0, oy: box.y, w: 360, h: box.h }), C: {}, BODY_AT: {} }, { get: (o, k) => (k in o ? o[k] : noop) }), t: key => key, lang: () => 'en',
     apply: noop, setLang: noop, langLabel: noop, sound: () => ({}), playZoom: noop, keyAssist: () => false, keyBoard: () => ({ update: noop, el: { classList: { remove: noop } } }),
-    screens: () => noop, lab: () => ({}), home: () => rec, hubLink: noop, siteMark: noop, resultCard: () => ({ shown: noop }),
+    screens: () => noop, lab: () => ({}), home: () => rec, hubLink: noop, siteMark: noop, resultCard: id => ({ shown: () => cards.push(id) }),
     settings: () => ({ get: id => set[id], ids: Object.keys(set), snapshot: () => ({ ...set }), panel: () => noop }), feedback: () => ({ fx: noop, bump: noop, log: () => [] }),
     hint: (_, { when }) => ({ done: noop, when }), requestAnimationFrame: noop, setTimeout: fn => { timers.push(fn); }, structuredClone,
   };
   const run = code => runInNewContext(code, globals);
   run(leave + source);
-  return { data, writes, removals, recs, later: () => { for (const fn of timers.splice(0)) fn(); }, text: id => String(element(id).textContent ?? ''), shown: id => element(id).hidden === false, fire: (type, event) => (events[type] ?? assert.fail(`nothing listens for ${type}`)).forEach(fn => fn(event)), run, state: () => JSON.parse(JSON.stringify(globals.window.defenceState())), time: ms => { clock = ms; } };
+  return { data, writes, removals, recs, cards, later: () => { for (const fn of timers.splice(0)) fn(); }, text: id => String(element(id).textContent ?? ''), shown: id => element(id).hidden === false, fire: (type, event) => (events[type] ?? assert.fail(`nothing listens for ${type}`)).forEach(fn => fn(event)), run, state: () => JSON.parse(JSON.stringify(globals.window.defenceState())), time: ms => { clock = ms; } };
 }
 
 // ---------------------------------------------------------------- round 3.1, A: what the code review found
@@ -946,6 +946,7 @@ line('A3. the second chance survives a reload on the end card and a storage even
   const runs = JSON.parse(p.data.get('defence:prefs')).runs, campRuns = JSON.parse(p.data.get(camp.CAMPAIGN_KEY)).runs;
   const q = page(null, { store: Object.fromEntries(p.data) });
   assert.deepEqual([q.state().screen, q.state().result?.lost], ['end', true]);
+  assert.deepEqual(q.cards, ['end'], 'the restored card gives its main button the keyboard focus');
   assert.equal(JSON.parse(q.data.get('defence:prefs')).runs, runs); assert.equal(JSON.parse(q.data.get(camp.CAMPAIGN_KEY)).runs, campRuns);
   assert.equal(q.recs.filter(r => r[0] === 'end').length, 0, 'the reload sent a second end record');
   q.fire('endRetry:click');
