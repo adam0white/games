@@ -3,7 +3,7 @@
 // Real mouse gestures only; positions are read from window.__ring, the page's simulation is never changed.
 // Serves experiments/ (the parent of lab/), so ../../kit/ imports resolve as on the site.
 import { answerLab, allowLocalSend, assertNotice, assertRun, assertOffSendsNothing } from '../../kit/check/lab-record.mjs';
-import { keyPlay, playFocus } from '../../kit/check/keys.mjs';
+import { tabTo, keyPlay, playFocus } from '../../kit/check/keys.mjs';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
