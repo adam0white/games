@@ -3,6 +3,7 @@
  * and frequent actions at its foot. The title owns save navigation. The menu holds reading,
  * hopes and feedback. Presentation pacing does not change simulation rules or replay inputs.
  */
+
 import { phoneStage } from '@adam0white/lab-kit';
 import {
   type ReactNode,
@@ -15,6 +16,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { homePlay } from '../../../../../experiments/kit/home.js';
 import { CastLifeNote, CastStartGate } from '../../shared/CastMenu.tsx';
 import { checkpointCast, fileSession, readGameFile, selectCast } from '../../shared/cast-runtime.ts';
 import { Decoration } from '../../shared/Decoration.tsx';
@@ -308,7 +310,10 @@ export function App() {
   useEffect(() => {
     if (!labScreen) return;
     gameLabs.watch.screen(labScreen);
-    if (labScreen === 'play') gameLabs.watch.milestone('run started');
+    if (labScreen === 'play') {
+      gameLabs.watch.milestone('run started');
+      homePlay('watch', Date.now());
+    }
     if (labScreen === 'ending') gameLabs.watch.milestone('ending reached');
   }, [labScreen]);
   useEffect(() => {
