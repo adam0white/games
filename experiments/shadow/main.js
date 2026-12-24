@@ -62,6 +62,7 @@ const set = settings('shadow', {
   peek: { values: ['on', 'off'], def: 'on' }, stuck: { values: ['on', 'off'], def: 'on' },
   motion: { values: ['full', 'still'], def: () => (reduced() ? 'still' : 'full'), live: true },
   ask: { values: ['on', 'off'], def: 'on' }, sound: { values: ['on', 'off'], def: 'on' }, hat: { values: HATS.map(h => h[0]), def: 'none' },
+  picture: { values: ['3d', 'paper'], def: '3d' },
 }, { rec });
 const music = musicSwitch({ rec, lang, buttons: ['music'] });
 const cue = cues(() => !auto && set.get('sound') === 'on');
@@ -99,26 +100,37 @@ const today = () => askedDay(query.get('day'), utcDay());
 // ---- screens ----
 let view = null, screen = 'menu', from = 'menu';
 let down = null;      // a press on the board that may become a swipe
-// The room in 3D, or as a paper picture (flat.js) when this browser has no WebGL, when ?flat=1 asks for it, or when the 3D picture was lost for good.
-// The paper picture gets a new canvas: one that was tried for WebGL may not give a 2D picture any more.
-let paper = false;
+// The room in 3D, or as a paper picture (flat.js): when the player chose it in Options, when this browser has no WebGL, when ?flat=1 asks for it,
+// or when the 3D picture was lost for good. Each picture has a canvas of its own and is made once: one that was tried for WebGL may not give a 2D picture any more.
+let paper = false, solid = null, cut = null, can3d = true;      // can3d: false once this browser has failed at it; Options then offers no choice
+const newCanvas = () => { const c = document.createElement('canvas'); c.id = 'stage'; c.setAttribute('aria-hidden', 'true'); return c; };
+function swapTo(canvas) { const old = $('stage'); if (old !== canvas) { old.parentNode.insertBefore(canvas, old); old.remove(); } }
 function flatView() {
-  const old = $('stage'), fresh = document.createElement('canvas'); fresh.id = 'stage'; fresh.setAttribute('aria-hidden', 'true'); old.parentNode.insertBefore(fresh, old); old.remove();
-  try { view = cuts.stage(fresh); paper = true; } catch (error) { console.error(error); view = null; warn('nogl'); }
+  const canvas = cut?.canvas || newCanvas(); swapTo(canvas); paper = true;
+  try { cut ||= { canvas, view: cuts.stage(canvas) }; view = cut.view; } catch (error) { console.error(error); view = null; warn('nogl'); }
 }
-if (query.get('flat') === '1') flatView();
-else try { view = scenes.stage($('stage')); } catch (error) { console.warn('no WebGL, the room is drawn on paper', error?.message); flatView(); }
+function solidView(canvas) {
+  if (solid) canvas = solid.canvas;
+  else {
+    let made; try { made = scenes.stage(canvas); } catch (error) { console.warn('no WebGL, the room is drawn on paper', error?.message); can3d = false; return flatView(); }
+    const mine = solid = { canvas, view: made };
+    canvas.addEventListener('webglcontextlost', () => { if (!paper) waitLost(); else if (solid === mine) solid = null; });      // lost while paper is in use: made anew if it is asked for
+    canvas.addEventListener('webglcontextrestored', () => clearTimeout(lostTimer));
+  }
+  swapTo(canvas); view = solid.view; paper = false;
+}
 // A phone may take the 3D picture away for a moment. If it has not come back after two seconds in sight, the paper picture takes over where the player is.
 let lostTimer = 0;
 const waitLost = () => { clearTimeout(lostTimer); lostTimer = setTimeout(() => { if (document.hidden) return document.addEventListener('visibilitychange', waitLost, { once: true }); toPaper(); }, 2000); };
-$('stage').addEventListener('webglcontextlost', () => { if (!paper) waitLost(); });
-$('stage').addEventListener('webglcontextrestored', () => clearTimeout(lostTimer));
-function toPaper() {
-  if (paper) return;
-  flatView(); art = !!view?.title; if (!view) return;
+if (query.get('flat') === '1' || set.get('picture') === 'paper') flatView(); else solidView($('stage'));
+// The picture in use shows the room, the move and the hat the other one showed.
+function carry() {
+  art = !!view?.title; if (!view) return;
   if (game) { view.load(game.room, { look: game.look, page: game.page }); view.still = !moving(); view.hat = set.get('hat'); draw(true); }
   picture(screen); view.fit();
 }
+function toPaper() { if (paper) return; solid = null; can3d = false; flatView(); carry(); if (screen === 'options') drawOptions(); }
+function choosePicture(v) { if ((v === 'paper') === paper) return; clearTimeout(lostTimer); if (v === 'paper') flatView(); else solidView(newCanvas()); carry(); }
 // One canvas for both pictures: it moves between the menu and the board. No picture on the menu when the view has none.
 let art = !!view?.title;
 function picture(page) {
@@ -262,7 +274,7 @@ function begin(g) {
   for (const [n, name] of ['--skyA', '--skyB'].entries()) $('board').style.setProperty(name, LOOKS[game.look].sky[n]);
   cue.unlock();
   view?.load(game.room, { look: game.look, page: game.page }); if (view) { view.still = set.get('motion') === 'still'; view.hat = set.get('hat'); }
-  rec?.start({ ...set.snapshot(), ...music.snapshot(), mode: game.mode, room: game.id, label: game.label, bond: game.room.bond, page: game.page >= 0, ...(game.walk ? { n: game.walk.n, candle: game.walk.candle, offered: game.offered, sits: game.walk.sits, resumed: !!game.resumed } : {}),
+  rec?.start({ ...set.snapshot(), drawn: !view ? 'none' : paper ? 'paper' : '3d', ...music.snapshot(), mode: game.mode, room: game.id, label: game.label, bond: game.room.bond, page: game.page >= 0, ...(game.walk ? { n: game.walk.n, candle: game.walk.candle, offered: game.offered, sits: game.walk.sits, resumed: !!game.resumed } : {}),
     ...(game.mode === 'build' || game.mode === 'friend' ? { text: game.room.text } : {}) });
   if (game.mode !== 'rooms' && pieceOf(game.tip)) { const news = introduce(game.room, game.tip); game.intro = news.line; game.point = news.point; }
   from = 'game'; show('game');
@@ -748,12 +760,13 @@ function hush() { game.lost = null; for (const s of game.trail) s.lost = s.told 
 function drawOptions() {
   armed = null; apply(); music.draw(); $('quit').hidden = from !== 'game'; text('quit', t(game?.mode === 'walk' ? 'endWalk' : 'leave')); $('keepWalk').hidden = from !== 'game' || game?.mode !== 'walk';
   const box = $('prefs'); box.replaceChildren();
-  for (const [id, values] of [['peek', ['on', 'off']], ['ask', ['on', 'off']], ['stuck', ['on', 'off']], ['motion', ['full', 'still']], ['sound', ['on', 'off']]]) {
+  for (const [id, values] of [['peek', ['on', 'off']], ['ask', ['on', 'off']], ['stuck', ['on', 'off']], ['motion', ['full', 'still']], ['sound', ['on', 'off']], ...(can3d ? [['picture', ['3d', 'paper']]] : [])]) {
+    const now = id === 'picture' ? (paper ? 'paper' : '3d') : set.get(id);
     const row = document.createElement('div'), label = document.createElement('span'); label.textContent = t('set_' + id) + ':'; row.append(label);
     for (const v of values) {
-      const b = document.createElement('button'); b.textContent = t(v); b.setAttribute('aria-pressed', String(set.get(id) === v));
-      if (set.get(id) === v) b.classList.add('primary');
-      b.onclick = () => { set.set(id, v); if (view) view.still = !moving(); if (moving()) delete document.body.dataset.still; else document.body.dataset.still = '1'; keepFocus(['prefs'], drawOptions); if (from === 'game') { if (id === 'stuck' && v === 'off' && !cur().out) hush(); draw(true); } };
+      const b = document.createElement('button'); b.textContent = t(id === 'picture' ? 'pic_' + v : v); b.setAttribute('aria-pressed', String(now === v));
+      if (now === v) b.classList.add('primary');
+      b.onclick = () => { set.set(id, v); if (id === 'picture') choosePicture(v); if (view) view.still = !moving(); if (moving()) delete document.body.dataset.still; else document.body.dataset.still = '1'; keepFocus(['prefs'], drawOptions); if (from === 'game') { if (id === 'stuck' && v === 'off' && !cur().out) hush(); draw(true); } };
       row.append(b);
     }
     box.append(row);
