@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { createContext, runInContext } from 'node:vm';
 import { stick } from '../kit/stick.js';
 import * as MW from './meadow.js';
-import { ANT, FORMS } from './sim.js';
+import { ANT, FORMS, HIDE_S } from './sim.js';
+import { skillFor } from './skills.js';
+import { COVER } from './cover.js';
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const page = read('./index.html');
@@ -24,7 +26,7 @@ function harness(search = '', webdriver = false, writes = new Map()) {
   let real = 100, callbacks = [], steps = 0;
   const noop = () => {};
   const sandbox = createContext({
-    $, cv, stick, MW, location: { search }, navigator: { webdriver }, URLSearchParams,
+    $, cv, stick, MW, COVER, HIDE_S, skillFor, location: { search }, navigator: { webdriver }, URLSearchParams,
     performance: { now: () => real }, requestAnimationFrame: fn => callbacks.push(fn),
     readJson: (key, fallback = null) => writes.has(key) ? JSON.parse(writes.get(key)) : fallback,
     writeJson: (key, data) => { writes.set(key, JSON.stringify(data)); return true; },
@@ -59,7 +61,7 @@ function harness(search = '', webdriver = false, writes = new Map()) {
     tick(ms) { real += ms; const frame = callbacks.shift(); frame(real); },
     start() { send($('continue'), 'click'); run('requestAnimationFrame(frame)'); },
     point(type, x, y, fields = {}) { send(cv, type, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, ...fields }); },
-    key(type, key, repeat = false) { send(window, type, { key, repeat }); },
+    key(type, key, repeat = false, shiftKey = false) { send(window, type, { key, repeat, shiftKey }); },
     input: () => ({ ...run('input()') }),
   };
 }
@@ -136,6 +138,27 @@ test('a failed write keeps local progress for the next save attempt', () => {
   a.close();
   assert.equal(JSON.parse(a.writes.get('save')).xp, 5);
   assert.equal(JSON.parse(a.writes.get(MW.MEADOW_KEY)).runs, 3);
+});
+
+test('a skill and a hide that were still filling are not ready early after leaving', () => {
+  const a = harness(), bear = FORMS.find(f => f.name === 'Bear').id;
+  const back = (tab, form, ago) => {
+    tab.run(`me = () => (FORM); s = { t: 0, player: { stack: [${form}], cd: 0, hideAt: 0 } }`.replace('FORM', JSON.stringify(FORMS[form])));
+    if (ago) { const r = JSON.parse(a.writes.get('ant-promotion:rest')); r.at -= ago * 1000; a.writes.set('ant-promotion:rest', JSON.stringify(r)); }
+    tab.run('takeRest()'); return { ...tab.run('({ cd: s.player.cd, hide: s.player.hideAt })') };
+  };
+  a.run(`s.t = 100; s.player.stack = [${bear}]; s.player.cd = 15.48; s.player.hideAt = 120; keepRest()`);
+  let r = back(a, bear, 0); assert.ok(r.cd > 15 && r.cd <= 15.48 && r.hide > 19 && r.hide <= 20, JSON.stringify(r));
+  r = back(a, bear, 10); assert.ok(r.cd > 5 && r.cd < 5.5 && r.hide > 9 && r.hide <= 10, 'it goes on filling while you are away');
+  assert.deepEqual(back(a, ANT, 0), { cd: 0, hide: 0 }, 'another animal starts ready');
+  assert.deepEqual(back(a, bear, 60), { cd: 0, hide: 0 });
+});
+
+test('Shift with the keys creeps, in every direction, and a key alone runs', () => {
+  const a = harness(), size = () => { const { x, y } = a.input(); return Math.hypot(x, y); };
+  a.key('keydown', 'Shift', false, true); a.key('keydown', 'D', false, true); assert.ok(Math.abs(size() - COVER.creep) < 1e-9);
+  a.key('keydown', 'W', false, true); assert.ok(Math.abs(size() - COVER.creep) < 1e-9);
+  a.key('keyup', 'Shift'); assert.ok(size() > 1);
 });
 
 test('returning to the same progress in a newer climb still invalidates the old tab', () => {

@@ -1221,3 +1221,15 @@ A player who does not yet turn away dies as often on Classic, so the hunt is not
 `node --test experiments/ant-promotion/first-hunt.test.mjs` checks the wait, the pause after reaching level 4, and that hunts at level 4 come as before.
 
 `node bots.mjs 10 12`: careful bot on Wild, median highest level 7 always strong, 12 always fast, 16 always sneaky (6, 12 and 14 on 2026-12-05 at the same settings). Every section passed but one page test, "a held pause key", which also failed on main: its stand-in page lacked `movementKeys`. The stand-in now has it; that test was rerun alone.
+
+## 2026-12-24: seven leftovers (lab-hpw)
+
+- **Continue made everything ready.** A Bear with 15 s left on Hibernate could leave to the menu, press Continue and fire at once; a thick hide grew back the same way. What is left of both is now kept under its own key, `ant-promotion:rest` (`{ form, cd, hide, at }`), so the save is untouched. It goes on filling while you are away. Another animal, or a new game, starts ready as before.
+- **A den at the edge of the map let a hunter bite.** The den pushed the hunter against the wall and the wall held it inside. It now goes round to the nearest place outside the den that is on the map (`keepOut` in `skills.js`).
+- **The skill button pulsed for a skill that would find nothing**, such as a Frog's tongue with the food behind it. Skills that depend on more than distance have a `can(c)` that uses the same test as the skill (Frog, Tiger, Elephant, Dragon).
+- **The » mark was on animals from your last climb** though they are held to `OLD_PACE` of your speed. The mark and the chase now read the same number (`oldPace`).
+- **Fast picks past the cap promised more.** From the pick where the boost stops growing the card says it stays at +80%.
+- **Runs record the rule set** (`wild`), and the Rules button records a `setting` event.
+- **Keys could not creep.** Hold Shift to walk at `COVER.creep` (0.4 of full speed, under the 0.45 that hides you in tall grass). How to play says so, for touch as well.
+
+Tests: `leftovers.test.mjs` and two in `playtest.test.mjs`. The den test fails with the old push at 20 units from a wall.

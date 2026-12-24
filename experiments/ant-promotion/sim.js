@@ -235,8 +235,10 @@ export const RESCUE = { box: 330, sight: 1.5, rest: 3, keep: 6 }; // keep: how l
 export const TIRE = { fresh: 4, spent: 10, slow: 0.55, rest: 7 };
 export const tirePace = m => { const k = ((m.tire || 0) - TIRE.fresh) / (TIRE.spent - TIRE.fresh); return k <= 0 ? 1 : 1 - (1 - TIRE.slow) * Math.min(1, k); };
 export const chasePace = (M, F) => { const b = F.speed / SPEED[F.pace]; return b > 1 ? M.speed * b * (M.pace === 'fast' ? PACE_UP : 1) : M.speed; };
-// How fast an animal is against the player, for the » mark: a stronger one at its chase pace, a weaker one at its own speed.
-export const paceAgainst = (m, F) => (powerOf(m) > F.power ? chasePace(FORMS[m.f], F) : FORMS[m.f].speed);
+// An animal from your last climb is held below your own pace (OLD_PACE).
+export const oldPace = (M, F) => Math.min(chasePace(M, F), F.speed * OLD_PACE);
+// How fast an animal is against the player, for the » mark: a stronger one at the pace it chases at, a weaker one at its own speed.
+export const paceAgainst = (m, F) => (powerOf(m) > F.power ? (m.old ? oldPace : chasePace)(FORMS[m.f], F) : FORMS[m.f].speed);
 export const me = s => {
   const p = s.player, id = p.stack[p.stack.length - 1], add = p.fx?.add || 0, key = p.stack.length * 1000 + id + add * 1e6;
   if (p.meKey !== key) {
@@ -402,7 +404,7 @@ export function step(s, input) {
     if (m.alert && power !== F.power) {
       turn = 7; speed = M.speed;
       if (!flees) {
-        m.want = hid && m.seen ? Math.atan2(m.seen.y - m.y, m.seen.x - m.x) : M.lead ? s.meadow.aim(s, m, M, to) : to; const pace = m.old ? Math.min(chasePace(M, F), F.speed * OLD_PACE) : chasePace(M, F); speed = pace; hunting = true;
+        m.want = hid && m.seen ? Math.atan2(m.seen.y - m.y, m.seen.x - m.x) : M.lead ? s.meadow.aim(s, m, M, to) : to; const pace = (m.old ? oldPace : chasePace)(M, F); speed = pace; hunting = true;
         if (!T) {
           speed = pace * tirePace(m);
           if (m.pounce > 0) speed = Math.max(speed, F.speed * POUNCE.up);
