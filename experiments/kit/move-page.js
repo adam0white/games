@@ -7,6 +7,7 @@
 //   new page  -> OLD/move/#pull=N&i=0&to=T       (N: a fresh nonce, kept in the new address's sessionStorage)
 //   old page  -> NEW/move/#nonce=N&i=0&n=K&d=D&c=PART&to=T   (one part; the new page asks for the next until K)
 //   new page  -> OLD/move/#ack=N&d=D&to=T        (after importSite; the report shows first if a save was kept)
+//   old page  -> NEW/move/#stopped&to=T          (the fourth arrival at one page in one tab within three minutes)
 //   old page  -> NEW + T                         (the old address drops the lab records it handed over and notes
 //                                                 what it sent, so a later visit carries only what changed)
 import { alreadyMoved, DONE, QUEUE, encodeSite, collectSite, digest, groupOf, importSite, isEmpty, isNew, isOld, moveDigest, MOVE_PATH, NEW, OLD, PULL, resetKey, safeTarget, SENT, unpack } from './move.js';
@@ -28,6 +29,7 @@ const T = tr ? {
   backupFailed: 'Kayıt dosyası hazırlanamadı. Eski adresteki kayıtların silinmedi.',
   changed: 'Kayıt değişti. Yeniden bakıp seç.',
   refused: list => `Şu oyunların kayıtları güvenle değiştirilemedi. İki adresteki kopyalar da duruyor: ${list}.`,
+  stopped: 'Taşıma tekrar tekrar başladı, bu yüzden durduruldu. Eski adresteki kayıtların silinmedi.',
   go: 'Devam et',
   failed: 'Kayıtlar taşınamadı. Eski adresteki kayıtların silinmedi.',
   pull: 'Eski adresteki kayıtlarımı getir',
@@ -50,6 +52,7 @@ const T = tr ? {
   backupFailed: 'The save file could not be prepared. Your saves at the old address are still there.',
   changed: 'A save changed. Review it and choose again.',
   refused: list => `These saves could not be safely replaced. Both addresses keep their copies: ${list}.`,
+  stopped: 'The move kept starting again, so it was stopped. Nothing at the old address was deleted.',
   go: 'Continue',
   failed: 'Your saves could not be moved. Nothing at the old address was deleted.',
   pull: 'Bring my saves from the old address',
@@ -72,6 +75,21 @@ async function dropServiceWorkers() {
   if (!navigator.serviceWorker?.getRegistrations) return;
   const all = await Promise.race([navigator.serviceWorker.getRegistrations(), new Promise(r => setTimeout(() => r([]), 1000))]);
   await Promise.race([Promise.allSettled(all.map(r => r.unregister())), new Promise(r => setTimeout(r, 1000))]);
+}
+
+// A round trip that comes back to the old address again and again would keep a player from ever landing (owner report
+// 2026-12-15, bead lab-12q3; the cause was not found). Each arrival at an old page is a lap; LAPS of them for the same page in
+// one tab within LAP_MS end on the new address's move page, which waits for a press. The steps of one move are not laps,
+// and neither is /move/ itself, which only a press opens.
+const LAPS = 4, LAP_MS = 180_000, LAP_KEY = 'kit:move:laps';
+function tooManyLaps(path = location.pathname, now = Date.now()) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(LAP_KEY) ?? '[]');
+    const laps = [...(Array.isArray(saved) ? saved : []).filter(lap => lap?.path === path && lap.at <= now && now - lap.at < LAP_MS), { path, at: now }];
+    if (laps.length < LAPS) { sessionStorage.setItem(LAP_KEY, JSON.stringify(laps)); return false; }
+    sessionStorage.removeItem(LAP_KEY); // Continue gets a fresh count
+    return true;
+  } catch { return false; } // no session storage: no count
 }
 
 async function onOld() {
@@ -111,6 +129,7 @@ async function onOld() {
   if (h.has('backup')) return oldBackup(h.get('backup'), safeTarget(h.get('to')));
   // A page (or /move/#to=T from the notice): send the player on, carrying saves only if there is something new.
   const to = location.pathname === MOVE_PATH ? safeTarget(h.get('to') ?? '/') : safeTarget(location.pathname + location.search + location.hash);
+  if (location.pathname !== MOVE_PATH && tooManyLaps()) return go(`${NEW}${MOVE_PATH}#stopped=1&to=${enc(to)}`);
   say(T.moving);
   const payload = await collectSite();
   if (isEmpty(payload) || await alreadyMoved(payload)) return go(NEW + to);
@@ -128,6 +147,7 @@ async function onNew() {
   const h = hash();
   // The data leaves the address bar before anything else runs.
   if (location.hash) history.replaceState(null, '', MOVE_PATH);
+  if (h.has('stopped')) { sessionStorage.removeItem(PULL); say(T.stopped); return land(NEW + safeTarget(h.get('to')), 0); }
   if (h.has('start')) { say(T.moving); return startPull(safeTarget(h.get('to'))); }
   if (h.has('nonce')) {
     let state = null; try { state = JSON.parse(sessionStorage.getItem(PULL) ?? 'null'); } catch { /* none */ }

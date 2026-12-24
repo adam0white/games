@@ -386,6 +386,26 @@ async function run(name, browserType) {
     step('a later old link lands directly with its query', page.url() === `${NEW}/vine/?src=t2&labRunSource=agent`);
     await ctx.close();
 
+    // 4b. A page on the new host that leads back to the old one: the round trips end on a page that waits for a press,
+    //     with or without saves to carry, and Continue still goes where the player was going.
+    for (const played of [true, false]) {
+      [ctx, page] = await fresh('handoff');
+      if (played) await seedOld(page, {});
+      let back = true, laps = 0;
+      await ctx.route(`${NEW}/duel/**`, route => {
+        if (!back) return route.fallback();
+        laps++; return route.fulfill({ contentType: 'text/html', body: `<script>location.replace('${OLD}/duel/?src=t4')</script>` });
+      });
+      await page.goto(`${OLD}/duel/?src=t4`).catch(() => {}); // the next lap cuts this load short
+      const stopped = await page.locator('#move-status', { hasText: 'kept starting again' }).waitFor({ timeout: 60000 }).then(() => true, () => false);
+      await page.waitForTimeout(1500);
+      step(`a loop stops after ${laps} laps${played ? '' : ' (nothing to carry)'}`, stopped && laps === 3 && page.url() === `${NEW}/move/`);
+      back = false;
+      if (stopped) await page.getByRole('button', { name: 'Continue' }).click();
+      await waitFor(page, NEW, '/duel/').catch(() => {});
+      step('Continue goes on to the page asked for', page.url() === `${NEW}/duel/?src=t4`);
+      await ctx.close();
+    }
     // 5. A browser that never played at the old address goes straight on, and nothing is written.
     [ctx, page] = await fresh('handoff');
     await at(page, `${OLD}/small/?src=t3`);
