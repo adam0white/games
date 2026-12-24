@@ -122,7 +122,9 @@ async function passkeyRun(name, engine, kind, results) {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
     await serve(context);
     const page = await context.newPage();
-    page.on('pageerror', e => errors.push(String(e)));
+    // WebKit words a request cut off by leaving the page (a preview picture, a body being compressed) as an access
+    // control error. A request the page's own policy refuses is caught by the listener below.
+    page.on('pageerror', e => { if (!(name === 'webkit' && /^(?:Error: )?(?:Fetch API cannot load|Cannot load blob:).* due to access control checks\.$/.test(e.message ?? String(e)))) errors.push(String(e)); });
     page.on('console', m => { if (/CSP violation|Content Security Policy/.test(m.text())) errors.push(m.text()); });
     if (process.env.CHECK_CONSOLE) page.on('console', m => console.log('console:', m.text()));
     return { context, page, auth: await AUTH[kind](context, page) };
