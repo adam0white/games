@@ -1,14 +1,14 @@
 import { ask } from '../kit/people/hf.js';
 import { fnv1a } from '../kit/seed.js';
 import { TABLE } from './v3-answers.js';
-// Rules version 3. The five, and what Human Framework answers when one of them is asked for something.
-// own: the one reason that is his or hers alone. All five also stop at no legs (spent) and at no hearts (trust).
+// The five, and what Human Framework answers when one of them is asked for something.
+// own: the one reason that is his or hers alone. All five also stop at no hearts (trust). Out of stamina is no question: since rules 6 the order is not on offer (cannot() in v3.js), and 'spent' only keeps a dearer order out of the answer.
 export const squad = [
-  { name:'Efe',  sex:'male',   gift:'long',   own:'greedy', max:3 },
-  { name:'Nil',  sex:'female', gift:'vision', own:'snub',   max:3 },
-  { name:'Umut', sex:'male',   gift:'shield', own:'safety', max:3 },
-  { name:'Kaan', sex:'male',   gift:'pace',   own:'again',  max:3 },
-  { name:'Ela',  sex:'female', gift:'engine', own:'alone',  max:5 },
+  { name:'Efe',  sex:'male',   gift:'long',   own:'greedy', max:2 },
+  { name:'Nil',  sex:'female', gift:'vision', own:'snub',   max:2 },
+  { name:'Umut', sex:'male',   gift:'shield', own:'safety', max:2 },
+  { name:'Kaan', sex:'male',   gift:'pace',   own:'again',  max:2 },
+  { name:'Ela',  sex:'female', gift:'engine', own:'alone',  max:4 },
 ];
 export const HEARTS = 3;
 export const cost = { move:1, dribble:1, tackle:1, sprint:2, shoot:0, hold:0, passA:0, passB:0 };
@@ -52,7 +52,7 @@ export function* questions() {
     return out;
   };
   for (let id = 0; id < 5; id++) for (const options of sets(id)) for (const no of masks(id, options)) for (const plan of options)
-    for (let hearts = 0; hearts <= HEARTS; hearts++) for (let en = 0; en <= Math.max(...options.map(o => cost[o])); en++)
+    for (let hearts = 0; hearts <= HEARTS; hearts++) for (let en = cost[plan]; en <= Math.max(...options.map(o => cost[o])); en++)
       for (const wary of id === 2 && hearts < 2 && cost[plan] ? [false, true] : [false]) yield { ctx:{ id, hearts, en, wary, no, options }, plan };
 }
 // The answers as one letter a question: a word of CODES, 'what he does' then the reason when it is not what was asked.

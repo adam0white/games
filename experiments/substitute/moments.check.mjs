@@ -194,11 +194,11 @@ async function inside({ playScreen, solvable }, win, m) {
 }
 
 // ----- the run -----
-// The ids in the order they were given out. A new one is added at the end of its line; none is ever taken away or given to another position.
-const IDS_GIVEN = ['sunday','bus','hounds','foxes','mirrors','crown'].flatMap(t => [...'abcdef'].map(x => t + '-' + x));
+// The ids in use, and those that were taken away with rules 6 (2026-12-24). A new one gets a letter nobody had; none is ever given to another position.
+const IDS_GIVEN = { sunday:'abcdef', bus:'acdfgh', hounds:'bcdefg', foxes:'cdfghi', mirrors:'abdefg', crown:'acdefg' }, GONE = { sunday:'', bus:'be', hounds:'a', foxes:'abe', mirrors:'c', crown:'b' }, ids = o => Object.entries(o).flatMap(([t, l]) => [...l].map(x => t + '-' + x));
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const began = process.hrtime.bigint(), all = M.MOMENTS;
-  assert.deepEqual(all.map(m => m.id).sort(), [...IDS_GIVEN].sort(), 'an id is gone, new or changed'); for (let t = 0; t < 6; t++) assert.equal(all.filter(m => m.team === t).length, 6, 'six for opponent ' + t);
+  assert.deepEqual(all.map(m => m.id).sort(), ids(IDS_GIVEN).sort(), 'an id is gone, new or changed'); assert.ok(ids(GONE).every(id => !M.openMoment(id)), 'an id is given again'); for (let t = 0; t < 6; t++) assert.equal(all.filter(m => m.team === t).length, 6, 'six for opponent ' + t);
   for (const m of all) {
     const a = M.openMoment(m.id), b = M.openMoment(m.id); assert.ok(a !== b && a.pos !== b.pos, 'a new state each time'); a.pos[0] = 0; a.hearts[0] = 0; assert.deepEqual(M.openMoment(m.id), b, 'what the page does to one does not reach the next'); assert.deepEqual(JSON.parse(JSON.stringify(b)), b, 'it can be saved');
     assert.ok(m.plays >= 1 && m.plays <= 3 && ['score','ball','keep'].includes(m.aim) && m.was.play > 0);

@@ -23,6 +23,18 @@ The five players are Human Framework (HF) people in both.
 - `?auto=1` shows a match won by the careful coach, without sound, save or record, and sets `body[data-auto=won]`.
   It opens the positions one after another. It does not press the pitch.
 
+## Version 3: rules 6 (2026-12-24)
+
+The engine, the content and the checks are at rules 6. **The page is not yet**: the list of what it has to show, with fields and texts, stands in `V3.md` ("For the page"). Until that is done `touch.js` stops with an error at the Foxes (no label for the job `wait`)
+and when an order is asked about for which the stamina is missing (no text for 'spent'). `moments.check.mjs` plays through the real `touch.js` and stays red for exactly this. With the two texts added in a copy all 36 were solved by touch.
+
+- What changed: stamina comes back only on the bench, and there is less of it (two, Ela four). Everybody but Sunday kicks off. Foxes, Mirrors and Crown shoot in the play in which the ball arrives. Each opponent has a preference with the ball. After a match not won the next try starts one step kinder.
+- Why: a first-time player had won six of six with one player walking alone. On any kick-offs that player's way now wins 1 to 7% from the Hounds on (before, 23 to 33% at the three measured), and the coach who never changes anybody loses 38 to 57 points against the one who does (before, none).
+- Decided on the way: two stamina for all from the first match, and not an exception at one opponent; the Bus kicks off, too, otherwise standing still is too good there; the Mirrors, n2, n4 and n5 start 0-0, because a goal down was a near wall (careful 56, 22, 43, 33).
+- A finding that waits for people: more plays in which nothing changes the board at once (careful coach 11 to 40%, before 3 to 17%). Some of it is sparing stamina. Whether it feels like waiting, only a player can say.
+- `path.check.mjs` in its short form takes 8 to 9 minutes since rules 6 (513 s here), because the searches meet more positions. `scripts/nightly-checks.mjs` stops a check after 600 s unless its line allows more: that line needs its own limit. `v3.check.mjs` takes 4 to 8 minutes.
+- Figures, reasons, what lost and three matches by hand: `V3.md`.
+
 ## Version 3: how the page works
 
 - One button on top of the path always says the next thing. A new player is on the first puzzle after one press.

@@ -1,4 +1,4 @@
-// Rules version 3 as text, to play by hand:  node v3-play.mjs help
+// The rules of v3.js as text, to play by hand:  node v3-play.mjs help
 import { line, start, setPuzzle, next, teams, council, orders, swap, slots, forecast, W, H, sq, col, row, kind, squad } from './v3.js';
 import { choose } from './v3-bots.js';
 import { readFileSync } from 'node:fs';
@@ -18,8 +18,8 @@ export function board(s) {
     out.push(l);
   }
   out.push('     a    b    c    d', '      OUR GOAL');
-  const runs = [...s.opp.keys()].filter(i => s.intent.to[i] !== s.opp[i] && !(s.side === 1 && i === s.k)).map(i => `${i + 1} (${s.jobs[i]}) ${at(s.opp[i])}>${at(s.intent.to[i])}` + (s.side === 0 && s.pos[s.k] === s.intent.to[i] ? ' TAKES THE BALL' : ''));
-  const ball = s.intent.acts.map((a, n) => `${n + 1}. ${a.act}${a.act === 'pass' ? ' to ' + (a.mate + 1) : ''} [${a.path.map(at).join(' ')}]`);
+  const runs = [...s.opp.keys()].filter(i => s.intent.to[i] !== s.opp[i] && !(s.side === 1 && i === s.k)).map(i => `${i + 1} (${s.jobs[i]}) ${at(s.opp[i])}>${at(s.intent.to[i])}` + ((s.intent.via?.[i] ?? -1) >= 0 ? ` over ${at(s.intent.via[i])}` : '') + (s.side === 0 && s.pos[s.k] === s.intent.to[i] ? ' TAKES THE BALL' : ''));
+  const ball = s.intent.acts.map((a, n) => `${n + 1}. ${a.act}${a.act === 'pass' ? ' to ' + (a.mate + 1) : ''} [${a.path.map(at).join(' ')}]` + (!a.then ? '' : a.shut < 0 ? ' AND SHOOTS AT ONCE' : ` and would shoot, ${who(s, a.shut)} stands below`));
   out.push('  Their arrows: ' + (runs.join(', ') || 'nobody moves') + (ball.length ? ' | ball: ' + ball.join('  else ') : ''));
   return out.join('\n');
 }
@@ -33,7 +33,7 @@ export const say = (b, e) => ({
   tackle:() => `${who(b, e.k)} takes the ball off ${e.i + 1} on ${at(e.at)}`, move:() => `${who(b, e.k)} goes to ${at(e.at)}`, stuck:() => `${who(b, e.k)} finds ${at(e.at)} taken`,
   shot:() => `${who(b, e.k)} shoots`, noline:() => `no straight line to ${who(b, e.x)}, ${who(b, e.k)} keeps the ball`,
   cut:() => `${e.i + 1} ${e.walked ? 'walks into' : 'stands in'} the pass of ${who(b, e.k)} on ${at(e.at)}`, pass:() => `${who(b, e.k)} passes to ${who(b, e.x)}${e.through ? ' through a man' : ''}`, mend:() => `${who(b, e.k)} is no longer sore`,
-  theyshoot:() => `${e.i + 1} shoots`, stop:() => `${who(b, e.k)} stands on the ${e.act} of ${e.i + 1} and has the ball`, run:() => `${e.i + 1} goes to ${at(e.at)}`, shield:() => `Umut keeps the ball from ${e.i + 1}`,
+  theyshoot:() => `${e.i + 1} shoots${e.quick ? ' at once' : ''}`, stop:() => `${who(b, e.k)} stands on the ${e.act} of ${e.i + 1} and has the ball`, run:() => `${e.i + 1} goes to ${at(e.at)}`, shield:() => `Umut keeps the ball from ${e.i + 1}`,
   robbed:() => `${e.i + 1} takes the ball off ${who(b, e.k)}`, held:() => `${e.i + 1} cannot go to ${at(e.at)}`, theypass:() => `${e.i + 1} passes to ${e.j + 1}`, snub:() => `${who(b, e.k)} is sore at ${who(b, e.x)}`,
   heart:() => `${who(b, e.k)} ${e.d > 0 ? '+' : '-'}heart (${e.why})`, goal:() => e.side ? 'GOAL FOR THEM' : `GOAL by ${who(b, e.i)}` })[e.t]();
 export const tell = (b, n) => '  => ' + slots(b).map(k => who(b, k) + ': ' + word(b, k, n.acts[k])).join(', ') + '. ' + n.events.map(e => say(b, e)).join('; ') + `.  ${n.goals.join('-')}`;
