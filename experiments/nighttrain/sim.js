@@ -14,7 +14,7 @@ export const BONUS = 2, PAYDAY = 3, ENERGY = 5, RAILS = 4;
 // Rules 2: a yes follows trust and tiredness, idle crews rest and book no promise,
 // the last night has no tomorrow, and a broken word is felt in every tent.
 // A daily takes 2 from this day on, so no day has two sets. Never move the date.
-export const RULES = 2, RULES_FROM = '2026-12-26';
+export const RULES = 2, RULES_FROM = '2026-12-27';
 export const rulesOf = s => s.setup.rules || 1;
 const HEARD = '-0.9', FIRE = '+0.5';
 const P = (kind, need) => ({ kind, need });
@@ -39,7 +39,7 @@ export const lines = [
     two: { plan: [P('plain', 9), P('bridge', 13), P('tunnel', 12), P('plain', 10), P('bridge', 9), P('plain', 9)] } },
   { id: 'coast', nights: 12, coin: 7, rails: 5, sky: [3, 3, 2, 4],
     plan: [P('plain', 8), P('tunnel', 8), P('plain', 7), P('bridge', 9), P('plain', 7), P('tunnel', 7), P('plain', 7)],
-    two: { plan: [P('plain', 9), P('tunnel', 9), P('plain', 7), P('bridge', 10), P('plain', 7), P('tunnel', 8), P('plain', 7)] } },
+    two: { nights: 11, sky: [3, 3, 3, 3], plan: [P('plain', 8), P('tunnel', 8), P('plain', 7), P('bridge', 9), P('plain', 7), P('tunnel', 7), P('plain', 6)] } },
 ];
 export const SKY = ['clear', 'rain', 'frost', 'storm'];
 
@@ -332,6 +332,11 @@ export function play(s, move) {
   n.last = { said, events, sky };
   if (finished(n)) n.outcome = 'won';
   else if (n.night >= n.nights) n.outcome = 'lost';
+  // A night off promised on the way out is given before the train runs, so it takes a spare night.
+  if (n.outcome === 'won' && rulesOf(n) > 1) n.crews.forEach((c, i) => {
+    if (!c.rest) return;
+    c.rest = false; c.ledger.push('k:rest'); n.tally.kept++; n.waited = 1; events.push(['kept', i, 'rest']);
+  });
   // When the works close, every bonus still promised is paid or it is broken.
   if (n.outcome) n.crews.forEach((c, i) => {
     while (c.pay) {
@@ -343,17 +348,22 @@ export function play(s, move) {
   return n;
 }
 
+// Nights in hand when the train runs, after any night off still owed then.
+export const spare = s => s.nights - s.night - (s.waited || 0);
 export const left = s => s.works.reduce((sum, w) => sum + Math.max(0, w.need - w.done), 0);
 export function score(s) {
   if (s.outcome !== 'won') return Math.max(0, 300 - left(s) * 10);
   const faith = s.crews.reduce((sum, _, i) => sum + trust(s, i), 0);
-  return Math.round(1000 + (s.nights - s.night) * 150 + s.tally.kept * 40 - s.tally.broken * 120
+  return Math.round(1000 + spare(s) * 150 + s.tally.kept * 40 - s.tally.broken * 120
     - s.tally.pushed * 30 - s.tally.hurt * 150 + faith * 100 + s.coin * 10);
 }
 export function stars(s) {
   if (s.outcome !== 'won') return 0;
-  return 1 + (s.tally.broken === 0 && s.tally.hurt === 0 ? 1 : 0) + (s.tally.pushed === 0 && s.night < s.nights ? 1 : 0);
+  return marks(s).filter(Boolean).length;
 }
+// Which of the three were earned: finished; nobody hurt and no word broken; early, with nobody forced.
+export const marks = s => s.outcome !== 'won' ? [false, false, false]
+  : [true, s.tally.broken === 0 && s.tally.hurt === 0, s.tally.pushed === 0 && spare(s) > 0];
 // Trust carries to the next line, pulled halfway back toward a fair start.
 export const carry = s => s.crews.map((_, i) => Math.round(Math.min(.7, Math.max(.3, (trust(s, i) + .5) / 2)) * 100) / 100);
 

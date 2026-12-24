@@ -19,7 +19,7 @@ export function caption(b) {
   if (b.kind === 'built') return t('didBuilt', { n: 2 });
   if (b.kind === 'kept') return t(b.what === 'pay' ? 'didKeptPay' : 'didKeptRest', who);
   if (b.kind === 'camp') return t({ rest: 'didRest', refused: 'didNo', hurt: 'didHeal' }[b.why], who);
-  return t({ brace: 'didBrace', hurt: 'didHurt', idle: 'didIdle', broke: 'didBroke' }[b.kind], who);
+  return t({ brace: 'didBrace', hurt: 'didHurt', idle: b.why ? 'didIdle' : 'didNothing', broke: 'didBroke' }[b.kind], who);
 }
 
 // The morning after: [tone, sentence] pairs. Tone is '', 'good' or 'bad'.
@@ -52,7 +52,8 @@ export function moments(saved) {
       if (what === 'pay' && after.crews[i].pay) continue;
       return after.last.events.findLast(e => (e[0] === 'kept' || e[0] === 'broke') && e[1] === i && e[2] === what)?.[0] || '';
     }
-    return '';
+    // Promised on the finishing night and given before the train ran.
+    return what === 'rest' && k === nights.length - 1 && nights[k].after.waited ? 'kept' : '';
   };
   const seen = { crew: [0, 0, 0, 0], tail: {} };
   return s.works.map((_, w) => {

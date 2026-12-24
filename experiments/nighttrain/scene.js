@@ -76,7 +76,7 @@ export function valley(canvas) {
   }
 
   function paintLand(s, L, parts, frost, look, tall) {
-    const k = [s.setup.level, s.setup.puzzle, s.works.length, look, frost, tall].join('/'); if (k === landKey) return; landKey = k;
+    const k = [s.setup.level, s.setup.puzzle, s.works.map(w => w.need), look, frost, tall].join('/'); if (k === landKey) return; landKey = k;
     into = still; at(0, 0, 0, 1); for (const m of Object.values(still)) m.count = 0;
     const rnd = seeded('valley' + s.setup.level), ground = frost ? 0xb9d3e2 : L.ground, front = frost ? 0xabc8d8 : L.front, NEAR = 1.75, BACK = -3.5;
     // Two rows of mountains with snow on them, then low wooded hills.

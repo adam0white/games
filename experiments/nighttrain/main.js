@@ -9,7 +9,7 @@ import { hubLink } from '../kit/home.js';
 import { utcDay } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { start, play, save, replay, reply, evening, yields, why, promisable, affordable, lines, puzzles, JOBS, SKILL, GEAR, PRICE, BONUS, RAILS,
-  site, open, danger, payday, trust, score, stars, carry, left, done } from './sim.js';
+  site, open, danger, payday, trust, score, stars, marks, spare, carry, left, done, rulesOf } from './sim.js';
 import { foremen } from './people.js';
 import { suggest } from './suggest.js';
 import { valley, coats } from './scene.js';
@@ -46,7 +46,7 @@ if (!(data.taught >= 0 && data.taught <= 4)) data.taught = stored?.v === 1 ? 4 :
 if (auto || data.unlocked) data.taught = 4;
 for (const key of ['best', 'stars']) if (!data[key] || typeof data[key] !== 'object') data[key] = {};
 if (!Array.isArray(data.trust) || data.trust.length !== 4 || data.trust.some(v => !(v >= .2 && v <= .8))) data.trust = [.5, .5, .5, .5];
-if (!Array.isArray(data.memory) || data.memory.length !== 4) data.memory = [0, 1, 2, 3].map(blank);
+if (!Array.isArray(data.memory) || data.memory.length !== 4 || data.memory.some(x => !x || typeof x !== 'object')) data.memory = [0, 1, 2, 3].map(blank);
 for (const [key, values] of Object.entries(prefs)) if (!values.includes(data[key])) data[key] = defaults[key];
 const allStars = () => Object.values(data.stars).reduce((a, b) => a + (b | 0), 0);
 const gearOpen = g => allStars() >= GEAR.indexOf(g) * 2;
@@ -269,7 +269,7 @@ function book(from) {
   const list = $('people');
   list.replaceChildren();
   foremen.forEach((f, i) => {
-    const live = from !== 'menu' && state, faith = live ? trust(state, i) : data.trust[i], m = data.memory[i];
+    const live = from !== 'menu' && state && !state.setup.puzzle && !state.setup.day, faith = live ? trust(state, i) : data.trust[i], m = data.memory[i];
     const card = el('article'); card.style.setProperty('--coat', coats[i]);
     const cv = el('canvas'); cv.width = cv.height = 144; face(cv, i, faith);
     const meter = el('meter'); meter.min = 0; meter.max = 1; meter.low = .4; meter.high = .56; meter.optimum = .9; meter.value = faith;
@@ -341,7 +341,7 @@ function advice(after) {
   const hurt = said.findIndex(a => a.hurt);
   if (hurt >= 0) return t('willHurt', { name: foremen[hurt].name });
   if (broke(after).length) { const [, i, what] = broke(after)[0]; return t(what === 'pay' ? 'willBreakPay' : 'willBreakRest', { name: foremen[i].name }); }
-  if (after.outcome === 'won') return t('ready');
+  if (after.outcome === 'won') return t(after.waited ? 'readyRest' : 'ready');
   if (note) return note;
   const empty = idle(pick) ? pick : [0, 1, 2, 3].find(i => idle(i));
   if (empty !== undefined && (agrees(heard[pick]) || r.verdict === 'hurt')) {
@@ -354,8 +354,9 @@ function advice(after) {
   if (danger(view, o.job)) return t(o.job === 'tunnel' ? 'braceTip' : s.sky[s.night] === 'rain' ? 'lampTip' : 'stormTip');
   if (!agrees(r)) {
     if (stage < 4) return '';
+    if (!can[pick][o.job].adds) return t('tipEmpty');
     if (offers(pick).some(kind => kind !== 'insist' && o.promise !== kind)) return teaching() ? '' : t('tip');
-    return t(c.streak >= 4 || c.energy <= 1 ? 'tipTired' : fact === 'unpaid' || c.pay ? 'tipUnpaid' : fact === 'tired' ? 'tipRest' : 'tipNone');
+    return t(c.streak >= 4 || c.energy <= 1 ? 'tipTired' : fact === 'unpaid' || (c.pay && rulesOf(s) > 1) ? 'tipUnpaid' : fact === 'tired' ? 'tipRest' : 'tipNone');
   }
   if (r.verdict === 'complied') return t('pushTip');
   if (o.promise && agrees(reply(view, pick, { job: o.job }))) return t('needless');
@@ -363,7 +364,7 @@ function advice(after) {
   if (o.promise === 'pay') return t(s.night === s.nights - 1 ? 'payDealLast' : 'payDeal');
   if (stage < 4) return '';
   if (r.job === 'shore') return t('braceTomorrow');
-  if (r.job === 'haul') return t('haulTip');
+  if (r.job === 'haul' && pick < 3) return t('haulTip');
   if (r.job === 'camp') return t('campTip');
   if (site(view, 'shore') >= 0 && !said.some(a => a.job === 'shore')) return t('braceTip');
   if (s.sky[s.night] === 'frost') return t('frostTip');
@@ -385,7 +386,7 @@ function moneyWord(after) {
   const fresh = said.filter(r => r.promise === 'pay' && r.job !== 'camp' && agrees(r)).length * BONUS, now = last ? due + fresh : payday(s.night) ? due : 0;
   const coin = s.coin + after.last.events.filter(e => e[0] === 'built').length * 2, short = now > coin ? ' ' + t('payShort', { n: coin }) : '';
   if (last) return now ? t('payLast', { n: now }) + short : '';
-  if (payday(s.night)) return (due ? t('payTonight', { n: due }) + short : t('payNone')) + (fresh ? ' ' + t('payNext', { n: fresh }) : '');
+  if (payday(s.night)) return (due ? t('payTonight', { n: due }) + short : '') + (fresh ? ' ' + t('payNext', { n: fresh }) : '');
   return due + fresh ? t('payLater', { n: Math.min(s.nights, s.night + 3 - s.night % 3), c: due + fresh }) : '';
 }
 function mark(r, i, crew, after) {
@@ -419,12 +420,12 @@ function render() {
   text('due', stage > 2 || view.crews.some(c => c.pay) || orders.some(o => o.promise === 'pay') ? moneyWord(after) : '');
   $('who').replaceChildren(...[foremen[pick].name, t('whoTrust', { n: hearts(trust(view, pick)) }), t('whoEnergy', { n: c.energy }),
     c.streak ? t.count('whoNights', c.streak) : t('whoRested')].map(x => el('span', x)));
-  text('said', word || speech(heard[pick], o, c, agrees(heard[pick]) ? '' : why(view, pick, o), idle(pick)));
+  text('said', word || speech(heard[pick], o, c, agrees(heard[pick]) ? '' : why(view, pick, o), idle(pick), pick));
   // A broken word and what mends it, for every crew, whoever is picked.
   $('strike').replaceChildren(...s.crews.flatMap((crew, i) => {
     if (!crew.owed) return [];
     const row = el('p'), name = foremen[i].name, paid = settle.has(i), rest = crew.owed === 'rest', out = onStrike(i);
-    row.append(el('span', rest ? t(orders[i].job === 'camp' ? 'campClears' : out ? 'strikeRest' : 'oweNight', { name }) : t(out ? 'strikePay' : 'oweBonus', { name })));
+    row.append(el('span', rest ? t(orders[i].job === 'camp' ? crew.rest ? 'campOther' : 'campClears' : out ? 'strikeRest' : 'oweNight', { name }) : t(out ? 'strikePay' : 'oweBonus', { name })));
     if (rest && orders[i].job === 'camp') row.firstChild.prepend(t('oweNight', { name }) + ' ');
     else if (rest) row.append(button('camp-' + i, t('giveCamp'), '', null, () => { pick = i; setJob('camp'); }));
     else if (paid || affordable(s, { ...move(), settle: [...settle, i] })) row.append(button('settle-' + i, t(paid ? 'paying' : 'payNow', { n: PRICE.settle }), '', paid, event => {
@@ -474,9 +475,9 @@ function render() {
       note = word = ''; cue(agrees(heard[pick]) ? 'yes' : 'no', b); record('ask'); render();
     });
   }));
-  if (stage > 3) $('deal').append(button('fire', t(fire === pick ? 'visiting' : 'visit', { name: foremen[pick].name }), t('visitNote'), fire === pick, event => {
+  if (stage > 3) $('deal').append(button('fire', t(fire === pick ? 'visiting' : 'visit', { name: foremen[pick].name }), visitNote(), fire === pick, event => {
     attempt(() => { fire = fire === pick ? undefined : pick; });
-    note = ''; word = fire === pick ? t('fire' + pick + 'abc'[Math.min(2, Math.max(0, trustTier(trust(view, pick)) - 1))]) : '';
+    note = ''; word = fire === pick ? fireside(pick) : '';
     cue('select', event.currentTarget); rec?.event('fire', { night: state.night, who: fire ?? -1 }); render();
   }));
   // Supplies you can pay for and could use.
@@ -486,9 +487,9 @@ function render() {
     ['timber', t('buyTimber'), site(s, 'shore') >= 0, 'timberLast'],
     ['feast', t('buyFeast'), true, 'feastNote']]).filter(([id, , use]) => buy.has(id) || (use && PRICE[id] <= s.coin)).map(([id, label, , lasts]) =>
     button('buy-' + id, label, t('cost', { n: PRICE[id] }), buy.has(id), event => {
-      const on = buy.has(id), b = event.currentTarget;
+      const on = buy.has(id), b = event.currentTarget, was = heard;
       attempt(() => on ? buy.delete(id) : buy.add(id));
-      word = ''; note = on ? '' : t(lasts); cue('coin', b); render();
+      word = ''; note = on ? '' : [turned(was).length ? t('nowGo', { name: names(turned(was)) }) : '', t(lasts)].filter(Boolean).join(' '); cue('coin', b); render();
     }, !buy.has(id) && !affordable(s, { ...move(), buy: [...buy, id] }))));
   const send = sendWord(after), warn = !pass && (after.tally.hurt > s.tally.hurt || broke(after).length > 0);
   text('effect', pass ? '' : advice(after));
@@ -504,6 +505,22 @@ function arrivals() {
   if (!s.setup.day && !s.setup.puzzle && s.setup.trust.some(v => v !== .5)) out.push(['', t('startTrust')]);
   return out;
 }
+// What an evening at this crew's fire does to their trust: the number on the card, not a promise of one.
+function visitNote() {
+  const with_ = f => hearts(trust(evening(state, { ...move(), orders: camps(), fire: f }), pick)), gain = with_(pick) - with_(undefined);
+  return t(gain > 0 ? 'visitGain' : 'visitNone', { n: gain });
+}
+// What they say at the fire. A crew that still says no says so; nobody talks of work this line has not got.
+function fireside(i) {
+  if (!agrees(heard[i])) return t('still' + i);
+  const tier = Math.min(2, Math.max(0, trustTier(trust(view, i)) - 1)), rock = site(view, 'shore') >= 0;
+  if (i === 2 && tier && !(rock && (tier < 2 || agrees(reply(view, 2, { job: 'tunnel' }))))) return t('fire2d');
+  if (i === 1 && tier === 1 && !view.works.some(w => w.kind === 'bridge' && !done(w))) return t('fire1d');
+  if (i === 3 && tier === 1 && !view.works.some(w => w.kind === 'plain' && !done(w))) return t('fire3c');
+  return t('fire' + i + 'abc'[tier]);
+}
+// A purchase can change an answer without a word, so say whose.
+const turned = was => heard.flatMap((r, i) => orders[i].job !== 'camp' && agrees(r) && !agrees(was[i]) ? [i] : []);
 function setJob(job) {
   attempt(() => { orders[pick] = { job }; });
   note = word = '';
@@ -581,7 +598,8 @@ function settle_(skipped) {
   state = next; pass = null; flash = 1;
   $('caption').hidden = true;
   document.body.classList.remove('night');
-  if (motion() && screen === 'game') quiet = performance.now() + 450;
+  // A second tap on Send must not send the next night unread.
+  if (!auto && screen === 'game') quiet = performance.now() + 450;
   const kinds = next.last.events.map(e => e[0]);
   cue(!skipped ? 'chuff' : kinds.includes('hurt') ? 'hurt' : kinds.includes('broke') ? 'broke' : kinds.includes('built') ? 'built' : 'chuff');
   if (state.outcome) {
@@ -602,7 +620,7 @@ $('send').onclick = () => run && screen === 'game' ? performance.now() >= quiet 
 $('play').onclick = () => begin(fresh());
 $('retry').onclick = () => begin(start(state.setup));
 $('forward').onclick = () => { if (puzzle >= 0) puzzle++; else level++; begin(fresh()); };
-$('home').onclick = menu;
+$('home').onclick = () => { if (state.outcome === 'won' && puzzle < 0 && !daily && level < lines.length - 1) level++; menu(); };
 $('resume').onclick = () => {
   try {
     const saved = data[slot()], s = replay(saved);
@@ -656,10 +674,10 @@ function finish(recovered = false) {
   show('end');
   header(); bars();
   text('title', t('title'));
-  text('outcome', t(won ? 'won' : 'lost') + (won ? short ? ' ✓' : ' ' + '★'.repeat(stars(s)) + '☆'.repeat(3 - stars(s)) : ''));
-  const report = won ? t('wonReport', { n: s.nights - s.night }) : t.count('lostReport', left(s));
+  text('outcome', t(won ? 'won' : 'lost') + (won ? short ? ' ✓' : ' ' + marks(s).map(on => on ? '★' : '☆').join('') : ''));
+  const report = won ? t('wonReport', { n: spare(s) }) + (s.waited ? ' ' + t('wonWaited') : '') : t.count('lostReport', left(s));
   text('report', report + ' ' + t('points', { n: score(s) }) + (best(s) ? ' · ' + t('best', { n: best(s) }) : ''));
-  text('lesson', t('tallies', s.tally) + ' ' + (short ? t(won ? 'solved' : s.setup.puzzle + 'Hint') : t('starTip')));
+  text('lesson', t('tallies', s.tally) + ' ' + (short ? t(won ? 'solved' : s.setup.puzzle + 'Hint') : ['star1', 'star2', 'star3'].map((k, i) => (marks(s)[i] ? '★ ' : '☆ ') + t(k)).join(' ')));
   text('award', award);
   const drift = line ? foremen.map((f, i) => [f.name, hearts(trust(s, i)), hearts(data.trust[i])]).filter(([, a, b]) => a !== b) : [];
   text('drift', drift.length ? t('drift', { list: drift.map(([name, a, b]) => `${name} ♥${a} → ${b}`).join(', ') }) : '');
@@ -668,6 +686,7 @@ function finish(recovered = false) {
   $('rideEnd').hidden = !won;
   tomorrow('#tomorrow', { on: Boolean(s.setup.day), zone: 'utc', day: s.setup.day, lang });
 }
+let onward = false;
 function rideLine(saved) {
   try { state = replay(saved); tale = moments(saved); } catch (error) { console.error(error); return warning('invalid'); }
   view = state; orders = camps();
@@ -690,10 +709,11 @@ function passing() {
   if (m) text('caption', m.text);
   rows.forEach((row, i) => row.classList.toggle('now', m && tale.filter(Boolean).indexOf(m) === i));
 }
-$('rideEnd').onclick = () => rideLine(data.last);
-$('rideMenu').onclick = () => rideLine(data.won);
+$('rideEnd').onclick = () => { rideLine(data.last); onward = puzzle < 0 && !daily; };
+$('rideMenu').onclick = () => { onward = false; rideLine(data.won); };
 $('rideAgain').onclick = () => { run = { u: 0, won: true, at: -1 }; cue('whistle'); };
-$('rideBack').onclick = menu;
+// Straight from a finished line, the menu waits on the next one.
+$('rideBack').onclick = () => { if (onward && level < lines.length - 1) level++; onward = false; menu(); };
 $('whistle').onclick = () => cue('whistle', $('whistle'));
 $('board').onclick = event => {
   if (screen !== 'game' || event.target.closest('button') || performance.now() < quiet) return;
@@ -704,7 +724,7 @@ let last = 0, time = 0, puff = 0, beat = 0, slow = 0, drawn = 0;
 function animate(now) {
   const dt = Math.min(.1, (now - last) / 1000), lively = pass || run;
   // A browser that draws 3D in software manages a few frames a second. Two seconds of that and the flat picture takes over.
-  if (document.body.dataset.picture === '3d' && !wanted && motion() && !document.hidden) {
+  if (document.body.dataset.picture === '3d' && !wanted && !document.hidden) {
     const gap = now - beat;
     if (gap > 1000) slow = drawn = 0; else { slow += gap; drawn++; }
     if (slow > 2500) { if (drawn < 36) picture('flat'); slow = drawn = 0; }

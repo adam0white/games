@@ -35,7 +35,7 @@ export function valley(canvas) {
   // Everything that depends on size, line, look and weather only.
   let land = null;
   function survey(s, w, h, dpr, look, sky, ride) {
-    const key = [w, h, dpr, look, sky, ride, s.setup.level, s.setup.puzzle, s.works.length].join('/');
+    const key = [w, h, dpr, look, sky, ride, s.setup.level, s.setup.puzzle, s.works.map(w => w.need)].join('/');
     if (land?.key === key) return land;
     const L = looks[look], k = clamp(min(h / 400, w / 640), .42, 1.6) * (ride ? 1.3 : 1), W = ride ? max(w * 2.3, 1500 * k) : w;
     const ty = round(h * (ride ? .66 : .62)), camp = round(h * .875), xL = (ride ? 300 : 118) * k, xR = W - (ride ? 330 : 112) * k;

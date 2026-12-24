@@ -57,7 +57,7 @@ Two things learned on the way:
 
 `setup.rules` says which rules a line is played under. A setup without it is rules 1, so every save from
 before 2026-12-23 replays to the same state; `old-saves.json` holds 15 such saves with their final states and
-`rules.test.mjs` replays them. New lines and puzzles use rules 2. The daily changes on 2026-12-26 (`RULES_FROM`).
+`rules.test.mjs` replays them. New lines and puzzles use rules 2. The daily changes on 2026-12-27 (`RULES_FROM`).
 Trying an old campaign line again starts it under rules 2.
 
 Rules 2, against the habit "bonus on the first no, otherwise the default plan", which won the early lines:
@@ -69,8 +69,16 @@ Rules 2, against the habit "bonus on the first no, otherwise the default plan", 
 - On the last night no rest can be promised, and a bonus only with the coin in hand.
 - The works are longer, and the first line opens with one tired crew, not two.
 
-What beats the habit is mostly the longer works and earlier tiredness. A rest promise on a night that turns
-out to win early still costs nothing.
+- A night off promised on the finishing night is given before the train runs. It takes one spare night (`waited`,
+  `spare()`), so it can cost the third star. Before, that promise was free.
+
+What beats the habit is mostly the longer works and earlier tiredness.
+
+Tried on 2026-12-24 and dropped: **a foreman asks for one named night off**, some nights ahead, in the second half of
+a line. Measured on 20 seeds of five lines in four versions (a no costs more or less trust, one or two nights off, a
+rested crew works harder afterwards). Always yes, always no and three rules a player could follow from the screen
+(is the work ahead of plan, will they be tired by then, how much of their trade is left) ended within noise of each
+other, so the answer would be a coin flip. On the longer lines most asks changed nothing.
 
 `suggest.js` is the plan each evening opens with. `why()` in `sim.js` names the fact behind a no for the
 crew's words (it explained 477 of 496 noes in ordinary play, 181 of 244 in wild play). It explains only: the page

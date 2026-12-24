@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import './rules.test.mjs';
+import './night.test.mjs';
 import { start, play, save, replay, reply, why, lines, left, stars } from './sim.js';
 import { choose, BOTS } from './bots.js';
 import { suggest } from './suggest.js';

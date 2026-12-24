@@ -22,7 +22,7 @@ for (const { name, save: old, state } of JSON.parse(readFileSync(new URL('./old-
 assert.equal(start().setup.rules, RULES);
 assert.equal(start({ puzzle: 'rock' }).setup.rules, 2);
 assert.equal(start({ day: '2026-12-25' }).setup.rules, undefined);
-assert.equal(RULES_FROM, '2026-12-26');
+assert.equal(RULES_FROM, '2026-12-27');
 assert.equal(start({ day: RULES_FROM }).setup.rules, 2);
 assert.equal(start({ day: '2027-01-01' }).setup.rules, 2);
 assert.throws(() => start({ rules: 3 }));
