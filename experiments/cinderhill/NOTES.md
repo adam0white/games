@@ -1683,3 +1683,13 @@ Rules now: a pile on the middle line is two half piles, one on each middle cell.
 What it did to the missions (`war/sweep.mjs 40 2,4,5,6`, version 10 then 11): steady v steady wins moved by 5 points or less everywhere. Larger moves: on The Wall fewer games end by a queen (90 to 73%), and in The Larder the bold bot beats the steady one less often (40 to 25%). 40 games a row is a small sample.
 
 A guard post against a strike through the clay, 24 seeds, defender's queen alive: half raid 24 of 24 in both versions; full raid 22 of 24 in version 10, 7 of 24 in version 11. A full raid used to send about 22 of the 44 soldiers. The post test now uses a half raid. The post was not made stronger: whether a full strike should beat it is a taste call.
+
+## The first load home (2026-12-24, bead lab-5w7.36)
+
+A new player drew a trail and saw no result: a worker hatched before the first load arrived, and the meat counter often stayed at 0 because the young eat at once.
+
+- While the guide is on, the first ant that picks up seeds, and the first with meat, wears a ring and the words "First seeds" or "First meat" until she goes in at the door.
+- In every game the first load of each food crosses from the door to its counter, and the counter pulses three times, also when the number stays the same. With the guide on, one line then says what the food is for.
+- With reduced motion nothing crosses the screen and nothing pulses; the line still comes.
+
+It reads the sim and changes no rule. `war/main.js`, `drawFirst` and `firstHome`.
