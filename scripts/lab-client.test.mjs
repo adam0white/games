@@ -199,6 +199,17 @@ test('however many rounds a page makes, one refusal costs one try, the oldest re
   } finally { console.warn = quiet; }
 });
 
+test('the one-line notice, once opened, carries the page\'s own sentence after the lab\'s', async () => {
+  page();
+  const make = document.createElement;
+  document.createElement = tag => { const e = make(tag); e.classList = { add() {}, contains: () => false }; e.dataset = {}; e.setAttribute ??= () => {}; e.replaceChildren = (...c) => { e.children = c; }; return e; };
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  const p = lab('thankful', { notice: 'b', also: () => 'Typed words are not recorded.' }).notice(document.createElement('div'));
+  assert.equal(p.children[1].hidden, true, 'one line until it is opened');
+  p.children[0].onclick();
+  assert.equal(p.children[1].hidden, false); assert.match(p.children[1].textContent, /180 days\. Typed words are not recorded\. $/);
+});
+
 test('an unstyled notice is covered while the lab refuses the page, whatever the page wrote in it, and shown again after', async () => {
   page();
   const make = document.createElement;
