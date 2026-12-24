@@ -4,6 +4,7 @@
 // told: false while it is a forecast, true once it has happened (Turkish says the two differently).
 const ab = n => String(n).replace(/[12]/g, d => 'AB'[d - 1]);
 const to = r => r ? `to row ${r}` : 'to the side', yer = r => r ? `${r}. sıraya` : 'yana';
+const cap = x => x[0].toUpperCase() + x.slice(1);
 const N = i => i ? `Number ${i}` : 'One of theirs';
 export const EN = {
   he:female => female ? ['she','her','her'] : ['he','him','his'],
@@ -29,8 +30,9 @@ export const EN = {
   goesOff:(p, q) => `${q} comes on for ${p}.`,
   changed:(p, q) => `${p} is on for ${q}. Tap ${q} on the bench to undo.`,
   ours:p => `${p} has the ball. Press one of your players.`,
-  chased:(p, i) => `${N(i)} takes the ball from ${p} on the red square. Pass, shoot or move away.`,
-  chasedHold:(p, i) => `${N(i)} comes for the ball. ${p} keeps it if he stays. He can also pass or move away.`,
+  // ways: what the one with the ball can do about it in this play, of 'pass', 'shoot' and 'move'
+  chased:(p, i, ways) => `${N(i)} takes the ball from ${p} on the red square. ${ways.length ? cap(ways.map(w => ({ pass:'pass', shoot:'shoot', move:'move away' })[w]).join(' or ')) : `${p} alone cannot stop that`}.`,
+  chasedHold:(p, i, ways) => `${N(i)} comes for the ball. ${p} keeps it if he stays.${ways.length ? ` He can also ${ways.map(w => ({ pass:'pass', shoot:'shoot', move:'move away' })[w]).join(' or ')}.` : ''}`,
   canShoot:p => `Nobody is in the way: ${p} can shoot.`,
   theirs:(n, i) => `${N(i)} has the ball. ${n === 0 ? 'He stays where he is. Take the ball from him.' : n === 1 ? 'He follows his arrow. Stand on it, or take the ball.' : 'He follows arrow A. Cover A and he tries B. Cover both and you take the ball.'}`,
   theyShoot:i => `${N(i)} shoots next. Only taking the ball stops him.`,
@@ -44,7 +46,9 @@ export const EN = {
   sureLine:how => 'After these orders nothing stops their next shot.' + ({ order:' Other orders now can still stop it.', change:' A change now can still stop it.', no:' No other order stops it either.' }[how] ?? ''),
   quickStay:p => `${p} stops the shot by staying in the column.`,
   more:names => `${names.join(' and ')} can have an order in this play too.`,
-  solved:i => `${N(i)} cannot take the ball now.`, lastAim:d => d > 0 ? 'Last play. Let no goal in.' : d === 0 ? 'Last play. Only a goal wins it.' : d === -1 ? 'Last play. A goal makes it level.' : 'Last play.',
+  solved:i => `${N(i)} cannot take the ball now.`, 
+  // d: our goals less theirs. can: a goal of ours is possible in this play. they: they have the ball, only then can they score
+  lastAim:(d, can, they) => 'Last play. ' + (d > 0 ? they ? 'Let no goal in.' : 'They cannot score any more. You win.' : d === 0 ? can ? 'Only a goal wins it.' : they ? 'You cannot win any more. Let no goal in.' : 'Nobody can score any more. It ends level.' : d === -1 ? can ? 'A goal makes it level.' : 'You cannot score any more. The match is lost.' : 'One goal is not enough any more. The match is lost.'),
   legTip:'The blue bars are stamina. A step costs one, two steps cost two. Stamina comes back only on the bench.',
   spentTip:p => `${p} has no stamina. It comes back only on the bench: tap a player there to change.`,
   keeperTip:'The red ghost shows where their keeper will stand when you shoot in the next play.',
@@ -53,6 +57,7 @@ export const EN = {
   leaves:(p, a, q) => `${p} cannot go to ${a} in this play: ${q} stands there when it begins.`,
   wrong:x => `This goes wrong. ${x}`, shotComes:'They can shoot after this play. You can still change an order.', quickComes:c => `In the next play a shot comes in column ${c} as soon as the ball arrives. None of yours stands there.`,
   ghostTip:'The red ghost: their keeper goes there last, after everyone.', shotFirst:'A shot is faster than the keeper.', keeperOff:'Their keeper. While they have the ball he walks to its column.',
+  nearTip:'The green squares are up to two steps from Ela. Without a team-mate there she says no.',
   heartTip:'♥ shows how much a player trusts you. At ♥0 a player does not run for you.',
   stuck:(p, a, q) => `${p} cannot get to ${a}: ${q || 'somebody'} is there first.`,
   // results
@@ -75,10 +80,14 @@ export const EN = {
   does:{ hold:p => `${p} stays.`, shoot:p => `${p} shoots.`, pass:(p, q) => `${p} passes to ${q}.`, move:(p, q, r) => `${p} goes ${to(r)}.`, dribble:(p, q, r) => `${p} takes the ball ${to(r)}.`, tackle:p => `${p} goes for the ball.`, sprint:(p, q, r) => `${p} goes two steps ${r ? `to row ${r}` : 'to the side'}. That costs two stamina.`, block:(p, q, r, n) => `${p} stands on ${n ? ab(n) : 'his arrow'}.` },
   // refusals: what they say, and what ends it
   say:{ trust:() => 'I do not trust you now. I am not running.', greedy:(q, r) => `I do not pass from row ${r} or higher.`,
-    snub:q => `${q} did not pass to me.`, safety:() => 'Below ♥2 I do not go up past row 2.', again:() => 'I have just run. I stand still for one play.', alone:(q, r, f) => f.a ? `The nearest to ${f.a} is ${f.q}, ${f.d} steps away.` : `${f.q} is ${f.d} steps from me.` },
-  ends:{ trust:() => 'Stay once without losing the ball: ♥+1.', greedy:(p, x, q, r) => `Let ${x[1]} shoot, or bring ${x[1]} back to row ${r - 1}.`,
+    snub:q => `${q} did not pass to me.`, safety:() => 'Below ♥2 I do not go up past row 2.', again:() => 'I have just run. I stand still for one play.', alone:(q, r, f) => (f.goes ? 'When this play begins, ' : '') + (f.a ? `${f.goes ? 'the' : 'The'} nearest to ${f.a} is ${f.q}, ${f.d} steps away.` : `${f.q} is ${f.d} steps from me.`) },      // f.goes: he has an order to go, but she measures where he stands before it
+  // Each of these is said only when the rules allow it in the plays that are left: wayOut() in touch.js.
+  ends:{ trust:() => 'Stay once without losing the ball: ♥+1.', trustLost:(p, x) => `If ${x[0]} stays now, ${x[0]} loses the ball and gets no heart.`,
+    greedy:(p, x, q, r) => `Let ${x[1]} shoot, or bring ${x[1]} back to row ${r - 1}.`, shoot:(p, x) => `Let ${x[1]} shoot.`, backTo:(p, x, q, r) => `Bring ${x[1]} back to row ${r - 1}, then ${x[0]} passes.`, change:(p, x, q) => `Change ${x[1]}: ${q} can pass from there.`, noWay:(p, x) => `${cap(x[0])} cannot shoot or go back now.`,
+    passTo:(p, x, q) => `${cap(x[0])} can pass to ${q}.`, never:() => 'That does not change in the plays that are left.', last:() => 'No more time: this is the last play.',
+    benchOnly:(p, x) => `It ends when ${x[0]} sits on the bench for one play.`,
     snub:(p, x, q) => `It ends when ${q} passes to ${p}.`, snubEfe:(p, x, q, r) => `${q} must pass to ${p} from row ${r - 1} or lower.`, bench:' Or after a bench play.',
-    safety:(p, x) => `A goal ${x[0]} scores or passes for gives one heart.`, again:(p, x) => `After one play standing still ${x[0]} goes again.`, alone:(p, x, q, r, f) => f.a ? `${p} needs somebody within two steps.` : `${p} passes two steps at most.`,
+    safety:(p, x) => `A goal ${x[0]} scores or passes for gives one heart.`, safetyPass:(p, x) => `A goal ${x[0]} passes for gives one heart.`, again:(p, x) => `After one play standing still ${x[0]} goes again.`, alone:(p, x, q, r, f) => f.a ? `${p} needs somebody within two steps.` : `${p} passes two steps at most.`,
     aloneLate:(p, x, q) => `It works in the next play, when ${q} is near.` },
   let:(does, d) => `${does.replace(/(\. That costs.*)?\.$/, '')}${d ? `, ♥${d > 0 ? '+' : '−'}${Math.abs(d)}` : ''}`, other:'Choose another move',      // does: what this player does instead, from does. d: the hearts that brings, from the forecast
   // a pass that fails with the orders as they stand. runs: the receiver has an order to go
@@ -98,11 +107,11 @@ export const EN = {
   grass:a => `${a}: nobody here. Press one of your players first.`, goalUp:'Their goal. A shot goes straight up the column. Only their players stop it, yours do not.', goalDown:'Our goal. Only somebody who already stands in the column stops a shot.', dragFrom:'Start on one of your players and drag from there.',
   noSubs:'No changes are left.', oneSub:'One change in a play. Tap the player on the bench again to undo it.', stays:p => `${p} stays.`, given:'Give the order first.',
   heCarries:n => n === -1 ? 'He has the ball and shoots next. Take the ball from him.' : n === 0 ? 'He has the ball and stays where he is.' : n === 1 ? 'He has the ball and follows his arrow.' : 'He has the ball. Cover A and he tries B. Cover both and you take the ball.',
-  // on Play: they score in this play; they shoot in the next one
-  warn:{ now:'They score', then:'Shot risk' },
+  // on Play: they score in this play; they shoot in the next one; we only lose the ball
+  warn:{ now:'They score', then:'Shot risk', lost:'Ball lost' },
   jobTip:'Tap one of theirs to read what he does.', jobRests:w => `${w} is his job while you have the ball.`, sameOrder:p => `${p} has this order already. For another player, start the drag on that player.`,
-  hisJob:{ press:'He goes to the ball. He takes a ball on his arrow after your orders. Pass or move away.', mark:'He goes in front of your nearest player without the ball. He takes a pass that reaches him, and a ball on his arrow after your orders.', keep:'Their keeper. After your play he moves towards the column of the ball. He takes a ball on his arrow after your orders.', mid:'Their keeper. He goes to column L or M, the one nearer the ball. He takes a ball on his arrow after your orders.', guard:'Their keeper. He follows your player furthest up without the ball. He takes a ball on his arrow after your orders.', wait:'He waits in front for a pass. He also takes a ball on his arrow after your orders.' },
-  guardBall:'Their keeper. Your players without the ball are all on row 1, so he follows the ball. He takes a ball on his arrow after your orders.',
+  hisJob:{ press:'He goes to the ball. He moves after you. If the ball is on his arrow, he takes it. Pass or move away.', mark:'He goes in front of your nearest player without the ball. He takes a pass that reaches him. He moves after you. If the ball is on his arrow, he takes it.', keep:'Their keeper. After your play he moves towards the column of the ball. He moves after you. If the ball is on his arrow, he takes it.', mid:'Their keeper. He goes to column L or M, the one nearer the ball. He moves after you. If the ball is on his arrow, he takes it.', guard:'Their keeper. He follows your player furthest up without the ball. He moves after you. If the ball is on his arrow, he takes it.', wait:'He waits in front for a pass. He moves after you. If the ball is on his arrow, he takes it.' },
+  guardBall:'Their keeper. Your players without the ball are all on row 1, so he follows the ball. He moves after you. If the ball is on his arrow, he takes it.',
   jobOff:'He looks for a free place in front of our goal.', arrowOn:(n, pass, all) => `${all < 2 ? 'His arrow' : ab(n)}: ${pass ? 'his pass goes along this line' : 'he goes here with the ball'}${n === 2 ? ', if one of yours stands on A' : ''}. ${all < 2 ? 'Stand on it to stop it.' : n === 1 ? 'If one of yours stands on it, he follows B.' : 'Cover both A and B to stop him.'}`, arrowQuick:(p, a, given) => p ? a ? ` A shot follows at once, but ${p} stops it on ${a}.` : ` A shot follows at once, but ${p} stops it by staying.` : given ? ' A shot follows at once, and with these orders nobody stops it.' : ' A shot follows at once, and nobody stands in the column.', arrowBoth:'A and B both go over this square. Stand here and you take the ball.', arrowTo:'One of theirs comes here next.',
   about:[ far => `${far ? 'Shoots from row 3, one row earlier than the others. ' : ''}Does not pass from ${far ? 'row 3' : 'row 4'} or higher.`, on => `${on ? 'Her passes go past their men. ' : ''}Does not pass to a player she is angry with.`, on => `${on ? 'Standing still, he keeps the ball for one stamina. ' : ''}Goes up past row 2 only with ♥2.`, on => `${on ? 'Can go two steps. ' : ''}After any step he stands still for one play.`, () => 'Passes only to somebody within two steps of her. Goes only where somebody stands within two steps.' ],
   soreAt:q => ` Angry with ${q}.`, has:(l, m, h) => `Stamina ${l} of ${m}, ♥${h} of 3.`,
@@ -130,8 +139,8 @@ export const TR = {
   goesOff:(p, q) => `${q} girer, ${p} çıkar.`,
   changed:(p, q) => `${p} girdi, ${q} çıktı. Geri almak için yedeklerde ${q} yazısına dokun.`,
   ours:p => `Top bizde: ${p}. Bir oyuncuna dokun.`,
-  chased:(p, i) => `${R(i)} kırmızı karede topu kapar. Top şimdi bizde: ${p}. Pas ver, şut çek ya da uzaklaş.`,
-  chasedHold:(p, i) => `Topa ${R(i)} geliyor. ${p} yerinde kalırsa topu saklar. Pas da verebilir, uzaklaşabilir de.`,
+  chased:(p, i, ways) => `${R(i)} kırmızı karede topu kapar. Top şimdi bizde: ${p}. ${ways.length ? cap(ways.map(w => ({ pass:'pas ver', shoot:'şut çek', move:'uzaklaş' })[w]).join(' ya da ')) : `${p} bunu tek başına önleyemez`}.`,
+  chasedHold:(p, i, ways) => `Topa ${R(i)} geliyor. ${p} yerinde kalırsa topu saklar.${ways.length ? ` ${cap(ways.map(w => ({ pass:'pas da verebilir', shoot:'şut da çekebilir', move:'uzaklaşabilir de' })[w]).join(', '))}.` : ''}`,
   canShoot:p => `Önü boş: ${p} şut çekebilir.`,
   theirs:(n, i) => `Top onlarda: ${R(i)}. ${n === 0 ? 'Yerinde duruyor. Topu kap.' : n === 1 ? 'Okunu izler. Okun üstünde dur ya da topu kap.' : 'A okunu izler. A’yı kapatırsan B’yi dener. İkisini de kapat, top senin.'}`,
   theyShoot:i => `Sırada ${R(i)} şut çeker. Yalnızca topu kaparsan durur.`,
@@ -143,7 +152,8 @@ export const TR = {
   sureLine:how => 'Bu emirlerden sonra gelecek şutu hiçbir şey durduramaz.' + ({ order:' Şimdi başka emirler durdurabilir.', change:' Şimdi bir değişiklik durdurabilir.', no:' Başka emirler de durduramaz.' }[how] ?? ''),
   quickStay:p => `${p} sütunda kalırsa şutu durdurur.`,
   more:names => `Emir alabilecek başka oyuncu: ${names.join(' ve ')}.`,
-  solved:i => `${R(i)} artık topu kapamaz.`, lastAim:d => d > 0 ? 'Son tur. Gol yeme.' : d === 0 ? 'Son tur. Kazanmak için gol lazım.' : d === -1 ? 'Son tur. Bir gol berabere yapar.' : 'Son tur.',
+  solved:i => `${R(i)} artık topu kapamaz.`, 
+  lastAim:(d, can, they) => 'Son tur. ' + (d > 0 ? they ? 'Gol yeme.' : 'Artık gol atamazlar. Kazanıyorsun.' : d === 0 ? can ? 'Kazanmak için gol lazım.' : they ? 'Artık kazanamazsın. Gol yeme.' : 'Artık kimse gol atamaz. Berabere biter.' : d === -1 ? can ? 'Bir gol berabere yapar.' : 'Artık gol atamazsın. Maçı kaybediyorsun.' : 'Bir gol artık yetmez. Maçı kaybediyorsun.'),
   legTip:'Mavi çubuklar enerji. Bir adım bir enerji, iki adım iki enerji ister. Enerji yalnız yedekte geri gelir.',
   spentTip:p => `${p} yoruldu. Enerji yalnız yedekte geri gelir. Değiştirmek için bir yedeğe dokun.`,
   keeperTip:'Kırmızı gölge, sonraki turda şut çekersen kalecinin nerede olacağını gösterir.',
@@ -152,6 +162,7 @@ export const TR = {
   leaves:(p, a, q) => `${p} bu tur ${a} karesine gidemez: tur başlarken orada ${q} duruyor.`,
   wrong:x => `Böyle olmaz. ${x}`, shotComes:'Bu turdan sonra şut çekebilirler. Emirleri hâlâ değiştirebilirsin.', quickComes:c => `Sonraki turda ${c} sütununda top gelir gelmez şut var. O sütunda oyuncun yok.`,
   ghostTip:'Kırmızı gölge: kaleci oraya en son, herkesten sonra gider.', shotFirst:'Şut kaleciden hızlıdır.', keeperOff:'Kalecileri. Top onlardayken topun sütununa yürür.',
+  nearTip:'Yeşil kareler Ela için en çok iki adım uzakta. Orada arkadaşı yoksa hayır der.',
   heartTip:'♥ oyuncunun sana güvenini gösterir. ♥0 olan oyuncu senin için koşmaz.',
   stuck:(p, a, q) => `${p} ${a} karesine giremez: ${q ? `önce ${q} giriyor` : 'orası dolu'}.`,
   tell:{
@@ -171,10 +182,13 @@ export const TR = {
   sore:(p, q) => `${p} artık ${q} ile küs.`, mend:(p, q) => `${p} ile ${q} barıştı.`,
   does:{ hold:p => `${p} yerinde kalır.`, shoot:p => `${p} şut çeker.`, pass:(p, q) => `Pas: ${p} → ${q}.`, move:(p, q, r) => `${p} ${yer(r)} gider.`, dribble:(p, q, r) => `${p} topla ${yer(r)} gider.`, tackle:p => `${p} topa girer.`, sprint:(p, q, r) => `${p} iki adımda ${yer(r)} gider. İki enerji kullanır.`, block:(p, q, r, n) => `${p} ${n ? `${ab(n)} okunun` : 'okun'} üstünde durur.` },
   say:{ trust:() => 'Sana güvenmiyorum. Koşmam.', greedy:(q, r) => `${r}. sıradan ve daha ileriden pas vermem.`,
-    snub:q => `${q} bana pas vermedi.`, safety:() => '♥2 olmadan 2. sıradan ileri çıkmam.', again:() => 'Daha yeni koştum. Bir tur dururum.', alone:(q, r, f) => f.a ? `${f.a} karesine en yakın ${f.q}, o da ${f.d} adım uzakta.` : `${f.q} benden ${f.d} adım uzakta.` },
-  ends:{ trust:() => 'Bir tur Kal de. Topu kaptırmazsa bir kalp kazanır.', greedy:(p, x, q, r) => `Bırak şut çeksin ya da onu ${r - 1}. sıraya geri getir.`,
+    snub:q => `${q} bana pas vermedi.`, safety:() => '♥2 olmadan 2. sıradan ileri çıkmam.', again:() => 'Daha yeni koştum. Bir tur dururum.', alone:(q, r, f) => (f.goes ? 'Tur başlarken ' : '') + (f.a ? `${f.a} karesine en yakın ${f.q}, o da ${f.d} adım uzakta.` : `${f.q} benden ${f.d} adım uzakta.`) },
+  ends:{ trust:() => 'Bir tur Kal de. Topu kaptırmazsa bir kalp kazanır.', trustLost:() => 'Şimdi kalırsa topu kaptırır, kalp de kazanmaz.',
+    greedy:(p, x, q, r) => `Bırak şut çeksin ya da onu ${r - 1}. sıraya geri getir.`, shoot:() => 'Bırak şut çeksin.', backTo:(p, x, q, r) => `Onu ${r - 1}. sıraya geri getir, o zaman pas verir.`, change:(p, x, q) => `Onu değiştir: ${q} oradan pas verebilir.`, noWay:() => 'Şimdi şut da çekemez, geri de gidemez.',
+    passTo:(p, x, q) => `Şu oyuncuya pas verebilir: ${q}.`, never:() => 'Kalan turlarda bu değişmez.', last:() => 'Bu son tur, vakit kalmadı.',
+    benchOnly:() => 'Yedekte bir tur oturunca biter.',
     snub:(p, x, q) => `${q} ona pas verince biter.`, snubEfe:(p, x, q, r) => `${q} ${r - 1}. sırada ya da daha geride ona pas verince biter.`, bench:' Yedekte bir tur da yeter.',
-    safety:() => 'Gol atarsa ya da gol pası verirse bir kalp kazanır.', again:() => 'Bir tur yerinde kalınca yine gider.', alone:(p, x, q, r, f) => f.a ? `${p} iki adım yakınında birini ister.` : `${p} en çok iki adım uzağa pas verir.`,
+    safety:() => 'Gol atarsa ya da gol pası verirse bir kalp kazanır.', safetyPass:() => 'Gol pası verirse bir kalp kazanır.', again:() => 'Bir tur yerinde kalınca yine gider.', alone:(p, x, q, r, f) => f.a ? `${p} iki adım yakınında birini ister.` : `${p} en çok iki adım uzağa pas verir.`,
     aloneLate:(p, x, q) => `${q} bu turda yaklaşır, sonraki turda olur.` },
   let:(does, d) => `${does.replace(/(\. İki enerji.*)?\.$/, '')}${d ? `, ♥${d > 0 ? '+' : '−'}${Math.abs(d)}` : ''}`, other:'Başka bir hamle seç',
   offLine:(p, q, runs) => `${p}, ${q} ${runs ? 'nerede duracaksa orayla' : 'ile'} düz ya da çapraz bir çizgide değil.`,
@@ -191,10 +205,10 @@ export const TR = {
   grass:a => `${a}: burası boş. Önce bir oyuncuna dokun.`, goalUp:'Rakip kale. Şut sütun boyunca düz gider. Onu yalnızca rakipler keser, senin oyuncuların kesmez.', goalDown:'Bizim kale. Şutu ancak o sütunda zaten duran biri durdurur.', dragFrom:'Sürüklemeye bir oyuncundan başla.',
   noSubs:'Değişiklik hakkın bitti.', oneSub:'Bir turda bir değişiklik olur. Geri almak için yedekteki oyuncuya yine dokun.', stays:p => `${p} yerinde kalır.`, given:'Önce emri ver.',
   heCarries:n => n === -1 ? 'Top onda, sırada şut var. Topu ondan kap.' : n === 0 ? 'Top onda, yerinde kalıyor.' : n === 1 ? 'Top onda. Okunu izler.' : 'Top onda. A’yı kapatırsan B’yi dener. İkisini de kapat, top senin.',
-  warn:{ now:'Gol yeriz', then:'Şut gelebilir' },
+  warn:{ now:'Gol yeriz', then:'Şut gelebilir', lost:'Top gider' },
   jobTip:'Ne yaptığını okumak için bir rakibe dokun.', jobRests:w => `${w}: top sendeyken işi bu.`, sameOrder:p => `${p} için emir zaten bu. Başka bir oyuncu için sürüklemeye o oyuncudan başla.`,
-  hisJob:{ press:'Topa gider. Emirlerinden sonra top okunun üstündeyse kapar. Pas ver ya da uzaklaş.', mark:'En yakın topsuz oyuncunun önüne geçer. Ona gelen pası kapar. Emirlerinden sonra top okunun üstündeyse onu da kapar.', keep:'Kalecileri. Senin turundan sonra topun olduğu sütuna doğru gider. Emirlerinden sonra top okunun üstündeyse kapar.', mid:'Kalecileri. L ile M’den topa yakın olan sütuna gider. Emirlerinden sonra top okunun üstündeyse kapar.', guard:'Kalecileri. En ilerideki topsuz oyuncunun sütununa doğru gider. Emirlerinden sonra top okunun üstündeyse kapar.', wait:'Önde pas bekler. Emirlerinden sonra top okunun üstündeyse onu da kapar.' },
-  guardBall:'Kalecileri. Topsuz oyuncularının hepsi 1. sırada, o yüzden topu izler. Emirlerinden sonra top okunun üstündeyse kapar.',
+  hisJob:{ press:'Topa gider. Senden sonra yürür. Top okunun üstündeyse kapar. Pas ver ya da uzaklaş.', mark:'En yakın topsuz oyuncunun önüne geçer. Ona gelen pası kapar. Senden sonra yürür. Top okunun üstündeyse kapar.', keep:'Kalecileri. Senin turundan sonra topun olduğu sütuna doğru gider. Senden sonra yürür. Top okunun üstündeyse kapar.', mid:'Kalecileri. L ile M’den topa yakın olan sütuna gider. Senden sonra yürür. Top okunun üstündeyse kapar.', guard:'Kalecileri. En ilerideki topsuz oyuncunun sütununa doğru gider. Senden sonra yürür. Top okunun üstündeyse kapar.', wait:'Önde pas bekler. Senden sonra yürür. Top okunun üstündeyse kapar.' },
+  guardBall:'Kalecileri. Topsuz oyuncularının hepsi 1. sırada, o yüzden topu izler. Senden sonra yürür. Top okunun üstündeyse kapar.',
   jobOff:'Kalemizin önünde boş yer arıyor.', arrowOn:(n, pass, all) => `${all < 2 ? 'Oku' : ab(n)}: ${n === 2 ? 'A’nın üstünde oyuncun varsa ' : ''}${pass ? 'pası bu çizgiden geçer' : 'topla buraya gelir'}. ${all < 2 ? 'Kesmek için üstünde dur.' : n === 1 ? 'Üstünde oyuncun varsa B’yi izler.' : 'Durdurmak için hem A’yı hem B’yi kapat.'}`, arrowQuick:(p, a, given) => p ? a ? ` Hemen ardından şut gelir. ${p} ${a} karesinde durdurur.` : ` Hemen ardından şut gelir. ${p} yerinde kalırsa durdurur.` : given ? ' Hemen ardından şut gelir. Bu emirlerle kimse durduramaz.' : ' Hemen ardından şut gelir. Sütunda kimse yok.', arrowBoth:'A ve B okları bu kareden geçiyor. Burada durursan topu kaparsın.', arrowTo:'Sırada bir rakip buraya gelir.',
   about:[ far => `${far ? '3. sıradan şut çeker, ötekilerden bir sıra önce. ' : ''}${far ? '3.' : '4.'} sıradan ve ilerisinden pas vermez.`, on => `${on ? 'Pasını rakip kesemez. ' : ''}Küs olduğu oyuncuya pas vermez.`, on => `${on ? 'Enerjisi varken yerinde kalırsa topu saklar, bu bir enerji ister. ' : ''}2. sıradan ileri ancak ♥2 ile çıkar.`, on => `${on ? 'İki adım gidebilir. ' : ''}Her adımdan sonra bir tur durur.`, () => 'Ancak iki adım yakınındakine pas verir. Ancak iki adım yakınında biri duran kareye gider.' ],
   soreAt:q => ` ${q} ile küs.`, has:(l, m, h) => `Enerji ${l}/${m}, ♥${h}/3.`,

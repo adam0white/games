@@ -173,7 +173,7 @@ function drawChapter(c) {
 // A player who joins after a puzzle is met on the card of that puzzle (drawEnd). Everybody else is met here, before the step opens.
 const isMet = key => save.data.met.includes(key), meet = key => save.update(d => { if (!d.met.includes(key)) d.met.push(key); });
 const newFor = id => { const c = chapterOf(id), st = stepOf(id); return id !== nextId() ? [] : [c.id, st.joins === null || st.joins === undefined ? '' : 'p' + st.joins].filter(k => k && !isMet(k)); };
-const hello = i => t('hi' + i) + (save.data.p.sore?.[i] >= 0 && i === 1 ? ' ' + t('hiSore', { other:nameOf(save.data.p.sore[i]) }) : '');
+const hello = i => t('hi' + i);      // whom she is angry with is told by the step in which that begins to count
 function drawMeet(id, key) {
   const c = chapterOf(id), i = key[0] === 'p' && key.length === 2 ? +key[1] : -1;
   words2(); show('meet'); $('meet').className = $('meet').className.replace(' many', '') + (i < 0 && isLast(c) ? ' many' : '');
@@ -209,7 +209,8 @@ function drawTalk(id, at = 0) {
   const st = stepOf(id), list = talksFor(st), k = list[at] ?? list[0]; if (!k) return enter(id);      // another tab had the talk
   const heartsOf = i => path.people(save.data.p).includes(i) ? save.data.p.hearts[i] : 0;
   // Who starts for certain: that may decide who gets the heart.
-  const sure = st.kind !== 'match' ? [] : needsChoice(st) ? st.must ?? [] : st.at.on; hide('talkMust', !sure.length); text('talkMust', sure.length ? t('talkMust', { names:listOf(sure.map(nameOf)) }) : '');
+  const sure = st.kind !== 'match' ? [] : needsChoice(st) ? st.must ?? [] : st.at.on; hide('talkMust', !sure.length); const out = sure.length ? roomFor(st) : [];
+  text('talkMust', [sure.length ? t('talkMust', { names:listOf(sure.map(nameOf)) }) : '', out.length ? t((needsChoice(st) ? 'talkElse' : 'talkRoom') + (out.length > 1 ? 's' : ''), { names:listOf(out.map(nameOf)) }) : ''].filter(Boolean).join(' '));
   words2(); show('talk');
   hide('talkFaces', list.length < 2); hide('talkSkip', false);
   $('talkFaces').replaceChildren(...list.map((x, n) => {
@@ -234,17 +235,33 @@ function drawTalk(id, at = 0) {
     // What is different in the next match, as the rules have it.
     const names = { name:nameOf(k.who), other:k.other >= 0 ? nameOf(k.other) : '', n:now };
     text('talkGives', t(k.peace ? 'gotPeace' : 'gotHeart', names) + ' ' + t(k.peace ? 'nowPasses' : k.who === 2 && h < FAR && now >= FAR ? 'nowFar' : now > 2 ? 'nowMost' : now > 1 ? 'nowMore' : 'nowRuns', names));
+    if (k.who === 2 && h < FAR && now >= FAR) meet('more-far');
     hide('talkFaces', true); hide('talkSkip', true);
     const rest = k.peace ? [t('thanksPeace', { other:nameOf(k.other) })] : [...k.lines.slice(1), t('thanks' + k.who)];
     const line = n => { text('talkSay', rest[n]); const last = n === rest.length - 1; text('talkGo', t(last ? 'talkNext' : 'talkMore')); $('talkGo').onclick = () => last ? enter(id) : line(n + 1); };
     line(0);
   };
 }
+// The three the page begins with before a match, and who of the match before has to make room for them.
+function starters(st) {
+  const here = people(), kept = save.data.lineup.filter(i => here.includes(i));
+  return needsChoice(st) ? [...new Set([...st.must ?? [], ...kept, ...st.at.on, ...here])].filter(i => here.includes(i)).slice(0, 3) : st.at.on.slice();
+}
+function roomFor(st) {
+  const last = save.data.p.last && stepOf(save.data.p.last.id), was = last && !needsChoice(last) ? last.at.on : save.data.lineup.length === 3 ? save.data.lineup : [], on = starters(st);
+  return was.filter(i => !on.includes(i) && people().includes(i)).sort((a, b) => a - b);
+}
+// What is written on a card can grow: a gift that was learned, the second heart of Umut. The cards that have been seen without it are kept in met, and the first page with it says so, once. The card of the lesson that teaches a gift tells it too.
+function grown(at, here) {
+  const all = here.flatMap(i => [[i, squad[i].gift, at.met.includes(squad[i].gift)], ...(i === 2 ? [[2, 'far', at.hearts[2] >= FAR]] : [])]).filter(([i]) => i !== 4);
+  const fresh = all.filter(([, key, has]) => has && isMet('less-' + key) && !isMet('more-' + key) && !STEPS.some(s => s.teaches === key && save.data.p.done.includes(s.id))), before = all.filter(([, key, has]) => !has && !isMet('less-' + key));
+  if (fresh.length || before.length) save.update(d => { for (const k of [...fresh.map(x => 'more-' + x[1]), ...before.map(x => 'less-' + x[1])]) if (!d.met.includes(k)) d.met.push(k); });
+  return fresh.map(([i, key]) => ({ i, key:'card' + key[0].toUpperCase() + key.slice(1) }));
+}
 function drawBefore(id, same = false) {
   const st = stepOf(id), ch = chapterOf(id), must = st.must ?? [], here = people();
   if (!same || plan?.id !== id) {
-    const size = 3, kept = save.data.lineup.filter(i => here.includes(i)), on = [...new Set([...must, ...kept, ...st.at.on, ...here])].filter(i => here.includes(i)).slice(0, size);
-    plan = { id, p:structuredClone(save.data.p), on:needsChoice(st) ? on : st.at.on.slice(), note:'' };      // p: what this page tells is worked out from it, and so is the match that begins here
+    plan = { id, p:structuredClone(save.data.p), on:starters(st), note:'', grown:null };      // p: what this page tells is worked out from it, and so is the match that begins here
   }
   words2(); show('before');
   text('beforeTitle', titleOf(st));
@@ -253,7 +270,9 @@ function drawBefore(id, same = false) {
   cast('beforeCast', [...plan.on.slice().sort((a, b) => a - b).map(i => drawn(person(i, { mood:'calm' }), 'who')), board, drawn(captain(st.at.team), 'who rival')]);
   hide('who', !(st.choose > 0));
   const full = plan.on.length === 3;
-  text('whoCount', t('whoCount', { n:plan.on.length })); text('whoHelp', plan.note || t(full ? 'whoHelp' : 'whoMore', { n:3 - plan.on.length }));
+  text('whoCount', t('whoCount', { n:plan.on.length })); 
+  if (st.choose > 0) plan.grown ??= grown(at, here); const more = plan.grown ?? [];
+  text('whoHelp', plan.note || (full && more.length ? more.length > 1 ? t('cardNews', { names:listOf([...new Set(more.map(x => nameOf(x.i)))]) }) : t('cardNew', { name:nameOf(more[0].i), text:t(more[0].key) }) : '') || t(full ? 'whoHelp' : 'whoMore', { n:3 - plan.on.length }));
   const has = i => at.met.includes(squad[i].gift);      // what they can do in this match, which need not be all they have learned by now
   $('five').replaceChildren(...here.slice().sort((a, b) => a - b).map(i => {
     const on = plan.on.includes(i), fixed = must.includes(i), b = live('button', 'pick-' + i, undefined, () => pick(i, must)), words = el('span', undefined, 'words'), place = t(fixed ? 'hasTo' : on ? 'starts' : 'bench');
@@ -282,7 +301,7 @@ function pick(i, must) {
 function redraw(draw) { const id = document.activeElement?.id; draw(); if (id && document.activeElement?.id !== id) $(id)?.focus({ preventScroll:true }); }
 
 // ----- playing -----
-const screenOf = () => view ??= playScreen($('pitch'), { lang, setting:name => auto && name === 'sound' ? 'off' : set.get(name), onState, onEnd, onMenu:() => pause(), onEvent, history:() => run ? pastOf(run) : [] });
+const screenOf = () => view ??= playScreen($('pitch'), { lang, setting:name => auto && name === 'sound' ? 'off' : set.get(name), onState, onEnd, onMenu:() => pause(), onEvent, history:() => run ? pastOf(run) : [], told:key => isMet('tip-' + key), tell:key => meet('tip-' + key) });
 // The states before each play already made, for Back one play after a reload.
 const pastOf = r => [r.from, ...states(r.from, r.moves)].slice(0, r.moves.length);
 let film = false, thinking = 0;
@@ -497,9 +516,10 @@ function tellEarly(s) {
 let lostTold = '';
 function tellLost(r, s) {
   if (lostTold === r.uid) return; lostTold = r.uid; const live = () => run === r && !ended, all = [r.from, ...states(r.from, s.moves)];
+  const why = now => { const n = now.goals[1] - now.goals[0] + 1; return { g:t(n === 1 ? 'needOne' : 'needMany', { n }), k:playsWord(now.limit - now.turn) }; };
   const tell = words => { if (!live()) return; if (view.busy()) return requestAnimationFrame(() => tell(words)); const now = view.state(); if (now.outcome) return; view.news?.(() => words(now), r.kind === 'step' ? () => t('tryAgain') : null, () => stopHere(() => again(r))); };
-  if (path.tooFew(s)) return tell(now => t('lostFew', { k:playsWord(now.limit - now.turn) }));
-  const back = i => { if (i < 0) return tell(() => t('lostPlain')); inSlices(path.winnable(all[i]), live, could => could === false ? back(i - 1) : tell(() => could ? t('lostBy', { n:i + 1 }) : t('lostPlain'))); };
+  if (path.tooFew(s)) return tell(now => t('lostFew', why(now)));
+  const back = i => { if (i < 0) return tell(now => t('lostPlain', why(now))); inSlices(path.winnable(all[i]), live, could => could === false ? back(i - 1) : tell(now => could ? t('lostBy', { ...why(now), n:i + 1 }) : t('lostPlain', why(now)))); };
   back(s.moves.length - 1);
 }
 // The match as it is, with the result it is certain to have. The plays that are left are not played.

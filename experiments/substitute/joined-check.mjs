@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 globalThis.realPitch = true;      // coach-stub.mjs leaves touch.js in place
 const { coach, KEY } = await import('./coach-stub.mjs');
 import * as v3 from './v3.js';
-const { council, orders, play, reply } = v3;
+const { council, orders, play, reply } = v3, passTo = o => o.startsWith('pass') ? +o[4] : -1;
 import { choose, every } from './v3-bots.js';
 import * as path from './path.js';
 
@@ -55,7 +55,8 @@ async function start(options) {
     async close() { await press(one('go')); } });
 }
 const failed = [], from = process.hrtime.bigint(); let ran = 0;
-const scene = async (name, run) => { ran++; try { await run(); } catch (e) { failed.push(name + ': ' + String(e.stack).split('\n').slice(0, 8).join('\n   ')); } };
+const only = process.env.SCENE && new RegExp(process.env.SCENE);      // as in coach-check.mjs
+const scene = async (name, run) => { if (only && !only.test(name)) return; ran++; try { await run(); } catch (e) { failed.push(name + ': ' + String(e.stack).split('\n').slice(0, 8).join('\n   ')); } };
 // Only orders that nobody refuses: a refused one cannot be played.
 const willing = s => council(s).map(x => Object.fromEntries(Object.entries(x).filter(([, r]) => !r.cause)));
 function answer(s) { for (const [calls] of every(s, willing(s))) { const n = play(s, { calls, sub:null }); if (n.outcome === 'won') return [{ calls }]; if (!n.outcome) { const more = answer(n); if (more) return [{ calls }, ...more]; } } return null; }
@@ -310,7 +311,7 @@ for (const lang of ['en', 'tr']) await pitch(lang + ': Play does nothing over a 
     h.key(b()); await g.frames(1); assert.deepEqual(h.calls(), ['hold', 'hold']); assert.ok(!b()); assert.equal(g.one('go').attrs['aria-disabled'], 'false'); await g.play(); assert.equal(g.state.hearts[0], n + d, 'what the button said: ' + what);
   }
   g.open(refuses(1)); await g.frames(5); await h.drag(10, 5); h.key(g.root.querySelector('[data-b=other]')); assert.equal(g.screen.peek().sel, 0); assert.deepEqual(h.calls(), ['hold', 'hold']);
-  const s = v3.start({ team:3, seed:1, en:five }); for (const goals of [[1,0], [1,1], [0,1], [0,3]]) { g.open({ ...s, turn:s.limit - 1, goals }); await g.frames(3); assert.ok(h.line().startsWith(T.lastAim(goals[0] - goals[1])), h.line()); }
+  const s = v3.start({ team:3, seed:1, en:five }); for (const goals of [[1,0], [1,1], [0,1], [0,3]]) { g.open({ ...s, turn:s.limit - 1, goals }); await g.frames(3); assert.ok(h.line().startsWith(T.lastAim(goals[0] - goals[1], false, true)), h.line()); }
 }, 460, { query:'?lang=' + lang }, lang);
 await pitch('no text speaks of insisting; every text of the screen exists in both languages; no lesson asks for an order that is refused', async () => {
   const { EN, TR } = await import('./touch-words.js'), keys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => v && typeof v === 'object' ? keys(v, p + k + '.') : [p + k]); assert.deepEqual(keys(EN).sort(), keys(TR).sort());
@@ -379,7 +380,7 @@ await pitch('a finger still down when the pitch goes does not wake up later', as
 });
 for (const lang of ['en', 'tr']) await pitch(lang + ': Nil says from which rows Efe can make it up, and he can from each of them', async (g, h, T) => {
   for (const [from, can] of [[2, true], [6, true], [10, false]]) { const s = v3.setPuzzle({ team:0, on:[0,1], bench:[], pos:[from, from + 1], opp:[16], jobs:['keep'], side:0, k:0, limit:3, en:five }); assert.equal(!reply(s, 0, 'pass1').cause, can, String(from)); }
-  const s = v3.setPuzzle({ team:0, on:[1,0], bench:[], pos:[5,6], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five, sore:[-1,0,-1,-1,-1] }); g.open(s); await g.frames(5); assert.equal(reply(s, 0, 'pass1').cause, 'snub'); await h.drag(5, 6); assert.match(h.line(), lang === 'en' ? /from row 2 or lower/ : /2\. sırada ya da daha geride/);
+  const s = v3.setPuzzle({ team:0, on:[1,0], bench:[], pos:[5,6], opp:[19], jobs:['keep'], side:0, k:0, limit:4, en:five, sore:[-1,0,-1,-1,-1] }); s.on = [1,0,2]; s.pos = [5,6,0]; g.open(s); await g.frames(5); assert.equal(reply(s, 0, 'pass1').cause, 'snub'); await h.drag(5, 6); assert.match(h.line(), lang === 'en' ? /from row 2 or lower/ : /2\. sırada ya da daha geride/);
 }, 460, { query:'?lang=' + lang }, lang);
 for (const lang of ['en', 'tr']) await scene(lang + ': the lesson for three players points at one order after the other, then at the man who takes the pass, and is over once he is stopped', async () => {
   const p = await start({ query:'?lang=' + lang, storage:kept({ done:done('1.5') }) }), lead = path.STEPS.find(s => s.id === '1.5').lead.map(x => x.text[lang]), s = at('1.5'); p.click('go'); assert.equal(p.screen(), 'play');
@@ -641,14 +642,14 @@ await scene('one of theirs takes the ball from us exactly when it is on his arro
   for (const job of ['press','mark','keep','mid','guard','wait']) assert.ok(jobs[job] > 0, job + ' ' + JSON.stringify(jobs)); assert.ok(kept > 0);
 });
 for (const lang of ['en', 'tr']) await pitch(lang + ': the text on every man of theirs says when he takes the ball, and none says that he does not', async (g, h, T) => {
-  const rule = lang === 'tr' ? 'Emirlerinden sonra top okunun üstündeyse' : 'on his arrow after your orders';
+  const rule = lang === 'tr' ? 'Senden sonra yürür. Top okunun üstündeyse kapar.' : 'He moves after you. If the ball is on his arrow, he takes it.';
   for (const job of ['press','mark','keep','mid','guard','wait']) { const s = v3.setPuzzle({ team:4, on:[0,1], bench:[], pos:[5,2], opp:[15,16], jobs:[job,'press'], side:0, k:0, limit:3, en:five }); g.open(s); await g.frames(3); await h.tap(15); assert.ok(h.line().includes(rule), h.line()); assert.doesNotMatch(h.line(), /beside|front or|does not take|does not go to the ball|Yanındaki|yandan|kapmaz|gitmez/); }
   assert.ok(T.guardBall.includes(rule));
 }, 460, { query:'?lang=' + lang }, lang);
 for (const lang of ['en', 'tr']) await pitch(lang + ': Umut keeps the ball by staying, and the line does not call that the only way', async (g, h, T) => {
-  const s = at('4.1'); g.open(s); await g.frames(3); assert.doesNotMatch(h.line() + T.chasedHold('Umut', 1), /only|ancak|red square|kırmızı/); 
+  const s = at('4.1'); g.open(s); await g.frames(3); assert.doesNotMatch(h.line() + T.chasedHold('Umut', 1, ['pass','move']), /only|ancak|red square|kırmızı/); 
   const k = s.k, chaser = s.intent.to.indexOf(s.pos[k]); assert.ok(chaser >= 0); assert.ok(sets(s).some(c => c[k] !== 'hold' && c[k] !== 'shoot' && v3.next(s, c).side === 0), 'there is another way'); assert.ok(v3.next(s, s.on.map(() => 'hold')).side === 0, 'staying is one');
-  g.open({ ...s }, { title:'' }); await g.frames(3); assert.ok(h.line().includes(T.chasedHold('Umut', chaser + 1)), h.line());
+  g.open({ ...s }, { title:'' }); await g.frames(3); assert.ok(h.line().includes(T.chasedHold('Umut', chaser + 1, []).trim()), h.line());
 }, 460, { query:'?lang=' + lang }, lang);
 for (const lang of ['en', 'tr']) await pitch(lang + ': a square on both arrows is explained as both, and standing there takes the ball', async (g, h, T) => {
   const s = path.setup(path.fresh(), 'r6'); const { arrowBoth } = T, all = [s]; let seen = 0; assert.ok(arrowBoth); for (const team of [0,1,2,3,4,5]) for (let seed = 1; seed < 40; seed++) all.push(played(team, seed, seed % 4));
@@ -714,10 +715,11 @@ for (const lang of ['en', 'tr']) await scene(lang + ': a match that cannot be wo
   const proof = g => { let x = g.next(); while (!x.done) x = g.next(); return x.value; };
   for (let seed = 1; seed < 40 && !hit; seed++) { let s = path.setup({ ...path.fresh(), done:done(id) }, id, { seed }); const from = s; while (!s.outcome && s.limit - s.turn > 2) { const was = s; s = v3.next(s, s.on.map(() => 'hold')); if (s.outcome) break; const lost = proof(path.settled(s)) === 'lost'; if (lost && !path.tooFew?.(s) && s.goals[0] <= s.goals[1] && (!path.winnable || proof(path.winnable(was)) === true)) { hit = { from, s, seed }; break; } if (lost) break; } }
   assert.ok(hit, 'no such match'); const { moves, args, ...now } = hit.s, slot = 'step:' + id, run = { uid:'t', slot, kind:'step', step:id, tries:1, from:hit.from, moves, now, rev:'a.1', at:1 };
-  const make = async () => { const p = await start({ query:'?lang=' + lang, storage:new Map([[KEY, JSON.stringify({ v:1, p:{ ...path.fresh(), done:done(id) }, met:['p0','p1','p2','p3','p4', ...path.CHAPTERS.map(c => c.id)], open:{ [slot]:run } })]]) }); p.click('go'); for (let i = 0; i < 4000 && p.screen() === 'play' && !p.box().querySelector('.news'); i++) await p.frames(1); return p; }, want = Y.lostBy?.replace('{n}', moves.length);
+  const make = async () => { const p = await start({ query:'?lang=' + lang, storage:new Map([[KEY, JSON.stringify({ v:1, p:{ ...path.fresh(), done:done(id) }, met:['p0','p1','p2','p3','p4', ...path.CHAPTERS.map(c => c.id)], open:{ [slot]:run } })]]) }); p.click('go'); for (let i = 0; i < 4000 && p.screen() === 'play' && !p.box().querySelector('.news'); i++) await p.frames(1); return p; }, want = Y.lostBy.replace('{n}', moves.length).replace('{g}', now.goals[1] === now.goals[0] ? Y.needOne : Y.needMany.replace('{n}', now.goals[1] - now.goals[0] + 1)).replace('{k}', Y.playMany.replace('{n}', now.limit - now.turn));
   const p = await make(); assert.equal(p.screen(), 'play'); assert.ok(p.line().includes(want), p.line()); const b = p.box().querySelector('.news').querySelector('button'); assert.equal(b.textContent, Y.tryAgain);
-  await p.press(p.one('go')); if (p.one('go').classList.contains('skip')) await p.press(p.one('go')); await tick(); assert.ok(!p.line().includes(want), 'once'); assert.equal(p.screen(), 'play'); assert.equal(p.save().open[slot].moves.length, moves.length + 1);
-  const q = await make(); await q.press(q.box().querySelector('.news').querySelector('button')); assert.notEqual(q.screen(), 'end'); assert.equal(q.save().open[slot]?.uid === 't', false); assert.equal(path.failed(q.save().p, id), 1);
+  await p.press(p.one('go')); if (p.one('go').classList.contains('skip')) await p.press(p.one('go')); await tick(); assert.ok(!p.line().includes(want), 'once'); assert.equal(p.screen(), 'play'); assert.equal(p.one('again').hidden, false, 'the way back stays'); assert.equal(p.one('again').textContent, Y.tryAgain); assert.equal(p.save().open[slot].moves.length, moves.length + 1);
+  await p.press(p.one('again')); assert.notEqual(p.screen(), 'end'); assert.equal(p.save().open[slot]?.uid === 't', false); assert.equal(path.failed(p.save().p, id), 1, 'the small button does the same');
+  const q = await make(); assert.equal(q.one('again').hidden, true, 'not twice'); await q.press(q.box().querySelector('.news').querySelector('button')); assert.notEqual(q.screen(), 'end'); assert.equal(q.save().open[slot]?.uid === 't', false); assert.equal(path.failed(q.save().p, id), 1);
 });
 await scene('what Play says about a shot fits beside two on the bench', async () => {
   // 96 px is the narrowest Play. Both words were measured there at 320, 360 and 390 wide, in every match and moment.
@@ -732,6 +734,73 @@ await scene('news of the match that comes while orders are given is not lost: it
     for (let i = 0; i < 300; i++) await g.frames(1); g.p.clock.now += 9000; await g.frames(3); await go(); assert.equal(g.screen.state().turn, left + 2); assert.ok(!has(), 'read once, it goes');
   } finally { g.done(); }
 });
+
+// ----- what a line promises is still possible -----
+// A match after n plays: a careful coach in every second one, any orders in the others. Ela begins in every third.
+const pushed = (team, seed, n) => { let s = v3.start({ team, seed, en:five, ...seed % 3 ? {} : { on:[4,1,0], bench:[2,3] } }), r = seed * 7919 + 1; for (let i = 0; i < n && !s.outcome; i++) { if (seed % 2) { s = play(s, choose(s)); continue; } const all = sets(s); s = v3.next(s, all[(r = r * 16807 % 2147483647) % all.length]); } return s; };
+for (const lang of ['en', 'tr']) await pitch(lang + ': the line of the last play promises only what some order can still do', async (g, h, T) => {
+  const seen = {}; for (let seed = 1; seed <= 30; seed++) for (const lead of [1, 0, -1, -2]) {
+    const x = pushed(seed % 6, seed, 9); if (x.outcome || x.turn !== x.limit - 1) continue; const s = { ...x, goals:[Math.max(0, lead), Math.max(0, -lead)] };
+    let ours = false, theirs = false; for (const sub of [null, ...s.subs ? s.on.flatMap((_, k) => s.bench.map((_, b) => [k, b])) : []]) for (const c of sets(v3.swap(s, sub))) { const n = v3.next(s, c, sub); ours ||= n.goals[0] > s.goals[0]; theirs ||= n.goals[1] > s.goals[1]; }
+    g.open(s); await g.frames(3); const line = h.line(), en = lang === 'en', key = [lead, ours, s.side].join(); seen[key] = 1 + (seen[key] ?? 0);
+    if (en ? /makes it level|Only a goal wins/.test(line) : /berabere yapar|gol lazım/.test(line)) assert.ok(ours, key + ' ' + line); if (en ? /cannot score any more|cannot win any more/.test(line.replace(/They cannot score any more/, '')) : /gol atamazsın|kazanamazsın/.test(line)) assert.ok(!ours, key + ' ' + line);
+    if (en ? /They cannot|Nobody can/.test(line) : /gol atamazlar|kimse gol atamaz/.test(line)) assert.ok(!theirs, key + ' ' + line); if (lead === -1 && !ours) assert.match(line, en ? /The match is lost/ : /Maçı kaybediyorsun/); if (lead === -1 && ours) assert.match(line, en ? /makes it level/ : /berabere yapar/);
+  }
+  for (const k of ['-1,false,1', '-1,true,0', '0,false,1']) assert.ok(seen[k], k + ' ' + JSON.stringify(seen));
+}, 460, { query:'?lang=' + lang }, lang);
+for (const lang of ['en', 'tr']) await pitch(lang + ': a refusal names only a way out that the rules allow in the plays that are left', async (g, h, T) => {
+  const en = lang === 'en', causes = {}, has = (a, b) => (en ? a : b).test(h.line());
+  const look = async (s, k, o) => { g.open(s); await g.frames(3); await h.drag(s.pos[k], passTo(o) >= 0 ? s.pos[passTo(o)] : +o); const cause = reply(s, k, o).cause; if (h.calls()[k] !== o || !g.root.querySelector('[data-b=let]')) return; causes[cause] = 1 + (causes[cause] ?? 0);
+    const left = s.limit - s.turn, ball = s.side === 0 && s.k === k, what = `${s.on[k]} ${o} ${cause}, ${left} left: ${h.line()}`, others = c => s.on.map((_, i) => i === k ? c : 'hold');
+    if (has(/Let him shoot/, /şut çeksin/)) { assert.ok(orders(s, k).includes('shoot') && v3.canScore(s), what); assert.equal(reply(s, k, 'shoot').cause, '', what); }
+    if (has(/bring him back|Bring him back/, /sıraya geri getir/)) { const down = v3.row(s.pos[k]) - 1; assert.ok(s.en[0] >= down && left > down, what); const n = v3.next(s, others(String(s.pos[k] - 4))); assert.equal(n.side, 0, what); assert.equal(n.pos[k], s.pos[k] - 4, what); }
+    if (cause === 'trust' && has(/♥\+1/, /bir kalp kazanır/)) assert.equal(v3.next(s, others('hold')).hearts[s.on[k]], s.hearts[s.on[k]] + 1, what);
+    if (cause === 'snub' && has(/passes to|passes the ball/, /pas verince/)) assert.ok(s.on.length > 2 && left >= 4, what);
+    if (left === 1) assert.ok(!(en ? /one heart|for one play|closer|first/ : /kalp kazanır|bir tur otur/).test(h.line().replace(/“[^”]*”/, '')), what);
+    if (has(/can pass to (\w+)/, /pas verebilir: /)) assert.ok(orders(s, k).some(x => x.startsWith('pass') && !reply(s, k, x).cause && v3.next(s, others(x)).events.some(e => e.t === 'pass' && e.k === k)), what); };
+  // The two pictures: Efe on row 3 with no stamina and a man in front; Nil and Efe alone with three plays.
+  await look(v3.setPuzzle({ team:0, on:[0,2], bench:[], pos:[10,5], opp:[14], jobs:['press'], side:0, k:0, limit:3, en:[0,3,3,3,5] }), 0, 'pass1'); assert.ok(!has(/Let him shoot|row 2/, /şut çeksin|2\. sıraya/), h.line());
+  for (let seed = 1; seed <= 18; seed++) for (const n of [2, 6, 9]) { const x = pushed(seed % 6, seed, n); if (x.outcome) continue; const s = { ...x, hearts:[1,1,1,1,1].map((_, i) => (seed + i) % 3 === 0 ? 0 : 1), sore:[-1, seed % 2 ? 0 : -1, -1, -1, -1] };
+    for (const k of s.on.keys()) { const o = orders(s, k).find(o => o !== 'hold' && o !== 'shoot' && reply(s, k, o).cause); if (o) await look(s, k, o); } }
+  // Kaan after a run and Umut below two hearts, with one, two and four plays left.
+  for (const limit of [1, 2, 4]) { const b = { team:0, bench:[], opp:[19], jobs:['keep'], side:0, k:0, limit, en:five }; for (const side of [0, 1]) { await look({ ...v3.setPuzzle({ ...b, on:[3,0], pos:[5,6], k:side ? 0 : 0, side }), ran:[0,0,0,1,0] }, 0, '9'); await look(v3.setPuzzle({ ...b, on:[2,0], pos:[5,6], side }), 0, '9'); } }
+  for (const c of ['trust','greedy','snub','alone','again','safety']) assert.ok(causes[c], c + ' ' + JSON.stringify(causes));
+}, 460, { query:'?lang=' + lang }, lang);
+for (const lang of ['en', 'tr']) await pitch(lang + ': a refusal and its button count the orders the others have', async (g, h, T) => {
+  // Ela measures before anybody goes. Efe has an order to come closer.
+  const s = v3.setPuzzle({ team:0, on:[4,0], bench:[], pos:[4,10], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five }); g.open(s); await g.frames(5); await h.drag(10, 9); await h.drag(4, 10); if (h.calls()[0] !== 'pass1') await h.drag(4, 9);
+  assert.equal(h.calls()[0], 'pass1'); assert.match(h.line(), lang === 'en' ? /When this play begins, Efe is 3 steps/ : /Tur başlarken Efe benden 3 adım/);
+  // Whoever refuses, by his own will would pass, and cannot because the other one goes away: the button does not offer that pass, and the forecast agrees with it.
+  const names = ['Efe','Nil','Umut','Kaan','Ela']; let n = 0;
+  for (let seed = 1; seed <= 400 && n < 12; seed++) { const x = pushed(seed % 6, seed, seed % 7); if (x.outcome || x.side) continue; const y = { ...x, hearts:x.hearts.map((h, i) => i === x.on[x.k] && seed % 2 ? 0 : h) }, k = y.k;
+    for (const all of sets(y, false)) { if (all[k] === 'hold' || all[k] === 'shoot' || !reply(y, k, all[k]).cause || all.some((o, i) => i !== k && o !== 'hold' && (isNaN(o) || reply(y, i, o).cause || y.opp.includes(+o)))) continue;
+      const real = all.map((o, i) => reply(y, i, o).action), j = passTo(real[k]); if (j < 0 || !v3.next(y, real).events.some(e => (e.t === 'noline' || e.t === 'cut') && e.k === k)) continue;
+      g.open(y); await g.frames(2); for (const i of y.on.keys()) if (i !== k && all[i] !== 'hold') await h.drag(y.pos[i], +all[i]); await h.drag(y.pos[k], passTo(all[k]) >= 0 ? g.screen.peek().calls[passTo(all[k])] === 'hold' ? y.pos[passTo(all[k])] : +g.screen.peek().calls[passTo(all[k])] : +all[k]);
+      const btn = g.root.querySelector('[data-b=let]'); if (!btn || h.calls().join() !== all.join()) continue; n++; const [p, q] = [names[y.on[k]], names[y.on[j]]]; assert.ok(!btn.textContent.includes(T.does.pass(p, q).replace(/\.$/, '')), btn.textContent + ' / ' + h.fore()); assert.ok(!h.fore().includes(T.tell.noline(p, q)), h.fore()); break; } }
+  assert.ok(n > 0, 'no such position');
+}, 460, { query:'?lang=' + lang }, lang);
+
+for (const lang of ['en', 'tr']) await pitch(lang + ': stamina, hearts and the green squares are explained in one line each, once, and not again when the page has kept that', async (g, h, T) => {
+  const kept = [], root = document.createElement('main'), { playScreen } = await import('./touch.js'), all = () => T.legTip + T.heartTip + T.nearTip; assert.ok(all());
+  const show = async known => { const seen = [], told = new Set(known), r = document.createElement('main'); document.body.append(r); let s; const v = playScreen(r, { lang, setting:n => n === 'sound' ? 'off' : 'still', onState:x => { s = x; }, onEnd() {}, told:k => told.has(k), tell:k => { told.add(k); kept.push(k); } });
+    const line = () => r.querySelector('.tch-line').textContent, box = r.querySelector('.tch'), press = b => { g.p.clock.now += 700; box.dispatch('click', { target:b, detail:0 }); }, cell = q => r.querySelectorAll('.tch-sq').find(b => String(b.dataset.at) === String(q)), note = () => { for (const k of ['legTip','heartTip','nearTip']) if (line().includes(T[k]) && seen.at(-1) !== k) seen.push(k); };
+    s = v3.start({ team:3, seed:3, on:[4,1,0], bench:[2,3], en:five }); v.open(s, { kind:'match' }); await g.frames(3);
+    for (let n = 0; n < 8 && !s.outcome; n++) { const e = { pointerId:1, isPrimary:true, button:0, clientX:300, clientY:300, target:box }; g.p.clock.now += 700; box.dispatch('pointerdown', e); g.p.win.dispatch('pointerup', e); await g.frames(3); note(); await g.frames(120); press(cell(s.pos[s.on.indexOf(4)])); await g.frames(3); note(); await g.frames(120); press(cell(s.pos[s.on.indexOf(4)])); g.p.clock.now += 9000; await g.frames(3); note(); await g.frames(120); const m = choose(s); for (const [k, o] of m.calls.entries()) if (!isNaN(o) && !reply(s, k, o).cause) { press(cell(s.pos[k])); press(cell(+o)); break; } await g.frames(3); note(); press(r.querySelector('.tch-go')); press(r.querySelector('.tch-go')); for (let i = 0; i < 30 && v.peek().film; i++) { await new Promise(x => setTimeout(x, 20)); await g.frames(5); } await g.frames(300); g.p.clock.now += 9000; await g.frames(3); }
+    v.dispose(); return seen; };
+  const a = await show([]); for (const k of ['legTip','nearTip']) assert.equal(a.filter(x => x === k).length, 1, k + ' ' + a); assert.ok(a.filter(x => x === 'heartTip').length <= 1); assert.ok(kept.includes('legs') && kept.includes('near'), kept.join()); assert.deepEqual(await show(['legs','heart','near']), []);
+}, 460, { query:'?lang=' + lang, flat:true }, lang);
+for (const lang of ['en', 'tr']) await pitch(lang + ': Play says that the ball will be lost, more quietly than a goal or a shot, and never together with them', async (g, h, T) => {
+  const count = {}; for (let seed = 1; seed <= 40; seed++) { const s = pushed(seed % 6, seed, seed % 8); if (s.outcome || s.turn === s.limit - 1) continue; g.open(s); await g.frames(3); const go = g.one('go'), n = v3.next(s, s.on.map(() => 'hold')), is = c => go.classList.contains(c), what = is('danger') ? 'now' : is('risk') ? 'then' : is('lost') ? 'lost' : '';
+    count[what] = 1 + (count[what] ?? 0); assert.ok(is('danger') + is('risk') + is('lost') <= 1); if (what) assert.ok(go.textContent.includes(T.warn[what]), go.textContent); if (what === 'lost') assert.ok(s.side === 0 && n.side === 1 && n.goals[1] === s.goals[1] && n.goals[0] === s.goals[0]); if (s.side === 0 && n.side === 1 && n.goals.join() === s.goals.join()) assert.ok(what, 'a lost ball is said: ' + seed); }
+  assert.ok(count.lost > 0 && count[''] > 0, JSON.stringify(count));
+}, 460, { query:'?lang=' + lang }, lang);
+await scene('the title grows from its left edge when a goal is scored, so nothing of it leaves the screen', async () => { const { readFileSync } = await import('node:fs'); assert.match(readFileSync(new URL('./touch.css', import.meta.url), 'utf8'), /\.tch-score\.hit\{[^}]*transform-origin:left/); });
+
+for (const lang of ['en', 'tr']) await pitch(lang + ': what the one with the ball is told to do about a man who comes for him, he can do', async (g, h, T) => {
+  const s = v3.setPuzzle({ team:0, on:[0,2], bench:[], pos:[10,5], opp:[14], jobs:['press'], side:0, k:0, limit:3, en:five }), pass = lang === 'en' ? /[Pp]ass/ : /[Pp]as /, shoot = lang === 'en' ? /shoot/ : /şut/, move = lang === 'en' ? /[Mm]ove away/ : /[Uu]zaklaş/;
+  g.open(s); await g.frames(3); assert.equal(reply(s, 0, 'pass1').cause, 'greedy'); assert.ok(!v3.canScore(s)); assert.ok(!pass.test(h.line()) && !shoot.test(h.line()) && move.test(h.line()), h.line());
+  const tired = { ...s, en:[0,3,3,3,5] }; g.open(tired); await g.frames(3); assert.ok(![pass, shoot, move].some(x => x.test(h.line().replace(/Efe alone.*/, ''))), h.line()); assert.ok(h.line().includes(T.chased('Efe', 1, [])), h.line());
+}, 460, { query:'?lang=' + lang }, lang);
 
 if (failed.length) { console.error(`joined: ${failed.length} of ${ran} scenes failed\n` + failed.join('\n')); process.exit(1); }
 console.log(`joined: ${ran} scenes passed in ${(Number(process.hrtime.bigint() - from) / 1e9).toFixed(1)} s`);
