@@ -62,6 +62,7 @@ async function open(browser, device) {
     const req = route.request();
     requests.push({ method: req.method(), url: req.url(), body: req.postDataJSON(), fault });
     if (fault === 'offline') return route.abort('internetdisconnected');
+    if (fault === 'lost' && req.method() === 'POST' && req.postDataJSON().start === true) return route.abort('connectionreset'); // the ticket is taken, its answer is lost
     if (fault === '404') return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not found"}' });
     if (req.method() === 'POST' && req.postDataJSON().start === true) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
     if (fault === 'hold' && req.method() === 'POST') await new Promise(go => { held = go; });
@@ -325,9 +326,21 @@ async function run(test, phone) {
   test.setFault('');
   const before = tickets().length; await page.click('#again'); await until(page, () => window.slingState().screen === 'play', 'again after 422');
   await page.waitForTimeout(200); assert.equal(tickets().length, before + 1, 'a refused ticket is replaced at the next start');
+  // The ticket is taken but both answers are lost: the second ask carries the same run id, and Share still sends the run.
+  await page.click('#pause'); await page.click('#quit'); await page.click('#daily'); await until(page, () => window.slingState().screen === 'play', 'today\'s garden before the lost answer');
+  await playRoute(page, solve(daily(DATE)).shots); await page.click('#share'); await until(page, () => /Shared/.test(document.querySelector('#boardStatus').textContent), 'the kept ticket is spent');
+  const scores = () => requests.filter(r => r.method === 'POST' && r.body?.start !== true), had = [tickets().length, scores().length];
+  test.setFault('lost'); await page.click('#again'); await playRoute(page, solve(daily(DATE)).shots); await page.click('#share');
+  await until(page, () => /Shared/.test(document.querySelector('#boardStatus').textContent), 'a lost ticket answer does not stop Share');
+  const lost = tickets().slice(had[0]); assert.equal(lost.length, 2, 'asked once more'); assert.equal(lost[0].body.r, lost[1].body.r, 'with the same run id');
+  assert.equal(scores().length, had[1] + 1); assert.equal(scores().at(-1).body.r, lost[0].body.r, 'the score carries that run id');
+  // With no answer and no Share, the next start does not trust the old ticket.
+  await page.click('#again'); await playRoute(page, solve(daily(DATE)).shots); test.setFault('');
+  const unsure = tickets().length; await page.click('#again'); await until(page, () => window.slingState().screen === 'play', 'again after an unanswered ticket');
+  await page.waitForTimeout(200); assert.equal(tickets().length, unsure + 1, 'an unanswered ticket is replaced at the next start');
   await page.click('#pause'); await page.click('#quit');
   await page.click('#daily'); await until(page, () => window.slingState().screen === 'play', 'today\'s garden from the menu');
-  await page.waitForTimeout(200); assert.equal(tickets().length, before + 1, 'an unused ticket is kept across retries');
+  await page.waitForTimeout(200); assert.equal(tickets().length, unsure + 1, 'an unused ticket is kept across retries');
   // A lost day: the eyebrow says "So close" only when two thirds of the patches bloomed, else how many did; the card
   // is the patches in bloom and bare, in that order, and X/3.
   st = await state(page);

@@ -597,12 +597,19 @@ function boardTicket() {
   if (agentRun()) return;
   // A ticket is for one UTC day's garden and one score: once a score was sent with it, or the day changed, a new run
   // asks for a new one (sweep 2026-12-02: a reused ticket was refused with 422).
-  if (ticket && !ticket.used && !ticket.sent && ticket.d === date && ticket.good !== false && Date.now() - ticket.at < 5 * 3600_000) return;
+  if (ticket && !ticket.used && !ticket.sent && ticket.d === date && ticket.good !== false && ticket.good !== null && Date.now() - ticket.at < 5 * 3600_000) return;
   ticket = null;
   if (!/^[A-Za-z0-9-]{20,64}$/.test(read('sling-board-id', ''))) return;
-  const r = crypto.randomUUID(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 4000), tk = { r, d: date, at: Date.now(), used: false, sent: false, good: undefined };
-  tk.ok = fetch(BOARD, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: true, r }), signal: stop.signal })
-    .then(res => res.ok, () => false).then(ok => { tk.good = ok; return ok; }).finally(() => clearTimeout(timer));
+  const r = crypto.randomUUID(), tk = { r, d: date, at: Date.now(), used: false, sent: false, good: undefined };
+  // The board's answer: true, or false when it refuses. null: no answer at all. The board may still have taken the ticket,
+  // so the same run id is sent once more (a second start with one id changes nothing there); with no answer to that
+  // either, Share sends the score and the board decides (lab-5ljv F18: a win was dropped when only the answer was lost).
+  const ask = () => {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 4000);
+    return fetch(BOARD, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: true, r }), signal: stop.signal })
+      .then(res => res.ok, () => null).finally(() => clearTimeout(timer));
+  };
+  tk.ok = ask().then(ok => ok ?? ask()).then(ok => { tk.good = ok; return ok !== false; });
   ticket = tk;
 }
 // Returns { place, rows }, or { error: status } with no rows (status 0: no answer at all).
