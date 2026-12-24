@@ -1,6 +1,7 @@
 import { create, dig, tick, GARDENS } from './sim.js';
 import { render, geometry } from './render.js';
 import { stroke, crossed } from './stroke.js';
+import { mark, back as goBack } from './undo.js';
 import { par as findPar, fewest as findFewest, wetNetwork, PARS, FEWEST, cutsNeeded, thirstWatch } from './plan.js';
 import { t, lang, apply, setLang } from './words.js';
 import { readJson, writeJson } from '../../kit/save.js';
@@ -116,6 +117,8 @@ let elapsed = 0, carry = 0, lastFrame = null, blooms = 0, clock = 0;
 let touched = false, connected = false, lastCutTick = 0, lastCutAt = -Infinity, hurry = false;
 let wet = new Set(), bloomed = new Set(), reached = new Set(), effects = [], shared = '', status = '', wonAt = null;
 let wonPainted = false, paints = 0;
+// The garden before each stroke that dug something, for Undo; begun is the mark of the stroke now being drawn.
+let past = [], begun = null, undos = 0;
 // A short buzz where the phone has one (Android); silent elsewhere.
 const buzz = pattern => { try { if (!reduced.matches) navigator.vibrate?.(pattern); } catch {} };
 const cards = { paused:'resume', selection:'return', options:'optionsBack' };
@@ -200,7 +203,11 @@ function update() {
   get('next').hidden = !state.won;
   get('openList').hidden = state.won;
   get('nextText').textContent = wild ? t('nextWild', { n: wild + 1 }) : !day && level < GARDENS ? t('nextNamed', { name: t('t' + (level + 1)) }) : t('gardens');
-  get('daily').hidden = day === today(); // a linked earlier day keeps the way to today's garden
+  // While a garden is under way its bar holds Undo, and today's garden waits in the list. Undo stays, greyed, when
+  // nothing is left to undo, so a second tap never lands on Daily garden.
+  get('daily').hidden = running || day === today(); // a linked earlier day keeps the way to today's garden
+  get('undo').hidden = !running;
+  get('undo').disabled = !past.length;
   get('share').hidden = !(day && state.won) || late;
   get('shareText').textContent = shared || t('share');
   const result = get('result');
@@ -223,7 +230,8 @@ function update() {
   else if (!touched && p !== null) result.textContent = t('parOnly', { par: p });
   else result.textContent = '';
   // A garden that cannot flower any more points at Replant.
-  get('retry').classList.toggle('call', !state.won && [t('isolated'), t('thirsty')].includes(result.textContent));
+  const over = !state.won && [t('isolated'), t('thirsty')].includes(result.textContent);
+  get('retry').classList.toggle('call', over); get('undo').classList.toggle('call', over);
 }
 // A short word after a refused cut, for 1.6 seconds.
 let said = null, saidText = null, saidUntil = 0;
@@ -275,7 +283,7 @@ const drawOptions = set.panel(get('panel'), {
   onChange: (id, v) => {
     if (id === 'look') wear(v);
     // A garden not yet cut takes the new budget at once; one under way keeps the budget it started with.
-    if (id === 'allowance' && !touched && !state.won) { tighten(); update(); }
+    if (id === 'allowance' && !touched && !running && !state.won) { tighten(); update(); }
   },
 });
 // A press on the saved palette changes no setting, so the kit calls nobody: end the address's palette here.
@@ -293,7 +301,7 @@ tighten(); // the garden the page opened on
 function recEnd(outcome) {
   if (!running) return;
   running = false;
-  rec.end(outcome, { ...which(), cuts: state.budget - state.remaining, budget: state.budget, par: parNow(), bloomed: blooms, beds: state.beds.length, secs: Math.round(elapsed * 10) / 10 });
+  rec.end(outcome, { ...which(), cuts: state.budget - state.remaining, budget: state.budget, par: parNow(), bloomed: blooms, beds: state.beds.length, undos, secs: Math.round(elapsed * 10) / 10 });
 }
 // Under the "par" cuts setting a garden of the thirty starts with exactly par cuts.
 function tighten() {
@@ -307,7 +315,7 @@ function start(n, date = null, w = 0) {
   // A daily opened as today's stays a result when replanted after midnight, as before.
   late = Boolean(date) && date !== today() && !(date === day && !late);
   level = n; day = date; wild = date ? 0 : w; state = create(n, seedOf()); tighten(); touched = false; blooms = 0;
-  wonPainted = false; reachStep = 0;
+  wonPainted = false; reachStep = 0; past = []; begun = null; undos = 0;
   reached = new Set(state.cells.flatMap((c, i) => c.water > .02 ? [i] : []));
   elapsed = carry = 0; lastFrame = null; connected = false; lastCutTick = 0; lastCutAt = -Infinity; hurry = false;
   wet = new Set(); bloomed = new Set(); effects = []; shared = ''; wonAt = null; thirst.reset();
@@ -316,6 +324,25 @@ function start(n, date = null, w = 0) {
   if (!reduced.matches) { canvas.classList.remove('fresh'); void canvas.offsetWidth; canvas.classList.add('fresh'); }
   update();
   paint();
+}
+// Takes back the last stroke that dug something: soil, water and flowers are as they were when it began (undo.js).
+function undo() {
+  if (screen !== 'play') return;
+  lift();
+  const m = past.pop();
+  if (!m) return;
+  goBack(state, m.garden);
+  ({ touched, blooms, connected, lastCutTick } = m);
+  wet = new Set(m.wet); bloomed = new Set(m.bloomed); reached = new Set(m.reached);
+  effects = []; hurry = false; lastCutAt = performance.now(); said = null; thirst.reset(); undos++;
+  audio.tone(330,.12,.04,'triangle',60);
+  pulse('cuts');
+  update();
+}
+// A stroke begins: a finger on the soil or the spade put down.
+function begin() {
+  line = stroke(state, dig); lastCell = -1;
+  begun = { garden: mark(state), touched, blooms, connected, lastCutTick, wet: [...wet], bloomed: [...bloomed], reached: [...reached] };
 }
 function win() {
   lift();
@@ -419,6 +446,7 @@ get('retry').onclick = tap(() => {
   start(level,day,wild);
   canvas.focus({preventScroll:true}); // Replant stays visible, so the kit leaves focus on it.
 });
+get('undo').onclick = () => { undo(); canvas.focus({preventScroll:true}); };
 get('resume').onclick = get('return').onclick = tap(back);
 get('gardens').onclick = get('openList').onclick = tap(choose);
 get('next').onclick = tap(() => wild ? start(10, null, wild + 1) : !day && level < GARDENS ? start(level+1) : choose());
@@ -494,6 +522,7 @@ function cut(x,y) {
   // Sand soaks up about ten times what soil does (sim.js), and nothing said so: the garden's first sand cut does.
   if (c.kind === 'sand' && state.cells.filter(k => k.kind === 'sand' && k.dug).length === 1) say('sandDrinks');
   if (!touched && !running) { running = true; rec.start({ ...mus.snapshot(), ...set.snapshot(), look, ...which(), budget: state.budget, par: parNow() }); }
+  if (begun) { past.push(begun); begun = null; }
   touched = true; hintControl.done();
   lastCutTick = state.ticks; lastCutAt = performance.now(); hurry = false;
   connected = state.beds.every(b => wetNetwork(state).has(b));
@@ -512,7 +541,7 @@ canvas.addEventListener('pointerdown', e => {
   // With ?keys=1 the click that brings focus to the garden only does that: it used to dig a stray cut.
   if (keyAssist() && document.activeElement !== canvas) return;
   e.preventDefault(); pointer = e.pointerId; audio.unlock();
-  line = stroke(state, dig); lastCell = -1;
+  begin();
   try { canvas.setPointerCapture(pointer); } catch { /* An emulated pointer has no native capture. */ }
   trace(e);
 });
@@ -547,6 +576,7 @@ function keyDig(e) {
   if (onControl(e) || e.target !== canvas || screen !== 'play' || pointer !== null || e.altKey || e.ctrlKey || e.metaKey) return;
   if (keyFor !== state || !state.cells[keyCell]) { keyFor = state; keyCell = Math.max(0, state.cells.findIndex(c => c.kind === 'spring')); }
   const k = arrow(e);
+  if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); if (!e.repeat) undo(); return; }
   if (k) {
     e.preventDefault();
     const x = Math.min(state.cols - 1, Math.max(0, keyCell % state.cols + k[0])), y = Math.min(state.rows - 1, Math.max(0, Math.floor(keyCell / state.cols) + k[1]));
@@ -560,7 +590,7 @@ function keyDig(e) {
   } else if (e.key === ' ' || e.key === 'Enter') {
     e.preventDefault(); if (e.repeat) return;
     if (keyPen) { lift(); return; }
-    audio.unlock(); line = stroke(state, dig); lastCell = -1; keyPen = true; keyTip.update();
+    audio.unlock(); begin(); keyPen = true; keyTip.update();
     cut(keyCell % state.cols, Math.floor(keyCell / state.cols));
   }
 }
@@ -634,7 +664,7 @@ function frame(now) {
 }
 // A read-only snapshot lets browser checks inspect running water after a real drag.
 window.channelView = () => ({screen, late, state:structuredClone(state), geometry:geometry(canvas,state),
-  level, day, wild, best:bestOn(day), unlocked:saved.unlocked, look, gardens:GARDENS, par:parNow(), fewest:fewNow(), hurry,
+  level, day, wild, best:bestOn(day), unlocked:saved.unlocked, look, gardens:GARDENS, par:parNow(), fewest:fewNow(), hurry, undos, undoLeft:past.length,
   gardenBest:gardenBests[level] ?? null, wildBest:wildBests[wild] ?? null, lang:lang(), paints, settings:set.snapshot(), effects:effects.map(f => f.kind)});
 words();
 // A shared daily line links to its day (?daily=2026-12-22): that day's garden opens, for any day from the first

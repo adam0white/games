@@ -12,7 +12,7 @@ const SAVE = 'night-channels:save', BESTS = 'night-channels:gardens', WILD = 'ni
 const view = page => page.evaluate(() => window.channelView());
 const ready = page => page.waitForFunction(() => window.channelView?.().screen === 'play', null, { polling: 100 });
 
-// only: the numbers of the parts to run (1 to 8), for a short session on a busy machine; none runs them all.
+// only: the numbers of the parts to run (1 to 9), for a short session on a busy machine; none runs them all.
 export async function polish(chromium, origin, only = []) {
   const url = origin + '/small/night-channels/';
   const browser = await chromium.launch();
@@ -311,6 +311,39 @@ export async function polish(chromium, origin, only = []) {
       assert.ok(notes.length >= 8 && notes.length <= 17, 'garden 22 (16 cuts) plays 8 to 17 notes: ' + notes.length);
       for (let k = 1; k < notes.length; k++) assert.ok(notes[k][0] - notes[k - 1][0] >= 69, 'notes are at least 70 ms apart');
       assert.ok(notes[1][1] > notes[0][1] && notes[2][1] > notes[1][1], 'the run rises');
+      assert.deepEqual(a.errors, []);
+      await a.close();
+    });
+    await part('Undo takes back one stroke at a time, fits 320 x 568 in both languages, and the best stays honest', async () => {
+      const a = await open({ query: '?hint=0&labRunSource=agent', seed: finished, size: { width: 320, height: 568 }, send: true });
+      const { page } = a, soil = async () => (await view(page)).state.cells.map(c => c.dug), cuts = async () => (await view(page)).state.remaining;
+      await a.list(); await page.locator('#levels button').nth(1).tap(); await ready(page);
+      const route = par(sim, 2).drags, off = [43, 44, 45], before = await soil(), full = await cuts();
+      assert.equal(await page.locator('#undo').isVisible(), false, 'no Undo before the first cut');
+      assert.equal(await page.locator('#daily').isVisible(), true);
+      await a.draw(off.slice(0, 2)); const one = await soil(); await a.draw(off.slice(2));
+      assert.equal(await cuts(), full - 3);
+      for (const lang of ['en', 'tr']) {
+        if (lang === 'tr') { await page.tap('#pause'); await page.tap('#lang'); await page.tap('#resume'); }
+        const bar = await page.evaluate(() => { const r = [...document.querySelectorAll('.controls button')].filter(b => !b.hidden).map(b => ({ id: b.id, l: b.getBoundingClientRect().left, r: b.getBoundingClientRect().right, w: b.scrollWidth - b.clientWidth })); return { r, foot: document.querySelector('footer').getBoundingClientRect().bottom, line: document.querySelector('#result').textContent }; });
+        assert.deepEqual(bar.r.map(b => b.id), ['undo', 'openList'], lang + ': Undo stands where Daily garden was');
+        assert.ok(bar.r[0].l >= 0 && bar.r[0].r < bar.r[1].l && bar.r[1].r <= 320 && bar.r.every(b => b.w <= 0) && bar.foot <= 568, lang + ': the bar fits ' + JSON.stringify(bar));
+        assert.equal(bar.line, tables[lang].isolated);
+        if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/undo-' + lang + '.png' });
+      }
+      await page.tap('#undo'); assert.deepEqual(await soil(), one, 'the last stroke only'); assert.equal(await cuts(), full - 2);
+      await page.locator('#garden').focus(); await page.keyboard.press('z');
+      assert.deepEqual(await soil(), before, 'Z takes back the first stroke'); assert.equal(await cuts(), full);
+      assert.equal(await page.locator('#undo').isDisabled(), true);
+      const spot = await page.locator('#undo').boundingBox(); await page.touchscreen.tap(spot.x + 10, spot.y + 10);
+      assert.equal((await view(page)).day, null, 'one tap too many opens no daily garden');
+      await a.win(route);
+      assert.equal(await page.locator('#undo').isVisible(), false, 'nothing to undo in a finished garden');
+      await page.locator('#garden').focus(); await page.keyboard.press('z');
+      assert.equal((await view(page)).screen, 'won');
+      const v = await view(page); assert.equal(v.gardenBest, PARS[1]); assert.equal(v.state.budget - v.state.remaining, PARS[1]);
+      const kept = await a.run(r => JSON.stringify(r).includes('"undos":2'));
+      assert.ok(kept);
       assert.deepEqual(a.errors, []);
       await a.close();
     });
