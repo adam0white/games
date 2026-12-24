@@ -147,7 +147,7 @@ async function firstMorning(page, phone, labSent) {
   await page.evaluate(() => localStorage.setItem('hf-lab-send-localhost', '1'));
   await page.reload();
   await until(page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu');
-  assert.match(await page.textContent('#menu'), /The game lab records play/, 'lab notice on the menu');
+  assert.match(await page.textContent('#menu'), /Play is recorded for the game lab/, 'lab notice on the menu');
   assert.ok(!(await page.isVisible('#daily')), 'a first visit shows only Play');
   assert.match(await page.innerText('#menu'), /Hold and drag to move/, 'the phone menu explains dragging');
   assert.doesNotMatch(await page.innerText('#menu'), /Mouse/i, 'no mouse instructions on a phone');
