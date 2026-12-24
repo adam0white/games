@@ -21,9 +21,13 @@ function load() {
 }
 
 // Resolves with a fresh single-use token. Rejects with Error('humanCheckBlocked') when the script cannot load, or
-// Error('humanCheck') when the check errors, expires or times out. Each call renders a new widget and removes it.
-export async function humanToken({ container, sitekey, language, onInteractive }) {
-  const turnstile = await load();
+// Error('humanCheck') when the check errors, expires or times out. An aborted `signal` rejects with its reason, even
+// while the script loads. Each call renders a new widget and removes it.
+export async function humanToken({ container, sitekey, language, signal, onInteractive }) {
+  signal?.throwIfAborted();
+  const turnstile = await Promise.race([load(), new Promise((_, reject) => {
+    signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+  })]);
   return new Promise((resolve, reject) => {
     let id, timer, settled = false;
     const finish = (settle, value) => {
@@ -35,6 +39,7 @@ export async function humanToken({ container, sitekey, language, onInteractive }
       settle(value);
     };
     const failed = () => { finish(reject, new Error('humanCheck')); return true; };
+    signal?.addEventListener('abort', () => finish(reject, signal.reason), { once: true });
     const wait = ms => { clearTimeout(timer); timer = setTimeout(failed, ms); };
     container.hidden = false;
     wait(QUIET_MS);

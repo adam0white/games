@@ -87,13 +87,30 @@ const deltaLabel = delta => (delta > 0 ? '+' : '') + delta + ' Elo';
 const tipsOn = () => settings?.get('botTips') !== 'off';
 // Rival's counter depends on the table: far sugar (short-haul) or near sugar (short-sugar).
 const cueKey = item => item.botId === 'rival' && item.layout === 'short-sugar' ? 'cue-rival-short-sugar' : 'cue-' + item.botId;
+// Coach runs inside the page and is never rated, so a player without a guest gets it with no guest and no human check.
+// A player who has a guest keeps the Arena's Coach match, which goes into their results.
+function challenge(bot) {
+  if (bot.id !== 'practice' || lobby) return act('challenge', terms(bot));
+  if (!busy && !entering) location.href = practiceURL();
+}
 const terms = ({ id, version, elo, rated, k, day }) => ({ id, version, elo, rated, k, day });
 
-async function api(action, body, humanCheck) {
+// AbortSignal.any would do this, but Safari has it only since 17.4.
+function within(ms, signal) {
+  const timeout = AbortSignal.timeout(ms);
+  if (!signal) return timeout;
+  const either = new AbortController();
+  for (const source of [signal, timeout]) {
+    if (source.aborted) either.abort(source.reason);
+    source.addEventListener('abort', () => either.abort(source.reason), { once: true });
+  }
+  return either.signal;
+}
+async function api(action, body, humanCheck, signal) {
   const response = await fetch(apiBase + action, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'same-origin',
-    signal: AbortSignal.timeout(8000),
+    signal: within(8000, signal),
     headers: { 'X-Haul-Bot-Terms': '1', ...(body !== undefined && { 'Content-Type': 'application/json' }),
       ...(humanCheck && { 'X-Turnstile-Token': humanCheck }) },
     ...(body !== undefined && { body: JSON.stringify(body) }),
@@ -140,7 +157,7 @@ function drawBots() {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = t('challengeBot', { name: botName(bot.id) });
-      button.onclick = () => act('challenge', terms(bot));
+      button.onclick = () => challenge(bot);
       row.append(button);
     }
     return row;
@@ -288,7 +305,7 @@ for (const id of ['bots','board','results','you','options']) {
   $('tab-' + id).onclick = () => { doorPicker = false; tab = tab === id && home() !== 'arena' ? '' : id; draw(); };
 }
 $('pick-bot').onclick = () => { doorPicker = !doorPicker; if (doorPicker) tab = ''; draw(); };
-$('next-bot').onclick = () => { const bot = nextBot(); if (bot) return act('challenge', terms(bot)); };
+$('next-bot').onclick = () => { const bot = nextBot(); if (bot) return challenge(bot); };
 
 function draw() {
   // A local Coach game outlives its queue ticket. Only Stop or entering a match ends it.
@@ -342,6 +359,8 @@ function draw() {
   drawStandings();
   for (const button of $('duels').querySelectorAll('button')) button.disabled = busy || entering;
   $('cancel-queue').disabled = busy || entering || offline;
+  $('human-ways').hidden = !check?.shown;
+  for (const button of $('human-ways').querySelectorAll('button')) button.disabled = false;
   drawTesterTools();
 }
 
@@ -440,26 +459,66 @@ async function refresh(rechecking = false) {
 
 // A new guest passes the human check once. The Arena answers a guest request without a token with the sitekey,
 // or makes the guest at once while the check is not configured. Each try uses a fresh token.
-const humanCheckMessages = ['humanCheck', 'humanCheckBusy', 'humanCheckBlocked'];
+const humanCheckMessages = ['humanCheck', 'humanCheckBusy', 'humanCheckBlocked', 'humanCheckCancelled'];
 // Two first-time tabs would each get a new guest, and the last cookie would strand the first guest's invite (F5).
 // Enroll under a lock shared by this site's tabs, and reread status inside it: a guest made by another tab wins.
-function makeGuest() {
-  if (!navigator.locks?.request) return createGuest();
-  return navigator.locks.request('haul:guest', async () => (await api('status')) ?? createGuest());
+function enroll(signal) {
+  if (!navigator.locks?.request) return createGuest(signal);
+  return navigator.locks.request('haul:guest', { signal }, async () => (await api('status', undefined, undefined, signal)) ?? createGuest(signal));
 }
-async function createGuest() {
-  try { return await api('guest', {}); } catch (error) {
+// The check can stay empty, or wait for a player who will not take it, and the lobby is locked meanwhile. So once it
+// asks for a hand, or has said nothing for WAYS_MS, the page offers Coach, a fresh check, and Cancel (`human-ways`).
+const WAYS_MS = 4000;
+let check = null;
+function showWays(current, key) {
+  if (check !== current) return;
+  current.shown = true;
+  if (message !== 'humanCheckPrompt') message = key;
+  draw();
+}
+async function makeGuest() {
+  for (let shown = false;; shown = true) {
+    const current = check = { control: new AbortController(), shown, again: false };
+    const { signal } = current.control;
+    const timer = setTimeout(() => showWays(current, 'humanCheckSlow'), WAYS_MS);
+    try {
+      const guest = await enroll(signal);
+      if (!signal.aborted || current.again) return guest;
+      throw signal.reason;
+    } catch (error) {
+      if (!signal.aborted) throw error;
+      if (!current.again) throw new Error('humanCheckCancelled');
+      message = 'humanCheckSlow';
+    } finally {
+      clearTimeout(timer);
+      check = null;
+    }
+  }
+}
+async function createGuest(signal) {
+  const current = check;
+  try { return await api('guest', {}, undefined, signal); } catch (error) {
     if (!error.sitekey) throw error;
-    const token = await humanToken({ container: $('human-check'), sitekey: error.sitekey, language: lang(),
-      onInteractive: () => { message = 'humanCheckPrompt'; draw(); } });
-    message = '';
+    const token = await humanToken({ container: $('human-check'), sitekey: error.sitekey, language: lang(), signal,
+      onInteractive: () => showWays(current, 'humanCheckPrompt') });
+    // The check is done. A press that arrives now must not strand the guest this request makes.
+    check = null; message = ''; draw();
     return api('guest', {}, token);
   }
 }
+function leaveCheck(again) {
+  if (!check || check.control.signal.aborted) return;
+  check.again = again;
+  check.control.abort();
+}
+$('human-again').onclick = () => leaveCheck(true);
+$('human-cancel').onclick = () => leaveCheck(false);
+$('human-coach').onclick = () => { leaveCheck(false); location.href = practiceURL(); };
 
 async function act(action, body = {}) {
   if (busy || entering || offline) return;
   ++generation;
+  const opener = document.activeElement;
   busy = true; message = '';
   clearTimeout(pollTimer);
   if (action === 'cancel') follow(false);
@@ -499,7 +558,12 @@ async function act(action, body = {}) {
       if (playing && message !== 'offerChanged' && (lobby?.queued || lobby?.invite || lobby?.match)) follow(true);
       if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);
     } catch (error) { offline = !stopMatching(error); }
-  } finally { busy = false; draw(); schedule(); }
+  } finally {
+    busy = false; draw(); schedule();
+    // Cancel hides itself, so keyboard focus goes back to the button that asked, or to the main one if a redraw
+    // replaced it (the ladder's buttons).
+    if (message === 'humanCheckCancelled') (opener?.id ? opener : $('next-bot')).focus();
+  }
 }
 
 for (const [button, action] of Object.entries({ ranked: 'join', 'invite-host': 'invite',

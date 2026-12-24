@@ -4,6 +4,7 @@ import { SMALL } from '/small/catalog.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { downloadSave } from '/kit/save-export.js';
 import { WATCH_SCENE_KEYS } from '/kit/move.js';
+import { refuseEarlierUploads } from '/kit/account.js';
 import { ALL, backupFile, readBackup, resetSelectedGames, restoreGames, savedGames, selectSaves, UnsupportedDatabase } from './local-saves.js';
 
 const archived = ['smallworks', 'neighbours', 'lefthand', 'warren', 'word'];
@@ -115,7 +116,7 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     const { ready, skipped } = selected;
     dialog.close();
     return work(async () => {
-      const result = await resetSelectedGames(ready);
+      const result = await resetSelectedGames(ready, localStorage, { fence: refuseEarlierUploads });
       say([
         result.reset.length && t('localResetDone', { names: labels(result.reset) }),
         skipped.length && t('localSkipped', { names: labels(skipped) }),

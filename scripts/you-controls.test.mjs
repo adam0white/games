@@ -3,7 +3,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
 import { encodeBody, hashGroup, RECORD } from '../experiments/kit/account-sync.js';
-import { syncAccount } from '../experiments/kit/account.js';
+import { applyGroup, syncAccount } from '../experiments/kit/account.js';
 import { FORMAT, importSite, OLD, resetKey } from '../experiments/kit/move.js';
 import { backupFile, moveBackupOptions, readBackup, resetGames, savedGames, selectMoveBackup } from '../experiments/you/local-saves.js';
 
@@ -297,7 +297,7 @@ test('14: Carbon Cabinet’s empty account card shows only Keep', async t => {
   assert.deepEqual(actions.children.map(button => button.textContent), ["Keep this device's"]);
 });
 
-test('3: a completed reset wins over an account database take still opening', { todo: 'Needs ordering of cross-tab reset and account apply' }, async t => {
+test('3: a completed reset wins over an account database take still opening', async t => {
   const local = rope(3), remote = { localStorage: { 'games-rope.pace': 'auto' }, indexedDB: {
     'games-rope-v1': db(1, { pages: copy(null, [['slot', { night: 4 }]]) }),
   } };
@@ -318,6 +318,98 @@ test('3: a completed reset wins over an account database take still opening', { 
   const report = await pending;
   assert.equal(local.stores.pages.records.size, 0);
   assert.deepEqual(report.taken, []);
+});
+
+// A take of Rope's account copy, stopped after its localStorage half and before its database opens. locks: Node's own Web
+// Locks, or none (the browser fallback).
+const pausedTake = (t, locks) => {
+  const local = rope(3), remote = { localStorage: { 'games-rope.pace': 'auto' }, indexedDB: {
+    'games-rope-v1': db(1, { pages: copy(null, [['slot', { night: 4 }]]) }),
+  } };
+  const app = setup(t, { data: { 'games-rope.old': 'x' }, databases: { 'games-rope-v1': local } });
+  if (locks) navigator.locks = locks;
+  let release;
+  app.indexedDB.pauseOpen = (_, open) => {
+    if (release || app.storage.getItem('games-rope.pace') === null) return false;
+    release = open;
+    return true;
+  };
+  return { ...app, local, night: () => local.stores.pages.records.get('slot')?.night, take: () => applyGroup('rope', remote, app.storage),
+    paused: () => until(() => release), release: () => release() };
+};
+const webLocks = navigator.locks;
+
+test('a reset waits its turn while an account copy is being written; the copy stops and the old save stays whole', async t => {
+  const app = pausedTake(t, webLocks), pending = app.take();
+  await app.paused();
+  const confirmed = await savedGames();
+  let done = false;
+  const reset = resetGames(confirmed, app.storage).finally(() => { done = true; });
+  for (let i = 0; i < 50; i++) await tick();
+  assert.equal(done, false);
+  app.release();
+  await assert.rejects(pending, { status: 409 });
+  // What the player confirmed was half a copy, so nothing is cleared: the page says the save changed.
+  assert.equal(await reset, false);
+  assert.equal(app.night(), 3);
+  assert.equal(app.storage.getItem('games-rope.old'), 'x');
+  assert.equal(app.storage.getItem('games-rope.pace'), null);
+  assert.equal(app.storage.getItem(resetKey('rope')), null, 'no reset mark stays for a game that was not reset');
+});
+
+test('a database save the game writes while an account copy waits its turn is kept', async t => {
+  const local = rope(3), record = JSON.stringify({ groups: { rope: { v: 1, h: await hashGroup('rope', { localStorage: {}, indexedDB: { 'games-rope-v1': db(1, { pages: copy(null, [['slot', { night: 3 }]]) }) } }), t: 1 } } });
+  const lookup = await accountCopy('rope', { localStorage: { 'games-rope.pace': 'auto' }, indexedDB: { 'games-rope-v1': db(1, { pages: copy(null, [['slot', { night: 4 }]]) }) } });
+  const app = setup(t, { data: { [RECORD]: record }, databases: { 'games-rope-v1': local }, lookup });
+  // The turn comes only after the game has saved.
+  let turn;
+  navigator.locks = { request: async (name, options, work) => { await new Promise(resolve => { turn = resolve; }); return work(); } };
+  const pending = syncAccount({ storage: app.storage, fetch: lookup });
+  await until(() => turn);
+  local.stores.pages.records.set('slot', { night: 9 });
+  turn();
+  assert.deepEqual([(await pending).taken, local.stores.pages.records.get('slot')], [[], { night: 9 }]);
+  assert.equal(app.storage.getItem('games-rope.pace'), null, 'neither half of the copy is written');
+});
+
+for (const [how, locks] of [['with Web Locks', webLocks], ['without Web Locks', null]]) {
+  test(`a waiting reset's mark stops an account copy and leaves one whole save (${how})`, async t => {
+    const app = pausedTake(t, locks), pending = app.take();
+    await app.paused();
+    // The reset's mark is here and nothing is cleared yet: the copy stops and both halves of the old save are back.
+    app.storage.setItem(resetKey('rope'), 'waiting');
+    app.release();
+    await assert.rejects(pending, { status: 409 });
+    assert.equal(app.night(), 3);
+    assert.equal(app.storage.getItem('games-rope.pace'), null);
+    assert.equal(app.storage.getItem('games-rope.old'), 'x');
+  });
+}
+
+test('a save the game writes while a reset waits for the server is kept', async t => {
+  const app = setup(t, { data: lantern }), confirmed = await savedGames();
+  const fence = async slugs => { assert.deepEqual(slugs, ['lantern']); assert.ok(app.storage.getItem(resetKey('lantern'))); app.storage.setItem('lantern-night', '4'); };
+  assert.equal(await resetGames(confirmed, app.storage, { fence }), false);
+  assert.equal(app.storage.getItem('lantern-night'), '4');
+  assert.equal(app.storage.getItem(resetKey('lantern')), null);
+  assert.equal(await resetGames(await savedGames(), app.storage, { fence: async () => { throw new Error('offline'); } }), true);
+  assert.equal(app.storage.getItem('lantern-night'), null);
+});
+
+test('Reset on the page tells the account server once, before it clears', async t => {
+  const calls = [], answer = await accountCopy('lantern', { localStorage: lantern, indexedDB: {} });
+  const app = setup(t, { data: { ...lantern, 'night-vine:save': '{"day":2}', [RECORD]: '{"groups":{}}' }, lookup: (path, init) => {
+    if (path !== '/account-api/reset') return answer(path);
+    calls.push([JSON.parse(init.body).slugs.sort(), app.storage.getItem('lantern-night')]);
+    return Response.json({ error: 'not found' }, { status: 404 });
+  } });
+  await app.run();
+  await until(() => app.row('lantern') && !window.youState().busy);
+  await app.get('reset-all').click();
+  await app.get('reset-confirm').click();
+  await until(() => !app.get('local-saves').inert);
+  assert.deepEqual(calls, [[['lantern', 'vine'], '3']]);
+  assert.equal(app.storage.getItem('lantern-night'), null, 'an older account server does not stop the reset');
 });
 
 test('19: a refused second move database rolls back the first and permits retry', async t => {

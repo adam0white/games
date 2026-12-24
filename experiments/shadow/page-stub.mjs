@@ -7,11 +7,14 @@ const here = new URL('./', import.meta.url);
 // The page asks view.js for a stage. With globalThis.fakeView set it gets that one.
 registerHooks({ load(url, context, next) {
   const out = next(url, context);
+  // The paper room is the real one, and the check can ask what it drew.
+  if (url.startsWith(here.href + 'flat.js')) return { ...out, source:String(out.source).replace('export function stage(', 'export const stage = (...a) => (globalThis.paperView = realStage(...a));\nfunction realStage(') };
   if (!url.startsWith(here.href + 'view.js')) return out;
   return { ...out, source:String(out.source).replace('export function stage(', 'export const stage = (...a) => globalThis.fakeView || realStage(...a);\nfunction realStage(') };
 } });
 
 let page;                       // the document in use
+export const pen = () => new Proxy({ globalAlpha:1 }, { get:(o, k) => (k in o ? o[k] : (...a) => { for (const x of a) if (typeof x === 'number' && !Number.isFinite(x)) throw Error(String(k) + ' got ' + x); return { addColorStop() {} }; }), set:(o, k, v) => { if (typeof v === 'number' && !Number.isFinite(v)) throw Error(`${String(k)} is no number`); o[k] = v; return true; } });
 class Target {
   constructor() { this.heard = {}; }
   addEventListener(type, fn) { (this.heard[type] ||= []).push(fn); }
@@ -61,9 +64,11 @@ class Node extends Target {
   get shut() { for (let n = this; n; n = n.parent) if (n.hidden) return true; return false; }
   focus() { if (!this.disabled && this.isConnected && !this.shut && (this.tag === 'button' || this.tag === 'a' || 'tabindex' in this.attrs)) page.focused = this; }
   scrollIntoView() { page.scrolled = this.id; }
-  getClientRects() { return [1]; } getBoundingClientRect() { return { width:1, height:1 }; }
+  getClientRects() { return [1]; } getBoundingClientRect() { return { left:0, top:0, width:1, height:1 }; }
   click() { if (!this.disabled) this.dispatch('click'); }
-  getContext() { return null; }
+  // No WebGL. The 2D picture takes every stroke and keeps none.
+  getContext(kind) { return kind === '2d' && !globalThis.noPen ? (this.pen ??= pen()) : null; }
+  insertBefore(n, at) { n.parent?.kids.splice(n.parent.kids.indexOf(n), 1); n.parent = this; this.kids.splice(this.kids.indexOf(at), 0, n); } get parentNode() { return this.parent; }
 }
 function parse(html) {
   const root = new Node('html'), stack = [root];

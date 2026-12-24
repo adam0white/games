@@ -23,6 +23,7 @@ Only `pocketpicnic.party/account-api/*`: a passkey belongs to one site, its RP I
 | `POST signout` | yes | ends the session, clears the cookie |
 | `GET state` | yes | each group's version, time and size; each passkey's creation time and a reference (not its id); a short account tag |
 | `GET group/<slug>`, `PUT group/<slug>` `{ base, body }` | yes | one body; a PUT with an old `base` gets 409 and the current version |
+| `POST reset` `{ slugs }` | yes | moves each named group's version on and keeps its body, so an upload built before gets 409; `/you/` sends it when the player resets games in a browser |
 | `POST delete` | confirmed | every row of the account in every table, and the cookie |
 
 "Confirmed" means a sign-in, the account's creation or a confirm ceremony in the last 5 minutes (`sessions.confirmed_at`);
@@ -38,7 +39,7 @@ Limits:
   per-address counts and key, are deleted when a ceremony starts.
 - Per address (an IPv6 /64 as one, `addressKey` from `workers/lab-ai`): `SIGNIN_LIMIT` 20 a minute for ceremony starts
   (key `options:`) and 20 for sign-in and confirm answers (key `signin:`); `CREATE_LIMIT` 6 finished registrations a
-  minute; `WRITE_LIMIT` 200 PUTs a minute per address and, separately, per account tag. All are asked before the body
+  minute; `WRITE_LIMIT` 200 PUTs, DELETEs and resets a minute per address and, separately, per account tag. All are asked before the body
   is read. A cancelled passkey prompt costs an options count, not a creation.
 - At most 3 new accounts per address a UTC day (429 `daily limit`), counted in D1 (`made_by`) under an HMAC of lab-ai's
   `addressTag` with a random key of the day (`day_keys`), as lab-ai's `keyedTag` does; both go the next day. A slot is
@@ -96,6 +97,11 @@ The cookie is `__Host-acct` (HttpOnly, Secure, SameSite=Strict, Path=/), a rando
 7. The root page's footer link to `/you/` shipped hidden until this Worker was live; the pull request after
    the live check of 2026-12-09 (`experiments/kit/check/account-live.mjs`) shows it to every visitor.
 8. On a phone: create an account on `/you/`, then sign in on a second device with a synced passkey.
+
+## Deploy order when a route is added
+
+This Worker first, then the pages. `POST reset` (2026-12-23) has no migration. Old pages never call it. A new page that
+meets an older Worker gets 404, and its reset goes on without the server's part.
 
 ## Roll back
 

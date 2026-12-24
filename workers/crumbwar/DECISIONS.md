@@ -661,7 +661,7 @@ The owner approved a Cloudflare Turnstile check when the Arena makes a new guest
 - **Server.** `src/turnstile.mjs`, called from `arenaFetch` only where a request has no valid guest cookie and would make one (after the 307 to the legacy path, so the single-use token is spent once). The page sends the token in the `X-Turnstile-Token` header. The Worker posts it to siteverify with `remoteip` from `CF-Connecting-IP` and requires `success`, either `pocketpicnic.party` or `play.adamwhite.work` as hostname, and the action `haul-guest`. Cloudflare's test secrets answer with hostname `example.com` and no action, flagged `result_with_testing_key`; that answer is accepted only on `localhost`, `127.0.0.1` or `[::1]`. Use `--local-upstream localhost:<port>` for local test keys when Wrangler rewrites the request host.
 - **Answers.** No token, or one over 2048 characters: 403 `turnstile-required` with the public sitekey (the `TURNSTILE_SITEKEY` var), and no siteverify call. A refused token: 403 `turnstile-failed`. Siteverify unreachable, slower than 4 s, non-2xx or not JSON: 503 `turnstile-unavailable` with `Retry-After: 5` (fail closed). An existing guest is never checked.
 - **Unconfigured.** Without the `TURNSTILE_SECRET` secret the check is skipped and each new guest logs `{ turnstile: 'unconfigured' }`. Every outcome is logged the same way (`passed`, `missing`, `failed` with Cloudflare's error codes, `unavailable`), with no token, address or guest id.
-- **Page.** `public/haul/lobby.js` asks for a guest as before. On `turnstile-required` it loads `api.js?render=explicit` (only then), renders a managed widget with `appearance: 'interaction-only'` and `size: 'flexible'` in `#human-check`, and resends with the token. Each try uses a fresh widget and token. A load failure (12 s), widget error, expiry or timeout (25 s, or 120 s once the widget asks for interaction) shows a message in `#feedback` and leaves the guest button ready. The Crumbwar page makes no Arena guest, so `/crumbwar/*` keeps its policy unchanged.
+- **Page.** `public/haul/lobby.js` asks for a guest as before. On `turnstile-required` it loads `api.js?render=explicit` (only then), renders a managed widget with `appearance: 'interaction-only'` and `size: 'flexible'` in `#human-check`, and resends with the token. Each try uses a fresh widget and token. A load failure (12 s), widget error, expiry or timeout (25 s, or 120 s once the widget asks for interaction) shows a message in `#feedback` and leaves the guest button ready. Once the widget asks for interaction, or after 4 s without an answer, `#human-ways` offers Coach, a fresh check and Cancel (2026-12-23). They sit outside `#choices`, which is inert during a request. Leaving aborts any request still running and the check, removes the widget and releases the guest lock, so no guest is made and no rated game starts. The Crumbwar page makes no Arena guest, so `/crumbwar/*` keeps its policy unchanged.
 - **Deploy order.** The pages are this Worker's own assets (`assets.directory` is `./public`), so one `wrangler deploy` ships the page and the check together. A tab opened before the deploy, with no guest cookie, gets 403 on its first guest request and shows "Request failed" until it reloads.
 
 What it covers and what it does not:
@@ -670,6 +670,21 @@ What it covers and what it does not:
 - It does not stop a human from making many guests slowly: one check each, by clearing cookies or using private windows. Managed mode often passes without interaction, so the cost per guest can be a few seconds. Solver services that sell Turnstile tokens also exist. Damping in the Elo rule (a provisional loser gives an established winner no points) stays the main defence against farming.
 - It does not cover practice or casual Haul rooms, Crumbwar rooms, or existing guests. The scripts that make guests (`loadtest/arena-load.mjs`, `loadtest/review-browser.mjs`) target local `wrangler dev`, where the check is off unless `TURNSTILE_SECRET` is set; none target the deployed Worker.
 - Not verified on Cloudflare: the real sitekey and secret together, the `remoteip` and hostname checks against live answers, and the challenge on real phones. Local evidence used Cloudflare's test keys on `wrangler dev`.
+
+### Coach without a guest, 2026-12-23
+
+A playtester pressed Coach in the ladder and got the human check, although Coach is never rated and its match runs inside the page. Without a guest, every Coach button now opens `/haul/play/?mode=practice` and makes no guest. A player who has a guest keeps the Arena's Coach match, which goes into their results. Every other bot, the ranked queue and invites still need a guest, so they still need the check.
+
+The first visit was already unrated and free of the check: its one button is the local Coach match. The playtester's browser had played before, so it got the returning page, whose main button is the rated ladder.
+
+### When a page cannot connect, 2026-12-23
+
+- **Crumbwar.** When a socket never opened and the player has no seat, the page asks the player to wait a minute and try
+  again, and says that the browser or network may block live games. It links to Haul's Coach match, which needs no socket.
+  The browser cannot tell a blocked connection from a refused join, so the text covers both. A socket that opened and
+  then dropped, and a table closed by the room limit, keep their own texts.
+- **Haul's Coach advice.** The loss line names the second the rope opens on that table: 9 or 11.
+- **Older Safari.** Page code does not use `AbortSignal.any`; Safari has it only since 17.4.
 
 ### Haul bots v4, 2026-12-01
 

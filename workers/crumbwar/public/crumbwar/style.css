@@ -223,6 +223,7 @@ body.break #result { top: 50%; transform: translate(-50%, -50%); }
 
 #status:not(:empty) { margin: 6px 0; color: #534131; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
 #status:empty { margin: 0; }
+#without-live { display: inline-block; padding: 12px 0; color: inherit; font-size: 13px; font-weight: 700; }
 #card details { margin-top: 8px; }
 #card summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 700; }
 #card details p { margin: 0 0 12px; max-width: 76ch; }

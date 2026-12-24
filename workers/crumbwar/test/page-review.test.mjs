@@ -862,3 +862,27 @@ test('Modes on a result leaves the socket and lets a player rejoin from the menu
   doc.getElementById('play').dispatchEvent(new Event('click'));
   assert.equal(sockets.length, 2);
 });
+
+test('Crumbwar says so when the live connection never opens, and offers a game that needs none', async t => {
+  const { doc, sockets } = await page(t, 'rush', null, { join: false });
+  const play = () => doc.getElementById('play').dispatchEvent(new Event('click'));
+  const status = () => doc.getElementById('status').textContent, other = doc.getElementById('without-live');
+  assert.equal(other.hidden, true);
+  play();
+  sockets.at(-1).onclose({ code: 1006 });
+  assert.match(status(), /live connection did not open/);
+  assert.equal(other.hidden, false);
+  assert.equal(new URL(other.href).pathname + new URL(other.href).search, '/haul/play/?mode=practice');
+  play();
+  assert.equal(other.hidden, true, 'a new try clears the offer');
+  // The connection opened and then ended: that is not a block.
+  sockets.at(-1).onopen();
+  sockets.at(-1).onclose({ code: 1006 });
+  assert.match(status(), /Could not reach the game/);
+  assert.equal(other.hidden, true);
+  // A room that closes for the day keeps its own words.
+  play();
+  sockets.at(-1).onclose({ code: 4030, reason: JSON.stringify({ reason: 'budget-day', until: Date.now() + 1000 }) });
+  assert.match(status(), /full for today/);
+  assert.equal(other.hidden, true);
+});

@@ -653,5 +653,26 @@ assert.ok(worse.slice(1).every((rate, i) => rate <= table.clumsy[[12, 20][i] - 1
 for (let level = 1; level <= 7; level++) {
   assert.ok(table.clumsy[level - 1] >= .5, `clumsy bot (150 ms late, 15% wrong) wins evening ${level} on at least half of 60 seeds: ${percent(table.clumsy[level - 1])}`);
 }
+// A flock at rest a little below the cross-gate opens it: three rows of sheep reach 60 units down, and until 2026-12-23 one sheep more than
+// 30 below the rail kept the gate shut for good.
+for (const depth of [5, 20, 32, 45]) for (const side of [-60, 60]) {
+  const game = createGame(2, 1), gate = game.terrain.gate;
+  game.started = true;
+  game.sheep.forEach((s, i) => Object.assign(s, { x: gate.x + (i % 4 - 1.5) * 18, y: gate.y + depth + Math.floor(i / 4) * 16, vx: 0, vy: 0, panic: 0 }));
+  Object.assign(game.dog, { x: gate.x + side, y: gate.y + depth + 45 });
+  command(game, 'hold');
+  while (game.time < 8 && !gate.open) step(game, 1 / 60);
+  assert.ok(gate.open, `the cross-gate opens for a flock ${depth} below it with the dog ${side} to the side`);
+}
+// A flock just left or right of the panel opens it too; one well to the side does not.
+for (const [aside, opens] of [[-55, true], [55, true], [-120, false]]) {
+  const game = createGame(2, 1), gate = game.terrain.gate;
+  game.started = true;
+  game.sheep.forEach((s, i) => Object.assign(s, { x: gate.x + aside + (i % 3 - 1) * 14, y: gate.y + 20 + Math.floor(i / 3) * 16, vx: 0, vy: 0, panic: 0 }));
+  Object.assign(game.dog, { x: gate.x, y: gate.y + 75 });
+  command(game, 'hold');
+  while (game.time < 4 && !gate.open) step(game, 1 / 60);
+  assert.equal(gate.open, opens, `a flock ${aside} to the side of the cross-gate ${opens ? 'opens it' : 'does not'}`);
+}
 // The music claims (above) run with the rest; `node bots.mjs music` runs them alone.
 assert.equal(await musicClaims(), 0, 'the music claims hold');

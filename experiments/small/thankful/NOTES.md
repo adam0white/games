@@ -152,3 +152,7 @@ Review fixes, same day (independent review of PR 1148; pure rules in back.js, cl
 - Month signs: one per column, every month that begins there named, the year wherever it changes (`signs`); words cached.
 - Diary: cleared in another tab, the card empties and closes. A day row's label is only "Show this day in the garden"; its date and words are its description (aria-describedby), so a recorder of button labels cannot carry a typed word (check asserts it; fails on the old diary.js).
 - Sun is up exactly while the sky has day in it (05:30 to 19:30). One-thanks month reads "1 thank · 1 day"; a wordless spark reads "Something else". `check.mjs only=` with an unknown name fails.
+
+## 2026-12-23 — the notice says that typed words are not recorded
+
+A playtest asked whether the words typed under "Something else" are recorded. They are not, and no earlier version recorded them: the run holds a count for each thanks (`{ n }`), the look, the day kind and the language, with no input trace since 2026-12-02. From 2026-11-24 to 2026-12-02 a run also held which button was tapped (`kind`, "something else" for typed words) and the flower it grew, and the trace held "a key was pressed" for typing. The words are in the save (`thankful:v1`, and in the account of a player who signed in) and on the picture a player keeps or shares. The recording notice (`also` in `kit/lab.js`) and the card with the text box now say so, in English and Turkish. `check.mjs` types a word and looks for it in every record sent.
