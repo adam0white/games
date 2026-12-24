@@ -133,7 +133,7 @@ for (const kind of ['quick', 'think', 'calm']) for (const joined of ['2026-12-04
 // Two Advisors, Know Each Other and Thankful Garden moved the same way on 2026-12-23 (catalog.js LEFT).
 // Fix-It Stall left on 2026-12-23 (owner: delete it), drawn through 2026-12-25.
 // On 2026-12-13 The Fox took Intern’s main slot. The historical small-game draw stays unchanged.
-const KNOWN_SMALL = ['night-bells', 'wild-pour', 'night-podwire', 'wild2-face-shift', 'night-channels', 'night-sand', 'night-splitlight', 'ring', 'pitch', 'night-saltplate', 'night-rubbing', 'ducklings', 'harvest', 'duel', 'alibi', 'grapevine', 'borrowed', 'flock', 'sling', 'vine'];
+const KNOWN_SMALL = ['night-bells', 'wild-pour', 'night-podwire', 'wild2-face-shift', 'night-channels', 'night-sand', 'night-splitlight', 'ring', 'pitch', 'night-saltplate', 'night-rubbing', 'ducklings', 'harvest', 'duel', 'alibi', 'grapevine', 'borrowed', 'flock', 'sling', 'vine', 'bucketline'];
 const KNOWN_MAIN = ['/lantern/', '/ant-promotion/', '/kitchen/', '/haul/', '/cinderhill/', '/exile/', '/crumbwar/', '/defence/', '/fox/', '/murmur/', '/stairwell/', '/watch/', '/pass/', '/glance/', '/rope/', '/advisors/', '/pair/', '/small/thankful/'];
 const KNOWN_DAILIES = ['lantern', 'grapevine', 'harvest', 'flock', 'vine', 'sling', 'night-bells', 'wild2-face-shift', 'wild-pour'];
 const KNOWN_BOARD_DAILY = ['lantern-daily', 'sling-daily'];

@@ -5161,7 +5161,7 @@ const GAMES = {
       return 'no retry';
     });
     assert.equal(why, 'drift', 'carried off the lane by the river, not steered');
-    assert.ok(/tutorial\.js\?v=14/.test(await page.content()), 'the page loads that tutorial.js');
+    assert.ok(/tutorial\.js\?v=15/.test(await page.content()), 'the page loads that tutorial.js');
   },
   async 'lantern round four'(page) {
     // The third pair of blind first players (2026-12-01): EN at 390x844 upright, TR at 844x390 on its side. Each fix has a line here.

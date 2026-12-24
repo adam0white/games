@@ -1,5 +1,5 @@
 // Pour: the page. Drawing, input (finger, keys, and the phone's own tilt), sound, save, cards. Rules are in sim.js.
-import { create, step, band, starsFor, starsOff, starLimits, level, more, forecast, levelY, toWorld, jugAngle, jugSurface, JUG, FLOOR, LEVELS, MORE, MAX_TILT, DT, SPOUT, R } from './sim.js';
+import { create, step, band, canTopUp, starsFor, starsOff, starLimits, level, more, forecast, levelY, toWorld, jugAngle, jugSurface, JUG, FLOOR, LEVELS, MORE, MAX_TILT, DT, SPOUT, R } from './sim.js';
 import { read, readJson, writeJson as put } from '../../kit/save.js';
 import { settings } from '../../kit/settings.js';
 import { sound } from '../../kit/audio.js';
@@ -70,7 +70,7 @@ const levelOf = n => n > LEVELS ? more(n) : level(n);
 let daily = null;
 const bestLabel = best => best ? t('best', { off: best.off, spilled: best.spilled }) : t('bestNone');
 function dailyLabel() {
-  const d = dailyPour(); $('dailyBest').textContent = `${d.day} UTC · ${bestLabel(validBest(readJson(DAILY_KEY), d.day))}`; firstRow($('dailyFirst'), d.day);
+  const d = dailyPour(); $('dailyBest').textContent = `${t('today')} · ${bestLabel(validBest(readJson(DAILY_KEY), d.day))}`; firstRow($('dailyFirst'), d.day);
   // Days in a row with a daily win (daily.js STREAK_KEY); shown from the second day, and while today can still keep it.
   const run = streakNow(readJson(STREAK_KEY, null), d.day);
   $('streak').hidden = run.n < 2;
@@ -291,7 +291,7 @@ function start(n, challenge = null) {
   lvl = n; store({ tries: 1 });
   tryNo = 0; tryCounted = false; firstPerfect = false;
   const seed = daily ? daily.seed : query.has('seed') ? +query.get('seed') : save.tries * 101 + n;
-  s = create(n, seed, { target: daily?.target, settle: !daily || daily.settle, shelf2: n > LEVELS }); finger = null; keyDown = keyMore = keyLess = false; keyTilt = 0; fx = []; shake = 0; acc = 0; endAt = 0; lineFlash = 0; overAt = 0; endShownAt = 0; closedAt = null;
+  s = create(n, seed, { target: daily?.target, settle: !daily || daily.settle, topUp: !daily || daily.topUp, shelf2: n > LEVELS }); finger = null; keyDown = keyMore = keyLess = false; keyTilt = 0; fx = []; shake = 0; acc = 0; endAt = 0; lineFlash = 0; overAt = 0; endShownAt = 0; closedAt = null;
   tiltChoice(); // another tab may have stored a choice since the last pour; one made in this tab still wins
   const prefs = options.snapshot();
   if (daily) prefs.clockStart = 'onOpen'; // keep the daily clock and record the rule actually played
@@ -485,6 +485,7 @@ function feelSounds(now) {
   const resting = s.poured && s.flying === 0 && s.flow === 0 && s.calm > 0.12;
   if (resting && !settleAt && !s.over) {
     settleAt = now;
+    if (canTopUp(s) && s.glass === s.glasses[s.glasses.length - 1]) banner(t('topUp'), 2600);
     if (byEar) { pluck(earHz(s.glass.n), 0.1); bellAt = s.t + 0.36; } // the line's bell answers on the game's clock, so a pause cannot swallow it
     else tone(thick ? 170 : 250, 0.16, 0.045, 'sine', thick ? -50 : -70);
   } else if (!resting) settleAt = 0;
@@ -593,7 +594,7 @@ function offText(st) {
   const off = worst - st.L.target;
   return off === 0 ? t('onLine') : off > 0 ? t('offOver', { n: off }) : t('offUnder', { n: -off });
 }
-const endLineText = () => s.glasses.map(gl => `${gl.n} / ${s.L.target}`).join(' · ') + (daily ? ` · ${daily.day} UTC · ${bestLabel(validBest(readJson(DAILY_KEY), daily.day))}` : '');
+const endLineText = () => s.glasses.map(gl => `${gl.n} / ${s.L.target}`).join(' · ') + (daily ? ` · ${bestLabel(validBest(readJson(DAILY_KEY), daily.day))}` : '');
 function showEnd() {
   const title = s.won ? t('win' + s.stars) : t(s.why === 'over' ? 'over' : s.why === 'spill' ? 'spill' : 'under');
   $('endTitle').textContent = title;

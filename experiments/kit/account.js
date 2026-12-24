@@ -100,7 +100,7 @@ export async function signOut({ storage = localStorage } = {}) {
   const r = await api('signout', { method: 'POST' });
   if (!r.ok && r.status !== 401) throw new ApiError(r.status, r.data);
   storage.removeItem(RECORD);
-  try { storage.removeItem('kit:name'); } catch { /* the session has ended; the name stays if storage refuses */ }
+  try { storage.removeItem('kit:name'); storage.removeItem('kit-room:typed-name'); } catch { /* the session has ended; the name stays if storage refuses */ }
 }
 /** Deletes the account and every save the server holds for it, at once. This browser's saves stay. */
 export async function deleteAccount({ storage = localStorage } = {}) {

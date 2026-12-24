@@ -25,12 +25,12 @@ Small, original browser games for a phone or a computer. Nothing to install: ope
 
 ## Pocket, the small games
 
-[pocketpicnic.party/small/](https://pocketpicnic.party/small/) holds 20 short games, most of them a few minutes a level, in English and Turkish. Each night the page picks three: a quick one, one to think about and one to end on.
+[pocketpicnic.party/small/](https://pocketpicnic.party/small/) holds 21 short games, most of them a few minutes a level, in English and Turkish. Each night the page picks three: a quick one, one to think about and one to end on.
 
 <img src="docs/screenshots/small.webp" width="640" alt="The Pocket page with tonight's three games">
 
 - **Quick:** [Night Bells](https://pocketpicnic.party/small/night-bells/), [Pour](https://pocketpicnic.party/small/wild-pour/), [Podwire](https://pocketpicnic.party/small/night-podwire/), [Face Shift](https://pocketpicnic.party/small/wild2-face-shift/), [Follow Me](https://pocketpicnic.party/ducklings/), [Harvest Morning](https://pocketpicnic.party/harvest/), [Thumb Duel](https://pocketpicnic.party/duel/).
-- **Think:** [Night Channels](https://pocketpicnic.party/small/night-channels/), [Night Sand](https://pocketpicnic.party/small/night-sand/), [Splitlight](https://pocketpicnic.party/small/night-splitlight/), [Firefly Ring](https://pocketpicnic.party/small/ring/), [Paper Pitch](https://pocketpicnic.party/small/pitch/), [Alibi](https://pocketpicnic.party/alibi/), [Grapevine](https://pocketpicnic.party/grapevine/), [Borrowed Time](https://pocketpicnic.party/borrowed/), [Night Flock](https://pocketpicnic.party/flock/), [Night Vine](https://pocketpicnic.party/vine/).
+- **Think:** [Night Channels](https://pocketpicnic.party/small/night-channels/), [Night Sand](https://pocketpicnic.party/small/night-sand/), [Splitlight](https://pocketpicnic.party/small/night-splitlight/), [Firefly Ring](https://pocketpicnic.party/small/ring/), [Paper Pitch](https://pocketpicnic.party/small/pitch/), [Alibi](https://pocketpicnic.party/alibi/), [Grapevine](https://pocketpicnic.party/grapevine/), [Borrowed Time](https://pocketpicnic.party/borrowed/), [Night Flock](https://pocketpicnic.party/flock/), [Night Vine](https://pocketpicnic.party/vine/), [Bucket Line](https://pocketpicnic.party/bucketline/).
 - **Calm:** [Saltplate](https://pocketpicnic.party/small/night-saltplate/), [Carbon Cabinet](https://pocketpicnic.party/small/night-rubbing/), [Seed Sling](https://pocketpicnic.party/sling/).
 
 ## Story games

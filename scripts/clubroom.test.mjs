@@ -13,11 +13,11 @@ const nasty = '<img src=x onerror=alert(1)>';
 const club = { c: 'RAVEN234', k: 'x'.repeat(24), n: nasty };
 const me = [1, 2], friend = [3, 4], now = 9_000_000;
 const games = ['pitch', 'duel', 'pair', 'lantern-race'];
-const hrefs = ['/small/pitch/?room=QWER', '/duel/?room=ASDF', '/pair/?room=ZXCV', '/lantern/?mode=race&room=TYUI'];
+const hrefs = ['/small/pitch/?room=QWER&host=1', '/duel/?room=ASDF', '/pair/?room=ZXCV', '/lantern/?mode=race&room=TYUI'];
 const room = {
   name: nasty, members: 2, day: '2026-12-22', rows: [{ g: 'lantern-daily', n: nasty, s: 45 }],
   me, here: [{ w: me, me: true }, { w: friend }], now,
-  tables: games.map((g, i) => ({ g, code: hrefs[i].slice(-4), w: i ? friend : me, t: now - [0, 300000, 7200000, 59999][i], ...(!i && { mine: true }) })),
+  tables: games.map((g, i) => ({ g, code: hrefs[i].match(/room=([A-Z]{4})/)[1], w: i ? friend : me, t: now - [0, 300000, 7200000, 59999][i], ...(!i && { mine: true }) })),
 };
 const checked = { ...room, name: nasty.slice(0, 24) };
 const reply = (body, status = 200) => ({ fetcher: async () => Response.json(body, { status }) });
@@ -94,6 +94,11 @@ class El extends EventTarget {
       : [n.tagName, n.className, n.attrs, n.hidden, n.disabled, n.childNodes.map(tree)];
     return JSON.stringify(tree(this)) === JSON.stringify(tree(other));
   }
+  cloneNode() {
+    const copy = n => { if (n instanceof Text) return new Text(n.textContent); const e = new El(n.tagName); Object.assign(e, { className: n.className, attrs: { ...n.attrs }, hidden: n.hidden, disabled: n.disabled }); e.append(...n.childNodes.map(copy)); return e; };
+    return copy(this);
+  }
+  replaceWith(node) { const at = this.parent.childNodes; at[at.indexOf(this)] = node; node.parent = this.parent; }
   contains(node) { return all(this).includes(node); }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   querySelectorAll(selector) {
@@ -178,6 +183,8 @@ test('take away removes the row. Set retries without navigation until the server
   });
   const box = renderRoom({ ...doc, defaultView: { location: where } }, club, structuredClone(room), ctx());
   const one = cls => byClass(box, cls)[0];
+  one('club-take').onclick();
+  assert.equal(calls.length, 0, 'the first tap only asks');
   await one('club-take').onclick();
   assert.equal(calls[0][0], '/lab-api/club/untable');
   assert.equal(byClass(box, 'club-table').length, 3);
@@ -327,6 +334,7 @@ test('only visible, open sheets poll, per club, at 30 s with a 25 s minimum. Ter
   assert.equal(calls.length, 2);
   t.mock.timers.tick(5001); await tick();
   assert.equal(calls.length, 3); assert.equal(calls[2].q, true);
+  byClass(get('clubs'), 'club-take')[0].onclick();
   await byClass(get('clubs'), 'club-take')[0].onclick();
   assert.equal(app.state().clubs[0].room.tables, 3);
   late.resolve(Response.json(room)); await tick();
@@ -518,12 +526,14 @@ test('same visible content keeps the live region intact, including residents and
   await advance(30000);
   app.setPulse(pulse);
   assert.ok(one('club-room') === box);
+  one('club-take').onclick();
   await one('club-take').onclick();
   assert.equal(app.state().clubs[0].room.tables, 1);
 });
 
 test('Take away preserves checkbox focus after an unchanged repaint', async t => {
   const { one, page, body } = await openRooms(t);
+  one('club-take').onclick(); // the first tap asks
   const take = one('club-take'), check = byClass(body, 'club-show-bots')[0].childNodes[0];
   take.focus();
   const removal = take.onclick();
@@ -536,6 +546,7 @@ test('Take away preserves checkbox focus after an unchanged repaint', async t =>
 
 test('Take away with focus moved to the same row sends focus to Set a table', async t => {
   const { one, page } = await openRooms(t);
+  one('club-take').onclick(); // the first tap asks
   const take = one('club-take'), sit = one(take.classList[0].replace('take', 'sit'));
   take.focus();
   const removal = take.onclick();
@@ -605,4 +616,13 @@ test('the phone check server accepts six stored tables and rejects the seventh',
   for (const code of ['AAAA', 'BBBB', 'CCCC', 'DDDD', 'EEEE', 'FFFF']) assert.deepEqual(set(code), [200, { ok: true }]);
   assert.deepEqual(set('GGGG'), [409, { error: 'many' }]);
   assert.equal(tables.length, 6);
+});
+
+test('people and minutes change in place: a button about to be pressed stays the same button', async t => {
+  const { one, advance } = await openRooms(t, { read: (_, n) => Response.json({ ...room, now: now + (n - 1) * 60000, here: n === 1 ? [...room.here, { w: [5, 6] }] : room.here }) });
+  const box = one('club-room'), set = one('club-set'), sit = one('club-sit'), by = one('club-by').textContent;
+  await advance(30000); await advance(30000);
+  assert.ok(one('club-room') === box && one('club-set') === set && one('club-sit') === sit);
+  assert.notEqual(one('club-by').textContent, by);
+  assert.equal(byClass(box, 'club-label').length, 2);
 });

@@ -16,8 +16,8 @@ export const PARTY = {
   tr: {
     badges: 'Rozetler',
     noBoards: 'Masalar şimdilik sessiz. Bugünün günlük oyunları hazır.', boardsOff: 'Masalar için bağlantı gerekir. Senin sonuçların bu cihazda kayıtlı.', boards: 'Bugünün puanları',
-    people: 'Bugün {n} kişi puan paylaştı', botNote: 'Botlar bilgisayar oyunculardır. En iyileri geçilecek puandır; asla kişi olarak sayılmazlar.', lately: 'Son olanlar', none: 'Henüz bir şey yok.',
-    boardsReady: 'Masalar yüklendi.', newsTitle: 'Yenilikler', newsAll: 'Bütün haberler ({n})', stripBest: 'Günün nehrinde en iyi {s}', stripPar: 'Günün nehrinde botun {s} puanını geç',
+    people: 'Bugün {n} kişi puan paylaştı', botNote: 'Botlar bilgisayar oyunculardır. En iyileri geçilecek puandır; asla kişi olarak sayılmazlar.', lately: 'Son gelişmeler', none: 'Henüz bir şey yok.',
+    boardsReady: 'Puan tabloları yüklendi.', newsTitle: 'Yenilikler', newsAll: 'Bütün haberler ({n})', stripBest: 'Günün nehrinde en iyi {s}', stripPar: 'Günün nehrinde botun {s} puanını geç',
     party: 'Parti', close: 'Kapat', feedShort: 'Akış', jar: 'Ateş böceği kavanozu', discordShort: 'Discord', clubsNone: 'Sen ve arkadaşların için küçük bir tablo', clubsMany: '{n} kulüp',
     clubsToday: 'Bugünkü puanlar · {n}', tablesQuiet: 'Açık: bugün ilk sen ol', tablesOff: 'Bağlantı yok', shelf: 'Çıkartma defteri',
     stickersNone: 'Bir oyun oyna, çıkartmasını kazan', stickersCount: '{all} çıkartmadan {n} tanesi', stickersLine: '{all} çıkartmadan {n} tanesi sende. Bir tur bitir veya oyunda ilerle, çıkartmasını kazan.', stickersAll: 'Bütün çıkartmalar senin.', stickerWaits: 'çıkartması henüz yok',

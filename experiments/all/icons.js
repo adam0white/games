@@ -201,6 +201,11 @@ export const ICONS = {
     <path d="M16 39c-4-10 15-10 15-20 0-6-5-10-10-7-5 3-3 8 1 8" fill="none" stroke="#9ad1c4" stroke-width="4.5" stroke-linecap="round"/>
     <path fill="#71b4a3" d="M27 29c3-6 9-8 15-7-2 7-8 11-15 7zm-9 6c-6 0-11-5-12-10 8 0 12 4 12 10z"/>
     <path fill="#c7e8b4" d="M27 13c2-5 5-7 9-6 1 5-3 7-9 6z"/>`),
+  bucketline: tile('#2f4a52', `
+    <path fill="none" stroke="#dbc18d" stroke-width="3" stroke-linecap="round" d="M13 25C13 7 35 7 35 25"/>
+    <path fill="#e8483b" d="M17 24q-2-7 5-13 1 4 3 5 1-4 4-5 4 7 2 13z"/>
+    <path fill="#c6803f" d="M10 24h28l-4 17H14z"/>
+    <path fill="#88d6e8" d="M10 24q3.5-4 7 0t7 0 7 0 7 0l-1 5H11z"/>`),
 };
 
 const urls = new Map();

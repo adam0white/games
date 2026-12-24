@@ -1,6 +1,6 @@
 // Previews for the games that joined the home from the experiments page (they live at their own top-level addresses):
 // on 2026-11-29 Alibi, Borrowed Time, Grapevine, Fix-It Stall, Follow Me, Night Vine, Night Flock, Harvest Morning,
-// Seed Sling and Thumb Duel; on 2026-12-02 Two Advisors and Know Each Other.
+// Seed Sling and Thumb Duel; on 2026-12-02 Two Advisors and Know Each Other; on 2026-12-25 Bucket Line.
 // Same contract as art.js, which merges these in: a still per game drawn without CSS (its first fill is the ground),
 // and a live preview in the 160 x 120 box. Colours read from each game's own screen at 390 x 844 (on the day each
 // joined). scripts/small-catalog.test.mjs fails for a SMALL game with no still or no live preview here or in art.js.
@@ -92,6 +92,13 @@ export const ART = {
     <rect x="34" y="38" width="44" height="32" rx="7" fill="#c9e8d6"/><rect x="82" y="38" width="44" height="32" rx="7" fill="#ffd3b8"/><rect x="34" y="74" width="44" height="32" rx="7" fill="#d8d2f5"/><rect x="82" y="74" width="44" height="32" rx="7" fill="#ffe1a6"/>
     <g fill="none" stroke="#4a2338" stroke-width="1.8" stroke-linecap="round"><circle cx="56" cy="54" r="7"/><path d="M52 50l8 8M60 50l-8 8"/><circle cx="56" cy="90" r="7"/><path d="M53 92q3 3 6 0"/><circle cx="104" cy="90" r="7"/><path d="M101.5 88q0-3 2.5-3t2.5 2.5q0 2-2.5 3v1.5"/></g>
     <g class="s4" style="transform-origin:104px 54px"><path d="M104 60q-8-5-8-9.5a4 4 0 0 1 8-1.2a4 4 0 0 1 8 1.2q0 4.5-8 9.5z" fill="#fff4ee" stroke="#4a2338" stroke-width="1.8" stroke-linejoin="round"/></g><circle cx="57" cy="53" r="1" fill="#4a2338"/><circle cx="104" cy="96" r=".9" fill="#4a2338"/>`,
+  bucketline: `<rect width="160" height="120" fill="#5f7a52"/><rect y="50" width="160" height="22" fill="#b98f57"/><rect x="68" width="24" height="120" fill="#b98f57"/>
+    <rect x="16" y="22" width="40" height="26" fill="#8fd0c0"/><path d="M12 24 L36 6 L60 24z" fill="#4f8f86"/><rect x="31" y="34" width="10" height="14" fill="#10242f"/>
+    <rect x="104" y="22" width="40" height="26" fill="#e8a24c"/><path d="M100 24 L124 6 L148 24z" fill="#a8452f"/><rect x="119" y="34" width="10" height="14" fill="#10242f"/>
+    <path d="M108 20 Q104 8 113 2 Q113 9 119 -2 Q122 8 126 1 Q129 8 134 3 Q142 12 138 20z" fill="#e8483b"/><path d="M115 20 Q113 12 119 7 Q121 12 125 6 Q133 13 130 20z" fill="#ffce69"/>
+    <circle cx="80" cy="96" r="15" fill="#d9c7a0"/><circle cx="80" cy="96" r="10" fill="#6fc3d6"/>
+    <circle cx="96" cy="72" r="7" fill="#c98b5e"/><path d="M89 71 A7 7 0 0 1 103 71z" fill="#4e7fc0"/><circle cx="113" cy="58" r="7" fill="#8a5a3c"/><path d="M106 57 A7 7 0 0 1 120 57z" fill="#f2b84b"/>
+    <path d="M101 64 h8 l-1.5 7 h-5z" fill="#88d6e8"/>`,
 };
 
 // Polyline sampling without allocation: pre-measured segments, a point written into `to`.
@@ -521,6 +528,47 @@ export const LIVE = {
       sparks(g, 80, 86, seg(p, 0.72, 0.9), '#ffd166', 12, 24);
       const a = seg(p, 0, 0.06) * (1 - seg(p, 0.72, 0.8));
       finger(g, 120, 96, tapB, a); finger(g, 40, 24, tapT, a);
+    };
+  },
+  // A finger taps the burning roof, then two neighbours; they form a line from the well, the buckets go along and the
+  // fire falls until steam rises from the roof.
+  bucketline() {
+    const house = (g, x, wall, roof) => {
+      g.fillStyle = wall; g.fillRect(x - 20, 24, 40, 26); g.fillStyle = roof; g.beginPath(); g.moveTo(x - 25, 26); g.lineTo(x, 8); g.lineTo(x + 25, 26); g.fill();
+      g.fillStyle = '#10242f'; g.fillRect(x - 5, 36, 10, 14);
+    };
+    const flame = (g, x, y, h, color, t) => {
+      if (h <= 0.5) return;
+      const w = h * 0.55, s = Math.sin(t * 9 + x) * h * 0.08;
+      g.fillStyle = color; g.beginPath(); g.moveTo(x - w, y); g.quadraticCurveTo(x - w, y - h * 0.6, x + s, y - h); g.quadraticCurveTo(x + w, y - h * 0.6, x + w, y); g.fill();
+    };
+    const person = (g, x, y, skin, cap, bob) => { circle(g, x, y - bob, 7, skin); g.beginPath(); g.arc(x, y - bob - 1, 7, Math.PI, TAU); g.fillStyle = cap; g.fill(); };
+    const bucket = (g, x, y) => { g.fillStyle = '#88d6e8'; g.beginPath(); g.moveTo(x - 4, y - 3); g.lineTo(x + 4, y - 3); g.lineTo(x + 2.6, y + 4); g.lineTo(x - 2.6, y + 4); g.fill(); };
+    const path = [[84, 90], [97, 74], [112, 58], [124, 20]];
+    return (g, t) => {
+      const P = 5.8, p = (t % P) / P, first = ease(seg(p, 0.24, 0.36)), second = ease(seg(p, 0.36, 0.48)), wet = seg(p, 0.55, 0.8), back = ease(seg(p, 0.9, 1));
+      g.fillStyle = '#5f7a52'; g.fillRect(0, 0, 160, 120); g.fillStyle = '#b98f57'; g.fillRect(0, 50, 160, 22); g.fillRect(68, 0, 24, 120);
+      house(g, 36, '#8fd0c0', '#4f8f86'); house(g, 124, '#e8a24c', '#a8452f');
+      const heat = Math.max(1 - wet, back);
+      for (const [x, k] of [[112, 0.75], [124, 1], [136, 0.7]]) { flame(g, x, 25, 25 * k * heat, '#e8483b', t); flame(g, x, 25, 15 * k * heat, '#ffce69', t + 1); }
+      // steam once the fire is out
+      const steam = seg(p, 0.76, 0.92);
+      if (steam > 0 && steam < 1) { g.globalAlpha = 0.6 * (1 - steam); for (const x of [114, 125, 135]) circle(g, x, 18 - 14 * steam, 3 + 5 * steam, '#fff5db'); g.globalAlpha = 1; }
+      circle(g, 80, 96, 15, '#d9c7a0'); circle(g, 80, 96, 10, '#6fc3d6');
+      const ring = seg(p, 0.12, 0.2) * (1 - seg(p, 0.86, 0.92));
+      if (ring > 0) { g.globalAlpha = ring; g.strokeStyle = '#ffce69'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(124, 32, 31, 28, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; }
+      const go = (from, to, k) => from + (to - from) * k, a = first * (1 - back), b = second * (1 - back);
+      const step = k => (k > 0 && k < 1 ? Math.abs(Math.sin(k * 14)) * 2 : 0);
+      person(g, go(24, 97, a), go(88, 74, a), '#c98b5e', '#4e7fc0', step(a)); person(g, go(46, 112, b), go(96, 58, b), '#8a5a3c', '#f2b84b', step(b));
+      if (p > 0.48 && p < 0.84) for (let i = 0; i < 4; i++) {
+        const k = seg(p, 0.48 + i * 0.07, 0.62 + i * 0.07); if (k <= 0 || k >= 1) continue;
+        const at = k * 3, n = Math.min(2, Math.floor(at)), f = at - n, [ax, ay] = path[n], [bx, by] = path[n + 1];
+        bucket(g, go(ax, bx, f), go(ay, by, f) - 5 * Math.sin(f * Math.PI));
+      }
+      // the finger: the roof, then each neighbour
+      const m = ease(seg(p, 0.17, 0.23)), n = ease(seg(p, 0.29, 0.35));
+      const fx = go(go(124, 24, m), 46, n), fy = go(go(34, 90, m), 98, n);
+      finger(g, fx, fy, (p > 0.1 && p < 0.14) || (p > 0.23 && p < 0.27) || (p > 0.35 && p < 0.39), seg(p, 0.02, 0.08) * (1 - seg(p, 0.42, 0.48)));
     };
   },
 };

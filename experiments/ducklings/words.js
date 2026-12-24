@@ -146,8 +146,10 @@ export const tables = {
     rescueKeys: 'Use the arrow keys to swim to the calling duckling, then to the nest.',
     nestKeys: 'Use the arrow keys to swim to the nest.',
     roadCurb: 'Tap the ring to wait at the curb.',
+    roadCurbKeys: 'Swim up to the ring and let go to wait at the curb.',
     roadWait: 'Wait for the car to pass.',
     roadCross: 'Tap the far bank. Leave time for the last duckling.',
+    roadCrossKeys: 'Hold the up arrow to the far bank. Leave time for the last duckling.',
     roadTail: 'Wait for the last duckling.',
     quack: 'Quack: ducklings in the ring come to you, and the ones behind you close up',
     keys: 'Keys: arrows swim (hold to keep going), Space quacks and calls the ducklings in the ring, P pauses.',
@@ -303,7 +305,7 @@ export const tables = {
     set_steer: 'Parmağını kaldırınca',
     set_steer_keep: 'Yüzmeye devam eder',
     set_steer_hold: 'Durur',
-    set_arrows: 'Ekran dışındaki kuşlara ok',
+    set_arrows: 'Ekran dışındaki yavrulara ok',
     set_arrows_on: 'Açık',
     set_arrows_off: 'Kapalı',
     set_tail: 'Son yavruda halka',
@@ -366,8 +368,10 @@ export const tables = {
     rescueKeys: 'Ok tuşlarıyla önce seslenen yavruya, sonra yuvaya yüz.',
     nestKeys: 'Ok tuşlarıyla yuvaya yüz.',
     roadCurb: 'Yol kenarındaki halkaya dokun.',
+    roadCurbKeys: 'Yol kenarındaki halkaya yüz, tuşu bırakıp bekle.',
     roadWait: 'Arabanın geçmesini bekle.',
     roadCross: 'Karşı kıyıya dokun. Son yavruya da zaman bırak.',
+    roadCrossKeys: 'Yukarı okunu basılı tut, karşı kıyıya geç. Son yavruya da zaman bırak.',
     roadTail: 'Son yavrunun geçmesini bekle.',
     quack: 'Vakla: halkadaki yavrular sana gelir, arkandakiler sıklaşır',
     keys: 'Tuşlar: oklar yüzdürür (basılı tut), Boşluk vaklar, P duraklatır.',
@@ -444,6 +448,15 @@ export const tables = {
 };
 
 export const { t, lang, setLang, apply, langs } = words(tables);
+
+// The ducklings' names as shown. Saves and records keep the English name (sim.js NAMES) in every language.
+export const NAMES_TR = { Pip: 'Pıtır', Dot: 'Benek', Bean: 'Fasulye', Sunny: 'Güneş', Nib: 'Minik', Puff: 'Ponpon', Wren: 'Serçe', Fig: 'İncir',
+  Moss: 'Yosun', Tuft: 'Püskül', Bun: 'Çörek', Pebble: 'Çakıl', Clover: 'Yonca', Button: 'Düğme', Pudding: 'Muhallebi', Sprout: 'Filiz' };
+export function duckName(name) {
+  if (lang() !== 'tr') return name;
+  const [first, ...rest] = name.split(' ');
+  return [NAMES_TR[first] ?? first, ...rest].join(' ');
+}
 let locale, formatter;
 export function number(n) {
   if (locale !== lang()) {

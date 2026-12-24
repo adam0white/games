@@ -11,6 +11,8 @@ import { hint } from '../../kit/hint.js';
 import { lab } from '../../kit/lab.js';
 import { home, backLink } from '../../kit/home.js';
 import { table, newCode, cleanCode, linkFor, codeFromLink, share } from '../../kit/room.js';
+import { roomTrouble } from '../../kit/room-trouble.js';
+import { myName, nameBox, lentLabel } from '../../kit/my-name.js';
 import { shareImage } from '../../kit/share.js';
 import { withSrc } from '../../kit/friend.js';
 import { langLabel } from '../../kit/lang.js';
@@ -619,7 +621,7 @@ function playerNames() {
 // ---------- friends' tables
 
 function friendCard() {
-  $('friendName').value = save.name;
+  $('friendName').value = myName(save.name) || lentLabel();
   $('joinCode').value = '';
   $('friendEntry').hidden = false;
   $('roomInvite').hidden = true;
@@ -641,17 +643,19 @@ function openRoom(code, inviting) {
   show('friendCard');
   const url = new URL(location.href);
   url.searchParams.set('room', code);
+  url.searchParams.delete('host');
   history.replaceState(null, '', url);
   room ??= table({
-    game: 'pitch', version: 1, Socket: window.__pitchSocket ?? window.WebSocket, name: () => save.name,
+    game: 'pitch', version: 1, Socket: window.__pitchSocket ?? window.WebSocket, name: () => myName(save.name) || lentLabel(),
     onState: receiveRoomState, onMove: receiveRoomMove, onSeats: receiveRoomSeats,
     onGame: ({ game, seed }) => receiveRoomState({ seat: roomSeat, game, seed, seats: roomSeats, log: [], again: [] }),
-    onAgain: recordRoomVote, onStatus: () => { watchRoomLag(); updateRoomView(); },
+    onAgain: recordRoomVote, onStatus: () => { watchRoomLag(); watchRoomReach(); updateRoomView(); },
   });
   room.open(code);
 }
 function leaveRoom() {
   room.leave();
+  watchRoomReach();
   roomNext = null;
   clearTimeout(roomLagTimer);
   roomLag = false;
@@ -733,10 +737,24 @@ function watchRoomLag() {
   }
   updateRoomNotice();
 }
+// A table that stays out of reach for ten seconds says so and offers ways on. The page keeps trying behind it.
+let roomReachTimer = 0, roomTroubleLine = '';
+function watchRoomReach() {
+  if (!['connecting', 'waiting'].includes(room?.status)) {
+    clearTimeout(roomReachTimer); roomReachTimer = 0; roomTroubleLine = '';
+  } else if (!roomReachTimer) {
+    const mine = roomReachTimer = setTimeout(async () => {
+      const line = await roomTrouble(lang());
+      if (mine !== roomReachTimer) return;
+      roomTroubleLine = line; updateRoomNotice();
+    }, 10000);
+  }
+}
 function roomMessage() {
+  if (roomTroubleLine) return `${t('noTable')} ${roomTroubleLine}`;
   switch (room?.status) {
-    case 'connecting': return t(roomInviting ? 'waitingFriend' : 'connecting');
-    case 'waiting': return t('reconnecting');
+    case 'connecting': return t('connecting');
+    case 'waiting': return t(roomSeat === null ? 'connecting' : 'reconnecting'); // no seat yet: never connected
     case 'full': return t('tableFull');
     case 'version': return t('reloadVersion');
     case 'closed': return t('tableClosed');
@@ -752,6 +770,7 @@ function roomMessage() {
   }
 }
 function updateRoomNotice() {
+  $('roomStuck').hidden = !roomTroubleLine;
   const message = mode === 'table' ? roomMessage() : '';
   for (const [id, visible] of [['lobbyStatus', screen === 'friend'], ['roomStatus', screen === 'play'], ['roomEndStatus', screen === 'end']]) {
     const el = $(id);
@@ -1362,6 +1381,7 @@ $('bookMenu').onclick = () => { show('menu'); refreshMenu(); };
 document.addEventListener('click', e => { if (e.target.closest?.('button')) fx('button', () => snd.tone(1250, 0.025, 0.025, 'square')); }, true);
 $('friend').onclick = friendCard;
 $('friendName').oninput = e => { save.name = e.target.value.slice(0, 24); store(); };
+nameBox($('friendName'));
 $('newTable').onclick = () => { snd.unlock(); openRoom(newCode(), true); };
 $('joinForm').onsubmit = e => {
   e.preventDefault();
@@ -1373,12 +1393,12 @@ $('shareLink').onclick = async () => {
   const result = await share(code, t('shareText'));
   if (mode !== 'table' || room.code !== code) return;
   if (result === 'copied') $('shareLink').textContent = t('linkCopied');
-  if (result === 'shown') {
-    $('roomLinkField').hidden = false;
-    $('roomLink').select();
-  }
+  if (result !== 'shared') $('roomLinkField').hidden = false;
+  if (result === 'shown') $('roomLink').select();
 };
 $('roomLeave').onclick = toMenu;
+$('roomRetry').onclick = () => { const code = room.code; room.leave(); watchRoomReach(); room.open(code); };
+$('roomBot').onclick = () => { toMenu(); startMatch('bot'); };
 $('pauseBtn').onclick = pause;
 $('resume').onclick = resume;
 $('restart').onclick = () => (mode === 'puzzle' ? startPuzzle(puzzle) : mode === 'keeper' ? startKeeper(keeper) : startMatch(mode));
@@ -1512,11 +1532,14 @@ retext();
 // optional name before anything is sent; a table it already has a seat at reconnects at once (review 2026-12-07).
 const linkedRoom = codeFromLink();
 const seated = code => { try { return !!localStorage.getItem(`kit-room:pitch:${code}`); } catch { return false; } };
-if (linkedRoom && seated(linkedRoom)) openRoom(linkedRoom, false);
+// host=1: the table this player set in a club's room (today/clubroom.js). They are seated at once, with the link to send.
+const hosting = new URLSearchParams(location.search).get('host') === '1';
+if (linkedRoom && (hosting || seated(linkedRoom))) openRoom(linkedRoom, hosting);
 else { kickOff(); if (linkedRoom) { friendCard(); $('joinCode').value = linkedRoom; } }
 requestAnimationFrame(frame);
 
 // The notice is on the menu card, which is on screen before Play; the switch is on the pause card (the table menu at a table).
 rec.notice($('menu').firstElementChild);
 rec.notice($('friendCard').firstElementChild); // a friend's link opens on this card, before any Play
+rec.toggle($('friendCard').firstElementChild);
 rec.toggle($('paused').firstElementChild);

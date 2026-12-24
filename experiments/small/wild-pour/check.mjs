@@ -286,7 +286,7 @@ async function roundTwo(browser, name, errors) {
     assert.deepEqual(bad, []);
   });
 
-  // 'options open': with Level options open, every button is a full touch target inside the card and can be scrolled to.
+  // 'options open': with Options open, every button is a full touch target inside the card and can be scrolled to.
   await step('options open', () => phone(async (p, open) => {
     for (const lang of ['en', 'tr']) {
       await open(`&lang=${lang}`); await p.tap('#menu summary');
@@ -453,8 +453,8 @@ async function run(name) {
   await tap('Select level 1', '#levels button:first-child');
   st = await state(page);
   assert.ok(st.screen === 'menu' && st.level === 1, 'a level button selects by default');
-  await tap('Open Level options', '#menu summary');
-  assert.ok(await page.locator('#menu details[open] #options').isVisible(), 'Level options opens immediately after a level tap');
+  await tap('Open Options', '#menu summary');
+  assert.ok(await page.locator('#menu details[open] #options').isVisible(), 'Options opens immediately after a level tap');
   await tap('Set level buttons to Play now', '#options [data-value="playLevel"]');
   await tap('Set timer to On first tilt', '#options [data-value="onTilt"]');
   await tap('Start level 2 with one tap', '#levels button:nth-child(2)');
@@ -697,7 +697,7 @@ async function run(name) {
     const stored = key => page.evaluate(k => localStorage.getItem(k), key);
     const home = `${base}/small/wild-pour/?seed=3&lang=en`;
     const menu = async url => { await page.goto(url); await until(page, () => window.pourState?.().screen === 'menu', 'menu open'); await readyRenderer(page, name, headed); };
-    const option = async value => { if (!(await page.locator('#menu details[open]').count())) await tap('Open Level options', '#menu summary'); await tap(`Set ${value}`, `#options ${/^(on|off)$/.test(value) ? '[data-setting="byEar"] ' : ''}[data-value="${value}"]`); };
+    const option = async value => { if (!(await page.locator('#menu details[open]').count())) await tap('Open Options', '#menu summary'); await tap(`Set ${value}`, `#options ${/^(on|off)$/.test(value) ? '[data-setting="byEar"] ' : ''}[data-value="${value}"]`); };
     await page.evaluate(() => { localStorage.setItem('wild-pour:save', JSON.stringify({ v: 1, stars: [1, 1, 1, 1, 1, 1, 1, 1], sound: true, tries: 40 })); localStorage.removeItem('wild-pour:set:levelTap'); localStorage.removeItem('wild-pour:set:clockStart'); });
 
     // 'spill row': the row never says "0" while the pour is still alive; at none left it says what the next spill does.

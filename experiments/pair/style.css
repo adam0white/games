@@ -64,7 +64,7 @@ details.more:not([open]) { border-top: 0; }
 /* Back sits in one place on every screen: the bottom left of the card. */
 .backRow { display: flex; justify-content: space-between; align-items: center; margin: .2em 0 0; }
 .backRow button { margin: 0; min-width: 0; }
-.back::before { content: '‹ '; }
+.back::before { content: '‹ '; content: '‹ ' / ''; }
 /* two phones, step by step */
 .stepLine { margin: 0; font-size: .74em; font-weight: 800; letter-spacing: .04em; color: var(--soft); }
 .waitLine { font-weight: 700; margin: .3em 0; }
@@ -325,7 +325,7 @@ body:has(#strip:not([hidden])) .screen { padding-top: calc(44px + env(safe-area-
 .hub { display: grid; gap: 5px; margin: .4em 0; }
 .hubRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 46px; margin: 0; padding: 4px 14px; text-align: left; font-size: .95em; border-radius: 14px; }
 .hubRow[hidden] { display: none; }
-.hubRow::after { content: '›'; font-weight: 800; color: var(--soft); flex: none; }
+.hubRow::after { content: '›'; content: '›' / ''; font-weight: 800; color: var(--soft); flex: none; }
 .hubRow.main::after { color: inherit; }
 .hubRow.seen::after { content: '✓'; color: #1f6e43; }
 .hubRow.open::after { content: '⌄'; }

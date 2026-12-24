@@ -4,7 +4,7 @@ import { read, write, readJson, writeJson } from '../../kit/save.js';
 import { sound } from '../../kit/audio.js';
 import { music } from '../../kit/music.js';
 import { onLeave, isPauseKey, slowPace } from '../../kit/pause.js';
-import { keyLine } from '../../kit/keys.js';
+import { keyAssist, keyLine } from '../../kit/keys.js';
 import { lab } from '../../kit/lab.js';
 import { home } from '../../kit/home.js';
 import { tomorrow } from '../../kit/tomorrow.js'; // one quiet line on a daily's result: when the next one comes, and /today/
@@ -163,7 +163,7 @@ let slow = false;
 // Wildcard (2026-12-22): Ticking bells. A soft tick at the top of every swing a bell may ring on, so the beat can be heard
 // as well as seen. A setting, off by default (`night-bells:set:tick`); it changes no rule, and the run's record carries it.
 const TICK = 'night-bells:set:tick';
-let tickOn = set.get('tick') === 'on', padKey = false, byKey = false;
+let tickOn = set.get('tick') === 'on', padKey = false, byKey = keyAssist();
 const ticking = () => tickOn;
 // Vibration (2026-12-22, `night-bells:set:buzz`): 'follow' is what the game always did (on with Sound, off under reduced
 // motion); 'on' and 'off' are the player's own word, so 'on' holds with Sound off and under reduced motion too.
@@ -289,6 +289,7 @@ function lowBell() {
 }
 // The line is a polite live region (role=status): it stays in the page, empty when there is nothing to say, and a pause
 // only makes it transparent, so a screen reader hears each line once and not again at Continue.
+const KEY_CUES = { idea_swing: 'idea_swingKeys', teachDot: 'teachDotKeys' }; // said instead while the player rings with the keyboard
 function cue() {
   if (mode === 'paused') return;
   let key = '', n = 0;
@@ -304,6 +305,7 @@ function cue() {
       key = campaign && s.level === 2 && s.t < 19 ? 'teachSwing' : campaign && s.level === 1 && s.hits > 0 && s.hits < 6 ? 'teachDot' : '';
     }
   }
+  if (byKey && KEY_CUES[key]) key = KEY_CUES[key];
   if (key + n === cueKey) return;
   cueKey = key + n;
   objective.textContent = !key ? '' : (s.daily && key.startsWith('idea_') ? t('daily_lead') : '') + t(key, { n });
@@ -517,7 +519,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Space' && !onPad && mode === 'play' && s.bells.filter(b => !b.free).length === 1) { e.preventDefault(); byKey = true; tap(s.bells.findIndex(b => !b.free)); }
 });
 // The hand stays until Night 1's first bell rings true: a miss or another key does not put it away (review 2026-12-07 F6).
-const help = hint($('pad0'), { kind:'tap', key:'night-bells:hint', when:learning, played:save.stars[0] > 0, delay:1600, label:t('hint'), manual:true });
+const help = hint($('pad0'), { kind:'tap', key:'night-bells:hint', when:learning, played:save.stars[0] > 0, delay:1600, label:t(keyAssist() ? 'hintKeys' : 'hint'), manual:true });
 function layout() {
   W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   const cs = getComputedStyle($('probe')); top = parseFloat(cs.paddingTop) || 0; bottom = parseFloat(cs.paddingBottom) || 0;
@@ -789,8 +791,8 @@ function draw() {
     }
     if (ropeFlash > 0 && s.shorten?.done && mode === 'play') { g.textAlign = 'center'; g.font = '13px system-ui'; g.fillStyle = palette.accent; g.globalAlpha = Math.min(1, ropeFlash); g.fillText(t('rope'), W / 2, H * .62); g.globalAlpha = 1; }
     if (s.timeLimit > 0 && !s.endless && mode === 'play') {
-      g.textAlign = 'right'; g.font = '11px system-ui'; g.fillStyle = palette.ink + '99';
-      g.fillText(`${Math.ceil(Math.max(0, s.timeLimit - (s.t - s.held)))}s`, W - 22 - safeRight, H - bottom - 25);
+      g.textAlign = 'right'; g.font = '13px system-ui'; g.fillStyle = palette.ink + 'cc';
+      g.fillText(t('secsLeft', { n: Math.ceil(Math.max(0, s.timeLimit - (s.t - s.held))) }), W - 22 - safeRight, H - bottom - 25);
     }
   }
   for (const f of fx) {
