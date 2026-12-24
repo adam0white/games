@@ -6,11 +6,12 @@ import { createRequire } from 'node:module';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { create, restore, snapshot, botTurn, mulberry32, daily, legal, apply, clone, solve, fromMoves } from './sim.js';
+import { create, restore, snapshot, botTurn, mulberry32, daily, legal, apply, clone, solve, fromMoves, rungTurn } from './sim.js';
 import { PUZZLES } from './puzzles.js';
 import { KEEPER } from './keeper.js';
 import { turnEnds } from './keeper-rules.js';
 import { trailOf } from './extras.js';
+import { goalTurn, encode, decode, position } from './finish.js';
 import { tables } from './words.js';
 import { answerLab, allowLocalSend, withAgent, assertNotice, assertRun, assertNoLeak, assertOffSendsNothing, waitForRuns, runRecords } from '../../kit/check/lab-record.mjs';
 import { keyPlay, playFocus } from '../../kit/check/keys.mjs';
@@ -810,6 +811,119 @@ async function polish(browser, phone) {
 }
 const innerHeightOf = page => page.viewportSize().height;
 
+// 2026-12-24: "finish my move" (finish.js). A goal from a real match is sent, and the link is played on a phone that has
+// never seen the game. `--finish-only` runs just this.
+async function finishMove(browser, phone) {
+  const ok = name => console.log(`ok   ${phone} finish: ${name}`);
+  const state = async page => restore(await P(page, () => __pitch.state()));
+  const phoneAt = async (width, height, query, store = {}) => {
+    const test = await open(browser, { viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    await test.context.addInitScript(st => {
+      if (!sessionStorage.getItem('seeded')) { for (const [k, v] of Object.entries(st)) localStorage.setItem(k, JSON.stringify(v)); sessionStorage.setItem('seeded', '1'); }
+      Object.defineProperty(navigator, 'share', { configurable: true, value: async data => { window.__sent = data.text; } });
+    }, store);
+    await test.page.goto(`${base}/small/pitch/?${query}`);
+    await until(test.page, () => window.__pitch?.ready, 'the page');
+    return test;
+  };
+  const clean = async test => { assert.deepEqual(test.outside, [], 'no requests off the local server'); assert.deepEqual(test.errors.filter(e => !deviceNoise(e)), [], 'no errors'); await test.context.close(); };
+  const fits = async (page, id, label) => {
+    await page.waitForTimeout(400);
+    const box = await P(page, id => { const c = document.querySelector(`#${id} .card`), r = c.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, inner: innerHeight, sw: c.scrollWidth - c.clientWidth, sh: c.scrollHeight - c.clientHeight, cut: [...c.querySelectorAll('button')].filter(b => b.offsetParent && b.scrollWidth > b.clientWidth + 1).map(b => b.id), small: [...c.querySelectorAll('.row button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 44).map(b => b.id) }; }, id);
+    assert.ok(box.top >= 0 && box.bottom <= box.inner && box.sw <= 0 && box.sh <= 1 && !box.cut.length && !box.small.length, `${label} fits: ${JSON.stringify(box)}`);
+  };
+  // A match against the first bot until one of my goals is worth sending.
+  let sender = await phoneAt(360, 740, 'lang=en', { 'pitch:v1': { played: 5, level: 0, lossStreak: 0, wins: 0, sound: false, daily: {}, name: '' }, 'pitch:set:pace': 'quick' }), link = '';
+  {
+    const { page } = sender;
+    await page.click('#play');
+    for (let match = 0; match < 6 && !link; match++) {
+      for (let i = 0; i < 700; i++) {
+        await until(page, () => __pitch.canTap || __pitch.screen === 'between' || __pitch.screen === 'end', 'my turn or a card', 30000);
+        const screen = await P(page, () => __pitch.screen);
+        if (screen === 'end') break;
+        if (screen === 'between') { await page.click('#next'); continue; }
+        await tapDir(page, botTurn(await state(page), 1, mulberry32(i + match * 1000))[0]);
+      }
+      const best = await P(page, () => __pitch.bestGoal);
+      assert.equal(await page.isVisible('#sendGoal'), !!best, 'the button is there only with a goal to send');
+      if (!best) { await page.click('#again'); await until(page, () => __pitch.screen === 'play', 'the next match'); continue; }
+      assert.equal(await page.textContent('#sendGoal'), tables.en.finishSend);
+      await fits(page, 'end', 'the end card with the button');
+      await shot(page, phone, 'finish-send');
+      await page.click('#sendGoal'); await until(page, () => window.__sent, 'the share sheet');
+      const text = await P(page, () => __sent); assert.ok(text.startsWith(tables.en.finishText), text);
+      link = text.split('\n')[1];
+      const url = new URL(link); assert.equal(url.searchParams.get('src'), 'friend');
+      const f = decode(url.searchParams.get('finish')); assert.ok(f, 'the link holds the goal'); assert.equal(f.finish.length, best.n);
+    }
+    assert.ok(link, 'a goal worth sending within six matches');
+  }
+  await clean(sender); ok('a goal from a match goes out as a link');
+
+  // A goal with more than one way, made in Node, so the two ends of the page are the same on every run.
+  let goal = null;
+  for (let seed = 1; !goal && seed < 4000; seed++) {
+    const rng = mulberry32(seed), sheet = create(8, 10, seed & 1);
+    while (sheet.winner < 0) for (const d of rungTurn(sheet, sheet.turn ? 2 : 6, rng)) apply(sheet, d);
+    const g = goalTurn(sheet); if (g && g.shortest === 3 && g.n >= 5) goal = g;
+  }
+  assert.ok(goal, 'a goal with a shorter way');
+  const given = decode(encode(goal)), short = solve(position(given), 7), plainOf = page => P(page, () => __pitch.legal.find(m => !m.bounce && m.y >= 0)?.d ?? null);
+  const go = async (page) => { await page.click('#finishTry'); await until(page, () => __pitch.canTap && __pitch.mode === 'finish', 'the position'); };
+  let friend = await phoneAt(360, 740, `lang=en&finish=${encode(goal)}`);
+  {
+    const { page } = friend;
+    assert.equal(await P(page, () => __pitch.screen), 'finishCard', 'the link opens on its card');
+    assert.equal(await P(page, () => __pitch.mode), 'demo', 'nothing has started');
+    assert.ok(await page.locator('#finishCard .card').evaluate(c => /record/i.test(c.textContent)), 'the recording notice is on that card');
+    await fits(page, 'finishCard', 'the card'); await shot(page, phone, 'finish-card');
+    await go(page);
+    assert.deepEqual((await state(page)).log, position(given).log, 'the exact position');
+    await page.waitForTimeout(700); await shot(page, phone, 'finish-play');
+    let misses = 0;
+    while (misses < 3) {
+      const d = await plainOf(page); assert.notEqual(d, null, 'a line to clean paper');
+      assert.equal(await page.locator('#showFinish').count(), 0, 'the friend\'s way is not offered before three misses');
+      await tapDir(page, d); misses++;
+      await page.waitForFunction(n => __pitch.finish.misses === n, misses, { timeout: 20000 });
+      await until(page, () => __pitch.canTap && __pitch.segments === __pitch.finish.attemptStart && !__pitch.finish.reveal, 'the position again, no pencil');
+    }
+    await shot(page, phone, 'finish-offer');
+    for (const d of short) await tapDir(page, d);
+    await until(page, () => __pitch.screen === 'end', 'the card');
+    assert.equal(await page.textContent('#endLine'), tables.en.finishPencil.replace('{n}', goal.n));
+    assert.equal(await page.textContent('#again'), tables.en.finishPlay); assert.equal(await page.textContent('#sendGoal'), tables.en.finishPass);
+    await until(page, () => document.querySelector('#pic').naturalWidth > 0, 'the picture'); await fits(page, 'end', 'the friend\'s end card'); await shot(page, phone, 'finish-solved');
+    await page.click('#sendGoal'); await until(page, () => window.__sent, 'passed on');
+    const next = decode(new URL((await P(page, () => __sent)).split('\n')[1]).searchParams.get('finish'));
+    assert.deepEqual([next.setup, next.finish], [given.setup, short], 'the same position goes on, with the shorter way');
+    const saved = await P(page, () => __pitch.save()); assert.deepEqual([saved.played, saved.wins], [0, 0], 'no match was counted');
+    await page.click('#again'); await until(page, () => __pitch.mode === 'bot' && __pitch.size.w === 6, 'a new player goes on to the first match');
+    assert.ok(!page.url().includes('finish='), 'the link is spent');
+  }
+  await clean(friend); ok('a new player tries, misses, scores and passes it on');
+
+  friend = await phoneAt(320, 568, `lang=tr&finish=${encode(goal)}`);
+  {
+    const { page } = friend;
+    await fits(page, 'finishCard', 'the Turkish card at 320 x 568'); await shot(page, phone, 'finish-320-card');
+    await go(page);
+    for (let n = 1; n <= 3; n++) { await tapDir(page, await plainOf(page)); await page.waitForFunction(n => __pitch.finish.misses === n, n, { timeout: 20000 }); await until(page, () => __pitch.canTap && __pitch.segments === __pitch.finish.attemptStart, 'again'); }
+    await noOverflow(page, 'the offer'); await shot(page, phone, 'finish-320-offer');
+    await page.click('#showFinish'); await until(page, () => __pitch.screen === 'end', 'shown');
+    assert.equal(await page.textContent('#endTitle'), tables.tr.finishTheirs); assert.equal(await P(page, () => __pitch.finish.reveal), true, 'the friend\'s way in pencil');
+    await until(page, () => document.querySelector('#pic').naturalWidth > 0, 'the picture'); await fits(page, 'end', 'the Turkish end card at 320 x 568'); await shot(page, phone, 'finish-320-shown');
+    await page.click('#endMenu'); await until(page, () => __pitch.screen === 'menu', 'the menu'); assert.ok(!page.url().includes('finish='));
+  }
+  await clean(friend); ok('Turkish at 320 x 568, and the friend\'s way when asked for');
+
+  friend = await phoneAt(360, 740, 'lang=en&finish=1.8x10.0.0000.3');
+  assert.equal(await friend.page.textContent('#finishRule'), tables.en.finishBad); assert.equal(await friend.page.isVisible('#finishTry'), false);
+  await friend.page.click('#finishMenu'); await until(friend.page, () => __pitch.screen === 'menu', 'the menu');
+  await clean(friend); ok('a broken link says so');
+}
+
 async function run(test, phone) {
   const { page, errors, outside } = test;
   await page.goto(URL_);
@@ -1370,6 +1484,7 @@ try {
     const browser = await engine.launch(), test = await open(browser, device);
     try {
       if (process.argv.includes('--recording-only')) { await recording(browser, device, phone); continue; }
+      if (process.argv.includes('--finish-only')) { await finishMove(browser, phone); continue; }
       if (process.argv.includes('--polish-only')) { await polish(browser, phone); continue; }
       if (process.argv.includes('--turkish-only')) { await turkish(browser, device, phone, `${phone}-${device.viewport.width}x${device.viewport.height}`); await turkish(browser, { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, phone, `${phone}-360x640`); console.log(`ok   pitch in Turkish on ${phone}`); continue; }
       if (!process.argv.includes('--friends-only')) {
@@ -1379,6 +1494,7 @@ try {
       if (!process.argv.includes('--friends-only')) await recording(browser, device, phone);
       if (!process.argv.includes('--friends-only')) await fromSmall(browser, phone);
       if (!process.argv.includes('--friends-only')) await polish(browser, phone);
+      if (!process.argv.includes('--friends-only')) await finishMove(browser, phone);
       await playFriend(browser, device, phone);
       if (!process.argv.includes('--friends-only')) {
         await turkish(browser, device, phone, `${phone}-${device.viewport.width}x${device.viewport.height}`);
@@ -1391,7 +1507,7 @@ try {
     } finally { await test.context.close(); await browser.close(); }
   }
   // Keys only (kit/keys.js): Tab to Play and to the pitch; an arrow and Enter draw a line from the ball.
-  if (!process.argv.includes('webkit') && !process.argv.includes('--polish-only') && !process.argv.includes('--turkish-only')) try { await keyPlay(chromium, `${base}/small/pitch/`, async page => {
+  if (!process.argv.includes('webkit') && !process.argv.includes('--polish-only') && !process.argv.includes('--finish-only') && !process.argv.includes('--turkish-only')) try { await keyPlay(chromium, `${base}/small/pitch/`, async page => {
     await playFocus(page, '#play', '#c'); await page.waitForFunction(() => window.__pitch.canTap);
     await page.waitForFunction(() => document.querySelector('#turn').getBoundingClientRect().bottom <= document.querySelector('.kit-keys.on').getBoundingClientRect().top);
     const b0 = await page.evaluate(() => JSON.stringify(__pitch.ball)), v0 = await page.evaluate(() => __pitch.ballView);

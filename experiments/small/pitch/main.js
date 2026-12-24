@@ -13,13 +13,15 @@ import { home, backLink } from '../../kit/home.js';
 import { table, newCode, cleanCode, linkFor, codeFromLink, share } from '../../kit/room.js';
 import { roomTrouble } from '../../kit/room-trouble.js';
 import { myName, nameBox, lentLabel } from '../../kit/my-name.js';
-import { shareImage } from '../../kit/share.js';
+import { shareImage, shareText } from '../../kit/share.js';
+import { cardWords } from '../../kit/daycard.js';
 import { withSrc } from '../../kit/friend.js';
 import { langLabel } from '../../kit/lang.js';
 import { feedback } from '../../kit/fx.js';
 import { settings } from '../../kit/settings.js';
 import { KEEPER } from './keeper.js';
 import { scoringChain, safeChain, turnEnds } from './keeper-rules.js';
+import { PARAM as FINISH, goalTurn, betterGoal, decode as readFinish, position as finishPosition, passOn, finishUrl } from './finish.js';
 import { records, trailOf, dirName, SIZES, botMs, humanMs, botWait, mergeBook, pickKind } from './extras.js';
 
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -66,7 +68,7 @@ const storeMore = () => {
 // A brisk lantern bed under the table (beads lab-13r); the device-wide Music switch silences it, Sound silences all.
 const snd = sound({ on: () => save.sound, music: { preset: 'lantern', bpm: 86, key: -3, volume: 0.8 } });
 let mus = null;
-const show = screens(['menu', 'friendCard', 'book', 'options', 'paused', 'between', 'end'], name => {
+const show = screens(['menu', 'finishCard', 'friendCard', 'book', 'options', 'paused', 'between', 'end'], name => {
   screen = name === 'friendCard' ? 'friend' : name || 'play';
   updateRoomNotice();
 });
@@ -205,7 +207,7 @@ function drawSeg(c, lay, st, i) {
   wobbly(c, pxy(lay, st, a), pxy(lay, st, b), lay.cell, INK[player], 1, setupInk() && i < attemptStart ? 2 : 2.4);
   c.globalAlpha = 1;
 }
-const setupInk = () => mode === 'daily' || mode === 'puzzle' || mode === 'keeper';
+const setupInk = () => mode === 'daily' || mode === 'puzzle' || mode === 'keeper' || mode === 'finish';
 function drawRoomGoals(c, lay, st) {
   for (const [seat, y] of [[0, st.h + 1], [1, -1]]) {
     wobbly(c, at(lay, st.w / 2 - 1, y), at(lay, st.w / 2 + 1, y), lay.cell, INK[seat]);
@@ -427,7 +429,7 @@ function busy() { return !!anim || queue.length > 0 || paused || screen !== 'pla
 // A player may tap again while their own bounce is still being drawn; that line is finished at once.
 function canTap() {
   return !!s && L.cell > 0 && mode !== 'demo' && !paused && screen === 'play' && !ended && !queue.length && s.winner < 0 && !isBot(s.turn)
-    && ((mode !== 'daily' && mode !== 'puzzle' && mode !== 'keeper') || s.turn === 0) && (!anim || anim.player === s.turn)
+    && (!setupInk() || s.turn === 0) && (!anim || anim.player === s.turn)
     && (mode !== 'table' || (roomSeat === s.turn && room.status === 'live' && !room.waiting && !!roomSeats[1 - roomSeat]));
 }
 function later(ms, fn) { after.push({ at: clock + ms, fn }); }
@@ -461,6 +463,7 @@ function startSegment(d, dur) {
   if (mode === 'daily' && s.winner === 0 && s.how === 'goal' && !dailyRec.solved) { dailyRec.solved = true; dailyRec.path = s.log.slice(attemptStart).map(e => [e[0], e[1]]); store(); }
   if (mode !== 'demo' && !isBot(player)) help.done();
   if (mode === 'puzzle' && s.log.length === attemptStart + 1) { bookRec().tries++; storeMore(); }
+  if (mode === 'finish' && s.log.length === attemptStart + 1) { finishTries++; updateHud(); if (finishTries === 1) rec.event('finish-first-line', {}); }
   if (mode === 'keeper' && s.log.length === attemptStart + 1) { mergeBook(keeperBook, readJson(KEEP, null)); keeperRec().tries++; storeKeeper(); } // another tab's tries first, then this one
   if (mode !== 'demo' && s.winner < 0) updateHud();
 }
@@ -479,6 +482,7 @@ function settle() {
   } else chain = 0;
   if (s.winner >= 0) { againPop = null; return gameOver(); }
   if ((mode === 'daily' || mode === 'puzzle') && s.turn !== 0) return mode === 'daily' ? dailyMiss() : puzzleMiss();
+  if (mode === 'finish' && s.turn !== 0) return finishMiss();
   if (mode === 'keeper' && s.turn !== 0) { if (!keeperReply) keeperJudge(); return; }
   if (!a.bounce && canTap()) fx('yourTurn', () => snd.tone(880, 0.06, 0.035, 'sine'), () => bump('#turn'));
   updateHud();
@@ -510,7 +514,7 @@ function startMatch(m, plan = matchPlan(m)) {
   snd.unlock();
   mode = m; score = [0, 0]; game = 0; after = []; paused = false;
   first = plan.first; matchSize = plan.size; matchPitch = plan.pitch; friendly = plan.friendly; level = plan.level;
-  matchChain = 0; matchLines = 0; chainRecord = false; nextPlan = null;
+  matchChain = 0; matchLines = 0; chainRecord = false; nextPlan = null; bestGoal = null;
   seats = [false, m === 'bot'];
   show(null); $('hud').classList.add('on'); $('turn').classList.add('on');
   recStart({ mode: m, ...(m === 'bot' ? { level: levelOfRung(level), rung: level } : {}), first, ...(friendly ? { friendly: true } : {}) });
@@ -524,6 +528,8 @@ function gameOver() {
   if (mode === 'daily') return dailyEnd();
   if (mode === 'puzzle') return puzzleEnd();
   if (mode === 'keeper') return keeperEnd();
+  if (mode === 'finish') return finishEnd();
+  if (mode === 'bot' && scorer === 0) bestGoal = betterGoal(bestGoal, goalTurn(s));
   if (mode !== 'table') score[scorer]++;
   matchLines += s.log.length; matchChain = Math.max(matchChain, sheetChain);
   // The deciding point of a bot match is saved now, before the end card: Menu in the pause between used to drop it as a quit.
@@ -835,7 +841,7 @@ function revealSegs() {
   for (const d of src.solution) { const from = t.ball; apply(t, d); out.push([from, t.ball]); }
   return out;
 }
-const revealSource = () => (mode === 'puzzle' ? { state: puzzleState(), solution: solve(puzzleState(), 7) } : mode === 'keeper' ? { state: keeperState(), solution: keeperSafe() || [] } : today);
+const revealSource = () => (mode === 'puzzle' ? { state: puzzleState(), solution: solve(puzzleState(), 7) } : mode === 'keeper' ? { state: keeperState(), solution: keeperSafe() || [] } : mode === 'finish' ? { state: finishPosition(finish), solution: finish.finish } : today);
 function dailyResult() {
   // The picture: the winning chain in blue ink, or the answer in dashed pencil after three misses.
   s = clone(today.state); attemptStart = s.log.length; ended = true; anim = null; queue = [];
@@ -950,6 +956,70 @@ function puzzleResult() {
   $('again').disabled = false;
   $('again').parentElement.hidden = false;
   showEnd(t('solvedTry', { n: r.at || r.tries }));
+}
+
+// ---------- finish my move (2026-12-24, finish.js): a friend's link with the position before their goal
+
+let finish = null, finishTries = 0, bestGoal = null;
+const closeFinishLink = () => { const url = new URL(location.href); if (url.searchParams.has(FINISH)) { url.searchParams.delete(FINISH); history.replaceState(history.state, '', url); } };
+// The link opens on a card, so the recording notice and the rule are read before the first line.
+function finishCard() {
+  $('finishRule').textContent = t(finish ? 'finishRule' : 'finishBad');
+  $('finishTry').hidden = !finish;
+  show('finishCard');
+}
+function startFinish() {
+  recEnd('quit');
+  snd.unlock();
+  misses = 0; finishTries = 0; mode = 'finish'; after = []; paused = false; game = 0; score = [0, 0];
+  show(null); $('hud').classList.add('on'); $('turn').classList.add('on');
+  recStart({ mode: 'finish', lines: finish.finish.length });
+  finishAttempt();
+}
+function finishAttempt() {
+  s = finishPosition(finish); attemptStart = s.log.length;
+  anim = null; queue = []; botAt = -1; ended = false; reveal = false; pop = null;
+  layout(); updateHud();
+}
+// A miss gives the position back. The friend's own way is never shown unasked: after three misses the corner offers it.
+function finishMiss() {
+  ended = true; misses++;
+  fx('miss', () => snd.tone(196, 0.3, 0.06, 'sine', -40), () => bump('#c'));
+  toast(t(s.winner < 0 ? 'noBounce' : s.how === 'own' ? 'ownGoal' : s.how === 'stuck' ? 'stuck' : 'notThisTime'), INK[1]); updateHud();
+  later(1300, () => { fx('reset', () => snd.noise(0.12, 0.04, 2200)); finishAttempt(); });
+}
+const finishPath = () => s.log.slice(attemptStart).map(([from, to]) => DX.findIndex((_, d) => s.g.next[from * 8 + d] === to));
+function finishEnd() {
+  if (s.winner !== 0 || s.how !== 'goal') return finishMiss();
+  fx('goal', cheer);
+  toast(t('goal'), INK[0]); updateHud();
+  rec.event('finish-solved', { tries: finishTries, lines: s.log.length - attemptStart });
+  later(1200, () => finishResult(true));
+}
+// The card: the player's own line in ink and, when it went another way, the friend's in pencil.
+function finishResult(solved) {
+  const mine = solved ? finishPath() : [], same = mine.join('') === finish.finish.join('');
+  if (!solved) { s = finishPosition(finish); attemptStart = s.log.length; anim = null; queue = []; }
+  if (!solved) { const to = finishPosition(finish); for (const d of finish.finish) apply(to, d); s.ball = to.ball; }
+  ended = true; reveal = !same; redrawInk();
+  bestGoal = passOn(finish, solved && mine.length < finish.finish.length ? mine : finish.finish);
+  recEnd(solved ? 'won' : 'lost');
+  $('endTitle').textContent = t(solved ? 'scored' : 'finishTheirs');
+  $('endTitle').style.color = solved ? INK[0] : '';
+  $('endLine').textContent = !solved ? t('finishShown', { n: finish.finish.length }) : same ? t('finishSame') : t('finishPencil', { n: finish.finish.length });
+  $('again').textContent = t('finishPlay');
+  $('again').disabled = false;
+  $('again').parentElement.hidden = false;
+  showEnd(solved ? t('solvedTry', { n: finishTries }) : t('noGoal'));
+}
+let sendTimer = 0;
+function sendLabel() { clearTimeout(sendTimer); $('sendGoal').textContent = t(mode === 'finish' ? 'finishPass' : 'finishSend'); }
+async function sendGoal() {
+  const from = mode, how = await shareText(`${t(mode === 'finish' ? 'finishPassText' : 'finishText')}\n${withSrc(finishUrl(bestGoal))}`);
+  rec.event('finish-sent', { mode: from, how });
+  if (screen !== 'end' || mode !== from || (how !== 'copied' && how !== 'failed')) return;
+  $('sendGoal').textContent = cardWords(lang())[how];
+  clearTimeout(sendTimer); sendTimer = setTimeout(sendLabel, 2000);
 }
 
 // ---------- the keeper's pages (2026-12-22): defence puzzles, outside the book's count and the daily
@@ -1108,6 +1178,14 @@ function updateHud() {
   } else if (mode === 'keeper') {
     $('score').innerHTML = `<div><span class="b">${t('keeperN', { n: keeper + 1 })}</span><small>${t('keeperGoal')}</small></div>`;
     $('tag').textContent = `${keeperSolved()}/${KEEPER.length}`;
+  } else if (mode === 'finish') {
+    $('score').innerHTML = `<div><span class="b">${t('finishTitle')}</span><small>${t('finishGoal')}</small></div>`;
+    if (misses < 3) $('tag').textContent = finishTries ? t('finishTry', { n: finishTries }) : '';
+    else if (!$('showFinish')) {
+      const b = document.createElement('button'); b.id = 'showFinish'; b.textContent = t('finishShow');
+      b.onclick = () => { if (mode === 'finish' && !ended && screen === 'play') { anim = null; finishResult(false); } };
+      $('tag').replaceChildren(b);
+    }
   } else if (mode === 'table') {
     const board = $('score');
     if (!board.querySelector('[data-seat]')) {
@@ -1156,6 +1234,7 @@ function shareLine() {
   }
   if (mode === 'puzzle') { const r = bookRec(); return t('shareBook', { n: puzzle + 1, k: r.at || r.tries, done: solvedCount(), all: PUZZLES.length }); }
   if (mode === 'keeper') { const r = keeperRec(); return t('shareKeeper', { n: keeper + 1, k: r.at || r.tries, done: keeperSolved(), all: KEEPER.length }); }
+  if (mode === 'finish') return s.winner === 0 ? t('shareFinish', { n: s.log.length - attemptStart, k: finishTries }) : t('finishTitle');
   const win = score[0] > score[1] ? 0 : 1, a = Math.max(...score), b = Math.min(...score);
   if (mode === 'bot') return t(win === 0 ? 'shareWon' : 'shareLost', { n: matchRung + 1, a: score[0], b: score[1] });
   return t('shareTwo', { name: playerNames()[win], a, b });
@@ -1176,7 +1255,7 @@ function picture(scoreText) {
   c.font = `700 30px ${handFont()}`;
   // The title shrinks, then the result, until both fit on one row: on the 4 x 6 puzzle they used to overlap.
   const title = mode === 'daily' ? t('pictureTitleDaily', { date: dateLabel(today.date, false) }) : mode === 'puzzle' ? `${t('puzzleN', { n: puzzle + 1 })}` : mode === 'keeper' ? t('keeperN', { n: keeper + 1 }) : t('title');
-  const solo = mode === 'daily' || mode === 'puzzle' || mode === 'keeper', right = solo ? scoreText : `${score[0]} – ${score[1]}`, room = w - pad * 2 - 18;
+  const solo = setupInk(), right = solo ? scoreText : `${score[0]} – ${score[1]}`, room = w - pad * 2 - 18;
   let rightSize = 30, titleSize = 30;
   const width = (text, size) => { c.font = `700 ${size}px ${handFont()}`; return c.measureText(text).width; };
   while (titleSize > 16 && width(title, titleSize) + width(right, rightSize) > room) titleSize -= 2;
@@ -1236,7 +1315,9 @@ function showEnd(scoreText) {
     const pc = picture(scoreText);
     setTimeout(() => ask === picAsk && pc.toBlob(b => { if (!b || ask !== picAsk) return; pictureBlob = b; picShown = URL.createObjectURL(b); $('pic').src = picShown; $('replay').disabled = !replayOk; }), 0);
   }, 260);
+  sendLabel(); $('sendGoal').hidden = !bestGoal || (mode !== 'bot' && mode !== 'finish');
   $('hud').classList.remove('on'); $('turn').classList.remove('on');
+  if (mode === 'finish') $('tag').textContent = '';
   show('end'); if (mode !== 'table') endKeys.shown();
 }
 function savePicture() {
@@ -1357,6 +1438,7 @@ function resume() { paused = false; snd.release(); show(null); }
 function toMenu() {
   recEnd('quit');
   if (mode === 'table') leaveRoom();
+  closeFinishLink();
   paused = false; snd.release(); mode = 'demo'; game = 0; after = []; lapse = null; friendly = false;
   $('hud').classList.remove('on'); $('turn').classList.remove('on');
   show('menu'); refreshMenu(); kickOff();
@@ -1401,7 +1483,7 @@ $('roomRetry').onclick = () => { const code = room.code; room.leave(); watchRoom
 $('roomBot').onclick = () => { toMenu(); startMatch('bot'); };
 $('pauseBtn').onclick = pause;
 $('resume').onclick = resume;
-$('restart').onclick = () => (mode === 'puzzle' ? startPuzzle(puzzle) : mode === 'keeper' ? startKeeper(keeper) : startMatch(mode));
+$('restart').onclick = () => (mode === 'puzzle' ? startPuzzle(puzzle) : mode === 'keeper' ? startKeeper(keeper) : mode === 'finish' ? startFinish() : startMatch(mode));
 $('quit').onclick = toMenu;
 $('endMenu').onclick = toMenu;
 $('again').onclick = () => {
@@ -1413,11 +1495,15 @@ $('again').onclick = () => {
   } else if (mode === 'keeper') {
     if (keeper < KEEPER.length - 1 && openKeeper().has(keeper + 1)) startKeeper(keeper + 1);
     else { toMenu(); bookCard(); }
-  } else startMatch(mode, mode === 'bot' && nextPlan ? nextPlan : undefined);
+  } else if (mode === 'finish') { closeFinishLink(); startMatch('bot'); }
+  else startMatch(mode, mode === 'bot' && nextPlan ? nextPlan : undefined);
 };
 $('next').onclick = () => { show(null); game++; kickOff(); };
 $('savePic').onclick = savePicture;
 $('replay').onclick = startLapse;
+$('sendGoal').onclick = sendGoal;
+$('finishTry').onclick = startFinish;
+$('finishMenu').onclick = toMenu;
 // Options: the settings and the records, reached from the menu and from the pause card.
 const drawPanel = set.panel($('setPanel'), {
   label: id => t('set_' + id),
@@ -1449,6 +1535,8 @@ const hintPoint = () => {
   // In a daily or a puzzle the finger shows the first line of a chain that scores; elsewhere the legal point nearest the middle.
   if ((mode === 'daily' || mode === 'puzzle') && s.log.length === attemptStart) { const way = solve(s, 7); if (way?.length) return viewBall(target(s, way[0])); }
   if (mode === 'keeper' && s.log.length === attemptStart) { const way = keeperSafe(); if (way?.length) return viewBall(target(s, way[0])); }
+  // On a friend's position the finger shows a point that goes again, never the friend's way.
+  if (mode === 'finish') { const d = legal(s).find(x => bounces(s, target(s, x)) && x !== finish.finish[0]); if (d !== undefined) return viewBall(target(s, d)); }
   let best = null;
   for (const d of legal(s)) { const p = viewBall(target(s, d)); if (!best || Math.abs(p.x - W / 2) < Math.abs(best.x - W / 2)) best = p; }
   return best;
@@ -1476,6 +1564,9 @@ function retext() {
   if (mode === 'table' && roomSeat !== null && screen === 'end') updateRoomEnd();
   if (screen === 'book') bookCard();
   if (screen === 'options') drawOptions();
+  if (screen === 'finishCard') finishCard();
+  if ($('showFinish')) $('showFinish').textContent = t('finishShow');
+  sendLabel();
   if (screen === 'end') { $('endMore').innerHTML = endMoreHtml(); $('endMore').hidden = !$('endMore').innerHTML; }
   for (const a of document.querySelectorAll('.kit-home')) a.remove();
   backLink('#menu .card'); backLink('#end .card');
@@ -1513,6 +1604,8 @@ window.__pitch = Object.freeze({
   get lapse() { return lapse ? { n: lapse.n, of: s.log.length } : null; },
   get picLayout() { return picLayout; },
   get friendly() { return friendly; },
+  get bestGoal() { return bestGoal; },
+  get finish() { return mode === 'finish' ? { tries: finishTries, misses, attemptStart, reveal, way: finish.finish.slice() } : null; },
   get said() { return $('say').textContent; },
   get records() { return best.get(); },
   get betweenTop() { return $('between').classList.contains('top'); },
@@ -1535,6 +1628,7 @@ const seated = code => { try { return !!localStorage.getItem(`kit-room:pitch:${c
 // host=1: the table this player set in a club's room (today/clubroom.js). They are seated at once, with the link to send.
 const hosting = new URLSearchParams(location.search).get('host') === '1';
 if (linkedRoom && (hosting || seated(linkedRoom))) openRoom(linkedRoom, hosting);
+else if (!linkedRoom && new URLSearchParams(location.search).has(FINISH)) { kickOff(); finish = readFinish(new URLSearchParams(location.search).get(FINISH)); finishCard(); }
 else { kickOff(); if (linkedRoom) { friendCard(); $('joinCode').value = linkedRoom; } }
 requestAnimationFrame(frame);
 
@@ -1542,4 +1636,6 @@ requestAnimationFrame(frame);
 rec.notice($('menu').firstElementChild);
 rec.notice($('friendCard').firstElementChild); // a friend's link opens on this card, before any Play
 rec.toggle($('friendCard').firstElementChild);
+rec.notice($('finishCard').firstElementChild); // and so does a friend's position
+rec.toggle($('finishCard').firstElementChild);
 rec.toggle($('paused').firstElementChild);
