@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { sharedDate } from '../kit/daily.js';
 import { solve, walk, step, startState, refuse, lane, ONEWAY, DAILY_TIERS } from './sim.js';
 import { LEVELS } from './levels.js';
-import { tabTo, keyShown } from '../kit/check/keys.mjs';
+import { tabTo, keyShown, cardSays } from '../kit/check/keys.mjs';
 import { assertTomorrow } from '../kit/check/tomorrow.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1775,6 +1775,8 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
       await sleep(100); await shot(p3, 'desktop', '2-level1');
       await p3.mouse.up();
       await until(p3, () => window.grapevineState().result === 'won', 'desktop win');
+      await until(p3, () => document.querySelector('#done').checkVisibility(), 'desktop result card');
+      assert.equal((await cardSays(p3, '#done'))[0], '3 of 3 stars', 'the card says its stars');
       await p3.goto(`${base}/grapevine/?level=29`); await until(p3, () => window.grapevineState, 'state hook');
       await p3.click('#play'); const s29 = await state(p3);
       assert.ok(s29.nodes.every(n => Math.abs(n.x - 640) <= 300), 'the board stays a phone-wide column on desktop');

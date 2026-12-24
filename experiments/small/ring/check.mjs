@@ -3,7 +3,7 @@
 // Real mouse gestures only; positions are read from window.__ring, the page's simulation is never changed.
 // Serves experiments/ (the parent of lab/), so ../../kit/ imports resolve as on the site.
 import { answerLab, allowLocalSend, assertNotice, assertRun, assertOffSendsNothing } from '../../kit/check/lab-record.mjs';
-import { tabTo, keyPlay, playFocus } from '../../kit/check/keys.mjs';
+import { tabTo, keyPlay, playFocus, resultKeys, cardSays } from '../../kit/check/keys.mjs';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -750,6 +750,8 @@ async function polishCheck(browser, device, phone) {
     await until(page, () => window.__ring.mode === 'end', 'the still meadow ends after three rings', 15000);
     total = await ring(page, 'r.score');
     assert.equal(await page.textContent('#endTop'), 'Still meadow 1'); assert.ok(await page.isVisible('#stillNav') && await page.isVisible('#stars') && !(await page.isVisible('#jarRow')));
+    { const says = await cardSays(page, '#end'), got = (await page.textContent('#stars')).split('★').length - 1;
+      assert.deepEqual(says.slice(0, 2), [`${got} of 3 stars`, `${total} total ${await ring(page, 'r.bestRing')} best ring`], 'the card says its stars and its score'); }
     assert.ok(total > 0, 'three rings scored'); assert.equal((await ring(page, 'r.still()')).best['1'], total, 'the meadow\'s best is kept in ring:still');
     assert.equal(await ring(page, 'r.save().bestRing'), 1, 'the still meadow does not touch the biggest ring');
     await shot(page, phone, 'polish-still-end');
@@ -856,6 +858,10 @@ try {
       assert.match(await page.textContent('#endLine'), /the meadow can wait while you draw/, 'the end card names the option');
       assert.ok(await page.evaluate(() => { const c = document.querySelector('#end > *'); return c.getBoundingClientRect().bottom <= innerHeight; }), 'and the card fits');
     });
+    // a practice level left alone ends by itself, and its card takes Enter
+    await keyPlay(chromium, `${base}/small/ring/?level=1`, async page => { await playFocus(page, '#play', '#c');
+      await until(page, () => window.__ring.mode === 'end', 'practice level left alone ends', 60000);
+      assert.deepEqual((await cardSays(page, '#end')).slice(0, 1), [`${await ring(page, 'r.score')} total ${await ring(page, 'r.bestRing')} best ring`], 'the card says the score and the best ring'); await resultKeys(page, '#end', '#again'); });
     console.log('ok   ring by keys'); } catch (e) { failed++; console.error(`FAIL ring by keys: ${e.stack}`); }
 } finally { await new Promise(done => server.close(done)); }
 console.log(`screenshots in ${SHOTS}`);

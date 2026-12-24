@@ -20,7 +20,7 @@ import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
-import { keyBoard, keyAssist } from '../kit/keys.js';
+import { keyBoard, keyAssist, resultCard } from '../kit/keys.js';
 import { playZoom } from '../kit/zoom.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
@@ -588,10 +588,12 @@ function finish() {
   // the end card comes up only over the play screen: a player who left for the menu in that moment is not pulled back
   setTimeout(() => { if (s === completed && screen === 'play') showResult(r); }, reduced ? 0 : 900);
 }
+const endKeys = resultCard('end', () => screen === 'end' ? ['endNext', 'endRetry', 'endAgain'].map($).find(b => !b.hidden) : null, { title: ['endTitle'], text: ['endStory', 'endSub'] });
 function showResult(r) {
+  const card = () => { show('end'); endKeys.shown(); };
   if (opts.get('story') === 'on' && !r.wild && !s.opts.classic) {
-    playStory(story.after(r.site, r.won, r.won && camp.allHeld(C) && (r.site === ORDER.at(-1) || gained.includes('held'))), () => show('end'));
-  } else show('end');
+    playStory(story.after(r.site, r.won, r.won && camp.allHeld(C) && (r.site === ORDER.at(-1) || gained.includes('held'))), card);
+  } else card();
 }
 const markName = (id, m) => t('mk_' + (m === 'third' ? SITES[id].third : m));
 const markHow = (id, m) => t('mkd_' + (m === 'third' ? SITES[id].third : m), { n: TEARS.clear });

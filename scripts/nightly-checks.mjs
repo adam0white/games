@@ -49,6 +49,7 @@ export const CHECKS = [
   ['experiments/vine/check.mjs', ['chromium'], [], 1200], // fifteen beds in real time plus three polish parts: 483 s in parts on the Mac (2026-12-22)
   ['experiments/bucketline/check.mjs', []], // no browser
   ['experiments/nighttrain/check.mjs', []], // no browser
+  ['experiments/nighttrain/page.check.mjs', ['chromium'], [], 1200], // software WebGL draws a few frames a second
   ['experiments/threecrowns/check.mjs', []], // no browser
   ['experiments/threecrowns/puzzles.check.mjs', []], // no browser
   ['experiments/threecrowns/page.check.mjs', []], // no browser

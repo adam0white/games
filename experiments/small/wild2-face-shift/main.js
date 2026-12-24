@@ -5,7 +5,7 @@ import {readJson, writeJson} from '../../kit/save.js';
 import {sound, musicSwitch} from '../../kit/audio.js';
 import {onLeave, isPauseKey, onControl, slowPace} from '../../kit/pause.js';
 import {settings} from '../../kit/settings.js';
-import {arrow, keyBoard, keyFocus, ring} from '../../kit/keys.js';
+import {arrow, keyBoard, keyFocus, resultCard, ring} from '../../kit/keys.js';
 import {screens} from '../../kit/screens.js';
 import {stick} from '../../kit/stick.js';
 import {hint} from '../../kit/hint.js';
@@ -129,11 +129,12 @@ function coldStart(){assisted=choices.patience!=='timed';game='booth';s=null;cle
 function coldBar(on){$('cold').classList.toggle('on',on);}
 function pause(){if(mode!=='play')return;resetInput();if(s&&s.phase==='play')s={...s,held:0};if(b&&b.phase==='play')b={...b,held:0,qsum:0,grab:null};snd.hold();show('paused');}
 function resume(){tap();snd.release();resetInput();acc=0;show('play');}
-function end(won){allShots.push(...s.shots);total+=s.score;save.runs++;save.best=Math.max(save.best,total);store();runEnd(won?'won':'lost');resetInput();show('end');endCard(won);if(won){burst(cx,cy,65);[523,659,784,1047].forEach((f,i)=>setTimeout(()=>{if(mode==='end')tone(f,.28,.055);},i*100));}else tone(180,.24,.05,-60);}
+const endKeys=resultCard('end',()=>mode==='end'?$('again'):null,{title:['end-title'],text:['end-score','stats','stars','albumLine']}); // kit/keys.js
+function end(won){allShots.push(...s.shots);total+=s.score;save.runs++;save.best=Math.max(save.best,total);store();runEnd(won?'won':'lost');resetInput();show('end');endCard(won);endKeys.shown();if(won){burst(cx,cy,65);[523,659,784,1047].forEach((f,i)=>setTimeout(()=>{if(mode==='end')tone(f,.28,.055);},i*100));}else tone(180,.24,.05,-60);}
 function success(){cleared++;rec.event('round-cleared',{round:s.level+1,stars:starsFor(s)});save.stars[s.level]=Math.max(save.stars[s.level],starsFor(s));store();if(s.level===LEVELS.length-1){end(true);return;}allShots.push(...s.shots);total+=s.score;s=create(seed,s.level+1);visual={x:0,y:0};tone(660,.2,.06,220);}
 let freshNames=[];
 function boothEnd(){const photos=b.shots.filter(x=>!x.missed).length;freshNames=game==='free'||assisted?[]:albumAdd(b.shots);if(game==='free'){}else if(game==='daily'){const prev=readJson(DAILY_KEY);const keep=prev?.v===1&&typeof prev.day==='string'&&prev.day>b.day&&prev.day<=realDay()?prev:{v:1,day:b.day,best:Math.max(dailyBest(b.day)??0,b.score)};writeJson(DAILY_KEY,keep);}else if(game==='encore'){boothSave.encore=Math.max(boothSave.encore??0,b.score);boothSave.photos+=photos;storeBooth();}else{boothSave.runs++;if(!assisted){boothSave.best=Math.max(boothSave.best,b.score);boothSave.bestStreak=Math.max(boothSave.bestStreak,b.bestStreak);}boothSave.photos+=photos;storeBooth();}
-const won=game==='encore'?b.missed<ENCORE_LIVES:photos>0;runEnd(game==='free'?'quit':won?'won':'lost');resetInput();show('end');endCard(won);if(won){burst(cx,cy,65);[523,659,784,1047].forEach((f,i)=>setTimeout(()=>{if(mode==='end')tone(f,.28,.055);},i*100));}}
+const won=game==='encore'?b.missed<ENCORE_LIVES:photos>0;runEnd(game==='free'?'quit':won?'won':'lost');resetInput();show('end');endCard(won);endKeys.shown();if(won){burst(cx,cy,65);[523,659,784,1047].forEach((f,i)=>setTimeout(()=>{if(mode==='end')tone(f,.28,.055);},i*100));}}
 $('play').onclick=()=>start('booth');$('encore').onclick=()=>start('encore');$('encoreMenu').onclick=()=>start('encore');$('daily').onclick=()=>start('daily');$('classic').onclick=()=>start('classic');$('free').onclick=()=>start('free');$('albumOpen').onclick=()=>{tap();show('albumCard');drawAlbumGrid();};$('albumBack').onclick=()=>{tap();show('menu');};
 $('shutter').onclick=()=>{if(mode!=='play'||game!=='free'||b.phase!=='play')return;snd.unlock();pad.drop();down=null;const n=b.shots.length;b=freeShot({...b,grab:null});if(b.shots.length===n)return;
  const shot=b.shots[n],sp=faceSpots()[0];buzz(25);flash=1;shake=calm?0:5;burst(sp.x,sp.y,26);snd.noise(.065,.07,2200);tone(880,.18,.06);strip.push({...shot,at:clock});rec.event('free-snap',{name:shot.name,score:shot.points});};

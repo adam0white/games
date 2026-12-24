@@ -233,7 +233,7 @@ import { read, readJson, write } from '../kit/save.js';
 import { sharedDate } from '../kit/daily.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
-import { keyBoard, keyLine, keyFocus, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
+import { keyBoard, keyLine, keyFocus, resultCard, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab, agentRun } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
@@ -1501,6 +1501,7 @@ function showEnd() {
   show('done');
   // A new card starts at its top: on a small phone it kept the place the last one was scrolled to.
   $('done').scrollTop = $('done').firstElementChild.scrollTop = 0;
+  doneKeys.shown();
 }
 
 // ---------------------------------------------------------------- the fixed tick
@@ -2645,6 +2646,8 @@ $('albumBack').addEventListener('click', () => show(albumFrom));
 
 // ---------------------------------------------------------------- menu, pause and cards
 const cardsOn = screens(['menu', 'paused', 'done', 'album', 'share', 'notes']);
+const doneKeys = resultCard('done', () => screen === 'done' ? $('again') : null, // kit/keys.js
+  { title: ['doneTitle'], text: ['doneWho', 'doneStars', 'doneChose', 'doneScore', 'doneBest', 'doneRoute', 'newRole', 'dailyReplay'] });
 function show(name) {
   screen = name; cardsOn(name);
   $('pause').style.display = name === 'play' ? 'grid' : 'none';

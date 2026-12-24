@@ -41,6 +41,7 @@ the code on 2026-12-15, and for the last fourteen games in the table on 2026-12-
 - Tab moves focus and never pauses. Escape or P pauses. A window that loses focus pauses.
 - With `?keys=1`, Enter also presses the main button on a menu or card (Play, Resume, Next, Again, Rematch) when nothing has focus.
 - Enter or Space presses the focused button (Play, Again, Next). After a mouse click on a button, focus stays on it: Tab to the board, or use `?keys=1`.
+- On a result card, wait 0.7 s, then press Enter: most games put focus on Next or Again by then. A key held since play does nothing.
 - Escape and P toggle Pause both ways, by design.
 
 ## Keys by game

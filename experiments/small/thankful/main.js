@@ -23,7 +23,7 @@ const rec=home(lab('thankful',{lang,trace:false,notice:'b',also:()=>t('notRecord
 // Options (owner, 2026-11-27: choices ship as settings with a default, and the record says who changed what).
 // hours: the garden's sky is always night (the default, as it always was) or follows the phone's clock.
 const set=settings('thankful',{hours:{values:['night','clock'],def:'night'}},{rec});let backs=0; // backs: times the diary was opened this visit (a count; never what was read)
-Object.assign(rec.notice($('ritual'))?.style??{},{position:'static',transform:'none',margin:'4px auto 0',maxWidth:'100%'}); // pinned, it covered the site's mark
+Object.assign(rec.notice($('ritual'))?.style??{},{position:'static',transform:'none',margin:'4px auto',maxWidth:'100%'}); // pinned, it covered the site's mark; its buttons reach 4 px below it, and a card that overflows hides the mark
 rec.toggle($('settingsCard').firstElementChild);
 // A day that ends unfinished (the garden cleared, or midnight passed) ends its run as a quit, so one run never holds two days.
 function recQuit(){if(running){running=false;rec.end('quit',{look:state.look});}}
