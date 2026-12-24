@@ -1478,6 +1478,34 @@ export const pageRuns = {
     assert.deepEqual(errors, [], 'blocked storage: no page error'); await blocked.close();
     console.log(`     ${report.join('\n     ')}`);
   },
+  // A page that starts with files of two releases reloads itself once (kit/fresh.js, scripts/fresh.mjs), and only then.
+  async fresh(page, { base }) {
+    const { addFresh } = await import('../../../scripts/fresh.mjs');
+    const OLD = 'aaaaaaaa', NEW = 'bbbbbbbb', long = '2026-01-01T00:00:00Z', now = () => new Date().toISOString();
+    const run = async (name, { commit = OLD, live, committed = long, text, main = "import { gain } from './text.js'; document.body.dataset.gain = gain();", loads, ends, blocked = false }) => {
+      const tab = await page.context().newPage(); let n = 0;
+      if (blocked) await tab.addInitScript(() => Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException('no', 'SecurityError'); } }));
+      await tab.route('**/kit/build.json', route => (live ? route.fulfill({ json: { commit: live, committed } }) : route.abort()));
+      await tab.route('**/mixed/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path.endsWith('main.js')) return route.fulfill({ contentType: 'text/javascript', body: main });
+        if (path.endsWith('text.js')) { const body = text(n); return body === null ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ contentType: 'text/javascript', body }); }
+        n++; return route.fulfill({ contentType: 'text/html', body: addFresh('<!doctype html><meta charset="utf-8"><body><script type="module" src="main.js"></script>', n > 1 ? (live ?? commit) : commit) });
+      });
+      await tab.goto(`${base}/mixed/?a=1#b`).catch(() => {}); await tab.waitForTimeout(1200);
+      assert.deepEqual([n, await tab.evaluate(() => document.body.dataset.gain ?? ''), new URL(tab.url()).search + new URL(tab.url()).hash], [loads, ends, '?a=1#b'], `fresh: ${name}`);
+      await tab.close();
+    };
+    const good = "export const gain = () => 'yes';", old = 'export const other = 1;';
+    await run('a missing name in an old file, new release live', { live: NEW, text: n => (n > 1 ? good : old), loads: 2, ends: 'yes' });
+    await run('a file that is not there', { live: NEW, text: n => (n > 1 ? good : null), loads: 2, ends: 'yes' });
+    await run('a page error, the page is new and one file is old', { commit: NEW, live: NEW, committed: now(), text: n => (n > 1 ? good : 'export const gain = () => { throw new TypeError("no"); };'), loads: 2, ends: 'yes' });
+    await run('a fault that stays: one reload, no more', { live: NEW, text: () => old, loads: 2, ends: '' });
+    await run('a fault with no deploy near: no reload', { live: OLD, text: () => old, loads: 1, ends: '' });
+    await run('offline: no reload', { text: () => old, loads: 1, ends: '' });
+    await run('no session storage: no reload', { live: NEW, text: () => old, loads: 1, ends: '', blocked: true });
+    await run('no fault: no reload', { live: NEW, text: () => good, loads: 1, ends: 'yes' });
+  },
   // Cinderhill's determinism check: the browser runs a short fixed game and must reach the hash Node computes
   // (experiments/cinderhill/quick.js). Then the long run a phone player sends as one line (S2's 12,000 ticks).
   async 'cinderhill check'(page, { base, until }) {
