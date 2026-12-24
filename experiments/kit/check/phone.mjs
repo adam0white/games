@@ -744,9 +744,13 @@ const GAMES = {
     await until(page, () => !/Rio/.test(document.querySelector('#rows').textContent), 'the row is gone'); assert.ok(!JSON.stringify(labSent(page)).includes(posts[0].id), 'the board id is not sent to the lab');
     // A no is kept: the next run asks nothing and sends nothing. Yes on the card (a player who has not chosen) sends nothing yet: that run had no ticket.
     const endlessRun = async () => { await page.evaluate(() => { const s = window.lanternSim(); s.extra = 30; s.light = 0.0001; s.warm = 0; }); await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'an endless run ends'); };
-    await page.click('#boardPlay'); await endlessRun(); await sleep(300); assert.equal(await page.isVisible('#ask'), false, 'no second question after a no'); assert.equal(posts.length, 2, 'nothing is sent after a no'); assert.equal(starts.length, 1, 'and no ticket is asked for'); await page.click('#toMenu');
+    await page.click('#boardPlay'); await endlessRun(); await sleep(300); assert.equal(await page.isVisible('#ask'), false, 'no second question after a no'); assert.equal((await saved())['lantern-asked'], '1', 'one question shown so far'); assert.equal(posts.length, 2, 'nothing is sent after a no'); assert.equal(starts.length, 1, 'and no ticket is asked for'); await page.click('#toMenu');
     await page.evaluate(() => { localStorage.removeItem('lantern-share'); localStorage.removeItem('lantern-board-id'); localStorage.removeItem('lantern-name'); }); await page.reload();
     await page.click('#endless'); await endlessRun(); assert.equal(await page.isVisible('#askYes'), true); await page.click('#askYes'); assert.match(await page.textContent('#askNote'), /Type a name first/); assert.equal(posts.length, 2, 'no name, nothing sent');
+    // Unanswered, the question comes three times in all, then stays away; the count is set back for the lines below.
+    await page.click('#toMenu'); await page.click('#endless'); await endlessRun(); assert.equal(await page.isVisible('#ask'), true, 'the third question');
+    await page.click('#toMenu'); await page.click('#endless'); await endlessRun(); assert.equal(await page.isVisible('#ask'), false, 'no fourth question');
+    await page.evaluate(() => localStorage.removeItem('lantern-asked')); await page.click('#toMenu'); await page.click('#endless'); await endlessRun();
     await page.fill('#askName', 'Rio'); await page.click('#askYes'); await until(page, () => /Your next run goes up/.test(document.querySelector('#sub').textContent), 'the card says the next run goes up'); assert.equal(posts.length, 2); assert.equal(starts.length, 1); assert.equal(await page.isVisible('#ask'), false); assert.equal((await saved())['lantern-share'], '1');
     await page.click('#toMenu'); await openBoard(); await page.uncheck('#share'); for (let i = 0; i < 40 && posts.length < 3; i++) await sleep(50); assert.equal(posts.length, 3); await page.click('#board .back');
     await page.evaluate(() => localStorage.setItem('lantern-name', 'Rio <b>river</b')); // as the lines below expect
@@ -2666,6 +2670,21 @@ const GAMES = {
       assert.deepEqual(strip, { low: true, riverClear: true, full: true, left: true, switch44: true, clear: true, on: true }, `${size.width}x${size.height} ${lang}: the first visit's notice strip`);
     }
     await page.setViewportSize(upright);
+  },
+  async 'lantern full hearts'(page) {
+    // A heart picked up with three in the boat: on a night it feeds the flame like an ember and banks none; on the endless river it only says so.
+    await page.goto(`${base}/lantern/?lang=en`); await page.waitForLoadState('networkidle');
+    await page.evaluate(() => { localStorage.clear(); for (const [k, v] of Object.entries({ 'lantern-night': '20', 'lantern-tutorial': '1', 'lantern-hint': '1', 'lantern-bank': '120', 'lantern-music': '0', 'notes.k': 'check', 'hf-lab-send-localhost': '1' })) localStorage.setItem(k, v); });
+    const heart = async (start, hearts) => {
+      await page.goto(`${base}/lantern/?lang=en`); await until(page, () => window.lanternState?.().screen === 'menu', 'the menu'); await page.waitForLoadState('networkidle');
+      await page.evaluate(sel => document.querySelector(sel).click(), start); await until(page, () => window.lanternState().playing && window.lanternSim().y > 0.3, 'a run', 12000).catch(async e => { throw new Error(`${start}: ${e.message} ${await page.evaluate(() => JSON.stringify([window.lanternState().screen, window.lanternState().playing, window.lanternSim().y]))}`); });
+      await page.evaluate(h => { const s = window.lanternSim(); s.hearts = h; s.light = 0.4; s.warm = 0; s.rocks.length = 0; s.embers = [{ x: s.x, y: s.y, kind: 'heart', got: false }]; }, hearts);
+      await until(page, () => /hearts are full|one more life/.test(document.querySelector('#say').textContent), 'the line about the heart');
+      return page.evaluate(() => { const s = window.lanternSim(); return { hearts: s.hearts, fed: s.light > 0.6, taken: s.taken, say: document.querySelector('#say').textContent }; });
+    };
+    assert.deepEqual(await heart('#play', 3), { hearts: 3, fed: true, taken: 0, say: 'Your hearts are full: it feeds the flame' });
+    assert.deepEqual(await heart('#play', 1), { hearts: 2, fed: false, taken: 0, say: 'A heart: one more life' });
+    assert.deepEqual(await heart('#endless', 3), { hearts: 3, fed: false, taken: 0, say: 'Your hearts are full' });
   },
   // The flame-light experiment (2026-12-01, lantern NOTES "Experiment: the flame is your light"), only by link: ?light=flame makes the
   // lit route end where the flame's light ends, &pulse=1 adds a button that spends flame to light far ahead. Without the link nothing changes.
@@ -5817,7 +5836,7 @@ const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' read
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
 // first-time help check, and for Lantern the three checks below that play Lantern.
-const WITH = { lantern: ['lantern round twenty-two', 'lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern revisit', 'lantern site mark', 'lantern tomorrow', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern stranger question', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed', 'cinderhill keys'] };
+const WITH = { lantern: ['lantern round twenty-two', 'lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern full hearts', 'lantern revisit', 'lantern site mark', 'lantern tomorrow', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern stranger question', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed', 'cinderhill keys'] };
 // PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
 // Those run nightly and by hand, where the first argument is 'all'.
 const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
