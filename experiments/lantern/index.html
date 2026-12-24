@@ -1288,7 +1288,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=38'), tide: () => import('./modes/tide.js?v=38'), duet: () => import('./modes/duet.js?v=37'), race: () => import('./modes/race.js?v=37'), flame: () => import('./modes/flame.js?v=31') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=38'), tide: () => import('./modes/tide.js?v=38'), duet: () => import('./modes/duet.js?v=37'), race: () => import('./modes/race.js?v=38'), flame: () => import('./modes/flame.js?v=31') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -3016,7 +3016,7 @@ $('skipCrash').addEventListener('click', () => {
   show('card');
 });
 // The same recording switch is reachable before play and on the pause card.
-const rec = lab('lantern', { version: 'pt1.7' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
+const rec = lab('lantern', { version: 'pt1.8' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
 stopAsk = askOnce('lantern', { rec, fresh: freshVisit, lang });
 // A run can leave a Lantern entry behind the menu or result. Use the link's address in either case.
 hubLink('#menuTools', { lang, back: false });
