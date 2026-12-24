@@ -485,6 +485,7 @@ async function run(name, engine, profile, origin) {
     const digs = daily.state.budget - daily.state.remaining;
     assert.equal(daily.best, digs, 'the saved daily best counts spent digs');
     await stamp(page, name + '-05-daily-flower');
+    await page.locator('#share').waitFor({ state: 'visible', timeout: 5000 }); // a second after the win, Undo's place opens
     assert.equal(await page.locator('#share').isVisible(), true, 'a finished daily offers its result to share');
     await page.tap('#share');
     await page.waitForFunction(() => !!window.lastShare);
