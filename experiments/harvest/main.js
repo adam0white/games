@@ -156,7 +156,7 @@ const set = settings('harvest', {
   look: { values: ['morning', 'dusk'], def: 'morning' },          // the colours of the day
   shake: { values: ['on', 'off'], def: 'on' },                    // the screen shakes at thunder and stones
 }, { rec });
-Object.assign(rec.notice($('menu').firstElementChild)?.style ?? {}, { position: 'static', transform: 'none', margin: '10px auto 0', maxWidth: '100%' }); // in the card, with its own Turn off: the switch is on the pause card
+Object.assign(rec.notice($('menu').firstElementChild)?.style ?? {}, { position: 'static', transform: 'none', width: 'auto', maxWidth: '100%', margin: '10px 0 0', padding: '0', background: 'none', color: 'inherit', boxShadow: 'none', textAlign: 'center' }); // in the card, with its own Turn off: the switch is on the pause card
 rec.toggle($('paused').firstElementChild);
 
 // ---------- canvas and layout (CSS pixels)
