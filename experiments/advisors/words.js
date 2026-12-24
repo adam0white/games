@@ -933,7 +933,7 @@ export const tables = {
     "set_ledger": "Danışman defterleri", "set_ledger_on": "Açık", "set_ledger_off": "Kapalı",
     "set_aims": "Hedefler", "set_aims_village": "Köy", "set_aims_stretch": "Daha zor",
     "set_later": "Sonrasını söyle", "set_later_first": "İlk iki gün", "set_later_always": "Hep", "set_later_never": "Hiç",
-    "set_year2": "İkinci yıl (üstte Her zaman seçiliyse)", "set_year2_told": "Işıklar sonrasını söyler", "set_year2_remembered": "Hafızadan",
+    "set_year2": "İkinci yıl (üstte Hep seçiliyse)", "set_year2_told": "Işıklar sonrasını söyler", "set_year2_remembered": "Hafızadan",
     "aim_possible": "bu mevsim en çok {n} mümkün",
     "aimc_met": "Hedef tamam ✓", "aimc_stay": "Hedef: kimse gitmesin", "aimc_trees": "Hedef: {have}/{goal} ağaç", "aimc_help": "Hedef: {have}/{goal} yardım", "aimc_dawn": "Hedef: şafakta {have}/{goal}",
     "aimx_stay": "Zor hedef: hiçbir aile gitmesin, kapanışta {goal} çuval · şimdi {have}",
