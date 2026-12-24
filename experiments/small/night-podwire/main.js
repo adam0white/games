@@ -63,8 +63,13 @@ const set = settings('night-podwire', {
 let look = query.get('look') === 'blueprint' ? 'blueprint' : set.get('look');
 // A date the calendar does not have (?date=2026-02-30) names a real day (2 March): use that day's own key, so it
 // cannot keep a second result for the same plate (lab-6tw5 F7).
-const asked = new Date(askedDay(query.get('date')) + 'T00:00:00Z');
-const today = Number.isFinite(asked.getTime()) ? asked.toISOString().slice(0, 10) : askedDay(null);
+function dayNow() {
+  const asked = new Date(askedDay(query.get('date')) + 'T00:00:00Z');
+  return Number.isFinite(asked.getTime()) ? asked.toISOString().slice(0, 10) : askedDay(null);
+}
+// Read again whenever a plate starts, except a retry of the daily, which keeps the date it began with: a tab left open
+// over midnight starts the new day's plate.
+let today = dayNow();
 // A result saved under the alias before 2026-12-22 is that day's first result (the real day's own entry wins if both exist).
 {
   const alias = query.get('date') || '';
@@ -228,6 +233,7 @@ function recEnd(outcome) {
 function start(level, which = 'plates') {
   recEnd('quit');
   if ($('status').textContent === t('practice')) $('status').textContent = '';
+  if (which !== 'daily' || mode !== 'daily') today = dayNow();
   mode = which;
   if (mode === 'daily') {
     const d = daily(today);
@@ -316,6 +322,8 @@ $('today').onclick = () => {
   if (mode === 'daily') start(book.done ? TOTAL : book.reached);
   else start(1, 'daily');
 };
+// The tick on Today is for the day it is now, also in a tab that comes back the next morning.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && mode !== 'daily' && today !== dayNow()) { today = dayNow(); updateFooter(); } });
 $('sound').onclick = () => {
   store(true);
   $('sound').textContent = save.sound ? t('soundOn') : t('soundOff');

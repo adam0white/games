@@ -68,7 +68,10 @@ const unlocked = () => { let d = 1; while (d < 9999 && starsOf(d) > 0) d++; retu
 const totalStars = () => save.stars.reduce((a, b) => a + b, 0) + Object.values(save.more.stars).reduce((a, b) => a + b, 0);
 
 // Today's field: one seed for everyone on the same UTC date (?date=YYYY-MM-DD for another day).
-const today = /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') ?? '') ? query.get('date') : new Date().toISOString().slice(0, 10);
+// Read again when the menu is drawn, when the page is shown again and when the daily is started from the menu, so a menu
+// left open over midnight starts the new field. A morning under way, and Again after it, keep the date they began with.
+const dayNow = () => /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') ?? '') ? query.get('date') : new Date().toISOString().slice(0, 10);
+let today = dayNow();
 const dateSeed = sim.dateSeed;
 
 // ---------- sound: all synthesized through the kit
@@ -228,6 +231,7 @@ const toolsNow = () => save.stable ? { ...save.tools, ox: 0 } : save.tools; // t
 const canBuy = () => TOOL_IDS.some(id => price(id) <= save.bank);
 
 function menu() {
+  today = dayNow();
   const d = unlocked(), any = starsOf(1) > 0;
   $('play').textContent = any ? t('day', { n: d }) : t('play');
   for (const id of ['daily', 'fields', 'barn1']) $(id).style.display = any ? '' : 'none';
@@ -413,7 +417,8 @@ $('quit').addEventListener('click', () => {
   playing = false; show('menu');
 });
 $('play').addEventListener('click', () => { snd.unlock(); begin(levelQ ?? unlocked() - 1, false); });
-$('daily').addEventListener('click', () => { snd.unlock(); begin(0, true); });
+$('daily').addEventListener('click', () => { snd.unlock(); today = dayNow(); begin(0, true); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && screen === 'menu' && today !== dayNow()) menu(); });
 $('fields').addEventListener('click', () => { snd.unlock(); SFX.tap(); show('levels'); });
 $('levelsBack').addEventListener('click', () => show('menu'));
 $('barn1').addEventListener('click', () => { snd.unlock(); fx('market', SFX.tap); marketFrom = 'menu'; show('market'); });
