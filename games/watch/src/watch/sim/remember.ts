@@ -274,12 +274,22 @@ export function reckoning(s: WatchState) {
   };
 }
 
-/** What someone lost or began this winter, in their own words: a death in the family, a wedding, a birth. */
-function turns(s: WatchState, p: Person): { kind: string; text: string }[] {
+/**
+ * Whether hunger took them. That comes in the spring, after the winter (`starve` in life.ts). It is read from the
+ * chronicle's line, so that a saved page keeps its shape.
+ */
+const tookByHunger = (f: Farewell) => /\bhunger\b/.test(f.text);
+
+/**
+ * What someone lost or began this winter, in their own words: a death in the family, a wedding, a birth. `also` is what
+ * the next one in the family says when somebody has already said `text`: two children who lost the same father.
+ */
+function turns(s: WatchState, p: Person): { kind: string; text: string; also?: string }[] {
   const woman = (id: string) => s.cast[id]?.sex === 'female';
-  const out: { kind: string; text: string }[] = [];
+  const out: { kind: string; text: string; also?: string }[] = [];
   for (const f of s.farewells) {
     if (f.minute < s.remembered || !f.kin) continue;
+    const when = tookByHunger(f) ? 'to hunger in the spring' : 'this winter';
     const she = woman(f.who);
     const was = f.kin.spouses.includes(p.id)
       ? she
@@ -294,9 +304,18 @@ function turns(s: WatchState, p: Person): { kind: string; text: string }[] {
             ? 'mother'
             : 'father'
           : null;
-    if (was) out.push({ kind: 'lost', text: `I lost my ${was}, ${f.name}, this winter` });
+    if (was)
+      out.push({
+        kind: 'lost',
+        text: `I lost my ${was}, ${f.name}, ${when}`,
+        also: `${f.name} was my ${was} too`,
+      });
     else if (f.kin.wards.includes(p.id))
-      out.push({ kind: 'lost', text: `I lost ${f.name}, who looked after me, this winter` });
+      out.push({
+        kind: 'lost',
+        text: `I lost ${f.name}, who looked after me, ${when}`,
+        also: `${f.name} looked after me too`,
+      });
   }
   const wed = spousesOf(p);
   for (const l of s.chronicle) {
@@ -308,6 +327,7 @@ function turns(s: WatchState, p: Person): { kind: string; text: string }[] {
       out.push({
         kind: 'born',
         text: `My ${woman(l.who) ? 'daughter' : 'son'}, ${nameOf(s, l.who)}, was born this winter`,
+        also: `${nameOf(s, l.who)} is my ${woman(l.who) ? 'daughter' : 'son'} too`,
       });
   }
   return out;
@@ -329,7 +349,7 @@ const COUNTED = [
 /**
  * Everyone who lived through the winter. Each tells one true thing: something that happened on the wall, someone they
  * stood with, something lost or begun, or, for at most two people, a count of work. They tell one of a kind that
- * nobody before them has told, if they have one. Whoever has nothing to tell is only named, as are the very young.
+ * nobody before them has told, if they have one, and never a sentence somebody has said. Whoever has nothing to tell is only named, as are the very young.
  */
 function survivors(s: WatchState): { lived: { who: string; text: string }[]; also: string[] } {
   const here = living(s)
@@ -337,18 +357,26 @@ function survivors(s: WatchState): { lived: { who: string; text: string }[]; als
     .map((p) => {
       const speaks = ageOf(p, s.minute) >= 4;
       const all = speaks ? told(s, p.id, true) : [];
+      const events: { kind: string; text: string; also?: string }[] = all.filter((x) => x.night);
       return {
         who: nameOf(s, p.id),
-        events: [...all.filter((x) => x.night), ...(speaks ? turns(s, p) : [])],
+        events: [...events, ...(speaks ? turns(s, p) : [])],
         works: all.filter((x) => !x.night),
       };
     });
   const lines = new Map<string, string>();
   const used = new Set<string>();
+  const said = new Set<string>();
   for (const { who, events } of here) {
-    const line = events.find((x) => !used.has(x.kind)) ?? events[0];
+    const own = events.flatMap(({ kind, text, also }) => [
+      { kind, text },
+      ...(also && said.has(text) ? [{ kind, text: also }] : []),
+    ]);
+    const fresh = own.filter((x) => !said.has(x.text));
+    const line = fresh.find((x) => !used.has(x.kind)) ?? fresh[0];
     if (!line) continue;
     used.add(line.kind);
+    said.add(line.text);
     lines.set(who, line.text);
   }
   // Two different kinds of work from two people.
