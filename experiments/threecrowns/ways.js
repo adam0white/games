@@ -41,6 +41,42 @@ export function approaches(s, to) {
   return result;
 }
 
+// What a way to a door is worth this turn: it wins the supper (2), brings a yes (1), or neither (0).
+// `yesOnly` is for the tick, which speaks of a yes: a win by a gift does not count for it.
+export function worth(s, line, yesOnly = false) {
+  const a = ask(s, line), yes = a.verdict === 'assented';
+  if (yesOnly && !yes) return 0;
+  return crowns(s) >= s.L.goal - 1 && a.replies.some(reply => play(s, { line, reply }).out === 'won') ? 2 : +yes; // one turn seats one crown at most
+}
+// The way a tapped name opens on: the cheapest, unless it does not win and another does, or it gets a no and another a yes.
+const opens = new WeakMap();
+export function opening(s, to, yesOnly = false) {
+  if (!opens.has(s)) opens.set(s, new Map());
+  const by = opens.get(s), id = to + '|' + yesOnly;
+  if (by.has(id)) return by.get(id);
+  let best = route(s, to);
+  if (best && legal(s, best)) {
+    let most = worth(s, best, yesOnly);
+    for (const l of [...approaches(s, to)].sort((a, b) => price(s, a) - price(s, b))) { if (most === 2) break; const n = worth(s, l, yesOnly); if (n > most) { most = n; best = l; } }
+  }
+  by.set(id, best);
+  return best;
+}
+
+// Ways to a door that costs more than the planks in hand, each with the part that can be laid today. The cheapest way comes first.
+// A part that would end at somebody else's door is left out: it asks that person, and is no step on the way.
+const starts = new WeakMap();
+export function partWays(s, to) {
+  if (!starts.has(s)) starts.set(s, new Map());
+  const by = starts.get(s); if (by.has(to)) return by.get(to);
+  const rich = { ...s, planks: 99 }, out = new Map(), first = route(s, to);
+  for (const way of [...first ? [first] : [], ...approaches(rich, to)]) {
+    let part = way; while (part.length && !legal(s, part)) part = part.slice(0, -1);
+    if (part.length && part.length < way.length && !ask(s, part).w && !out.has(part.join())) out.set(part.join(), { part, way });
+  }
+  const list = [...out.values()]; by.set(to, list); return list;
+}
+
 // The projection includes rain, broken promises, the plank limit and the end of play.
 const seen = new WeakMap(); // a drag renders often, and each reply asks Human Framework again
 export function forecast(s, line, reply) {
@@ -102,10 +138,15 @@ export function doomed(s) { // no win is left. It is said only when it is certai
   if (!lost.has(s)) lost.set(s, s.out ? s.out === 'lost' : lostAlready(s) || fewestTurns(s) > s.L.turns - s.turn + 1 || s.turn === s.L.turns && !lastChance(s));
   return lost.get(s);
 }
-// Who loses the way to the well between two positions, and which crowns get up.
+// None of these replies keeps a win. Certain for the replies, and it says nothing about another name or another way.
+export const noneKeeps = (s, line, replies) => replies.every(reply => { const n = forecast(s, line, reply).next; return n.out ? n.out === 'lost' : doomed(n); });
+// Is a win known from here: by the search, or on the last turn by a way the page can show? No is not a proof.
+export const winKnown = (s, bots) => !!findWin(s, bots) || s.turn === s.L.turns && [...s.hs, ...s.halls].some(h => { const way = !h.seat && !h.left && opening(s, h.c); return way && legal(s, way) && worth(s, way) === 2; });
+// Who loses the way to the well between two positions: guests (`cut`) and crowns who stay in their chair (`crowns`). And which crowns get up.
 export function cutOff(from, next) {
   const a = joined(from), b = joined(next);
   return { cut: next.hs.map((h, i) => i).filter(i => next.hs[i].seat && b[next.hs[i].c] < 0 && !(from.hs[i].seat && a[from.hs[i].c] < 0)),
+    crowns: [0, 1, 2].filter(p => next.halls[p].seat && b[next.halls[p].c] < 0 && !(from.halls[p].seat && a[from.halls[p].c] < 0)),
     rose: [0, 1, 2].filter(p => !next.halls[p].seat && (from.halls[p].seat || next.last.ev.includes('sit') && next.last.who?.kind === 'hall' && next.last.who.i === p)) };
 }
 // Is there a win from here? A yes is a line of play that was played to its end. A no only means that none was found.

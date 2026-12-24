@@ -194,7 +194,7 @@ export const tables = {
     talesAll: 'Palavralar: {total} tanesi de bulundu!',
     taleHops: '{n} adımda duyulur',
     privacy: 'Gizlilik',
-    recordPlay: 'Bu oyunu laboratuvar için kaydet',
+    recordPlay: 'Bu oyunu oyun laboratuvarı için kaydet',
     notes: 'Notlar',
     pause: 'Duraklat',
     paused: 'Duraklatıldı',

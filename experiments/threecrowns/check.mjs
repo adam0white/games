@@ -3,7 +3,9 @@
 // first answer is not a yes, whatever reply follows; the denominator is turns really played. Map-only player in line d = the best
 // fixed habit of that level. Broken-promise games in line g = every such game of every bot in the table, plus `breaker`.
 import assert from 'node:assert/strict';
-import { start, play, save, replay, ask, legal, reach, lead, lostAlready, joined, near, WELL, LEVELS, preview, friendFar } from './sim.js';
+import { start, play, save, replay, ask, legal, reach, lead, lostAlready, joined, near, WELL, LEVELS, preview, friendFar, route } from './sim.js';
+import { opening, forecast, noneKeeps, winKnown, cutOff, approaches, worth } from './ways.js';
+import * as bots from './bots.js';
 import { BOTS, HABITS, run, stats, choose, lines } from './bots.js';
 import { answer, trust, version } from './people.js';
 const A = +process.argv[2] || 5001, Z = +process.argv[3] || A + 29, quick = process.argv[4] === 'quick', over = process.env.OVER ? JSON.parse(process.env.OVER) : undefined, n = Z - A + 1, pc = x => Math.round(x / n * 100);
@@ -46,6 +48,24 @@ console.log(`Audit of ${audit} asks in random games: replies follow HF's answer.
     if (a.own !== 'draught' || !a.replies.includes('theirs')) continue; benches++; const c = preview(s, line, a).cells, was = new Set([...s.table, ...line.slice(0, -1)]); assert.ok(c.length && c.every(x => !was.has(x)), 'the bench lies on table');
     const n = play(s, { line, reply: 'theirs' }); if (n.last.ev.length === 1) assert.deepEqual([...n.table].sort(), [...was, ...c].sort(), 'the bench is not what was shown'); }
   console.log(`${benches} offers of a bench: all new table. ${ribbons} offers of a ribbon: every friend at least 4 planks away.`); }
+
+// 2c. What the page opens on and warns of (ways.js), on boards from play.
+const LAST = [{ line: [32], reply: 'theirs' }, { line: [32, 33, 26, 19, 12, 5], reply: '' }, { line: [38, 39], reply: 'promise' }, { line: [46, 53, 54], reply: 'mend' }, { line: [30, 29, 22, 15], reply: '' }, { line: [61, 62], reply: 'promise' },
+  { line: [52, 51, 58, 57], reply: '' }, { line: [8, 1], reply: '' }, { line: [13], reply: '' }, { line: [], reply: '' }, { line: [], reply: '' }]; // level 3, seed 3, up to the last turn: only the dearer way to the third crown wins
+{ const s = replay({ v: 1, setup: { level: 2, seed: 3 }, moves: LAST }), to = s.halls[2].c, cheap = route(s, to), way = opening(s, to), out = l => ask(s, l).replies.map(reply => play(s, { line: l, reply }).out);
+  assert.equal(s.turn, s.L.turns); assert.deepEqual([cheap, out(cheap)], [[60], ['lost']], 'the cheapest way loses here');
+  assert.ok(out(way).includes('won'), 'a tapped name opens on a way that loses, and another way wins');
+  assert.ok(noneKeeps(s, cheap, ask(s, cheap).replies) && !noneKeeps(s, way, ask(s, way).replies), 'none of the replies keeps a win: true of the cheap way only'); assert.ok(winKnown(s, bots), 'the page would say that no other win was found'); }
+{ let asks = 0, moved = 0; for (let level = 0; level < LEVELS.length; level++) for (let seed = 1; seed <= 4; seed++) for (let s = start({ level, seed }); !s.out; s = play(s, choose(s, 'short'))) for (const h of [...s.hs, ...s.halls]) {
+    const cheap = !h.seat && !h.left && route(s, h.c); if (!cheap || !legal(s, cheap)) continue; asks++; const way = opening(s, h.c), v = worth(s, way);
+    assert.ok(legal(s, way)); assert.ok(approaches(s, h.c).every(l => worth(s, l) <= v), 'a better way is not opened'); if (way.join() !== cheap.join()) { moved++; assert.ok(v > worth(s, cheap), 'a dearer way is opened for nothing'); } }
+  console.log(`${asks} names in reach: ${moved} open on a dearer way, each because it brings a yes or a win that the cheapest does not.`); }
+for (const [seed, p, line, reply, was, moves] of [ // a crown already in the chair, and one who sits down on the very turn of the rain
+  [4, 2, [11], 'theirs', 1, [{ line: [32, 33], reply: 'theirs' }, { line: [17, 16, 9, 2], reply: 'theirs' }, { line: [30, 29], reply: 'theirs' }, { line: [29], reply: '' }, { line: [36, 35], reply: 'mend' }, { line: [39], reply: 'mend' }, { line: [43, 50], reply: '' }]],
+  [1, 1, [19, 12, 13], '', 0, [{ line: [32, 25], reply: 'promise' }, { line: [30, 29], reply: 'theirs' }, { line: [37, 44, 51, 58, 59], reply: '' }, { line: [50], reply: 'promise' }, { line: [26, 27, 34], reply: 'mend' }, { line: [29, 28, 21], reply: '' }, { line: [41, 48], reply: '' }]]]) {
+  const s = replay({ v: 1, setup: { level: 3, seed }, moves }), { next } = forecast(s, line, reply), c = s.halls[p].c;
+  assert.equal(+s.halls[p].seat > 0, !!was); assert.ok(next.halls[p].seat && joined(next)[c] < 0, 'the crown stays in the chair and loses the well');
+  assert.deepEqual(cutOff(s, next).crowns, [p], 'the rain warning leaves out a seated crown'); assert.deepEqual(cutOff(s, next).cut, []); }
 
 // 3. The table.
 const swapped = ['careless', ...Object.keys(HABITS)], names = Object.keys(BOTS).filter(b => (quick ? !['careful', 'breaker', 'map: idea only', 'map: promise,mend', 'map: mend,promise'].includes(b) : b !== 'careful' || process.env.CAREFUL)), all = [];

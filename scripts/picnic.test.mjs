@@ -48,7 +48,7 @@ test('playing a daily fills its own dish and adds the visitor, leaving other lin
   const cloth = blanket.panel.children[0], [head, slots, footer] = cloth.children, [visitor, prompt, share] = footer.children;
   assert.deepEqual(slots.children.map(node => [node.tag, node.href]), dailies.map(d => ['a', d.href]));
   assert.equal(head.children[1].textContent, '0 of 9 done');
-  assert.equal(prompt.textContent, 'Tap an empty plate to play.');
+  assert.equal(prompt.textContent, 'Win a daily or score in it to fill its plate.');
   assert.ok(visitor.hidden && share.hidden);
   dailies[3].done = true;
   blanket.draw(day, dailies);

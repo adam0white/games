@@ -17,6 +17,7 @@ import {
   telemetryNotice,
   telemetryToggle,
 } from '@adam0white/lab-kit';
+import { homePlay } from '../../../../experiments/kit/home.js';
 import { siteMark } from '../../../../experiments/kit/mark.js';
 import {
   advanceFrame,
@@ -718,6 +719,7 @@ export class Game {
       await this.continuity.recording();
       if (!this.current()) return;
       lab!.screen(climbScreen(c, 'climb'));
+      homePlay('rope', Date.now());
       if (c.over || sv.over) this.endClimb();
     } catch (error) {
       if (!this.current()) return;
@@ -3179,6 +3181,7 @@ export class Game {
           if (first) this.send(first, undefined, rest);
           this.closePage();
           lab!.screen(climbScreen(c, 'climb'));
+          homePlay('rope', Date.now());
           const opening = nextNote(this.disc, c);
           if (opening && !this.note) this.showNote(opening);
         });
@@ -3190,6 +3193,7 @@ export class Game {
             const plan = plans();
             this.closePage();
             lab!.screen(climbScreen(c, 'climb'));
+            homePlay('rope', Date.now());
             // The first choice of the day, made at the hut where everyone hears it (owner playtest 2026-10-18).
             if (!this.disc.unlocked.includes('promise')) this.disc.unlocked.push('promise');
             const promise: NewInput = { t: 'promise', hour: Number(b.dataset.hour) };

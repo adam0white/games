@@ -10,7 +10,8 @@ import { SMALL } from '/small/catalog.js';
 import { MAIN } from '/experiments/catalog.js';
 import { gameNames, rowsOf, labelsOf, shortWhen, OTHER } from '/you/rows.js';
 import { topBar } from '/all/top.js';
-import { privacyHref } from '/all/site.js';
+import { privacyHref, siteName } from '/all/site.js';
+import { withLang } from '/today/dailies.js';
 import { saveControls, saveGameHref } from '/you/save-controls.js';
 import { SAVE_WORDS } from '/you/words.js';
 
@@ -289,7 +290,9 @@ $('confirmYes').addEventListener('click', () => run(async () => { await deleteAc
 // Top right: Account (this page, so not a link) and the language menu (all/top.js).
 function drawWords() {
   apply();
+  document.title = `${t('title')} · ${siteName(lang())}`;
   $('privacy').href = privacyHref(lang());
+  $('back').href = withLang('/', lang());
   header.draw();
 }
 const header = topBar({ lang, pick: code => { setLang(code); drawWords(); render(); local.draw(); } });
