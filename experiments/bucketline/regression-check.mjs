@@ -2511,6 +2511,12 @@ async function taught1(s,lang,step='evening') {
   a.click('resume');
   return a;
 }
+async function taught2(s,lang) {
+  seed({...wins(1),paced:true,guidance:{step:'evening',seen:[]},campaignCurrent:save(s)});
+  const a=await page(lang);
+  a.click('resume');
+  return a;
+}
 for (const [lang,t] of Object.entries(tables)) {
   test(lang+' “pick X instead of Y” swaps exactly those two, and X is willing when a willing pair does as well',async()=>{
     let swaps=0;
@@ -2549,13 +2555,58 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.ok(refused>10,String(refused));
   });
   test(lang+' one bucket for two is said before a guided order goes, and Rest names what the well really gains',async()=>{
-    const s=[[5,4,5],[0,1,3],[2,2,5],[0,0,1],[3,2,3],[4,3,4]].reduce(play,start({fireId:'buckets',seed:42}));
-    const a=await taught1(s,lang);
-    a.click('roofs1'); a.click('crew0'); a.click('crew1');
-    assert.ok([t.guideSwap,t.guidePair].some(w=>spoken(a).startsWith(w.split('{')[0]) && w.split('{')[0]) || spoken(a)===fill(t.drySay,{name:shownNames[1]}) ,spoken(a));
+    let dry=0;
+    for (let n=1;n<=20;n++) for (let q=second(n);!q.outcome;) {
+      const roof=hottest(q), up=council(q,roof).flatMap((r,i)=>r.action==='line'?[i]:[]).slice(0,2);
+      if (up.length===2 && q.water===1) {
+        const c=await taught2(q,lang);
+        for (const id of ['roofs'+roof,'crew'+up[0],'crew'+up[1]]) c.click(id);
+        assert.ok(![t.guideSend,t.guideGo].includes(spoken(c)),spoken(c));
+        if (up.some(i=>spoken(c)===fill(t.drySay,{name:shownNames[i]}))) dry++;
+      }
+      q=play(q,up.length===2?[roof,...up]:[]);
+    }
+    assert.ok(dry,'the line about one bucket never came');
     for (const id of ['buckets','crust']) for (let q=start({fireId:id,seed:3});!q.outcome;q=play(q,choose(q))) {
       const b=await open(q,lang), gain=play(q,[]).water-q.water;
       assert.ok(b.get('fill').textContent.startsWith(gain?fill(t.fill,{n:gain}):t.fillFull),b.get('fill').textContent);
     }
   });
 }
+
+// The checks above read the hidden guide. This one obeys only the visible
+// sentence, and takes the hottest roof when no roof is named.
+test('someone who does only what the visible words and the hand say wins fires 1 and 2',async()=>{
+  const id=word=>shownNames.indexOf(word), won={};
+  for (const [fire,make,done] of [['buckets',first,0],['pasture',second,1]]) for (let n=1;n<=20;n++) {
+    let s=make(n);
+    seed({...(done?wins(1):{}),paced:true,guidance:{step:'evening',seen:[]},campaignCurrent:save(s)});
+    const a=await page();
+    a.click('resume');
+    while (!s.outcome) {
+      const named=l=>sites.find(i=>s.heat[i]<11 && (l.includes(shownNames[i]+'’s') || l.endsWith(shownNames[i]+'.')));
+      const line=spoken(a), hot=sites.filter(i=>s.heat[i]>0 && s.heat[i]<11).sort((x,y)=>s.heat[y]-s.heat[x])[0];
+      const roof=done && !s.turn?advice(s).roof:named(line) ?? hot;
+      if (roof>=0 && !/so rest|^Rest/.test(line)) {
+        a.click('roofs'+roof);
+        for (let k=0;k<8;k++) {
+          const l=spoken(a), pick=i=>inLine(a).includes(i) || a.click('crew'+i);
+          const free=/Pick (\w+) to free/.exec(l), swap=/Pick (\w+) instead of/.exec(l), two=/Pick (\w+) and (\w+)/.exec(l);
+          if (free && !inLine(a).includes(id(free[1]))) pick(id(free[1]));
+          else if (swap) pick(id(swap[1]));
+          else if (two) { pick(id(two[1])); pick(id(two[2])); }
+          else if (inLine(a).length<2) {
+            const next=sites.find(i=>!inLine(a).includes(i) && a.get('crew'+i).className==='yes');
+            if (next===undefined) break;
+            pick(next);
+          } else break;
+        }
+      }
+      a.click(inLine(a).length>1 && !a.get('send').disabled?'send':'fill');
+      s=replay(saved().campaignCurrent ?? saved().campaignLast);
+    }
+    won[fire]=(won[fire] ?? 0)+(s.outcome!=='lost');
+  }
+  assert.equal(won.buckets,20);
+  assert.ok(won.pasture>=16,'fire 2: '+won.pasture+' of 20');
+});

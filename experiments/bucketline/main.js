@@ -857,12 +857,14 @@ function scene(plan,preview) {
   // The engine lists the order by name, not by who was tapped first.
   const ids=pair.toSorted((a,b)=>a-b), done=i=>plan?.actions[ids.indexOf(i)] ?? replies[i].action;
   let point;
-  if (guiding && !pass && s.fireId==='buckets' && s.turn<2) {
+  // Fire 2 opens on the goat, so the hand shows the roof and then its owner.
+  if (guiding && !pass && (s.fireId==='buckets'?s.turn<2:!s.turn)) {
     if (!asked && s.heat.some(burning)) point={roof:post};
     else if (asked && pair.length<2) {
       // Someone from the pair the guide would praise, so it never has to take a pick back.
-      const best=advice(s).good.find(o=>o.roof===post && o.plan.actions.every(action=>action==='line') && pair.every(j=>o.move.slice(1,3).includes(j)));
-      const i=best?.move.slice(1,3).find(j=>!pair.includes(j)) ?? replies.findIndex((r,j)=>r.action==='line' && !pair.includes(j));
+      const {goat,good}=advice(s), fits=o=>o.roof===post && o.plan.actions.every(action=>action==='line' || action==='rescue') && pair.every(j=>o.move.slice(1,3).includes(j));
+      const best=good.find(fits), owner=goat && s.goat;
+      const i=best?.move.slice(1,3).includes(owner) && !pair.includes(owner)?owner:best?.move.slice(1,3).find(j=>!pair.includes(j)) ?? replies.findIndex((r,j)=>r.action==='line' && !pair.includes(j));
       if (i>=0) point={person:i};
     }
   }
@@ -910,7 +912,8 @@ function line() {
       if (!s.turn && no===undefined && (ok || !text)) return {text:t('guideSend')};
       // The home that falls is marked on the picture, so say what saves it.
       if (text) return {text:falls?change:text};
-      return no!==undefined?quote(no):{text:coach.tip(s,t)};
+      // Nobody at this roof does as well, so name the roof that matters.
+      return {text:coach.tip(s,t)};
     }
     const worn=sites.filter(i=>s.energy[i] && !preview.energy[i]);
     const first=[
@@ -965,12 +968,12 @@ function guided(s,tip,falling) {
   if (!lit) {
     if (kind==='hold') return t.count('waitSafe',toHold(s));
     if (kind!=='wet') return tip;
-    return s.water<2?t('guideLow',{name:names[roof]}):s.turn<4?t('guideWet',{name:names[roof]}):t('waitChoose');
+    return s.water<2?t('guideLow',{name:names[roof]}):!first || s.turn<4?t('guideWet',{name:names[roof]}):t('waitChoose');
   }
   if (first && s.turn===1 && s.heat[roof]>1 && s.heat[roof]<SPREAD) return t('guideNotch',{name:names[roof]});
-  // Three turns with a hand to follow. Then which roof is the player's choice,
-  // and the advice waits for their order.
-  if (s.turn>2 && lit+Number(threatened(s)>=0)>1 && ['cool','wet'].includes(kind)) return t('whichRoof');
+  // Three turns with a hand to follow. Then which roof is the player's choice
+  // on fire 1, which forgives it. On fire 2 the hottest roof often loses.
+  if (first && s.turn>2 && lit+Number(threatened(s)>=0)>1 && ['cool','wet'].includes(kind)) return t('whichRoof');
   return kind==='wet' && !s.heat[roof]?t('guideWet',{name:names[roof]}):coach.tip(s,t);
 }
 function sentence() {
