@@ -126,6 +126,7 @@ const distant = (s, d) => d >= s.L.far && d <= HOLD + (s.L.due - 1) * s.L.income
 export const friendFar = (s, line, f) => // planks to the friend with the line laid and its house seated
   reach({ ...s, table: [...s.table, ...line], hs: s.hs.map(h => h.c === line[line.length - 1] ? { ...h, seat: 1 } : h) })(f.c);
 export const friendIsFar = (s, line, f) => distant(s, friendFar(s, line, f));
+export const ribbonFor = (s, line, f) => openRibbons(s) < s.L.ribbons && s.turn <= s.L.turns - 2 && !f.seat && !f.left && friendIsFar(s, line, f); // can a ribbon be tied for this friend today?
 export function stepsFrom(s, c) { return walk(s.table, c, [c]).slice(); }
 
 // ---- one ask ----
@@ -216,7 +217,7 @@ export function ask(s, line, judge = answer) {
   if (own && a.action === 'theirs') replies.push('theirs');
   if (a.verdict === 'deferred' && h) { // a crown takes no gifts; a gift that would not move them is never on offer
     const f = s.hs[h.friend], moves = o => judge(who, why, o, s.led[w.p], !!own, s).verdict === 'assented';
-    if (openRibbons(s) < s.L.ribbons && s.turn <= s.L.turns - 2 && !f.seat && !f.left && friendIsFar(s, line, f) && moves('promise')) replies.push('promise');
+    if (ribbonFor(s, line, f) && moves('promise')) replies.push('promise');
     if (s.planks - price(s, line) >= s.L.mend && moves('mend')) replies.push('mend');
   }
   replies.push('stop');
