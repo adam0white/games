@@ -2041,6 +2041,7 @@ export class Game {
       ? m?.places.find((x) => x.id === L.pos.place)
       : m?.legs.find((x) => x.id === L.pos.leg);
     const behind = waitingFor(c);
+    const looking = m?.legs.find((x) => x.id === L.scouting?.leg);
     const way = behind.length
       ? `waiting for ${namesOf(behind)}`
       : L.move
@@ -2049,9 +2050,11 @@ export class Game {
           : 'walking down'
         : L.fixing
           ? `securing a rope until ${clock(L.fixing.until)}`
-          : haltReason(c) || L.near || L.follow
-            ? '' // The line above the mountain says why you stopped, or the next words say where you are going.
-            : 'standing still';
+          : looking
+            ? `looking at ${routeName(looking)} until ${clock(L.scouting?.until ?? c.minute)}`
+            : haltReason(c) || L.near || L.follow
+              ? '' // The line above the mountain says why you stopped, or the next words say where you are going.
+              : 'standing still';
     const packs = L.carrying.map((id) => memberOf(id).name);
     return `You: ${[way, at ? `${L.pos.place ? 'at' : 'on'} ${routeName(at)}` : ''].filter(Boolean).join(' ')}, ${L.rations === 0 ? 'no food left' : `${L.rations} ${L.rations === 1 ? 'meal' : 'meals'} left`}${packs.length ? `, carrying the pack${packs.length > 1 ? 's' : ''} of ${packs.join(' and ')}` : ''}.`;
   }
@@ -2065,6 +2068,9 @@ export class Game {
         .map((x) => memberOf(x.id).name);
       return `Stay with them moves you toward the person in the middle by height, and stops you when you are close or level. Each person chooses what to do.${deaf.length ? ` Cannot hear you: ${deaf.join(', ')}.` : ''}`;
     }
+    // A move ends both with nothing gained (`leaderGo`), and the journal does not say so afterwards.
+    if (c.leader.scouting) return 'If you move before then, you learn nothing about the way.';
+    if (c.leader.fixing) return 'If you move before then, the rope is not secured.';
     const id = c.leader.near ?? (c.leader.follow !== 'party' ? c.leader.follow : null);
     if (!id) return '';
     const mem = memberState(c, id);
