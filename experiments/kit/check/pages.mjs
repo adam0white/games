@@ -1627,6 +1627,7 @@ export const pageRuns = {
         await newer.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [key, saved]);
       } else await newer.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), ...v })), [key, saved]);
       await page.evaluate(() => { (document.getElementById('sound1') ?? document.getElementById('sound')).click(); });
+      await page.waitForLoadState('networkidle'); // WebKit reports a model load cut short as a page error
       await page.goto(`${base}/notes/button.js`); // the old tab closes: pagehide runs
       const after = await newer.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
       assert.equal(after.sound, false, `${path}: the sound choice is kept`);
