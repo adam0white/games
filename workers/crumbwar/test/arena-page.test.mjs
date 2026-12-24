@@ -1104,6 +1104,14 @@ for (const [lang, words] of Object.entries(tables)) {
     }
     assert.equal(guestCalls(p), 0);
     assert.equal(turnstile.rendered.length, 0);
+    const line = () => p.botRows()[0].querySelector('p').textContent;
+    assert.equal(line(), words['line-practice']);
+    localStorage.setItem('haul:coach-beaten', '1');
+    await p.press('reload');
+    assert.equal(line(), words['line-practice-2'], 'a beaten Coach names the second lesson');
+    p.network.guest = true;
+    await p.press('reload');
+    assert.equal(line(), words['line-practice'], "a guest's row opens the Arena's Coach");
   });
 
   for (const asks of [true, false]) {

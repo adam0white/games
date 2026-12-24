@@ -143,7 +143,9 @@ function drawBots() {
     row.className = bot.id === next?.id ? 'next' : bot.unlocked ? '' : 'locked';
     title.textContent = [botLabel(bot.id, bot.elo), bot.won && t('passed'), bot.id === next?.id && t('next')].filter(Boolean).join(' · ');
     const line = document.createElement('p');
-    line.textContent = t(bot.id === 'practice' || bot.beaten ? 'line-' + bot.id : 'hiddenHabit');
+    // Without a guest this row opens the Coach match inside the page, which moves on after a win.
+    const second = bot.id === 'practice' && !lobby && read('haul:coach-beaten') === '1' ? '-2' : '';
+    line.textContent = t(bot.id === 'practice' || bot.beaten ? 'line-' + bot.id + second : 'hiddenHabit');
     const availability = document.createElement('small');
     availability.textContent = bot.unlocked ? t(bot.reason)
       : t('unlockBy', { previous: botName(rows[i - 1].id), elo: bot.unlockElo });

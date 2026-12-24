@@ -686,6 +686,18 @@ The first visit was already unrated and free of the check: its one button is the
 - **Haul's Coach advice.** The loss line names the second the rope opens on that table: 9 or 11.
 - **Older Safari.** Page code does not use `AbortSignal.any`; Safari has it only since 17.4.
 
+### Coach's second lesson, 2026-12-23
+
+Coach sent the same four orders every match, so ten ants at four seconds always won and Coach had nothing left to teach.
+
+- **Change.** After a player's first win, the Coach match inside the page sends 12 ants at eight seconds instead of six. The
+  other three orders stay. The result card announces it. `haul:coach-beaten` in local storage remembers the win, and a later
+  loss does not bring the first lesson back.
+- **Measured** in simulation, 15 seeds a round for rounds 1 to 6. The old plan, ten at four seconds, loses rounds 1 and 2 and
+  wins the later ones. Twelve at four seconds wins every match, and still does at five seconds but not at six, so that is the tip after a loss. The line "send
+  more than Coach before the rope opens" is left out there: orders that late lose.
+- **Unchanged.** The Arena's Coach and the bot calibration use the first lesson. Recordings carry `coachLesson` 1 or 2.
+
 ### Haul bots v4, 2026-12-01
 
 - **Tug, Tempo and Marshal answer an early full-crew pull.** A fixed "20 ants at 3–5 s" beat each of them 84–100% of the time. Each bot now reads only what a player sees (the opponent's rope count and crew changes) and reacts no sooner than half a second later (10 ticks), as `rules.js` requires. `calibration/fixed-openings.mjs` reruns 23 fixed openings on fresh seeds and fails if any scores above 0.70 against Tug, 0.60 against Tempo or 0.50 against Marshal. `calibration/cues.mjs` plays each bot's published loss cue and checks it still wins.
