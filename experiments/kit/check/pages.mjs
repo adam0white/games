@@ -1600,6 +1600,45 @@ export const pageRuns = {
     if (engine.name() !== 'chromium') return console.log('skip cinderhill keys: Tab play is checked in Chromium only');
     await keyPlay(engine, `${base}/cinderhill/?labRunSource=agent&seed=7`, page => playByKeys(page), { init: watch });
   },
+  // An old tab must not write its own copy of a save over a newer one (lab-fcn). For each game: a tab loads, a second page
+  // stores newer progress, then the old tab changes the sound and closes. Storage events are stopped in the old tab, as in a
+  // tab the phone froze, so only the game's own re-read can save the progress.
+  async 'stale tabs'(page, { base, until }) {
+    const day = '2026-12-01', K = 'ant-promotion:v1';
+    const cases = [
+      ['kitchen/', 'kitchen-save', { v: 1, coins: 777, tier: 1, day: 5, served: 40, best: 9, tutorial: true, sound: true, dayAtTier: 1 }],
+      ['small/thankful/', 'thankful:v1', { v: 1, days: { [day]: [{ k: 'spark', t: 'newer' }] }, look: 'garden', sound: true }],
+      ['ducklings/', 'ducklings-save', { v: 1, sound: true, opened: 3, stars: { 1: 3, 2: 2 }, taught: true }],
+      ['duel/', 'duel-save', { v: 1, sound: true, matches: 9, friend: { side: 1, run: 2, best: 4 }, solo: { easy: { won: 3, run: 1, best: 2 }, medium: { won: 1, run: 0, best: 1 }, hard: { won: 0, run: 0, best: 0 } } }],
+      ['small/night-bells/', 'night-bells:save', { v: 1, stars: [3, 2, 0], best: 60, sound: true, tries: 4, look: 'amber' }],
+      ['ant-promotion/', K, { stack: [0, 1], xp: 2, sound: true, look: 1, seen: [0, 1], wild: true, nem: null, trophies: [], gens: 0, old: [], revision: 7 }],
+    ];
+    await page.addInitScript(() => addEventListener('storage', e => e.stopImmediatePropagation(), true));
+    const newer = await page.context().newPage(); await newer.goto(`${base}/notes/button.js`);
+    for (const [path, key, saved] of cases) {
+      await page.goto(`${base}/${path}?lang=en&labRunSource=agent`);
+      const sound = () => document.getElementById('sound1') ?? document.getElementById('sound');
+      await until(page, sound, `${path}: the sound button`); await until(page, () => (document.getElementById('sound1') ?? document.getElementById('sound')).textContent.trim(), `${path}: its label`);
+      if (key === K) { // a climb under way: its close is what wrote the old ant back
+        await page.evaluate(() => document.getElementById('continue').click());
+        await until(page, () => window.__ant.mode === 'play', 'the old tab is climbing');
+      }
+      if (key === 'thankful:v1' || key === K) { // forms and kinds are the game's own: change what it wrote, not a guess at it
+        await newer.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [key, saved]);
+      } else await newer.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), ...v })), [key, saved]);
+      await page.evaluate(() => { (document.getElementById('sound1') ?? document.getElementById('sound')).click(); });
+      await page.waitForLoadState('networkidle'); // WebKit reports a model load cut short as a page error
+      await page.goto(`${base}/notes/button.js`); // the old tab closes: pagehide runs
+      const after = await newer.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
+      assert.equal(after.sound, false, `${path}: the sound choice is kept`);
+      const { sound: _, ...progress } = saved;
+      for (const field of Object.keys(progress)) {
+        const got = field === 'stars' && Array.isArray(after.stars) ? after.stars.slice(0, progress.stars.length) : after[field];
+        assert.deepEqual(got, progress[field], `${path}: ${field} as the newer tab stored it`);
+      }
+    }
+    await newer.close();
+  },
   async 'cinderhill speed'(page, { base, until }) {
     // 4x view speed runs about four times the ticks a second, and the game it makes is the one a 1x replay of the
     // same orders makes (Host in Node, here): the speed is the page's, not the sim's.
