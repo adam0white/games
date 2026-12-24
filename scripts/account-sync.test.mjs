@@ -1699,3 +1699,28 @@ test('a sign-out passed over while the server answered is still a sign-out, and 
     assert.equal(store.getItem('lantern-night'), '3');
   }
 });
+
+test('settings taken only in part are not this device\'s own change', async () => {
+  for (const moved of [false, true]) {
+    const s = server(), a = signedIn({ 'kit:lang': 'en', 'kit:music': '1' }), b = signedIn({ 'kit:lang': 'en', 'kit:music': '1', 'kit:mine': 'x' }); await sync(a, s); await sync(b, s); await sync(a, s);
+    a.setItem('kit:lang', 'tr'); a.setItem('kit:music', '0'); a.setItem('kit:new', 'n'); await sync(a, s);
+    await dies(b, 'kit:lang', () => sync(b, s));
+    assert.equal(b.getItem('kit:music'), '1', 'not written yet');
+    b.setItem('kit:mine', 'y'); // changed here since: that one is
+    if (moved) { a.setItem('kit:lang', 'de'); await sync(a, s); }
+    await sync(b, s); await sync(a, s);
+    const want = { 'kit:lang': moved ? 'de' : 'tr', 'kit:music': '0', 'kit:new': 'n', 'kit:mine': 'y' };
+    for (const got of [Object.fromEntries(a.map), Object.fromEntries(b.map), (await s.body('site')).localStorage]) for (const [k, v] of Object.entries(want)) assert.equal(got[k], v, k);
+    assert.equal(JSON.parse(b.getItem(RECORD)).groups.site.pend, undefined);
+  }
+});
+
+test('a pass or a pick that waited while another tab signed out asks the server nothing', async () => {
+  for (const work of [(store, srv) => syncAccount({ storage: store, fetch: srv.fetch, turns }), (store, srv) => settleConflict('lantern', 'keep', 1, { storage: store, fetch: srv.fetch, turns }).catch(e => ({ signedIn: false, e }))]) {
+    const srv = server(), store = signedIn({ 'lantern-night': '3' }), wait = gate(), began = gate();
+    const leaving = turn(store, async () => { began.open(); await wait.opened; store.removeItem(RECORD); }, turns);
+    await began.opened; const pass = work(store, srv); wait.open(); await leaving;
+    assert.equal((await pass).signedIn, false);
+    assert.deepEqual(srv.log, []);
+  }
+});

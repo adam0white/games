@@ -332,6 +332,14 @@ const TAKE_FIELDS = ['p', 'w', 'pk', 'tk', 'pg', 'tp', 'had'];
 // finds that content here and finishes the take, or finds something else and asks the player: with `pend` a game here
 // may be half the account's copy, so it is never sent on the record's word.
 const pending = (slug, v, h, group, mark, now) => ({ v, h, t: now, ...siteRecord(slug, group), ...mark, pend: true });
+// The base of the site group's merge. After a take that was cut off, a setting still as it was before the take was not
+// written yet: it is not this device's change.
+const siteBase = (R, here) => {
+  if (!R?.pend || !R.k) return R?.k ?? null;
+  const base = { ...R.k }, now = keyHashes(here), was = R.pk ?? {};
+  for (const key of new Set([...Object.keys(base), ...Object.keys(was)])) if (now[key] === was[key]) { if (key in was) base[key] = was[key]; else delete base[key]; }
+  return base;
+};
 // Tells an open page of the game a take just wrote to reload (kit/took.js), so its old state is not written back. Best
 // effort: storage that refuses it changes nothing else.
 const announceTake = (storage, slug, now) => { try { storage.setItem(TOOK, JSON.stringify({ slug, at: now })); } catch { /* storage full or blocked */ } };
@@ -362,6 +370,7 @@ async function syncPass(step, { storage, fetch, keepalive = false, sendOnly = fa
   const ask = (path, o = opts) => { step(); return api(path, o); };
   // The record is stored as each group settles, so a pass that stops leaves what it did. False: storage refused it.
   const store = () => { step(); try { storage.setItem(RECORD, JSON.stringify(record)); return true; } catch { return false; } };
+  if (storage.getItem(RECORD) === null) return { signedIn: false }; // signed out while this pass waited: ask nothing
   const st = await ask('state');
   if (st.status === 401) { step(); storage.removeItem(RECORD); return { signedIn: false, ended: true }; }
   if (!st.ok) throw new ApiError(st.status, st.data);
@@ -467,7 +476,7 @@ async function syncPass(step, { storage, fetch, keepalive = false, sendOnly = fa
     const L = local[slug], R = record.groups[slug], reset = resetOf(slug);
     // A reset asks before this browser's new save replaces the account's. With no copy there, it is a first upload.
     const action = reset && server[slug] && L?.real && planned !== 'big' ? 'ask'
-      : planned === 'send' && R?.pend && server[slug] && slug !== SITE ? 'compare' : planned;
+      : planned === 'send' && R?.pend && server[slug] ? (slug === SITE ? 'merge' : 'compare') : planned;
     const justSend = sendOnly && !(settings && (slug === SITE || slug === WATCH_SCENE_GROUP));
     if (action === 'take' && slug === WATCH_SCENE_GROUP && (justSend || reset)) continue;
     if (action === 'take' && justSend) {
@@ -527,13 +536,13 @@ async function syncPass(step, { storage, fetch, keepalive = false, sendOnly = fa
         // After a take a change here may be an open tab's old state: never sent without the player.
         else if (action === 'ask') conflict(slug, L, group, v);
         // The server still holds what this device last synced: only this device changed (a 409 for a version bump).
-        else if (R && h === R.h && !(R.pend && slug !== SITE)) await send(slug, L.group, v, L.h);
+        else if (R && h === R.h && !R.pend) await send(slug, L.group, v, L.h);
         // The server holds an upload of this browser whose answer was lost: the same, once that is on record.
         else if (R?.up !== undefined && h === R.up && slug !== SITE) { keep(slug, v, h, group); await send(slug, L.group, v, L.h); }
         else if (slug !== SITE && !realSave(slug, group)) { if (await unchanged(slug, L)) await send(slug, L.group, v, L.h); }
         else if (action === 'merge') {
           if (!(await unchanged(slug, L))) continue;
-          const result = mergeSite(L.group, group, R?.k ?? null, { clubsBase: R?.cc ?? null });
+          const result = mergeSite(L.group, group, siteBase(R, L.group), { clubsBase: R?.cc ?? null });
           const merged = own(slug, result);
           await applyGroup(slug, merged, storage, { same: () => unchanged(slug, L), step });
           // Friends' clubs the merge would drop or bring back: the other settings came in, this device's clubs stay, and
@@ -567,6 +576,7 @@ async function settlePick(step, slug, pick, { storage, fetch, now: clock = Date.
   const opts = { fetch };
   const ask = (path, o = opts) => { step(); return api(path, o); };
   const store = () => { step(); storage.setItem(RECORD, JSON.stringify(record)); };
+  if (storage.getItem(RECORD) === null) throw new Error('signed out');
   const r = await ask(`group/${slug}`);
   if (!r.ok) throw new ApiError(r.status, r.data);
   const record = readRecord(storage.getItem(RECORD)); // after the first answer, as in syncPass
@@ -583,7 +593,7 @@ async function settlePick(step, slug, pick, { storage, fetch, now: clock = Date.
     // The friends' clubs card: the other settings merge as on every pass; the clubs are the side the player picked.
     if (pick !== 'keep' && pick !== 'use') throw new Error(`unknown pick ${pick}`);
     const R = record.groups[SITE];
-    const merged = own(SITE, mergeSite(here, own(SITE, await decodeBody(r.data.body)), R?.k ?? null, { clubsBase: R?.cc ?? null, clubs: pick === 'keep' ? 'here' : 'account' }));
+    const merged = own(SITE, mergeSite(here, own(SITE, await decodeBody(r.data.body)), siteBase(R, here), { clubsBase: R?.cc ?? null, clubs: pick === 'keep' ? 'here' : 'account' }));
     await applyGroup(SITE, merged, storage, { same, step });
     const put = await ask(`group/${SITE}`, { ...opts, method: 'PUT', body: { base: r.data.version, body: await encodeBody(merged) } });
     if (!put.ok) throw new ApiError(put.status, put.data);
