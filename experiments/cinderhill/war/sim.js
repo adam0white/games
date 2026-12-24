@@ -17,7 +17,7 @@ import { angleOf } from '../sim/math.js';
 import { hashArray, hashInt, finish } from '../sim/hash.js';
 import { generate } from './world.js';
 
-export const WAR_VERSION = 9;
+export const WAR_VERSION = 10;
 export const TICK_HZ = 20;
 export { MAT, SURFACE, NEST };
 
@@ -1105,7 +1105,7 @@ export class Sim {
       const p = this.pileNear(c);
       if (p >= 0) {
         this.carry[i] = this.pileKind[p] === FOOD.PROTEIN ? CARRY.PROTEIN : CARRY.SUGAR;
-        if (this.pileKind[p] === FOOD.PROTEIN && this.fallen && this.mission.goals.carry) { const sw = this.L.sw, pc = this.pileCell[p], bc = this.beast[1]; if (Math.abs(pc % sw - bc % sw) <= 1 && Math.abs(Math.floor(pc / sw) - Math.floor(bc / sw)) <= 1) this.carry[i] |= CARRY.PRIZE; }
+        if (this.pileKind[p] === FOOD.PROTEIN && this.fallen && this.mission.goals.carry) { const sw = this.L.sw, pc = this.pileCell[p], bc = this.beast[1]; const px = pc % sw - bc % sw; if (px <= 1 && px >= -1 - this.half(bc) && Math.abs(Math.floor(pc / sw) - Math.floor(bc / sw)) <= 1) this.carry[i] |= CARRY.PRIZE; }
         if (--this.pileAmount[p] === 0) { this.event(EVENT.PILE_EMPTY, p); this.pileCell[p] = -1; }
         this.task[i] = TASK.BACK; this.since[i] = 0;
         return c;
@@ -1164,12 +1164,13 @@ export class Sim {
     return best;
   }
 
-  /** Add food at a surface cell: to a pile of that kind within a cell, or as a new pile. */
-  drop(c, kind, amount, reclaim = false) {
+  /** Add food at a surface cell: to a pile of that kind within a cell, or as a new pile (`apart`: always as a new one). */
+  drop(c, kind, amount, reclaim = false, apart = false) {
     const sw = this.L.sw, x = c % sw, y = Math.floor(c / sw);
     let free = -1;
     for (let p = 0; p < MAX_PILES; p++) {
       if (this.pileAmount[p] <= 0) { if (free < 0) free = p; continue; }
+      if (apart) continue;
       const pc = this.pileCell[p];
       if (this.pileKind[p] === kind && Math.abs((pc % sw) - x) <= 1 && Math.abs(Math.floor(pc / sw) - y) <= 1) { this.pileAmount[p] += amount; return p; }
     }
@@ -1234,7 +1235,7 @@ export class Sim {
       }
       // No ant to bite: the beast, if she is beside it. Its body takes more bites in a window than an ant's.
       if (layer !== NEST && this.beast[0] > 0 && this.beast[2] < this.mission.beast.press) {
-        const bc = this.beast[1], bx = ((bc % L.sw) << 8) + 128, byy = (Math.floor(bc / L.sw) << 8) + 128;
+        const bc = this.beast[1], bx = ((bc % L.sw) << 8) + 128 - 128 * this.half(bc), byy = (Math.floor(bc / L.sw) << 8) + 128;
         if (est(this.x[i] - bx, this.y[i] - byy) <= reach + this.mission.beast.girth) {
           const d = Math.min(this.beast[0], this.stat[t].bite[this.caste[i]]);
           this.beast[0] -= d; this.beast[2]++; cg[t * CG.SIZE + CG.HARM] += d; this.cool[i] = C.BITE_EVERY - 1 + below(this.rng, STREAM.ants, 3);
@@ -1254,9 +1255,9 @@ export class Sim {
 
   /** The beast bites the ants nearest it, of either colony: `hits` of them within `range` cells, `bite` each. */
   beastBites() {
-    const B = this.mission.beast, L = this.L, bc = this.beast[1], cx = bc % L.sw, cy = Math.floor(bc / L.sw), bx = (cx << 8) + 128, by = (cy << 8) + 128, R = B.range;
+    const B = this.mission.beast, L = this.L, bc = this.beast[1], cx = bc % L.sw, cy = Math.floor(bc / L.sw), half = this.half(bc), bx = (cx << 8) + 128 - 128 * half, by = (cy << 8) + 128, R = B.range;
     const near = [], d = j => est(this.x[j] - bx, this.y[j] - by);
-    for (let oy = -R; oy <= R; oy++) for (let ox = -R; ox <= R; ox++) {
+    for (let oy = -R; oy <= R; oy++) for (let ox = -R - half; ox <= R; ox++) {
       const cc = cellAt(L, SURFACE, cx + ox, cy + oy); if (cc < 0) continue;
       for (let j = this.head[cc]; j >= 0; j = this.nextAnt[j]) if (this.hp[j] > 0 && d(j) <= R * 256 + 128) near.push(j);
     }
@@ -1357,7 +1358,9 @@ export class Sim {
     const cg = this.cg, B = this.mission.beast;
     const score = t => cg[t * CG.SIZE + CG.HARM] * 4096 + cg[t * CG.SIZE + CG.ADULTS]; // equal harm: the larger hill, as at dusk
     let best = 0; for (let t = 1; t < TEAMS; t++) if (score(t) > score(best)) best = t;
-    this.drop(this.beast[1], FOOD.PROTEIN, B.meat, !!this.mission.goals.carry);
+    const half = this.half(this.beast[1]), prize = !!this.mission.goals.carry; // on the middle line: half its meat to either side
+    if (half) this.drop(this.beast[1] - 1, FOOD.PROTEIN, B.meat >> 1, prize, true);
+    this.drop(this.beast[1], FOOD.PROTEIN, half ? B.meat - (B.meat >> 1) : B.meat, prize, !!half);
     this.event(EVENT.BEAST_DEAD, this.beast[1], best);
     // Where the mission says `carry`, the fall ends nothing: the body is the prize, and the hill that hurt it more starts `lead` loads ahead.
     if (this.mission.goals.carry) { for (let t = 0; t < TEAMS; t++) cg[t * CG.SIZE + CG.MEAT0] = t === best ? this.mission.goals.lead | 0 : 0; return; }
@@ -1392,6 +1395,12 @@ export class Sim {
     }
   }
 
+  /** The field is an even number of cells wide, so its middle line runs between two cells. A thing standing on that line (a
+   *  site, the beast) is kept as the right-hand cell of the two and is as far from either door: `half` is 1 for such a cell,
+   *  and `ownCell` is the cell of the two on colony t's side, where her trail to it ends. */
+  half(c) { return c % this.L.sw === this.L.sw >> 1 ? 1 : 0; }
+  ownCell(t, c) { return this.half(c) && this.door[t] % this.L.sw < this.L.sw >> 1 ? c - 1 : c; }
+
   /** Once a second: a site is held by the colony with at least SITE_MIN ants within SITE_R cells of it and more than the
    *  other; a holder keeps it while she has any ant there and is not outnumbered. A held site pays its holder a point. */
   paySites() {
@@ -1399,7 +1408,7 @@ export class Sim {
     for (let i = 0; i < this.n; i++) {
       if (this.hp[i] === 0 || this.layer[i] !== 0) continue;
       const x = this.x[i] >> 8, y = this.y[i] >> 8;
-      for (let k = 0; k < S; k++) { const c = this.sites[k]; if (Math.abs(x - (c % sw)) <= C.SITE_R && Math.abs(y - Math.floor(c / sw)) <= C.SITE_R) count[k * TEAMS + this.team[i]]++; }
+      for (let k = 0; k < S; k++) { const c = this.sites[k], cx = c % sw; if (x <= cx + C.SITE_R && x >= cx - C.SITE_R - this.half(c) && Math.abs(y - Math.floor(c / sw)) <= C.SITE_R) count[k * TEAMS + this.team[i]]++; }
     }
     for (let k = 0; k < S; k++) {
       let best = -1, most = 0, tie = false;

@@ -301,6 +301,18 @@ function setScreen(s) {
   document.body.classList.toggle('playing', s !== 'menu');
   tuneSong();
 }
+// The piles as the player sees them. A pile on the middle line is two halves in the sim, one cell for each hill: while both
+// have food they are one pile, drawn between the two cells.
+const twin = p => { const c = sim.pileCell[p], left = sim.half(c) ? c - 1 : c; if (!sim.half(left + 1)) return -1; const o = left === c ? c + 1 : left; for (let q = 0; q < MAX_PILES; q++) if (sim.pileAmount[q] > 0 && sim.pileCell[q] === o && sim.pileKind[q] === sim.pileKind[p]) return q; return -1; };
+function seenPiles() {
+  const out = [];
+  for (let p = 0; p < MAX_PILES; p++) {
+    if (sim.pileAmount[p] <= 0) continue;
+    const c = sim.pileCell[p], q = twin(p); if (q >= 0 && sim.pileCell[q] < c) continue; // the left half stands for both
+    out.push({ x: c % L0.sw + (q >= 0 ? 0.5 : 0), y: Math.floor(c / L0.sw), amount: sim.pileAmount[p] + (q >= 0 ? sim.pileAmount[q] : 0), kind: sim.pileKind[p] ? 1 : 0 });
+  }
+  return out;
+}
 function nearestFood(door, kind) {
   let nearest = null, best = Infinity;
   for (let p = 0; p < MAX_PILES; p++) {
@@ -590,7 +602,7 @@ function snapEnd(x, y, kind) {
   const sw = L0.sw; let best = null, bd = SNAP + 1;
   const tryAt = (c, reach = SNAP) => { if (c < 0 || c >= L0.nestBase) return; const cx = c % sw, cy = Math.floor(c / sw), d = Math.max(Math.abs(cx - x), Math.abs(cy - y)); if (d >= bd || d > reach) return; for (let k = 1; k < d; k++) if (sim.mat[Math.round(y + (cy - y) * k / d) * sw + Math.round(x + (cx - x) * k / d)] !== MAT.OPEN) return; bd = d; best = [cx, cy]; };
   if (kind === KIND.FORAGE) { for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0) tryAt(sim.pileCell[p]); }
-  else { tryAt(sim.door[FOE], 3); /* a raid drawn to stand off their door stays a stand-off: only a trail that all but touches it goes in */ for (const c of sim.sites) tryAt(c); if (sim.beast[0] > 0) tryAt(sim.beast[1]); }
+  else { tryAt(sim.door[FOE], 3); /* a raid drawn to stand off their door stays a stand-off: only a trail that all but touches it goes in */ for (const c of sim.sites) tryAt(sim.ownCell(ME, c)); if (sim.beast[0] > 0) tryAt(sim.ownCell(ME, sim.beast[1])); }
   return best && bd > 0 ? best : null;
 }
 const trailMid = new Map();
@@ -609,11 +621,11 @@ function pickTrailAt(sx, sy) {
     const w = toWorld(sx, sy), x = Math.floor(w.x), y = Math.floor(w.y);
     const fd = doorXY(FOE), nearDoor = Math.abs(w.x - fd.x) <= 6 && Math.abs(w.y - fd.y) <= 6 || (() => { const b = toScreen(fd.x, fd.y, 3.2); return Math.abs(b.x - sx) < 34 && Math.abs(b.y - sy) < 20; })();
     if (tool === 'raid' && nearDoor) { const p2 = [Math.floor(fd.x), Math.floor(fd.y)]; pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.RAID, level: sim.mission.goals.haul ? 3 : 2, points: p2 }), points: p2, kind: KIND.RAID }); }
-    else if (tool === 'raid' && sim.beast[0] > 0 && (() => { const bc = sim.beast[1], b = toScreen(bc % L0.sw + 0.5, Math.floor(bc / L0.sw) + 0.5, 1); return Math.abs(w.x - bc % L0.sw) <= 4 && Math.abs(w.y - Math.floor(bc / L0.sw)) <= 4 || Math.hypot(b.x - sx, b.y - sy) < 44; })()) { const bc = sim.beast[1], p2 = [bc % L0.sw, Math.floor(bc / L0.sw)]; pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.RAID, level: 2, points: p2 }), points: p2, kind: KIND.RAID }); toast(g(ME, CG.MAJORS) ? 'Half your soldiers go for the beetle. Tap the trail to send more.' : 'A raid trail to the beetle. You have no soldiers yet: raise some in the Nest.', 3200); }
+    else if (tool === 'raid' && sim.beast[0] > 0 && (() => { const bc = sim.beast[1], b = toScreen(bc % L0.sw + 0.5, Math.floor(bc / L0.sw) + 0.5, 1); return Math.abs(w.x - bc % L0.sw) <= 4 && Math.abs(w.y - Math.floor(bc / L0.sw)) <= 4 || Math.hypot(b.x - sx, b.y - sy) < 44; })()) { const bc = sim.ownCell(ME, sim.beast[1]), p2 = [bc % L0.sw, Math.floor(bc / L0.sw)]; pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.RAID, level: 2, points: p2 }), points: p2, kind: KIND.RAID }); toast(g(ME, CG.MAJORS) ? 'Half your soldiers go for the beetle. Tap the trail to send more.' : 'A raid trail to the beetle. You have no soldiers yet: raise some in the Nest.', 3200); }
     else if (tool === 'raid') pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.RAID, level: 2, points: [x, y] }), points: [x, y], kind: KIND.RAID });
     else if (tool === 'trail') {
       // The nearest pile to the tap, not the first in the list: beside the fallen beetle lies other meat, and only the beetle's own counts.
-      let best = -1, bd = 99; const bc = sim.fallen ? sim.beast[1] : -1;
+      let best = -1, bd = 99; const bc = sim.fallen ? sim.ownCell(ME, sim.beast[1]) : -1;
       for (let p = 0; p < MAX_PILES; p++) { if (sim.pileAmount[p] <= 0) continue; const c = sim.pileCell[p], px = c % L0.sw, py = Math.floor(c / L0.sw); if (Math.abs(px - x) > 2 || Math.abs(py - y) > 2) continue; const d = c === bc ? -1 : Math.abs(px - x) + Math.abs(py - y); if (d < bd) { bd = d; best = p; } }
       if (best >= 0) { const c = sim.pileCell[best], px = c % L0.sw, py = Math.floor(c / L0.sw); pending.push({ id: order({ type: CMD.TRAIL, kind: KIND.FORAGE, level: 2, points: [px, py] }), points: [px, py], kind: KIND.FORAGE }); }
     }
@@ -788,7 +800,7 @@ function seeNestRing() {
 }
 function sayAt(x, y) {
   const c = y * L0.sw + x, beetle = sim.beast[0] > 0 && Math.hypot(x - sim.beast[1] % L0.sw, y - Math.floor(sim.beast[1] / L0.sw)) < 3; // about its drawn size
-  for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0 && sim.pileCell[p] === c) return `${sim.pileKind[p] === FOOD.PROTEIN ? 'meat' : 'seeds'}, ${sim.pileAmount[p]} left${beetle ? ', by the beetle' : ''}`;
+  for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0 && sim.pileCell[p] === c) return `${sim.pileKind[p] === FOOD.PROTEIN ? 'meat' : 'seeds'}, ${sim.pileAmount[p] + (twin(p) >= 0 ? sim.pileAmount[twin(p)] : 0)} left${beetle ? ', by the beetle' : ''}`;
   if (c === sim.door[ME]) return 'your door';
   if (c === sim.door[FOE]) return 'the rival door';
   if (beetle) return 'the beetle';
@@ -1237,7 +1249,7 @@ function drawMini() {
   const w = L0.sw, h = L0.sh;
   if (!miniBase || miniBase.sim !== sim) { const img = mctx.createImageData(w, h); for (let i = 0; i < w * h; i++) { const m = sim.mat[i], o = i * 4, c = garden() ? (m === MAT.WATER ? [44, 128, 140] : m === MAT.STONE ? [150, 146, 160] : [40, 66, 48]) : m === MAT.WATER ? [40, 74, 110] : m === MAT.STONE ? [96, 92, 90] : [52, 44, 40]; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; } miniBase = { sim, img }; }
   mctx.putImageData(miniBase.img, 0, 0);
-  for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0) { const c = sim.pileCell[p], r = sim.pileAmount[p] > 40 ? 2.4 : 1.4; mctx.fillStyle = sim.pileKind[p] ? '#e0603c' : '#f3d77a'; mctx.beginPath(); mctx.arc(c % w + 0.5, Math.floor(c / w) + 0.5, r, 0, 7); mctx.fill(); }
+  for (const p of seenPiles()) { mctx.fillStyle = p.kind ? '#e0603c' : '#f3d77a'; mctx.beginPath(); mctx.arc(p.x + 0.5, p.y + 0.5, p.amount > 40 ? 2.4 : 1.4, 0, 7); mctx.fill(); }
   for (let i = 0; i < sim.n; i++) if (sim.layer[i] === 0) { mctx.fillStyle = sim.team[i] !== ME ? '#6aa8ff' : '#ff9a30'; mctx.fillRect((sim.x[i] >> 8) - 0.3, (sim.y[i] >> 8) - 0.3, 2, 2); }
   if (sim.beast[1] >= 0 && sim.beast[0] > 0) { mctx.fillStyle = '#ff6048'; mctx.beginPath(); mctx.arc(sim.beast[1] % w, Math.floor(sim.beast[1] / w), 3, 0, 7); mctx.fill(); }
   for (let k = 0; k < sim.sites.length; k++) { const c = sim.sites[k], hold = sim.siteHold[k]; mctx.fillStyle = hold === ME ? '#ffb057' : hold === FOE ? '#8fb0ff' : '#e8e0d6'; mctx.fillRect(c % w - 2, Math.floor(c / w) - 4, 4, 8); }
@@ -1274,7 +1286,7 @@ function drawOverlay(now) {
     }
     // The beast: a great beetle that never leaves its cell, the ground it can reach, and its health over it.
     if (sim.beast[1] >= 0 && sim.beast[0] > 0) {
-      const bc = sim.beast[1], B = sim.mission.beast, x = bc % L0.sw + 0.5, y = Math.floor(bc / L0.sw) + 0.5, p = toScreen(x, y, 0.6), q = toScreen(x + 1, y, 0.6), r2 = toScreen(x, y + 1, 0.6);
+      const bc = sim.beast[1], B = sim.mission.beast, x = bc % L0.sw + 0.5 - sim.half(bc) / 2, y = Math.floor(bc / L0.sw) + 0.5, p = toScreen(x, y, 0.6), q = toScreen(x + 1, y, 0.6), r2 = toScreen(x, y + 1, 0.6);
       if (p.s) {
         const ux = (q.x - p.x) * 1.7, uy = (q.y - p.y) * 1.7, vx = (r2.x - p.x) * 1.7, vy = (r2.y - p.y) * 1.7, lunge = Math.max(0, 1 - (now - beastBit) / 260), t = now / 400;
         ctx.strokeStyle = 'rgba(255, 96, 72, 0.5)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]); ctx.beginPath();
@@ -1295,7 +1307,7 @@ function drawOverlay(now) {
     }
     // Standing stones: the ground they claim, and a stone in the colour of the colony that holds it.
     for (let k = 0; k < sim.sites.length; k++) {
-      const c = sim.sites[k], x = c % L0.sw + 0.5, y = Math.floor(c / L0.sw) + 0.5, hold = sim.siteHold[k], col = hold === ME ? '#ffb057' : hold === FOE ? '#8fb0ff' : '#d8cfc4';
+      const c = sim.sites[k], x = c % L0.sw + 0.5 - sim.half(c) / 2, /* a stone on the middle line stands between its two cells */ y = Math.floor(c / L0.sw) + 0.5, hold = sim.siteHold[k], col = hold === ME ? '#ffb057' : hold === FOE ? '#8fb0ff' : '#d8cfc4';
       const top = toScreen(x, y, 5), foot = toScreen(x, y, 0); if (!foot.s) continue;
       ctx.strokeStyle = col; ctx.lineWidth = hold < 0 ? 1.5 : 2.5; ctx.setLineDash(hold < 0 ? [5, 5] : []); ctx.beginPath();
       for (let a = 0; a <= 24; a++) { const q = toScreen(x + Math.cos(a * 0.2618) * (C.SITE_R + 0.5), y + Math.sin(a * 0.2618) * (C.SITE_R + 0.5), 0); if (a) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }
@@ -1515,8 +1527,8 @@ function frame(now) {
   if (screen !== 'paused') { ambient(dt); stepParts(dt); }
   shake = CALM ? 0 : Math.max(0, shake - dt);
   if (shake) { eye.ex += rnd(shake * 0.6); eye.ey += rnd(shake * 0.6); }
-  const piles = [];
-  for (let p = 0; p < MAX_PILES; p++) if (sim.pileAmount[p] > 0) { const c = sim.pileCell[p], x = c % L0.sw, y = Math.floor(c / L0.sw); piles.push({ x, y, amount: sim.pileAmount[p], kind: sim.pileKind[p] ? 1 : 0, d: (x - cam.x) ** 2 + (y - cam.y) ** 2 }); }
+  const piles = seenPiles();
+  for (const p of piles) p.d = (p.x - cam.x) ** 2 + (p.y - cam.y) ** 2;
   piles.sort((a, b) => a.d - b.d);
   const b = beacon && now - beacon.at < (beacon.life ?? 7000) ? { x: beacon.x, y: beacon.y, age: (now - beacon.at) / 1000 } : null;
   const rally = rallyAt && g(ME, CG.RALLY_HOLD) > 0 ? rallyAt : null;

@@ -35,11 +35,12 @@ export function generate(sim, layoutOnly = false) {
   if (sim.mission.beast) { const [bx, by] = sim.mission.beast.at; sim.beast[0] = cfg.beastHp ?? sim.mission.beast.hp; sim.beast[1] = S(Math.round((bx * sw) / 160), Math.round((by * sh) / 112)); }
   sim.sites = (sim.mission.sites ?? []).map(([x, y]) => S(Math.round((x * sw) / 160), Math.round((y * sh) / 112)));
   if (layoutOnly || cfg.blank) return;
-  // Caches in the clay: the left hill's lie as the table says, the right hill's as its mirror.
+  // Caches in the clay, at the same offsets from either shaft: the nests are copies of each other, not mirror images, so a
+  // mirrored cache lay nearer to one hill's rooms than the other's.
   const count = Math.min(CACHES.length, sim.mission.caches ?? cfg.caches ?? 4);
   for (let j = 0; j < count; j++) {
     const [ox, y, kind, amount] = CACHES[(Math.abs(cfg.seed | 0) + j) % CACHES.length];
-    for (let t = 0; t < doors.length; t++) { const x = doors[t][0] + (doors[t][0] < sw >> 1 ? ox : -ox), c = N(x, y); if (c >= 0 && mat[c] === MAT.CLAY) sim.cache[c - L.nestBase] = amount * 2 + kind; }
+    for (let t = 0; t < doors.length; t++) { const c = N(doors[t][0] + ox, y); if (c >= 0 && mat[c] === MAT.CLAY) sim.cache[c - L.nestBase] = amount * 2 + kind; }
   }
   const mid = sw >> 1, mx = x => sw - 1 - x, wall = M.wall === 'stone' ? MAT.STONE : MAT.WATER;
   const ford = y => M.gaps.some(f => Math.abs(y - Math.round((f * sh) / 112)) <= M.gapHalf);
@@ -54,7 +55,8 @@ export function generate(sim, layoutOnly = false) {
   const spots = [];
   const lean = cfg.lean || 1, glut = cfg.glut || 1; // a mission's seed fall: every seed pile this many times as big
   for (const [x, y, kind, a] of piles) { const amount = Math.max(1, Math.floor((kind === FOOD_SUGAR ? a * glut : a) / lean)); sim.drop(S(x, y), kind, amount); sim.drop(S(mx(x), y), kind, amount); spots.push([x, y], [mx(x), y]); }
-  for (const [ox, y, kind, a] of M.mid) { sim.drop(S(mid + ox, y), kind, Math.floor((kind === FOOD_SUGAR ? a * glut : a) / lean)); spots.push([mid, y]); }
+  // The middle line runs between two cells, so a pile on it is two half piles side by side: one cell for each hill to reach first.
+  for (const [y, kind, a] of M.mid) { const half = Math.floor((kind === FOOD_SUGAR ? a * glut : a) / lean / 2); for (const x of [mid - 1, mid]) sim.drop(S(x, y), kind, half, false, true); spots.push([mid, y]); }
   // Stones, mirrored: small clumps away from doors, food and the fords.
   const clear = (x, y) => {
     if (x < 2 || y < 2 || y > sh - 3 || x > mid - 6) return false;

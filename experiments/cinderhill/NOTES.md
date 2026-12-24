@@ -616,7 +616,7 @@ Not built, in the order the reviews put them: stores robbed cell by cell with de
 - **Bot runs: depth is a cost and not yet a gain.** A mind that keeps its stores beside the queen (`{ deep: true }`) carries home about 30 in 100 fewer loads and lost every match of 10 on The Crossing and of 20 on The Larder. Thieves take two to five loads a match of about 200 carried, so there is nothing for depth to save. A mind that sends soldiers for the store whenever it has four (`{ loot: true }`) lost 10 of 10; sent only when the other guard is away it never finds the moment. **Deep stores is not built as a node** until theft bites harder. A guard post is still worth nothing measurable (12 wins of 20 against 14 without).
 - **Caches** (`CACHES` in `tables.js`): four a hill, the same either side, chosen by the seed. They show in the clay. Digging one open adds its loads to the stores (what finds no room spoils) and counts in `CG.FOUND`. The rival digs to its nearest when nothing else presses (`cacheRun`). A mind that digs for them against one that does not: 16 wins of 20 on The Larder (14 when both dig), 11 of 20 on The Crossing (11 when both dig). So a cache is a small gain, not a strategy.
 - **Tunnel tool**: a plain dig order from the nest sheet, so a way to a cache does not have to be a room.
-- **Found while measuring, not fixed:** on The Larder with no change of sides, seat 0 won 6 of 8 before this change and 8 of 8 after it (steady against steady). The sweeps above change sides every other seed and seat 0 still wins 14 of 20 there, so the lean is in the seat, not the side of the map.
+- **Found while measuring, not fixed:** on The Larder with no change of sides, seat 0 won 6 of 8 before this change and 8 of 8 after it (steady against steady). The sweeps above change sides every other seed and seat 0 still wins 14 of 20 there, so the lean is in the seat, not the side of the map. (Later: see “Which side of the map”, 2026-12-24.)
 - Version 6: older saves are refused, as before.
 - **Outside review of this slice (two reviewers), fixed here:** a dig mark left the food cells in index order while a loaded save sorted them, so the two ran apart (now every recount is followed by a field rebuild; a test fails without it); a cache opened into full stores reported loads that spoiled (it now reports what was kept); a thief whose cell was emptied the same tick went home with nothing (she waits a tick); a thief with no way to the food stood still for good (she goes home); the nest view still drew the totals as one heap on the porch; the rival's first guard post asked for a row it may not paint and so asked for ever (its posts never reached the second slot, and its cache digging was held up).
 - **Why theft is weak, from the same review, not yet acted on:** workers on a raid chase any enemy in sight before they follow the order to steal; guards with no post already stand within four cells of the door, which is on top of the porch store, so a post in the same shaft adds nothing; a thief takes one load and must cross the guarded door twice. After the post fix a poster still wins 11 of 20 on The Larder against 12 without. The changes proposed: thieves that do not give chase and carry more than one load, and guards that stay on the surface unless given a post.
@@ -863,7 +863,7 @@ against Swift on a War hill was about even (8 to 9, 8 to 12, 9 to 11, 7 to 13, 1
 
 Rows that say nothing: on The Larder no bot ever took a craft, and on The Stones none of the twenty games had both.
 Seat 0 wins 18 of 20 on The Stones whatever the minds, and 16 of 20 on First Frost with frost planning on: a seat
-bias on mirrored maps, cause not looked for.
+bias on mirrored maps, cause not looked for. (Found later: see “Which side of the map”, 2026-12-24.)
 
 Tried on the Deep hill, six seeds on The Crossing, The Wall and The Hunt (Deep wins of 12): meals a quarter or a
 half cheaper (4, 0, 3), gardens paying double from the first growth (4, 0, 4), every caste a fifth tougher (11, 1,
@@ -957,7 +957,7 @@ Read:
 - Where nobody attacks (timid bots on Frost) and on The Stones, a kept nest decides the game when only one hill has it.
 - Between steady bots on Frost it does not: a battle near the frost decides. In six games followed tick by tick, kept hills were about half a minute ahead (soldiers by 3600, not 4200), and all six ended by a queen's death between ticks 5823 and 7157; bare, three of six did, between 7073 and 8584, and three ran to the thaw. In the one game traced, the loser died in battle with 290 seeds in store, so this is war sooner, not hunger. Frost between two attackers is now a shorter mission. Against the timid rival (the default) six of six still ran to the thaw, with 72 to 91 ants a hill against 54 to 70 bare.
 - On The Larder a kept nest did not help, and seat 0 with it lost 9 of 10. Unexplained. A guess, not checked: more store cells give thieves more to reach.
-- The seat lean on Frost and The Stones (bead lab-5w7.74) is still there and moves about; ten seeds do not separate it from the effect measured here.
+- The seat lean on Frost and The Stones (bead lab-5w7.74) is still there and moves about; ten seeds do not separate it from the effect measured here. (Found later: see “Which side of the map”, 2026-12-24.)
 
 Not known: how far a person's nest differs from the bot's at the end of a mission, so how large the lead is in play. A phone browser run played The Crossing by bot to its end, then opened First Frost: the card named the kept nest and the Nest view showed it. No person has played it.
 
@@ -1640,3 +1640,30 @@ Browser check for the lead. At 360 × 640, load `/cinderhill/?lang=en` and `?lan
 - The trail painter and the one-colony page get no keyboard cursor. No catalogue entry, game page, sitemap line or redirect leads to either; only `painter.html` and `check.html` link to each other. Both still answer at their own addresses for the checks.
 - `experiments/cinderhill/keys-check.mjs` plays the war page's tutorial and first mission with key presses only (`node experiments/kit/check/phone.mjs 'cinderhill keys' chromium`). It runs nightly, not on pull requests, and in Chromium only.
 - What it found in the war page: the rings kept their place from the last run, so the first arrow press took the view away from home; the nest ring went behind the room sheet; the live line called seeds and meat both "food", did not name rooms or marked cells, and kept its count of marked cells after Escape or P. After a run that left the nest view far down, the next run's nest ring was out of sight until the first arrow: keyboard focus on the nest now brings the ring into view (a finger never moves the view this way). A plug is named as a plug, not as earth. The line also names your trails and the beetle now. The Crossing has no beetle, so `test/page.test.mjs` checks both names.
+
+## Which side of the map (2026-12-24, beads lab-5w7.65 and lab-5w7.74)
+
+Between equal minds one hill used to win too often. The lean by seat reported in November is gone since rules version 9 (births take slots in colony order). A lean by side of the map was left. The player has the left side.
+
+`node experiments/cinderhill/war/seats.mjs [seeds] [missions] [mood] [first seed]` plays every seed twice with the sides exchanged. Steady v steady, share won by the left side, with 95% ranges:
+
+| Mission | Version 9, 200 games | Version 10 |
+| --- | --- | --- |
+| The Stones | 66 (59 to 72) | 52 (47 to 57), 400 new games; the first 200 gave 61 |
+| First Frost | 34 (28 to 41) | 44 (39 to 49), 400 new games; the first 200 gave 45 |
+| The Hunt | not measured | 50 (45 to 55), 400 new games; 31 (25 to 37) with everything but the beetle moved |
+| The Larder | 45 (38 to 51) | 48 (43 to 53), 400 new games |
+| The Crossing | 48 | 52 (47 to 57), 400 new games |
+| The Wall | not measured | 55 (50 to 60), 400 new games |
+| High Summer, The Narrows | not measured | 50 and 52, 200 games each |
+
+Causes:
+
+- The field is 160 cells wide, so its middle runs between cells 79 and 80. A pile, stone or beetle set on one cell was a step nearer to one hill. Mirroring only the middle of The Stones moved the left side from 66 to 32.
+- The two nests are copies, not mirror images, but the caches were mirrored. One hill's caches lay nearer its rooms.
+
+Rules now: a pile on the middle line is two half piles, one on each middle cell. A stone or the beetle there counts as standing on both cells (`half`, `ownCell` in `sim.js`). Caches have the same offset from either door. The page draws the two halves as one pile while both have food. `test/war.test.mjs` checks every mission for equal distances.
+
+- First Frost still leans a little to the right (44). Cause not found. The Wall's 55 may be chance.
+- `WAR_VERSION` is 10 and `WIRE` is 5. The page keeps no mid-mission checkpoint, so nobody loses a game; two people in a room need the same version of the page.
+- The same change makes The Stones a little harder for the player and First Frost a little easier.
