@@ -1124,7 +1124,7 @@ canvas.tabIndex = -1;
 canvas.setAttribute('aria-label', t('title'));
 addEventListener('pointerdown', () => { keyed = keyAssist(); }, true);
 addEventListener('keydown', e => { if (!e.ctrlKey && !e.metaKey && !e.altKey && !/^(Shift|Control|Meta|Alt)$/.test(e.key)) keyed = true; }, true);
-const spotLine = n => { const p = s.pools[n]; return t('spotSay', { n: n + 1, what: p ? `${t('g_' + p.kind)} ${p.lv}` : t('spotEmpty') }); };
+const spotLine = n => { const p = s.pools[n]; return t('spotSay', { n: n + 1, what: p ? `${t('g_' + p.kind)}, ${t('level', { n: p.lv + 1 })}` : t('spotEmpty') }); };
 addEventListener('keydown', e => {
   if (screen === 'story') {
     if (e.key === 'Escape') { e.preventDefault(); endStory(); }

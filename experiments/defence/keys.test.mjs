@@ -26,3 +26,8 @@ test('the key line and the spoken spot exist in both languages, and touch play t
   const page = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
   assert.match(page, /addEventListener\('pointerdown', \(\) => \{ keyed = keyAssist\(\); \}, true\)/);
 });
+
+test('the spoken level is the level on the screen (levels are stored from 0)', () => {
+  const page = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+  assert.match(page.match(/const spotLine = .*/)[0], /t\('level', \{ n: p\.lv \+ 1 \}\)/);
+});
