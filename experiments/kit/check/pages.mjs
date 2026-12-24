@@ -914,11 +914,13 @@ export const pageRuns = {
     // The menu's last row asks for another language (kit/lang.js's form): Send posts the name, the page and the language
     // in use, and nothing else, then thanks the visitor.
     let asked = null;
-    await page.route('**/lab-api/lang-request', async route => { asked = route.request().postDataJSON(); await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
+    await page.route('**/lab-api/lang-request', async route => { asked = route.request().postDataJSON(); await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, known: asked.lang !== 'Ispanyoca' }) }); });
     await page.click('#lang');
     assert.deepEqual((await menu()).rows.map(r => r[1]), ['English', 'Türkçe', 'Başka bir dil iste…'], 'the request row is named in the page\'s language');
     await page.click('#topLangMenu .ask');
     assert.deepEqual(await page.$eval('.kit-lang-dialog .discord a', a => [a.href, a.textContent, a.offsetHeight > 0]), ['https://discord.gg/nrGeCnhXFH', 'Discord\'da bu dil hakkında daha çok şey anlat', true], 'the form also points to the Discord channel for language requests');
+    await page.fill('#kit-lang-name', 'Ispanyoca'); await page.click('.kit-lang-dialog [type=submit]');
+    await until(page, () => /tanıyamadık/.test(document.querySelector('.kit-lang-dialog [role=status]')?.textContent || '') && !document.querySelector('.kit-lang-dialog [type=submit]').disabled, 'a name the site does not know is not thanked: the form stays open for another spelling');
     await page.fill('#kit-lang-name', 'İspanyolca'); await page.click('.kit-lang-dialog [type=submit]');
     await until(page, () => /Teşekkürler/.test(document.querySelector('.kit-lang-dialog [role=status]')?.textContent || ''), 'the request is thanked');
     assert.deepEqual(asked, { lang: 'İspanyolca', page: '', cur: 'tr' }, 'only the name, the page and the language in use are sent');
@@ -1991,6 +1993,13 @@ export const pageRuns = {
     await page.route('**/lab-api/pulse', route => route.abort('aborted'));
     await page.goto(`${base}/party/?lang=en#tables`); await page.reload(); await until(page, () => window.partyState?.().pulse === 'off' && window.partyState().open === 'tables', 'the pulse fails quietly');
     assert.equal(await page.isVisible('#boardsOff'), true); assert.equal(await page.isVisible('#lately'), false); await page.unroute('**/lab-api/pulse');
+    // The connection comes back: the tables fill without a reload. A later failed read keeps the ones shown.
+    const own = { ...JSON.parse(readFileSync(new URL('./pulse.json', import.meta.url), 'utf8')), day: await page.evaluate(() => new Date().toISOString().slice(0, 10)) }; // the page's clock is not this script's
+    await page.route('**/lab-api/pulse', route => route.fulfill({ json: own }));
+    await page.evaluate(() => dispatchEvent(new Event('online'))); await until(page, () => window.partyState().pulse === 'on', 'the tables fill when the connection returns');
+    let failed = 0; await page.unroute('**/lab-api/pulse'); await page.route('**/lab-api/pulse', route => { failed++; return route.abort('aborted'); });
+    await page.evaluate(() => dispatchEvent(new Event('online'))); for (let i = 0; i < 40 && failed < 2; i++) await page.waitForTimeout(100);
+    await page.waitForTimeout(300); assert.equal(failed, 2, 'the page asks again, with one retry'); assert.equal(await page.evaluate(() => window.partyState().pulse), 'on', 'a failed read keeps the tables shown'); await page.unroute('**/lab-api/pulse');
     await page.route('**/lab-api/pulse', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ day, boards: [{ game: 'lantern-daily', daily: true, today: 0, rows: [{ n: 'Careful bot', s: 738, b: 1 }] }, { game: 'sling-daily', daily: true, today: 0, rows: [{ n: 'Quick bot', s: 994_996, b: 1 }] }], feed: [{ game: 'lantern-daily', n: 'Careful bot', s: 738, t: Date.now() - 6e5, b: 1 }] }) }));
     await page.route('**/lab-api/river', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ week: '2026-W49', total: 0, goal: 100_000, people: 0, done: false }) }));
     await page.reload(); await until(page, () => window.partyState?.().pulse === 'on' && window.todayRiver?.()?.total === 0, 'the bot-only pulse and an empty week');

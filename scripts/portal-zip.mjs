@@ -136,6 +136,12 @@ export function build({ slug, portal = 'itch', root = resolve(dirname(fileURLToP
         text = text.replace(/^(<link rel="(?:icon|apple-touch-icon)" href=")\/([^"]*)("[^>]*>)\n?/gm, (line, a, path, b) =>
           path.startsWith(`${slug}/`) && existsSync(join(from, path.slice(slug.length + 1))) ? `${a}./${path.slice(slug.length + 1)}${b}\n` : '');
       }
+      // A game's other pages (Cinderhill's painter and colony) load the recorder too, so each one says where it runs.
+      if (f !== 'index.html' && extname(f) === '.html') {
+        text = text.replace(/^<script src="\/notes\/button\.js"[^>]*><\/script>\n?/m, '');
+        const first = text.search(/<script[\s>]/);
+        if (first >= 0) text = `${text.slice(0, first)}<script>window.PORTAL = ${JSON.stringify(portal)};</script>\n${text.slice(first)}`;
+      }
       if (ant) {
         const specs = [];
         text = antPaths(text, f, spec => {
