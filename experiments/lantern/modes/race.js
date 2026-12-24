@@ -11,7 +11,7 @@ import { DISTANCE, SEND_MS, clamp, cleanName, roomCode, makeCode, dailySeed, cou
 import { read, readJson, writeJson } from '../../kit/save.js';
 import { shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
-import { myName, typedName, lentLabel } from '../../kit/my-name.js'; // one name for one person in the games friends play together
+import { myName, nameBox, lentLabel } from '../../kit/my-name.js'; // one name for one person in the games friends play together
 import { t } from '../words.js?v=37';
 
 // Save. lantern-mode-race:save is { v: 1, best: 0..100000 (the farthest crossing), name: the boat's name, played: races finished }.
@@ -77,7 +77,7 @@ export function mode(page) {
   const linkedRoom = linked === 'open' ? null : linked;
 
   // ------------------------------------------------------------ the lab page's state, as it was
-  let phase = 'menu', pausedPhase = null, pauseAt = 0, s = null, nameNow = myName(save.name === 'Lantern' ? '' : save.name, 16) || lentLabel(16) || 'Lantern', codeNow = '', codeError = '', shareStatus = '', shareFallback = '';
+  let phase = 'menu', pausedPhase = null, pauseAt = 0, s = null, nameTyped = false, nameNow = myName(save.name === 'Lantern' ? '' : save.name, 16) || lentLabel(16) || 'Lantern', codeNow = '', codeError = '', shareStatus = '', shareFallback = '';
   let room = 'open', socket = null, connection = 0, timeout = null, online = false, offline = false, id = 1, connNote = '';
   let peers = new Map(), tracks = new Map(), racers = new Map(), bots = [];
   let pendingRoster = null, watching = new Map(), watchStart = 0, watchUntil = 0, readyUntil = 0, watchingOwnRound = false;
@@ -129,7 +129,7 @@ export function mode(page) {
       return;
     }
     const name = el('input', { id: 'raceName', maxLength: 16, autocomplete: 'off', placeholder: 'Lantern', value: nameNow });
-    name.oninput = () => { nameNow = name.value; }; name.onchange = () => typedName(name.value);
+    name.oninput = () => { nameNow = name.value; nameTyped = true; }; nameBox(name);
     // Round thirteen (a code review: the lab recording keeps a pressed button's words, and "Join room KITE" put a private room's code in
     // it): the code stands on its own line, which names the button's room for a screen reader (aria-describedby); the button says "Join this room".
     const quick = el('button', { id: 'raceQuick', className: 'main', textContent: linkedRoom ? t('raceJoinLinked') : t('raceQuick') });
@@ -172,7 +172,8 @@ export function mode(page) {
   function enter(code) {
     page.unlock(); tone(); disconnect(); room = code; id = 1; nameNow = cleanName(nameNow); peers = new Map([[1, { id: 1, n: nameNow }]]); tracks.clear(); racers.clear(); ready = false; offline = false; roundKey = ''; finished = true; bots = [];
     pendingRoster = null; watching.clear(); watchStart = watchUntil = readyUntil = 0; watchingOwnRound = false;
-    save.name = nameNow; writeJson(KEY, save);
+    if (nameTyped) save.name = nameNow; // a name from another game or a club is not stored as Race's own
+    writeJson(KEY, save);
     connNote = t('raceConnecting'); shareStatus = shareFallback = ''; go('lobby');
     const epoch = connection;
     const fail = why => { if (epoch === connection) fallback(why); };
@@ -387,10 +388,10 @@ export function mode(page) {
     g.save(); g.globalAlpha = 0.95; g.font = `${14 * dpr}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     for (const { x, y, p, col } of boats.slice(1)) {
       const w = g.measureText(p.n).width + 16 * dpr, side = hw + 6 * dpr + w / 2;
-      const spots = { below: [x, y + 28 * dpr], right: [x + side, y - high / 2], left: [x - side, y - high / 2] };
+      const spots = { below: [x, y + Math.max(28 * dpr, hh + 2 * dpr)], right: [x + side, y - high / 2], left: [x - side, y - high / 2] };
       const inside = cx => clamp(cx, w / 2 + 6 * dpr, W - w / 2 - 38 * dpr);
       const free = ([cx, top]) => (cx === x || inside(cx) === cx)
-        && !boats.some(b => Math.abs(b.x - inside(cx)) < w / 2 + hw && top < b.y + hh && top + high > b.y - hh && !(b.p === p && cx !== x))
+        && !boats.some(b => b.p !== p && Math.abs(b.x - inside(cx)) < w / 2 + hw && top < b.y + hh && top + high > b.y - hh)
         && !names.some(q => Math.abs(q.x - inside(cx)) < (q.w + w) / 2 && Math.abs(q.top - top) < high + 2 * dpr);
       const at = [nameSpot.get(p.id), 'below', 'right', 'left'].find(k => k && free(spots[k])) ?? 'below';
       nameSpot.set(p.id, at);

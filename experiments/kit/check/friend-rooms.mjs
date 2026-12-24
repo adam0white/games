@@ -56,7 +56,15 @@ await check('one name: typed in Paper Pitch, it is there in Know Each Other; hal
   await page.goto(`${base}/small/pitch/?room=CPZT&labRunSource=agent&lang=en`);
   await page.locator('#friendName').pressSequentially('Ay'); assert.equal(await names(), null, 'still typing');
   await page.locator('#friendName').pressSequentially('la'); await page.locator('#friendName').blur(); assert.equal(await names(), 'Ayla');
-  await page.goto(`${base}/pair/?room=CPZT&labRunSource=agent&lang=en`); await page.locator('#myName').waitFor({ state: 'attached' });
-  await until(page, /Ayla/).catch(async () => assert.equal(await page.inputValue('#myName'), 'Ayla'));
+  const pair = async () => { await page.goto(`${base}/pair/?labRunSource=agent&lang=en`); await page.locator('#moreButton').click(); await page.locator('#name0').waitFor(); return page.inputValue('#name0'); };
+  assert.equal(await pair(), 'Ayla');
+  await page.locator('#name0').fill('Mira'); await page.locator('#name0').blur(); assert.equal(await names(), 'Mira'); // Know Each Other now has its own
+  await page.locator('#name1').fill('Zed '); await page.locator('#name1').blur(); assert.equal(await names(), 'Mira', 'the second player is not this phone’s name');
+  const pitch = async () => { await page.goto(`${base}/small/pitch/?room=CPZT&labRunSource=agent&lang=en`); await page.locator('#friendName').waitFor(); return page.inputValue('#friendName'); };
+  const type = async name => { await page.locator('#friendName').fill(name); await page.locator('#friendName').press('Enter'); };
+  assert.equal(await pitch(), 'Mira'); await type('Zed'); assert.equal(await pair(), 'Mira', 'the second player typed in Paper Pitch');
+  await pitch(); await type('Nora'); assert.equal(await pair(), 'Nora', 'the name typed last wins over a stored one');
+  await page.evaluate(() => localStorage.setItem('kit:name', 'board_1')); assert.equal(await pair(), 'Mira', 'a board name does not');
+  await pitch(); await type('Nora'); await pitch(); await type(''); assert.equal(await pitch(), '', 'a cleared name stays cleared');
 });
 await browser.close(); server.close(); process.exitCode = failed ? 1 : 0;

@@ -3648,7 +3648,7 @@ A blind playtest finished the practice, then ended night 1 at 36, 36 and 51 s on
 
 - **The name box starts with the player's one name** (`kit/my-name.js`): the name typed last in Paper Pitch, Know Each Other or here;
   else the name Race had stored; else the club's label for a player who came from a club; else "Lantern". Typing a name here
-  changes it in the others. The save keeps its format.
+  changes it in the others. Race stores only a name typed here, in the format it always had.
 - **No boat covers a name.** At the start four boats stand in one line, and each boat was drawn over the name of the boat ahead. Names are
   now drawn after all the boats, below their boat as before, or beside it where another boat or name is in the way.
 - Versions: `pt1.8`, `modes/race.js?v=38`.

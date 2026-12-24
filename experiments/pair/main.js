@@ -11,7 +11,7 @@ import { drawGames, drawPromo, promoStep, promoLab, clubOffer, FOLLOW, followInd
 import { codeFromLink, linkFor, shareLink, newCode } from '../kit/room.js';
 import { makeClub, joinClub, clubLink } from '../kit/club.js';
 import { roomTrouble } from '../kit/room-trouble.js';
-import { myName, typedName, lentLabel, lendLabel } from '../kit/my-name.js';
+import { myName, nameBox, lentLabel, lendLabel } from '../kit/my-name.js';
 import { read, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
@@ -53,7 +53,9 @@ const storeLocal = () => writeJson(LOCAL, local);
 // these two setters and `me` are the only places this game reads or writes "my name and colour".
 const merged = mergeWho(readJson(WHO, null), me, local);
 if (merged.changed) { storeMe(); storeLocal(); writeJson(WHO, merged.who); }
-me.name = myName(me.name, 14); { const n = myName(local.names[0], 14); if (n !== local.names[1]) local.names[0] = n; } // the name typed last in any game (kit/my-name.js), unless it is this phone's second player; stored with the next change here
+// The name typed last in any game (kit/my-name.js), unless it is this phone's second player's; stored with the next change here.
+const plain = n => String(n ?? '').trim().toLowerCase(), shared = myName(me.name, 14);
+if (shared && plain(shared) !== plain(local.names[1])) me.name = local.names[0] = shared;
 const setMyName = v => { me.name = String(v ?? '').slice(0, 14); local.names[0] = me.name; storeMe(); storeLocal(); };
 const setMyColour = c => { me.colour = c; local.colours[0] = c; if (local.colours[1] === c) local.colours[1] = COLOURS[(COLOURS.indexOf(c) + 1) % COLOURS.length]; storeMe(); storeLocal(); };
 // What was answered the last time each question came up (saves.js pair:past:v1): a question may then come back.
@@ -877,7 +879,7 @@ function openPair(p) { firstTapAt ??= performance.now(); atTable('again'); link.
 function makeCode() { atTable(true); link.make(); linkScreen(); }
 $('two').addEventListener('click', () => { firstTapAt ??= performance.now(); fx('two', voice.button, null); link.leave(); made = false; invite = ''; whoOpen = false; show('link'); linkScreen(); });
 $('myName').addEventListener('input', e => setMyName(e.target.value));
-$('myName').addEventListener('change', e => typedName(e.target.value));
+nameBox($('myName'));
 $('myName').addEventListener('keydown', e => { if (e.key === 'Enter') (invite ? $('joinGo') : $('whoNext')).click(); });
 $('whoNext').addEventListener('click', () => { fx('next', voice.button, null); myNameNow(); whoOpen = false; if (!me.name) setMyName(unnamed()); linkScreen(); });
 $('whoEdit').addEventListener('click', () => { fx('who', voice.button, null); whoOpen = true; linkScreen(); $('myName').focus({ preventScroll: true }); });
@@ -1489,7 +1491,7 @@ for (const b of document.querySelectorAll('.language')) b.addEventListener('clic
 const toggleSound = () => { prefs.sound = !prefs.sound; storePrefs(); soundLabel(); if (prefs.sound) { snd.unlock?.(); if (!paused) snd.release?.(); } else snd.hold?.(); fx('sound', voice.button, () => bump('#sound')); };
 $('sound').addEventListener('click', toggleSound); $('sound2').addEventListener('click', toggleSound);
 $('name0').addEventListener('input', e => setMyName(e.target.value));
-$('name0').addEventListener('change', e => typedName(e.target.value));
+nameBox($('name0'));
 $('name1').addEventListener('input', e => { local.names[1] = e.target.value.slice(0, 14); storeLocal(); });
 // Names and colours, about you, the options, sound and the kept notes: one folded area under the two ways to play.
 $('moreButton').addEventListener('click', () => { const open = $('menuMore').hidden; $('menuMore').hidden = !open; $('menu').firstElementChild.classList.toggle('naming', open); $('moreButton').setAttribute('aria-expanded', String(open)); fx('names', voice.button, () => bump('#moreButton')); });

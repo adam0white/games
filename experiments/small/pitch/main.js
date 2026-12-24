@@ -12,7 +12,7 @@ import { lab } from '../../kit/lab.js';
 import { home, backLink } from '../../kit/home.js';
 import { table, newCode, cleanCode, linkFor, codeFromLink, share } from '../../kit/room.js';
 import { roomTrouble } from '../../kit/room-trouble.js';
-import { myName, typedName, lentLabel } from '../../kit/my-name.js';
+import { myName, nameBox, lentLabel } from '../../kit/my-name.js';
 import { shareImage } from '../../kit/share.js';
 import { withSrc } from '../../kit/friend.js';
 import { langLabel } from '../../kit/lang.js';
@@ -1378,7 +1378,7 @@ $('bookMenu').onclick = () => { show('menu'); refreshMenu(); };
 document.addEventListener('click', e => { if (e.target.closest?.('button')) fx('button', () => snd.tone(1250, 0.025, 0.025, 'square')); }, true);
 $('friend').onclick = friendCard;
 $('friendName').oninput = e => { save.name = e.target.value.slice(0, 24); store(); };
-$('friendName').onchange = e => typedName(e.target.value);
+nameBox($('friendName'));
 $('newTable').onclick = () => { snd.unlock(); openRoom(newCode(), true); };
 $('joinForm').onsubmit = e => {
   e.preventDefault();

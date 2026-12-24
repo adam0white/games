@@ -6,6 +6,7 @@ const WORDS = {
 };
 export async function roomTrouble(lang = 'en', fetcher = globalThis.fetch, ms = 5000) {
   let up = false;
-  try { up = (await fetcher('/kit/build.json', { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout?.(ms) })).ok; } catch { /* offline */ }
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), ms); // AbortSignal.timeout is newer than some phones
+  try { up = (await fetcher('/kit/build.json', { cache: 'no-store', credentials: 'omit', signal: stop.signal })).ok; } catch { /* offline */ } finally { clearTimeout(timer); }
   return (WORDS[lang] ?? WORDS.en)[up ? 'blocked' : 'offline'];
 }
