@@ -1021,6 +1021,20 @@ try {
         assert.equal(await page.locator('#today').innerText(), 'TODAY ✓');
         await context.close();
       });
+      await sub('a tab left open over midnight starts the new day\'s plate; a retry keeps its own day', async () => {
+        const { context, page } = await open({ saves: { [dayKey]: { v: 1, days: { '2026-12-20': { plucks: 3, par: 1 } } } } });
+        await page.clock.setFixedTime('2026-12-20T23:59:00Z'); await page.reload(); await ready(page);
+        assert.equal(await page.locator('#today').innerText(), 'TODAY ✓');
+        await page.clock.setFixedTime('2026-12-21T00:01:00Z');
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        assert.equal(await page.locator('#today').innerText(), 'TODAY', 'the new day is not done');
+        await page.tap('#today');
+        assert.deepEqual(await page.evaluate(() => { const v = window.podwireView(); return [v.mode, v.today]; }), ['daily', '2026-12-21']);
+        await page.clock.setFixedTime('2026-12-22T00:01:00Z');
+        await page.tap('#pause'); await page.tap('#retry');
+        assert.equal(await page.evaluate(() => window.podwireView().today), '2026-12-21', 'a retry keeps the day it began with');
+        await context.close();
+      });
       await sub('a par that arrives behind the book is on the result when the book closes', async () => {
         const { context, page } = await open({ query: '?daily&date=2026-12-04' });
         // The par search gets what is left of 4 ms in each frame. A clock that jumps 10 ms at every reading leaves it

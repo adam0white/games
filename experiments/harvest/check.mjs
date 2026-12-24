@@ -147,7 +147,7 @@ async function firstMorning(page, phone, labSent) {
   await page.evaluate(() => localStorage.setItem('hf-lab-send-localhost', '1'));
   await page.reload();
   await until(page, () => window.harvestState && window.harvestState().screen === 'menu', 'menu');
-  assert.match(await page.textContent('#menu'), /The game lab records play/, 'lab notice on the menu');
+  assert.match(await page.textContent('#menu'), /Play is recorded for the game lab/, 'lab notice on the menu');
   assert.ok(!(await page.isVisible('#daily')), 'a first visit shows only Play');
   assert.match(await page.innerText('#menu'), /Hold and drag to move/, 'the phone menu explains dragging');
   assert.doesNotMatch(await page.innerText('#menu'), /Mouse/i, 'no mouse instructions on a phone');
@@ -540,6 +540,27 @@ async function leaveAtTheEnd(browser, device) {
 
 // 2026-12-02: a legacy star count above three, Sound switched in a tab opened earlier, held hire and pause keys, and the
 // page left during the win celebration.
+// A menu left open over 00:00 UTC: the daily it starts is the new day's, and Again after it keeps that day.
+async function overMidnight(browser, device) {
+  const { context, page, errors } = await open(browser, { ...device });
+  cur = page;
+  await page.clock.setFixedTime('2026-12-20T23:59:00Z');
+  await page.goto(`${base}/harvest/`);
+  await setSave(page, { v: 1, stars: [3, ...blank(11)], best: blank(), daily: { '2026-12-20': 41 }, board: [] });
+  await page.evaluate(() => localStorage.setItem('harvest:hint', '1'));
+  await page.reload();
+  await until(page, () => /41/.test(document.querySelector('#menuLine')?.textContent ?? ''), "the menu shows today's best");
+  await page.clock.setFixedTime('2026-12-21T00:01:00Z');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  assert.doesNotMatch(await page.textContent('#menuLine'), /41/, "yesterday's best is not today's");
+  await page.clock.setFixedTime('2026-12-22T00:01:00Z'); // and with no event at all
+  await startGame(page, '#daily');
+  const st = await state();
+  assert.ok(st.daily && st.today === '2026-12-22', `the daily after midnight is the new day's (${st.today})`);
+  assert.deepEqual(errors, [], 'page errors over midnight');
+  await context.close();
+}
+
 async function staleTabAndKeys(browser, device) {
   const { context, page, errors } = await open(browser, { ...device });
   cur = page;
@@ -737,6 +758,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
   const t0 = Date.now();
   try {
     if (process.env.ONLY === 'polish') { await context.close(); await polish(browser, device, phone); console.log(`ok   harvest polish section on ${phone} (${((Date.now() - t0) / 1000).toFixed(0)} s)`); await browser.close(); continue; } // one short section, for a loaded machine
+    if (process.env.ONLY === 'midnight') { await context.close(); await overMidnight(browser, device); console.log(`ok   harvest over midnight on ${phone}`); await browser.close(); continue; }
     await firstMorning(page, phone, context.labSent);
     assert.deepEqual(errors, [], 'page errors');
     await context.close();
@@ -746,7 +768,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     await polish(browser, device, phone);
     await rain(browser, device, phone);
     if (phone === 'chromium') await rain(browser, device, phone, 'reduce');
-    if (phone === 'chromium') { await leaveAtTheEnd(browser, device); await staleTabAndKeys(browser, device); await small(browser); await tablet(browser); await desktop(browser); }
+    if (phone === 'chromium') { await leaveAtTheEnd(browser, device); await overMidnight(browser, device); await staleTabAndKeys(browser, device); await small(browser); await tablet(browser); await desktop(browser); }
     console.log(`ok   harvest on ${phone} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   } catch (e) {
     failed++;
