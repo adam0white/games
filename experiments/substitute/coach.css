@@ -134,6 +134,7 @@ li:nth-child(2n)>.band{background:var(--grass2)}
 .spot{display:flex;flex-direction:column;align-items:center;gap:1px;text-align:center;color:#c9d5ff;line-height:1.05}.spot em{font-size:12px}
 .line.on{background:#1f6f40;border-color:#fff}.line.on .spot,.line.on small{color:#fff}
 #changed{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:10px 12px;border-radius:14px;background:#d9e2f7;color:#14203f}#changed[hidden]{display:none}#changed h2,#changed p{margin:0;color:inherit}#changed h2{font-size:15px;grid-column:1/-1}#changed p{font-size:14px;line-height:1.3}#changed button{min-height:44px;min-width:64px;padding:0 14px;background:#14203f;color:#fff}
+#changedTo{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1}#changedTo:empty{display:none}
 #path:has(#changed:not([hidden])) #scene,#path:has(#changed:not([hidden])) #more{display:none}
 #kinder{font-weight:800;text-align:center;color:#5ff0c0;margin:auto 0 0}#kinder:not([hidden])+#kickFacts{margin-top:0}
 #kickFacts{font-weight:800;text-align:center;color:var(--sun);margin-top:auto}#before #kick{margin-top:0}

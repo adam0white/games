@@ -29,7 +29,7 @@ The engine, the content, the page and the checks are at rules 6. What the page h
 
 - The shot on arrival is an orange arrow from the square the ball reaches to our goal, never red like a run or a pass. It is drawn open for the arrow he takes now, thinner for the other one, and grey up to the player who shuts it.
 - An order without the stamina for it is pale (`cannot()` in `v3.js`). A touch on it says why and marks the bench.
-- What a change costs is `swap()` itself, asked before the change: the line, the button and the name show the lost heart.
+- A change costs no heart. When nothing can stop a goal of theirs in the play after the chosen orders, the forecast says so (`doomed()` in `touch.js`). It is asked in pieces of at most 5 ms between touches, and is true for every order and every change. With the processor slowed 4 times in Chromium: 0.2 ms in the middle, 3.3 ms at most.
 - Somebody with progress from the old rules reads one notice above the path (`met` holds `rules6`). Any other page or its button ends it. A new player gets the mark with the first game and never sees it.
 - `settled()` in `path.js` yields before every change, every new set of arrows and after 16 plays. In one long position, with the processor slowed 4 times in Chromium: the longest task 286 ms before and 63 ms now, tasks over 50 ms 106 to 122 before and 3 to 5 now. The search takes 23 to 26 s there instead of 17 s.
 - Left out: a button that passes plays in which nothing can be decided. In 720 plays with mixed orders that nobody refuses (12 seeds, each opponent) 381 had no order clearly better than standing still, but in every one of them some order led to another position. So such a button would skip decisions.
@@ -37,7 +37,7 @@ The engine, the content, the page and the checks are at rules 6. What the page h
 - Why: a first-time player had won six of six with one player walking alone. On any kick-offs that player's way now wins 1 to 7% from the Hounds on (before, 23 to 33% at the three measured), and the coach who never changes anybody loses 38 to 57 points against the one who does (before, none).
 - Decided on the way: two stamina for all from the first match, and not an exception at one opponent; the Bus kicks off, too, otherwise standing still is too good there; the Mirrors, n2, n4 and n5 start 0-0, because a goal down was a near wall (careful 56, 22, 43, 33).
 - A finding that waits for people: more plays in which nothing changes the board at once (careful coach 11 to 40%, before 3 to 17%). Some of it is sparing stamina. Whether it feels like waiting, only a player can say.
-- `path.check.mjs` in its short form takes 8 to 9 minutes since rules 6 (513 s here), because the searches meet more positions. `scripts/nightly-checks.mjs` stops a check after 600 s unless its line allows more: on a hosted runner it took 22 minutes and `v3.check.mjs` 524 s, so their lines allow 2400 and 1500 s. `v3.check.mjs` takes 4 to 8 minutes.
+- `path.check.mjs` deals its parts out to up to four processes (`PARTS=1` does all in one). On a hosted runner the short form takes 5 minutes (22 before) and `CHECK_ALL=1` 32, `v3.check.mjs` 8 to 10. With `CHECK_ALL=1` give `v3.check.mjs` one opponent at a time (`TEAM=0` to `5`): `TEAM=0` also does the long form of everything before the matches. `scripts/nightly-checks.mjs` stops a check after 600 s unless its line allows more; their lines allow 2400 and 1500 s.
 - Figures, reasons, what lost and three matches by hand: `V3.md`.
 
 ## Version 3: how the page works

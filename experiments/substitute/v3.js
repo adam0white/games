@@ -18,20 +18,23 @@ const DIRS = [[0,1], [-1,0], [1,0], [0,-1]];
 export const dist = (a, b) => Math.abs(col(a) - col(b)) + Math.abs(row(a) - row(b));
 
 // Each opponent has one job, printed on his shirt, and always does it the same way.
-// press: goes to the ball. mark: gets between the nearest of ours and the goal.
+// press: goes to the ball: in front of it, or beside it when he gets no nearer in front. mark: gets between the nearest of ours and the goal.
 // Three kinds of keeper, all on the last row. keep: the ball's column. mid: the middle column nearer the ball. guard: the column of our man furthest up without the ball.
 // arrows: 2 means the man with the ball has a second arrow for when you stand on the first. shoots: the highest row they shoot from.
 // wait: with our ball he goes to row 2 in the nearest column where none of ours stands behind him, and waits there for the ball.
 // first: they have the ball at the kick-off of the match. likes: what he prefers with the ball: a pass, a run, or a square in a column with fewer of ours (away).
 // far: his run with the ball may be two squares straight on. sprint: who presses goes two squares when he has no ball to take beside him.
-// quick: a man who gets the ball where he can shoot shoots in the same play. Only one of ours who stood in that column before the play and still does stops it.
+// quick: a man who gets the ball where he can shoot shoots in the same play. Stopped when one of ours stood below in that column before the play and one of ours stands there after our orders.
 // near: their kick-off starts one row nearer. kick: where ours stand at our kick-off, [column, row]; the first on row 2 has the ball.
-// back: where ours stand when they kick off after our goal. Without it: the shapes of kick, whoever is on row 2 a row lower.
+// back: where ours stand when they kick off after our goal, whoever is on row 2 a row lower. No two of ours on one square.
+// last: where both stand when they kick off and no kick-off from the shapes is fair (see LAST).
 // Eight or more shapes each, every one with a fair kick-off whoever plays, so that no list of orders learned by heart scores first in more than about a third of the openings (v3.check.mjs measures it).
 export const teams = [
   { id:'sunday',  jobs:['press','mid','press','press'],   arrows:1, shoots:1, near:true,
-    kick:[[[1,1],[0,2],[2,1]], [[0,2],[1,3],[0,3]], [[1,3],[1,2],[2,1]], [[0,3],[0,2],[2,1]], [[1,2],[1,3],[0,1]], [[2,3],[1,2],[1,3]], [[0,1],[1,3],[1,2]], [[1,3],[0,1],[0,2]],
-      [[0,3],[1,1],[0,2]], [[0,2],[0,1],[1,1]], [[2,1],[0,1],[0,2]]] },
+    kick:[[[1,1],[0,2],[2,1]], [[0,2],[1,3],[0,3]], [[2,1],[0,1],[1,2]], [[0,1],[0,2],[3,3]], [[0,2],[1,1],[0,1]], [[2,3],[1,2],[1,3]], [[1,1],[3,3],[0,2]], [[1,3],[0,1],[0,2]],
+      [[0,3],[1,1],[0,2]], [[0,2],[0,1],[1,1]], [[2,1],[0,1],[0,2]], [[3,1],[0,2],[2,3]], [[0,2],[0,1],[3,3]], [[1,1],[2,1],[0,2]]],
+    back:[[[1,1],[0,1],[2,1]], [[0,1],[1,3],[0,3]], [[1,3],[1,1],[2,1]], [[0,3],[0,1],[2,1]], [[1,1],[1,3],[0,1]], [[2,3],[1,1],[1,3]], [[0,1],[1,3],[1,0]], [[1,3],[0,1],[0,0]],
+      [[0,3],[1,1],[0,1]], [[0,0],[0,1],[1,1]], [[2,1],[0,1],[0,0]], [[1,1],[3,1],[0,3]], [[2,1],[1,0],[3,1]]] },
   { id:'bus',     jobs:['mark','keep','press','press'],   arrows:2, shoots:2, first:1, likes:'pass',
     back:[[[1,0],[0,1],[2,1]], [[3,3],[1,1],[0,1]], [[0,1],[2,0],[1,1]], [[2,1],[0,1],[3,3]], [[1,1],[2,3],[0,1]], [[0,1],[3,1],[1,0]], [[0,3],[2,1],[1,1]], [[2,3],[0,1],[1,0]]],
     kick:[[[1,3],[3,3],[1,2]], [[1,3],[2,3],[1,2]], [[3,1],[2,2],[0,2]], [[0,2],[1,1],[3,2]], [[2,3],[0,2],[3,1]], [[1,3],[1,2],[2,1]], [[0,1],[0,2],[2,3]], [[0,3],[2,3],[3,2]], [[0,2],[0,1],[2,1]], [[2,2],[1,3],[2,1]]] },
@@ -40,6 +43,7 @@ export const teams = [
     kick:[[[0,2],[2,1],[1,1]], [[0,3],[1,3],[1,2]], [[1,3],[2,3],[1,2]], [[1,1],[3,1],[3,2]], [[0,2],[0,3],[1,1]], [[1,2],[1,3],[0,2]], [[1,1],[3,2],[3,3]], [[2,3],[2,2],[0,1]], [[2,2],[2,3],[1,2]], [[2,3],[3,2],[3,3]]] },
   { id:'foxes',   jobs:['press','mid','wait','press'],    arrows:2, shoots:3, first:1, quick:1,
     back:[[[1,0],[0,1],[2,1]], [[3,3],[1,1],[0,1]], [[0,1],[2,0],[1,1]], [[2,1],[0,1],[3,3]], [[1,1],[2,3],[0,1]], [[0,1],[3,1],[1,0]], [[0,3],[2,1],[1,1]], [[2,3],[0,1],[1,0]], [[1,0],[3,1],[0,2]], [[0,0],[2,1],[1,1]]],
+    last:[[[4,5,6],[16,18,17,19]], [[0,1,2],[16,18,17,19]], [[1,6,7],[19,17,16,18]], [[1,2,4],[16,18,17,19]], [[3,5,6],[19,17,18,16]], [[0,1,6],[16,18,17,19]], [[2,3,5],[19,17,18,16]], [[2,4,5],[16,18,17,19]], [[1,3,6],[19,17,18,16]], [[1,2,7],[19,17,18,16]]],
     kick:[[[0,2],[2,3],[3,3]], [[0,2],[0,1],[1,3]], [[1,3],[3,3],[1,2]], [[1,2],[0,1],[2,3]], [[2,3],[0,2],[3,1]], [[3,1],[0,2],[1,2]], [[3,2],[0,2],[2,3]], [[3,2],[2,1],[3,3]], [[3,2],[3,3],[2,3]], [[0,2],[2,1],[1,2]]] },
   { id:'mirrors', jobs:['mark','guard','mark','press'],   arrows:2, shoots:2, first:1, likes:'away', quick:1,
     back:[[[1,0],[0,1],[2,1]], [[1,0],[2,1],[0,2]], [[0,1],[2,0],[1,1]], [[3,1],[0,1],[1,3]], [[1,1],[2,3],[0,1]], [[0,1],[3,1],[1,0]], [[2,3],[0,1],[1,0]], [[1,1],[3,1],[0,0]], [[0,2],[1,0],[2,1]], [[0,1],[1,1],[2,2]], [[1,2],[2,0],[2,1]]],
@@ -81,13 +85,25 @@ const isKeep = job => job === 'keep' || job === 'mid' || job === 'guard';
 // (row 4 when one of ours stands there). A man who presses starts in front of our ball.
 // A kick-off that is not fair is dealt again, up to DEALS times. When all three are out of stamina there may be none that is fair without a change: then one that is fair with a change.
 const DEALS = 25, early = new Map();
-function kickoff(s, side) { for (const change of [false, true]) for (let n = 0; n < DEALS; n++) { deal(s, side, n); if (fair(s, side, n, change)) return; } }
+// When none of them is fair either, one of LAST: there everybody stands still for two plays and nothing happens, and standing still nobody refuses, tired or not.
+// Ours first (who has the ball at our kick-off stands first), then theirs. The first list is for our kick-off, the second for theirs; last: an opponent's own second list.
+// v3.check.mjs proves each of them for each opponent, whoever plays, with and without changes left.
+export const LAST = [
+  [[[8,1,2],[17,19,16,14]], [[9,0,7],[18,19,12,17]], [[8,0,5],[17,19,16,14]], [[8,2,4],[14,17,16,19]], [[11,3,7],[19,18,16,17]]],
+  [[[2,4,5],[16,19,18,13]], [[2,5,7],[15,16,14,17]], [[1,6,7],[14,16,17,15]], [[4,5,6],[13,19,12,18]], [[1,2,4],[17,19,18,12]], [[5,6,7],[15,16,14,17]], [[0,3,5],[16,18,17,19]], [[2,4,7],[19,17,18,16]], [[0,2,5],[12,19,18,13]], [[0,2,5],[12,19,13,18]]],
+];
+function kickoff(s, side) {
+  for (const change of [false, true]) for (let n = 0; n < DEALS; n++) { deal(s, side, n); if (fair(s, side, change)) return; }
+  const list = side && teams[s.team].last || LAST[side], [pos, opp] = list[fnv1a('last/' + s.seed + '/' + s.team + '/' + s.turn) % list.length];
+  s.pos = pos.slice(0, s.on.length); s.opp = opp.slice(0, s.jobs.length); s.side = side; s.k = 0;
+}
 // Fair: no goal of ours in the next two plays, whatever we order or change, and none of theirs in them that we cannot keep out (change: a change may be needed for it).
 // The first is asked for rested people with every heart, so the answer holds for all and is kept.
-function fair(s, side, n, change) {
+function fair(s, side, change) {
   const t = { ...s, puzzle:true, aim:'score', limit:99, goals:[0, 0] };      // as a position, so that a goal brings no kick-off
   t.intent = scheme(t);
-  const key = [s.seed, s.team, s.turn, side, n, s.jobs, s.on, s.bench, s.subs > 0, s.met].join('/'); let bad = early.get(key);
+  // The key holds everything soon() reads. What is left out here would let one match change the next (the number of changes was, until 2026-12-24).
+  const key = [t.team, t.jobs, t.met, t.on, t.bench, t.subs, t.pos, t.opp, t.side, t.k].join('/'); let bad = early.get(key);
   if (bad === undefined) { if (early.size > 5000) early.clear(); early.set(key, bad = soon({ ...t, en:squad.map(p => p.max), hearts:t.hearts.map(() => HEARTS), ran:t.ran.map(() => 0), sore:t.sore.map(() => -1) })); }
   return !bad && (change ? benched(t) : [null]).some(sub => safe(swap(t, sub), 2));
 }
@@ -110,7 +126,7 @@ function safe(s, deep) {
 }
 function deal(s, side, more) {
   const h = fnv1a('kick/' + s.seed + '/' + s.team + '/' + s.turn + (more ? '/' + more : '')), rnd = mulberry32(h), n = s.on.length, m = s.jobs.length, turn = rnd() < .5, cols = [0,1,2,3];
-  const list = side && teams[s.team].back || teams[s.team].kick;
+  const list = teams[s.team][side ? 'back' : 'kick'];
   let shape = list[h % list.length].map(([c, r]) => [turn ? W - 1 - c : c, r]);
   const mine = Math.max(0, shape.findIndex(([, r]) => r === HALF));
   // With fewer than three of ours the man with the ball comes first and the places at the end stay empty.
@@ -189,7 +205,9 @@ export function scheme(s) {
       if (s.jobs[i] === 'press') {
         if (dist(o, ball) === 1 && facing(o, ball, true)) { if (!to.includes(ball)) to[i] = ball; }
         else {
-          const goal = row(ball) < TOP ? ball + W : ball, one = toward(o, goal, taken), two = team.sprint && one !== o ? toward(one, goal, taken) : one;
+          // In front of the ball if he can. When that brings him no nearer, he goes to a free square beside it: a team-mate in front, or a way from straight below, must not stop him for good.
+          const to1 = g => toward(o, g, taken), front = row(ball) < TOP ? ball + W : ball, beside = steps[ball].filter(q => row(q) === row(ball) && !taken.has(q)).sort((a, b) => dist(a, o) - dist(b, o));
+          const goal = to1(front) !== o ? front : beside.find(q => to1(q) !== o) ?? front, one = to1(goal), two = team.sprint && one !== o ? toward(one, goal, taken) : one;
           if (two !== one && two !== o) via[i] = one;
           go(i, via[i] < 0 ? one : two);
         }
@@ -335,7 +353,7 @@ export const REMEDY = {
   spent:'bench',     // Not an answer any more: why() says it before anybody is asked. One play on the bench gives one stamina; standing on the pitch gives none.
   trust:'stand',     // Stand still when told to: one heart back.
   greedy:'shoot',    // "I do not pass from row 3 or higher. Let me shoot, or bring me back to row 2." From row 5 that is three steps. (Row 4 and row 3 where 'long' is not met.)
-  snub:'receive',    // The one she is sore at passes the ball to her. Efe himself refuses that pass from row 3 or higher, so with him: go back to row 2, then pass to Nil. Or Nil sits out one play on the bench (a change, two when she comes back, and a heart if she had two stamina or more).
+  snub:'receive',    // The one she is sore at passes the ball to her. Efe himself refuses that pass from row 3 or higher, so with him: go back to row 2, then pass to Nil. Or Nil sits out one play on the bench (a change, two when she comes back).
   safety:'hearts',   // Two hearts: a goal he scores or passes for gives one. Up to row 2 he goes with one.
   again:'wait',      // One play standing still.
   alone:'nearer',    // Bring a team-mate within two steps, or send her somewhere nearer.
@@ -345,11 +363,10 @@ export const obeys = s => slots(s).map(k => Object.fromEntries(orders(s, k).map(
 
 export function swap(s, sub) {
   if (!sub) return s;
-  const [k, b] = sub, out = s.on[k], on = s.on.slice(), bench = s.bench.slice(), hearts = s.hearts.slice();
+  const [k, b] = sub, out = s.on[k], on = s.on.slice(), bench = s.bench.slice();
   if (!s.subs || out === undefined || bench[b] === undefined) throw Error('Bad substitution');
   on[k] = bench[b]; bench[b] = out;
-  if (s.en[out] >= 2) hearts[out] = Math.max(0, hearts[out] - 1);
-  return { ...s, on, bench, hearts, subs:s.subs - 1 };
+  return { ...s, on, bench, subs:s.subs - 1 };
 }
 
 // One play. replies is what each of the three answers to each order (council, or obeys for a coach who never asks).
@@ -422,8 +439,8 @@ export function advance(s0, calls, replies) {
         if (wall !== undefined) { const i = s.k; s.side = 0; s.k = s.pos.indexOf(wall); ev.push({ t:'stop', k:s.k, i, from:s.opp[i], at:wall, act:'pass' }); }
         else if (s.opp[plan.mate] === plan.at) { ev.push({ t:'theypass', i:s.k, j:plan.mate, from:s.opp[s.k], at:plan.at }); s.k = plan.mate; }
       }
-      // The ball has arrived in an open column: a shot in the same play. Who came into the column in this play is too late.
-      if (plan.then && live && s.side === 1 && s.opp[s.k] === plan.at && !plan.then.some(q => s0.pos.includes(q) && s.pos.includes(q))) { scored = 1; ev.push({ t:'theyshoot', i:s.k, from:plan.at, at:col(plan.at), quick:true }); }
+      // The ball has arrived in an open column: a shot in the same play. It is stopped when one of ours stood below it before the play and one of ours stands there after our orders, the same one or another, on whatever square. Whoever comes in this play into an empty column is too late.
+      if (plan.then && live && s.side === 1 && s.opp[s.k] === plan.at && !(plan.then.some(q => s0.pos.includes(q)) && plan.then.some(q => s.pos.includes(q)))) { scored = 1; ev.push({ t:'theyshoot', i:s.k, from:plan.at, at:col(plan.at), quick:true }); }
     }
   }
   // 4. Legs, grudges and hearts. Legs come back on the bench only.
@@ -457,7 +474,8 @@ export function advance(s0, calls, replies) {
 }
 // Who of theirs gets a ball that goes over these squares: the first who stands there, or whose arrow ends there.
 function cutter(s, intent, l) {
-  for (const at of l) { let i = s.opp.indexOf(at); if (i >= 0) return { i, at, walked:false }; if (s.pos.includes(at)) continue; i = intent.to.indexOf(at); if (i < 0) i = intent.via?.indexOf(at) ?? -1; if (i >= 0) return { i, at, walked:true }; }
+  const via = i => intent.via?.[i] ?? -1;      // whoever meets one of ours on the first of his two squares does not get to the second
+  for (const at of l) { let i = s.opp.indexOf(at); if (i >= 0) return { i, at, walked:false }; if (s.pos.includes(at)) continue; i = intent.to.findIndex((q, j) => q === at && !s.pos.includes(via(j))); if (i < 0) i = s.opp.findIndex((_, j) => via(j) === at); if (i >= 0) return { i, at, walked:true }; }
   return null;
 }
 const take = (s, { i, at }) => { s.side = 1; s.k = i; s.opp[i] = at; };

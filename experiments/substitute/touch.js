@@ -1,4 +1,4 @@
-import { W, H, NEAR, sq, col, row, dist, slots, gift, inRange, wallOf, canScore, theyScore, orders, why, reply, effect, forecast, next, swap, kind, squad, council, scheme, cannot } from './v3.js';
+import { W, H, NEAR, advance, sq, col, row, dist, slots, gift, inRange, wallOf, canScore, theyScore, orders, why, reply, effect, forecast, next, swap, kind, squad, council, scheme, cannot } from './v3.js';
 import { every } from './v3-bots.js';
 import { stage } from './v3-stage.js';
 import { flatStage } from './v3-flat.js';
@@ -41,9 +41,10 @@ export function story(b, n) {
   const nth = (act, at) => b.intent.acts.findIndex(a => a.act === act && a.at === at) + 1;
   let r;
   const arrived = n.events.find(x => x.t === 'theyshoot' && x.quick);
-  if (goal?.side && arrived) {      // it is stopped only by one of ours who stood in the column when the play began and still does
+  if (goal?.side && arrived) {      // it is stopped when one of ours stood below in the column when the play began and one of ours stands there after our orders
     const below = q => col(q) === arrived.at && row(q) < row(arrived.from), late = slots(b).find(k => below(end.pos[k])), left = slots(b).find(k => below(b.pos[k]) && !below(end.pos[k]));
-    r = o('quick', 'bad', `ourgoal:${arrived.at}`, left !== undefined ? 'quickLeft' : late !== undefined ? 'quickLate' : 'quickEmpty', { p:left !== undefined ? P(left) : late !== undefined ? P(late) : -1, foe:arrived.i + 1, arrow:nth(their ? 'pass' : 'dribble', arrived.from) });
+    const both = left !== undefined && concedes(b, slots(b).map(k => k === left ? 'hold' : n.acts[k]));      // had he stayed, the ball would have gone the other way, and in
+    r = o('quick', 'bad', `ourgoal:${arrived.at}`, both ? 'quickBoth' : left !== undefined ? 'quickLeft' : late !== undefined ? 'quickLate' : 'quickEmpty', { p:left !== undefined ? P(left) : late !== undefined ? P(late) : -1, foe:arrived.i + 1, arrow:nth(their ? 'pass' : 'dribble', arrived.from) });
   } else if (goal?.side) { const from = end.opp[goal.i], late = slots(b).find(k => col(end.pos[k]) === col(from) && row(end.pos[k]) < row(from)); r = o('theirs', 'bad', `ourgoal:${col(from)}`, late === undefined ? 'nobody' : 'late', late === undefined ? {} : { p:P(late) }); }      // late: he came below the ball in the play of the shot
   else if (goal) r = o('goal', 'good', `theirgoal:${col(end.pos[goal.i])}`, 'open', { p:P(goal.i) });
   else if (cut) r = o('cut', 'bad', cut.at, cut.walked ? 'walked' : 'stood', { p:P(cut.k), q:P(cut.x), foe:cut.i + 1 });
@@ -67,6 +68,27 @@ export function story(b, n) {
 // Would the next play bring a shot on arrival, and a goal, if everybody stayed? Computed, not guessed from the arrows.
 // The event of that shot, or null.
 export const scoresAtOnce = n => n.side === 1 && n.intent.acts.some(a => a.then && a.shut < 0) && next(n, slots(n).map(() => 'hold')).events.find(e => e.t === 'theyshoot' && e.quick) || null;
+// Do these orders let a goal in, in this play? Asked of a position, so that no kick-off is dealt for the answer.
+const still = s => ({ ...s, puzzle:true, aim:'score', turn:0, limit:99 });
+export function concedes(s, calls, sub = null) { const t = still(swap(s, sub)); return advance(t, calls, council(t)).goals[1] > s.goals[1]; }
+// Does this play bring a goal of theirs whatever we order and whomever we change? null when something keeps it out, else { col }: the column of the shot, -1 when it depends on what we do.
+// Every order and every change is tried, nothing is guessed. A generator: no piece tries more than 16 sets of orders, so that a page can stop for a finger.
+export function* doomed(s) {
+  if (!s || s.outcome || s.side !== 1 || !concedes(s, slots(s).map(() => 'hold'))) return null;
+  const cols = new Set(), subs = [null]; if (s.subs) for (const k of slots(s)) for (const b of s.bench.keys()) subs.push([k, b]);
+  let n = 0;
+  for (const sub of subs) {
+    yield; const t = still(swap(s, sub)), said = council(t).map(x => Object.fromEntries(Object.entries(x).filter(([, r]) => !r.cause)));
+    for (const [, m] of every(t, said)) { if (m.goals[1] === s.goals[1]) return null; cols.add(m.events.find(e => e.t === 'theyshoot').at); if (++n % 16 === 0) yield; }
+  }
+  return { col:cols.size === 1 ? [...cols][0] : -1 };
+}
+// Where the men of theirs without a ball of their own go in this play, as it comes out. s: the position, f: its forecast. Whoever takes the ball on his way ends there, also on the first of two squares.
+// { i, to, via (-1: none), rob, cut, shut (he does not get there) }
+export const walks = (s, f) => s.intent.to.map((q, i) => ({ q, i })).filter(({ q, i }) => q !== s.opp[i] && !(s.side === 1 && i === s.k)).map(({ q, i }) => {
+  const e = f.events.find(e => (e.t === 'cut' || e.t === 'robbed') && e.i === i), to = e?.at ?? q, via = s.intent.via?.[i] ?? -1;
+  return { i, to, via:via === to ? -1 : via, rob:e?.t === 'robbed', cut:e?.t === 'cut', shut:to === s.opp[i] || f.goal === 0 || f.events.some(e => e.t === 'theyshoot' && !e.quick || e.t === 'held' && e.i === i || e.t === 'shield' && e.i === i || e.t === 'tackle' && e.i === i) };
+});
 export function tell(T, r, told = false) {
   const p = r.p < 0 ? '' : name(r.p), q = r.q < 0 ? '' : name(r.q), then = r.then && (r.then === 'shoot' ? T.then.shoot(name(r.ball)) : T.then[r.then](told));
   return T.tell[r.key](p, q, r.row, r.arrow, told, r.foe) + (r.both && !told && !then ? ' ' + T.bothShut() : '') + (then ? ' ' + then : '');
@@ -82,7 +104,7 @@ export function* solvable(s, seen = new Map()) {
   for (const sub of subs) {
     const t = swap(s, sub); if (left === 1 && s.aim === 'score' && !(t.side === 0 && canScore(t) && !reply(t, t.k, 'shoot').cause)) continue;      // the last play has to be a shot
     const said = council(t).map(x => Object.fromEntries(Object.entries(x).filter(([, r]) => !r.cause)));
-    for (const [, m] of every(t, said)) { if (++n % 40 === 0) yield; if (m.outcome === 'won') { found = true; break; } if (!m.outcome) later.set(JSON.stringify([m.pos, m.opp, m.side, m.k, m.on, m.en, m.hearts, m.sore, m.ran]), m); }
+    for (const [, m] of every(t, said)) { if (++n % 40 === 0) yield; if (m.outcome === 'won') { found = true; break; } if (!m.outcome) later.set(JSON.stringify([m.pos, m.opp, m.side, m.k, m.on, m.bench, m.subs, m.en, m.hearts, m.sore, m.ran, m.assist]), m); }
     if (found) break;
   }
   if (!found) for (const m of later.values()) { yield; if (yield* solvable({ ...m, intent:scheme(m) }, seen)) { found = true; break; } }
@@ -260,18 +282,17 @@ export function playScreen(root, opts = {}) {
         acts.forEach((a, n) => {
           if (a.act === 'hold') return; const off = shut[n];
           arrows.push({ from:'o' + plan.k, to:a.act === 'shoot' ? `ourgoal:${col(plan.opp[plan.k])}` : a.at, style:a.act === 'shoot' ? 'theirshot' : n === on ? 'theirs1' : 'theirs2', ...(a.act === 'dribble' && a.path.length > 1 ? { via:a.path[0] } : {}), dash:a.act === 'pass', shut:off });
-          // The shot that follows as soon as the ball is there: an arrow of its own, into the goal. Whoever of ours stops it by staying has a ring.
+          // The shot that follows as soon as the ball is there: an arrow of its own, into the goal. It is stopped when one of ours stood in the column as the play began and one of ours is there now: he has a ring.
           if (a.then && !off) {
-            const goal = `ourgoal:${col(a.at)}`, saver = slots(plan).find(k => a.then.includes(plan.pos[k]) && a.then.includes(end.pos[k])), open = n === on ? did('theyshoot', e => e.quick) : saver === undefined;
+            const goal = `ourgoal:${col(a.at)}`, saver = plan.pos.some(q => a.then.includes(q)) ? slots(plan).find(k => a.then.includes(end.pos[k])) : undefined, open = n === on ? did('theyshoot', e => e.quick) : saver === undefined;
             if (open) arrows.push({ from:a.at, to:goal, style:n === on ? 'theirshot' : 'theirshot2', shut:false }); else if (n === on && saver !== undefined) { arrows.push({ from:a.at, to:P(saver), style:'theirshot', shut:true }); rings.push({ at:P(saver), color:'#5ff0c0' }); } if (n === on && open) { marks.push({ square:goal, kind:'danger' }); for (const q of a.then) marks.push({ square:q, kind:'theirlane' }); }
           }
           if (two()) numbers.push({ at:a.act === 'shoot' ? `ourgoal:${col(plan.opp[plan.k])}` : a.at, n:n + 1, on:n === on && !off, shut:off });
         });
       }
-      plan.intent.to.forEach((q, i) => {
-        if (q === plan.opp[i] || plan.side === 1 && i === plan.k) return; const ball = plan.side === 0 && q === plan.pos[plan.k];
-        const rob = ball && did('robbed', e => e.i === i);
-        arrows.push({ from:'o' + i, to:q, ...(plan.intent.via[i] >= 0 ? { via:plan.intent.via[i] } : {}), style:rob ? 'theirs1' : 'run', shut:won || ev(e => e.t === 'held' && e.i === i) || tackled?.i === i });
+      walks(plan, F).forEach(({ i, to, via, rob, cut, shut }) => {
+        const q = to, ball = rob || plan.side === 0 && q === plan.pos[plan.k];
+        if (to !== plan.opp[i]) arrows.push({ from:'o' + i, to, ...(via >= 0 ? { via } : {}), style:rob || cut ? 'theirs1' : 'run', shut });
         if (ball) marks.push({ square:q, kind:won ? 'covered' : rob ? 'danger' : 'safe' }); if (rob) rings.push({ at:'o' + i, color:'#ff2f49' });      // green once the orders keep the ball from him
       });
       // The column of a shot: theirs now or after this play, and ours when it is on offer.
@@ -317,7 +338,7 @@ export function playScreen(root, opts = {}) {
   const resetAfter = () => !s.puzzle && s.events.some(e => e.t === 'goal');
   const benchShown = () => s.bench.length > 0 && !(s.puzzle && !s.subs && !sub && !s.moves.some(m => m.sub));
   // Stamina: a bar for each step a player can still go. The word stands at the chosen one unless a team-mate's name is right beside it, and 'tired' where no bar is left.
-  const bars = (id, word, k = -1) => k >= 0 && coming >= 0 && cost(k) ? `${bars(id)}`.replace(/<em.*$/, '<em class="cost">♥−1</em>') : t.en[id] < 1 ? `<span class="ti">${T.tired}</span><em class="h${t.hearts[id]}">♥${t.hearts[id]}</em>` : `${word ? `<small>${T.legs}</small>` : ''}<span class="lg">${Array.from({ length:squad[id].max }, (_, i) => `<i${i < t.en[id] ? ' class="f"' : ''}></i>`).join('')}</span><em class="h${t.hearts[id]}">♥${t.hearts[id]}</em>`;
+  const bars = (id, word) => t.en[id] < 1 ? `<span class="ti">${T.tired}</span><em class="h${t.hearts[id]}">♥${t.hearts[id]}</em>` : `${word ? `<small>${T.legs}</small>` : ''}<span class="lg">${Array.from({ length:squad[id].max }, (_, i) => `<i${i < t.en[id] ? ' class="f"' : ''}></i>`).join('')}</span><em class="h${t.hearts[id]}">♥${t.hearts[id]}</em>`;
   const clamp = (x, w) => Math.max(w / 2 + 6, Math.min(box2[0] - w / 2 - 6, x));
 
   // Their number, over the head, where no figure of ours can hide it. Red with the way he goes when he is about to take the ball.
@@ -398,9 +419,15 @@ export function playScreen(root, opts = {}) {
   function wrong() {
     const r = story(t, N); if (r.tone !== 'bad') return ''; const k = A(t.on, r.p);
     if (r.key === 'robbed') return T.chased(who(k), r.foe); if (r.key === 'theirs') return T.theyShoot(t.k + 1);
-    if (r.key === 'quick') return r.why === 'quickLeft' ? T.quickStay(name(r.p)) : r.why === 'quickLate' ? T.why.quickLate(name(r.p)) : T.quick(r.arrow, two() ? 2 : 1);
+    if (r.key === 'quick') return r.why === 'quickLeft' ? T.quickStay(name(r.p)) : r.why === 'quickLate' && !sure(s) ? T.why.quickLate(name(r.p)) : quickText(r.arrow);
     if (r.key === 'cut') { const x = A(t.on, r.q); return noPass(k, x, passes(k, x)); }
-    return r.then === 'danger' ? T.shotComes : r.then === 'quick' ? T.quickComes(COLS[scoresAtOnce(N).at]) : T.wrong(tell(T, r));
+    if (sure(kept.N)) return T.sureLine; return r.then === 'danger' ? T.shotComes : r.then === 'quick' ? T.quickComes(COLS[scoresAtOnce(N).at]) : T.wrong(tell(T, r));
+  }
+  // A shot on arrival is coming, along arrow n. What is named as an answer is one: it was tried with the orders as they stand.
+  function quickText(n) {
+    if (sure(s)) return T.quickNone; const a = t.intent.acts[Math.max(0, n - 1)];
+    const covers = slots(t).some(k => a.path.some(q => { const o = String(q); return orders(t, k).includes(o) && !calls.some((c, x) => x !== k && c === o) && !reply(t, k, o).cause && !concedes(t, calls.map((c, x) => x === k ? o : c)); }));
+    return covers ? T.quick(n, two() ? 2 : 1) : two() ? T.quickBoth(n) : T.quickFar();
   }
   // What matters most in this play. A danger that the orders have dealt with is not repeated.
   function now(given) {
@@ -411,7 +438,7 @@ export function playScreen(root, opts = {}) {
       return chaser >= 0 && !did('shot') ? T.solved(chaser + 1) : T.nowPlay;
     }
     if (t.side === 1 && theyScore(t)) return T.theyShoot(t.k + 1);
-    if (t.side === 1) { const r = story(t, N); if (r.key === 'quick') return T.quick(r.arrow, two() ? 2 : 1); const a = t.intent.acts[0]; if (a.then && a.shut >= 0 && r.key === (a.act === 'pass' ? 'theypass' : 'therun') && r.arrow < 2) return T.quickStay(who(a.shut)); }
+    if (t.side === 1) { const r = story(t, N); if (r.key === 'quick') return quickText(r.arrow); const a = t.intent.acts[0]; if (a.then && a.shut >= 0 && r.key === (a.act === 'pass' ? 'theypass' : 'therun') && r.arrow < 2) return T.quickStay(who(a.shut)); }
     if (chaser < 0 && !shot) {
       const out = slots(t).find(k => t.en[t.on[k]] < 1); if (out !== undefined && s.subs && !sub && s.bench.some(id => s.en[id] > 0) && (!spentAt || spentAt === s)) { spentAt = s; return T.spentTip(who(out)); }
       if (legsAt === s) return T.legTip; if (heartDue && !heartAt || heartAt === s) { heartAt = s; return T.heartTip; }
@@ -425,7 +452,7 @@ export function playScreen(root, opts = {}) {
   // The order of player k in a word or two, or that he or she says no and does something else.
   function chip(k) {
     const o = calls[k], x = passTo(o), word = o => { const what = passTo(o) >= 0 ? 'pass' : kind(t, k, o); return T.chip[what](passTo(o) >= 0 ? who(passTo(o)) : isNaN(o) ? '' : at(+o)); }, no = F?.asked[k].cause, dead = did('stuck', e => e.k === k) || x >= 0 && did('noline', e => e.k === k) || x >= 0 && did('cut', e => e.k === k);
-    return { cls:coming >= 0 ? cost(k) ? 'costs' : 'free' : no ? 'no' : o === 'hold' ? '' : dead ? 'dead' : 'set', text:coming >= 0 ? T.off(cost(k)) : sel === k ? o === 'hold' ? T.stay : T.clear : no ? T.saysNo(word(F.asked[k].does)) : word(o) };
+    return { cls:coming >= 0 ? 'free' : no ? 'no' : o === 'hold' ? '' : dead ? 'dead' : 'set', text:coming >= 0 ? T.off : sel === k ? o === 'hold' ? T.stay : T.clear : no ? T.saysNo(word(F.asked[k].does)) : word(o) };
   }
   // Everything off the pitch.
   function frame() {
@@ -435,7 +462,7 @@ export function playScreen(root, opts = {}) {
     else if (toast) set('said', html(toast.text));
     else if (st >= 0 && sel < 0 && coming < 0) { const no = refusal(st, calls[st]); set('ask', `<span><b>${html(who(st))}: “${html(no.say)}”</b> ${html(no.ends)}</span><span class="two"><button type="button" data-b="let">${html(letText(st, no))}</button><button type="button" data-b="other">${html(T.other)}</button></span>`); }
     else if (head && sel < 0 && coming < 0) set(head.tone, `<span><b>${html(head.text)}</b> ${html([head.why, head.more].filter(Boolean).join(' '))}</span>`);
-    else set('', html(coming >= 0 ? hover?.k >= 0 ? T.goesOff(name(s.on[hover.k]), name(s.bench[coming]), cost(hover.k)) : T.comeOn(name(s.bench[coming])) + whoCosts() : sel >= 0 ? chosen(sel) : sub && !guide() ? T.changed(name(t.on[sub[0]]), name(s.on[sub[0]]), paid()) : idle()));
+    else set('', html(coming >= 0 ? hover?.k >= 0 ? T.goesOff(name(s.on[hover.k]), name(s.bench[coming])) : T.comeOn(name(s.bench[coming])) : sel >= 0 ? chosen(sel) : sub && !guide() ? T.changed(name(t.on[sub[0]]), name(s.on[sub[0]])) : idle()));
     const last = !s.puzzle && !over_all() && s.turn === s.limit - 1;
     const g = view.goal ? say(view.goal) : '', title = say(view.title), zero = s.puzzle ? view.from ?? 0 : 0, turn = T.turn(Math.min(s.turn + (over_all() ? 0 : 1), s.limit) - zero, s.limit - zero);
     const showGoals = film?.score ?? s.goals; $('score').innerHTML = s.puzzle ? `<small>${html(title ? title + ' · ' : '')}${turn}</small><b>${html(g || T.explainAim[s.aim])}</b>` : `<small>${turn}${last ? ` · <em>${T.last}</em>` : ''}${title ? ' · ' + html(title) : ''}</small><b class="sc"><i></i>${showGoals[0]} – ${showGoals[1]}<i class="t"></i></b>`;
@@ -447,7 +474,7 @@ export function playScreen(root, opts = {}) {
     if (film) f.classList.add('seen');
     else if (!N) { f.className = 'tch-fore'; f.innerHTML = `<small>&nbsp;</small><b>${T.over}</b>`; }
     else if (wait >= 0) { f.className = 'tch-fore'; f.innerHTML = `<small>${T.before}</small><b>${html(T.need(who(wait)))}</b>`; }
-    else { const { F:f1, N:n1, k:nay } = kept, r = story(t, n1), lone = nay >= 0 ? refusal(nay, F.calls[nay]) : null, d = guide() ? '' : f1.hearts.map((x, id) => x ? `<i class="${x > 0 ? 'u' : ''}">${name(id)} ♥${x > 0 ? '+' : '−'}${Math.abs(x)}</i>` : '').join(''); f.className = 'tch-fore ' + r.tone; f.innerHTML = `<small>${lone ? html(T.ifLet(lone.does.replace(/\.$/, ''))) : F.calls.some(c => c !== 'hold') ? T.ifPlay : T.ifStay}${d}</small><b>${html(tell(T, r))}</b>`; shrink(f.lastChild); }
+    else { const { F:f1, N:n1, k:nay } = kept, r = story(t, n1), next1 = sure(n1), lone = nay >= 0 ? refusal(nay, F.calls[nay]) : null, d = guide() ? '' : f1.hearts.map((x, id) => x ? `<i class="${x > 0 ? 'u' : ''}">${name(id)} ♥${x > 0 ? '+' : '−'}${Math.abs(x)}</i>` : '').join(''); f.className = 'tch-fore ' + (next1 ? 'bad' : r.tone); f.innerHTML = `<small>${lone ? html(T.ifLet(lone.does.replace(/\.$/, ''))) : F.calls.some(c => c !== 'hold') ? T.ifPlay : T.ifStay}${d}</small><b>${html(next1 ? T.nextShot(next1.col < 0 ? '' : COLS[next1.col]) : tell(T, r))}</b>`; shrink(f.lastChild); }
     const bs = $('bench'), show = benchShown(); bs.hidden = !show; bs.classList.toggle('cure', show && s.subs > 0 && !sub && !film && (spentAt === s || Boolean(toast?.cure))); bs.setAttribute('aria-label', T.bench);
     if (show) { const [word, left] = T.benchLeft(s.subs - (sub ? 1 : 0)), h = `<span><b>${word}</b>${left}</span>` + t.bench.map((id, b) => { const undo = sub && sub[1] === b; return `<button type="button" data-n="${b}" class="${coming === b ? 'on' : ''}${undo ? ' un' : ''}${!s.subs && !sub ? ' off' : ''}" aria-pressed="${coming === b}" aria-label="${undo ? T.undo + ', ' : ''}${T.benchButton(name(id), t.en[id], squad[id].max, t.hearts[id])}"><b>${name(id)}</b>${undo ? `<small>${T.undo}</small>` : bars(id)}</button>`; }).join(''); if (bs.innerHTML !== h) { const had = bs.contains(document.activeElement) ? document.activeElement.dataset.n : null; bs.innerHTML = h; if (had !== null) bs.querySelector(`[data-n="${had}"]`)?.focus(); } }
     const bk = $('back'); bk.hidden = !view.canBack || !past.length || over_all(); $('dock').classList.toggle('keep', Boolean(view.canBack)); { const w = backN > 1 ? T.backBy(backN) : T.back; if (bk.textContent !== w) bk.innerHTML = `${BACK}<span>${w}</span>`; } bk.disabled = Boolean(film);
@@ -537,18 +564,15 @@ export function playScreen(root, opts = {}) {
   }
 
   // ----- the bench -----
-  // What it costs to take player k off: a heart when he has two stamina or more and a heart to lose. As swap() has it.
-  const cost = k => { const id = s.on[k]; return s.subs && s.bench.length ? s.hearts[id] - swap(s, [k, 0]).hearts[id] : 0; };
-  const whoCosts = () => { const l = slots(s).filter(cost).map(k => name(s.on[k])); return l.length ? T.offCost(l) : ''; }, paid = () => sub ? cost(sub[0]) : 0;
   function pickBench(b) {
     clear(); sel = -1; hover = null; if (over_all()) return answer(T.finished);
     if (sub && sub[1] === b) return undo();
     if (guide()) return answer(T.not.lesson(say(guide().text)));
     if (sub) return answer(T.oneSub); if (!s.subs) return answer(T.noSubs);
-    coming = coming === b ? -1 : b; snd.cue('press'); if (coming >= 0) hear(T.comeOn(name(t.bench[b])) + whoCosts());
+    coming = coming === b ? -1 : b; snd.cue('press'); if (coming >= 0) hear(T.comeOn(name(t.bench[b])));
   }
   const swapFilm = (off, on) => { snd.cue('change'); was = ''; draw(); if (calm()) return; const v = picture(), a = v.figures.find(f => f.id === 'p' + on), b = v.figures.find(f => f.id === 'p' + off); if (!a || !b) return; [a.square, b.square, a.bench, b.bench, a.ball, b.ball] = [null, a.square, b.bench, undefined, false, a.ball]; V.show(v); was = ''; V.play([{ do:'change', off:'p' + off, on:'p' + on }], pace()).then(() => { was = ''; if (!film && !box.hidden) draw(); }); };
-  function change(k, b) { const off = s.on[k], on = s.bench[b]; coming = -1; hover = null; sub = [k, b]; calls[k] = 'hold'; event('change', { off, on }); hear(T.changed(name(on), name(off), cost(k))); swapFilm(off, on); }
+  function change(k, b) { const off = s.on[k], on = s.bench[b]; coming = -1; hover = null; sub = [k, b]; calls[k] = 'hold'; event('change', { off, on }); hear(T.changed(name(on), name(off))); swapFilm(off, on); }
   function undo() { const [k, b] = sub, on = s.on[k], off = s.bench[b]; sub = null; calls[k] = 'hold'; event('change', { off, on, undo:true }); swapFilm(off, on); }
 
   // ----- a play -----
@@ -705,6 +729,20 @@ export function playScreen(root, opts = {}) {
   const look4 = function* (list) { for (let i = list.length - 1; i > 0; i--) if (yield* solvable(list[i])) return list.length - i; return list.length; };
   function seek() { clearTimeout(searchT); search = null; backN = 1; if (!view.canBack || !s.puzzle || past.length < 2) return; search = look4(past.slice()); searchT = setTimeout(slice, 0); }
   function slice(all = false) { if (!search) return; const till = performance.now() + 6; for (;;) { const r = search.next(); if (r.done) { search = null; backN = r.value; if (!all && !film && !box.hidden && !D) frame(); return; } if (!all && performance.now() > till) { searchT = setTimeout(slice, 8); return; } } }
+  // What doomed() found, for a position of this match: { col }, or null while it is not known or when there is an answer. Searched in slices, the last one asked for first, never during a touch.
+  const knownSure = new Map(); let sureAsks = [], sureT = 0;
+  function sure(x) {
+    if (!x || x.puzzle || x.outcome || x.side !== 1) return null;
+    const id = [x.team, x.turn, x.k, x.pos, x.opp, x.on, x.bench, x.subs, x.en, x.hearts, x.sore, x.ran, x.met].join('|'); if (knownSure.has(id)) return knownSure.get(id);
+    if (!sureAsks.some(a => a.id === id)) { sureAsks = [{ id, g:doomed(x) }, ...sureAsks].slice(0, 2); if (!sureT) sureT = setTimeout(seekSure, 0); }
+    return null;
+  }
+  function seekSure(all = false) {
+    clearTimeout(sureT); sureT = 0; const till = performance.now() + 5; let found = false;
+    while (sureAsks.length && (all || !D && performance.now() < till)) { const a = sureAsks[0], r = a.g.next(); if (r.done) { sureAsks.shift(); if (knownSure.size > 400) knownSure.clear(); knownSure.set(a.id, r.value); found ||= Boolean(r.value); } }
+    if (sureAsks.length && !all) sureT = setTimeout(seekSure, D ? 60 : 8);
+    if (found && !film && !box.hidden && s) { frame(); const c = kept && sure(kept.N); if (c) hear(T.nextShot(c.col < 0 ? '' : COLS[c.col])); }
+  }
   const backBy = () => { clearTimeout(searchT); slice(true); return past.length ? backN : 0; };
   function open(state, v = {}) {
     box.hidden = false; T = words(lang()); ready(); stopFilm(); wakeUp(); ended = -1e9; letGo(); clear(); view = v; s = state; past = before(s, v); first = past[0]?.turn ?? s.turn; sub = null; calls = []; sel = coming = -1; hover = null; tips = []; was = ''; seek();
@@ -718,7 +756,7 @@ export function playScreen(root, opts = {}) {
   return {
     open, back, backBy, hint, stop, go:go_, state:() => s, busy:() => Boolean(film || ending), refresh() { if (!s) return; T = words(lang()); settle(); deaf(); clear(); hover = null; was = ''; draw(); },
     close() { stopFilm(); stop(); letGo(); box.hidden = true; },
-    dispose() { clearTimeout(searchT); clearTimeout(lostT); search = null; stopFilm(); letGo(); snd.rest(); watch.disconnect(); removeEventListener('pointermove', move); removeEventListener('pointerup', lift); removeEventListener('pointercancel', drop); V?.dispose(); V = null; box.remove(); },
+    dispose() { clearTimeout(searchT); clearTimeout(sureT); sureAsks = []; clearTimeout(lostT); search = null; stopFilm(); letGo(); snd.rest(); watch.disconnect(); removeEventListener('pointermove', move); removeEventListener('pointerup', lift); removeEventListener('pointercancel', drop); V?.dispose(); V = null; box.remove(); },
     // For checks: what is planned and shown now.
     peek:() => ({ calls:calls.slice(), sub, sel, coming, bubble:standing(), fork:fork ? [fork.k, fork.x] : null, backBy:backN, places:places.filter(m => !m.spent).map(m => m.order), pale:places.filter(m => m.spent).map(m => m.order), film:Boolean(film), head, toast:toast?.text ?? '', note, stopped, tip:tip(), stats:V?.stats?.() ?? null, drawn:was ? JSON.parse(was) : null, where:V?.where?.(), seen:V?.seen?.() ?? null, spots:lens }),
   };

@@ -1,4 +1,4 @@
-// Your moment, as a collection: 36 positions out of matches the bots played, six for each opponent, in which a goal, the ball or a save was possible and missed. Eight of them are new with rules 6 (2026-12-24).
+// Your moment, as a collection: 36 positions out of matches the bots played, six for each opponent, in which a goal, the ball or a save was possible and missed. Ten of them are new with rules 6 (2026-12-24).
 // They are in order from easy to hard within an opponent. moments.check.mjs proves what is said here: node experiments/substitute/moments.check.mjs
 //   MOMENTS         [{ id, team, plays, aim, title:{ en, tr }, hint:{ k, text }, win:{ en, tr }, line, was:{ play, goals } }]
 //     aim 'score' | 'ball' | 'keep', as in setPuzzle. title: what is on the pitch, never what to do. hint: whom to look at and why, not the order. win: a sentence for afterwards. line: one way that works,
@@ -6,7 +6,7 @@
 //   openMoment(id)  the position as a state of v3.js, new each time; null for an id that is not here
 //   hints(id)       the two hints in the form touch.js takes: the text, then the first order (a text when the first thing is a change)
 // An id never changes and is never given to another position: saves keep the ids of the solved ones. Which letter it has says nothing about how hard it is.
-// Gone with rules 6, because the new rules solve or spoil them, and never to be given again: bus-b bus-e hounds-a foxes-a foxes-b foxes-e mirrors-c crown-b.
+// Gone with rules 6, because the new rules solve or spoil them, and never to be given again: bus-b bus-e hounds-a foxes-a foxes-b foxes-e mirrors-c crown-b sunday-f hounds-f.
 // A position carries its own jobs and people, so new kick-offs or new jobs in v3.js leave it alone. How many arrows an opponent shows and from which row he
 // shoots come from v3.js (arrows, shoots): after a change there run the check.
 import { setPuzzle } from './v3.js';
@@ -40,9 +40,9 @@ export const MOMENTS = [
   m('sunday-d', L('Two tired players', 'Yorgun iki oyuncu'), { team:0, on:[0,2,4], bench:[], pos:[5,6,15], opp:[4,17,9,14], side:0, k:0, aim:'score', limit:3, subs:0, hearts:[1,1,1,1,1], en:[1,2,1,2,3], ran:[1,0,1,0,1], sore:[-1,-1,-1,-1,-1] },
     1, L('Number 1 comes for the ball. On the right, N2 is free.', '1 numara topa geliyor. Sağda N2 boş.'), L('Ela came one step back, then went up again. The ball came with her.', 'Ela önce bir adım geri geldi, sonra yukarı çıktı. Top da onu buldu.'),
     'pass1,7,11 hold,pass2,15 hold,hold,shoot', 3, [0,0]),
-  m('sunday-f', L('The long way', 'Uzun yoldan'), { team:0, on:[0,2,4], bench:[], pos:[1,15,5], opp:[4,17,12,18], side:0, k:2, aim:'score', limit:3, subs:0, hearts:[1,1,1,1,1], en:[2,2,2,2,2], ran:[1,0,1,0,1], sore:[-1,-1,-1,-1,-1] },
-    0, L('From K1 a diagonal line goes to N4.', 'K1 karesinden N4 karesine çapraz bir çizgi gider.'), L('From our corner to their goal in two passes.', 'Bizim köşeden onların kalesine iki pas.'),
-    '0,14,pass0 pass1,15,hold hold,shoot,hold', 4, [0,0]),
+  m('sunday-g', L('Efe on row 2', 'Efe 2. sırada'), { team:0, on:[0,2,4], bench:[], pos:[5,6,14], opp:[17,19,8,9], side:0, k:0, aim:'score', limit:3, subs:0, hearts:[1,1,1,1,1], en:[0,2,1,2,4], ran:[1,0,1,0,0], sore:[-1,-1,-1,-1,-1] },
+    1, L('Efe cannot walk in this play. Nobody of theirs is in column N below row 5.', 'Efe bu tur yürüyemez. N sütununda 5. sıranın altında rakip yok.'), L('Two passes, and Ela scored.', 'İki pas, golü Ela attı.'),
+    'pass1,7,hold hold,pass2,15 hold,hold,shoot', 4, [0,1]),
   // bus
   m('bus-a', L('Two arrows', 'İki ok'), { team:1, on:[0,4,3], bench:[], pos:[14,7,4], opp:[16,17,5,19], side:1, k:1, aim:'ball', limit:1, subs:0, hearts:[2,2,1,2,2], en:[2,2,2,2,3], ran:[1,0,0,0,1], sore:[-1,-1,-1,-1,-1] },
     0, L('First he passes to number 3. If that is closed, he passes to number 1.', 'Önce 3 numaraya pas verir. O yol kapanırsa 1 numaraya verir.'), L('Two ways out, and both were closed.', 'İki yolu vardı, ikisi de kapandı.'),
@@ -72,15 +72,15 @@ export const MOMENTS = [
   m('hounds-c', L('Three on row 3', 'Üçü de 3. sırada'), { team:2, on:[0,1,3], bench:[], pos:[10,11,9], opp:[15,19,14,12], side:0, k:2, aim:'score', limit:3, subs:0, hearts:[2,2,2,1,1], en:[2,2,2,2,4], ran:[1,0,0,0,0], sore:[-1,0,-1,-1,-1] },
     1, L('Efe could shoot from N3, but Nil stands there.', 'Efe N3 karesinden şut çekebilir ama orada Nil duruyor.'), L('Nil went one step back, and Efe had his square.', 'Nil bir adım geri gitti, kare Efe için boşaldı.'),
     'hold,7,hold 11,hold,pass0 shoot,hold,hold', 2, [0,0]),
+  m('hounds-h', L('Three beside Nil', 'Üçü de Nil ile yan yana'), { team:2, on:[1,2,4], bench:[0,3], pos:[10,7,5], opp:[9,17,14,11], side:0, k:0, aim:'score', limit:3, subs:1, hearts:[1,1,1,1,1], en:[2,0,0,2,1], ran:[0,0,0,0,0], sore:[-1,0,-1,-1,-1] },
+    0, L('Three of them stand beside Nil. Umut and Ela are free on row 2.', 'Rakiplerin üçü Nil ile yan yana. Umut ve Ela 2. sırada boşta.'), L('The ball went back once. Then Efe came on and scored.', 'Top bir kez geri gitti. Sonra Efe girdi ve golü attı.'),
+    'pass1,hold,hold hold,pass0,hold 0>0:shoot,hold,hold', 6, [0,1]),
   m('hounds-d', L('Nil is angry', 'Nil küs'), { team:2, on:[0,1,4], bench:[], pos:[10,9,5], opp:[11,19,12,14], side:0, k:0, aim:'score', limit:3, subs:0, hearts:[2,2,2,2,2], en:[2,2,2,2,4], ran:[1,0,0,0,1], sore:[-1,0,-1,-1,-1] },
     0, L('On row 3 Efe does not pass. And Nil is sore until he passes to her.', 'Efe 3. sırada pas vermez. Nil de ondan pas alana kadar küs.'), L('He passed, she scored. She is not sore any more.', 'Efe pas verdi, Nil attı. Artık küs değil.'),
     '6,8,hold pass1,12,9 hold,shoot,hold', 2, [0,0]),
   m('hounds-e', L('They all come', 'Hepsi geliyor'), { team:2, on:[0,1,3], bench:[], pos:[4,5,15], opp:[8,18,13,14], side:0, k:0, aim:'score', limit:3, subs:0, hearts:[1,2,2,1,2], en:[2,2,2,2,4], ran:[1,1,0,0,0], sore:[-1,-1,-1,-1,-1] },
     1, L('Three of them run to the ball. Nobody can stop a pass from Nil.', 'Üçü birden topa koşuyor. Nil pas verince kimse kesemez.'), L('Three came for the ball. Kaan was alone on the other side.', 'Üçü topa geldi. Kaan öbür yanda yalnızdı.'),
     'pass1,hold,hold hold,pass2,hold hold,hold,shoot', 2, [0,0]),
-  m('hounds-f', L('Nil on row 3', 'Nil 3. sırada'), { team:2, on:[1,2,3], bench:[0,4], pos:[11,5,4], opp:[10,17,15,13], side:0, k:0, aim:'score', limit:3, subs:1, hearts:[0,1,1,1,1], en:[2,2,2,2,4], ran:[0,1,0,1,0], sore:[-1,-1,-1,-1,-1] },
-    2, L('Kaan can get the ball on K4, but then he rests. Somebody else has to shoot.', 'Kaan topu K4 karesinde alabilir ama sonra dinlenir. Şutu başkası çekmeli.'), L('Kaan ran, Efe came on, and his first touch was a goal.', 'Kaan koştu, Efe girdi, ilk dokunuşu gol oldu.'),
-    'pass1,6,hold hold,pass2,12 2>0:hold,hold,shoot', 4, [0,1]),
   // foxes
   m('foxes-g', L('Nil on row 1', 'Nil 1. sırada'), { team:3, on:[1,3,4], bench:[], pos:[3,5,6], opp:[14,17,12,15], side:1, k:0, aim:'keep', limit:3, subs:0, hearts:[1,1,1,1,1], en:[2,2,2,2,4], ran:[0,0,0,0,0], sore:[-1,0,-1,-1,-1] },
     0, L('Nil stands in column N. As long as she stays there, nobody can shoot in it.', 'Nil, N sütununda duruyor. Orada kaldıkça o sütundan kimse şut çekemez.'), L('Nil did not take one step. That closed a column for three plays.', 'Nil bir adım bile atmadı. Bir sütun üç tur kapalı kaldı.'),

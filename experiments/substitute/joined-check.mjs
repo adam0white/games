@@ -468,7 +468,7 @@ for (const flat of [false, true]) await scene('R5: Quick shortens the film of a 
 
 for (const lang of ['en', 'tr']) await pitch(lang + ' R5 A11: a square that is chosen by keyboard says that somebody comes only when he does, with the orders as they stand', async (g, h, T) => {
   const free = (s, q) => [q, q - 4].every(x => !s.pos.includes(x) && !s.opp.includes(x));      // nobody stands there, or in front of it
-  let voided = 0, true1 = 0; for (let seed = 0; seed < 40 && !(voided > 1 && true1); seed++) {
+  let voided = 0, true1 = 0; for (let seed = 0; seed < 240 && !(voided > 1 && true1); seed++) {
     const s = v3.start({ team:seed % 6, seed, en:five5 }); if (s.side !== 0) continue; const said = v3.council(s);
     for (const [calls] of every(s, said.map(x => Object.fromEntries(Object.entries(x).filter(([, r]) => !r.cause))))) {
       if (voided > 1 && true1) break; const n = v3.play(s, { calls, sub:null }), gone = s.intent.to.find((q, i) => q !== s.opp[i] && free(s, q) && !n.events.some(e => ['run','robbed','shield'].includes(e.t) && e.at === q)), real = n.events.find(e => e.t === 'run' && free(s, e.at)); if ((voided > 1 || gone === undefined) && (true1 || !real) || n.outcome || calls.filter(c => c !== 'hold').length !== 1 || !calls.some(c => !isNaN(c))) continue;
@@ -496,6 +496,23 @@ for (const lang of ['en', 'tr']) for (const flat of [false, true]) await scene(`
     assert.ok(hit > 5 && shut > 5, [hit, shut].join());
   } finally { g.done(); }
 });
+// One leaves the column and another comes into it: the shot is stopped, and the ring is round the one who stands there now.
+await scene('the picture of a shot on arrival agrees with the play for every order: open, or stopped with a ring round whoever stands in the column now', async () => {
+  const g = await pitch3d(600, {}, 'en'); let open = 0, stays = 0, relief = 0;
+  try {
+    for (const team of [3, 4, 5]) for (let seed = 1; seed < 400 && (relief < 9 || seed < 6); seed++) for (const n of [1, 2, 3, 4]) {
+      const s = played(team, seed, n), a = s.intent?.acts[0]; if (s.outcome || s.side !== 1 || !a?.then || !a.then.some(q => s.pos.includes(q))) continue;
+      const mine = s.pos.findIndex(q => a.then.includes(q)), can = k => v3.orders(s, k).filter(o => !isNaN(o) && !reply(s, k, o).cause), go = can(mine).find(o => !a.then.includes(+o) && !a.path.includes(+o)), other = s.pos.map((_, k) => k).filter(k => k !== mine).flatMap(k => can(k).filter(o => a.then.includes(+o) && !a.path.includes(+o)).map(o => [k, o]))[0]; if (seed > 5 && !(go && other)) continue;
+      for (const set of [[], go && [[mine, go]], go && other && [[mine, go], other]].filter(Boolean)) {
+        const calls = s.pos.map(() => 'hold'); for (const [k, o] of set) calls[k] = o; const end = play(s, { calls, sub:null }), shot = end.events.some(e => e.t === 'theyshoot' && e.quick), went = end.events.some(e => e.t === 'theypass' || e.t === 'run' && e.ball) && end.opp[end.k] !== undefined; if (!went || end.side !== 1 && !shot) continue;
+        g.open(s); await g.frames(2); for (const [k, o] of set) { g.p.clock.now += 700; g.press(g.cell(s.pos[k])); g.press(g.cell(+o)); await g.frames(2); } if (g.screen.peek().calls.join() !== calls.join()) continue; const d = g.screen.peek().drawn, into = d.arrows.filter(x => x.style === 'theirshot'), held = into.filter(x => x.shut);
+        assert.equal(into.some(x => !x.shut), shot, `${team} ${seed} ${n} ${calls}`); if (shot) { open++; continue; }
+        if (held.length) { assert.ok(d.rings.some(r => r.at === held[0].to), 'no ring'); const k = s.on.findIndex(i => 'p' + i === held[0].to); assert.ok(a.then.includes(end.end.pos[k])); set.length > 1 ? relief++ : stays++; }
+      }
+    }
+    assert.ok(open > 5 && stays > 5 && relief > 2, [open, stays, relief].join());
+  } finally { g.done(); }
+});
 for (const lang of ['en', 'tr']) await scene(lang + ': an order without the stamina for it is pale, cannot be given, and says that the bench is the cure', async () => {
   const g = await pitch3d(600, { query:'?lang=' + lang }, lang), T = (await import('./touch-words.js')).words(lang), s = v3.start({ team:0, seed:3, hearts:[2,2,2,2,2], en:[0,2,2,2,4] });
   try {
@@ -504,19 +521,58 @@ for (const lang of ['en', 'tr']) await scene(lang + ': an order without the stam
     g.press(g.cell(+pale[0])); await g.frames(3); assert.equal(g.screen.peek().calls[k], 'hold'); assert.ok(g.screen.peek().toast.includes(T.not.spent()), g.screen.peek().toast); assert.ok(g.one('bench').classList.contains('cure'), 'the bench is marked');
   } finally { g.done(); }
 });
-for (const lang of ['en', 'tr']) await scene(lang + ': what a change costs is said before it is made and is what it costs, by two taps and by drag', async () => {
-  const g = await pitch3d(600, { query:'?lang=' + lang }, lang), box = g.root.querySelector('.tch'), T = (await import('./touch-words.js')).words(lang); let paid = 0, free = 0;
+for (const lang of ['en', 'tr']) await scene(lang + ': a change costs no heart, and nothing on the page says it does, by two taps and by drag', async () => {
+  const g = await pitch3d(600, { query:'?lang=' + lang }, lang), box = g.root.querySelector('.tch'), T = (await import('./touch-words.js')).words(lang);
   try {
-    for (const [en, hearts] of [[[0,2,2,2,4], [2,2,2,2,2]], [[1,2,1,2,4], [1,3,2,2,2]], [[2,2,2,2,4], [0,0,0,2,2]]]) for (const k of [0, 1, 2]) for (const way of ['taps', 'button', 'drag']) {
-      const s = v3.start({ team:0, seed:3, hearts, en }), id = s.on[k], after = v3.swap(s, [k, 0]), lost = s.hearts[id] - after.hearts[id]; g.open(s); await g.frames(3); g.p.clock.now += 700;
-      const b = g.one('bench').querySelectorAll('button')[0], chips = () => g.one('orders').querySelectorAll('button');
-      if (way !== 'drag') { g.press(b); await g.frames(3); const names = g.one('line').textContent; assert.equal(names.includes('♥−1'), s.on.some((x, j) => s.hearts[x] - v3.swap(s, [j, 0]).hearts[x] > 0), names); s.on.forEach((x, j) => assert.ok(chips()[j].textContent.endsWith(T.off(s.hearts[x] - v3.swap(s, [j, 0]).hearts[x])), chips()[j].textContent));
-        g.p.clock.now += 700; g.press(way === 'taps' ? g.cell(s.pos[k]) : chips()[k]); }
+    for (const [en, hearts] of [[[0,2,2,2,4], [2,2,2,2,2]], [[2,2,2,2,4], [0,0,0,2,2]]]) for (const k of [0, 1, 2]) for (const way of ['taps', 'button', 'drag']) {
+      const s = v3.start({ team:0, seed:3, hearts, en }); assert.deepEqual(v3.swap(s, [k, 0]).hearts, s.hearts); g.open(s); await g.frames(3); g.p.clock.now += 700;
+      const b = g.one('bench').querySelectorAll('button')[0], chips = () => g.one('orders').querySelectorAll('button'), none = () => { for (const x of ['line', 'orders', 'bench']) assert.ok(!/♥−/.test(g.one(x).textContent), g.one(x).textContent); };
+      if (way !== 'drag') { g.press(b); await g.frames(3); none(); s.on.forEach((x, j) => assert.ok(chips()[j].textContent.endsWith(T.off), chips()[j].textContent)); g.p.clock.now += 700; g.press(way === 'taps' ? g.cell(s.pos[k]) : chips()[k]); }
       else { const c = g.screen.peek().spots[s.pos[k]], ev = (type, x, y, target) => { const e = { pointerId:1, isPrimary:true, button:0, clientX:x, clientY:y, target }; type === 'down' ? box.dispatch('pointerdown', e) : g.p.win.dispatch('pointer' + type, e); };
-        ev('down', 5, 590, b); await g.frames(2); ev('move', c.x, c.y - 6, g.cell(s.pos[k])); await g.frames(2); assert.equal(g.one('line').textContent.includes('♥−1'), lost > 0, 'while dragging: ' + g.one('line').textContent); ev('up', c.x, c.y - 6, g.cell(s.pos[k])); }
-      await g.frames(5); assert.deepEqual(g.screen.peek().sub, [k, 0], way); assert.equal(g.one('line').textContent.includes('♥−1'), lost > 0, 'after it: ' + g.one('line').textContent); lost ? paid++ : free++;
+        ev('down', 5, 590, b); await g.frames(2); ev('move', c.x, c.y - 6, g.cell(s.pos[k])); await g.frames(2); none(); ev('up', c.x, c.y - 6, g.cell(s.pos[k])); }
+      await g.frames(5); assert.deepEqual(g.screen.peek().sub, [k, 0], way); none();
     }
-    assert.ok(paid > 2 && free > 2, [paid, free].join());
+  } finally { g.done(); }
+});
+// ----- what the arrows and the line say is what the play does (review of rules 6) -----
+const sets = (s, own = true) => { const o = s.pos.map((_, k) => v3.orders(s, k).filter(x => !own || !reply(s, k, x).cause)), out = [], f = (k, c) => { if (k === o.length) { out.push(c); return; } for (const x of o[k]) if (isNaN(x) || !c.includes(x)) f(k + 1, [...c, x]); }; f(0, []); return out; };
+await scene('every arrow of theirs that is drawn open ends where the man ends, also when he takes the ball on the first of two squares', async () => {
+  const { walks } = await import('./touch.js'); let n = 0, first = 0;
+  const ask = (s, calls) => { const f = v3.forecast(s, calls); for (const w of walks(s, f)) if (!w.shut) { n++; assert.equal(f.end.opp[w.i], w.to, `team ${s.team} seed ${s.seed} turn ${s.turn} ${calls} number ${w.i + 1}`); if ((w.cut || w.rob) && s.intent.via[w.i] === w.to) first++; } else assert.notEqual(f.goal >= 0 ? -1 : f.end.opp[w.i], s.intent.to[w.i], 'drawn shut and gets there: ' + calls); };
+  { let s = v3.start({ team:2, seed:32, on:[1,2,3], limit:12 }); s.pos = [14,4,2]; s.opp = [15,18,13,17]; s.side = 0; s.k = 1; s.intent = v3.scheme(s); ask(s, ['hold','pass0','hold']); }
+  for (const team of [0,1,2,3,4,5]) for (let seed = 1; seed < 30; seed++) { let s = v3.start({ team, seed }); for (let i = 0; i < 6 && !s.outcome; i++) { const all = sets(s, false); for (let q = i; q < all.length; q += 7) ask(s, all[q]); const own = sets(s); s = v3.next(s, own[(seed * 31 + i * 17) % own.length]); } }
+  for (let seed = 1; seed < 400; seed++) { let s = v3.start({ team:2, seed, on:[[1,2,3],[1,0,4],[0,3,4]][seed % 3] }); for (let i = 0; i < 6 && !s.outcome; i++) { if (!s.side && s.intent.via.some(v => v >= 0)) for (const c of sets(s, false)) if (c[s.k].startsWith('pass')) ask(s, c); const own = sets(s); s = v3.next(s, own[(seed * 31 + i * 17) % own.length]); } }
+  assert.ok(n > 5000 && first > 10, [n, first].join());
+});
+for (const lang of ['en', 'tr']) await scene(lang + ': whoever is named as the one who stops a shot by staying stops it, and an arrow is only named as the one to cover when covering it is enough', async () => {
+  const g = await pitch3d(600, { query:'?lang=' + lang }, lang), T = (await import('./touch-words.js')).words(lang); let stay = 0, cover = 0, both = 0; const lets = (s, c) => { const n = v3.next(s, c); return n.goals[1] > s.goals[1]; };
+  try {
+    for (const team of [3, 4, 5]) for (let seed = 1; seed < 40; seed++) for (const n of [0, 1, 2]) {
+      const s = played(team, seed, n); if (s.outcome || s.side !== 1 || !s.intent.acts[0]?.then) continue; const all = sets(s); if (stay > 25 && cover > 25 && both > 5) break;
+      for (const c of [['hold','hold','hold'], ...all.filter((x, i) => i % 29 === seed % 29 && x.some(o => !isNaN(o)) && lets(s, x)).slice(0, 3)]) {
+        g.open(s); await g.frames(2); for (const [k, o] of c.entries()) if (o !== 'hold') { g.p.clock.now += 700; g.press(g.cell(s.pos[k])); await g.frames(1); g.p.clock.now += 700; g.press(g.cell(+o)); await g.frames(1); }
+        await g.frames(3); if (g.screen.peek().calls.join() !== c.join()) continue; const text = g.one('line').textContent;
+        for (const [k, id] of s.on.entries()) if (text.includes(T.quickStay(v3.squad[id].name))) { stay++; assert.ok(!lets(s, c.map((o, x) => x === k ? 'hold' : o)), `team ${team} seed ${seed} after ${n}: ${c}: ${text}`); }
+        for (const [i, a] of s.intent.acts.entries()) for (const of2 of [1, 2]) if (text.includes(T.quick(i + 1, of2))) { cover++; assert.ok(all.some(x => !lets(s, x) && x.filter((o, k) => o !== c[k]).length === 1 && x.some(o => a.path.includes(+o) && !isNaN(o))), `team ${team} seed ${seed} after ${n}: ${c}: ${text}`); }
+        both += [1, 2].some(i => text.includes(T.quickBoth(i)));
+      }
+    }
+    assert.ok(stay > 5 && cover > 5 && both > 0, [stay, cover, both].join());
+  } finally { g.done(); }
+});
+for (const lang of ['en', 'tr']) await scene(lang + ': the forecast says that nothing stops a goal in the next play exactly when that is so', async () => {
+  const { doomed } = await import('./touch.js'), g = await pitch3d(600, { query:'?lang=' + lang }, lang), T = (await import('./touch-words.js')).words(lang), subs = s => s.subs ? [null, ...s.on.flatMap((_, k) => s.bench.map((_, b) => [k, b]))] : [null]; let yes = 0, no = 0, shown = 0;
+  try {
+    for (const team of [3, 4, 5]) for (let seed = 1; seed < 40; seed++) {
+      const s = played(team, seed, seed % 3); if (s.outcome) continue; const all = sets(s);
+      for (let q = seed % 11; q < all.length; q += 11) { const n = v3.next(s, all[q]); if (n.outcome || n.side !== 1 || n.goals[1] > s.goals[1]) continue;
+        const truth = subs(n).every(u => sets(v3.swap(n, u)).every(c => v3.next(n, c, u).goals[1] > n.goals[1])), d = doomed(n); let r = d.next(); while (!r.done) r = d.next(); assert.equal(Boolean(r.value), truth, `team ${team} seed ${seed} ${all[q]}`); truth ? yes++ : no++;
+        const said = r.value && T.nextShot(r.value.col < 0 ? '' : 'KLMN'[r.value.col]); if (truth ? shown > 12 : no > 12) continue;
+        g.open(s); await g.frames(2); for (const [k, o] of all[q].entries()) if (o !== 'hold') { g.p.clock.now += 700; g.press(g.cell(o.startsWith('pass') ? s.pos[+o[4]] : s.pos[k])); if (o.startsWith('pass') || o === 'shoot') break; await g.frames(1); g.p.clock.now += 700; g.press(g.cell(+o)); await g.frames(1); }
+        if (g.screen.peek().calls.join() !== all[q].join()) continue; for (let i = 0; i < 60; i++) { await g.frames(1); await new Promise(f => setImmediate(f)); }
+        const fore = g.one('fore').textContent, line = [T.nextShot(''), ...'KLMN'].slice(1).some(c => fore.includes(T.nextShot(c))) || fore.includes(T.nextShot('')); assert.equal(line, truth, fore); if (truth) { shown++; assert.ok(fore.includes(said), fore); } }
+    }
+    assert.ok(yes > 20 && no > 100 && shown > 3, [yes, no, shown].join());
   } finally { g.done(); }
 });
 

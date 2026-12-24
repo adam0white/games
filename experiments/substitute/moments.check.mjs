@@ -195,7 +195,7 @@ async function inside({ playScreen, solvable }, win, m) {
 
 // ----- the run -----
 // The ids in use, and those that were taken away with rules 6 (2026-12-24). A new one gets a letter nobody had; none is ever given to another position.
-const IDS_GIVEN = { sunday:'abcdef', bus:'acdfgh', hounds:'bcdefg', foxes:'cdfghi', mirrors:'abdefg', crown:'acdefg' }, GONE = { sunday:'', bus:'be', hounds:'a', foxes:'abe', mirrors:'c', crown:'b' }, ids = o => Object.entries(o).flatMap(([t, l]) => [...l].map(x => t + '-' + x));
+const IDS_GIVEN = { sunday:'abcdeg', bus:'acdfgh', hounds:'bcdegh', foxes:'cdfghi', mirrors:'abdefg', crown:'acdefg' }, GONE = { sunday:'f', bus:'be', hounds:'af', foxes:'abe', mirrors:'c', crown:'b' }, ids = o => Object.entries(o).flatMap(([t, l]) => [...l].map(x => t + '-' + x));
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const began = process.hrtime.bigint(), all = M.MOMENTS;
   assert.deepEqual(all.map(m => m.id).sort(), ids(IDS_GIVEN).sort(), 'an id is gone, new or changed'); assert.ok(ids(GONE).every(id => !M.openMoment(id)), 'an id is given again'); for (let t = 0; t < 6; t++) assert.equal(all.filter(m => m.team === t).length, 6, 'six for opponent ' + t);
@@ -225,7 +225,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   says({ ...of('hounds-c'), line:[{ sub:null, calls:['hold','hold','hold'] }] }, at('hounds-c'), 'the line does not work');
   const mirror = s => { const t = { ...s, pos:s.pos.map(flip), opp:s.opp.map(flip) }; return { ...t, intent:scheme(t) }; };
   const pair = faults([of('mirrors-a'), { ...of('mirrors-a'), id:'copy' }], id => id === 'copy' ? mirror(at('mirrors-a')) : at(id)).out; assert.ok(pair.includes('copy: the same position as mirrors-a'), 'a mirrored copy: not noticed');
-  assert.ok(faults([of('sunday-f'), of('sunday-c')], at).out.includes('sunday-c: easier than sunday-f before it'), 'the wrong order: not noticed');
+  assert.ok(faults([of('sunday-g'), of('sunday-c')], at).out.includes('sunday-c: easier than sunday-g before it'), 'the wrong order: not noticed');
 
   const touch = await byTouch(); assert.deepEqual(touch.out, []); assert.equal(touch.solved, all.length);
   const share = known.map(x => x.ok / x.of).sort((a, b) => a - b), pc = x => (100 * x).toFixed(1) + '%';
