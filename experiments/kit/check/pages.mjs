@@ -439,6 +439,11 @@ export const pages = {
         g.run(1);
       });
       await until(page, () => window.game.tutorial().step === 1, 'tutorial: still needs meat');
+      // The first load of seeds: the ant that carries it is followed home, then it crosses to its counter, once.
+      await page.evaluate(() => { window.game.setNest(false); window.game.run(110); }); await until(page, () => window.game.first().id[0] >= 0, 'first seeds: an ant is followed');
+      assert.deepEqual(await page.evaluate(() => window.game.first().done), [false, false], 'first seeds: not home yet');
+      await page.evaluate(() => window.game.run(200)); await until(page, () => window.game.first().done[0] && window.game.first().flying === 0 && !document.querySelector('.fly'), 'first seeds: home, and at the counter');
+      assert.equal(await page.evaluate(() => window.game.first().done[1]), false, 'first meat: still to come');
       assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:taught')), null);
       await page.evaluate(async () => {
         const { CMD, KIND, ROOM } = await import('/cinderhill/war/sim.js'), g = window.game;

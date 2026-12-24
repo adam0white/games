@@ -5,7 +5,7 @@ import { freePile } from './ai.js';
 import { NetHost, roomLink, roomSeed, roomOptions, roomSim } from './wire.js';
 import { newCode, cleanCode, shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
-import { CMD, KIND, FOOD, MODE, CG, EVENT, DEATH, REASON, TASK, CASTE, STAGE, MAT, ROOM, DRAW, TRAILS, PATH_MAX, MAX_PILES, C, TICK_HZ, LEVEL_SHARE, RAID_SHARE, PLUG, PEST, WHY } from './sim.js';
+import { CMD, KIND, FOOD, CARRY, MODE, CG, EVENT, DEATH, REASON, TASK, CASTE, STAGE, MAT, ROOM, DRAW, TRAILS, PATH_MAX, MAX_PILES, C, TICK_HZ, LEVEL_SHARE, RAID_SHARE, PLUG, PEST, WHY } from './sim.js';
 import { CAMPAIGN, LINEAGE, LOSS_ANTS, MAPS, MISSIONS, TRAITS, TIERS, BRANCH, ROAD, VISITOR } from './tables.js';
 import { makeGestures, canvasPointers } from '../gestures.js';
 import { badgeWidth, onBadge, pathPoints, takeStroke } from '../game/trails.js';
@@ -965,6 +965,7 @@ function news() {
       const e = doorXY(ME), f = floats.find(f => f.kind === b && now - f.at < 500);
       burst(e.x, e.y, KIND_COL[b], 4, { size: 0.3 });
       if (f) { f.n++; f.at = now; } else floats.push({ x: e.x + (b ? 1.6 : -1.6), y: e.y, at: now, t0: now, n: 1, kind: b, col: b ? '#ff9d7a' : '#ffe08a' });
+      firstHome(b);
       if (!(set.get('sound') === 'all' && song?.ember?.())) tone(1500 + Math.random() * 500, 0.04, 0.02, 'sine', 300);
     } else if (type === EVENT.BORN && a === ME) {
       const e = doorXY(ME); burst(e.x, e.y, b ? [1, 0.5, 0.35] : [1, 0.95, 0.7], b ? 14 : 6, { vh: 5, life: 1.1 });
@@ -1259,6 +1260,42 @@ function drawMini() {
   if (eye) { const a = toWorld(0, 0, 0), b = toWorld(W, H, 0), c = toWorld(W, 0, 0), d = toWorld(0, H, 0); mctx.strokeStyle = 'rgba(255,255,255,0.8)'; mctx.lineWidth = 1; mctx.beginPath(); mctx.moveTo(a.x, a.y); mctx.lineTo(c.x, c.y); mctx.lineTo(b.x, b.y); mctx.lineTo(d.x, d.y); mctx.closePath(); mctx.stroke(); }
 }
 
+// ---- the first load home ----
+// The first seeds and the first meat of a game cross from the door to their counter, so a player sees what a trail is
+// for. While the guide is on, the ant that carries them wears a ring and a name on her way home. Read from the sim only.
+let first = { of: null, done: [true, true], told: [true, true], id: [-1, -1], flying: 0 };
+function firstOf() { if (first.of !== host) first = { of: host, done: [g(ME, CG.LOADS_S) > 0, g(ME, CG.LOADS_P) > 0], told: [false, false], id: [-1, -1], flying: 0 }; return first; }
+function firstHome(kind) {
+  // news() can meet the event before the first frame of a game: a load count of one is still the first.
+  const f = firstOf(); if (f.done[kind] && (f.told[kind] || g(ME, kind ? CG.LOADS_P : CG.LOADS_S) > 1)) return; f.told[kind] = true;
+  f.done[kind] = true; f.flying++;
+  tone(kind ? 587 : 784, 0.22, 0.05, 'triangle', 120);
+  const chip = $(kind ? 'chipProtein' : 'chipSugar'), land = () => {
+    f.flying--; if (first !== f) return; // a new game began
+    chip.classList.remove('bump', 'landed'); void chip.offsetWidth; chip.classList.add('landed'); setTimeout(() => chip.classList.remove('landed'), 1100);
+    if (guideStep >= 0) once(`home${kind}`, kind ? 'The first meat is home. It raises the young.' : 'The first seeds are home. They feed the grown ants.', 3200);
+  };
+  if (CALM) { land(); return; }
+  // An element of the page, not the overlay: the guide's card lies over the canvas on the way up.
+  const e = doorXY(ME), d = toScreen(e.x, e.y, 1), r = chip.getBoundingClientRect(), dot = document.createElement('i'); dot.className = `fly ${kind ? 'i-protein' : 'i-sugar'}`; dot.setAttribute('aria-hidden', 'true'); document.body.append(dot);
+  const at = (x, y, s) => ({ transform: `translate(${x - 9}px, ${y - 9}px) scale(${s})` });
+  dot.animate([at(Math.max(12, Math.min(W - 12, d.x)), Math.max(12, Math.min(H - 12, d.y)), 1.5), at(r.left + 16, r.top + r.height / 2, 0.8)], { duration: 900, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => { dot.remove(); land(); };
+}
+function drawFirst(now) {
+  const f = firstOf(), a = host.alpha;
+  if (guideStep >= 0 && !nestOpen) for (const kind of [FOOD.SUGAR, FOOD.PROTEIN]) {
+    if (f.done[kind]) continue;
+    const load = kind === FOOD.PROTEIN ? CARRY.PROTEIN : CARRY.SUGAR; let i = -1, any = -1;
+    for (let k = 0; k < sim.n; k++) { if (sim.team[k] !== ME || sim.hp[k] <= 0 || (sim.carry[k] & CARRY.KIND) !== load) continue; if (sim.id[k] === f.id[kind]) { i = k; break; } if (any < 0 && sim.layer[k] === 0) any = k; }
+    if (i < 0) { i = any; f.id[kind] = i < 0 ? -1 : sim.id[i]; }
+    if (i < 0 || sim.layer[i] !== 0) continue; // none yet, or she is in the hill with it
+    const p = prevOf[i], still = p < 0 || host.pl[p] !== 0, x = sim.x[i] / 256, y = sim.y[i] / 256, px = still ? x : host.px[p] / 256, py = still ? y : host.py[p] / 256;
+    const s = toScreen(px + (x - px) * a, py + (y - py) * a, 0.3), name = kind ? 'First meat' : 'First seeds';
+    ctx.strokeStyle = kind ? '#ff9d7a' : '#ffe08a'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(s.x, s.y, 14 + (CALM ? 0 : 1.5 * Math.sin(now / 220)), 0, 7); ctx.stroke();
+    ctx.font = '800 13px ui-rounded, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(20, 10, 6, 0.85)'; ctx.fillStyle = kind ? '#ff9d7a' : '#ffe08a';
+    ctx.strokeText(name, s.x, s.y + 26); ctx.fillText(name, s.x, s.y + 26);
+  }
+}
 // ---- the overlay ----
 function drawOverlay(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
@@ -1339,6 +1376,7 @@ function drawOverlay(now) {
     if (guideStep === 0 || !firstTrail) drawGhost(now);
     else if (GUIDE === GUIDE_ALL && guideStep === 1 && !toFood(FOOD.PROTEIN)) drawGhost(now, FOOD.PROTEIN);
     drawIdle(now);
+    drawFirst(now);
   }
   for (const f of floats) {
     const k = (now - f.at) / 1100; if (k > 1) continue;
@@ -1557,6 +1595,7 @@ window.game = {
   run: n => { host.run(n); }, // tests: run the sim ahead
   traits: () => sim.cfg.traits,
   ends: t => { const o = []; for (let k = 0; k < TRAILS; k++) { const q = t * TRAILS + k; if (sim.trLive[q]) { const c = sim.trPath[q * PATH_MAX + sim.trLen[q] - 1]; o.push([c % L0.sw, Math.floor(c / L0.sw)]); } } return o; }, seeds: () => g(ME, CG.SUGAR), nestCam: () => ({ ...nestCam }), homeChip: () => homeChip, idle: () => ({ ...idle }), bare: (x, y) => sim.bare[y * L0.nw + x], roomAt: (x, y) => sim.room[y * L0.nw + x], // tests
+  first: () => ({ done: [...first.done], id: [...first.id], flying: first.flying }), // tests: the first loads home
   tutorial: () => ({ teach, teaching, step: guideStep, rival: host.ai[FOE] != null, skip: !$('guideSkip').hidden }),
   auto: mood => { host.ai[ME] = mood; }, // tests: the rival's mind plays your seat too
   modes: () => Array.from(sim.trMode.subarray(ME * TRAILS, ME * TRAILS + TRAILS)), select: k => { sel = k; showRoute(); hud(); },
