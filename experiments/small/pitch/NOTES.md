@@ -142,7 +142,7 @@ After a bot match the end card offers "Send best goal". The link holds the posit
 - **Which goal.** Only the player's own goal in a bot match, of three lines or more, and only when no goal of one or two lines existed. The hardest one of the match is sent (`betterGoal`). Otherwise there is no button.
 - **How often** (300 sheets a pairing on the classic pitch, bots playing both sides, so not a measure of people): 21 of 165 goals (bot 0 v 0), 133 of 290 (3 v 0), 73 of 300 (6 v 2), 149 of 263 (6 v 5).
 - **The link is untrusted.** Every line is checked with the rules, only the game's own pitch sizes are taken, and 400 lines is the most. Anything else opens a card that says the link is broken.
-- **The friend's way** is never shown unasked, and the pointing finger avoids its first line and any line that ends the sheet (`pointAt`; no finger when nothing safe is left). After three misses "Show me" appears in the corner. The result picture draws it in pencil when the player went another way.
+- **The friend's way** is never shown unasked, and the pointing finger avoids its first line and any line that ends the try (`pointAt`; no finger when no other line goes again, about 3 positions in 100). After three misses "Show me" appears in the corner. The result picture draws it in pencil when the player went another way.
 - **Pass it on** sends the same position. The finish in it is the player's when it was shorter.
 - Nothing is saved, and no match, puzzle or ladder count moves.
 - `node check.mjs chromium --finish-only` runs just these steps.

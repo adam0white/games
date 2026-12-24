@@ -62,9 +62,9 @@ test('the pointing finger never shows the finish and never loses the try', () =>
   for (const { g } of goals) {
     const f = decode(encode(g)), d = pointAt(f), s = position(f);
     if (d < 0) { none++; continue; }
-    assert.notEqual(d, f.finish[0]); apply(s, d); assert.equal(s.winner, -1); if (s.turn === 0) again++;
+    assert.notEqual(d, f.finish[0]); apply(s, d); assert.equal(s.winner, -1); assert.equal(s.turn, 0, 'the ball goes again'); again++;
   }
   assert.ok(again > goals.length / 2 && none < goals.length / 10, `${goals.length} positions, ${again} go again, ${none} without a finger`);
   // From the review: a point with ink that has no way out. The finger used to rest on it.
-  const f = decode('1.8x10.1.414700050363365071761753531701411.4'), s = position(f); assert.ok(f); apply(s, pointAt(f)); assert.equal(s.winner, -1);
+  const f = decode('1.8x10.1.414700050363365071761753531701411.4'), s = position(f); assert.ok(f); const d = pointAt(f); if (d >= 0) { apply(s, d); assert.deepEqual([s.winner, s.turn], [-1, 0]); }
 });

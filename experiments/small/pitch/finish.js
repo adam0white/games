@@ -44,11 +44,11 @@ export function decode(text) {
   return { w, h, first, setup: m[3].slice(0, from), finish: [...m[3].slice(from)].map(Number) };
 }
 export const position = f => fromMoves(f.w, f.h, f.first, f.setup);
-// Where the pointing finger may rest on the position: never the first line of the finish, and never a line that ends the
-// sheet. One that goes again first, then any other; -1 when there is none, and then there is no finger.
+// Where the pointing finger may rest on the position: never the first line of the finish, and only a line that goes
+// again, so the guided tap never ends the try. -1 when there is none, and then there is no finger (3 in 100 positions).
 export function pointAt(f) {
-  const s = position(f), safe = legal(s).filter(d => d !== f.finish[0]).map(d => { const to = clone(s); apply(to, d); return { d, to }; }).filter(x => x.to.winner < 0);
-  return (safe.find(x => x.to.turn === 0) ?? safe[0])?.d ?? -1;
+  const s = position(f);
+  return legal(s).find(d => { if (d === f.finish[0]) return false; const to = clone(s); apply(to, d); return to.winner < 0 && to.turn === 0; }) ?? -1;
 }
 // The same position with another finish: what a friend passes on.
 export const passOn = (f, finish) => ({ w: f.w, h: f.h, first: f.first, moves: f.setup + finish.join(''), n: finish.length });

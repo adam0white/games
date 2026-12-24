@@ -961,6 +961,7 @@ function puzzleResult() {
 // ---------- finish my move (2026-12-24, finish.js): a friend's link with the position before their goal
 
 let finish = null, finishTries = 0, bestGoal = null;
+const finishPoint = () => (finish.point ??= pointAt(finish));
 const closeFinishLink = () => { const url = new URL(location.href); if (url.searchParams.has(FINISH)) { url.searchParams.delete(FINISH); history.replaceState(history.state, '', url); } };
 // The link opens on a card, so the recording notice and the rule are read before the first line.
 function finishCard() {
@@ -1539,14 +1540,14 @@ const hintPoint = () => {
   if ((mode === 'daily' || mode === 'puzzle') && s.log.length === attemptStart) { const way = solve(s, 7); if (way?.length) return viewBall(target(s, way[0])); }
   if (mode === 'keeper' && s.log.length === attemptStart) { const way = keeperSafe(); if (way?.length) return viewBall(target(s, way[0])); }
   // On a friend's position the finger shows a safe line, never the friend's first one.
-  if (mode === 'finish') { const d = pointAt(finish); return d < 0 ? null : viewBall(target(s, d)); }
+  if (mode === 'finish') { const d = finishPoint(); return d < 0 ? null : viewBall(target(s, d)); }
   let best = null;
   for (const d of legal(s)) { const p = viewBall(target(s, d)); if (!best || Math.abs(p.x - W / 2) < Math.abs(best.x - W / 2)) best = p; }
   return best;
 };
 const help = hint(canvas, {
   kind: 'tap', label: t('hintLabel'), key: 'pitch:hint', manual: true, left: () => hintPoint()?.x ?? null, played: !!loaded && (loaded.played > 0 || Object.keys(loaded.daily || {}).length > 0),
-  when: () => canTap(),
+  when: () => canTap() && (mode !== 'finish' || finishPoint() >= 0),
   // On a legal point, so the finger taps where a line can go; it goes once a line is drawn, not on any touch.
   bottom: () => { const p = hintPoint(); return p ? Math.max(40, H - p.y - safe.bottom) : 120; },
 });
@@ -1609,7 +1610,7 @@ window.__pitch = Object.freeze({
   get friendly() { return friendly; },
   get bestGoal() { return bestGoal; },
   get hint() { return hintPoint(); },
-  get finish() { return mode === 'finish' ? { point: pointAt(finish), tries: finishTries, misses, attemptStart, reveal, way: finish.finish.slice() } : null; },
+  get finish() { return mode === 'finish' ? { point: finishPoint(), tries: finishTries, misses, attemptStart, reveal, way: finish.finish.slice() } : null; },
   get said() { return $('say').textContent; },
   get records() { return best.get(); },
   get betweenTop() { return $('between').classList.contains('top'); },
