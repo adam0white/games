@@ -29,15 +29,15 @@ const rows = [];
 const only = process.argv[3] ? process.argv[3].split(',').map(Number) : null;
 for (const [a, b] of [['idle', 1], ['novice', 0], ['novice', 1], ['novice', 2], [0, 1], [1, 1], [2, 1], [0, 2], [2, 2], [1, 0], [1, NB(1)], [2, NB(2)], [0, NB(0)], [NB(1), NB(1)], [1, R(1)], [1, R(2)], [1, R(3)], [1, R(1, 3)], [1, R(2, 3)],
   [P(1, 2), 1], [P(1, 3), 1], [P(1, 2), P(1, 3)], [P(2, 2), P(2, 3)], [P(1, 2, 2), 1], [P(1, 3, 2), 1]].filter((_, i) => !only || only.includes(i))) {
-  let w = 0, q = 0, t = 0, completed = 0;
+  let w = 0, q = 0, t = 0, completed = 0, drawn = 0;
   for (let seed = 1; seed <= seeds; seed++) {
     const r = match(a, b, seed);
     if (!r.result) continue;
     completed++;
-    if (r.result === 1) w++;
+    if (r.result === 1) w++; else if (r.result === 3) drawn++;
     if (r.queen) q++;
     t += r.tick;
   }
-  rows.push({ first: name(a), second: name(b), 'first wins %': completed ? Math.round(100 * w / completed) : null, 'by queen %': completed ? Math.round(100 * q / completed) : null, 'mean end (s)': completed ? Math.round(t / completed / 20) : null, unfinished: seeds - completed });
+  rows.push({ first: name(a), second: name(b), 'first wins %': completed ? Math.round(100 * w / completed) : null, 'by queen %': completed ? Math.round(100 * q / completed) : null, 'mean end (s)': completed ? Math.round(t / completed / 20) : null, unfinished: seeds - completed, drawn });
 }
 console.table(rows);

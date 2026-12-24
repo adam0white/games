@@ -5,7 +5,7 @@ import { freePile } from './ai.js';
 import { NetHost, roomLink, roomSeed, roomOptions, roomSim } from './wire.js';
 import { newCode, cleanCode, shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
-import { CMD, KIND, FOOD, MODE, CG, EVENT, DEATH, REASON, TASK, CASTE, STAGE, MAT, ROOM, TRAILS, PATH_MAX, MAX_PILES, C, TICK_HZ, LEVEL_SHARE, RAID_SHARE, PLUG, PEST, WHY } from './sim.js';
+import { CMD, KIND, FOOD, MODE, CG, EVENT, DEATH, REASON, TASK, CASTE, STAGE, MAT, ROOM, DRAW, TRAILS, PATH_MAX, MAX_PILES, C, TICK_HZ, LEVEL_SHARE, RAID_SHARE, PLUG, PEST, WHY } from './sim.js';
 import { CAMPAIGN, LINEAGE, LOSS_ANTS, MAPS, MISSIONS, TRAITS, TIERS, BRANCH, ROAD, VISITOR } from './tables.js';
 import { makeGestures, canvasPointers } from '../gestures.js';
 import { badgeWidth, onBadge, pathPoints, takeStroke } from '../game/trails.js';
@@ -1058,7 +1058,8 @@ function finish(w, reason) {
   link?.leave(); // The terminal tick has been applied locally. Each seat can now close independently.
   won = w;
   const s = summary(), T = (t, k) => g(t, k);
-  rec.end(w ? 'won' : 'lost', { ...s, reason });
+  const draw = sim.result === DRAW, fell = reason === REASON.QUEEN || reason === REASON.STARVED; // fell: a queen's death ended it, by bite or by hunger
+  rec.end(w ? 'won' : 'lost', { ...s, reason, ...(draw ? { draw: true } : {}) });
   const text = TEXT[missionId];
   // The tutorial ended (by dusk, or a queen) before its six steps were done: the rival was held still, so nothing here
   // counts. No campaign win, no road, no kept nest, no deeds; the card says so and offers the tutorial again.
@@ -1093,9 +1094,9 @@ function finish(w, reason) {
   // Where "next" leads: the first fork that is open and not taken, else the first mission not yet played to its end.
   const forkNext = (() => { for (const c of CAMPAIGN) { if (c.side) continue; if (c.mission) { if (!camp.done[c.mission]) return null; } else if (c.fork && !taken(c.fork)) return c.fork; } return null; })(), nx = firstOpen();
   $('next').hidden = false; $('next').textContent = forkNext ? (forkNext === 'caste' ? 'Choose a third caste' : forkNext === 'craft' ? 'Choose a craft' : 'Choose a way of living') : !camp.done[nx] ? `Next: ${MISSIONS[nx].name}` : 'The missions';
-  $('overKicker').textContent = reason === REASON.BEAST ? 'The beetle is carried off' : reason === REASON.POINTS ? 'The stones have chosen' : reason === REASON.HAUL ? 'The larder is bare' : reason === REASON.QUEEN ? (w ? 'The rival queen is dead' : 'Your queen is dead') : text.end === 'dusk' ? 'Dusk' : 'The thaw';
-  $('overTitle').textContent = w ? text.won : sim.mission.goals.beast && g(ME, CG.QUEEN_HP) > 0 ? 'The rival took the beetle' : 'The hill is lost'; $('overTitle').classList.toggle('lost', !w);
-  $('overWhy').textContent = reason === REASON.QUEEN ? (w ? (sim.mission.map === 'wall' ? 'Her colony scatters. The wall did not save her.' : sim.mission.map === 'pass' ? 'Her colony scatters. The ridge is yours.' : sim.mission.map === 'meadow' ? 'Her colony scatters. The meadow is yours to the far bank.' : 'Her colony scatters. Both fords are yours now.') : 'Without her the colony has no tomorrow.') : sim.mission.goals.carry && sim.fallen ? `${sim.carried(ME)} loads of the beetle home to the rival's ${sim.carried(FOE)}.` : sim.mission.goals.beast ? `Your ants did it ${T(ME, CG.HARM)} harm. The rival's did it ${T(FOE, CG.HARM)}.` : sim.mission.goals.points ? `${T(ME, CG.POINTS)} points to the rival's ${T(FOE, CG.POINTS)}.` : sim.mission.goals.dusk === 'holder' ? (defending ? 'Dusk fell and your queen still lives.' : 'Dusk fell and their queen still lives.') : sim.mission.goals.haul ? `You carried home ${T(ME, CG.HAUL)} of their loads. They carried home ${T(FOE, CG.HAUL)} of yours.` : w ? `At ${text.end} you stood ${s.adults} to ${s.foe}.` : `At ${text.end} the rival stood ${s.foe} to your ${s.adults}.`;
+  $('overKicker').textContent = draw ? 'Both queens are dead' : reason === REASON.STARVED ? (w ? 'The rival hill starved' : 'Your hill starved') : reason === REASON.BEAST ? 'The beetle is carried off' : reason === REASON.POINTS ? 'The stones have chosen' : reason === REASON.HAUL ? 'The larder is bare' : reason === REASON.QUEEN ? (w ? 'The rival queen is dead' : 'Your queen is dead') : text.end === 'dusk' ? 'Dusk' : 'The thaw';
+  $('overTitle').textContent = draw ? 'Nobody won' : w ? text.won : sim.mission.goals.beast && g(ME, CG.QUEEN_HP) > 0 ? 'The rival took the beetle' : 'The hill is lost'; $('overTitle').classList.toggle('lost', !w);
+  $('overWhy').textContent = draw ? (reason === REASON.STARVED ? 'Both hills ran out of seeds, and both queens died in the same moment.' : 'Each colony killed the other\'s queen in the same moment.') : reason === REASON.STARVED ? (w ? 'Their stores were empty and their last ants died of hunger. Their queen did not outlive them.' : 'The stores were empty and the last ants died of hunger. Your queen did not outlive them.') : reason === REASON.QUEEN ? (w ? (sim.mission.map === 'wall' ? 'Her colony scatters. The wall did not save her.' : sim.mission.map === 'pass' ? 'Her colony scatters. The ridge is yours.' : sim.mission.map === 'meadow' ? 'Her colony scatters. The meadow is yours to the far bank.' : 'Her colony scatters. Both fords are yours now.') : 'Without her the colony has no tomorrow.') : sim.mission.goals.carry && sim.fallen ? `${sim.carried(ME)} loads of the beetle home to the rival's ${sim.carried(FOE)}.` : sim.mission.goals.beast ? `Your ants did it ${T(ME, CG.HARM)} harm. The rival's did it ${T(FOE, CG.HARM)}.` : sim.mission.goals.points ? `${T(ME, CG.POINTS)} points to the rival's ${T(FOE, CG.POINTS)}.` : sim.mission.goals.dusk === 'holder' ? (defending ? 'Dusk fell and your queen still lives.' : 'Dusk fell and their queen still lives.') : sim.mission.goals.haul ? `You carried home ${T(ME, CG.HAUL)} of their loads. They carried home ${T(FOE, CG.HAUL)} of yours.` : w ? `At ${text.end} you stood ${s.adults} to ${s.foe}.` : `At ${text.end} the rival stood ${s.foe} to your ${s.adults}.`;
   const rows = [['', 'You', 'Rival'], ['Ants at the end', T(ME, CG.ADULTS), T(FOE, CG.ADULTS)], ['Soldiers', T(ME, CG.MAJORS), T(FOE, CG.MAJORS)], ['Born', T(ME, CG.BORN), T(FOE, CG.BORN)], ['Fallen', T(ME, CG.DIED), T(FOE, CG.DIED)], ['Of yours: fighting, hunger, beetle, weevil', lostRun.join(', '), ''], ['Loads carried home', T(ME, CG.LOADS_S) + T(ME, CG.LOADS_P), T(FOE, CG.LOADS_S) + T(FOE, CG.LOADS_P)], ['Loads stolen', T(ME, CG.STOLEN), T(FOE, CG.STOLEN)]]; if (sim.mission.beast) rows.splice(1, 0, ['Harm to the beetle', T(ME, CG.HARM), T(FOE, CG.HARM)], ['Its meat carried home', sim.carried(ME), sim.carried(FOE)]);
   $('tally').textContent = '';
   rows.forEach((r, i) => r.forEach((v, j) => { const el = document.createElement(j ? 'b' : 'span'); el.textContent = v; if (!i) el.className = 'h'; if (j === 2) el.classList.add('foe'); $('tally').append(el); }));
@@ -1104,12 +1105,12 @@ function finish(w, reason) {
   $('again').textContent = 'Play again'; $('again').hidden = $('harder').hidden = $('overDeeds').hidden = false;
   if (NET) { $('next').textContent = 'A new room'; $('again').hidden = $('harder').hidden = true; }
   if (skirmish) {
-    $('overKicker').textContent = reason === REASON.QUEEN ? $('overKicker').textContent : 'Skirmish · dusk'; $('overTitle').textContent = w ? 'The ford is yours' : 'The ford is lost';
+    $('overKicker').textContent = fell ? $('overKicker').textContent : 'Skirmish · dusk'; $('overTitle').textContent = draw ? 'Nobody won' : w ? 'The ford is yours' : 'The ford is lost';
     $('next').textContent = Object.keys(camp.done).length ? 'The missions' : 'Start the campaign'; $('overDeeds').hidden = $('carry').hidden = true;
   }
   if (practice) {
     const n = guideDid.filter(Boolean).length;
-    $('overKicker').textContent = 'Tutorial'; $('overTitle').textContent = text.end === 'dusk' && reason !== REASON.QUEEN ? 'Dusk came first' : 'The tutorial is not done'; $('overTitle').classList.remove('lost');
+    $('overKicker').textContent = 'Tutorial'; $('overTitle').textContent = text.end === 'dusk' && !fell ? 'Dusk came first' : 'The tutorial is not done'; $('overTitle').classList.remove('lost');
     $('overWhy').textContent = `You did ${n} of ${GUIDE.length} steps. This game does not count, win or lose: the rival hill was waiting for you. The tutorial starts again from step 1, and the whole game opens when all six are done.`;
     $('again').textContent = 'Try the tutorial again'; $('next').hidden = $('harder').hidden = $('overDeeds').hidden = $('carry').hidden = true;
   }
@@ -1517,7 +1518,7 @@ function frame(now) {
   if (screen === 'play' || (NET && host.started)) stepped = host.advance(lastT ? Math.min(100, now - lastT) : 0, speed);
   lookNow();
   if (stepped) { quickMarch(); news(); findFights(); firstBlood(); uploadAnts(); }
-  if (sim.result && running) finish(sim.result - 1 === ME, g(ME, CG.QUEEN_HP) <= 0 || g(FOE, CG.QUEEN_HP) <= 0 ? REASON.QUEEN : sim.mission.goals.beast && sim.beast[0] <= 0 && !sim.mission.goals.carry ? REASON.BEAST : sim.mission.goals.points && Math.max(g(ME, CG.POINTS), g(FOE, CG.POINTS)) >= sim.mission.goals.points ? REASON.POINTS : sim.mission.goals.haul && Math.max(g(ME, CG.HAUL), g(FOE, CG.HAUL)) >= sim.mission.goals.haul ? REASON.HAUL : REASON.DUSK); // the result event was lost in a full buffer
+  if (sim.result && running) finish(sim.result - 1 === ME, sim.why); // the result event was lost in a full buffer
   light = lightNow(now);
   const want = screen === 'menu' ? VIEW.low : VIEW[set.get('view')], e = Math.min(1, dt * 3.5); lens.pitch += (want.pitch - lens.pitch) * e; lens.fk += (want.fk - lens.fk) * e;
   if (screen === 'menu') { const en = doorXY(ME); cam.x = en.x + 6 + 5 * Math.sin(now / 7000); cam.y = en.y + 3; cam.z = startZoom(); }

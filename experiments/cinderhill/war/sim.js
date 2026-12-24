@@ -17,7 +17,7 @@ import { angleOf } from '../sim/math.js';
 import { hashArray, hashInt, finish } from '../sim/hash.js';
 import { generate } from './world.js';
 
-export const WAR_VERSION = 10;
+export const WAR_VERSION = 11;
 export const TICK_HZ = 20;
 export { MAT, SURFACE, NEST };
 
@@ -55,7 +55,7 @@ export const EVENT = {
   BORN: 2, // team, caste, cell
   DIED: 3, // team, cell, caste | cause << 4 (DEATH)
   PILE_EMPTY: 4, // pile
-  RESULT: 5, // winner team, reason (REASON)
+  RESULT: 5, // winner team (-1: a draw), reason (REASON)
   REJECTED: 6, // team, order id, why (WHY)
   TRAIL: 7, // team, trail, kind: a trail was laid
   QUEEN_HIT: 8, // team, hit points left
@@ -81,6 +81,7 @@ export const EVENT = {
 // What a nest's visitor did (EVENT.PEST): came in at the door, ate a seed, went out, or was killed.
 export const PEST = { CAME: 0, ATE: 1, LEFT: 2, DIED: 3, NEAR: 4 };
 export const REASON = { QUEEN: 1, DUSK: 2, STARVED: 3, POINTS: 4, HAUL: 5, BEAST: 6 };
+export const DRAW = 3; // sim.result when both queens die in the same tick (0: running, else 1 + the winning team)
 export const WHY = { FULL: 1, BLOCKED: 2, LONG: 3, NONE: 4, SEEDS: 5 };
 
 export const TRAILS = 6; // per colony
@@ -142,7 +143,8 @@ export class Sim {
     this.tick = 0;
     this.mess = new Array(TEAMS).fill(0); // open mess cells, counted in recount()
     this.gardens = new Array(TEAMS).fill(0); // open fungus garden cells, counted in recount()
-    this.result = 0; // 0: running; else 1 + the winning team
+    this.result = 0; // 0: running; else 1 + the winning team, or DRAW
+    this.starved = 0; // the colonies whose queen starved this tick, a bit each (judged at the end of the same tick)
     this.why = 0; // how it ended (REASON)
     this.rng = seedStreams(cfg.seed);
     this.mat = new Uint8Array(n);
@@ -156,7 +158,7 @@ export class Sim {
     this.nursery = []; // per team { x, y, w, h } in nest cells
     this.cg = new Int32Array(TEAMS * CG.SIZE);
     // Food piles.
-    this.pileCell = new Int32Array(MAX_PILES).fill(-1); this.pileAmount = new Int32Array(MAX_PILES); this.pileKind = new Uint8Array(MAX_PILES);
+    this.pileCell = new Int32Array(MAX_PILES).fill(-1); this.pileAmount = new Int32Array(MAX_PILES); this.pileKind = new Uint8Array(MAX_PILES); this.pilePrize = new Uint8Array(MAX_PILES); // pilePrize: 1 for meat off the beast where it is what the mission counts
     // Ants.
     this.n = 0;
     this.x = new Uint16Array(A); this.y = new Uint16Array(A); this.layer = new Uint8Array(A); this.heading = new Uint8Array(A);
@@ -180,7 +182,7 @@ export class Sim {
     this.trF = Array.from({ length: T }, () => null);
     this.homeF = Array.from({ length: TEAMS }, () => new Uint16Array(n)); this.doorF = Array.from({ length: TEAMS }, () => new Uint16Array(n));
     this.queenF = Array.from({ length: TEAMS }, () => new Uint16Array(n)); this.rallyF = Array.from({ length: TEAMS }, () => null);
-    this.crew = new Int32Array(T); this.want = new Int32Array(T);
+    this.crew = new Int32Array(T); this.want = new Int32Array(T); this.crewW = new Int32Array(T); this.wantW = new Int32Array(T); // all of a trail's ants, and the workers among them
     this.digF = Array.from({ length: TEAMS }, () => null); this.storeCells = [[], []]; this.nurseryCells = [[], []]; this.postCells = [[], []]; this.postF = [null, null]; this.side = new Int32Array(TEAMS).fill(-1); this.dirty = false; // side: a colony's second door, as its cell on the surface (-1 none)
     this.underF = [null, null]; this.linked = false; this.lastDug = null; this.plugTick = -1; this.plugHit = new Set(); // (the plugs struck this tick: within a tick only) // under ground only: steps to each queen with no door used, and whether the two nests are joined
     this.bins = [[], []]; this.floor = [0, 0]; this.dirtyStore = false; // bins: the nest cells that hold food, nearest the door first
@@ -751,17 +753,20 @@ export class Sim {
   }
 
   /** The neighbour of c to step to: the lowest value of F (up: the highest value under OFF), among open cells four ways, the
-   *  door, and diagonals that cut no corner. Ties go to the first found. -1: nowhere better. */
+   *  door, and diagonals that cut no corner. Ties go to the first found. -1: nowhere better.
+   *  On a trail's own path she takes a step at most two ranks on (a corner between open cells), so a bend the player drew is
+   *  walked round and not across; where the path crosses itself and no such step is left, the best neighbour will do. */
   next(F, c, up = false) {
     const L = this.L, mat = this.mat, cur = F[c];
-    let best = -1, bv = cur;
+    let best = -1, bv = cur, near = -1, nv = cur;
     for (let k = 0; k < 9; k++) {
       const m = k < 4 ? L.nb[c * 4 + k] : k < 8 ? diagOpen(L, mat, c, k - 4) : this.link[c];
       if (m < 0 || mat[m] !== MAT.OPEN) continue;
       const v = F[m];
       if (up ? v < OFF && v > bv : v < bv) { best = m; bv = v; }
+      if (cur < OFF && (up ? v <= cur + 2 && v > nv : v >= cur - 2 && v < nv)) { near = m; nv = v; }
     }
-    return best;
+    return near >= 0 ? near : best;
   }
 
   // ---- The tick ----
@@ -789,7 +794,7 @@ export class Sim {
   }
 
   census() {
-    const cg = this.cg, crew = this.crew.fill(0);
+    const cg = this.cg, crew = this.crew.fill(0), crewW = this.crewW.fill(0);
     for (let t = 0; t < TEAMS; t++) { const o = t * CG.SIZE; cg[o + CG.ADULTS] = cg[o + CG.MAJORS] = cg[o + CG.WORKERS] = cg[o + CG.RESTING] = cg[o + CG.DIGGERS] = cg[o + CG.SPECIALS] = 0; }
     for (let i = 0; i < this.n; i++) {
       if (this.hp[i] === 0) continue;
@@ -797,20 +802,24 @@ export class Sim {
       cg[o + CG.ADULTS]++;
       if (FIGHTS[this.caste[i]]) { cg[o + CG.MAJORS]++; if (this.caste[i] !== CASTE.MAJOR) cg[o + CG.SPECIALS]++; } else if (this.task[i] !== TASK.NURSE) cg[o + CG.WORKERS]++;
       if (this.task[i] === TASK.REST) cg[o + CG.RESTING]++; else if (this.task[i] === TASK.DIG) cg[o + CG.DIGGERS]++;
-      if (this.tr[i] >= 0) crew[t * TRAILS + this.tr[i]]++;
+      if (this.tr[i] >= 0) { crew[t * TRAILS + this.tr[i]]++; if (!FIGHTS[this.caste[i]]) crewW[t * TRAILS + this.tr[i]]++; }
     }
     for (let t = 0; t < TEAMS; t++) {
       const o = t * CG.SIZE; let left = cg[o + CG.WORKERS], fight = cg[o + CG.MAJORS];
       for (let k = 0; k < TRAILS; k++) {
-        const s = t * TRAILS + k; let w = 0;
+        const s = t * TRAILS + k; let w = 0, x = 0; // x: the workers among them
         if (this.trLive[s] && !this.trDry[s] && this.trLevel[s]) {
-          if (this.trKind[s] === KIND.FORAGE) { w = Math.min(left, Math.max(1, Math.floor((cg[o + CG.WORKERS] * LEVEL_SHARE[this.trLevel[s]] + 50) / 100))); left -= w; }
-          else { w = Math.min(fight, Math.max(1, Math.floor((cg[o + CG.MAJORS] * RAID_SHARE[this.trLevel[s]] + 50) / 100))); fight -= w; if (this.trLevel[s] === 3) { const x = Math.min(left, cg[o + CG.WORKERS] >> 2); w += x; left -= x; } }
+          if (this.trKind[s] === KIND.FORAGE) { w = Math.min(left, Math.max(1, Math.floor((cg[o + CG.WORKERS] * LEVEL_SHARE[this.trLevel[s]] + 50) / 100))); left -= w; x = w; }
+          else { w = Math.min(fight, Math.max(1, Math.floor((cg[o + CG.MAJORS] * RAID_SHARE[this.trLevel[s]] + 50) / 100))); fight -= w; if (this.trLevel[s] === 3) { x = Math.min(left, cg[o + CG.WORKERS] >> 2); w += x; left -= x; } }
         }
-        this.want[s] = w;
+        this.want[s] = w; this.wantW[s] = x;
       }
     }
   }
+
+  /** Places left on trail s for an ant of her kind: soldiers and workers are counted apart, so neither takes the other's. */
+  room4(s, major) { const w = this.wantW[s] - this.crewW[s]; return major ? this.want[s] - this.crew[s] - w : w; }
+  leave(s, major) { if (this.crew[s] > 0) this.crew[s]--; if (!major && this.crewW[s] > 0) this.crewW[s]--; }
 
   stepColonies() {
     const cg = this.cg;
@@ -878,7 +887,7 @@ export class Sim {
         const s = ++cg[o + CG.STARVE] - this.cfg.starveAfter;
         if (s >= 0 && s % C.STARVE_EVERY === 0) {
           let kill = Math.max(1, Math.floor(cg[o + CG.ADULTS] / this.cfg.starveDiv));
-          if (cg[o + CG.ADULTS] === 0) cg[o + CG.QUEEN_HP] = 0;
+          if (cg[o + CG.ADULTS] === 0) { cg[o + CG.QUEEN_HP] = 0; this.starved |= 1 << t; }
           for (let i = 0; i < this.n && kill > 0; i++) if (this.hp[i] > 0 && this.team[i] === t) { this.hurt(i, 255, -1, DEATH.HUNGER); kill--; }
         }
       }
@@ -943,8 +952,9 @@ export class Sim {
         // Straight at her, unless a stone is in the way: then she walks on by her task and meets her round it.
         const x0 = this.x[i], y0 = this.y[i];
         const reach = this.stat[this.team[i]].reach[this.caste[i]]; // a spitter stops at her own reach and spits from there
-        this.steer(i, this.x[e], this.y[e], reach - 40);
-        if (this.x[i] !== x0 || this.y[i] !== y0 || est(this.x[e] - x0, this.y[e] - y0) <= reach) { this.to[i] = -1; this.since[i] = 0; return; }
+        const sees = reach <= 256 || this.sees(i, e); // a stone between them: her spit cannot land, so she goes on round it
+        this.steer(i, this.x[e], this.y[e], sees ? reach - 40 : 0);
+        if (this.x[i] !== x0 || this.y[i] !== y0 || (sees && est(this.x[e] - x0, this.y[e] - y0) <= reach)) { this.to[i] = -1; this.since[i] = 0; return; }
       }
     }
     if (this.to[i] >= 0 && this.mat[this.to[i]] !== MAT.OPEN) this.to[i] = -1;
@@ -1021,6 +1031,8 @@ export class Sim {
       }
       this.task[i] = TASK.REST; return c;
     }
+    // A raid told to hold while its ants are inside: they turn round and walk back to the trail's end.
+    if (this.inv[i] && s >= 0 && this.trLive[s] && this.trMode[s] === MODE.HOLD) this.inv[i] = 0;
     if (this.inv[i]) return this.invade(i, c, t);
     if (task === TASK.OUT) {
       if (s < 0 || !this.trLive[s] || recall) { this.task[i] = TASK.BACK; this.tr[i] = -1; return this.next(home, c); }
@@ -1042,7 +1054,7 @@ export class Sim {
           else { cg[o + (food === FOOD.PROTEIN ? CG.LOADS_P : CG.LOADS_S)]++; this.event(EVENT.HOME, t, food, this.tr[i]); }
         }
         // Home: she leaves her crew, so a trail's count is of ants at work and the next free ant can take the place.
-        if (this.tr[i] >= 0) { const q = t * TRAILS + this.tr[i]; if (this.crew[q] > 0) this.crew[q]--; this.tr[i] = -1; }
+        if (this.tr[i] >= 0) { this.leave(t * TRAILS + this.tr[i], FIGHTS[this.caste[i]]); this.tr[i] = -1; }
         this.task[i] = FIGHTS[this.caste[i]] ? TASK.GUARD : TASK.REST; this.since[i] = 0;
         return this.assign(i, c, t, o);
       }
@@ -1087,25 +1099,23 @@ export class Sim {
     for (let k = 0; k < TRAILS; k++) {
       const s = t * TRAILS + k;
       if (!this.trLive[s] || this.trDry[s]) continue;
-      const raid = this.trKind[s] === KIND.RAID;
-      if (major ? !raid : raid && this.trLevel[s] < 3) continue;
-      const g = this.want[s] - this.crew[s];
+      const g = this.room4(s, major); // none for a soldier on a forage trail, nor for a worker on a raid short of full
       if (g > gap) { gap = g; best = k; }
     }
     if (best < 0) return c;
-    this.tr[i] = best; this.crew[t * TRAILS + best]++; this.task[i] = TASK.OUT; this.since[i] = 0;
+    this.tr[i] = best; this.crew[t * TRAILS + best]++; if (!major) this.crewW[t * TRAILS + best]++; this.task[i] = TASK.OUT; this.since[i] = 0;
     return this.next(this.trF[t * TRAILS + best], c);
   }
 
   /** At her trail's end. A forager takes a load; a raider holds, or goes in through an enemy door close by. */
   atEnd(i, c, t, s) {
     const raid = this.trKind[s] === KIND.RAID;
-    if (this.crew[s] > this.want[s] + 1) { this.crew[s]--; this.tr[i] = -1; this.task[i] = TASK.BACK; return this.next(this.homeF[t], c); }
+    if (this.room4(s, FIGHTS[this.caste[i]]) < -1) { this.leave(s, FIGHTS[this.caste[i]]); this.tr[i] = -1; this.task[i] = TASK.BACK; return this.next(this.homeF[t], c); }
     if (this.caste[i] === CASTE.WORKER) {
       const p = this.pileNear(c);
       if (p >= 0) {
         this.carry[i] = this.pileKind[p] === FOOD.PROTEIN ? CARRY.PROTEIN : CARRY.SUGAR;
-        if (this.pileKind[p] === FOOD.PROTEIN && this.fallen && this.mission.goals.carry) { const sw = this.L.sw, pc = this.pileCell[p], bc = this.beast[1]; const px = pc % sw - bc % sw; if (px <= 1 && px >= -1 - this.half(bc) && Math.abs(Math.floor(pc / sw) - Math.floor(bc / sw)) <= 1) this.carry[i] |= CARRY.PRIZE; }
+        if (this.pilePrize[p]) this.carry[i] |= CARRY.PRIZE;
         if (--this.pileAmount[p] === 0) { this.event(EVENT.PILE_EMPTY, p); this.pileCell[p] = -1; }
         this.task[i] = TASK.BACK; this.since[i] = 0;
         return c;
@@ -1151,32 +1161,33 @@ export class Sim {
     const m = this.next(Q, c); return m < 0 ? c : m;
   }
 
-  /** A pile with food within two cells of c, or -1 (the nearest; ties: the lower index). */
+  /** A pile with food within two cells of c, or -1 (the beast's meat first, then the nearest; ties: the lower index). */
   pileNear(c) {
     if (c >= this.L.nestBase) return -1;
     const sw = this.L.sw, x = c % sw, y = Math.floor(c / sw);
     let best = -1, bd = 99;
     for (let p = 0; p < MAX_PILES; p++) {
       if (this.pileAmount[p] <= 0) continue;
-      const pc = this.pileCell[p], d = Math.max(Math.abs((pc % sw) - x), Math.abs(Math.floor(pc / sw) - y));
-      if (d <= 2 && d < bd) { bd = d; best = p; }
+      const pc = this.pileCell[p], d = Math.max(Math.abs((pc % sw) - x), Math.abs(Math.floor(pc / sw) - y)), v = this.pilePrize[p] ? d - 8 : d;
+      if (d <= 2 && v < bd) { bd = v; best = p; }
     }
     return best;
   }
 
-  /** Add food at a surface cell: to a pile of that kind within a cell, or as a new pile (`apart`: always as a new one). */
-  drop(c, kind, amount, reclaim = false, apart = false) {
+  /** Add food at a surface cell: to a pile of that kind within a cell, or as a new pile (`apart`: always as a new one). A `prize`, the beast's
+   *  meat where the mission counts it, never shares a pile with other meat. */
+  drop(c, kind, amount, prize = false, apart = false) {
     const sw = this.L.sw, x = c % sw, y = Math.floor(c / sw);
     let free = -1;
     for (let p = 0; p < MAX_PILES; p++) {
       if (this.pileAmount[p] <= 0) { if (free < 0) free = p; continue; }
       if (apart) continue;
       const pc = this.pileCell[p];
-      if (this.pileKind[p] === kind && Math.abs((pc % sw) - x) <= 1 && Math.abs(Math.floor(pc / sw) - y) <= 1) { this.pileAmount[p] += amount; return p; }
+      if (this.pileKind[p] === kind && !this.pilePrize[p] === !prize && Math.abs((pc % sw) - x) <= 1 && Math.abs(Math.floor(pc / sw) - y) <= 1) { this.pileAmount[p] += amount; return p; }
     }
     // An objective food pile takes precedence over the smallest ordinary pile when all slots are in use.
-    if (free < 0 && reclaim) free = this.pileAmount.indexOf(Math.min(...this.pileAmount));
-    if (free >= 0) { this.pileCell[free] = c; this.pileKind[free] = kind; this.pileAmount[free] = amount; }
+    if (free < 0 && prize) free = this.pileAmount.indexOf(Math.min(...this.pileAmount));
+    if (free >= 0) { this.pileCell[free] = c; this.pileKind[free] = kind; this.pileAmount[free] = amount; this.pilePrize[free] = prize ? 1 : 0; }
     return free;
   }
 
@@ -1212,7 +1223,7 @@ export class Sim {
       for (let oy = -R; oy <= R; oy++) for (let ox = -R; ox <= R; ox++) {
         const cc = cellAt(L, layer, cx + ox, cy + oy);
         if (cc < 0 || !(this.occ[cc] & ~mine)) continue;
-        if (far && (ox < -1 || ox > 1 || oy < -1 || oy > 1) && !this.clear(layer, cx, cy, ox, oy)) continue; // a spit needs a clear line
+        if (far && !this.clear(layer, cx, cy, ox, oy)) continue; // a spit needs a clear line
         for (let j = this.head[cc]; j >= 0; j = this.nextAnt[j]) {
           if (this.team[j] === t || this.hp[j] === 0 || (!far && this.press[j] >= cap)) continue;
           const d = est(this.x[i] - this.x[j], this.y[i] - this.y[j]);
@@ -1244,7 +1255,7 @@ export class Sim {
         }
       }
       // No ant to bite: an enemy queen within a cell.
-      if (layer === NEST) for (let e = 0; e < TEAMS; e++) {
+      if (layer === NEST && !this.holds(i, t)) for (let e = 0; e < TEAMS; e++) {
         if (e === t || cg[e * CG.SIZE + CG.QUEEN_HP] <= 0 || this.queenF[e][this.cellOf(i)] > 1 || this.tick < this.cfg.truce) continue; // before a mission's noon (cfg.truce) no queen can be harmed
         const hp = (cg[e * CG.SIZE + CG.QUEEN_HP] = Math.max(0, cg[e * CG.SIZE + CG.QUEEN_HP] - this.stat[t].bite[this.caste[i]]));
         this.cool[i] = C.BITE_EVERY; this.event(EVENT.QUEEN_HIT, e, hp); break;
@@ -1252,6 +1263,9 @@ export class Sim {
     }
     if (any) for (let i = 0; i < n; i++) if (dmg[i]) { if (this.hp[i] > 0) this.hurt(i, dmg[i], by[i]); dmg[i] = 0; }
   }
+
+  /** Is she on a raid that was told to hold? Such an ant fights what comes to her and leaves the queen be. */
+  holds(i, t) { const s = t * TRAILS + this.tr[i]; return this.tr[i] >= 0 && this.trKind[s] === KIND.RAID && this.trMode[s] === MODE.HOLD; }
 
   /** The beast bites the ants nearest it, of either colony: `hits` of them within `range` cells, `bite` each. */
   beastBites() {
@@ -1374,6 +1388,9 @@ export class Sim {
     return true;
   }
 
+  /** Has ant i a clear line to ant j, on the same layer? The rule her spit goes by. */
+  sees(i, j) { const x = this.x[i] >> 8, y = this.y[i] >> 8; return this.clear(this.layer[i], x, y, (this.x[j] >> 8) - x, (this.y[j] >> 8) - y); }
+
   removeDead() {
     const keys = ['x', 'y', 'layer', 'heading', 'team', 'caste', 'hp', 'task', 'carry', 'tr', 'cool', 'press', 'to', 'tx', 'ty', 'since', 'inv', 'id'];
     let w = 0;
@@ -1427,18 +1444,23 @@ export class Sim {
     this.event(EVENT.FROST);
   }
 
-  /** The mission: a colony whose queen dies loses at once; at dusk the colony with more adults wins (a tie goes to team 0). */
   /** The beast is dead on this map. */
   get fallen() { return this.beast[1] >= 0 && this.beast[0] === 0; }
   /** Loads of meat colony t has carried home since the beast fell, with its head start. */
   carried(t) { return this.fallen ? this.cg[t * CG.SIZE + CG.MEAT0] : 0; }
 
+  /** The mission: a colony whose queen dies loses at once; at dusk the colony with more adults wins (a tie goes to team 0). */
   judge() {
     if (this.result) return;
     const cg = this.cg;
     let alive = 0, last = -1;
     for (let t = 0; t < TEAMS; t++) if (cg[t * CG.SIZE + CG.QUEEN_HP] > 0) { alive++; last = t; }
-    if (this.mission.goals.queen && alive <= 1) { this.result = 1 + Math.max(0, last); this.why = REASON.QUEEN; this.event(EVENT.RESULT, Math.max(0, last), REASON.QUEEN); return; }
+    if (this.mission.goals.queen && alive <= 1) {
+      // Both in one tick: a draw. Hunger is the reason only if no queen was killed: a queen who starves is nobody's kill.
+      const dead = ((1 << TEAMS) - 1) & ~(alive ? 1 << last : 0);
+      this.result = alive ? 1 + last : DRAW; this.why = (this.starved & dead) === dead ? REASON.STARVED : REASON.QUEEN;
+      this.event(EVENT.RESULT, alive ? last : -1, this.why); return;
+    }
     const goal = this.mission.goals.points | 0;
     if (goal) for (let t = 0; t < TEAMS; t++) if (cg[t * CG.SIZE + CG.POINTS] >= goal) { this.result = 1 + t; this.why = REASON.POINTS; this.event(EVENT.RESULT, t, REASON.POINTS); return; }
     const carry = this.mission.goals.carry | 0;
@@ -1477,7 +1499,7 @@ export class Sim {
   stateArrays() {
     const n = this.n, b = this.bn;
     return [
-      ['mat', this.mat], ['room', this.room], ['binS', this.binS], ['binP', this.binP], ['cache', this.cache], ['mark', this.mark], ['digLeft', this.digLeft], ['bare', this.bare], ['cg', this.cg], ['rng', this.rng], ['pileCell', this.pileCell], ['pileAmount', this.pileAmount], ['pileKind', this.pileKind], ['siteHold', this.siteHold], ['beast', this.beast], ['pest', this.pest], ['side', this.side],
+      ['mat', this.mat], ['room', this.room], ['binS', this.binS], ['binP', this.binP], ['cache', this.cache], ['mark', this.mark], ['digLeft', this.digLeft], ['bare', this.bare], ['cg', this.cg], ['rng', this.rng], ['pileCell', this.pileCell], ['pileAmount', this.pileAmount], ['pileKind', this.pileKind], ['pilePrize', this.pilePrize], ['siteHold', this.siteHold], ['beast', this.beast], ['pest', this.pest], ['side', this.side],
       ...['x', 'y', 'layer', 'heading', 'team', 'caste', 'hp', 'task', 'carry', 'tr', 'cool', 'press', 'to', 'tx', 'ty', 'since', 'inv', 'id'].map(k => [k, this[k], n]),
       ...['bTeam', 'bStage', 'bAge', 'bFed', 'bHunger', 'bCell', 'bMajor'].map(k => [k, this[k], b]),
       ['trLive', this.trLive], ['trKind', this.trKind], ['trLevel', this.trLevel], ['trDry', this.trDry], ['trMode', this.trMode], ['trLen', this.trLen], ['trSeq', this.trSeq], ['trPath', this.trPath],
