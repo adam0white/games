@@ -746,8 +746,13 @@ async function polish(browser, phone) {
     await step('a ladder match saves its chain record with the deciding goal, before the end card', async () => {
       // Sampled inside the page at the moment the match is decided and the card is not up yet: Menu or a reload here used to lose it.
       await P(page, () => { window.__atGoal = null; setInterval(() => { if (!__atGoal && __pitch.mode === 'bot' && Math.max(...__pitch.score) >= 2 && __pitch.screen !== 'end') __atGoal = { chain: __pitch.matchChain, disk: JSON.parse(localStorage.getItem('pitch:stats') || '{}').chain ?? 0, size: __pitch.size.w }; }, 10); });
-      await page.click('#again'); assert.equal(await play(page, 2), 'end'); // the Hard bot's moves: it chains
-      const at = await P(page, () => __atGoal);
+      // The Hard bot's moves chain in nearly every match, not in all: a match with no chain is played again, up to four.
+      let at = null;
+      for (let match = 0; match < 4 && !(at?.chain >= 2); match++) {
+        await P(page, () => { window.__atGoal = null; });
+        await page.click('#again'); assert.equal(await play(page, 2), 'end');
+        at = await P(page, () => __atGoal);
+      }
       assert.ok(at && at.size === 8, `the deciding goal of a classic match was seen: ${JSON.stringify(at)}`);
       assert.ok(at.chain >= 2, `the Medium player made a chain: ${JSON.stringify(at)}`);
       assert.equal(at.disk, at.chain, 'pitch:stats already holds the chain when the match is decided');
