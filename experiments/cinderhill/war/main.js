@@ -17,7 +17,7 @@ import { keyBoard, keyFocus, arrow, ring } from '../../kit/keys.js';
 import { sound } from '../../kit/audio.js';
 import { music } from '../../kit/music.js';
 import { lab } from '../../kit/lab.js';
-import { hubLink } from '../../kit/home.js';
+import { homeResult, hubLink } from '../../kit/home.js';
 import { siteMark } from '../../kit/mark.js';
 import { settings } from '../../kit/settings.js';
 import { openGraphics } from '../graphics.js';
@@ -1066,6 +1066,7 @@ function finish(w, reason) {
   // counts. No campaign win, no road, no kept nest, no deeds; the card says so and offers the tutorial again.
   const practice = !NET && teaching && teach;
   const skirmish = runWay === 'quick', counts = !NET && !practice && !skirmish; // a Skirmish is one match: nothing in the campaign changes
+  if (!practice) homeResult('cinderhill', w ? 'won' : draw ? 'draw' : 'lost'); // the root page's Continue row and the sticker book (all/played.js): a Skirmish or a room leaves no campaign save
   if (practice) rec.event('tutorial', { end: 'dusk', at: sim.tick, steps: guideDid.filter(Boolean).length });
   if (counts) {
     const was = camp.done[missionId];

@@ -417,6 +417,8 @@ export const pages = {
       assert.ok(fell > 0, 'skirmish: ants fall in the first minute (1200 ticks)');
       await page.evaluate(() => { for (let i = 0; i < 24 && !window.game.state().result; i++) window.game.run(500); }); await until(page, () => window.game.state().screen === 'over', 'skirmish: dusk', 8000);
       assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:campaign')), null, 'skirmish: writes no campaign result');
+      const noted = () => page.evaluate(() => JSON.parse(localStorage.getItem('hub:results') || '{}').cinderhill?.runs ?? 0), runs = await noted();
+      assert.ok(runs >= 1, 'skirmish: a finished match is noted for the sticker book');
       await page.reload(); await until(page, () => window.game?.tutorial, 'game script');
       await page.click('#learn'); await until(page, () => window.game.state().screen === 'play', 'tutorial: play');
       assert.deepEqual(await page.evaluate(() => { const t = window.game.tutorial(); return [t.teaching, t.step, t.rival, t.skip]; }), [true, 0, false, false], 'tutorial: step 1, no Skip, the rival held');
@@ -426,6 +428,7 @@ export const pages = {
       await page.evaluate(() => { for (let i = 0; i < 24 && !window.game.state().result; i++) window.game.run(500); }); await until(page, () => window.game.state().screen === 'over', 'tutorial: dusk', 8000);
       assert.deepEqual([await page.textContent('#overKicker'), await page.textContent('#again'), await page.isVisible('#next'), await page.isVisible('#harder'), await page.isVisible('#carry')], ['Tutorial', 'Try the tutorial again', false, false, false], 'tutorial: dusk first says the tutorial is not done');
       assert.equal(await page.evaluate(() => localStorage.getItem('cinderhill:war:campaign')), camp, 'tutorial: an unfinished tutorial writes no campaign result');
+      assert.equal(await noted(), runs, 'tutorial: an unfinished tutorial is not noted as a finished match');
       await page.click('#again'); await until(page, () => window.game.state().screen === 'play', 'tutorial: again');
       assert.deepEqual(await page.evaluate(() => { const t = window.game.tutorial(); return [t.teaching, t.step, t.rival]; }), [true, 0, false], 'tutorial: again starts at step 1 with the rival held');
       // The original false pass: two yellow trails, a plain tunnel, a diet order and a raid on friendly ground.
