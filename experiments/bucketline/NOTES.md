@@ -10,12 +10,27 @@ The player said there was too much on the screen. The picture is now the whole c
 - `plan.js` holds every place on the screen, without three.js. `village.js` draws the ground, houses, fire and flying water from it. `picture.js` draws people, heat bars, sparks and arrows over the canvas. `play.css` holds the fire screen’s look.
 - The old buttons (`#roofs0…`, `#crew0…`, jobs, favours) lie unseen over the picture, so taps, keys, screen readers and the checks use them as before. The old readouts still fill in `#facts`, for screen readers and checks only.
 - One sentence at a time, chosen in `line()` in main.js. A check fails if a line of the screen’s own holds two. What a neighbour says can be two short ones. A home that will fall comes first, then promises, then who runs dry or tires.
-- An answer is one or two words over the person. What they would do instead, and a refuser’s ⚡ and ♥, come when they are tapped. A gold ♥ on an answer is a favour owed. Tap the person and it asks to call it in.
+- An answer is one or two words over the person, with what they would do instead under it. A refuser’s ⚡ and ♥ come when they are tapped. A gold ♥ on an answer is a favour owed. Tap the person and it asks to call it in.
 - Pause holds what left the screen: fire number and place, the full goals, what helps here, the limits and the key.
 - Three layouts were drawn with the real renderer: the well between the rows, the well at the bottom, people beside their houses. The first won. With the well at the bottom the line crosses the front houses. With people beside the houses the third column’s answers leave the screen.
 - Dry season shows no stars, because its fires earn none.
 - Seen in Chromium, both languages, 390×844 and 360×640: fires 1 and 2 won by following the guide, the goat freed, turn 1 by keyboard alone, fires 9 and 12 from saves, a daily, Dry season at dusk with reduced motion. The menu, village and result pictures match the old build pixel for pixel in English at 390×844. Not tried: a real phone, a real screen reader, Safari, a new player, fires 3–8, 10, 11 and 13–15.
 - Still tight: in landscape the ember marks lie under the faces and answers. On fire 12 at 360×640 the bars and marks crowd. A refuser’s ⚡ and ♥ take one tap to see.
+
+### Two newcomers on the picture · 2026-12-23
+
+Two players who had never seen the game (agents, still pictures, one English and one Turkish) played fire 1. Rules, saves, boards and results are unchanged.
+
+- **The goal was never shown.** The top row says it in words while the guide runs, and turns into “Fires out, hold n more turns” when nothing burns. Under it the night is a track of 14 steps with a spark on each turn that still brings embers. Tap it to read the goal. Later fires show stars in place of the words.
+- **“Pick X instead of Y” dropped the wrong person.** A third pick always replaced the first. Now it replaces whoever the advice names, else the latest pick. When a willing pair does as well, the advice never names someone who refuses.
+- **“Ready” was said over a refuser or a dry well.** The first order is judged like the others. With one bucket the line says who goes without.
+- **Folded arms meant three things.** Folded now means they will do nothing for you. Arms down means they do something else, and the bubble says what before you tap. Arms up without a bucket is the goat’s owner. Tapped, they say why and what in one sentence. Someone whose own roof burns always answers “My roof!”. “Not me” was Cem’s, whose reason HF gives as safety.
+- **Hand and words named two roofs on turn 2.** They now always mean the same roof. Fire 1 no longer explains trust or the spare bucket. Energy is explained when its numbers are on screen, 6 when a roof is about to reach it. The bar ends in a fallen house at 11.
+- **Water.** The cups show what the line takes and what the spring brings. Rest names the real gain, not always 4. Embers that will find a wet roof read “+4 blocked”.
+- **The guide chose every roof.** From turn 4, with two roofs in need, it asks “Which roof first?” and judges the pair only once it is picked. Homes about to fall, the goat and a lone roof are still named.
+- Ember marks sit above the bar, so the answers under it do not cover them.
+- Not changed: 10 turns at least and four taps a turn, because that is a rule. The result page and the village page between fires, where one newcomer would have quit. No newcomer has played this round.
+- `farSparks` never came up on 15 fires × 29 seeds, because embers come at least every second turn.
 
 ## Presentation · round three
 

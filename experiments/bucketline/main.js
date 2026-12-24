@@ -21,9 +21,9 @@ import { campaign, mission, earned } from './campaign.js';
 import { available, nextFire, bestScore, checkpointKey } from './progress.js';
 import { village, colors } from './village.js';
 import { tables, answerWords, label, goalText, shown as names } from './words.js';
-import { aims, falls, goatOwner, threatened, wetBy, firstRoof } from './aims.js';
+import { advice, aims, falls, goatOwner, threatened, wetBy, firstRoof } from './aims.js';
 import { face } from './faces.js';
-import { plan as ground } from './plan.js';
+import { plan as ground, goatAt } from './plan.js';
 import { picture, corner } from './picture.js';
 import { moments } from './moments.js';
 import { guide, newcomer, newsText, parts, stages, taught } from './guide.js';
@@ -63,7 +63,13 @@ $('board').classList.toggle('flat',!draw);
 let screen, previous, daily=false, selected;
 const coach=guide();
 const paint=picture($('picture'),{t});
-const paintCorner=corner($('corner'),{t,onStars:()=>pause(),onWind:()=>remark(windWords())});
+const paintCorner=corner($('corner'),{t,onStars:()=>pause(),onWind:()=>remark(windWords()),onNight:()=>remark(nightWords())});
+// The goat is drawn, not a button. A tap on it asks its owner.
+$('board').addEventListener?.('click',event=>{
+  if (screen!=='game' || pass || film || !(state.goat>=0) || !burning(state.heat[state.goat]) || event.target.closest?.('button')) return;
+  const box=$('board').getBoundingClientRect(), [x,z]=lie.house(state.goat), [dx,dz]=goatAt(state.goat), [gx,gy]=lie.at([x+dx,z+dz],.4);
+  if (Math.hypot(event.clientX-box.left-gx,event.clientY-box.top-gy)<30) toggle(state.goat);
+});
 // The village as it lies on this screen, and a remark the player asked for.
 let lie=ground(390,600), remarkText='';
 function survey() {
@@ -131,7 +137,7 @@ function header() {
   text('wind',t('wind')+' '+(both?arrow(-wind):'')+arrow(wind)+(s.wind[s.turn+1]?'  › '+arrow(s.wind[s.turn+1]):''));
   const direction=d=>t(({1:'right','-1':'left',3:'down','-3':'up'})[d]);
   $('wind').setAttribute('aria-label',[t('wind'),wind&&direction(wind),both&&direction(-wind),
-    s.wind[s.turn+1] && t('windNext')+' '+direction(s.wind[s.turn+1])].filter(Boolean).join(' '));
+    s.wind[s.turn+1] && t('windNext')+' '+direction(s.wind[s.turn+1])].filter(Boolean).join(', ').replace(', ',' '));
   text('water',t('water')+' '+s.water+'/'+capacity(s)+(s.outcome?'':' +'+spring(s)));
   const pips=document.createElement('span');
   pips.setAttribute('aria-hidden','true');
@@ -518,7 +524,13 @@ function toggle(i) {
   if (i!==owner) {
     if (pair.includes(i)) pair=pair.filter(j=>j!==i);
     else if (owner>=0) pair=[owner,i];
-    else pair=[...pair.slice(1-size()),i];
+    else if (pair.length<size()) pair=[...pair,i];
+    else {
+      // The advice names who leaves. Else the latest pick gives way.
+      const {swap}=guiding?coach.judge(state,post,pair,call,dispatch(state,order(),replies),t):{};
+      const out=swap?.who===i?swap.out:pair.at(-1);
+      pair=[...pair.filter(j=>j!==out),i];
+    }
   }
   if (!pair.includes(call)) {
     call=undefined;
@@ -671,7 +683,7 @@ addEventListener('pagehide',rememberTips,true);
 // The same for the fire screen, in one sentence.
 function calm(s) {
   const i=threatened(s), by=i<0?'':wetBy(s,i);
-  return i<0?t('waitSafe'):t(by==='shed'?'waitShed':by?'waitWet':'waitRest',{name:names[i],own:t('own'+i)});
+  return i<0?t.count('waitSafe',toHold(s)):t(by==='shed'?'waitShed':by?'waitWet':'waitRest',{name:names[i],own:t('own'+i)});
 }
 function toWait(s) {
   const i=threatened(s), by=i<0?'':wetBy(s,i);
@@ -782,7 +794,7 @@ function renderOrder() {
     }
   }
   roofs(preview);
-  let effect=film?t('fill'):job==='river'?t('pickRiver'):s.heat.some(burning)?t('solo'):toWait(s);
+  let effect=film?restWords(s):job==='river'?t('pickRiver'):s.heat.some(burning)?t('solo'):toWait(s);
   if (plan) {
     // The box holds two rows. A promise and the well come first, and a sixth
     // item is left out. The roofs and the cards show it too.
@@ -816,10 +828,16 @@ function renderOrder() {
   $('advance').disabled=false;
   $('send').disabled=!ready || Boolean(pass);
   text('send',t(ready?(job==='river'?'sendThree':'send'):['','one','two','three'][size()-pair.length]));
-  text('fill',t('fill')+(s.due>=0?' · ♥→0':''));
+  text('fill',restWords(s)+(s.due>=0?' · ♥→0':''));
   $('fill').disabled=Boolean(pass);
   if (screen==='game') scene(plan,preview);
 }
+// What a rest really brings: four from the hands, the spring's one, up to the brim.
+function restWords(s) {
+  const n=s.outcome?0:play(s,[]).water-s.water;
+  return n?t('fill',{n}):t('fillFull');
+}
+const nightWords=()=>falls(state)?t.count('nightTrack',falls(state)):t('nightClear');
 const windWords=()=>$('wind').getAttribute('aria-label');
 function remark(words) {
   remarkText=words;
@@ -842,13 +860,18 @@ function scene(plan,preview) {
   if (guiding && !pass && s.fireId==='buckets' && s.turn<2) {
     if (!asked && s.heat.some(burning)) point={roof:post};
     else if (asked && pair.length<2) {
-      const i=replies.findIndex((r,j)=>r.action==='line' && !pair.includes(j));
+      // Someone from the pair the guide would praise, so it never has to take a pick back.
+      const best=advice(s).good.find(o=>o.roof===post && o.plan.actions.every(action=>action==='line') && pair.every(j=>o.move.slice(1,3).includes(j)));
+      const i=best?.move.slice(1,3).find(j=>!pair.includes(j)) ?? replies.findIndex((r,j)=>r.action==='line' && !pair.includes(j));
       if (i>=0) point={person:i};
     }
   }
   paint(lie,{s,post,open,pair,replies,plan,preview,job,shows,film,point,done,busy:pass,call,beats,tones,moods:moment.moods});
-  // A season's fires earn no stars.
-  paintCorner({s,aims:dry || stage && s.fireId==='buckets'?[]:aims(t,s),label:windWords(),shows,film:Boolean(film || pass)});
+  // A season's fires earn no stars. The first two fires show the goal itself,
+  // and the stars once the guide is done.
+  const hold=toHold(s);
+  paintCorner({s,aims:dry || stage?[]:aims(t,s),goal:!stage || film?'':hold>0?t.count('holdShort',hold):t('goalShort'),
+    night:nightWords(),label:windWords(),shows,film:Boolean(film || pass)});
   for (const i of sites) {
     const roof=$('roofs'+i), who=$('crew'+i), k=open?pair.indexOf(i):-1;
     const [x,y]=lie.at(lie.house(i),1), [px,py]=lie.at(lie.stand(i,k,done(i),post,size()));
@@ -869,15 +892,26 @@ function scene(plan,preview) {
 function line() {
   const s=state, {plan,preview}=shown, own=i=>t('own'+i), fallen=heat=>sites.filter(i=>s.heat[i]!==RUIN && heat[i]===RUIN);
   const list=ids=>ids.map(i=>names[i]).join(t('and'));
-  const quote=i=>{ const {quote}=says(i); return {who:i,text:quote.slice(quote.indexOf('“')),more:replies[i].action===replies[i].plan?'':t('insteadOf',{what:t(replies[i].action)})}; };
+  const quote=i=>{
+    const r=replies[i];
+    if (r.action===r.plan) { const {quote}=says(i); return {who:i,text:quote.slice(quote.indexOf('“'))}; }
+    if (job==='shed' && i===post && !film && shedRefusal(s)) return {who:i,text:shedRefusal(s)};
+    return {who:i,text:t(r.action==='watchRoof'?s.gap===i?'sayGap':'sayStay'
+      :r.action==='screen' && r.reason==='norm:risk'?'sayHot':label(k=>k,'say',r.action))};
+  };
   if (remarkText) return {text:remarkText};
   if (film) return moment.beats.length?{who:moment.beats[0].i,text:moment.beats[0].text}:quote(speaker);
-  const news=stage?.news?newsText(t,stage.news,s):'', tip=guiding?$('prompt').textContent:'';
-  // The first sparks land on turn 2 of the first fire. Say then what stops them.
-  const sparks=guiding && s.fireId==='buckets' && s.turn===1;
+  const tip=guiding?$('prompt').textContent:'';
   if (plan) {
-    if (guiding) return {text:['read','send'].includes(coach.step)?t('guideSend'):tip};
     const lost=fallen(preview.heat), dry=crew(order()).filter((_,k)=>plan.actions[k]==='dry');
+    if (guiding) {
+      const {text,ok,falls,change}=coach.judge(s,post,pair,call,plan,t), no=crew(order()).find(i=>replies[i].action!==replies[i].plan);
+      if (dry.length && (ok || !text)) return {text:s.water?t('drySay',{name:list(dry)}):t('dry')};
+      if (!s.turn && no===undefined && (ok || !text)) return {text:t('guideSend')};
+      // The home that falls is marked on the picture, so say what saves it.
+      if (text) return {text:falls?change:text};
+      return no!==undefined?quote(no):{text:coach.tip(s,t)};
+    }
     const worn=sites.filter(i=>s.energy[i] && !preview.energy[i]);
     const first=[
       lost.length && t('stillFalls',{name:list(lost)}),
@@ -895,14 +929,21 @@ function line() {
     return first?{text:first}:quote(speaker);
   }
   if (asked) {
-    if (looked>=0 && !(guiding && coach.step==='pick' && replies[looked].action===replies[looked].plan)) return quote(looked);
-    if (guiding) return {text:sparks && !pair.length && news || tip};
+    const agrees=looked>=0 && replies[looked].action===replies[looked].plan;
+    if (looked>=0 && !agrees) return quote(looked);
+    if (guiding && coach.step==='pick') return {text:pair.length?t('guideOne'):tip};
+    if (agrees && pair.includes(looked)) return quote(looked);
+    if (guiding) {
+      // Energy is over everyone's head now, so this is when to say what it is.
+      if (!pair.length && stage?.news==='energy') return {text:t('newEnergy')};
+      const {goat,roof}=advice(s);
+      if (goat && roof===post) return {text:tip};
+    }
     if (job!=='line') return {text:job==='shed' && shedRefusal(s) || t(job+'Tip')};
     return {text:t(job==='river'?'pickRiver':'pickFor',{own:own(post)})};
   }
   const falling=fallen(play(s,[]).heat);
-  if (sparks && !falling.length) return {text:t('newEmbers')};
-  if (guiding) return {text:news && !(coach.step==='evening' && falling.length)?news:tip};
+  if (guiding) return {text:guided(s,tip,falling.length>0)};
   if (s.due>=0) return {who:s.due,text:t('dueNow',{own:own(s.due)})};
   if (taughtNow) return {text:taughtNow};
   if (falling.length) return {text:t('fallsNow',{name:list(falling)})};
@@ -912,6 +953,25 @@ function line() {
   const next=s.sparks.findIndex((wave,k)=>k>=s.turn && wave.some(([i])=>i!==s.gap));
   if (next>s.turn+1) return {text:t('farSparks',{n:next+1,name:list(s.sparks[next].map(([i])=>i))})};
   return {text:t('whichRoof')};
+}
+// Before a roof is tapped. The words and the hand always mean the same roof.
+function guided(s,tip,falling) {
+  if (coach.step!=='evening' || falling) return tip;
+  const {kind,roof,goat,call}=advice(s), first=s.fireId==='buckets', part=stage?.news, lit=s.heat.filter(burning).length;
+  // Fire 1 leaves out what is not in the picture yet: embers are told by the
+  // roof they hit, energy when the numbers show, trust by who refuses for it.
+  if (part && !(first && ['trust','energy','embers'].includes(part))) return newsText(t,part,s);
+  if (goat || call!==undefined) return tip;
+  if (!lit) {
+    if (kind==='hold') return t.count('waitSafe',toHold(s));
+    if (kind!=='wet') return tip;
+    return s.water<2?t('guideLow',{name:names[roof]}):s.turn<4?t('guideWet',{name:names[roof]}):t('waitChoose');
+  }
+  if (first && s.turn===1 && s.heat[roof]>1 && s.heat[roof]<SPREAD) return t('guideNotch',{name:names[roof]});
+  // Three turns with a hand to follow. Then which roof is the player's choice,
+  // and the advice waits for their order.
+  if (s.turn>2 && lit+Number(threatened(s)>=0)>1 && ['cool','wet'].includes(kind)) return t('whichRoof');
+  return kind==='wet' && !s.heat[roof]?t('guideWet',{name:names[roof]}):coach.tip(s,t);
 }
 function sentence() {
   const {who,text:words,more}=line();

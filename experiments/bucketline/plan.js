@@ -3,7 +3,9 @@
 // The houses keep their order, three across and two down, because the wind
 // carries fire between them that way. The square with the well lies between.
 const UP=.66391, DEEP=.74785;   // the camera's tilt, see stage() in village.js
-export const HUD=54;            // px the turn and Pause take from the top
+export const HUD=72;            // px the turn, the night's track and Pause take from the top
+// Where the goat lies, from the middle of its house. Clear of the edge in the third column.
+export const goatAt=i=>[i%3===2?1.1:1.32,.6];
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 
 export function plan(w,h) {
@@ -26,7 +28,9 @@ export function plan(w,h) {
   }
   // Where someone in the order goes. Their own answer decides it.
   function stand(i,k,act,post,n) {
-    if (k<0 || ['home','watchRoof','rescue','shed'].includes(act)) return home(i);
+    if (k<0 || ['home','watchRoof','shed'].includes(act)) return home(i);
+    // Beside the goat, which lies right of the door.
+    if (act==='rescue') { const [x,z]=home(i); return [x+1.15,z]; }
     if (act==='screen') { const [x,z]=home(post); return [x+1.85,z]; }
     if (act==='pump' || act==='dry') {
       const side=post%3-1;

@@ -136,24 +136,29 @@ export function guide() {
     return kind==='cool' && !goat && !falls;
   };
   const list=(t,homes)=>homes.map(i=>names[i]).join(t('and'));
-  // Praise a pair that ends about as well as the advice. Name who to change
+  // Praise a pair that ends about as well as the advice (`ok`). Name who to change
   // when another pair at that roof does. Empty when that roof has none.
   function judge(s,post,pair,call,plan,t) {
-    const {good}=advice(s), lost=falling(s,plan);
+    const {good}=advice(s), lost=falling(s,plan), ok=text=>({text,ok:true});
     const here=good.filter(o=>o.roof===post), shared=o=>pair.filter(i=>o.move.slice(1,3).includes(i)).length;
     if (here.some(o=>o.call===call && shared(o)===2)) {
-      if (lost.length) return t('guideLoses');
-      if (plan.actions.every(action=>!['dry','watchRoof'].includes(action))) return t('guideGo');
-      if (plan.cool.some(Boolean)) return t('guideSend');
-      return plan.actions.includes('rescue')?t('guideFrees',{name:names[s.goat]}):t('guidePumps',{n:plan.water+plan.refill-s.water});
+      if (lost.length) return ok(t('guideLoses'));
+      if (plan.actions.every(action=>!['dry','watchRoof'].includes(action))) return ok(t('guideGo'));
+      if (plan.cool.some(Boolean)) return ok(t('guideSend'));
+      return ok(plan.actions.includes('rescue')?t('guideFrees',{name:names[s.goat]}):t('guidePumps',{n:plan.water+plan.refill-s.water}));
     }
-    if (!here.length) return '';
-    const best=[...here].sort((a,b)=>shared(b)-shared(a))[0], [a,b]=best.move.slice(1,3);
+    if (!here.length) return {text:''};
+    // Never send the player to someone whose arms are folded while two who
+    // will carry do as well.
+    const willing=o=>Number(o.plan.actions.every(action=>action==='line'));
+    const best=[...here].sort((a,b)=>willing(b)-willing(a) || shared(b)-shared(a))[0], [a,b]=best.move.slice(1,3);
+    const who=pair.includes(a)?b:a, out=pair.find(i=>i!==a && i!==b);
     const saved=lost.filter(i=>!falling(s,best.plan).includes(i));
     const change=[['guidePair',{a:names[a],b:names[b]}],
-      ['guideSwap',{who:names[pair.includes(a)?b:a],out:names[pair.find(i=>i!==a && i!==b)]}],
+      ['guideSwap',{who:names[who],out:names[out]}],
       best.call===undefined?['guideKeep',{who:names[call]}]:['guideCall',{who:names[best.call]}]][shared(best)];
-    return (saved.length?t('guideFalls',{homes:list(t,saved)})+' ':'')+t(...change);
+    return {text:(saved.length?t('guideFalls',{homes:list(t,saved)})+' ':'')+t(...change),
+      falls:saved.length?t('guideFalls',{homes:list(t,saved)}):'', change:t(...change), swap:shared(best)===1?{who,out}:undefined};
   }
   // Whether the wind carries that fire to a dry roof this turn or next.
   const spreads=(s,i)=>[0,1].some(k=>{
@@ -177,7 +182,7 @@ export function guide() {
     if (step==='done') return '';
     const {roof,falls}=advice(s);
     if (step==='read' && pair.length===2) return t('guideRead',{name:names[speaker]});
-    if (plan) return judge(s,post,pair,call,plan,t) || tip(s,t);
+    if (plan) return judge(s,post,pair,call,plan,t).text || tip(s,t);
     // A home falls this turn and some order keeps it. Nothing comes before that.
     if (falls && !(step==='pick' && post===roof)) return tip(s,t);
     if (step==='roof' && s.heat.some(burning)) {
@@ -193,7 +198,7 @@ export function guide() {
     return tip(s,t);
   }
   return {
-    begin,store,prompt,
+    begin,store,prompt,judge,tip,
     get step(){ return step; },
     roof(){ if (step==='roof') set('pick'); },
     // A pause, reload, rest or changed roof drops the pair. Go back to picking.

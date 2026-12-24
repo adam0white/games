@@ -2496,7 +2496,64 @@ for (const [lang,t] of Object.entries(tables)) test(lang+' the hearts of fire 2 
 });
 
 test('the fire screen’s own lines are one sentence each, in both languages',()=>{
-  const lines=/^(guide(?!Read|Town)[A-Z]|new(Lost|Spread|Trust|Energy|Embers|Goat|Favour)$|wait[SWR]|(line|goat|shed|promise|river|wind|well|kiln|cape)Tip$|dueNow|owesNext|pickFor|whichRoof|fallsNow|stillFalls|breaksWord|farSparks|helpSpare)/;
+  const lines=/^(guide(?!Read|Town)[A-Z]|new(Lost|Spread|Trust|Energy|Embers|Goat|Favour)$|wait[SWR]|(line|goat|shed|promise|river|wind|well|kiln|cape)Tip$|dueNow|owesNext|pickFor|whichRoof|fallsNow|stillFalls|breaksWord|farSparks|helpSpare|say[A-Z]|drySay|goalShort|nightTrack|nightClear)/;
   for (const [lang,t] of Object.entries(tables)) for (const [key,text] of Object.entries(t)) if (lines.test(key) && typeof text==='string')
     assert.ok(!/[.!?]\s/.test(text.replace(/(\d|\{n\})\. /g,'')),lang+' '+key+': '+text);
 });
+
+// Two newcomers on the picture, 2026-12-23. What the screen says is what a tap does.
+const spoken=p=>all(p.get('say')), inLine=p=>sites.filter(i=>p.get('crew'+i)['aria-pressed']==='true');
+async function taught1(s,lang,step='evening') {
+  seed({paced:true,guidance:{step,seen:[]},campaignCurrent:save(s)});
+  const a=await page(lang);
+  a.click('resume');
+  return a;
+}
+for (const [lang,t] of Object.entries(tables)) {
+  test(lang+' “pick X instead of Y” swaps exactly those two, and X is willing when a willing pair does as well',async()=>{
+    let swaps=0;
+    for (let n=1;n<=10;n++) for (let s=first(n),k=0;k<6 && !s.outcome;k++,s=play(s,choose(s))) {
+      const {roof,good}=advice(s);
+      if (!good.length) continue;
+      const a=await taught1(s,lang), will=good.some(o=>o.roof===roof && o.plan.actions.every(x=>x==='line'));
+      for (const m of pairsAt(s,roof).filter(m=>m.length===3)) for (const [i,j] of [[m[1],m[2]],[m[2],m[1]]]) {
+        a.click('roofs'+roof);
+        a.click('crew'+i); a.click('crew'+j);
+        const text=spoken(a), pairs=sites.flatMap(who=>[i,j].map(out=>({who,out})));
+        const swap=pairs.find(({who,out})=>text===fill(t.guideSwap,{who:shownNames[who],out:shownNames[out]}));
+        if (!swap) continue;
+        a.click('crew'+swap.who);
+        assert.deepEqual(inLine(a),sites.filter(x=>x===swap.who || [i,j].includes(x) && x!==swap.out),[n,k,m,text].join(' '));
+        if (will) assert.equal(council(s,roof)[swap.who].action,'line',text);
+        swaps++;
+      }
+    }
+    assert.ok(swaps>30,String(swaps));
+  });
+  test(lang+' the first order is never called ready with someone who will not carry, and a refuser says what they do',async()=>{
+    let refused=0;
+    for (let n=1;n<=20;n++) {
+      const s=first(n), post=firstRoof(s,true), asked=council(s,post), a=await taught1(s,lang,'roof');
+      const no=asked.findIndex(r=>r.action!==r.plan), yes=asked.findIndex(r=>r.action===r.plan);
+      if (no<0 || yes<0) continue;
+      a.click('roofs'+post);
+      a.click('crew'+no);
+      assert.doesNotMatch(spoken(a),/undefined|\{|say[A-Z]/);
+      assert.ok(spoken(a).includes(t[{home:'sayHome',pump:'sayPump',screen:'sayScreen',watchRoof:'sayStay',rescue:'sayRescue'}[asked[no].action]]),spoken(a));
+      a.click('crew'+yes);
+      assert.notEqual(spoken(a),t.guideSend);
+      refused++;
+    }
+    assert.ok(refused>10,String(refused));
+  });
+  test(lang+' one bucket for two is said before a guided order goes, and Rest names what the well really gains',async()=>{
+    const s=[[5,4,5],[0,1,3],[2,2,5],[0,0,1],[3,2,3],[4,3,4]].reduce(play,start({fireId:'buckets',seed:42}));
+    const a=await taught1(s,lang);
+    a.click('roofs1'); a.click('crew0'); a.click('crew1');
+    assert.ok([t.guideSwap,t.guidePair].some(w=>spoken(a).startsWith(w.split('{')[0]) && w.split('{')[0]) || spoken(a)===fill(t.drySay,{name:shownNames[1]}) ,spoken(a));
+    for (const id of ['buckets','crust']) for (let q=start({fireId:id,seed:3});!q.outcome;q=play(q,choose(q))) {
+      const b=await open(q,lang), gain=play(q,[]).water-q.water;
+      assert.ok(b.get('fill').textContent.startsWith(gain?fill(t.fill,{n:gain}):t.fillFull),b.get('fill').textContent);
+    }
+  });
+}

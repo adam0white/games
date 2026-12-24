@@ -2,6 +2,7 @@ import * as T from '../kitchen/vendor/r187/three.module.js';
 import { seeded } from '../kit/seed.js';
 import { follow } from '../kit/feel.js';
 import { sites, burning, capacity, downwind, SPREAD, RUIN } from './sim.js';
+import { goatAt } from './plan.js';
 
 const {sin, cos, PI} = Math;
 const ink = 0x262039, cream = 0xffe8bb, oak = 0x813f34, water = 0x56eaff;
@@ -163,7 +164,7 @@ export function stage() {
     box(0xe2916b,x+.63,1.86,z-.31,.2,.06,.2);
     for (let j=0;j<3;j++) gem(j===1 ? 0x95bd46 : 0x297150,x-1.13,.24,z+.28*j,.26,.34,.25);
     if (s.goat===i) {
-      const gx=x+(view ? 1.32 : -1.27), gz=z+(view ? .85 : .92);
+      const gx=x+(view ? goatAt(i)[0] : -1.27), gz=z+(view ? goatAt(i)[1] : .92);
       for(const dx of [-.14,.14]) pole(ink,gx+dx,.17,gz,.044,.14,.04);
       gem(cream,gx,.33,gz,.29,.18,.16);
       gem(cream,gx+.22,.52,gz,.16,.16,.16);

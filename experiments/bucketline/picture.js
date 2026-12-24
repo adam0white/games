@@ -31,6 +31,8 @@ const body=c=>`<g stroke="${ink}" stroke-width="3" stroke-linecap="round" stroke
 const hand='<path d="M20 4q5 0 5 5v14l3-1q4-1 6 2l1 1q4-1 6 3v11q0 11-11 11h-6q-6 0-9-5L5 32q-2-5 3-6 3 0 5 3l2 3V9q0-5 5-5Z" fill="#fff5db" stroke="#262039" stroke-width="3" stroke-linejoin="round"/>';
 const flag='<path d="M7 38V4" stroke="#fff5db" stroke-width="3" stroke-linecap="round"/><path d="M8 5Q18 0 26 6T44 7V20Q35 24 26 19T8 19Z" fill="#ff9b74" stroke="#262039" stroke-width="2"/>';
 const spark='<path d="M4 4L26 20L20 26Z" fill="#ff8a3d" opacity=".55"/><path d="M10 3L29 22L23 27Z" fill="#ffc044" opacity=".7"/><circle cx="26" cy="24" r="7" fill="#ffe78a" stroke="#e2461b" stroke-width="3"/>';
+// At the end of every bar: the house it brings down.
+const wreck='<path d="M2 17L5 9L9 12L12 4L16 9L19 7L22 17Z" fill="#6b4a52" stroke="#2b1620" stroke-width="2.4" stroke-linejoin="round"/>';
 const turnOf={1:0,3:90,'-1':180,'-3':270};
 
 export function picture(host,{t}) {
@@ -39,7 +41,7 @@ export function picture(host,{t}) {
   host.replaceChildren(lines,ghosts,pails,roofs,folk,pointer);
   const homes=sites.map(()=>{
     const now=make('b','now'), fill=make('i','fill'), after=make('i','after'), next=make('b','then');
-    const bar=make('div','heat',now,make('div','track',fill,after,make('i','notch')),next);
+    const bar=make('div','heat',now,make('div','track',fill,after,make('i','notch')),svg('0 0 24 20',wreck,'wreck'),next);
     const sparks=make('div','sparks'), tag=make('div','tag');
     const el=make('div','roof',bar,sparks,tag);
     roofs.append(el);
@@ -57,6 +59,8 @@ export function picture(host,{t}) {
   function why(s,i,r) {
     if (r.action==='rescue' || r.reason==='norm:goat') return t('whyGoat');
     if (r.action==='watchRoof') return t(s.gap===i?'whyHome':'whyEmbers');
+    // Whatever the engine's reason, a burning home is what they turn to.
+    if (r.action==='home' && r.reason!=='norm:spent') return t('whyRoof');
     return t({'norm:home':'whyRoof','norm:risk':'whyHot','norm:spent':'whyTired','norm:property':'whyShed','norm:guard':'whyEmbers'}[r.reason]
       ?? (r.action==='pump'?'whyPump':'whyOther'));
   }
@@ -67,6 +71,9 @@ export function picture(host,{t}) {
     const n=job==='river'?3:2, wind=s.wind[s.turn];
     host.style.setProperty('--person',L.person+'px');
     host.dataset.open=String(open);
+    // On a short screen heads reach the bars, so marks keep right of them.
+    const short=L.person<70;
+    host.dataset.short=String(short);
     const rest=film?s:play(s,[]);
     const both=s.level>=4 && s.turn%2===1;
     const path=[];
@@ -76,6 +83,7 @@ export function picture(host,{t}) {
       put(m.el,x,y);
       const lit=burning(h) || preview && end!==h && end>0;
       m.bar.hidden=h===RUIN || !lit;
+      m.el.dataset.lit=String(!m.bar.hidden);
       m.el.dataset.kind=h>=SPREAD?'hard':h?'low':'cold';
       m.el.dataset.falls=String(!preview && h!==RUIN && rest.heat[i]===RUIN);
       m.el.dataset.chosen=String(open && i===post);
@@ -90,8 +98,11 @@ export function picture(host,{t}) {
       m.next.textContent=end===RUIN?'✕':String(end ?? '');
       const wave=k=>i===s.gap || h===RUIN || s.outcome?0:(s.sparks[s.turn+k] ?? []).reduce((sum,[j,a])=>sum+(j===i?a:0),0);
       const [now,later]=[wave(0),wave(1)];
-      m.sparks.replaceChildren(...[[now,'sparkNow','now'],[later,'sparkNext','later']].filter(([a])=>a && shows('embers')).map(([a,key,kind])=>
-        make('span',kind,svg('0 0 36 34',spark),t(key,{n:a}))));
+      // Wet when they land: already, or because of this order.
+      const soaks=plan && (plan.shield.includes(i) || plan.gap===i || plan.cool[i]>0 && plan.cool[i]>=h);
+      const stops=[s.wet[i]>0 || soaks, plan?.gap===i || (preview?preview.wet[i]:s.wet[i]-1)>0];
+      m.sparks.replaceChildren(...[[now,'sparkNow','now'],[later,'sparkNext','later']].map((row,k)=>[...row,stops[k]]).filter(([a])=>a && shows('embers')).map(([a,key,kind,stop])=>
+        make('span',stop?'stop':kind,svg('0 0 36 34',spark),t(stop?'sparkBlocked':short && kind==='later'?'sparkSoon':key,{n:a}))));
       const tags=[s.wet[i]?['wet',t('wetFor',{n:s.wet[i]})]:0, s.gap===i?['gap',t('gap')]:0,
         s.due===i?['due',t(preview?(preview.kept>s.kept?'keptShort':'brokenShort'):'dueShort')]:0].filter(Boolean);
       m.tag.replaceChildren(...tags.map(([kind,text])=>{ const el=make('span',kind); el.textContent=text; return el; }));
@@ -119,7 +130,8 @@ export function picture(host,{t}) {
         d.head.replaceChildren(head);
       }
       const yes=r.action===r.plan, drip=plan && k>=0 && done(i)==='dry';
-      d.el.dataset.pose=!open?'calm':k>=0?(['line','river','pump'].includes(r.action) && !drip?'carry':'busy'):yes?'yes':'no';
+      // A bucket up: will carry. Arms down: will do something else. Folded: nothing.
+      d.el.dataset.pose=!open?'calm':k>=0?(['line','river','pump'].includes(r.action) && !drip?'carry':r.action==='rescue'?'offer':'busy'):yes?'yes':r.action==='rescue'?'offer':does(r)?'else':'no';
       d.el.dataset.picked=String(k>=0);
       d.el.dataset.spare=String(Boolean(hasSpare(s,i)));
       d.el.dataset.tired=String(s.energy[i]<2);
@@ -127,9 +139,9 @@ export function picture(host,{t}) {
       const beat=!open && v.beats[i], bad=preview && k>=0 && (drip?t('whyDry'):'');
       const words=beat || bad || (open && !yes && !film?why(s,i,r):open && call===i?t('agree'):'');
       // One word for why. What they would do instead comes with a tap.
-      const owes=open && !film && !beat && s.favours?.includes(i) && (!yes || call===i), small=!beat && !bad && !yes && k>=0 && does(r);
+      const owes=open && !film && !beat && s.favours?.includes(i) && (!yes || call===i), small=open && !film && !beat && !bad && !yes && does(r);
       const away=k>=0 && L.stand(i,k,done(i),post,n).join()!==L.home(i).join();
-      d.say.hidden=!words || owes && k>=0;
+      d.say.hidden=!words || k>=0 && (owes || r?.action==='rescue');
       d.say.replaceChildren(words,...(small?[make('small','',t(small))]:[]));
       d.say.dataset.owes=String(Boolean(owes));
       d.say.dataset.side=away?'top':L.w-px<118?'edge':'';
@@ -155,15 +167,21 @@ export function picture(host,{t}) {
       const el=make('i','ghost');
       const [x,y]=L.at(p);
       put(el,x,y);
-      el.hidden=k<pair.length;
+      // Someone in the order who stays at home leaves their place empty.
+      const i=pair[k], here=i!==undefined && L.stand(i,k,done(i),post,n).join()!==L.home(i).join() && done(i)!=='rescue';
+      el.hidden=here;
+      el.dataset.empty=String(!here && pair.length===n);
       return el;
     }):[]));
 
     // The well holds as many buckets as there is water.
-    const room=capacity(s), left=preview?preview.water:s.water;
+    // What the line takes and what the spring and the pumps bring are two things.
+    const room=capacity(s), left=preview && !film?preview.water:s.water, kept=preview && plan && !film?plan.water:s.water;
     const [wx,wy]=L.at([0,.55]);
     put(pails,wx,wy);
-    pails.replaceChildren(...Array.from({length:room},(_,k)=>make('i',k<Math.min(left,s.water)?'full':k<s.water?'goes':k<left?'comes':'')));
+    const cups=make('div','cups');
+    cups.append(...Array.from({length:room},(_,k)=>make('i',k<kept?'full':k<left?'comes':k<s.water?'goes':'')));
+    pails.replaceChildren(cups,...(preview && plan && !film?[make('b','',...[[kept-s.water,'takes'],[left-kept,'adds']].filter(([a])=>a).map(([a,kind])=>make('span',kind,(a>0?'+':'−')+Math.abs(a))))]:[]));
 
     // On the first fire a hand shows where to tap.
     pointer.hidden=!point;
@@ -176,14 +194,25 @@ export function picture(host,{t}) {
 }
 
 // The corner readouts: the turn, the stars and the wind.
-export function corner(host,{t,onStars,onWind}) {
-  const turn=make('b','turn'), stars=make('button','stars'), wind=make('button','flag');
+export function corner(host,{t,onStars,onWind,onNight}) {
+  const turn=make('b','turn'), goal=make('span','goal'), stars=make('button','stars'), wind=make('button','flag'), night=make('button','night');
+  night.id='night';
+  night.onclick=onNight;
   stars.id='stars';
   wind.id='breeze';
   stars.onclick=onStars;
   wind.onclick=onWind;
-  host.replaceChildren(turn,stars,wind);
-  return ({s,aims,label,shows,film})=>{
+  host.replaceChildren(turn,goal,stars,wind,night);
+  return ({s,aims,goal:words,night:nightWords,label,shows,film})=>{
+    goal.hidden=!words;
+    goal.textContent=words;
+    // The night from left to right: a step a turn, sparks where embers are
+    // still to fall, dawn at the end.
+    night.setAttribute('aria-label',nightWords);
+    night.replaceChildren(...Array.from({length:LIMIT},(_,k)=>{
+      const falls=k>=s.turn && s.sparks[k].some(([i])=>s.heat[i]!==RUIN && i!==s.gap);
+      return make('i',k<s.turn?'gone':k===s.turn?'here':'',...(falls?[svg('0 0 36 34',spark,'drop')]:[]));
+    }),svg('0 0 28 20','<path d="M5 17a9 9 0 0 1 18 0Z" fill="#ffd873"/><path d="M1 17H27M14 1V4M4 6L6 8M24 6L22 8" stroke="#ffd873" stroke-width="2.6" stroke-linecap="round"/>','dawn'));
     turn.replaceChildren(make('small','',t('turnWord')),String(Math.min(LIMIT,s.turn+1)),make('small','','/'+LIMIT));
     stars.hidden=!aims.length;
     stars.setAttribute('aria-label',aims.map(a=>a.text).join(' · '));
