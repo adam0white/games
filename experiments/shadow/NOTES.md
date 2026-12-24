@@ -381,7 +381,10 @@ the light is painted: look at a picture after changing it. Sounds are made in `s
 
 A browser without WebGL used to show a red bar and an empty box. Now the same room is drawn as a paper-cut picture on a 2D canvas. It starts when
 `view.js` cannot, when `?flat=1` asks for it, and when the 3D picture was lost and has not come back after two seconds in sight (then on a new
-canvas, at the move where the player is). `nogl` is said only if there is no 2D canvas either. There is no setting for it.
+canvas, at the move where the player is). `nogl` is said only if there is no 2D canvas either. Options has the choice too (`picture`: `3d`, the
+default, or `paper`; coordinator's yes, 2026-12-23), also in the middle of a room. Each picture has its own canvas and is made once. The choice is not offered
+where 3D has failed. A run's start record has `picture` (the setting) and `drawn` (what was really on the screen: `3d`, `paper` or `none`), so a browser
+without 3D is not counted as a player who chose paper; each change is a `setting` record.
 
 - `stage()` in `flat.js` has the members of `stage()` in `view.js`, the same times and the same signs. A new member there needs one here:
   `check.mjs` compares with what `main.js` asks for. Colours come from `looks.js` for both. `cut.js` has the shapes: child, Shade, furniture, doors, pieces.

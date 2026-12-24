@@ -488,6 +488,27 @@ await scene('a 3D picture that is lost for good: paper takes over where the play
   } finally { globalThis.setTimeout = wait; globalThis.clearTimeout = clear; }
 });
 
+await scene('picture: Options changes it in the middle of a room and back, the choice is kept, and nothing of the try is lost', async () => {
+  for (const lang of ['en', 'tr']) {
+    const w = tables[lang], storage = kept({ rooms: all(), told: 1 }), row = p => p.$('prefs').children.find(r => r.children[0].textContent === w.set_picture + ':'), pick = (p, v) => row(p).querySelectorAll('button').find(b => b.textContent === w['pic_' + v]).click(), on = p => row(p).querySelectorAll('button').filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent), back = p => p.doc.querySelector('#options .backBtn').click();
+    globalThis.paperView = null; let p = await open({ query: '?lang=' + lang, storage }); enter(p, 0, 2); press(p, path(p)[0]); const at = p.st, solidCanvas = p.$('stage');
+    p.click('leave'); assert.deepEqual(on(p), [w.pic_3d]); assert.equal(globalThis.paperView, null); pick(p, 'paper'); assert.deepEqual(on(p), [w.pic_paper]); back(p); await p.frames(2);
+    const paperCanvas = p.$('stage'), { seen, state } = globalThis.paperView.parts; assert.notEqual(paperCanvas, solidCanvas); assert.equal(paperCanvas.parent, p.$('board')); assert.equal(state.t, at.t); assert.deepEqual(['child', 'shade'].map(k => seen.find(x => x.kind === k).i), [at.k, at.s]);
+    // A 3D picture lost while paper is in use changes nothing on the screen.
+    p.click('leave'); pick(p, '3d'); back(p); assert.equal(p.$('stage'), solidCanvas); assert.equal(p.$('stage').parent, p.$('board')); assert.equal(p.st.t, at.t); assert.equal(p.$('board').children.filter(x => x.tag === 'canvas').length, 1);
+    p.click('leave'); pick(p, 'paper'); back(p); assert.equal(p.$('stage'), paperCanvas); solidCanvas.dispatch('webglcontextlost'); assert.equal(p.$('stage'), paperCanvas); assert.equal(p.$('warning').hidden, true);
+    p.click('leave'); pick(p, '3d'); assert.notEqual(p.$('stage'), solidCanvas); assert.deepEqual(on(p), [w.pic_3d]); pick(p, 'paper'); back(p);
+    // Lost while 3D is in use, then paper before the two seconds are over: 3D is made anew. One that came back is used again.
+    p.click('leave'); pick(p, '3d'); const lost = p.$('stage'); lost.dispatch('webglcontextlost'); pick(p, 'paper'); pick(p, '3d'); const fresh = p.$('stage'); assert.notEqual(fresh, lost);
+    pick(p, 'paper'); fresh.dispatch('webglcontextlost'); fresh.dispatch('webglcontextrestored'); pick(p, '3d'); assert.equal(p.$('stage'), fresh); pick(p, 'paper'); back(p);
+    // The next visit starts on paper.
+    globalThis.paperView = null; p = await open({ query: '?lang=' + lang, storage }); assert.ok(globalThis.paperView); await p.frames(1); assert.ok(globalThis.paperView.parts.seen.some(x => x.kind === 'title'));
+  }
+});
+await scene('picture: no choice is offered when this browser cannot draw in 3D', async () => {
+  const p = await open({ view: false, storage: kept({ rooms: all(), told: 1 }) }); enter(p, 0, 0); p.click('leave'); assert.ok(p.$('prefs').children.length >= 5); assert.ok(!p.$('prefs').textContent.includes(tables.en.set_picture + ':'));
+});
+
 Math.random = random;
 assert.deepEqual(failed, []);
 console.log('page: ' + ran + ' scenes passed');
