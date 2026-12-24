@@ -1668,3 +1668,18 @@ Rules now: a pile on the middle line is two half piles, one on each middle cell.
 - `WAR_VERSION` is 10 and `WIRE` is 5. The page keeps no mid-mission checkpoint, so nobody loses a game; two people in a room need the same version of the page.
 - A room's number now also carries what the loaded rules, map and rival make of the first ten seconds of the mission (`probe` in `wire.js`). A page holding modules from two releases gets another number and is refused with the version message, not let in to drift apart (lab-di26). Limits: a change that shows only later in a mission needs its `WAR_VERSION` bump, and a page whose `wire.js` is older than this one does not probe.
 - The same change makes The Stones a little harder for the player and First Frost a little easier.
+
+## Six rules the page promised and the sim broke (2026-12-24, bead lab-9bu, rules version 11)
+
+`test/war-rules.test.mjs` has a hand-made case for each. All seven tests fail on version 10.
+
+1. **A full raid sends every soldier, and a quarter of the workers.** Workers used to take the soldiers' places. Soldiers and workers are now counted apart (`room4` in `sim.js`).
+2. **Both queens dead in one tick is a draw** (`DRAW`). The left side used to win it. The result card says "Nobody won"; the campaign and the run record count it as not won. A queen who starves ends the game with the reason `STARVED`, so it is not a kill and does not earn a deed for killing her.
+3. **A raid switched to Hold comes out.** Its ants walk back to the trail's end and do not bite the queen.
+4. **A hairpin is walked round.** On a trail an ant steps at most two cells ahead along the path, out and home. One corner may still be cut. Where a path crosses itself the old rule stands.
+5. **Only the beetle's own meat counts in The Hunt.** Meat from dead ants keeps to its own pile. A worker at the body takes the beetle's meat first.
+6. **A spitter with a stone between her and her target walks on.** She used to stand at her reach and never spit.
+
+What it did to the missions (`war/sweep.mjs 40 2,4,5,6`, version 10 then 11): steady v steady wins moved by 5 points or less everywhere. Larger moves: on The Wall fewer games end by a queen (90 to 73%), and in The Larder the bold bot beats the steady one less often (40 to 25%). 40 games a row is a small sample.
+
+A guard post against a strike through the clay, 24 seeds, defender's queen alive: half raid 24 of 24 in both versions; full raid 22 of 24 in version 10, 7 of 24 in version 11. A full raid used to send about 22 of the 44 soldiers. The post test now uses a half raid. The post was not made stronger: whether a full strike should beat it is a taste call.
