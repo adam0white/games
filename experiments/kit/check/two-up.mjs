@@ -55,6 +55,10 @@ for (const game of games) {
     await Promise.all([1, 2].map(enter));
     await until(async () => (await Promise.all([1, 2].map(async n => WAYS[game].together(await seat(n))))).every(Boolean), 'both players in one room');
     if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `two-up-${game}.png`) });
+    if (game === 'pitch') {
+      await page.locator('#fresh').click(); await Promise.all([1, 2].map(enter));
+      await until(async () => (await Promise.all([1, 2].map(async n => WAYS.pitch.together(await seat(n))))).every(Boolean), 'two new players in a new room');
+    }
     if (game === 'duel') {
       const link = async n => (await seat(n)).evaluate(() => window.duelState().link);
       await until(async () => (await link(1)) && (await link(2)), 'a duel on both sides');

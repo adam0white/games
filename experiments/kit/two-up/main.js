@@ -11,7 +11,7 @@ const GAMES = [['duel', 'Thumb Duel'], ['pitch', 'Paper Pitch'], ['pair', 'Know 
 const PATHS = ['/duel/', '/small/pitch/', '/pair/', '/lantern/', '/party/']; // nothing that keeps a player by cookie
 const query = new URLSearchParams(location.search);
 const game = GAMES.some(([g]) => g === query.get('game')) ? query.get('game') : 'duel';
-const lang = query.get('lang') === 'tr' ? 'tr' : 'en', code = cleanCode(query.get('room')) || newCode();
+const lang = query.get('lang') === 'tr' ? 'tr' : 'en'; let code = cleanCode(query.get('room')) || newCode();
 const OPTIONS = { keys: '1', labNoAutoPause: '1', hint: '0', labRunSource: 'agent', lang };
 
 const allowed = url => { const u = new URL(url); return u.origin === location.origin && PATHS.includes(u.pathname); };
@@ -67,7 +67,7 @@ for (const [g, name] of GAMES) {
   const a = document.createElement('a'); a.href = `?game=${g}&lang=${lang}`; a.textContent = name; if (g === game) a.setAttribute('aria-current', 'page'); $('games').append(a);
 }
 const begin = () => starts().forEach((url, i) => { seats[i].say.textContent = ''; go(seats[i], url); });
-$('fresh').onclick = () => { for (const s of seats) s.player = newPlayer(); begin(); };
+$('fresh').onclick = () => { for (const s of seats) s.player = newPlayer(); code = newCode(); begin(); }; // a new room too: a table keeps its seats for the players who left
 // What a browser's Duplicate Tab does: the same saves, a copy of the tab's own storage, the same address.
 $('copy').onclick = () => { const [a, b] = seats; b.player = { ...a.player, session: new Map(a.player.session) }; go(b, a.win?.location.href ?? a.at); };
 begin();
