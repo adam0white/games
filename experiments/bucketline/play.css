@@ -120,9 +120,10 @@
 .turn small{display:inline;font-size:13px;letter-spacing:0;text-transform:none;color:#d5e8e4;margin-right:4px}
 .turn small+small,.turn small:last-child{margin:0}
 #corner button{border:0;background:none;box-shadow:none;padding:0 6px;height:44px;display:flex;align-items:center;gap:3px;color:var(--paper)}
+:is(#corner .turn,.goal){cursor:pointer;min-height:44px;align-content:center}
 .goal{flex:0 1 auto;margin:0 auto;text-align:center;text-wrap:balance;font-size:14px;line-height:16px;font-weight:750;color:#fff5db}
 [data-screen=game] #corner .night{position:absolute;left:0;right:-48px;top:44px;height:22px;padding:0;gap:3px}
-.night::after{content:'';position:absolute;inset:-4px 0 -18px}
+.night::after{content:'';position:absolute;inset:-4px 0 -4px}
 .night>i{position:relative;flex:1;height:5px;border-radius:3px;background:#fff5db;opacity:.5}
 .night>.gone{opacity:.16}
 .night>.here{height:9px;border-radius:5px;opacity:1;background:var(--amber)}

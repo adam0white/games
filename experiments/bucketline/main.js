@@ -23,7 +23,7 @@ import { village, colors } from './village.js';
 import { tables, answerWords, label, goalText, shown as names } from './words.js';
 import { advice, aims, falls, goatOwner, threatened, wetBy, firstRoof } from './aims.js';
 import { face } from './faces.js';
-import { plan as ground, goatAt } from './plan.js';
+import { plan as ground } from './plan.js';
 import { picture, corner } from './picture.js';
 import { moments } from './moments.js';
 import { guide, newcomer, newsText, parts, stages, taught } from './guide.js';
@@ -64,12 +64,6 @@ let screen, previous, daily=false, selected;
 const coach=guide();
 const paint=picture($('picture'),{t});
 const paintCorner=corner($('corner'),{t,onStars:()=>pause(),onWind:()=>remark(windWords()),onNight:()=>remark(nightWords())});
-// The goat is drawn, not a button. A tap on it asks its owner.
-$('board').addEventListener?.('click',event=>{
-  if (screen!=='game' || pass || film || !(state.goat>=0) || !burning(state.heat[state.goat]) || event.target.closest?.('button')) return;
-  const box=$('board').getBoundingClientRect(), [x,z]=lie.house(state.goat), [dx,dz]=goatAt(state.goat), [gx,gy]=lie.at([x+dx,z+dz],.4);
-  if (Math.hypot(event.clientX-box.left-gx,event.clientY-box.top-gy)<30) toggle(state.goat);
-});
 // The village as it lies on this screen, and a remark the player asked for.
 let lie=ground(390,600), remarkText='';
 function survey() {

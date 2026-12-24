@@ -197,7 +197,8 @@ export function picture(host,{t}) {
 export function corner(host,{t,onStars,onWind,onNight}) {
   const turn=make('b','turn'), goal=make('span','goal'), stars=make('button','stars'), wind=make('button','flag'), night=make('button','night');
   night.id='night';
-  night.onclick=onNight;
+  // The track is thin and lies on the roofs, so the turn and the goal over it take the tap too.
+  night.onclick=turn.onclick=goal.onclick=onNight;
   stars.id='stars';
   wind.id='breeze';
   stars.onclick=onStars;
