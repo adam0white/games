@@ -37,8 +37,9 @@ const browser = await chromium.launch({ args: (process.env.BROWSER_ARGS || '').s
 const OLD = '{"v":1,"unlocked":0,"seed":1,"best":{},"stars":{},"trust":[0.5,0.5,0.5,0.5],"memory":[{"kept":0,"broken":0,"pushed":0,"hurt":0,"good":0},{"kept":0,"broken":0,"pushed":0,"hurt":0,"good":0},{"kept":0,"broken":0,"pushed":0,"hurt":0,"good":0},{"kept":0,"broken":0,"pushed":0,"hurt":0,"good":0}],"look":"moon","sound":"on","motion":"full","gear":"none","current":{"v":1,"setup":{"level":0,"seed":1,"day":"","gear":"none","trust":[0.5,0.5,0.5,0.5]},"moves":[{"orders":[{"job":"track"},{"job":"track","promise":"rest"},{"job":"track"},{"job":"haul"}]}]}}';
 
 // Storm Coast after four careless nights: one crew is owed a night off and another its pay, and there is coin for the pay.
-const OWED = { v: 1, setup: { level: 5, seed: 8, day: '', gear: 'none', trust: [.5, .5, .5, .5], rules: 2 }, moves: [['haul pay', 'track pay', 'track rest', 'shore pay'], ['bridge pay', 'track rest', 'haul pay', 'shore pay'],
-  ['track pay', 'tunnel rest', 'tunnel rest', 'tunnel rest'], ['track pay', 'track pay', 'haul pay', 'haul pay']].map(night => ({ orders: night.map(o => ({ job: o.split(' ')[0], promise: o.split(' ')[1] })) })) };
+const OWED = { v: 1, setup: { level: 5, seed: 5, day: '', gear: 'none', trust: [.5, .5, .5, .5], rules: 2 }, moves: [['track', 'bridge pay', 'shore', 'haul'], ['track', 'track', 'shore pay', 'haul'], ['tunnel rest', 'tunnel', 'tunnel rest', 'haul'],
+  ['bridge pay', 'bridge', 'track', 'haul pay'], ['track', 'bridge pay', 'tunnel', 'haul'], ['tunnel', 'tunnel', 'tunnel', 'haul'], ['track rest', 'camp', 'tunnel rest', 'camp'], ['track insist', 'track insist', 'track rest', 'camp']]
+  .map((night, n) => ({ orders: night.map(o => { const [job, how] = o.split(' '); return { job, ...(how === 'insist' ? { insist: true } : how && { promise: how }) }; }), ...(n === 2 && { buy: ['lamps'], fire: 0 }) })) };
 
 const eyes = await (await browser.newContext()).newPage(); // decodes screenshots, so a blank canvas is judged by what is on the screen
 async function open(kind, width, height, { stored, search = '', still = false } = {}) {
@@ -173,7 +174,7 @@ try {
     v = await open(kind, width, height, { stored: profile({ taught: 4, unlocked: 5, current: OWED }) });
     await press(v, 'resume'); await v.page.waitForTimeout(200);
     await shot(v, 'strike'); await sound(v, 'strike', height > 700);
-    const owed = replay(OWED).crews.flatMap((c, i) => c.owed ? [[i, c.owed]] : []);
+    const owed = replay(OWED).crews.flatMap((c, i) => c.owed ? [[i, c.owed]] : []).sort((a, b) => b[1].localeCompare(a[1]));
     assert.deepEqual(owed.map(([, what]) => what), ['rest', 'pay']);
     assert.equal(await v.page.locator('#strike p').count(), 2, 'both debts show');
     await press(v, 'settle-' + owed[1][0]);
