@@ -1,5 +1,5 @@
 // The path of version 3: every puzzle and match in order, who joins where, and what a win carries to the next match.
-// Pure: no page and no storage. The page keeps the progress as plain JSON, save.js writes it. path-check.mjs proves every puzzle.
+// Pure: no page and no storage. The page keeps the progress as plain JSON, save.js writes it. path.check.mjs proves every puzzle.
 import * as G from './v3.js';
 
 const L = (en, tr) => ({ en, tr });
@@ -15,7 +15,7 @@ const winIn = (n, down = 1) => L(`Win. ${n} plays, you start ${down ? '0-1' : '0
 // A puzzle. d is what setPuzzle takes. The hints: whom to look at, then the first order (only a text where the first order is a change).
 const pz = (id, d, title, line, win, hints, more = {}) => ({ id, kind:'puzzle', chapter:id[0] === 'r' ? 7 : +id[0], at:{ bench:[], side:0, k:0, aim:'score', ...d },
   title, goal:d.aim === 'ball' ? TAKE : d.aim === 'keep' ? L(`No goal for ${d.limit} plays`, `${d.limit} tur gol yeme`) : scoreIn(d.limit), line, win, joins:null, teaches:'', choose:0, must:[], guide:null, lead:null, hints, ...more });
-// at.on of a match is the three a player has there who changes nobody the page did not ask for: who must start, then the three of the match before (path-check.mjs).
+// at.on of a match is the three a player has there who changes nobody the page did not ask for: who must start, then the three of the match before (path.check.mjs).
 const mt = (id, at, title, line, win, more = {}) => ({ id, kind:'match', chapter:id[0] === 'n' ? 7 : +id[1], at:{ limit:10, score:[0,1], met:ALL, ...at },
   title, goal:winIn(at.limit ?? 10, (at.score ?? [0,1])[1]), line, win, joins:null, teaches:'', choose:3, must:[], guide:null, lead:null, hints:[], ...more });
 const NAMES = [L('Sunday Legs','Pazar Bacakları'), L('The Bus','Otobüs'), L('Hounds','Tazılar'), L('Foxes','Tilkiler'), L('Mirrors','Aynalar'), L('The Crown','Kraliyet')];
@@ -135,7 +135,7 @@ export const STEPS = [
   mt('n6', { team:5, on:[0,1,2] }, again(5), L('The champions once more. Efe, Nil and Umut start.','Şampiyonlarla bir daha. Efe, Nil ve Umut ilk üçte.'), L('Nobody is left to beat. They would like a rest.','Yenecek kimse kalmadı. Takım biraz dinlenmek istiyor.'), { choose:0 }),
 ];
 // Where the matches begin: seeds in which no order and no change brings a goal of ours in the first or the second play, whoever starts, with one, two or three hearts each,
-// and no two restarts after our goals look alike (one pair at m1). V3.md says how they were found, path-check.mjs tries every order again.
+// and no two restarts after our goals look alike (one pair at m1). V3.md says how they were found, path.check.mjs tries every order again.
 // OPENS: until the first win. There, too, what sets the opponent apart shows on the way to the first goal. AGAIN: every match won before, and chapter 7.
 // A change in v3.js that moves a kick-off or an arrow, and another limit, another bench or other jobs of a match, need new ones.
 const OPENS = { m1:[6,13,53,57,78,84,110,122,135,170,190,247],

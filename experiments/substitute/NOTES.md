@@ -8,10 +8,10 @@ The five players are Human Framework (HF) people in both.
 
 | What | Files | Its own check |
 | --- | --- | --- |
-| Rules, people, answers, bots, solver | `v3.js` `v3-people.js` `v3-answers.js` `v3-bots.js` `v3-solve.js`, written up in `V3.md` | `v3-check.mjs`, `v3-play.mjs` |
-| Steps, who joins where, hearts between matches, your moment, the daily | `path.js` (pure) | `path-check.mjs` |
+| Rules, people, answers, bots, solver | `v3.js` `v3-people.js` `v3-answers.js` `v3-bots.js` `v3-solve.js`, written up in `V3.md` | `v3.check.mjs`, `v3-play.mjs` |
+| Steps, who joins where, hearts between matches, your moment, the daily | `path.js` (pure) | `path.check.mjs` |
 | The pitch, every touch on it, sound, 3D, and the drawn pitch where there is no WebGL | `touch.js` `touch.css` `touch-words.js` `v3-sound.js` `v3-stage.js` `v3-flat.js` | `joined-check.mjs` (touches, not the 3D picture) |
-| The positions of the moments page | `moments.js` | `moments-check.mjs` |
+| The positions of the moments page | `moments.js` | `moments.check.mjs` |
 | Every other screen, the save, the record | `index.html` `coach.js` `coach.css` `coach-words.js` `coach-figures.js` `save.js` | `coach-check.mjs` (about 14 s, and 32 s for `joined-check.mjs`) |
 
 - `SCENE='F2|moments' node coach-check.mjs` runs the scenes with such a name alone, without `joined-check.mjs`.
@@ -19,7 +19,7 @@ The five players are Human Framework (HF) people in both.
   for the pitch (`coach-stub.mjs`). It has no layout and no touches on the pitch. At its end it runs `joined-check.mjs`: the real `touch.js` under the real
   `coach.js`, orders given by pointer events on the drawn pitch without WebGL (first puzzles, a match with a reload, a change, a
   refusal, a lost puzzle, your moment in both languages). Neither sees the 3D picture, the film or the layout. `page-check.mjs` does the same for
-  `main.js` and `classic.html`. `check.mjs` (nightly) runs both at its end. `v3-check.mjs`, `path-check.mjs` and `moments-check.mjs` are run by hand: nothing runs them by itself. Run all three after a change of `v3.js`, the first two with `CHECK_ALL=1` on a hosted runner (4 and 16 minutes).
+  `main.js` and `classic.html`. `check.mjs` (nightly) runs both at its end. `v3.check.mjs`, `path.check.mjs` and `moments.check.mjs` are in the nightly list too, in their short form; `CHECK_ALL=1` is by hand. Run all three after a change of `v3.js`, the first two with `CHECK_ALL=1` on a hosted runner (4 and 16 minutes).
 - `?auto=1` shows a match won by the careful coach, without sound, save or record, and sets `body[data-auto=won]`.
   It opens the positions one after another. It does not press the pitch.
 
@@ -46,7 +46,7 @@ The five players are Human Framework (HF) people in both.
 - Squares are named by column K, L, M, N and row 1 to 5. A and B are the two ways of the opponent with the ball, so no column has those letters.
 - A pass that fails as things stand can be ordered. Its button says what is missing ("Efe must stand in line"), the forecast shows it failing, and it counts once the other order is given.
 - An order that somebody refuses holds Play: the strip asks, and Play does nothing until the player takes one of the answers. A drag onto a square where a team-mate stands asks too ("Pass to Efe", "Choose another move"): nobody walks onto a team-mate's square, also not when he is leaving it.
-- A green place after a step means a shot that can and will be taken in the next play. `effect()` of `v3.js` calls it 'open' only with a play left and a shot the player does not refuse; otherwise the place is plain (`v3-check.mjs`, `joined-check.mjs`).
+- A green place after a step means a shot that can and will be taken in the next play. `effect()` of `v3.js` calls it 'open' only with a play left and a shot the player does not refuse; otherwise the place is plain (`v3.check.mjs`, `joined-check.mjs`).
 - Hearts: "♥2" is how many somebody has. One heart won or lost is written "one heart" or ♥+1 and ♥−1, so that "♥1" never means both.
 - The card at the end and the card for a decided match come by themselves where the pitch was. A click of a finger in their first 500 ms is ignored (`LATE` in `coach.js`), otherwise a touch on "Finished" pressed a button of the card. A keyboard counts at once.
 - "Back one play" is hidden once the button says "Finished". It keeps its place.
@@ -110,7 +110,7 @@ The five players are Human Framework (HF) people in both.
 - No person has played it yet. The checks and the careful bot say nothing about fun.
 - The Turkish has not been read by a native speaker.
 - Two tabs, a full device and the locks were tried in Node with stand-ins (`coach-check.mjs`), never with two real browser tabs. The stand-in for the locks shows that the look asks for one, not that it keeps another tab out.
-- In Chromium the search for a moment made no task over 50 ms. With the pitch open there were tasks of 52 to 98 ms; whether they come from the 3D start or from `settled()` was not measured (its slowest slice in Node: 2.8 ms, `path-check.mjs`).
+- In Chromium the search for a moment made no task over 50 ms. With the pitch open there were tasks of 52 to 98 ms; whether they come from the 3D start or from `settled()` was not measured (its slowest slice in Node: 2.8 ms, `path.check.mjs`).
 - Pictures were looked at in desktop Chromium at 360x640 and 390x780, and the path and the page before a match at 360x480. In round 3 the path (new, by a link, with a moment and a daily waiting, finished), moments, how, early and end pages were measured at the two larger sizes in both languages: only Squad scrolls. No real phone, no Safari, no screen reader. On 2026-12-24 again, at both sizes in both languages: path, talk, page before a match, pitch, early, end, moments, Squad.
 - Names of players side by side stand in two lines (`tight`), passes side by side too (`two`), so they do not cover each other. Play is yellow while it works and grey (`wait`) while an order is missing or somebody refuses; a white edge (`ready`) says that an order was given. The checks see the classes, not the picture.
 - At the end of round 3 the joined page was played with touches in desktop Chromium: English at 360x640 (chapter 1 from an empty save, m1, m2, m4, m5, four moments, talks, refusals, Back), Turkish at 390x780 (m1, a talk, a moment, How it works), and m4 on the drawn pitch without WebGL. Most orders came from the careful bot, pressed on the page. The sounds were not listened to.

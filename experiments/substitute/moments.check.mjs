@@ -1,4 +1,4 @@
-// The gate for the collection of moments. Run: node experiments/substitute/moments-check.mjs   (under a minute; LIST=1 prints a line for each)
+// The gate for the collection of moments. Run: node experiments/substitute/moments.check.mjs   (under a minute; LIST=1 prints a line for each)
 // The search is its own: every order nobody refuses, every change, in every play, and their true next arrows. It says what works, not whether it is fun.
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';

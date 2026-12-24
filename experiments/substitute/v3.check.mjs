@@ -1,6 +1,6 @@
-// The gate for rules version 3. Run: node experiments/substitute/v3-check.mjs     CHECK_ALL=1 for every answer and six times the matches (about five minutes);
+// The gate for rules version 3. Run: node experiments/substitute/v3.check.mjs     CHECK_ALL=1 for every answer and six times the matches (about five minutes);
 // CHECK_ALL=1 TEAM=3 does the matches against one opponent only, for a shared machine.
-// node v3-check.mjs --write makes v3-answers.js again after a change in v3-people.js.
+// node v3.check.mjs --write makes v3-answers.js again after a change in v3-people.js.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ const ALL = process.env.CHECK_ALL === '1', copy = x => JSON.parse(JSON.stringify
 if (process.argv.includes('--write')) {
   let out = '';
   for (const { ctx, plan } of questions()) { const r = live(ctx, plan); out += letter(r.action, plan, r.reason); }
-  writeFileSync(new URL('./v3-answers.js', import.meta.url), `// Human Framework's answer to every question version 3 can ask, one letter each, in the order of questions() in v3-people.js.\n// Made from live() by v3-check.mjs --write; v3-check.mjs asks them all again and compares.\nexport const TABLE = ${JSON.stringify(out)};\n`);
+  writeFileSync(new URL('./v3-answers.js', import.meta.url), `// Human Framework's answer to every question version 3 can ask, one letter each, in the order of questions() in v3-people.js.\n// Made from live() by v3.check.mjs --write; v3.check.mjs asks them all again and compares.\nexport const TABLE = ${JSON.stringify(out)};\n`);
   console.log(out.length + ' answers written'); process.exit();
 }
 

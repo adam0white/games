@@ -55,6 +55,9 @@ export const CHECKS = [
   ['experiments/threecrowns/page.check.mjs', []], // no browser
   ['experiments/shadow/check.mjs', []], // no browser
   ['experiments/substitute/check.mjs', []], // no browser
+  ['experiments/substitute/v3.check.mjs', []], // no browser, 30 s: the rules
+  ['experiments/substitute/path.check.mjs', []], // no browser, 50 s: matches and lessons
+  ['experiments/substitute/moments.check.mjs', []], // no browser, 40 s
 ];
 // path -> why it is left out, with its tracker item.
 export const SKIPPED = {

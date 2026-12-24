@@ -21,7 +21,7 @@ export const dist = (a, b) => Math.abs(col(a) - col(b)) + Math.abs(row(a) - row(
 // arrows: 2 means the man with the ball has a second arrow for when you stand on the first. shoots: the highest row they shoot from.
 // near: their kick-off starts one row nearer. kick: where ours stand at our kick-off, [column, row]; the first on row 2 has the ball.
 // back: where ours stand when they kick off after our goal. Without it: the shapes of kick, whoever is on row 2 a row lower.
-// Eight shapes each, so that no list of orders learned by heart scores first in more than about a third of the openings (v3-check.mjs measures it).
+// Eight shapes each, so that no list of orders learned by heart scores first in more than about a third of the openings (v3.check.mjs measures it).
 export const teams = [
   { id:'sunday',  jobs:['press','mid','press','press'],   arrows:1, shoots:1, near:true,
     kick:[[[1,2],[3,1],[0,2]], [[1,1],[0,2],[2,1]], [[0,2],[1,2],[3,3]], [[0,2],[3,2],[2,2]], [[0,2],[1,1],[3,3]], [[0,2],[1,2],[2,2]], [[3,1],[1,2],[0,1]], [[0,1],[3,3],[1,2]]] },

@@ -1,5 +1,5 @@
 // Your moment, as a collection: 36 positions out of matches the bots played, six for each opponent, in which a goal, the ball or a save was possible and missed.
-// They are in order from easy to hard within an opponent. moments-check.mjs proves what is said here: node experiments/substitute/moments-check.mjs
+// They are in order from easy to hard within an opponent. moments.check.mjs proves what is said here: node experiments/substitute/moments.check.mjs
 //   MOMENTS         [{ id, team, plays, aim, title:{ en, tr }, hint:{ k, text }, win:{ en, tr }, line, was:{ play, goals } }]
 //     aim 'score' | 'ball' | 'keep', as in setPuzzle. title: what is on the pitch, never what to do. hint: whom to look at and why, not the order. win: a sentence for afterwards. line: one way that works,
 //     as [{ sub, calls }] for next(). was: which play of the real match it was, and the score then (theirs second).

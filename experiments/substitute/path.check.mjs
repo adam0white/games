@@ -1,4 +1,4 @@
-// The gate for the path. Run: node experiments/substitute/path-check.mjs     CHECK_ALL=1 for enough matches to hold each one to its aim (some minutes: on a hosted runner).
+// The gate for the path. Run: node experiments/substitute/path.check.mjs     CHECK_ALL=1 for enough matches to hold each one to its aim (some minutes: on a hosted runner).
 // Every puzzle is searched in full: it can be solved, not in fewer plays, not without its idea, and a known share of first plays keeps it open.
 // Bots say how hard a match is for them. They say nothing about fun.
 import assert from 'node:assert/strict';
