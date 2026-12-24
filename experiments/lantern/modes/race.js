@@ -12,7 +12,7 @@ import { read, readJson, writeJson } from '../../kit/save.js';
 import { shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
 import { myName, nameBox, lentLabel } from '../../kit/my-name.js'; // one name for one person in the games friends play together
-import { t } from '../words.js?v=37';
+import { t } from '../words.js?v=38';
 
 // Save. lantern-mode-race:save is { v: 1, best: 0..100000 (the farthest crossing), name: the boat's name, played: races finished }.
 // The lab page's keys (lantern-race-best, lantern-race-name, lantern-race-played) are read once, and never written.

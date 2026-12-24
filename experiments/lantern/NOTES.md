@@ -3652,3 +3652,13 @@ A blind playtest finished the practice, then ended night 1 at 36, 36 and 51 s on
 - **No boat covers a name.** At the start four boats stand in one line, and each boat was drawn over the name of the boat ahead. Names are
   now drawn after all the boats, below their boat as before, or beside it where another boat or name is in the way.
 - Versions: `pt1.8`, `modes/race.js?v=38`.
+
+## Full hearts, and a board question that stops (2026-12-24, bead lab-xk3)
+
+- **A heart with three in the boat feeds the flame** by one ember's light and warmth, and banks no ember. It used to add nothing and say
+  "one more life"; since `pt1.7` night 1 starts full, so a new player could meet that first. On nights without modifiers, tower
+  levels and dares. On the endless river and today's river the rules stay as they were, because scores there stand beside older ones;
+  the line says "Your hearts are full". The rule is in the page's `tick`; `sim.js` is unchanged.
+- **The board question comes three times at most** without an answer (`lantern-asked`, a count from 0 to 3). Then the Leaderboard's own
+  tick is the way in.
+- Versions: `pt1.9`, `words.js?v=38`, modes one up. Check: phone `lantern full hearts` (a WITH extra of `lantern`).
