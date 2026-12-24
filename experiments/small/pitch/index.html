@@ -119,7 +119,7 @@
   .setting button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
   .setting small { color: #5d5a52; }
   #hud #showFinish { width: auto; padding: 4px 12px; font-size: 15px; border-radius: 12px; background: #fffdf7; }
-  #end .row { gap: 6px; } #end .row button { font-size: 14px; line-height: 1.15; padding: 6px 3px; min-height: 48px; }
+  #end .row:has(#sendGoal:not([hidden])) { gap: 6px; } #end .row:has(#sendGoal:not([hidden])) button { font-size: 14px; line-height: 1.15; padding: 6px 3px; min-height: 48px; }
   /* A short phone (320 x 568): the four settings, the records and Back fit without scrolling. */
   @media (max-height: 600px) { #options .card { padding: 10px 16px 12px; } #options h2 { font-size: 26px; } .setting { margin-top: 5px; font-size: 13px; } .setting button { min-height: 36px; min-width: 40px; padding: 3px 10px; margin: 2px 4px 1px 0; font-size: 14px; } .setting small { font-size: 11.5px; line-height: 1.2; display: block; } #options #recordsLine { margin: 4px 0 0; font-size: 12.5px; } #options .row { margin-top: 6px; } }
   #recordsLine { margin-top: 14px; }

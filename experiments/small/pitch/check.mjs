@@ -880,6 +880,8 @@ async function finishMove(browser, phone) {
     await fits(page, 'finishCard', 'the card'); await shot(page, phone, 'finish-card');
     await go(page);
     assert.deepEqual((await state(page)).log, position(given).log, 'the exact position');
+    const finger = await P(page, () => ({ at: __pitch.hint, to: __pitch.legal.find(m => m.d === __pitch.finish.point) }));
+    assert.ok(finger.to && finger.to.d !== given.finish[0], 'the finger has a point, and not the first line of the goal'); assert.deepEqual([finger.at.x, finger.at.y], [finger.to.sx, finger.to.sy]);
     await page.waitForTimeout(700); await shot(page, phone, 'finish-play');
     let misses = 0;
     while (misses < 3) {
@@ -890,6 +892,11 @@ async function finishMove(browser, phone) {
       await until(page, () => __pitch.canTap && __pitch.segments === __pitch.finish.attemptStart && !__pitch.finish.reveal, 'the position again, no pencil');
     }
     await shot(page, phone, 'finish-offer');
+    assert.equal((await page.textContent('#say')).trim(), tables.en.finishOffer, 'the offer is spoken');
+    // Restart in the pause card, in the middle of a try: the position is back and the tries still count.
+    await tapDir(page, short[0]); await page.click('#pauseBtn'); await page.click('#restart');
+    await until(page, () => __pitch.canTap && __pitch.segments === __pitch.finish.attemptStart, 'the position after a restart');
+    assert.deepEqual(await P(page, () => [__pitch.finish.misses, __pitch.finish.tries, !!document.querySelector('#showFinish')]), [3, 4, true]);
     for (const d of short) await tapDir(page, d);
     await until(page, () => __pitch.screen === 'end', 'the card');
     assert.equal(await page.textContent('#endLine'), tables.en.finishPencil.replace('{n}', goal.n));
@@ -903,6 +910,22 @@ async function finishMove(browser, phone) {
     assert.ok(!page.url().includes('finish='), 'the link is spent');
   }
   await clean(friend); ok('a new player tries, misses, scores and passes it on');
+
+  // The same way as the goal that was sent, played on after a reload; then a share that ends in a copy, and one that fails.
+  friend = await phoneAt(360, 740, `lang=en&finish=${encode(goal)}`);
+  {
+    const { page } = friend;
+    await go(page); await page.reload(); await until(page, () => window.__pitch?.ready && __pitch.screen === 'finishCard', 'the card again after a reload'); await go(page);
+    for (const d of given.finish) await tapDir(page, d);
+    await until(page, () => __pitch.screen === 'end', 'the card'); assert.equal(await page.textContent('#endLine'), tables.en.finishSame); assert.equal(await P(page, () => __pitch.finish.reveal), false, 'nothing in pencil');
+    for (const [copies, word] of [[true, 'Copied'], [false, 'Could not share']]) {
+      await P(page, copies => { Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async x => { if (!copies) throw new Error('no'); window.__copied = x; } } }); document.execCommand = () => false; }, copies);
+      await page.click('#sendGoal'); await page.waitForFunction(w => document.querySelector('#sendGoal').textContent === w, word);
+      await page.waitForFunction(w => document.querySelector('#sendGoal').textContent === w, tables.en.finishPass);
+    }
+    assert.ok((await P(page, () => __copied)).includes('finish='));
+  }
+  await clean(friend); ok('the same way, a reload, a copied link and a failed share');
 
   friend = await phoneAt(320, 568, `lang=tr&finish=${encode(goal)}`);
   {

@@ -21,7 +21,7 @@ import { feedback } from '../../kit/fx.js';
 import { settings } from '../../kit/settings.js';
 import { KEEPER } from './keeper.js';
 import { scoringChain, safeChain, turnEnds } from './keeper-rules.js';
-import { PARAM as FINISH, goalTurn, betterGoal, decode as readFinish, position as finishPosition, passOn, finishUrl } from './finish.js';
+import { PARAM as FINISH, goalTurn, betterGoal, decode as readFinish, position as finishPosition, passOn, pointAt, finishUrl } from './finish.js';
 import { records, trailOf, dirName, SIZES, botMs, humanMs, botWait, mergeBook, pickKind } from './extras.js';
 
 playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -976,6 +976,8 @@ function startFinish() {
   recStart({ mode: 'finish', lines: finish.finish.length });
   finishAttempt();
 }
+// Restart in the pause card gives the position back; the tries already made still count.
+function restartFinish() { after = []; resume(); finishAttempt(); }
 function finishAttempt() {
   s = finishPosition(finish); attemptStart = s.log.length;
   anim = null; queue = []; botAt = -1; ended = false; reveal = false; pop = null;
@@ -1180,11 +1182,12 @@ function updateHud() {
     $('tag').textContent = `${keeperSolved()}/${KEEPER.length}`;
   } else if (mode === 'finish') {
     $('score').innerHTML = `<div><span class="b">${t('finishTitle')}</span><small>${t('finishGoal')}</small></div>`;
-    if (misses < 3) $('tag').textContent = finishTries ? t('finishTry', { n: finishTries }) : '';
+    if (misses < 3 || ended) $('tag').textContent = finishTries ? t('finishTry', { n: finishTries }) : '';
     else if (!$('showFinish')) {
       const b = document.createElement('button'); b.id = 'showFinish'; b.textContent = t('finishShow');
-      b.onclick = () => { if (mode === 'finish' && !ended && screen === 'play') { anim = null; finishResult(false); } };
+      b.onclick = () => { if (mode === 'finish' && !ended && s.winner < 0 && screen === 'play') { anim = null; finishResult(false); } };
       $('tag').replaceChildren(b);
+      if (misses === 3) say(t('finishOffer'));
     }
   } else if (mode === 'table') {
     const board = $('score');
@@ -1483,7 +1486,7 @@ $('roomRetry').onclick = () => { const code = room.code; room.leave(); watchRoom
 $('roomBot').onclick = () => { toMenu(); startMatch('bot'); };
 $('pauseBtn').onclick = pause;
 $('resume').onclick = resume;
-$('restart').onclick = () => (mode === 'puzzle' ? startPuzzle(puzzle) : mode === 'keeper' ? startKeeper(keeper) : mode === 'finish' ? startFinish() : startMatch(mode));
+$('restart').onclick = () => (mode === 'puzzle' ? startPuzzle(puzzle) : mode === 'keeper' ? startKeeper(keeper) : mode === 'finish' ? restartFinish() : startMatch(mode));
 $('quit').onclick = toMenu;
 $('endMenu').onclick = toMenu;
 $('again').onclick = () => {
@@ -1535,8 +1538,8 @@ const hintPoint = () => {
   // In a daily or a puzzle the finger shows the first line of a chain that scores; elsewhere the legal point nearest the middle.
   if ((mode === 'daily' || mode === 'puzzle') && s.log.length === attemptStart) { const way = solve(s, 7); if (way?.length) return viewBall(target(s, way[0])); }
   if (mode === 'keeper' && s.log.length === attemptStart) { const way = keeperSafe(); if (way?.length) return viewBall(target(s, way[0])); }
-  // On a friend's position the finger shows a point that goes again, never the friend's way.
-  if (mode === 'finish') { const d = legal(s).find(x => bounces(s, target(s, x)) && x !== finish.finish[0]); if (d !== undefined) return viewBall(target(s, d)); }
+  // On a friend's position the finger shows a safe line, never the friend's first one.
+  if (mode === 'finish') { const d = pointAt(finish); return d < 0 ? null : viewBall(target(s, d)); }
   let best = null;
   for (const d of legal(s)) { const p = viewBall(target(s, d)); if (!best || Math.abs(p.x - W / 2) < Math.abs(best.x - W / 2)) best = p; }
   return best;
@@ -1605,7 +1608,8 @@ window.__pitch = Object.freeze({
   get picLayout() { return picLayout; },
   get friendly() { return friendly; },
   get bestGoal() { return bestGoal; },
-  get finish() { return mode === 'finish' ? { tries: finishTries, misses, attemptStart, reveal, way: finish.finish.slice() } : null; },
+  get hint() { return hintPoint(); },
+  get finish() { return mode === 'finish' ? { point: pointAt(finish), tries: finishTries, misses, attemptStart, reveal, way: finish.finish.slice() } : null; },
   get said() { return $('say').textContent; },
   get records() { return best.get(); },
   get betweenTop() { return $('between').classList.contains('top'); },

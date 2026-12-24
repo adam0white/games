@@ -2,7 +2,7 @@
 // so a friend can try the same turn. Pure; runs in Node and the page.
 //   ?finish=1.<w>x<h>.<who kicked off>.<every line from kick-off, one direction digit each>.<how many of them are the finish>
 // The finish travels in the link, so the page can show it afterwards, with no server and nothing to look up.
-import { create, legal, apply, solve, fromMoves } from './sim.js';
+import { create, legal, apply, solve, fromMoves, clone } from './sim.js';
 import { SIZES } from './extras.js';
 
 export const PARAM = 'finish', VERSION = 1, MIN_LINES = 3;
@@ -44,6 +44,12 @@ export function decode(text) {
   return { w, h, first, setup: m[3].slice(0, from), finish: [...m[3].slice(from)].map(Number) };
 }
 export const position = f => fromMoves(f.w, f.h, f.first, f.setup);
+// Where the pointing finger may rest on the position: never the first line of the finish, and never a line that ends the
+// sheet. One that goes again first, then any other; -1 when there is none, and then there is no finger.
+export function pointAt(f) {
+  const s = position(f), safe = legal(s).filter(d => d !== f.finish[0]).map(d => { const to = clone(s); apply(to, d); return { d, to }; }).filter(x => x.to.winner < 0);
+  return (safe.find(x => x.to.turn === 0) ?? safe[0])?.d ?? -1;
+}
 // The same position with another finish: what a friend passes on.
 export const passOn = (f, finish) => ({ w: f.w, h: f.h, first: f.first, moves: f.setup + finish.join(''), n: finish.length });
 export function finishUrl(g, where = globalThis.location) { const u = new URL(where.href); u.search = ''; u.hash = ''; u.searchParams.set(PARAM, encode(g)); return u.href; }
