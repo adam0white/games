@@ -3,7 +3,7 @@
 // the Durable Object keeps, and each bot reads the same move list a phone would get. check.mjs drives these.
 //
 //   const run = await pairPlay({ seed, players: [{ name, colour, details }, ...], answer: (seat, round, q, step) => ({ self, guess }) or null (not yet),
-//     probe: (state) => {}, M: net, order: 'random' | 'turns', more: (seat, bot, step) => ({ votes, nudges, emojis, fill }) });
+//     probe: (state) => {}, M: net, order: 'random' | 'turns', more: (seat, bot, step) => ({ votes, nudges, emojis }) });
 //   run.games[seat]   the sim game each phone built          run.table   what the server kept
 //   run.views[seat]   each phone's last reading of the list  run.keys    each phone's pair key (hex)
 import { webcrypto } from 'node:crypto';

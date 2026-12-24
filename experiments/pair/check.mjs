@@ -10,13 +10,13 @@ import { readFileSync } from 'node:fs';
 import * as real from './sim.js';
 import * as realSaves from './saves.js';
 import * as net from './net.js';
-import { tables, BANK as REAL_BANK, OPTION, OLD, DETAIL, CUE, FILLED, FUN, ANIMALS, source } from './words.js';
+import { tables, BANK as REAL_BANK, OPTION, OLD, DETAIL, CUE, FILLED, GENDERED, FUN, ANIMALS, source } from './words.js';
 import { ICONS } from './art.js';
 import { pairPlay, CODE } from './bots.mjs';
 import * as realExtra from './extra.js';
 import { staticViews, judge, kindOf, LIMITS } from './screen-rule.js';
 
-export const MUTATIONS = ['alwayshit', 'oneside', 'nomix', 'noadapt', 'leak', 'unversioned', 'unversionedpairs', 'nomigrate', 'nocolour', 'peek', 'nosalt', 'trideas', 'giftword', 'hideleak', 'onestop', 'batchpeek', 'labname', 'noextra', 'trkey', 'pusherwins', 'promoflat', 'followshift', 'clubopen', 'twomains', 'passself', 'stalerematch', 'lowcontrast', 'hubrows', 'nomerge', 'manyagain', 'solostart', 'statefirst', 'socialover', 'pausehold'];
+export const MUTATIONS = ['alwayshit', 'oneside', 'nomix', 'noadapt', 'leak', 'unversioned', 'unversionedpairs', 'nomigrate', 'nocolour', 'peek', 'nosalt', 'trideas', 'giftword', 'aboutlab', 'gendermute', 'hideleak', 'onestop', 'batchpeek', 'labname', 'noextra', 'trkey', 'pusherwins', 'promoflat', 'followshift', 'clubopen', 'twomains', 'passself', 'stalerematch', 'lowcontrast', 'hubrows', 'nomerge', 'manyagain', 'solostart', 'statefirst', 'socialover', 'pausehold'];
 const mutate = (process.argv.find(a => a.startsWith('--mutate=')) ?? '').split('=')[1] ?? '';
 if (mutate && !MUTATIONS.includes(mutate)) { console.log(`unknown mutation ${mutate}`); process.exit(2); }
 let failed = 0, passed = 0;
@@ -51,6 +51,10 @@ const BAD = {
   // all in one go: the second player's screen shows how the first one answered (dots, or the rows preset)
   batchpeek: { ...real, dotsFor: g => g.qs.map((_, i) => (real.both(g, i) || g.picks[i][0] || g.picks[i][1] ? (real.hits(g, i)[0] ? 'hit' : 'miss') : '')), askView: g => ({ ...real.askView(g), self: g.picks[g.i][1 - real.turn(g)]?.guess ?? null }) },
   // the lab hears the names
+  // the lab hears the About you form again
+  aboutlab: { ...real, labStart: (g, o) => ({ ...real.labStart(g, o), about: g.details }) },
+  // gender changes nothing on the sheet (the rule until 2026-12-24)
+  gendermute: { ...real, sheetFor: (g, v, o, f, c) => real.sheetFor({ ...g, details: g.details.map(d => d && { ...d, gender: 'n' }) }, v, o, f && { ...f, gender: 'n' }, c) },
   labname: { ...real, labEnd: (g, seats) => ({ ...real.labEnd(g, seats), names: g.names }) },
   // the hand-over card never says "keep the phone": it tells the holder to hand the phone to themself
   passself: { ...real, keeps: () => false },
@@ -545,26 +549,28 @@ await line('9c. keep going on two phones: both ask for more, both phones draw th
   const solo = await pairPlay({ seed: 41, players: P, answer, fns, M: NET, more: seat => ({ votes: { stop: 0, more: seat ? 2 : 0, finish: 0 } }) });
   assert.equal(solo.games[0].qs.length, real.N, 'one phone asking for more added questions');
 });
-await line('9c. nudges, emojis and filled-in details cross the wire: nudges and emojis capped, details sealed and read back as sent', async () => {
-  const fill = { age: '35', gender: 'f', tags: ['pets', 'travels'] };
-  const run = await pairPlay({ seed: 51, players: P, answer, fns, M: NET, more: seat => (seat === 0 ? { nudges: 99, emojis: [0, 5, 2, 9], fill: { gen: 0, details: fill } } : {}) });
+await line('9c. nudges and emojis cross the wire, capped; details filled in for the other player never do (retired move 8 is ignored)', async () => {
+  const run = await pairPlay({ seed: 51, players: P, answer, fns, M: NET, more: seat => (seat === 0 ? { nudges: 99, emojis: [0, 5, 2, 9], fill: { gen: 0, details: { age: '35', gender: 'f', tags: ['pets'] } } } : {}) });
   const v = run.views[1];
   assert.equal(v.nudges[0], net.NUDGE_CAP, 'nudges not capped');
   assert.equal(v.emojis[0], 3, 'an emoji outside the list was counted');
-  assert.deepEqual(real.cleanDetails(v.fills[0]), real.cleanDetails(fill));
   const t = { code: CODE, game: run.table.game, seed: run.table.seed };
-  assert.equal(net.readLog(run.table.log, t, new Uint8Array(32).fill(5)).fills[0], null, 'a stranger read the filled-in details');
+  assert.ok(!run.table.log.some(row => row[1] === 8), 'a filled-in details move reached the table');
+  assert.ok(!('FILL' in net) && ![net.KEY, net.PROFILE, net.LOCK, net.OPEN, net.VOTE, net.NUDGE, net.EMOJI, net.ARGUE, net.GO, net.CLUB, net.STATE, net.PAST, net.ARG].includes(8), 'move 8 is used again');
+  // An older page may still send one: the list reads the same with it as without it.
+  const plain = net.readLog(run.table.log, t, run.bots?.[0]?.key ?? null), old = net.readLog([...run.table.log, [0, 8, 0, 1, 2, 3, 4, 5, 6]], t, run.bots?.[0]?.key ?? null);
+  assert.deepEqual(old, plain);
 });
 
 // ---------------------------------------------------------------- 10. the lab: more data, still no names and nothing typed
-// What may go to the lab: ids from fixed lists (questions, options, play styles, details, modes), numbers, true/false.
-const LAB_IDS = new Set([...FUN.map(q => q.id), ...FUN.flatMap(q => q.opts.map(o => o.id)), ...real.CLUES, ...Q.keys(), ...OPTION.keys(), ...real.STYLES, ...real.AGES, ...real.GENDERS, ...real.TAGS, 'self', 'other', 'one', 'two', 'turns', 'batch', '', ...real.ARGUES, 'both', 'none', ...realExtra.PROMO_STEPS, 'end', 'follow', ...realExtra.FOLLOW.map(f => f.slug)]);
+// What may go to the lab: ids from fixed lists (questions, options, play styles, modes), numbers, true/false.
+const LAB_IDS = new Set([...FUN.map(q => q.id), ...FUN.flatMap(q => q.opts.map(o => o.id)), ...real.CLUES, ...Q.keys(), ...OPTION.keys(), ...real.STYLES, 'one', 'two', 'turns', 'batch', '', ...real.ARGUES, 'both', 'none', ...realExtra.PROMO_STEPS, 'end', 'follow', ...realExtra.FOLLOW.map(f => f.slug)]);
 const labValues = (x, out = []) => { if (Array.isArray(x)) x.forEach(v => labValues(v, out)); else if (x && typeof x === 'object') Object.values(x).forEach(v => labValues(v, out)); else out.push(x); return out; };
 const labProblems = M => {
   const out = [];
   const { g } = scripted(M, { first: 0, seed: 987654321, details: [{ age: '25', gender: 'f', tags: ['pets'] }, null], hit: (p, i) => i % 3 === 0 });
   g.names = ['Ada Lovelace', 'Bo']; g.colours = ['violet', 'gold'];
-  const sent = [M.labStart(g, { mode: 'one', filled: [null, { age: '35', gender: 'n', tags: ['cooks'] }] }), ...g.qs.flatMap((_, i) => [0, 1].map(s => M.labRound(g, i, s, 'one'))), M.labEnd(g)];
+  const sent = [M.labStart(g, { mode: 'one' }), ...g.qs.flatMap((_, i) => [0, 1].map(s => M.labRound(g, i, s, 'one'))), M.labEnd(g)];
   const text = JSON.stringify(sent);
   for (const w of ['Ada', 'Bo"', 'violet', 'gold', String(g.seed)]) if (text.includes(w)) out.push(`"${w}" in the lab data`);
   for (const v of labValues(sent)) if (typeof v === 'string' && !LAB_IDS.has(v)) out.push(`"${v}" is not an id from a fixed list`);
@@ -581,11 +587,14 @@ const labProblems = M => {
   const fun = [M.funLab(FUN[0].id, FUN[0].opts[1].id, 1, 1234.6, true), M.cuesLab(g, 0, { [g.qs[0]]: g.picks[0][0].self }), M.cuesLab(g, 1)];
   for (const v of labValues(fun)) if ((typeof v === 'string' && !LAB_IDS.has(v)) || !['string', 'number', 'boolean'].includes(typeof v)) out.push(`fun or cues lab value ${v}`);
   if (fun[0].ms !== 1235 || fun[0].ch !== true || !fun[1].clues.includes('again')) out.push('the fun or cues record lost a field');
-  if (M.labStart(g, { mode: 'one' }).about[0]?.by !== 'self' || M.labStart(g, { mode: 'one', filled: [null, { age: '35', gender: 'n', tags: [] }] }).about[1]?.by !== 'other') out.push('about lacks who filled it in');
+  // The About you form (owner, 2026-12-24): nothing of it in any record, whoever filled it in.
+  const keysOf = x => (x && typeof x === 'object' ? [...(Array.isArray(x) ? [] : Object.keys(x)), ...Object.values(x).flatMap(keysOf)] : []);
+  for (const k of keysOf([...sent, ...more, ...fun])) if (['about', 'age', 'gender', 'tags', 'details'].includes(k)) out.push(`the About you form is in the lab data (${k})`);
   return out;
 };
-await line('10. the lab hears more (each answer by id, right or not, time, changes, which row first; play styles; sets and stops; details as ids and who gave them) but no name, colour, seed or typed word', () => { const p = labProblems(G); assert.deepEqual(p, [], p.slice(0, 3).join('; ')); });
+await line('10. the lab hears more (each answer by id, right or not, time, changes, which row first; play styles; sets and stops) but no name, colour, seed or typed word, and nothing from the About you form', () => { const p = labProblems(G); assert.deepEqual(p, [], p.slice(0, 3).join('; ')); });
 await line('10. known bad: lab data that carries the names is caught', () => assert.ok(labProblems(BAD.labname).length > 0));
+await line('10. known bad: a record that carries the About you form is caught', () => assert.ok(labProblems(BAD.aboutlab).length > 0));
 await line('10. known bad: the old answer leak in the summary is caught', () => { const g = scripted(G, {}).g; const sum = JSON.stringify(BAD.leak.labSummary(g)); assert.ok(g.picks.some(p => sum.includes(p[0].self))); });
 await line('10. main.js sends the lab only these: rec.event with a listed type and a sim lab payload; start and end with no names, colours, codes or seeds', () => {
   const main = file('./main.js');
@@ -594,7 +603,7 @@ await line('10. main.js sends the lab only these: rec.event with a listed type a
   const calls = [...main.matchAll(/(?<![\w.])event\(('[^;]*)\);/g)];
   assert.ok(calls.length >= 4, 'event() calls found');
   for (const m of calls) assert.match(m[1], /^'(round|more|stop|poke|argue|promo|club|fun|cues)', (labRound\(|argueLab\(|promoLab\(|funLab\(|cuesLab\(|\{ (sets|k|kind|n): [\w.]+ \})/, `event(${m[1]})`);
-  for (const m of main.matchAll(/(?:rec\.|endRun\()(start|end|'finished'|'left')[(,]([^;]*)\);/g)) assert.ok(!/answers|guesses|names|nameOf|picks|colour|code|seed|pair\.id/.test(m[2]), `rec.${m[1]}(${m[2]})`);
+  for (const m of main.matchAll(/(?:rec\.|endRun\()(start|end|'finished'|'left')[(,]([^;]*)\);/g)) assert.ok(!/answers|guesses|details|filled|about|names|nameOf|picks|colour|code|seed|pair\.id/.test(m[2]), `rec.${m[1]}(${m[2]})`);
 });
 
 // ---------------------------------------------------------------- 11. time
@@ -687,9 +696,31 @@ await line('12. respectful: no alcohol, no adult words, no gendered words in the
   const text = BANK.flatMap(q => [q.en, ...q.opts.flatMap(o => [o.en, ...o.ideas.en])]).join(' | ');
   for (const w of ['wine', 'beer', 'cocktail', 'vodka', 'whisky', 'drunk', 'sexy', 'lingerie', 'husband', 'wife', 'boyfriend', 'girlfriend', ' his ', ' her ', ' he ', ' she ']) assert.ok(!text.toLowerCase().includes(w), `"${w.trim()}"`);
 });
-await line('12. gender is asked (optional) but never steers a question or an idea', () => {
-  const g1 = real.newGame(BANK, { seed: 5, details: [{ age: '25', gender: 'f', tags: [] }, null] }).qs, g2 = real.newGame(BANK, { seed: 5, details: [{ age: '25', gender: 'm', tags: [] }, null] }).qs;
-  assert.notDeepEqual(g1, null); // the seed mixes the details, so the draw differs, but no question is gated on gender:
+// Gender picks the gift (owner, 2026-12-24; until then it steered nothing). It still never gates a question.
+const genderProblems = M => {
+  const out = [], of = (gender, tags) => ({ age: '25', gender, tags });
+  const ids = (d, filled = null) => { const { g } = scripted(real, { details: [null, d] }); return M.sheetFor(g, 0, source, filled).filter(id => /^[df]\./.test(id)); };
+  const words = list => list.map(id => source(id).ideas.en[0]).join(' | ');
+  for (const tags of [[], ...real.TAGS.map(t => [t]), ['cooks', 'pets']]) {
+    const [f, m, x, n] = ['f', 'm', 'x', 'n'].map(k => ids(of(k, tags)));
+    if (words(f) === words(m) || words(f) === words(n) || words(m) === words(n)) out.push(`${tags}: gender does not change the idea`);
+    if (x.join() !== n.join() || n.join() !== tags.map(t => 'd.' + t).join()) out.push(`${tags}: "another" or "prefer not to say" changed the plain lines`);
+    if (f.length !== Math.max(1, tags.length) || m.length !== f.length) out.push(`${tags}: ${f.length} lines`);
+  }
+  if (ids(null, of('m', ['cooks'])).join() !== 'f.m.cooks' || ids(null, of('f', [])).join() !== 'f.f') out.push('what the viewer filled in does not pick by gender');
+  if (ids(of('n', []), of('f', ['cooks'])).length) out.push('a guess replaced what the player said themself');
+  return out;
+};
+await line('12. gender picks the gift idea for a woman and a man, on this phone; "another" and "prefer not to say" keep the plain ideas', () => { const p = genderProblems(G); assert.deepEqual(p, [], p.join('; ')); });
+await line('12. known bad: a sheet that ignores gender is caught', () => assert.ok(genderProblems(BAD.gendermute).length > 0));
+await line('12. the gendered ideas: every tag and a general one for both, in both languages, with an icon, and no relationship words', () => {
+  assert.deepEqual([...GENDERED.keys()].sort(), ['d', 'f'].flatMap(k => ['f', 'm'].flatMap(s => ['', ...real.TAGS.map(t => '.' + t)].map(t => `${k}.${s}${t}`))).sort());
+  for (const d of GENDERED.values()) {
+    assert.ok(ICONS.includes(d.icon), `${d.id}: no icon`); assert.equal(d.ideas.en.length, 1); assert.equal(d.ideas.tr.length, 1);
+    for (const w of ['wine', 'perfume', 'sexy', 'lingerie', 'husband', 'wife', 'boyfriend', 'girlfriend', ' his ', ' her ', ' he ', ' she ']) assert.ok(!` ${d.ideas.en[0]} `.includes(w), `${d.id}: "${w.trim()}"`);
+  }
+});
+await line('12. gender never gates a question', () => {
   for (const q of BANK) assert.ok(!('gender' in q) && q.need !== 'f' && q.boost !== 'm', q.id);
   assert.ok(!/gender/.test(file('./sim.js').split('export function eligible')[1].split('export function draw')[0]));
 });

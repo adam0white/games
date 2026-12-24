@@ -25,7 +25,7 @@ export const tables = {
     colourAria: '{colour}, for {name}',
     c_coral: 'Coral', c_teal: 'Teal', c_violet: 'Violet', c_gold: 'Gold', c_green: 'Green', c_blue: 'Blue',
     aboutStart: 'About you (optional)',
-    privacyLine: 'On one phone, answers and names stay on it. On two phones, the game server passes on locked answers it cannot read. The game lab records each answer by its number, how long it took, the score, how you played and the details you tick, with settings, screen size and page errors: never names or anything typed.',
+    privacyLine: 'On one phone, answers and names stay on it. On two phones, the game server passes on locked answers it cannot read. The game lab records each answer by its number, how long it took, the score and how you played, with settings, screen size and page errors: never names, anything typed or what you tick about yourselves.',
     pause: 'Pause',
     paused: 'Paused',
     resume: 'Resume',
@@ -108,7 +108,8 @@ export const tables = {
     // self details: asked at the end, or from the menu
     aboutTitle: '{name}, a little about you',
     aboutSub: 'Tick what fits you. Nobody is asked to guess these: they shape your next game.',
-    aboutTwo: 'Your partner sees these too.',
+    aboutTwo: 'Your partner sees these too. They travel locked: nobody else can read them.',
+    aboutLocal: 'They are not part of the play records.',
     ageLabel: 'Age',
     age_u18: 'Under 18', age_18: '18–24', age_25: '25–34', age_35: '35–49', age_50: '50+',
     genderLabel: 'Gender (optional)',
@@ -168,6 +169,7 @@ export const tables = {
     fillFor: 'Fill in for {other}',
     fillTitle: '{name}, a little about {other}',
     fillSub: 'Tick what you know. It is marked as filled in by you, and {other} can change it.',
+    fillSubTwo: 'Tick what you know. Only you see it: it is not sent to {other}.',
     filledBy: '{name} filled this in for you. Change anything?',
     promoLine: 'Also for two: {game}',
     argueTitle_tug: 'Tug of war',
@@ -220,6 +222,8 @@ export const tables = {
     sheet_sub: 'Gift ideas and small gestures for {other}. Surprises first: what you did not guess.',
     sheet_because: 'because they picked: {pick}',
     sheet_becauseTag: 'because they said: {tag}',
+    sheet_becauseAbout: 'from what they said about themself',
+    sheet_becauseAboutFill: 'from what you said about them',
     sheet_empty: 'Nothing to go on this time. Play again for more.',
     sheet_keep: 'Keep on this phone',
     sheet_kept: 'Kept. Find it under “Your notes”.',
@@ -287,7 +291,7 @@ export const tables = {
     colourAria: '{colour}, {name} için',
     c_coral: 'Mercan', c_teal: 'Camgöbeği', c_violet: 'Mor', c_gold: 'Altın', c_green: 'Yeşil', c_blue: 'Mavi',
     aboutStart: 'Senin hakkında (isteğe bağlı)',
-    privacyLine: 'Tek telefonda cevaplar ve isimler telefonda kalır. İki telefonda oyun sunucusu, okuyamadığı kilitli cevapları iletir. Oyun laboratuvarı her cevabı numarasıyla, ne kadar sürdüğünü, skoru, nasıl oynadığınızı ve işaretlediğiniz bilgileri; ayarları, ekran boyutunu ve sayfa hatalarını kaydeder. İsimleri ve yazdıklarınızı asla kaydetmez.',
+    privacyLine: 'Tek telefonda cevaplar ve isimler telefonda kalır. İki telefonda oyun sunucusu, okuyamadığı kilitli cevapları iletir. Oyun laboratuvarı her cevabı numarasıyla, ne kadar sürdüğünü, skoru ve nasıl oynadığınızı; ayarları, ekran boyutunu ve sayfa hatalarını kaydeder. İsimleri, yazdıklarınızı ve kendiniz hakkında işaretlediklerinizi asla kaydetmez.',
     pause: 'Duraklat',
     paused: 'Duraklatıldı',
     resume: 'Sürdür',
@@ -366,7 +370,8 @@ export const tables = {
     say_miss: 'Hiçbiriniz bilemedi.',
     aboutTitle: '{name}, biraz senden bahset',
     aboutSub: 'Sana uyanları işaretle. Kimseye tahmin ettirilmez: bir sonraki oyununuzu şekillendirir.',
-    aboutTwo: 'Eşin de bunları görür.',
+    aboutTwo: 'Eşin de bunları görür. Kilitli gider: başka kimse okuyamaz.',
+    aboutLocal: 'Oyun kayıtlarına girmez.',
     ageLabel: 'Yaş',
     age_u18: '18 altı', age_18: '18–24', age_25: '25–34', age_35: '35–49', age_50: '50+',
     genderLabel: 'Cinsiyet (isteğe bağlı)',
@@ -425,6 +430,7 @@ export const tables = {
     fillFor: '{other} için doldur',
     fillTitle: '{name}, biraz da {other} hakkında',
     fillSub: 'Bildiklerini işaretle. Senin doldurduğun belli olur, {other} değiştirebilir.',
+    fillSubTwo: 'Bildiklerini işaretle. Yalnızca sen görürsün: karşı tarafa ({other}) gönderilmez.',
     filledBy: 'Bunu {name} senin için doldurdu. Değiştirmek ister misin?',
     promoLine: 'İki kişilik bir oyun daha: {game}',
     argueTitle_tug: 'Halat çekme',
@@ -477,6 +483,8 @@ export const tables = {
     sheet_sub: '{other} için hediye ve jest fikirleri. Önce sürprizler: bilemediklerin.',
     sheet_because: 'seçtiği: {pick}',
     sheet_becauseTag: 'kendisi söyledi: {tag}',
+    sheet_becauseAbout: 'kendisi hakkında söylediklerinden',
+    sheet_becauseAboutFill: 'onun hakkında söylediklerinden',
     sheet_empty: 'Bu sefer pek ipucu çıkmadı. Daha fazlası için yeniden oynayın.',
     sheet_keep: 'Bu telefonda sakla',
     sheet_kept: 'Saklandı. “Notlarınız” bölümünde bulabilirsiniz.',
@@ -635,7 +643,33 @@ export const CUE = new Map([
   ['eager', 'star', 'a surprise a little before the day: they never keep you waiting', 'günü gelmeden verilen bir sürpriz: seni hiç bekletmiyor'],
 ].map(([style, icon, en, tr]) => ['c.' + style, { id: 'c.' + style, style, icon, en: '', tr: '', trait: '', ideas: { en: [en], tr: [tr] } }]));
 export const FILLED = new Map([...DETAIL.values()].map(d => ['f.' + d.tag, { ...d, id: 'f.' + d.tag, filled: true }]));
-export const source = id => OPTION.get(id) ?? DETAIL.get(id) ?? CUE.get(id) ?? FILLED.get(id) ?? null;
+// The gift lines gender chooses (owner, 2026-12-24): 'd.<gender>.<tag>' takes the place of 'd.<tag>', and 'd.<gender>' is
+// the one line when nothing was ticked. 'f.' as above. They differ in cut, size or kind, suit any age, and name no
+// relationship. Ids only grow: kept notes hold them.
+export const GENDERED = new Map([
+  ['f', '', 'star', 'earrings or a fine necklace, in the metal they wear most', 'en çok taktığı metalden küpe ya da ince bir kolye'],
+  ['m', '', 'star', 'a wallet or a belt, a step nicer than theirs', 'kullandığından biraz daha iyi bir cüzdan ya da kemer'],
+  ['f', 'parent', 'people', 'a massage or a spa hour, while you take the kids', 'çocuklara sen bakarken bir masaj ya da spa saati'],
+  ['m', 'parent', 'people', 'a match or a concert ticket, while you take the kids', 'çocuklara sen bakarken bir maç ya da konser bileti'],
+  ['f', 'student', 'book', 'a roomy tote bag, with exam-week snacks inside', 'içinde sınav haftası atıştırmalıkları olan geniş bir bez çanta'],
+  ['m', 'student', 'book', 'a sturdy backpack, with exam-week snacks inside', 'içinde sınav haftası atıştırmalıkları olan sağlam bir sırt çantası'],
+  ['f', 'works', 'swatchWarm', 'a soft scarf that goes with their work clothes', 'iş kıyafetlerine uyan yumuşak bir şal'],
+  ['m', 'works', 'swatchBlue', 'a tie or good socks that go with their work clothes', 'iş kıyafetlerine uyan bir kravat ya da iyi bir çorap'],
+  ['f', 'cooks', 'pot', 'a linen apron in a colour they wear', 'giydiği renklerden keten bir mutfak önlüğü'],
+  ['m', 'cooks', 'pot', 'a heavy canvas apron with their initials', 'adının baş harfleri işli kalın bir mutfak önlüğü'],
+  ['f', 'travels', 'suitcase', 'a travel case for jewellery and small things', 'takılar ve küçük eşyalar için bir seyahat kutusu'],
+  ['m', 'travels', 'suitcase', 'a tough wash bag for the suitcase', 'bavul için dayanıklı bir bakım çantası'],
+  ['f', 'pets', 'heart', 'a small necklace charm of their pet', 'evcil hayvanını gösteren küçük bir kolye ucu'],
+  ['m', 'pets', 'frame', 'a key ring with a picture of their pet', 'evcil hayvanının resmi olan bir anahtarlık'],
+  ['f', 'outdoors', 'snow', 'a warm headband and gloves for cold walks', 'soğuk yürüyüşler için sıcak bir saç bandı ve eldiven'],
+  ['m', 'outdoors', 'snow', 'a warm beanie and gloves for cold walks', 'soğuk yürüyüşler için sıcak bir bere ve eldiven'],
+  ['f', 'creative', 'brush', 'a class to make jewellery or pottery', 'takı ya da seramik yapımı için bir atölye'],
+  ['m', 'creative', 'brush', 'a class to work with wood or leather', 'ahşap ya da deri işleri için bir atölye'],
+].flatMap(([gender, tag, icon, en, tr]) => ['d', 'f'].map(kind => {
+  const id = `${kind}.${gender}${tag ? '.' + tag : ''}`;
+  return [id, { id, tag, gender, icon, en: '', tr: '', trait: '', ideas: { en: [en], tr: [tr] }, ...(kind === 'f' ? { filled: true } : {}) }];
+})));
+export const source = id => OPTION.get(id) ?? DETAIL.get(id) ?? CUE.get(id) ?? FILLED.get(id) ?? GENDERED.get(id) ?? null;
 
 export const { t, lang, apply, setLang } = words(tables);
 // The text of a question or an option in the language in use.

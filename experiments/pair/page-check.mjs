@@ -13,7 +13,7 @@
 //     main button); argue it out inside the hub, where a held button pushes as well as a tapped one; a just-for-fun
 //     question as a panel in the hub, each player's pick told to the lab by id; at most three next-game cards.
 // MUTATE=<name> serves a known bad copy of one file; the check must then fail:
-//   trace, blindkeep, answern, oneidea, twomains, selfpass, stale, nobadge, funsilent, nohold, othername, hubforget, sixrows
+//   gendermute, aboutlab, trace, blindkeep, answern, oneidea, twomains, selfpass, stale, nobadge, funsilent, nohold, othername, hubforget, sixrows
 import assert from 'node:assert/strict';
 import { base, server, chromium, devices, P, shot, until, phone, setRewrite } from './check-harness.mjs';
 import { waitForRuns } from '../kit/check/lab-record.mjs';
@@ -29,6 +29,8 @@ const BAD = {
   selfpass: ['/pair/sim.js', 'export const keeps = g =>', 'export const keeps = g => false &&'],
   stale: ['/pair/main.js', 'skip: lastOne?.qs ?? []', 'skip: []'],
   nobadge: ['/pair/style.css', '.rowLabel::before {', '.rowLabelOff::before {'],
+  gendermute: ['/pair/sim.js', "d && (d.gender === 'f' || d.gender === 'm')", 'false'],
+  aboutlab: ['/pair/sim.js', 'n: g.qs.length });', 'n: g.qs.length, about: g.details });'],
   funsilent: ['/pair/main.js', "event('fun', funLab(", "(() => 0)('fun', funLab("],
   nohold: ['/pair/main.js', 'if (a.down[s] && now - a.heldAt[s] >= HOLD_MS)', 'if (false)'],
   othername: ['/pair/main.js', 'names: [me.name, secondName(local, pairs())], animals, details', "names: ['', ''], animals, details"],
@@ -337,8 +339,37 @@ async function run(lang, device, tag) {
     await page.click('#notesBack'); await on('menu');
   });
 
+  await ok(`${tag} gender picks the gift on screen: the same ticks give a woman, a man and "prefer not to say" different ideas`, async () => {
+    // A phone with nothing saved: the players above skipped the card, which counts as asked.
+    await P(page, () => localStorage.clear()); await page.goto(`${base}/pair/?lang=${lang}`); await on('menu');
+    await P(page, () => window.pairCheck.begin(0, 9, 'turns')); await on('pass'); await playTo(s => s.screen === 'end');
+    const lines = [];
+    for (const n of [0, 1, 3]) {
+      await page.click('#fillRow'); await on('about');
+      if (!lines.length) await page.locator('#tags .chip').nth(3).click();
+      await page.locator('#genders .chip').nth(n).click();
+      if (n === 1) await view('about-gender');
+      await page.click('#aboutSave'); await on('end');
+      await page.click('#sheetLater');
+      for (let k = 0; k < 3; k++) {
+        await until(page, () => ['about', 'look'].includes(window.pairState().screen), 'about or look');
+        if ((await state(page)).screen === 'look') break;
+        await page.click('#aboutSkip'); await page.waitForTimeout(100);
+      }
+      const all = [];
+      for (let k = 0; k < 2; k++) { await on('look'); await page.click('#lookGo'); await on('sheet'); all.push(...await P(page, () => [...document.querySelectorAll('#ideas li')].filter(li => li.getBoundingClientRect().height > 0).map(li => li.querySelector('b')?.textContent))); if (!k && n === 1) await view('sheet-gender'); await page.click('#sheetNext'); }
+      await on('end'); lines.push(all);
+    }
+    const want = ['f.f.cooks', 'f.m.cooks', 'f.cooks'].map(id => source(id).ideas[lang][0]);
+    await P(page, () => window.pairCheck.begin(0, 10, 'turns')); await on('pass'); await playTo(s => s.screen === 'reveal'); // a run that starts with the form filled in
+    await page.click('#pause'); await until(page, () => window.pairState().paused, 'paused'); await page.click('#toMenu'); await on('menu');
+    lines.forEach((all, i) => assert.deepEqual(want.filter(w => all.includes(w)), [want[i]], `sheet ${i}: ${all.join(' | ')}`));
+  });
+
   await ok(`${tag} the lab records carry no input: a finished game, a sheet, a second run, and not one tap, key, resize or focus in a trace`, async () => {
-    await waitForRuns(X.lab, 'pair', 2);
+    await waitForRuns(X.lab, 'pair', 4);
+    const told = JSON.stringify(X.lab.sent.filter(r => r.game === 'pair'));
+    assert.doesNotMatch(told, /"(about|age|gender|tags|details)":/, 'the About you form reached the lab');
     const traces = X.lab.sent.filter(r => r.game === 'pair' && Array.isArray(r.data?.trace)), items = traces.flatMap(r => r.data.trace);
     assert.ok(X.lab.sent.filter(r => r.game === 'pair' && r.kind === 'run').length >= 2, `only ${X.lab.sent.length} records reached the lab`);
     assert.ok(traces.length >= 2, 'no record with a trace was looked at');

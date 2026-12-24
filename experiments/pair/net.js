@@ -12,8 +12,9 @@
 //    key, and it cannot be changed later. Only when the list holds BOTH locks for that question does a phone send its
 //    OPEN move (the two answers and the secret, encrypted with the pair key). The other phone checks the open against
 //    the lock. So neither phone can see the other's answers before it has locked its own.
-// 4. Small plain moves (and, since wire 3, STATE, PAST and ARG: see below): a VOTE (stop early, keep going, see how we did), a NUDGE, an EMOJI (an index into a fixed list),
-//    and a FILL: details one player filled in for the other, encrypted and sealed like a profile.
+// 4. Small plain moves (and, since wire 3, STATE, PAST and ARG: see below): a VOTE (stop early, keep going, see how we did), a NUDGE, an EMOJI (an index into a fixed list).
+//    Kind 8 (FILL: details one player filled in for the other) is retired since 2026-12-24: they stay on the phone they
+//    were typed on. An older page may still send one; it is ignored. The number is never used again.
 //
 // What the table (the server) sees: the four-letter code, two random seat keys, "Friend" as both names, when each move
 // came, the kind and question number of each move, and bytes it cannot read. It keeps them until the table has been
@@ -22,7 +23,7 @@
 // both phones show at pairing are there to catch that.
 import { COLOURS, AGES, GENDERS, TAGS, cleanDetails } from './sim.js';
 
-export const KEY = 1, PROFILE = 2, LOCK = 3, OPEN = 4, VOTE = 5, NUDGE = 6, EMOJI = 7, FILL = 8, ARGUE = 9, GO = 10, CLUB = 11;
+export const KEY = 1, PROFILE = 2, LOCK = 3, OPEN = 4, VOTE = 5, NUDGE = 6, EMOJI = 7, ARGUE = 9, GO = 10, CLUB = 11;
 // Wire 3 (round 6; link.js sits at the table with version 3, so a cached wire-2 page is told to reload and never meets these):
 //   STATE [STATE, index]            what this player is doing now (an index into STATES): the status strip on the other phone
 //   PAST  [PAST, part, 6 ints] x2   which questions this phone has played with this partner before (a 160-bit list by
@@ -132,21 +133,6 @@ export function fromWire(p) {
   return { name: p.name, colour: COLOURS[p.colour] ?? COLOURS[0], details, hide: !!(p.ready & HIDE) };
 }
 
-// Details a player filled in for the OTHER player ("filled in by"): 6 bytes [1, age, gender, tags, 0, 0], encrypted,
-// then a 6-byte seal. A FILL is [FILL, gen, 6 ints]; the latest sealed one per seat counts.
-const fctx = (t, seat, gen) => `${t.code}|${t.game}|${t.seed}|${seat}|f|${gen}`;
-export function fillMove(key, t, seat, gen, details) {
-  const w = toWire({ details }), ctx = fctx(t, seat, gen);
-  const box = xor(Uint8Array.of(1, w.age, w.gender, w.tags & 255, 0, 0), stream(key, ctx, 6)), seal = hmac(key, cat(enc(ctx + '|seal|'), box)).slice(0, 6);
-  return [FILL, gen, ...toInts(cat(box, seal))];
-}
-function openFill(key, t, seat, gen, all) {
-  const ctx = fctx(t, seat, gen), box = all.slice(0, 6);
-  if (!same(hmac(key, cat(enc(ctx + '|seal|'), box)).slice(0, 6), all.slice(6, 12))) return null;
-  const b = xor(box, stream(key, ctx, 6));
-  return b[0] === 1 ? fromWire({ name: '', colour: 0, age: b[1], gender: b[2], tags: b[3], ready: 2 }).details : null;
-}
-
 // A friends' club made for this pair (kit/club.js): its 8-character code, encrypted, then a 4-byte seal. Only the two
 // phones of the pair can read it; the table holds bytes. A CLUB is [CLUB, 0, 6 ints].
 const cctx = (t, seat) => `${t.code}|${t.game}|${t.seed}|${seat}|club`;
@@ -207,12 +193,11 @@ export function openMove(key, t, seat, round, self, guess, secret) {
 //   votes[seat] = { stop, more, finish }: that seat's latest vote of each kind (0 when none)
 //   stopK: once both seats' stop votes were 1 at the same time, how many questions (from the first) had both locks
 //          then; the game keeps those and ends. null while not agreed. Later votes cannot undo it.
-//   nudges[seat], emojis[seat] (counts), lastEmoji = [seat, index] of the latest; fills[seat]: details that seat filled
-//   in for the other one (latest sealed), fillGen[seat]
+//   nudges[seat], emojis[seat] (counts), lastEmoji = [seat, index] of the latest
 export function readLog(log, t, key) {
   const pubs = [null, null], keyParts = [[], []], profiles = [null, null], firsts = [null, null], strangers = [false, false];
   const parts = [[], []], gens = [0, 0], keyCount = [0, 0], locks = {}, opens = {}, lockAt = {}, openAt = {}, bad = [];
-  const votes = [{ stop: 0, more: 0, finish: 0 }, { stop: 0, more: 0, finish: 0 }], nudges = [0, 0], emojis = [0, 0], fills = [null, null], fillGen = [0, 0];
+  const votes = [{ stop: 0, more: 0, finish: 0 }, { stop: 0, more: 0, finish: 0 }], nudges = [0, 0], emojis = [0, 0];
   const argues = {}, go = [null, null], club = [null, null];
   const states = [null, null], stateCount = [0, 0], pasts = [null, null], pastParts = [[], []], args = {};
   let stopK = null, lastEmoji = null;
@@ -268,14 +253,10 @@ export function readLog(log, t, key) {
       if (ints[0] === ARG_OPEN && !a.cancelled && a.start === null) { a.open[seat] = true; if (a.open[0] && a.open[1]) a.start = at; }
       else if (ints[0] === ARG_CANCEL && a.start === null) a.cancelled = true;
       else if (ints[0] === ARG_PUSH && a.start !== null) a.push[seat] = Math.max(a.push[seat], Math.min(400, ints[1] | 0));
-    } else if (kind === FILL) {
-      if (!key || n < fillGen[seat]) return;
-      const d = openFill(key, t, seat, n, fromInts(ints, 12));
-      if (d) { fills[seat] = d; fillGen[seat] = n + 1; }
     }
   });
   const partCount = parts.map(p => p.length / 6), pastCount = pastParts.map(p => p.length / 6);
-  return { states, stateCount, pasts, pastCount, args, pubs, keyCount, partCount, profiles, firsts, strangers, gens, locks, opens, lockAt, openAt, bad, votes, stopK, nudges, emojis, lastEmoji, fills, fillGen, argues, go, club };
+  return { states, stateCount, pasts, pastCount, args, pubs, keyCount, partCount, profiles, firsts, strangers, gens, locks, opens, lockAt, openAt, bad, votes, stopK, nudges, emojis, lastEmoji, argues, go, club };
 }
 // The order rule a phone keeps: it sends its OPEN for a question only after the list holds both locks for it.
 export const mayOpen = (view, round) => !!(view.locks[round]?.[0] && view.locks[round]?.[1]);
@@ -283,8 +264,8 @@ export const mayOpen = (view, round) => !!(view.locks[round]?.[0] && view.locks[
 // The one move this phone owes the table next, from the list alone, or null. Both the page (link.js) and the bots use it,
 // so a reload, a resend or a lost move all come out the same: whatever is missing is sent again.
 //   me = { seat, key, salt, t, pub (64 bytes, while pairing), profile, gen (how many profiles this phone wants sent this
-//   game), picks: { [round]: { self, guess } } (option indexes), votes: { stop, more, finish }, fill: { gen, details }
-//   or null, nudges (how many this phone has sent in all), emojis: [indexes, in order] }
+//   game), picks: { [round]: { self, guess } } (option indexes), votes: { stop, more, finish },
+//   nudges (how many this phone has sent in all), emojis: [indexes, in order] }
 export function nextMove(view, me, fns = {}) {
   const { seat } = me, secretOf = fns.lockSecret ?? lockSecret, may = fns.mayOpen ?? mayOpen;
   if (!me.key) return me.pub && view.keyCount[seat] < KEY_PARTS ? keyMoves(me.pub)[view.keyCount[seat]] : null;
@@ -310,7 +291,6 @@ export function nextMove(view, me, fns = {}) {
   for (const [n, a] of Object.entries(me.argues ?? {})) if (!view.argues[n]?.[seat]) return [ARGUE, Number(n), a.v | 0, a.push | 0, a.give | 0];
   if (me.club && view.club[seat] !== me.club) { const m = clubMove(me.key, me.t, seat, me.club); if (m) return m; }
   if (me.go && (view.go[seat]?.game !== me.go.game || view.go[seat]?.room !== (me.go.room || ''))) return [GO, me.go.game, roomToInt(me.go.room)];
-  if (me.fill?.details && view.fillGen[seat] <= me.fill.gen) return fillMove(me.key, me.t, seat, Math.max(me.fill.gen, view.fillGen[seat]), me.fill.details);
   if ((me.nudges ?? 0) > view.nudges[seat] && view.nudges[seat] < NUDGE_CAP) return [NUDGE, view.nudges[seat]];
   const e = (me.emojis ?? []).filter(i => Number.isInteger(i) && i >= 0 && i < EMOJIS);
   if (e.length > view.emojis[seat] && view.emojis[seat] < EMOJI_CAP) return [EMOJI, e[view.emojis[seat]]];

@@ -82,6 +82,9 @@ async function rounds(from, to, hooks = {}) {
 }
 // Both ask to stop: A first; B is told, opens it from the notice and agrees. Both land on the end.
 async function stopBoth() {
+  await both(() => ['ask', 'more'].includes(pairState().screen), 'past the last answer');
+  // The question that came back can be the eighth: then the two keep going first, so there is a question to stop on.
+  if (await P(A.page, () => pairState().screen === 'more')) await tapBoth('#moreGo');
   await both(() => pairState().screen === 'ask', 'on a question before the stop');
   await A.page.click('#ask .stopGo'); await A.page.click('#stopA');
   await until(B.page, () => pairState().link.votes[0].stop === 1 && !document.getElementById('noticeGo').hidden, 'B told A wants to stop');
@@ -435,19 +438,10 @@ try {
     }
   });
   await shot(A.page, 'a-end-en'); await shot(B.page, 'b-end-tr-320');
-  // Either player may fill in the other's details. B does it for A from the hub (A has given none yet).
-  await ok('B fills in A\'s details from the end hub and is back on the hub with the row ticked', async () => {
-    assert.ok(await shown(B.page, '#fillRow')); assert.match(await B.page.textContent('#fillRow'), /Ada/);
-    await B.page.click('#fillRow'); await until(B.page, () => pairState().screen === 'about', 'B on the details card');
-    assert.match(await B.page.textContent('#aboutTitle'), /Ada/);
-    await shot(B.page, 'b-fill-tr-320');
-    await B.page.locator('#ages .chip').nth(1).click(); await B.page.click('#aboutSave');
-    await until(B.page, () => pairState().screen === 'end' && pairState().hub.fill === true, 'B back on the hub');
-    assert.ok(await P(B.page, () => document.getElementById('fillRow').classList.contains('seen')));
-  });
+  // Filling in for the other player only shapes this phone's own ideas, so B, whose phone shows none, is not offered it.
+  await ok('B, whose phone shows no ideas, is not offered to fill in A\'s details', async () => assert.equal(await shown(B.page, '#fillRow'), false));
 
-  // A goes on: what we found out and back; then her sheet about B, which first asks the few facts about herself (B
-  // filled some in: the card says so, and what A enters herself is what stays).
+  // A goes on: what we found out and back; then her sheet about B, which first asks the few facts about herself.
   await A.page.click('#learnedGo'); await until(A.page, () => pairState().screen === 'learned', 'learned');
   await shot(A.page, 'a-learned-en');
   await A.page.click('#learnedNext'); await until(A.page, () => pairState().screen === 'end' && pairState().hub.learned, 'A back on the hub');
@@ -457,17 +451,16 @@ try {
   });
   await shot(A.page, 'a-end-ticked-en');
   await A.page.click('#sheetLater'); await until(A.page, () => pairState().screen === 'about', 'about');
-  await ok('details the other player filled in are marked as theirs, and A\'s own entry replaces them', async () => {
-    assert.ok(await shown(A.page, '#aboutNote')); assert.match(await A.page.textContent('#aboutNote'), /Bo/);
+  await ok('A enters her own details, and the card says how they travel', async () => {
+    assert.equal(await shown(A.page, '#aboutNote'), false); assert.match(await A.page.textContent('#aboutSub'), /locked/);
     await A.page.locator('#ages .chip').nth(2).click(); await A.page.locator('#tags .chip').nth(3).click();
     await A.page.click('#aboutSave'); await until(A.page, () => pairState().screen === 'sheet', 'sheet');
     const kept = await P(A.page, () => JSON.parse(localStorage.getItem('pair:me:v1')).details);
     assert.ok(kept && kept.tags.includes('cooks') && kept.age, JSON.stringify(kept));
   });
   await shot(A.page, 'a-sheet-en');
-  await ok('A\'s details reach B (sealed), and B keeps them with the pair; B is no longer offered to fill them in', async () => {
+  await ok('A\'s details reach B (sealed), and B keeps them with the pair', async () => {
     await until(B.page, () => (JSON.parse(localStorage.getItem('pair:pairs:v1'))?.pairs[0]?.details?.tags ?? []).includes('cooks'), 'B has A\'s details');
-    await until(B.page, () => document.getElementById('fillRow').hidden, 'B\'s fill row is gone');
   });
   const bScreens = [];
   await B.page.exposeFunction('__seen', s => bScreens.push(s));
@@ -531,14 +524,15 @@ try {
     // While A waits, A fills in B's details (B has given none): from the wait screen, and back to it.
   steps2[0].push(async when => {
       if (when !== 'a') return;
-      await ok('A fills in B\'s details from the wait screen and is back on the wait screen; they go to B sealed', async () => {
+      await ok('A fills in B\'s details from the wait screen and is back on the wait screen; they stay on A\'s phone', async () => {
         await until(A.page, () => document.getElementById('aboutGo').dataset.fill === '1' && document.getElementById('aboutGo').getClientRects().length > 0, 'the wait screen offers to fill in for B');
         assert.match(await A.page.textContent('#aboutGo'), /Bo/);
         await A.page.click('#aboutGo'); await until(A.page, () => pairState().screen === 'about', 'A on the details card');
         await A.page.locator('#ages .chip').nth(3).click(); await A.page.click('#aboutSave');
         await until(A.page, () => pairState().screen === 'wait', 'A back on the wait screen');
         await until(B.page, () => true, 'B'); await wait(400);
-        assert.ok(B.net.wire.some(([dir, text]) => { const q = JSON.parse(text); return dir === 'got' && q.t === 'm' && q.s === 0 && q.m[0] === net.FILL; }), 'no sealed details reached B');
+        assert.ok(!B.net.wire.some(([dir, text]) => { const q = JSON.parse(text); return dir === 'got' && q.t === 'm' && q.m[0] === 8; }), 'filled-in details reached B');
+        assert.ok(await P(A.page, () => Object.values(JSON.parse(localStorage.getItem('pair:filled:v1')).pairs).some(d => d.age)), 'A\'s phone did not keep them');
         assert.equal(await P(B.page, () => JSON.parse(localStorage.getItem('pair:me:v1')).details), null, 'what A filled in was written over B\'s own details');
       });
   });
@@ -585,8 +579,8 @@ try {
   await B.page.click('#clubGo');
   await until(B.page, () => !document.getElementById('clubOpen').hidden, 'B joined the club');
   await ok('club (server mocked): made on A with a name of animals only, joined on B by the code A sent, both open /today/?club=CODE', async () => {
-    assert.equal(A.club[0]?.path, 'new'); assert.ok(!/Ada|Bo\b/.test(A.club[0].body.name), A.club[0].body.name);
-    assert.equal(B.club[0]?.path, CLUB);
+    assert.equal(A.club[0]?.path, 'make'); assert.ok(!/Ada|Bo\b/.test(A.club[0].body.name), A.club[0].body.name);
+    assert.equal(B.club[0]?.path, 'join'); assert.equal(B.club[0].body.c, CLUB);
     for (const X of [A, B]) assert.match(await P(X.page, () => document.getElementById('clubOpen').href), new RegExp(`/today/\\?club=${CLUB}`));
     const all = [...A.net.wire, ...B.net.wire].map(w => w[1]).join('\n');
     assert.ok(!all.includes(CLUB), 'the club code went over the table in the clear');
@@ -612,6 +606,10 @@ try {
   for (const X of [A, B]) await X.page.waitForURL(/\/small\/pitch\/\?/, { timeout: 15000 });
   const rooms = [A, B].map(X => new URL(X.page.url()).searchParams.get('room'));
   await ok('follow: both phones opened Paper Pitch with the same fresh room code', async () => { assert.match(rooms[0], /^[A-Z]{4}$/); assert.equal(rooms[1], rooms[0]); assert.notEqual(rooms[0], code); });
+  // From here on the frames are Paper Pitch's, whose table shows the name on its card to the friend once Join is tapped.
+  const ours = [A, B].map(X => X.net.wire.map(w => w[1]).join('\n')).join('\n');
+  // Paper Pitch waits for a tap on Join before it sends anything (its review fix of 2026-12-07); the code is filled in.
+  for (const X of [A, B]) { await until(X.page, () => window.__pitch?.screen === 'friend' && document.getElementById('joinCode').value.length === 4, `${X.name}: the code is filled in`); await X.page.click('#joinTable'); }
   await both(() => window.__pitch?.room?.status === 'live' && document.querySelectorAll('#score .seat-light.on').length === 2, 'seated at the pitch table', undefined);
   await ok('follow: both are seated at one Paper Pitch table', async () => {
     const seats = await Promise.all([A, B].map(X => P(X.page, () => window.__pitch.room.seat)));
@@ -623,13 +621,14 @@ try {
     await wait(1500);
     const sent = JSON.stringify([...A.lab.sent, ...B.lab.sent]);
     for (const w of ['"round"', '"argue"', '"promo"', '"club"', '"stop"', '"poke"', '"fun"', '"cues"', '"again":true']) assert.ok(sent.includes(w), `no ${w} in the lab records`);
+    assert.doesNotMatch(sent, /"(about|age|gender|tags|details)":/, 'the About you form reached the lab');
     // Just for fun: each phone's pick is in its own records, by question and option id, with that phone's seat.
     const funOf = X => X.lab.sent.filter(r => r.game === 'pair' && r.kind === 'run').flatMap(r => r.data.events ?? []).filter(e => e.type === 'fun');
     for (const [X, seat] of [[A, 0], [B, 1]]) { const fun = funOf(X); assert.ok(fun.length >= 1 && fun.every(e => Object.keys(e.data).sort().join() === 'ch,ms,o,p,q' && e.data.p === seat && typeof e.data.q === 'string' && typeof e.data.o === 'string'), `${X.name}: ${JSON.stringify(fun)}`); }
     for (const w of ['Ada', '"Bo"', 'teal', 'violet', CLUB, pairTable.pair, `"${code}"`, `room=${code}`, `"${pairTable.code}"`, `room=${pairTable.code}`, `"${rooms[0]}"`]) assert.ok(!sent.includes(w), `${w} in the lab records`);
   });
-  await ok('the server never got a name, colour or detail: no frame from either phone holds one in the clear', async () => {
-    const all = [...A.net.wire, ...B.net.wire].map(w => w[1]).join('\n');
+  await ok('the server never got a name, colour or detail: no frame of this game from either phone holds one in the clear', async () => {
+    const all = ours; assert.ok(all.length > 1000, 'no frames were read');
     for (const w of ['Ada', '"Bo"', 'teal', 'violet', 'cooks']) assert.ok(!all.includes(w), w);
   });
   await ok(`the screen rule held on every screen looked at (${views.length} views)`, async () => {

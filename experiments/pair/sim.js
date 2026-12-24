@@ -259,12 +259,10 @@ export function result(g, option = () => null) {
 }
 
 // ---------------------------------------------------------------- the lab
-// What the game lab is told. Only ids from fixed lists (questions, options, styles, details), numbers and true/false:
+// What the game lab is told. Only ids from fixed lists (questions, options, styles), numbers and true/false:
 // never a name, a colour, a code, a seed or a pair id, and nothing anyone typed. On two phones only this phone's seat.
-export const aboutIds = (d, by = 'self') => (d ? { age: d.age || '', gender: d.gender || 'n', tags: d.tags.slice(), by } : null);
-export function labStart(g, { mode, seats = [0, 1], filled = [null, null] }) {
-  return { mode, flow: g.flow, n: g.qs.length, about: seats.map(s => aboutIds(g.details[s]) ?? aboutIds(filled[s], 'other')) };
-}
+// Nothing from the About you form either: age, gender and what fits a player stay out of every record (owner, 2026-12-24).
+export const labStart = (g, { mode }) => ({ mode, flow: g.flow, n: g.qs.length });
 // again: this question was asked of these two before (g.again); was: whether this player's guess was right that time
 // (true, false, or null when this phone does not know).
 export function labRound(g, i, s, mode, was = null) {
@@ -304,8 +302,17 @@ export const labSummary = g => { const r = result(g); return { score: r.score, o
 // ---------------------------------------------------------------- the cheat sheet
 // The cheat sheet for player `viewer`: about the OTHER player. First what they picked that the viewer did not guess
 // (the surprises), then the rest of their own picks that carry ideas, then one line for each detail they ticked
-// ('d.<tag>'), then one line from their play style ('c.<style>'), then details the viewer filled in for them that they
-// did not give themself ('f.<tag>', after their own). Option ids, so kept notes follow the language.
+// ('d.<tag>') or, when they gave none, that the viewer filled in for them ('f.<tag>'), then one line from their play style
+// ('c.<style>'): a small phone shows only the first of these lines, so what somebody ticked comes first. Option ids, so
+// kept notes follow the language.
+// Gender picks the gift (owner, 2026-12-24): for a woman or a man each detail line is the one written for that gender
+// ('d.f.<tag>'), and with nothing ticked there is one general line ('d.f'). "Another" and "prefer not to say" keep the
+// plain lines. All of it is worked out here, on the phone that shows the sheet.
+export function detailIds(d, kind, option) {
+  const by = d && (d.gender === 'f' || d.gender === 'm') ? `${kind}.${d.gender}` : '';
+  const ids = tagsOf(d).map(t => (by && option(`${by}.${t}`) ? `${by}.${t}` : `${kind}.${t}`));
+  return (ids.length || !by ? ids : [by]).filter(id => option(id));
+}
 export function sheetFor(g, viewer, option, filled = null, clues = {}) {
   const about = 1 - viewer, missed = [], rest = [];
   g.picks.forEach((p, i) => {
@@ -316,10 +323,9 @@ export function sheetFor(g, viewer, option, filled = null, clues = {}) {
   // A pick with a small clue (they chose it again, or at once) comes first within its group.
   const first = list => [...list.filter(id => clues[id]), ...list.filter(id => !clues[id])];
   const out = [...new Set([...first(missed), ...first(rest)])];
-  const own = tagsOf(g.details[about]);
-  for (const t of own) if (option('d.' + t)) out.push('d.' + t);
+  out.push(...detailIds(g.details[about], 'd', option));
+  if (!g.details[about]) out.push(...detailIds(filled, 'f', option));
   if (answered(g, about) && option('c.' + cues(g, about).style)) out.push('c.' + cues(g, about).style);
-  if (!g.details[about]) for (const t of tagsOf(filled)) if (!own.includes(t) && option('f.' + t)) out.push('f.' + t);
   return out;
 }
 
