@@ -332,12 +332,14 @@ const TAKE_FIELDS = ['p', 'w', 'pk', 'tk', 'pg', 'tp', 'had'];
 // finds that content here and finishes the take, or finds something else and asks the player: with `pend` a game here
 // may be half the account's copy, so it is never sent on the record's word.
 const pending = (slug, v, h, group, mark, now) => ({ v, h, t: now, ...siteRecord(slug, group), ...mark, pend: true });
-// The base of the site group's merge. After a take that was cut off, a setting still as it was before the take was not
-// written yet: it is not this device's change.
+// The base of the site group's merge. After a take that was cut off, only a setting that holds the taken value was
+// written for sure. For any other the base is its value from before the take: still the same here means not written yet, so
+// the account's comes in; changed here since means both sides changed, so lists combine and clubs may ask. A setting put
+// back to its value from before the take looks not written, and the account's comes in.
 const siteBase = (R, here) => {
-  if (!R?.pend || !R.k) return R?.k ?? null;
-  const base = { ...R.k }, now = keyHashes(here), was = R.pk ?? {};
-  for (const key of new Set([...Object.keys(base), ...Object.keys(was)])) if (now[key] === was[key]) { if (key in was) base[key] = was[key]; else delete base[key]; }
+  if (!R?.pend || !R.k || !R.pk) return R?.k ?? null;
+  const base = { ...R.k }, now = keyHashes(here);
+  for (const key of new Set([...Object.keys(base), ...Object.keys(R.pk)])) if (now[key] !== R.k[key]) { if (key in R.pk) base[key] = R.pk[key]; else delete base[key]; }
   return base;
 };
 // Tells an open page of the game a take just wrote to reload (kit/took.js), so its old state is not written back. Best

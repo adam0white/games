@@ -1724,3 +1724,21 @@ test('a pass or a pick that waited while another tab signed out asks the server 
     assert.deepEqual(srv.log, []);
   }
 });
+
+test('a list changed here after a take was cut off before it is combined, and clubs ask', async () => {
+  const clubs = (...cs) => JSON.stringify({ v: 1, list: cs.map(c => ({ c, k: 'k'.repeat(16) + c[0], n: `Club ${c[0]}` })) });
+  const start = { 'aa:first': '1', 'hub:opened': JSON.stringify({ lantern: 100 }), 'kit:clubs': clubs('AAAAAAAA'), 'kit:lang': 'en' };
+  const s = server(), a = signedIn(start), b = signedIn(start); await sync(a, s); await sync(b, s); await sync(a, s);
+  a.setItem('hub:opened', JSON.stringify({ lantern: 100, vine: 200 })); a.setItem('kit:lang', 'tr'); await sync(a, s);
+  await dies(b, 'kit:lang', () => sync(b, s));
+  b.setItem('hub:opened', JSON.stringify({ lantern: 900 })); // the root page notes a visit
+  assert.deepEqual((await sync(b, s)).choices ?? [], []); await sync(a, s);
+  for (const got of [a.getItem('hub:opened'), b.getItem('hub:opened'), (await s.body('site')).localStorage['hub:opened']]) assert.deepEqual(JSON.parse(got), { lantern: 900, vine: 200 });
+
+  a.setItem('kit:clubs', clubs('AAAAAAAA', 'BBBBBBBB')); a.setItem('kit:lang', 'de'); await sync(a, s);
+  await dies(b, 'kit:lang', () => sync(b, s));
+  b.setItem('kit:clubs', clubs('AAAAAAAA', 'CCCCCCCC'));
+  const out = await sync(b, s);
+  assert.deepEqual(out.choices, ['site'], 'the player is asked');
+  assert.deepEqual(JSON.parse((await s.body('site')).localStorage['kit:clubs']).list.map(x => x.c), ['AAAAAAAA', 'BBBBBBBB'], 'the club joined there is still in the account');
+});
