@@ -1899,7 +1899,7 @@ A playtest called the game unplayable by keyboard. The keys existed (digits, arr
 
 - After a key press the spots carry the numbers that choose them. A tap or a click takes the numbers away, so touch play looks as before.
 - While the field has keyboard focus, one line on the floor of the field names the keys (`keys` in words.js, `kit/keys.js`).
-- Enter on the field goes to the chosen spot's first button. Before, reaching it took several Tabs past Pause and the training card.
+- Enter on the field goes to the chosen spot's first button. Before, reaching it took several Tabs past Pause and the training card. A digit brings focus back to the field, so the next spot works the same way.
 - Choosing a spot by key says its number and what stands there ("Spot 3: empty") to a screen reader.
 - Tab reaches the field only during play.
 - Turkish pool buttons say "Akıncı" and "İşaretçi", one of each like "Yutucu". The plurals were cut off at 390 px.
