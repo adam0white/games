@@ -260,7 +260,7 @@ export function ropeCallout(state, seat, name, lang) {
 
 function lossTip(id, layout) {
   if (!id || (id !== "practice" && !beatenBots.has(id)) || setting?.get("botTips") === "off") return "";
-  const key = "cue-" + id + (id === "rival" && layout === "short-sugar" ? "-short-sugar" : "");
+  const key = "cue-" + id + (id === "rival" && layout === "short-sugar" ? "-short-sugar" : state?.lesson === 2 ? "-2" : "");
   return lobbyWords[lang][key] ?? lobbyWords[lang]["cue-" + id] ?? "";
 }
 async function loadBeatenBots(known) {
@@ -429,7 +429,7 @@ function mountNotice(capture) {
 function recordingMode() {
   if (connection?.recordingMode) return connection.recordingMode;
   return state.mode === "practice"
-    ? { mode: "haul-practice", rivalMode: "practice", ratingEligible: false }
+    ? { mode: "haul-practice", rivalMode: "practice", ratingEligible: false, coachLesson: state.lesson ?? 1 }
     : { mode: "haul", rivalMode: "rival" };
 }
 function beginRecord(resume = false, rematch = false) {
@@ -898,7 +898,7 @@ function update() {
   const name = opponentName(), id = botId();
   $("rules-strip").hidden = casualFinished + arenaFinished >= 3 || Boolean(state?.result) || (state?.tick ?? 0) > 6 * HZ;
   $("rules-strip").textContent = w.rules;
-  const habit = beatenBots.has(id) || id === "practice" ? "line-" + id : "hiddenHabit";
+  const habit = beatenBots.has(id) || id === "practice" ? "line-" + id + (state?.lesson === 2 ? "-2" : "") : "hiddenHabit";
   const note = lostWithoutFrame ? lossTip(id, state?.layout) : id && !state?.result && lobbyWords[lang][habit];
   $("bot-note").hidden = !note;
   $("bot-note").dataset.lossTip = String(lostWithoutFrame && Boolean(note));
@@ -1009,7 +1009,10 @@ function update() {
       tick === null || partialRope ? "" : w.movedAt(name, Math.floor(tick / HZ)),
       underCrewed ? w.sendMore(name, id === "practice" && Math.floor(state.difficulty.unlockTick / HZ)) : "",
     ].filter(Boolean).join(" ") : "";
-    $("loss-tip").textContent = lost ? (!id && !underCrewed ? w.compareRope : lossTip(id, state.layout)) : "";
+    // Only the match inside this page has a second lesson; a table's Coach keeps to the first.
+    const next = activeMode === "practice" && !state.lesson && state.result.winner === seat && !state.series?.finished;
+    $("loss-tip").textContent = lost ? (!id && !underCrewed ? w.compareRope : lossTip(id, state.layout))
+      : next ? `${name} · ${lobbyWords[lang].nextLesson}` : "";
   }
 }
 translate();

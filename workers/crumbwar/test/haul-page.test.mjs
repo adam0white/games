@@ -1713,3 +1713,27 @@ for (const [lang, limit, leave] of [['en', /20 rematches/i, /leave/i], ['tr', /2
     assert.equal(el('more-games').target, '_top');
   });
 }
+
+test("after a first win Coach says what changes, plays it in the rematch and teaches its own answer", async t => {
+  const p = await page(t, { search: "?mode=practice", lobbyClick: "practice" });
+  const text = id => p.doc.getElementById(id).textContent;
+  await p.waitForPracticeFrame();
+  assert.match(text("bot-note"), /four ants, then six/);
+  p.advancePractice(4 * 20);
+  moveSlider(p, 12, "change");
+  p.advancePractice(2000);
+  assert.equal(text("result"), "You win.");
+  assert.equal(text("loss-tip"), "Coach · Well pulled. Next match I send twelve ants at eight seconds, not six.");
+  p.click("language");
+  assert.match(text("loss-tip"), /^Antrenör · İyi çektin\. .*on iki karınca/);
+  p.click("language");
+  await rematchReady(p);
+  p.click("rematch");
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.match(text("bot-note"), /then twelve at eight seconds/);
+  p.advancePractice(2000);
+  assert.equal(text("result"), "Coach wins.");
+  assert.match(text("loss-tip"), /^Send twelve ants at four seconds/);
+  const runs = await flush(p.received, 2);
+  assert.deepEqual(runs.map(run => run.data.start.coachLesson), [1, 2]);
+});
