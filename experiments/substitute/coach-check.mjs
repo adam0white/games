@@ -219,7 +219,7 @@ await scene('somebody new: a chapter and a player each get a card once', async (
   const c = await coach({ storage:at(CHAPTERS[2].steps[0], { met:MET.filter(k => k !== 'hounds') }) }); c.click('go');
   assert.equal(c.screen(), 'meet'); assert.match(c.text('meetTitle'), /Hounds/); assert.equal(c.text('meetSay'), tables.en.cap_hounds); c.click('meetGo'); assert.equal(c.screen(), 'play');
   const p = await coach({ storage:at(STEPS.find(s => s.joins === 1).id, { met:MET.filter(k => k !== 'p1') }) }); p.click('go');
-  assert.equal(p.screen(), 'meet'); assert.match(p.text('meetTitle'), /Nil joins the team/); assert.match(p.text('meetSay'), /Efe and I are not talking/); p.click('meetGo'); assert.equal(p.screen(), 'play');
+  assert.equal(p.screen(), 'meet'); assert.match(p.text('meetTitle'), /Nil joins the team/); assert.doesNotMatch(p.text('meetSay'), /not talking/); assert.ok(STEPS.findIndex(s => s.at.sore) > STEPS.findIndex(s => s.joins === 1)); assert.match(STEPS.find(s => s.at.sore).line.en, /angry with Efe/, 'said where it begins'); p.click('meetGo'); assert.equal(p.screen(), 'play');
   const q = await coach({ storage:p.storage }); q.click('go'); assert.equal(q.screen(), 'play');
   // Who joins after a puzzle stands on the card of that puzzle and is not shown again.
   const id = STEPS.find(s => s.joins === 4).id, e = await coach({ storage:at(before(id).at(-1), { met:MET.filter(k => k !== 'p4') }) }); enter(e); win(e);
@@ -369,7 +369,7 @@ await scene('S1: a play made with recording off keeps its whole run unsent, also
 });
 await scene('S2: the last play, the end of the run and what it brings are one write', async () => {
   for (const [id, end] of [[first, win], [m1, winMatch], [m1, lose]]) {
-    const storage = counting(at(id, { met:MET })), p = await coach({ storage }); enter(p); if (end === winMatch) { win(p, 1); if (p.pitch().state.outcome) continue; }
+    const storage = counting(at(id, { met:[...MET, 'less-long', 'less-pace', 'less-vision', 'less-shield'] })), p = await coach({ storage }); enter(p); if (end === winMatch) { win(p, 1); if (p.pitch().state.outcome) continue; }
     const s = p.pitch().state; if (s.puzzle || end === winMatch) storage.log.length = 0;
     if (end === win) for (const m of answer(s)) p.pitch().move(m); else if (end === winMatch) p.pitch().move(choose(s)); else while (!p.pitch().state.outcome) { storage.log.length = 0; p.pitch().play(holds(p.pitch().state)); }
     const plays = end === win ? p.pitch().state.moves.length : 1; assert.ok(storage.log.length === plays || !s.puzzle && storage.log.length === plays + 1 && !p.save().look, id);      // the end of the search for a moment is a write of its own
@@ -469,7 +469,7 @@ function certain(id, want) {
 }
 if (path.settled) await scene('a match that can no longer be won goes on, and the line on the pitch says it once: play on, or try again', async () => {
   const run = certain(m1, 'lost'); assert.ok(run, 'no such match found'); const ready = async () => { const p = await coach({ storage:at(m1, { met:MET, open:{ [run.slot]:run } }) }); p.click('go'); for (let i = 0; i < 3000 && !p.pitch().news; i++) await p.frames(1); assert.equal(p.screen(), 'play', 'the match is not stopped'); assert.ok(p.pitch().news); return p; };
-  const p = await ready(); assert.match(p.pitch().news.text, /^(2 plays left\. That is not enough|Since play \d+ this match)/); assert.equal(p.pitch().news.label, tables.en.tryAgain); p.pitch().news = null; assert.equal(p.pitch().state.turn, run.moves.length); assert.ok(p.save().open[run.slot]);
+  const p = await ready(); assert.match(p.pitch().news.text, /^You need (one goal|\d goals)( and have 2 plays left\. That is not enough\.|, and no orders win it in 2 plays\.)/); assert.equal(p.pitch().news.label, tables.en.tryAgain); p.pitch().news = null; assert.equal(p.pitch().state.turn, run.moves.length); assert.ok(p.save().open[run.slot]);
   p.pitch().opts.onMenu(); assert.ok(p.seen('finish')); p.click('resume'); await p.frames(20); assert.equal(p.pitch().news, null, 'it is said once'); p.pitch().play(holds(p.pitch().state)); await p.frames(20); assert.equal(p.screen(), 'play'); assert.equal(p.pitch().news, null, 'it is said once'); p.pitch().play(holds(p.pitch().state)); assert.equal(p.screen(), 'end'); assert.ok(!p.text('report').includes('You ended it')); assert.equal(path.failed(p.save().p, m1), 1);
   const q = await ready(); q.pitch().news.on(); through(q); assert.equal(q.screen(), 'play'); assert.equal(q.pitch().state.turn, 0); assert.equal(path.failed(q.save().p, m1), 1);
   const r = await ready(); while (!r.pitch().state.outcome) r.pitch().play(holds(r.pitch().state)); for (let i = 0; i < 3000 && !r.save().moment; i++) await r.frames(1); assert.ok(r.save().moment, 'the end card has the moment'); assert.equal(path.failed(r.save().p, m1), 1);
@@ -713,6 +713,26 @@ await scene('R4: the talk shows who starts the next match for certain, and the h
     for (const b of faces) { const who = ['Efe','Nil','Umut','Kaan','Ela'].findIndex(n => b.textContent.startsWith(n)), n = [2,1,1,2,1][who]; assert.ok(b.textContent.includes('♥'.repeat(n) + '♡'.repeat(3 - n)), b.textContent); assert.match(b.getAttribute('aria-label'), new RegExp(lang === 'en' ? n + ' of 3 hearts' : '3 kalpten ' + n)); }
   }
 });
+await scene('who has to make room for those who start for certain is named', async () => {
+  for (const lang of ['en','tr']) { const done = before('m5'), p = await coach({ query:'?lang=' + lang, storage:store({ met:MET, lineup:[0,1,3] }, { done, hearts:[2,1,1,2,1], sore:[-1,-1,-1,-1,-1], talk:true, wins:2 }) }); p.click('go'); assert.equal(p.screen(), 'talk');
+    assert.match(p.text('talkMust'), /Ela.*Kaan/); p.click('talkSkip'); assert.equal(p.screen(), 'before'); const on = [0,1,2,3,4].filter(i => p.$('pick-' + i)?.getAttribute('aria-pressed') === 'true'); assert.deepEqual(on, [0,1,4], 'and it is he who sits there'); }
+  // After a real win the match before is known. Whoever is named is one of those who played it and is not on the page now.
+  for (const [was, next] of [['m1','m2'], ['m2','m3']]) { const s = path.setup({ ...path.fresh(), done:before(was) }, was, { seed:1 }), p = await coach({ storage:store({ met:MET, lineup:was === 'm1' ? [] : s.on.slice() }, { done:[...before(next)], sore:[-1,-1,-1,-1,-1], talk:true, wins:1, last:{ id:was, did:[[],[],[],[],[]] } }) }); p.click('go'); assert.equal(p.screen(), 'talk'); const text = p.text('talkMust'), names = ['Efe','Nil','Umut','Kaan','Ela'], on = STEPS.find(x => x.id === next).at.on, out = s.on.filter(i => !on.includes(i)); assert.ok(out.length); const [first, second] = text.split(' next match. '); assert.ok(second, text); for (const i of out) assert.ok(second.includes(names[i]), text); for (const i of on) assert.ok(!second.includes(names[i]), text); }
+});
+await scene('a sentence that a card has gained is announced once, in one line', async () => {
+  for (const lang of ['en','tr']) { const Y = tables[lang], id = 'm3', skip = before('m4').filter(x => x !== '4.1'), want = Y.cardNew.replace('{name}', 'Umut').replace('{text}', Y.cardShield), help = p => { p.click('go'); for (const b of ['talkSkip','meetGo']) if (p.screen() !== 'before' && p.seen(b)) p.click(b); assert.equal(p.screen(), 'before'); return p.text('whoHelp'); };
+    const can = p => p.$('pick-2').textContent, open = (storage, d) => coach({ query:'?lang=' + lang, storage }), sum = { hearts:[1,1,1,1,1], sore:[-1,-1,-1,-1,-1] };
+    const p = await open(store({ met:MET }, { ...sum, done:before(id) })); assert.ok(!help(p).includes(Y.cardShield)); const old = can(p); assert.ok(p.save().met.includes('less-shield'));
+    const late = { ...sum, done:skip, passed:['4.1'] }, q = await open(store({ met:p.save().met }, late)); assert.equal(help(q), want); assert.notEqual(can(q), old); { const x = [0,1,2,3,4].find(i => q.$('pick-' + i)?.getAttribute('aria-pressed') === 'true' && !STEPS.find(s => s.id === 'm4').must?.includes(i)); q.click('pick-' + x); q.click('pick-' + x); } if ([0,1,2,3,4].filter(i => q.$('pick-' + i)?.getAttribute('aria-pressed') === 'true').length === 3) assert.equal(q.text('whoHelp'), want, 'also after a choice');
+    const r = await open(store({ met:q.save().met }, late)); assert.ok(!help(r).includes(Y.cardShield), 'once'); const n = await open(store({ met:MET }, late)); assert.ok(!help(n).includes(Y.cardShield), 'a save that never saw the other card'); const done = before('m4'), l = await open(store({ met:p.save().met }, { ...sum, done })); assert.ok(STEPS.some(s => s.teaches === 'shield' && done.includes(s.id))); assert.ok(!help(l).includes(Y.cardShield), 'the lesson has told it'); const far = await open(store({ met:p.save().met }, { ...sum, hearts:[1,1,2,1,1], done })); assert.equal(help(far), Y.cardNew.replace('{name}', 'Umut').replace('{text}', Y.cardFar), 'the second heart'); }
+});
+await scene('a complaint about a match names the match, so that it is not said of the drill just played', async () => {
+  let n = 0; for (const [i, list] of path.SAYS.entries()) for (const x of list) if (['ignored','bench'].includes(x[0])) { n++; assert.match(x[1].en, /match we won/, i + ' ' + x[1].en); assert.match(x[1].tr, /[Kk]azandığımız maç/, i + ' ' + x[1].tr); assert.ok(x[1].en.length <= 120 && x[1].tr.length <= 120); } assert.equal(n, 20);
+});
+await scene('from which row each of them shoots, and that Efe does not pass up there, is said before the first match', async () => {
+  const st = STEPS.find(s => s.id === '1.6'); assert.ok(STEPS.indexOf(st) < STEPS.findIndex(s => s.id === m1)); assert.match(st.line.en, /Efe shoots from row 3, the others only from row 4/); assert.match(st.line.tr, /Efe 3\. sıradan.*ötekiler ancak 4\. sıradan/); assert.match(st.win.en, /from row 3 on Efe shoots, but does not pass/); assert.match(st.win.tr, /Efe 3\. sırada ve ileride şut çeker, pas vermez/);
+  assert.match(tables.en.hi4, /pass only where a team-mate is within two steps/); assert.match(tables.en.can4, /passes only/);
+});
 await scene('R4: a moment from a won match is an extra below the way on; from a match not won it comes first', async () => {
   for (const won of [false, true]) {
     const state = path.setup({ ...path.fresh(), done:before(m1) }, m1, { seed:1 }), p = await coach({ storage:store({ met:MET, moment:{ uid:'m', step:m1, state, plays:2, aim:'score', turn:1 } }, { done:won ? [...before(m1), m1] : before(m1) }) });
@@ -771,7 +791,7 @@ await scene('R4: after "You can finish now" and Play on, a match that is then ce
       if (!x.outcome && x.goals[0] <= x.goals[1] && tried++ < 1500 && verdictOf(x) === 'lost') hit = { id, from, s, list }; } }
   assert.ok(hit, 'no such match, tried ' + tried);
   const { moves, args, ...now } = hit.s, run = { uid:'t', slot:'step:' + hit.id, kind:'step', step:hit.id, tries:1, from:hit.from, moves, now, rev:'a.1', at:1 }, p = await coach({ storage:at(hit.id, { met:MET, open:{ [run.slot]:run } }) }); p.click('go');
-  const wait = async () => { for (let i = 0; i < 6000 && p.screen() !== 'early'; i++) await p.frames(1); return p.screen(); }; assert.equal(await wait(), 'early'); assert.equal(p.text('earlyTitle'), tables.en.earlyStill); p.click('earlyOn'); assert.equal(p.screen(), 'play'); for (const calls of hit.list) { p.pitch().play(calls); await p.frames(400); } for (let i = 0; i < 6000 && !p.pitch().news; i++) await p.frames(1); assert.equal(p.screen(), 'play'); assert.match(p.pitch().news.text, /cannot be won any more|not enough for a win/);
+  const wait = async () => { for (let i = 0; i < 6000 && p.screen() !== 'early'; i++) await p.frames(1); return p.screen(); }; assert.equal(await wait(), 'early'); assert.equal(p.text('earlyTitle'), tables.en.earlyStill); p.click('earlyOn'); assert.equal(p.screen(), 'play'); for (const calls of hit.list) { p.pitch().play(calls); await p.frames(400); } for (let i = 0; i < 6000 && !p.pitch().news; i++) await p.frames(1); assert.equal(p.screen(), 'play'); assert.match(p.pitch().news.text, /no orders win it in|That is not enough\./);
 });
 // ----- rules 6 on the page -----
 await scene('rules 6: what changed is told once to somebody who has played before, never to somebody new, and nothing is lost', async () => {

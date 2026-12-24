@@ -20,15 +20,16 @@ import { words } from './touch-words.js';
 //   An order that is refused stands until the player chooses: what he does instead, or another move. Play waits for that, so nobody is ever made to do what he refuses.
 //   In a puzzle Back goes to the last position from which it can still be solved; p.backBy() says how many plays that is.
 //   p.state()  p.back()  p.busy()  p.close()  p.dispose()   p.hint(level or { text, k, order, i }, or a list of those; i is a man of theirs, for a text without a player of ours) -> true when it showed something. A list points at its next order when the one before is given.
+//   opts.told(key), opts.tell(key): whether a line that explains something once ('legs', 'heart', 'near') has been read, and that it has.
 //   p.refresh()   after a change of language or setting
 //   p.stop()  p.go()   while the pitch is not shown: nothing is drawn, the graphics card is freed, a film is over at once and onEnd waits for go(). open() and back() start it again.
 // Texts have one place each. Above the pitch: the score, then one line with an explanation, an answer or the last result, gone at the next touch. Below: the three orders and the forecast. On the pitch: only names and the words of places.
 const A = (a, i) => a.indexOf(i), html = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
 const name = id => squad[id].name;
 const BACK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/></svg>';
-let several = 0, legsAt = null, keeperAt = null, jobsAt = null;      // plays with two orders or more; the states at which the line explained stamina and the keeper, once each
+let several = 0, keeperAt = null, jobsAt = null;      // plays with two orders or more; the state at which the line explained the keeper, once
 let spentAt = null;      // the state at which the line said that the bench is the cure for a player without stamina, once
-let heartDue = false, heartAt = null;      // a heart has changed; the state at which the line explained hearts, once
+const READ = 1500;      // a line that stood there for so long counts as read
 let taught = 0;      // how often the line has said how to give an order; after that it says who the chosen player is
 const COLS = 'KLMN', at = q => COLS[col(q)] + (row(q) + 1);      // the name of a square. Not A to D: A and B are their arrows
 const passTo = o => o.startsWith('pass') ? +o[4] : -1;
@@ -136,7 +137,7 @@ export function playScreen(root, opts = {}) {
   const media = matchMedia('(prefers-reduced-motion:reduce)'), calm = () => { const m = setting('motion'); return m === undefined || m === null ? media.matches : m === 'still' || m === false; };
   const snd = matchSound(() => !quiet());
   const box = document.createElement('div'); box.className = 'tch'; box.hidden = true;
-  box.innerHTML = `<header><button type="button" class="tch-score"></button><button type="button" class="tch-menu"><i></i><i></i><i></i></button></header>
+  box.innerHTML = `<header><button type="button" class="tch-score"></button><button type="button" class="tch-again" hidden></button><button type="button" class="tch-menu"><i></i><i></i><i></i></button></header>
 <div class="tch-line"><p></p></div>
 <div class="tch-board"><canvas aria-hidden="true"></canvas><svg class="tch-flat" aria-hidden="true"></svg><div class="tch-rows" aria-hidden="true"></div><div class="tch-grid" role="group"></div><div class="tch-over" aria-hidden="true"></div><div class="tch-big" aria-hidden="true"></div></div>
 <div class="tch-orders" role="group"></div>
@@ -152,7 +153,8 @@ export function playScreen(root, opts = {}) {
   $('rows').innerHTML = Array.from({ length:H }, (_, r) => `<b>${r + 1}</b>`).join('') + [...COLS].map(c => `<i>${c}</i>`).join('');
 
   let V = null, flat = false, T = words(lang()), s = null, t = null, view = {}, past = [], sub = null, calls = [], F = null, N = null, kept = null;
-  let sel = -1, hover = null, coming = -1, D = null, note = '', toast = null, fork = null, head = null, news = null, tips = [], look = -1, stopped = false, film = null, first = 0, box2 = [1, 1], places = [], pills = [], was = '', lens = [];
+  const due = { legs:false, heart:false }, told = new Set();      // stamina was used, a heart has changed: what the line still has to explain, and what it has explained. The page may keep the second (opts.told, opts.tell)
+  let sel = -1, hover = null, coming = -1, D = null, note = '', toast = null, fork = null, head = null, news = null, later = null, tips = [], look = -1, stopped = false, film = null, first = 0, box2 = [1, 1], places = [], pills = [], was = '', lens = [];
 
   // ----- the pitch: in 3D, or drawn from above where the browser has no WebGL 2 -----
   const settle = () => { const on = calm(); V?.calm(on); box.classList.toggle('still', on); };
@@ -195,7 +197,13 @@ export function playScreen(root, opts = {}) {
     const c = calls.slice(); if (hover && sel >= 0) c[sel] = hover.order;
     F = forecast(s, c, sub); N = next(s, c, sub); F.calls = c;
     // What a play brings when everybody who refuses does what he says instead. The forecast shows this one: a refused order cannot be played.
-    const real = c.map((o, k) => reply(t, k, o).action); kept = real.some((o, k) => o !== c[k]) ? { F:forecast(s, real, sub), N:next(s, real, sub), k:real.findIndex((o, k) => o !== c[k]) } : { F, N, k:-1 };
+    const real = instead(c); kept = real.some((o, k) => o !== c[k]) ? { F:forecast(s, real, sub), N:next(s, real, sub), k:real.findIndex((o, k) => o !== c[k]) } : { F, N, k:-1 };
+    if (real.some((o, k) => o !== F.asked[k].does)) { F = { ...kept.F, calls:c, asked:F.asked.map((a, k) => ({ ...a, does:real[k] })) }; N = kept.N; }      // the picture shows the same
+  }
+  // What each of them does when these orders are given and nobody insists. A pass that somebody would give of his own will, and that the other orders make impossible, is not offered: he stays.
+  function instead(c) {
+    const real = c.map((o, k) => reply(t, k, o).action); if (real.every((o, k) => o === c[k])) return real; const { events } = next(s, real, sub);
+    return real.map((o, k) => o !== c[k] && passTo(o) >= 0 && events.some(e => (e.t === 'noline' || e.t === 'cut') && e.k === k) ? 'hold' : o);
   }
   const did = (type, f = () => true) => Boolean(F?.events.some(e => e.t === type && f(e))), two = () => t.intent.acts.filter(a => a.act !== 'hold').length > 1;
   // The order a lesson still waits for. Play does not start before it is given.
@@ -248,14 +256,39 @@ export function playScreen(root, opts = {}) {
   const doing = (k, m) => m.n?.length ? T.does.block(who(k), '', 0, two() ? m.n.join('+') : '') : (T.does[m.what] ?? T.does.move)(...args(k, m.order));
   function refusal(k, o) {
     const r = reply(t, k, o); if (!r.cause) return null;
-    const target = isNaN(o) ? t.pos[k] : +o, y0 = passTo(o), far = r.cause !== 'alone' ? null : y0 >= 0 ? { q:who(y0), d:dist(t.pos[k], t.pos[y0]) } : slots(t).filter(y => y !== k).map(y => ({ q:who(y), d:dist(target, t.pos[y]), a:at(target) })).sort((a, b) => a.d - b.d)[0];
+    const target = isNaN(o) ? t.pos[k] : +o, y0 = passTo(o), far = r.cause !== 'alone' ? null : y0 >= 0 ? { y:y0, q:who(y0), d:dist(t.pos[k], t.pos[y0]) } : slots(t).filter(y => y !== k).map(y => ({ y, q:who(y), d:dist(target, t.pos[y]), a:at(target) })).sort((a, b) => a.d - b.d)[0];
+    if (far && !isNaN(calls[far.y])) far.goes = true;
     const late = r.cause !== 'alone' ? undefined : slots(t).find(y => y !== k && (passTo(o) < 0 || passTo(o) === y) && F?.events.some(e => e.t === 'move' && e.k === y && dist(target, e.at) <= NEAR));      // he will be near enough, but only after this play
     const c = r.cause, mate = r.cause === 'snub' ? t.sore[1] : -1, m = mate >= 0 ? name(mate) : '', j = A(t.on, mate), from = r.cause === 'greedy' ? shootRow(k) : mate === 0 && j >= 0 ? shootRow(j) : 3;
-    const end = late !== undefined ? T.ends.aloneLate : c === 'snub' && mate === 0 && j >= 0 ? T.ends.snubEfe : T.ends[c], act = passTo(r.action) >= 0 ? 'pass' : kind(t, k, r.action);
-    return { cause:r.cause, action:r.action, say:T.say[c](m, from, far), ends:end(who(k), he(k), late !== undefined ? who(late) : m, from, far) + (c === 'snub' && s.subs - (sub ? 1 : 0) > 0 ? T.ends.bench : ''), does:T.does[act](...args(k, r.action)) };
+    const all = calls.slice(); all[k] = o; const action = instead(all)[k], act = passTo(action) >= 0 ? 'pass' : kind(t, k, action), [way, q = m] = wayOut(k, o, c, { late, from, j }), more = way === 'snub+' ? T.ends.bench : '', end = way === 'snub+' || way === 'snub' ? mate === 0 ? T.ends.snubEfe : T.ends.snub : T.ends[way];
+    return { cause:c, action, way, say:T.say[c](m, from, far), ends:end(who(k), he(k), q, from, far) + more, does:T.does[act](...args(k, action)) };
+  }
+  // What ends a refusal, or what else he can do: only what the orders and the plays that are left allow. [a key of T.ends, a name for it]
+  function wayOut(k, o, c, { late, from, j }) {
+    const plays = s.limit - s.turn, subs = s.subs - (sub ? 1 : 0), ball = t.side === 0 && t.k === k, free = x => orders(t, k).includes(x) && !reply(t, k, x).cause, shoots = ball && free('shoot') && canScore(t);
+    const mate = () => { const x = ball ? slots(t).find(x => x !== k && free('pass' + x) && !passes(k, x).dead) : undefined; return x === undefined ? null : ['passTo', who(x)]; }, other = none => mate() ?? [shoots ? 'shoot' : none];
+    if (c === 'greedy') {
+      const down = row(t.pos[k]) - from + 2, to = t.pos[k] - W, back = plays > down && t.en[t.on[k]] >= down && free(String(to)) && ends(k, String(to)).side === 0;
+      if (shoots || back) return [shoots && back ? 'greedy' : shoots ? 'shoot' : 'backTo'];
+      const b = sub || !s.subs ? -1 : s.bench.findIndex((_, b) => { const x = swap(s, [k, b]), all = calls.slice(); all[k] = o; return !reply(x, k, o).cause && all.every((y, i) => orders(x, i).includes(y)) && next(s, all, [k, b]).events.some(e => e.t === 'pass' && e.k === k); });
+      return b >= 0 ? ['change', name(s.bench[b])] : ['noWay'];
+    }
+    // To her and back again takes the ball over a third player: she passes to him, he to the one she is angry with, that one to her.
+    if (c === 'snub') { const pass = plays >= 4 && j >= 0 && t.on.length > 2, bench = plays >= 2 && subs >= 2; return pass ? [bench ? 'snub+' : 'snub'] : bench ? ['benchOnly'] : other('never'); }
+    if (plays < 2) return ['last'];
+    if (c === 'trust') { const all = calls.slice(); all[k] = 'hold'; return forecast(s, instead(all), sub).hearts[t.on[k]] > 0 ? ['trust'] : other('trustLost'); }
+    if (c === 'safety') return ball && inRange(t, k) && canScore(t) ? ['safety'] : plays >= (ball ? 3 : 4) ? ['safetyPass'] : ['never'];
+    return c === 'alone' && late !== undefined ? ['aloneLate', who(late)] : [c];
+  }
+  // The position after this play when k does o, the others as they stand.
+  const ends = (k, o) => { const all = calls.slice(); all[k] = o; return next(s, instead(all), sub).end; };
+  // What the one with the ball can do so that nobody takes it from him in this play.
+  function saves() {
+    const k = t.k, safe = x => orders(t, k).includes(x) && !reply(t, k, x).cause && ends(k, x).side === 0;
+    return [slots(t).some(x => x !== k && orders(t, k).includes('pass' + x) && !reply(t, k, 'pass' + x).cause && orders(t, x).some(o => !reply(t, x, o).cause && !passes(k, x, o).dead)) && 'pass', canScore(t) && orders(t, k).includes('shoot') && !reply(t, k, 'shoot').cause && 'shoot', orders(t, k).some(o => !isNaN(o) && safe(o)) && 'move'].filter(Boolean);
   }
   // The button that takes what he does instead, with what that brings him: a heart up or down, as the forecast has it.
-  const letText = (k, no) => T.let(no.does, forecast(s, calls.map((o, i) => i === k ? no.action : reply(t, i, o).action), sub).hearts[t.on[k]]);
+  const letText = (k, no) => T.let(no.does, forecast(s, instead(calls), sub).hearts[t.on[k]]);
   // What an order brings, from the computed play and not from the order: a pass that fails and a step that is not possible are never announced as done.
   const fails = (k, order, n) => {
     const x = passTo(order), pass = x >= 0 ? passes(k, x) : null; if (pass?.dead) return noPass(k, x, pass);
@@ -396,7 +429,7 @@ export function playScreen(root, opts = {}) {
       const beside = list => list.some(p => row(p) === row(q) && Math.abs(col(p) - col(q)) === 1);
       if (k >= 0) {
         const id = t.on[k], sore = t.sore[id]; L.push(who(k)); if (t.side === 0 && t.k === k) L.push(T.ball); L.push(T.has(t.en[id], squad[id].max, t.hearts[id])); if (sore >= 0) L.push(T.soreAt(name(sore)).trim());
-        if (!m || m.what === 'hold') h += `<span class="pl e${col(q)}${beside(t.pos) && !guide() ? ' tight' : ''}${sel === k ? ' on' : ''}${F?.asked[k].cause ? ' no' : ''}"><b>${who(k)}</b>${guide() ? '' : bars(id, !beside(t.pos) && (sel === k && !places.some(m => m.x >= 0 && row(m.q) === row(q)) || legsAt === s && sel < 0 && k === slots(t).find(x => t.en[t.on[x]] < squad[t.on[x]].max)), k)}${sore >= 0 && t.on.includes(sore) ? '<u>!</u>' : ''}</span>`;
+        if (!m || m.what === 'hold') h += `<span class="pl e${col(q)}${beside(t.pos) && !guide() ? ' tight' : ''}${sel === k ? ' on' : ''}${F?.asked[k].cause ? ' no' : ''}"><b>${who(k)}</b>${guide() ? '' : bars(id, !beside(t.pos) && (sel === k && !places.some(m => m.x >= 0 && row(m.q) === row(q)) || lesson?.key === 'legs' && sel < 0 && k === slots(t).find(x => t.en[t.on[x]] < squad[t.on[x]].max)), k)}${sore >= 0 && t.on.includes(sore) ? '<u>!</u>' : ''}</span>`;
         if (sel === k) L.push(T.chosen); if (calls[k] !== 'hold') L.push(T.order(T.does[passTo(calls[k]) >= 0 ? 'pass' : kind(t, k, calls[k])](...args(k, calls[k]))));
       } else if (i >= 0) { L.push(T.theirMan(i + 1) + ', ' + T.job[t.jobs[i]].toLocaleLowerCase(lang())); if (t.side === 1 && t.k === i) L.push(T.ball); h += badge(i, q); if (!m && sel < 0) h += `<span class="mn${t.side === 1 && t.k === i ? ' b' : ''}">${T.job[t.jobs[i]]}</span>`; }
       else L.push(T.empty);
@@ -432,12 +465,15 @@ export function playScreen(root, opts = {}) {
       return done ? wrong() || (did('shot') ? T.shotFirst + ' ' : '') + T.nowPlay : say(g.text) + (shoots && ghost ? ' ' + T.ghostTip : '');
     } if (tip()?.text) return say(tip().text);
     if (s.turn === first && view.line && !s.moves.length && !given) return say(view.line);
-    const text = now(given); return last && !given ? `${T.lastAim(s.goals[0] - s.goals[1])} ${text}` : text;
+    const text = now(given, last); if (!last || given) return text;
+    const lead = s.goals[0] - s.goals[1], they = t.side === 1, can = scorable(), aim = T.lastAim(lead, can, they); return lead < -1 || lead === -1 && !can || !they && lead >= 0 && !(lead === 0 && can) ? aim : `${aim} ${text}`;      // nothing can change the result: nothing else is said
   }
+  // Can we score in this play, with a change or without one? Only with the ball at our feet when it begins, by somebody who would shoot.
+  const scorable = () => s.side === 0 && [sub, ...!sub && s.subs ? s.bench.map((_, b) => [s.k, b]) : []].some(x => { const y = swap(s, x); return y.side === 0 && canScore(y) && !reply(y, y.k, 'shoot').cause; });
   // Why Play is not the thing to press yet: what goes wrong with the orders as they stand. '' when nothing does.
   function wrong() {
     const r = story(t, N); if (r.tone !== 'bad') return ''; const k = A(t.on, r.p);
-    if (r.key === 'robbed') return T.chased(who(k), r.foe); if (r.key === 'theirs') return T.theyShoot(t.k + 1);
+    if (r.key === 'robbed') return T.chased(who(k), r.foe, saves()); if (r.key === 'theirs') return T.theyShoot(t.k + 1);
     if (r.key === 'quick') return r.why === 'quickLeft' ? T.quickStay(name(r.p)) : r.why === 'quickLate' && !sure(s) ? T.why.quickLate(name(r.p)) : quickText(r.arrow);
     if (r.key === 'cut') { const x = A(t.on, r.q); return noPass(k, x, passes(k, x)); }
     if (sure(kept.N)) return T.sureLine(ways()); return r.then === 'danger' ? T.shotComes : r.then === 'quick' ? T.quickComes(COLS[scoresAtOnce(N).at]) : T.wrong(tell(T, r));
@@ -451,24 +487,31 @@ export function playScreen(root, opts = {}) {
     if (cover.length && cover.every(x => x.stops)) return T.quick(n, all, take); if (best) return T.quickWho(n, all, who(best.k), at(best.q), take);
     return take ? T.quickTake(n, all) : cover.length || two() ? T.quickBoth(n) : T.quickFar();
   }
+  // Stamina and hearts are explained once, when they have changed: before an order, or with orders that need nothing else said. It counts when the line stood there long enough to be read.
+  let lesson = null, taughtNow = false;
+  const known = key => told.has(key) || Boolean(opts.told?.(key));
+  function teach(last, key = ['legs', 'heart'].find(k => due[k] && !known(k))) {
+    if (last || !key || known(key) || guide()) return ''; if (lesson?.key !== key) lesson = { key, at:performance.now() }; taughtNow = true; return T[{ legs:'legTip', heart:'heartTip', near:'nearTip' }[key]];
+  }
+  function untaught() { if (lesson && performance.now() - lesson.at >= READ) { told.add(lesson.key); try { opts.tell?.(lesson.key); } catch (e) { console.error(e); } } lesson = null; }
   // What matters most in this play. A danger that the orders have dealt with is not repeated.
-  function now(given) {
+  function now(given, last = false) {
     const free = slots(t).filter(k => calls[k] === 'hold'), chaser = t.side === 0 ? t.intent.to.indexOf(t.pos[t.k]) : -1, rob = chaser >= 0 && did('robbed'), shot = t.side === 0 && canScore(t) && !reply(t, t.k, 'shoot').cause;
     if (given) {      // the others may have an order in the same play
       const bad = wrong(); if (bad) return bad; if (story(t, kept.N).soon) return T.goalThenShot;
       if (several < 2 && !guide() && free.length && free.length < calls.length) return T.more(free.map(who));
-      return chaser >= 0 && !did('shot') ? T.solved(chaser + 1) : T.nowPlay;
+      return teach(last) || (chaser >= 0 && !did('shot') ? T.solved(chaser + 1) : T.nowPlay);
     }
     if (t.side === 1 && theyScore(t)) return T.theyShoot(t.k + 1);
     if (t.side === 1) { const r = story(t, N); if (r.key === 'quick') return quickText(r.arrow); const a = t.intent.acts[0]; if (a.then && a.shut >= 0 && r.key === (a.act === 'pass' ? 'theypass' : 'therun') && r.arrow < 2) return T.quickStay(who(a.shut)); }
-    if (chaser < 0 && !shot) {
+    if (chaser < 0 && !shot && !last) {
       const out = slots(t).find(k => t.en[t.on[k]] < 1); if (out !== undefined && s.subs && !sub && s.bench.some(id => s.en[id] > 0) && (!spentAt || spentAt === s)) { spentAt = s; return T.spentTip(who(out)); }
-      if (legsAt === s) return T.legTip; if (heartDue && !heartAt || heartAt === s) { heartAt = s; return T.heartTip; }
+      const x = teach(last); if (x) return x;
       if (t.side === 0 && row(t.pos[t.k]) > 1 && (!keeperAt || keeperAt === s) && F?.events.some(e => e.t === 'run' && isKeeper(e.i))) { keeperAt = s; return T.keeperTip; }
       if (t.side === 0 && !s.puzzle && s.turn > 0 && (!jobsAt || jobsAt === s)) { jobsAt = s; return T.jobTip; }
     }
     if (t.side === 1) return T.theirs(t.intent.acts.filter(a => a.act !== 'hold').length, t.k + 1);
-    if (shot) return T.canShoot(who(t.k)); if (chaser >= 0) return (gift(t, t.k) === 'shield' && t.en[t.on[t.k]] > 0 ? T.chasedHold : T.chased)(who(t.k), chaser + 1);
+    if (shot) return T.canShoot(who(t.k)); if (chaser >= 0) return (gift(t, t.k) === 'shield' && t.en[t.on[t.k]] > 0 ? T.chasedHold : T.chased)(who(t.k), chaser + 1, saves());
     return T.ours(who(t.k));
   }
   // The order of player k in a word or two, or that he or she says no and does something else.
@@ -478,7 +521,7 @@ export function playScreen(root, opts = {}) {
   }
   // Everything off the pitch.
   function frame() {
-    const st = standing(), p = $('line').firstChild, set = (cls, h) => { p.className = cls; if (p.innerHTML !== h) { p.innerHTML = h; fitLine(p); } };
+    taughtNow = false; const st = standing(), p = $('line').firstChild, set = (cls, h) => { p.className = cls; if (p.innerHTML !== h) { p.innerHTML = h; fitLine(p); } };
     if (film) set('', html(T.watch)); else if (note || hover?.order && sel >= 0) set('said', html(note || sentence(sel, hover)));
     else if (fork) set('ask', `<span>${html(fork.text)}</span><span class="two">${fork.pass ? `<button type="button" data-b="pass">${html(T.passTo(who(fork.x)))}</button>` : ''}<button type="button" data-b="other">${html(T.other)}</button></span>`);
     else if (toast) set('said', html(toast.text));
@@ -487,9 +530,11 @@ export function playScreen(root, opts = {}) {
     // News of the whole match, from the page around the pitch: while nothing else has to be said, until the play after it could be read.
     else if (news && !s.outcome && sel < 0 && coming < 0 && !sub && calls.every(c => c === 'hold')) { if (!stopped) news.at ??= performance.now(); set('news', `<span>${html(news.text())}</span>${news.label ? `<button type="button" data-b="news">${html(news.label())}</button>` : ''}`); }
     else set('', html(coming >= 0 ? hover?.k >= 0 ? T.goesOff(name(s.on[hover.k]), name(s.bench[coming])) : T.comeOn(name(s.bench[coming])) : sel >= 0 ? chosen(sel) : sub && !guide() ? T.changed(name(t.on[sub[0]]), name(s.on[sub[0]])) : idle()));
+    if (lesson && !taughtNow) untaught();
+    const redo = news && news.at !== undefined && p.className !== 'news' ? news : news ? null : later, ag = $('again'); ag.hidden = !redo?.label || over_all(); if (!ag.hidden) ag.textContent = redo.label();
     const last = !s.puzzle && !over_all() && s.turn === s.limit - 1;
     const g = view.goal ? say(view.goal) : '', title = say(view.title), zero = s.puzzle ? view.from ?? 0 : 0, turn = T.turn(Math.min(s.turn + (over_all() ? 0 : 1), s.limit) - zero, s.limit - zero);
-    const showGoals = film?.score ?? s.goals; $('score').innerHTML = s.puzzle ? `<small>${html(title ? title + ' · ' : '')}${turn}</small><b>${html(g || T.explainAim[s.aim])}</b>` : `<small>${turn}${last ? ` · <em>${T.last}</em>` : ''}${title ? ' · ' + html(title) : ''}</small><b class="sc"><i></i>${showGoals[0]} – ${showGoals[1]}<i class="t"></i></b>`;
+    const showGoals = film?.score ?? s.goals; const roomy = !ag.hidden; $('score').innerHTML = s.puzzle ? `<small>${html(title ? title + ' · ' : '')}${turn}</small><b>${html(g || T.explainAim[s.aim])}</b>` : `<small>${turn}${last ? ` · <em>${T.last}</em>` : ''}${title && !roomy ? ' · ' + html(title) : ''}</small><b class="sc"><i></i>${showGoals[0]} – ${showGoals[1]}<i class="t"></i></b>`;
     if (!s.puzzle) $('score').setAttribute('aria-label', `${turn}. ${T.score(...showGoals)}`); else $('score').removeAttribute('aria-label');
     $('menu').setAttribute('aria-label', T.menu);
     const os = $('orders'), had = os.contains(document.activeElement) ? document.activeElement.dataset.k : null, oh = over_all() ? '' : slots(t).map(k => { const c = chip(k); return `<button type="button" data-k="${k}" class="${c.cls}${sel === k ? ' on' : ''}" aria-pressed="${sel === k}" aria-label="${html(`${who(k)}: ${c.text}`)}"><b>${who(k)}</b><span>${html(c.text)}</span></button>`; }).join('');
@@ -513,8 +558,8 @@ export function playScreen(root, opts = {}) {
   const fitOrders = () => { for (const x of $('orders').querySelectorAll('span')) { x.className = ''; if (x.scrollHeight > 20 || x.scrollWidth > x.clientWidth + 1) x.className = 'long'; } };
   // A goal of theirs, or a shot that comes in the next play, stands on Play itself: nobody presses it without reading that.
   function warn(off) {
-    const r = off || !kept ? null : story(t, kept.N), what = !r ? '' : r.key === 'theirs' || r.key === 'quick' ? 'now' : r.then === 'danger' || r.then === 'quick' || r.soon ? 'then' : '';
-    go.classList.toggle('danger', what === 'now'); go.classList.toggle('risk', what === 'then'); if (what) go.innerHTML = `${T.play}<small>${T.warn[what]}</small>`; if (what) go.setAttribute('aria-label', `${T.play}: ${T.warn[what]}`); else go.removeAttribute('aria-label');
+    const r = off || !kept ? null : story(t, kept.N), what = !r ? '' : r.key === 'theirs' || r.key === 'quick' ? 'now' : r.then === 'danger' || r.then === 'quick' || r.soon ? 'then' : t.side === 0 && N.side === 1 && (r.key === 'robbed' || r.key === 'cut') && (s.puzzle || !kept.N.outcome) ? 'lost' : '';
+    go.classList.toggle('lost', what === 'lost'); go.classList.toggle('danger', what === 'now'); go.classList.toggle('risk', what === 'then'); if (what) go.innerHTML = `${T.play}<small>${T.warn[what]}</small>`; if (what) go.setAttribute('aria-label', `${T.play}: ${T.warn[what]}`); else go.removeAttribute('aria-label');
   }
   function crowd() { if (over_all() || !s) return; const r = t.side === 0 ? row(t.pos[t.k]) / 4 : 1 - row(t.opp[t.k]) / 4, hot = t.side === 0 ? canScore(t) : theyScore(t); if (!film) snd.crowd(hot ? .85 : Math.max(s.turn === s.limit - 1 && !s.puzzle ? .5 : 0, r * .55)); }
   let heard = '';
@@ -524,7 +569,8 @@ export function playScreen(root, opts = {}) {
   const clear = () => { note = ''; toast = null; head = null; fork = null; look = -1; };
   function answer(text, cue = 'ask') { toast = { text }; snd.cue(cue); hear(text); }
   // Who the chosen player is and what he or she can and cannot do. A refusal is told when it is tried, not before.
-  const chosen = k => guide() || taught <= 3 ? T.choose(who(k)) : `${who(k)}: ${T.about[t.on[k]](t.met.includes(squad[t.on[k]].gift))}${t.sore[t.on[k]] >= 0 ? T.soreAt(name(t.sore[t.on[k]])) : ''}`;
+  const chosen = k => t.on[k] === 4 && t.on.length > 1 && !hover && teach(false, 'near') || told4(k);
+  const told4 = k => guide() || taught <= 3 ? T.choose(who(k)) : `${who(k)}: ${T.about[t.on[k]](t.met.includes(squad[t.on[k]].gift))}${t.sore[t.on[k]] >= 0 ? T.soreAt(name(t.sore[t.on[k]])) : ''}`;
   function choose(k) { sel = k; taught++; coming = -1; hover = null; snd.cue('press'); hear(T.choose(who(k))); }
   function give(m) {
     const k = sel; calls[k] = m.order; sel = -1; hover = null; if (tips.length < 2) tips = []; const no = refusal(k, m.order); event('order', { k, id:t.on[k], order:m.order, cause:no?.cause ?? '' });
@@ -640,14 +686,14 @@ export function playScreen(root, opts = {}) {
     { plan(); const k = standing(); if (k >= 0) { sel = coming = -1; clear(); snd.cue('no'); event('refused', { k, order:calls[k], code:'play' }); hear(T.noPlay(who(k))); draw(); shakes(k); const p = $('line').firstChild; p.classList.remove('again'); void box.offsetWidth; p.classList.add('again'); return; } }
     sel = -1; coming = -1; plan(); const taughtPlay = Boolean(g), b = t, n = next(s, calls, sub), list = acted(b, n), r = story(b, n), goal = n.events.find(e => e.t === 'goal'), before = s.hearts, f = film = { n, at:performance.now(), score:s.goals, fresh:list.some(x => x.do === 'fresh') };
     if (!s.turn && !s.puzzle) snd.cue('whistle');
-    clear(); if (performance.now() - news?.at > 1000) news = null; tips = []; settle(); grid.classList.add('off'); over.innerHTML = ''; event('play', { sub, calls:calls.slice() }); if (calls.filter(c => c !== 'hold').length > 1) several++; try { opts.onState?.(n); } catch (e) { console.error(e); } if (film !== f) return; frame();
+    clear(); if (lesson) untaught(); if (performance.now() - news?.at > 1000) { later = news.label ? news : null; news = null; } tips = []; settle(); grid.classList.add('off'); over.innerHTML = ''; event('play', { sub, calls:calls.slice() }); if (calls.filter(c => c !== 'hold').length > 1) several++; try { opts.onState?.(n); } catch (e) { console.error(e); } if (film !== f) return; frame();
     V.play(list, pace()).then(() => {
       if (film !== f) return; if (goal) net(goal.side ? 'them' : 'us');
       const more = [];
-      n.hearts.forEach((x, id) => { if (x !== before[id] && !taughtPlay) heartDue = true, more.push(`${name(id)} ♥${x > before[id] ? '+' : '−'}${Math.abs(x - before[id])}.`); });
+      n.hearts.forEach((x, id) => { if (x !== before[id] && !taughtPlay) due.heart = true, more.push(`${name(id)} ♥${x > before[id] ? '+' : '−'}${Math.abs(x - before[id])}.`); });
       for (const e of n.events) if (e.t === 'snub') more.push(T.sore(name(b.on[e.k]), name(b.on[e.x]))); else if (e.t === 'mend') more.push(T.mend(name(b.on[e.k]), name(b.on[e.x])));
       if (goal && !n.puzzle && !n.outcome) more.push(T.kickoff(n.side === 0));
-      if (!legsAt && !n.outcome && !guide() && slots(b).some(k => n.en[b.on[k]] < b.en[b.on[k]])) legsAt = n;
+      if (!n.outcome && !guide() && slots(b).some(k => n.en[b.on[k]] < b.en[b.on[k]])) due.legs = true;
       past.push(s); s = n; seek(); sub = null; calls = []; film = null; was = ''; grid.classList.remove('off'); hush(goal ? calm() ? 900 : 500 : 0);
       head = { tone:r.tone, text:tell(T, r, true), why:f.fresh && r.key === 'goal' ? T.why.fresh(name(r.p)) : T.why[r.why](r.p < 0 ? '' : name(r.p)), more:more.join(' '), story:r };
       draw(); hear(`${head.text} ${head.why} ${head.more}`); clearTimeout(gone); gone = setTimeout(() => { if (head) { head = null; frame(); } }, 4500);
@@ -669,7 +715,7 @@ export function playScreen(root, opts = {}) {
   function down(e) {
     if (!s || e.button > 0 || !e.isPrimary) return; letGo();      // a first finger while one is held means that its end was lost
     snd.unlock(); if (ending) { D = { id:e.pointerId, dead:true }; ended = performance.now(); endNow(); return; }
-    if (e.target.closest('.tch-menu')) return; if (film) { D = { id:e.pointerId, dead:true }; if (!e.target.closest('.tch-go')) skip(); return; }
+    if (e.target.closest('.tch-menu,.tch-again')) return; if (film) { D = { id:e.pointerId, dead:true }; if (!e.target.closest('.tch-go')) skip(); return; }
     inBubble = Boolean(e.target.closest('.ask,.news')); if (inBubble) return;
     const n = e.target.closest('[data-n]'), [x, y] = local(e);
     if (n) { clear(); draw(); D = { id:e.pointerId, x, y, bench:+n.dataset.n }; return; }
@@ -721,7 +767,7 @@ export function playScreen(root, opts = {}) {
     const b = e.target.closest('button'); if (!b || !s || performance.now() - ended < 500 || endNow()) return; deaf();
     const byHand = ofFinger(e);
     if (b === $('menu')) { opts.onMenu?.(); return; } if (b === go) { film ? skip() : play(); return; } if (b === $('back')) { back(); return; }
-    if (film) return skip();
+    if (film) return skip(); if (b === $('again')) { (news ?? later)?.on(); return; }
     if (b.dataset.b && byHand && !inBubble) return;      // the finger that gave the order: its click lands on the bubble that has just opened under it
     if (b.dataset.b === 'news') { news?.on(); return; }
     if (b.dataset.b && fork) { const f = fork; clear(); sel = f.k; if (b.dataset.b === 'pass') give({ order:'pass' + f.x }); else snd.cue('press'); draw(); if (e.detail === 0) cells[t.pos[f.k]].focus(); return; }
@@ -777,7 +823,7 @@ export function playScreen(root, opts = {}) {
   }
   const backBy = () => { clearTimeout(searchT); slice(true); return past.length ? backN : 0; };
   function open(state, v = {}) {
-    box.hidden = false; T = words(lang()); ready(); stopFilm(); wakeUp(); ended = -1e9; letGo(); clear(); news = null; view = v; s = state; past = before(s, v); first = past[0]?.turn ?? s.turn - (s.puzzle ? s.moves.length : 0); sub = null; calls = []; sel = coming = -1; hover = null; tips = []; was = ''; seek();
+    box.hidden = false; T = words(lang()); ready(); stopFilm(); wakeUp(); ended = -1e9; letGo(); clear(); news = later = null; view = v; s = state; past = before(s, v); first = past[0]?.turn ?? s.turn - (s.puzzle ? s.moves.length : 0); sub = null; calls = []; sel = coming = -1; hover = null; tips = []; was = ''; seek();
     for (const id of ['go','back']) $(id).disabled = false; settle(); plan(); fit(); draw(); $('score').classList.remove('hit');
   }
   function back() { if (film || ending || !past.length) return false; wakeUp(); deaf(); clear(); for (let n = backBy(); n > 0; n--) s = past.pop(); seek(); sub = null; calls = []; sel = coming = -1; hover = null; tips = []; was = ''; hush(0); snd.cue('press'); draw(); event('back'); hear(idle()); return s; }
@@ -786,7 +832,7 @@ export function playScreen(root, opts = {}) {
     deaf(); clear(); sel = coming = -1; hover = null; tips = list.map(h => { const k = h.k ?? -1; return { k, i:h.i ?? -1, order:h.order !== undefined && k >= 0 ? String(h.order) : null, text:h.text || (k >= 0 ? T.choose(who(k)) : '') }; }); draw(); hear(say(tip()?.text)); event('hint'); return true;
   }
   return {
-    // A sentence about the whole match, with a small button when label is given: two functions, for the language may change. It goes with the next play, once it stood there for a second.
+    // A sentence about the whole match, with a small button when label is given: two functions, for the language may change. It goes with the next play, once it stood there for a second. Its button stays, small, at the top.
     news(text, label = null, on = () => {}) { if (!s) return; news = { text, label, on }; if (!film && !box.hidden) { frame(); hear(text()); } },
     open, back, backBy, hint, stop, go:go_, state:() => s, busy:() => Boolean(film || ending), refresh() { if (!s) return; T = words(lang()); settle(); deaf(); clear(); hover = null; was = ''; draw(); },
     close() { stopFilm(); stop(); letGo(); box.hidden = true; },
