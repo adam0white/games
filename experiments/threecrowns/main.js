@@ -12,7 +12,7 @@ import { playZoom } from '../kit/zoom.js';
 import { hubLink } from '../kit/home.js';
 import { utcDay, upTo } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
-import { LEVELS, WELL, W, N, NEED, near, HOLD, start, replay, save, play, ask, preview, saved, whoAnswers, legal, route, reach, price, joined, guests, stepsFrom, crowns, dist, friendFar, friendIsFar, mood, lead, ORDER } from './sim.js';
+import { LEVELS, WELL, W, N, NEED, near, HOLD, start, replay, save, play, ask, preview, saved, whoAnswers, legal, route, reach, price, joined, guests, stepsFrom, crowns, dist, friendFar, friendIsFar, ribbonFor, mood, lead, ORDER } from './sim.js';
 import { answer } from './people.js';
 import { puzzles } from './puzzles.js';
 import { table3d, cloths, looks } from './scene.js';
@@ -213,7 +213,7 @@ $('rules').replaceChildren(...Array.from({ length: 12 }, (_, i) => { const [head
 function pause() {
   if (screen !== 'menu' && screen !== 'game') return;
   previous = screen; held = -1; snd.hold(); show('options'); preferences();
-  $('leave').hidden = previous !== 'game';
+  $('leave').hidden = $('anew').hidden = previous !== 'game'; text('anew', t('again')); anew = false;
   $('tonight').hidden = previous !== 'game' || puzzle >= 0; // the stars, as they stand now
   if (!$('tonight').hidden) $('tonight').replaceChildren(el('b', t('starsNow')), ...[t('star1'), t('starTurns', { n: state.L.turns - 1 }), t('starGuests', { n: atTable(state), m: wanted(state) })].map((x, i) => el('span', (mask() & 1 << i ? '★ ' : '☆ ') + x)));
   text('return', t(previous === 'game' ? 'resume' : 'close')); focus($('return'));
@@ -221,6 +221,8 @@ function pause() {
 function unpause() { snd.release(); if (previous === 'menu') menu(); else { show('game'); render(); } focus($('pause')); }
 $('pause').onclick = pause;
 $('return').onclick = unpause;
+let anew = false; // a puzzle starts again at once; a supper wants a second press
+$('anew').onclick = () => { if (puzzle < 0 && state.moves.length && !anew) { anew = true; return text('anew', t('againSure')); } rec?.end('restart', { turn: state.turn }); snd.release(); again(); };
 $('leave').onclick = () => { rec?.end('left', { turn: state.turn }); snd.release(); menu(); focus($($('resume').hidden ? 'play' : 'resume')); };
 onLeave(() => { if (!auto && screen === 'game') pause(); });
 
@@ -376,7 +378,7 @@ function outcome(f, w, hush = false) { // the last line on a button. hush: that 
   const gone = f.effect === 'tooLate' || f.effect === 'lastTurn', e = gone && hush || puzzle >= 0 && f.effect === 'tooLate' ? f.quiet : f.effect;
   const say1 = k => {
     if (k === 'wash') { const { cut, crowns: lone } = cutOff(state, f.next), who = [cut.length && t(cut.length === 1 ? 'guest1' : 'guestsN', { n: cut.length }), lone.length && t(lone.length === 1 ? 'crown1' : 'crownsN', { n: lone.length })].filter(Boolean); return who.length ? t('washCut', { who: list(who) }) : t('wash'); }
-    return t(k === 'rises' && !(w?.kind === 'hall' && !f.next.halls[w.i].seat) ? 'risesOther' : k);
+    return t(k === 'rises' && !(w?.kind === 'hall' && !f.next.halls[w.i].seat) ? f.next && cutOff(state, f.next).rose.length > 1 ? 'risesMany' : 'risesOther' : k);
   };
   return [e, [...new Set([e === 'winsNow' ? '' : f.quiet, e])].filter(Boolean).map(say1).join(' · ')];
 }
@@ -406,7 +408,8 @@ cv.addEventListener('pointerdown', e => {
   const c = boardView.cellAt(e.clientX, e.clientY); if (c < 0) return;
   keys = false; bumped = -1; held = e.pointerId; tap = { c, x: e.clientX, y: e.clientY, aimed: false, door: heard?.w && c === line.at(-1) };
   try { cv.setPointerCapture(held); } catch { /* a made-up pointer */ }
-  if (table[c] >= 0 || line.includes(c) || (can(c) && (line.length ? near[line.at(-1)].includes(c) : true))) {
+  const who = whoAt(c), door = !line.length && table[c] < 0 && who && !person(who).seat; // a door beside the table opens the way its name opens, not the one step from here
+  if (!door && (table[c] >= 0 || line.includes(c) || (can(c) && (line.length ? near[line.at(-1)].includes(c) : true)))) {
     if (!line.length && table[c] < 0) anchor = near[c].find(n => table[n] >= 0);
     extend(c);
   } else if (whoAt(c) && !(person(whoAt(c)).seat && table[c] >= 0) || !whoAt(c) && !state.gone.includes(c)) { tap.aimed = true; aim(c); } else refuse(c);
@@ -493,7 +496,7 @@ function noGift() { // only what the state or HF's own answer shows
 }
 function favour(a) { // what the chair or the roof of somebody out of reach decides, said before it can be paid. HF is asked whether it is true
   if (a?.w?.kind !== 'home' || a.verdict !== 'deferred') return '';
-  const roof = a.who.want === 'roof'; if (!roof && !state.L.ribbons) return '';
+  const roof = a.who.want === 'roof'; if (!roof && !ribbonFor({ ...state, turn: state.turn + 1 }, a.way, state.hs[person(a.w).friend])) return ''; // tomorrow at the earliest
   return answer(a.who, a.why, roof ? 'mend' : 'promise', state.led[a.w.p], !!a.own).verdict === 'assented' ? t(roof ? 'markRoof' : 'markChair', { n: state.L.mend }) : '';
 }
 function noIdea() { // they would have an idea for this, but today it cannot be done
@@ -604,6 +607,7 @@ function goalLines() {
   const s = state, have = [0, 1, 2].map(p => guests(s, p, table)), hall = i => ({ kind: 'hall', i }), out = [];
   if (!$('lost').hidden || over(s)) return [];
   if (puzzle >= 0 && s.moves.length === puzzles[puzzle].moves.length) return [puzzles[puzzle].info];
+  if (puzzle < 0 && !winLeft()) return [t('noWin')]; // the bar never counts turns to a win that the answers below it call gone
   const cut = s.halls.findIndex(h => h.seat && table[h.c] < 0), owe = s.hs.find(h => h.due);
   if (cut >= 0) return [t('goalCut', { name: nameOf(s, hall(cut)) })];
   if (owe && crowned(s) >= s.L.goal) return [t('goalRibbon', { name: firstName(s, home(owe.friend)) })];
@@ -651,7 +655,7 @@ function starts(w) {
   const list = partWays(state, person(w).c), i = list.findIndex(x => x.part.join() === line.join()); if (list.length < 2 || i < 0) return;
   const { part, way } = list[(i + 1) % list.length], b = $('r-way'), n = { n: i + 1, m: list.length };
   b.hidden = false; b.classList.toggle('better', false); b.replaceChildren(t('another'), el('i', t('nextWay', n))); b.setAttribute('aria-label', t('anotherLong', n));
-  b.onclick = () => { cue('back'); setLine(part, t('short', { name: nameOf(state, w), n: price(state, way), m: state.planks }) + ' ' + t('shortLay'), { ...ask(state, way), way }); pick = w; render(); if (keyboard) focus(b); };
+  b.onclick = () => { cue('back'); setLine(part, t(way === list[0].way ? 'short' : 'shortWay', { name: nameOf(state, w), n: price(state, way), m: state.planks }) + ' ' + t('shortLay'), { ...ask(state, way), way }); pick = w; render(); if (keyboard) focus(b); };
 }
 function answers(box, none) {
   alternatives();
@@ -660,10 +664,9 @@ function answers(box, none) {
     const b = el('button', t('back'), 'main'); b.id = 'r-back'; b.append(el('i', t('backFree'))); b.onclick = takeBack; box.append(b);
   }
   for (const reply of replies) box.append(choice(reply, !!heard.w && (none || !lastTurn(state) && (doomed(state) || data.lossMarks === 'off'))));
-  const n = none && !winLeft() ? back() : 0;
-  if (n) { // no win is known from here: the way back is offered now, not after one more lost turn. It gives turns up, so it wants a second press
-    const b = el('button', t('goBack', { n }), 'quiet'); b.id = 'r-turns'; b.append(el('i', t('goBackFor'))); let ready = false;
-    b.onclick = () => { if (ready) return goBack(); ready = true; b.replaceChildren(t.count('goBackSure', n)); }; box.append(b);
+  if (none && !winLeft() && puzzle < 0 && !day && state.moves.length > 3) { // no win is known from here: the way back is offered now, not after one more lost turn. It gives turns up, so it wants a second press
+    const b = el('button', t('goBackSome'), 'quiet'); b.id = 'r-turns'; b.append(el('i', t('goBackFor'))); let ready = false;
+    b.onclick = () => { if (ready) return goBack(); const n = back(); ready = n > 0; b.disabled = !n; b.replaceChildren(n ? t.count('goBackSure', n) : t('goBackNone')); }; box.append(b); // the search for the place waits for the first press
   }
   [...box.children].forEach((b, i) => { b.dataset.key = i + 1; b.setAttribute('aria-keyshortcuts', String(i + 1)); });
   box.classList.toggle('three', box.children.length % 2 === 1);
@@ -787,7 +790,7 @@ function commit(reply) {
     if (by !== undefined) notes.push(name(by) + ': “' + chat(by % 3, w.kind === 'hall' ? 3 : w.i % 3) + '”');
   }
   notes.splice(news.vital, 0, ...fresh); news.vital += fresh.length;
-  if (sat && w.kind === 'hall' && !over(next) && crowns(next) < next.L.goal) notes.splice(news.vital, 0, t(crowns(next) === 1 ? 'nnext1' : 'nnext', { n: crowns(next) }));
+  if (sat && w.kind === 'hall' && !over(next) && crowns(next) < next.L.goal && next.halls.some(h => !h.seat && !h.used.includes('proud'))) notes.splice(news.vital, 0, t(crowns(next) === 1 ? 'nnext1' : 'nnext', { n: crowns(next) }));
   keep();
   const heardNews = news; news.won = over(next) === 'won' && sat && w.kind === 'hall'; clear(); news = heardNews; hint = '';
   if (over(state)) credit();
@@ -830,7 +833,7 @@ function ending(fresh) {
   const all = mask() | earned;
   $('stars').hidden = short || !all;
   $('stars').replaceChildren(...[1, 2, 4].map((bit, i) => { const li = el('li', null, all & bit ? '' : 'no'); li.append(el('i', all & bit ? '★ ' : '☆ '), t('star' + (i + 1), { n: wanted(s) })); return li; }));
-  text('award', fresh ? [award, ...(news?.notes || [])].filter(Boolean).join(' ') : '');
+  text('award', fresh ? [award, won && rewound && !short ? t('wonBack') : '', ...(news?.notes || [])].filter(Boolean).join(' ') : '');
   $('table').hidden = !won;
   { const n = won ? 0 : back(); $('backEnd').hidden = !n; text('backEnd', t('goBack1', { n })); } $('retry').className = won ? '' : 'primary';
   if (won) {

@@ -159,7 +159,51 @@ assert.ok($('note').textContent.startsWith(puzzles[0].info), $('note').textConte
   const far = [...s.hs.map((h, i) => ['home' + i, h]), ...s.halls.map((h, i) => ['hall' + i, h])].find(([, h]) => S.price(s, S.route(s, h.c)) > s.planks && partWays(s, h.c).length > 1);
   seed({ current: { v: 1, setup: s.setup, moves: [] }, unlocked: 1 }); await load(); click('resume');
   aim(far[0]); assert.ok(!$('r-way').hidden, 'no other way for a line that can only be started'); assert.match($('r-way').textContent, /1 of/);
-  const note = $('voice').textContent; click('r-way'); assert.match($('r-way').textContent, /2 of/); assert.match(note, /planks away/); assert.match($('voice').textContent, /planks away/);
+  const note = $('voice').textContent; click('r-way'); assert.match($('r-way').textContent, /2 of/); assert.match(note, /planks away/); assert.match($('voice').textContent, /This way to .* costs/);
   click('r-lay'); assert.deepEqual(JSON.parse(saves.get(key)).current.moves[0].line, partWays(s, far[1].c)[1].part);
   console.log('Somebody out of reach: another start can be laid.');
+}
+{ // What the page says, set against the rules: states met on the way through real suppers, some of them played badly.
+  const S = await import('./sim.js'), W = await import('./ways.js'), bots = await import('./bots.js'), boards = JSON.parse(readFileSync(new URL('main.js', import.meta.url), 'utf8').match(/const BOARDS = (\[\[[\s\S]*?\]\]);/)[1]);
+  const states = [];
+  for (const level of [2, 3, 4]) for (const n of boards[level].slice(0, 6)) for (const lazy of [99, 5]) { // lazy: from this turn on the player takes the cheapest yes, whoever it is
+    let s = S.start({ level, seed: n }); const plan = W.findWin(s, bots).moves;
+    while (!s.out) { states.push(s); let m = plan[s.turn - 1];
+      if (s.turn >= lazy || !m) { const w = s.hs.filter(h => !h.seat && !h.left).map(h => W.opening(s, h.c)).filter(l => l && S.legal(s, l) && S.ask(s, l).verdict === 'assented').sort((a, b) => S.price(s, a) - S.price(s, b))[0]; m = w ? { line: w, reply: '' } : { line: [], reply: '' }; }
+      s = S.play(s, m); }
+  }
+  const at = async s => { seed({ current: S.save(s), unlocked: 5 }); await load(); click('resume'); };
+  // A ribbon is only spoken of where one could be tied tomorrow.
+  const chair = { yes: 0, no: 0 };
+  for (const s of states) { if (chair.yes > 3 && chair.no > 3) break;
+    for (const [i, h] of s.hs.entries()) { if (h.want !== 'chair' || h.seat || h.left) continue;
+      const way = S.route(s, h.c), rich = { ...s, planks: 99 }; if (!way || S.price(s, way) <= s.planks) continue;
+      const now = S.ask(rich, way); if (now.verdict !== 'deferred' || now.w?.i !== i || now.w.kind !== 'home') continue;
+      const can = S.ask({ ...rich, turn: s.turn + 1 }, way).replies.includes('promise'), side = can ? 'yes' : 'no'; if (chair[side] > 3) continue;
+      await at(s); aim('home' + i); const said = [...'voice note then hint'.split(' ')].map(id => $(id)?.textContent || '').join(' ');
+      if (can) { if (/empty chair/.test(said)) chair.yes++; } else { assert.doesNotMatch(said, /empty chair/, 'a ribbon that cannot be tied: ' + JSON.stringify([S.save(s).setup, s.turn, i])); chair.no++; }
+    } }
+  assert.ok(chair.yes && chair.no, JSON.stringify(chair)); console.log('A ribbon is promised only where one can be tied:', JSON.stringify(chair));
+  // Near the end the bar and the answers agree on whether a win was found, and the way back opens on the second press.
+  const late = states.filter(s => s.L.turns - s.turn <= 3 && s.turn > 5 && !W.doomed(s)), dead = late.filter(s => !W.winKnown(s, bots)), live = late.filter(s => W.winKnown(s, bots));
+  assert.ok(dead.length && live.length, dead.length + ' ' + live.length); let back = 0;
+  for (const s of dead.slice(0, 6)) { await at(s); assert.match($('note').textContent, /No win was found/); assert.doesNotMatch($('note').textContent, /A win takes/); }
+  for (const s of dead) { if (back > 2) break;
+    for (const [id, h] of [...s.hs.map((h, i) => ['home' + i, h]), ...s.halls.map((h, i) => ['hall' + i, h])]) { if (h.seat || h.left) continue; const way = W.opening(s, h.c); if (!way || !S.legal(s, way)) continue;
+      const a = S.ask(s, way); if (!a.w || !W.noneKeeps(s, way, a.replies)) continue;
+      await at(s); aim(id); assert.match($('r-turns').textContent, /Back some turns/); $('r-turns').click(); const said = $('r-turns').textContent;
+      if (/No win was found/.test(said)) assert.ok($('r-turns').disabled); else { assert.match(said, /Press again: back/); $('r-turns').click(); frame(); assert.ok(JSON.parse(saves.get(key)).current.moves.length <= s.moves.length - 3); back++; }
+      break; } }
+  for (const s of live.slice(0, 6)) { await at(s); assert.doesNotMatch($('note').textContent, /No win was found/); }
+  assert.ok(back, 'the way back was never offered'); console.log('The bar and the answers agree on', dead.length, 'positions without a known win and', live.length, 'with one.');
+  // A house right beside the table opens on the same way from the board as from its name.
+  let doors = 0;
+  for (const s of states) { if (doors > 3) break; const j = S.joined(s);
+    for (const [i, h] of s.hs.entries()) { if (h.seat || h.left || j[h.c] >= 0 || !S.near[h.c].some(n => j[n] >= 0) || !S.legal(s, [h.c])) continue;
+      const best = W.opening(s, h.c); if (!best || best.length === 1) continue;
+      await at(s); aim('home' + i); const name = $('who').textContent + $('r-way').textContent; await at(s);
+      drag([h.c]);
+      assert.equal($('who').textContent + $('r-way').textContent, name, 'the board and the name open different ways'); doors++; } }
+  assert.ok(doors, 'no such door'); console.log('A tap on a door beside the table opens the way its name opens:', doors);
+  const s = states[3]; await at(s); click('pause'); click('anew'); assert.match($('anew').textContent, /Press again/); click('anew'); assert.equal(JSON.parse(saves.get(key)).current.moves.length, 0); console.log('Start again wants a second press.');
 }
