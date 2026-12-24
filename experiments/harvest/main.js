@@ -141,7 +141,7 @@ const { fx, bump, log: fxLog } = feedback({ canSound: () => true });
 
 // ---------- lab recording
 // Opened from the small games' home (?from=small), the menu and end cards get the way back, and a finished run is reported there.
-const rec = home(lab('harvest', { lang }), { slug: 'harvest', back: ['#menu .card', '#end .card'], lang });
+const rec = home(lab('harvest', { lang, notice: 'b' }), { slug: 'harvest', back: ['#menu .card', '#end .card'], lang });
 slowPace(rec); // ?labPace, agent runs only
 // Share today (kit/daycard.js): the stars and the wheat kept; never the field, the rain or the helpers.
 const dayButton = dayShare($('shareDay'), () => {
@@ -156,7 +156,7 @@ const set = settings('harvest', {
   look: { values: ['morning', 'dusk'], def: 'morning' },          // the colours of the day
   shake: { values: ['on', 'off'], def: 'on' },                    // the screen shakes at thunder and stones
 }, { rec });
-rec.notice($('menu').firstElementChild);
+Object.assign(rec.notice($('menu').firstElementChild)?.style ?? {}, { position: 'static', transform: 'none', width: 'auto', maxWidth: '100%', margin: '10px 0 0', padding: '0', background: 'none', color: 'inherit', boxShadow: 'none', textAlign: 'center' }); // in the card, with its own Turn off: the switch is on the pause card
 rec.toggle($('paused').firstElementChild);
 
 // ---------- canvas and layout (CSS pixels)

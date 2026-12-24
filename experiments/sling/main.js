@@ -77,10 +77,10 @@ function keepBest(key, seeds, secs) {
 const starSum = () => prog.g.reduce((a, b) => a + b, 0);
 
 const snd = sound({ on: () => save.sound, music: { preset: 'flute', bpm: 76, key: -2, volume: 0.8 } });
-const rec = home(lab('sling', { lang }), { slug: 'sling', back: ['#menu .card', '#done .card'], lang });
+const rec = home(lab('sling', { lang, notice: 'b' }), { slug: 'sling', back: ['#menu .card', '#done .card'], lang });
 // The device-wide Music switch (kit/audio.js musicSwitch, beads lab-13r): the bed only; Sound stays the master.
 const mus = musicSwitch({ rec, buttons: ['music'], words: on => t(on ? 'musicOn' : 'musicOff') });
-rec.notice($('menu').firstElementChild); rec.toggle($('paused').firstElementChild);
+Object.assign(rec.notice($('menu').firstElementChild)?.style ?? {}, { position: 'static', transform: 'none', width: 'auto', maxWidth: '100%', margin: '10px 0 0', padding: '0', background: 'none', color: 'inherit', boxShadow: 'none', textAlign: 'center' }); rec.toggle($('paused').firstElementChild);
 const { fx, log: fxLog } = feedback({ canSound: () => save.sound });
 // Choices that could go either way are settings with a recorded default (kit/settings.js).
 const set = settings('sling', {

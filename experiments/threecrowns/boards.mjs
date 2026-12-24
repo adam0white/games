@@ -85,6 +85,7 @@ else if (process.argv[2] === 'check') {
     console.log(`\nL${level + 1} ${LEVELS[level].name}: short wins ${all.length} of ${seeds}. Third star found ${n(all, 'third')}, a win without a carried house ${n(all, 'planned')}, rain ${n(all, 'rain')}, thread asked ${n(all, 'asked')}`);
     console.table(twelve); return twelve.map(b => b.seed); });
   const DAYLIST = days.map(d => d.seed - DAY_SEED).sort((a, b) => a - b).slice(0, DAYS); if (DAYLIST.length < DAYS || BOARDS.some(l => l.length < 12)) throw Error('too few boards: search more seeds');
+  BOARDS[3] = listed(readFileSync(file, 'utf8')).BOARDS[3]; // by hand: the first eight are the boards where the rain spoils a good plan made without it. `check` proves that each is still won
   const b = 'const BOARDS = ' + JSON.stringify(BOARDS).replaceAll(',', ', ').replace(/\], \[/g, (m, i, s) => (s.slice(0, i).match(/\], \[/g) || []).length === 2 ? '],\n  [' : m) + ';', d = 'const DAYS = [' + DAYLIST.join(', ').replace(/(.{180,}?,) /g, '$1\n  ') + ']';
   console.log('\n' + b + '\n' + d);
   if (process.argv.includes('write')) writeFileSync(file, readFileSync(file, 'utf8').replace(/const BOARDS = \[\[[\s\S]*?\]\];/, b).replace(/const DAYS = \[[\s\S]*?\]/, d));

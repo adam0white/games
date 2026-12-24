@@ -329,7 +329,7 @@ export function hosts(g, s, t) {
 
 // The pools and the empty spots. `ghost` previews a pool before it is paid for: { n, kind, lv }. `heat` previews a
 // signal at spot n: the ring it would light and the tissue cells it would burn.
-export function niches(g, s, t, sel, pulse, ghost = null, heat = null, hover = null) {
+export function niches(g, s, t, sel, pulse, ghost = null, heat = null, hover = null, numbers = false) {
   const site = siteFor(s);
   // helpers first: a soft line to every pool a helper speeds
   for (const h of s.pools) if (h && h.kind === 'help') for (const [n, p] of s.pools.entries()) if (p && p !== h && helpAt(s, n) > 1 && Math.hypot(p.x - h.x, p.y - h.y) <= rangeOf(h)) {
@@ -362,6 +362,12 @@ export function niches(g, s, t, sel, pulse, ghost = null, heat = null, hover = n
       if (helpAt(s, n) > 1) { g.strokeStyle = C.help; g.lineWidth = 2; g.beginPath(); g.moveTo(x + 15, y - 21); g.lineTo(x + 23, y - 21); g.moveTo(x + 19, y - 25); g.lineTo(x + 19, y - 17); g.stroke(); }
     }
     if (sel === n) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 24 + 2 * Math.sin(t * 5), 0, TAU); g.stroke(); }
+  }
+  // While someone plays by keys, each spot carries the number that chooses it.
+  if (numbers) for (const [n, [x, y]] of site.niches.entries()) {
+    g.fillStyle = 'rgba(20,8,14,0.85)'; g.beginPath(); g.arc(x - 19, y - 19, 9, 0, TAU); g.fill();
+    g.fillStyle = '#fff'; g.font = '700 13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n + 1), x - 19, y - 18.5);
+    g.textAlign = 'start'; g.textBaseline = 'alphabetic';
   }
   if (ghost) {
     const [x, y] = site.niches[ghost.n], r = rangeOf(ghost), col = C[ghost.kind];

@@ -1139,7 +1139,7 @@ export const pageRuns = {
       await page.waitForSelector('.slide[data-slug="lantern"]'); await frames();
       assert.deepEqual(await probe(), { calls: [], released: 0 }, 'other games can draw without asking for WebGL');
       const copy = lang === 'en' ? 'Needs 3D graphics, which are off in this browser' : '3B grafik gerekiyor, bu tarayıcıda kapalı';
-      for (const slug of ['kitchen', 'cinderhill']) {
+      for (const slug of ['kitchen', 'cinderhill', 'exile']) {
         await page.click(`.dot[data-slug="${slug}"]`);
         assert.equal(await page.textContent(`.slide[data-slug="${slug}"] ${note}`), copy);
         assert.equal(await page.getAttribute('.slide', 'href'), `/${slug}/${lang === 'tr' ? '?lang=tr' : ''}`);
@@ -1149,7 +1149,7 @@ export const pageRuns = {
       for (const look of ['trailer', 'list']) {
         if (look === 'list') await page.click('#view');
         assert.deepEqual(await page.$$eval(`#main ${note}`, notes => notes.map(n => n.closest('.card').dataset.slug)),
-          look === 'list' ? ['kitchen', 'cinderhill'] : ['cinderhill'], 'only the named games carry the warning');
+          look === 'list' ? ['kitchen', 'cinderhill', 'exile'] : ['exile'], 'only the named games carry the warning');
         for (const [width, height] of sizes) {
           await page.setViewportSize({ width, height }); await frames();
           const fit = await page.$$eval(`#main ${note}`, notes => notes.every(n => {
@@ -1161,7 +1161,7 @@ export const pageRuns = {
               return r.width && r.height && box.left < r.right - .5 && r.left < box.right - .5 && box.top < r.bottom - .5 && r.top < box.bottom - .5;
             });
             n.remove(); const unmarkedHeight = card.getBoundingClientRect().height; card.prepend(n);
-            return Math.abs(bounds.height - unmarkedHeight) < .5 && !sharesSpace && text.left >= box.left && text.right <= box.right
+            return Math.abs(bounds.height - unmarkedHeight) < .5 && !sharesSpace && text.left >= bounds.left && text.right <= bounds.right
               && oneLine;
           }));
           assert.ok(fit, `${look} ${lang} ${width}×${height}: one line without overlap or a change in card height`);
@@ -1784,12 +1784,13 @@ export const pageRuns = {
     const whole = () => page.evaluate(() => { const box = document.querySelector('#justIn').getBoundingClientRect(), rows = [...document.querySelectorAll('#justIn li')].map(l => l.getBoundingClientRect()).filter(r => r.height && r.left < box.right - 1 && r.left >= box.left - 1); return [rows.length >= 1, rows.every(r => r.bottom <= box.bottom + 1)]; });
     for (const [width, height] of [[360, 660], [390, 664], [390, 844], [1280, 720]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(120); assert.deepEqual(await whole(), [true, true], `news rows are whole at ${width} by ${height}`); }
     await page.setViewportSize({ width: 390, height: 844 });
-    assert.equal(await page.getAttribute('#t-together', 'href'), '/small/#together', 'games for two are in Pocket');
+    assert.deepEqual(await page.$$eval('#phoneGames a', l => l.map(a => a.dataset.slug)), ['lantern', 'pair', 'pitch', 'duel'], 'the games for one phone');
+    assert.deepEqual(await page.$$eval('#linkGames a', l => l.map(a => a.dataset.slug)), ['lantern', 'haul', 'cinderhill', 'crumbwar', 'pair', 'pitch', 'duel'], 'the games by a link');
     assert.doesNotMatch(await page.textContent('main'), /Mira|Careful|onerror/, 'no player is named on the room itself');
     assert.match(await page.textContent('#t-news'), new RegExp(`${NEWS.length}`));
     // Every sheet: the press opens it and puts its address in the bar; Close, Escape, a press on the page behind and Back each close
     // it, the focus returns to its tile, and Back never leaves the room.
-    for (const id of ['news', 'clubs', 'tables', 'shelf']) {
+    for (const id of ['news', 'clubs', 'tables', 'shelf', 'together']) {
       await sheet(id); assert.equal(new URL(page.url()).hash, '#' + id);
       const fit = await page.$eval('dialog.sheet[open]', d => { const r = d.getBoundingClientRect(); return [r.left >= 0 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5, d.scrollWidth <= d.clientWidth + 1, d.querySelector('.sheet-x').getBoundingClientRect().height >= 44]; });
       assert.deepEqual(fit, [true, true, true], `${id}: the sheet is inside the screen, no sideways scroll, a 44 px Close`);
@@ -2019,7 +2020,7 @@ export const pageRuns = {
     await until(page, () => window.copied, 'Invite copies the link');
     assert.equal(await page.evaluate(() => window.copied), `${base}/today/?club=CREW2345&src=friend`, 'the address clubs have always sent');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll with clubs');
-    await swap(); assert.equal(await page.textContent('#h-clubsSheet'), 'Kulüplerin'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi puan paylaştı/); await swap();
+    await swap(); assert.equal(await page.textContent('#h-clubsSheet'), 'Kulüpler'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi puan paylaştı/); await swap();
     // Leave asks for a second tap, in place: the first sends nothing.
     await page.click('.club[data-code="RAVEN234"] .club-leave');
     assert.equal(await page.textContent('.club[data-code="RAVEN234"] .club-leave'), 'Tap again to leave');
@@ -2062,7 +2063,7 @@ export const pageRuns = {
     })), true, 'the river tile shows its art');
     assert.deepEqual(await page.$$eval('.dailies .daily.done', ds => ds.map(d => [d.querySelector('.status').textContent, !!d.querySelector('.mark')])), [['812 points', true], ['75 wheat', true]], 'a daily done says what was done, with its ✓');
     assert.equal(await page.locator('.dailies .daily:not(.done) .mark').count(), 0, 'no empty check circles'); assert.deepEqual([await page.locator('.dailies .daily:not(.done) .brings').count(), await page.locator('.dailies .daily.done .brings').count()], [6, 0], 'one not played shows the food it brings');
-    assert.match(await page.getAttribute('.dailies [data-slug="vine"]', 'aria-label'), /No result saved today$/, 'and one not done says so to a screen reader');
+    assert.match(await page.getAttribute('.dailies [data-slug="vine"]', 'aria-label'), /Not done yet today$/, 'and one not done says so to a screen reader');
     assert.ok((await page.$$eval('.dailies .daily:not(.locked) a', as => as.map(a => a.getAttribute('href')))).every(href => href.endsWith('?daily=1')), 'each unlocked tile opens its own daily');
     assert.equal(await page.textContent('#dayDone'), '2 of 8 done');
     // The page's day is the UTC day; the games on the phone's own midnight are named once.
@@ -2173,7 +2174,7 @@ export const pageRuns = {
         assert.equal(await page.locator('#featured .dish').count(), count);
         assert.equal(await page.locator('#featured .food, #featured .visitor:not([hidden]), #featured .picnic-share:not([hidden])').count(), 0);
         assert.equal(await page.textContent('#dayDone'), lang === 'tr' ? `0/${count} tamamlandı` : `0 of ${count} done`);
-        assert.equal(await page.textContent('.picnic-line'), lang === 'tr' ? 'Oynamak için boş bir tabağa dokun.' : 'Tap an empty plate to play.');
+        assert.equal(await page.textContent('.picnic-line'), lang === 'tr' ? 'Bir günlük oyunu kazan ya da puan al, tabağı dolsun.' : 'Win a daily or score in it to fill its plate.');
         for (const [width, height] of [[360, 660], [1440, 900]]) {
           await page.setViewportSize({ width, height });
           assert.deepEqual(await inside(), [0, true, true], `empty blanket with ${count} dishes, ${width} by ${height}, ${lang}`);

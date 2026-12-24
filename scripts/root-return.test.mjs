@@ -156,6 +156,15 @@ test('each main game is read from its own save', () => {
   for (const slug of Object.keys(SAVES)) assert.ok(MAIN.some(([href]) => slugOf(href) === slug), slug);
 });
 
+test('story games: an earlier save marks the game, and a start puts it first in Continue', () => {
+  const old = { 'pass-save-v3': J({ inputs: [1] }), 'games-rope.save.cast.v1': J({ inputs: [1] }), 'murmur-week-v1': J({ inputs: [{ kind: 'say' }] }) };
+  assert.deepEqual(slugs(playedGames(storeOf(old), GAMES, 9, NOW)).sort(), ['murmur', 'pass', 'rope']);
+  assert.deepEqual(playedGames(storeOf({ 'pass-save-v3': J({ inputs: [] }), 'stairwell:notebook': '{' }), GAMES, 9, NOW), [], 'a save with no move, or a damaged one, is not play');
+  assert.deepEqual(slugs(playedGames(storeOf({}), GAMES, 9, NOW, ['watch'])), ['watch'], 'a save only IndexedDB holds');
+  const store = storeOf({ ...old, 'hub:results': J({ glance: { runs: 0, wins: 0, last: 'started', at: NOW - 1000, wonAt: 0 }, ring: { runs: 1, at: NOW - 5000 } }) });
+  assert.deepEqual(slugs(playedGames(store, GAMES, 2, NOW)), ['glance', 'ring']);
+});
+
 test('Continue reads the Fox checkpoint time in old and compressed books, ignoring damaged saves', () => {
   const book = oldSave(), packed = compact(book);
   for (const value of [book, packed]) {

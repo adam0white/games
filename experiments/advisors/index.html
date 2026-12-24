@@ -391,10 +391,14 @@ const opts = settings('advisors', {
   memory: { values: ['on', 'off'], def: 'on' },            // "you have stood here before" on a situation met again
   ledger: { values: ['on', 'off'], def: 'on' },            // the advisors' ledgers: advice taken and what came back
   aims: { values: ['village', 'stretch'], def: 'village' }, // the season's aim, or a harder one
+  // 2026-12-24, playtest: "Later: a large gain" beside each choice gave the answer away. The marks now teach on the first two
+  // days of a village and then go; a player can have them always, or never.
+  later: { values: ['first', 'always', 'never'], def: 'first' },
   year2: { values: ['told', 'remembered'], def: 'told' },   // in year two the lights still say what comes later, or not
 }, { rec: labRec });
 const BASIC = ['hints', 'pace', 'numbers'];
 const setOn = (id, v) => opts.get(id) === v;
+const laterOn = s => setOn('later', 'always') || (setOn('later', 'first') && s.season === 1 && s.day <= 2);
 const numbersOn = () => opts.get('numbers') === 'on';
 const hintsOn = () => opts.get('hints') === 'on';
 const pace = () => opts.get('pace') === 'brisk' ? 0.65 : 1;
@@ -580,7 +584,7 @@ function snapshot(maxRows = Infinity) {
       // what each light says: from mid blur the cool light borrows warm words, and neither shows what comes later
       const who = sd[side], co = course(c, who, s), v = voiceFor(s, c, who), o = opt[who], d = preview(s, who);
       // "from memory" (setting year2): in the village's second year the lights no longer say what comes later
-      const later = v.later && laterArrives(s, co) && !(yearOf(s) === 2 && setOn('year2', 'remembered')) ? laterMark(co) : null;
+      const later = laterOn(s) && v.later && laterArrives(s, co) && !(yearOf(s) === 2 && setOn('year2', 'remembered')) ? laterMark(co) : null;
       out.panels[side] = { who, text: t(v.key), mask: v.key.endsWith('.mask'), excuse: v.excuse, fx: d ?? co.fx ?? {}, later, ok: o.ok, short: o.ok ? null : shortText(o.short) };
       out.deltas[side] = d;
     }

@@ -38,7 +38,7 @@ const W = words({
     trailerLabel: 'The games, one at a time', prev: 'Previous game', next: 'Next game',
     play: 'Play', show: 'Show {name}', showing: 'Showing {name}', others: 'Choose a game to show', start: 'Start here',
     needs3d: 'Needs 3D graphics, which are off in this browser',
-    sayNo: 'People can say no', endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', paperTheatre: 'Paper theatre', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', season16: '16-day season', hardChoices: 'Hard choices', questions8: 'Eight questions', guessEach: 'Guess each other', minuteDay: 'A minute a day', flowerDiary: 'Flower diary', enOnly: 'English only',
+    nights5: 'Five nights at a dam', innerVoice: 'A voice in a head', winVote: 'Win the vote', nightRounds: 'Night watch rounds', kitchenDebt: 'A kitchen in debt', climbers5: 'Five on the mountain', endless: 'Endless river', animals52: 'About 52 animals', cart: 'Cart to restaurant', rts: 'Real-time strategy', computer: 'Best on a computer', duel45: '45-second duel', bots: 'Bots fill the room', towerDefense: 'Tower defense', storyCampaign: 'Story campaign', idle: 'Idle game', paperTheatre: 'Paper theatre', quick: 'Quick runs', thumb: 'One thumb', campaign: 'Campaign', adventure3d: '3D adventure', ranked: 'Ranked ladder', modes3: 'Three modes', season16: '16-day season', hardChoices: 'Hard choices', questions8: 'Eight questions', guessEach: 'Guess each other', minuteDay: 'A minute a day', flowerDiary: 'Flower diary', enOnly: 'English only',
     cont: 'Continue', contAria: 'Games played on this device', inARow: '{n} days in a row',
     keysOk: 'Keyboard', played: 'Played',
     badges: 'Badges', close: 'Close', earned: 'Earned', progress: '{n} of {goal}',
@@ -53,7 +53,7 @@ const W = words({
     trailerLabel: 'Oyunlar, sırayla', prev: 'Önceki oyun', next: 'Sonraki oyun',
     play: 'Oyna', show: '{name} oyununu göster', showing: 'Gösterilen: {name}', others: 'Gösterilecek oyunu seç', start: 'Buradan başla',
     needs3d: '3B grafik gerekiyor, bu tarayıcıda kapalı',
-    sayNo: 'İnsanlar hayır diyebilir', endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', paperTheatre: 'Kâğıt tiyatrosu', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', season16: '16 günlük mevsim', hardChoices: 'Zor seçimler', questions8: 'Sekiz soru', guessEach: 'Birbirini tahmin et', minuteDay: 'Günde bir dakika', flowerDiary: 'Çiçek günlüğü', enOnly: 'Yalnızca İngilizce',
+    nights5: 'Barajda beş gece', innerVoice: 'Zihindeki ses', winVote: 'Oylamayı kazan', nightRounds: 'Gece nöbeti', kitchenDebt: 'Borçlu bir mutfak', climbers5: 'Dağda beş kişi', endless: 'Sonsuz nehir', animals52: 'Yaklaşık 52 hayvan', cart: 'Tezgâhtan restorana', rts: 'Gerçek zamanlı strateji', computer: 'Bilgisayarda daha iyi', duel45: '45 saniyelik düello', bots: 'Odayı botlar doldurur', towerDefense: 'Kule savunması', storyCampaign: 'Hikâyeli bölümler', idle: 'Artımlı oyun', paperTheatre: 'Kâğıt tiyatrosu', quick: 'Kısa turlar', thumb: 'Tek başparmak', campaign: 'Bölümlü harekât', adventure3d: '3B macera', ranked: 'Dereceli sıralama', modes3: 'Üç mod', season16: '16 günlük mevsim', hardChoices: 'Zor seçimler', questions8: 'Sekiz soru', guessEach: 'Birbirini tahmin et', minuteDay: 'Günde bir dakika', flowerDiary: 'Çiçek günlüğü', enOnly: 'Yalnızca İngilizce',
     // The Continue row (2026-12-09): this Turkish has not been read by a native speaker.
     cont: 'Devam et', contAria: 'Bu cihazda oynanan oyunlar', inARow: '{n} gün üst üste',
     keysOk: 'Klavye', played: 'Oynandı',
@@ -292,7 +292,7 @@ function heat(card) {
 }
 
 // ---------- the two looks ----------
-const NEEDS_3D = new Set(['kitchen', 'cinderhill']);
+const NEEDS_3D = new Set(['kitchen', 'cinderhill', 'exile']);
 let graphics3D;
 function canDraw3D() {
   try {
@@ -517,6 +517,7 @@ const smallOnly = new Set(SMALL.filter(s => !games.some(g => g.slug === s.slug))
 const known = [...games.map(g => ({ slug: g.slug })), ...SMALL.filter(s => smallOnly.has(s.slug)).map(s => ({ slug: s.slug }))];
 const knownSlugs = known.map(g => g.slug);
 let visit = {}; // this visit's hub:seen record: { at, prev? }
+let storiesPlayed = []; // story games with a save only IndexedDB holds, told by the badge reader a moment after the page draws
 let everPlayed = []; // every game this browser has played, most recent first (played.js playedAll)
 let run = 0; // days in a row this browser opened the page (hub:streak), 0 when unknown
 function noteVisit() {
@@ -533,7 +534,7 @@ function noteVisit() {
 function drawCont() {
   const list = $('contList'), row = $('cont');
   if (!list || !row) return;
-  try { everPlayed = playedAll(store, known); } catch { everPlayed = []; }
+  try { everPlayed = playedAll(store, known, Date.now(), storiesPlayed); } catch { everPlayed = []; }
   playedSlugs = new Set(everPlayed.map(g => g.slug)); markPlayed();
   list.replaceChildren();
   for (const { slug } of everPlayed.slice(0, ROW)) {
@@ -547,8 +548,17 @@ function drawCont() {
     list.append(a);
   }
   row.hidden = !list.children.length;
+  contMore();
   const day = $('contDay'); if (day) { day.textContent = run >= 2 ? t('inARow', { n: run }) : ''; day.hidden = run < 2; }
 }
+// More games to the side: the row's end fades instead of cutting a name. A chip that only loses its padding is left as it is.
+function contMore() {
+  const list = $('contList'); if (!list) return;
+  list.classList.toggle('more', list.scrollWidth - list.clientWidth - list.scrollLeft > 20);
+}
+$('contList')?.addEventListener('scroll', contMore, { passive: true });
+addEventListener('resize', contMore);
+document.addEventListener('hub:stories', e => { if (e.detail.join() === storiesPlayed.join()) return; storiesPlayed = e.detail; drawCont(); });
 // A press on a game link (a card, a Trailer slide, the Continue row) keeps when it was pressed in hub:opened: the only
 // evidence for the games served from another origin (Haul, Crumbwar) and for Exile. A swipe's cancelled click is not a press.
 document.addEventListener('click', e => {
