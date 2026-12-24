@@ -189,7 +189,8 @@ export async function restoreGames(groups, storage = localStorage) {
  * Clears the confirmed games. fence(slugs) (kit/account.js refuseEarlierUploads) runs once, between the reset marks and
  * the clearing: from the marks on no sync pass sends the old save, and the fence turns away one already on its way. Each
  * game is compared again after it, so a save written meanwhile is kept.
- * Two known limits; neither loses a save. A page closed during the fence leaves the marks of every confirmed game with
+ * On the page a reset holds the account's turn (kit/account.js resetInTurn), so another tab's first upload cannot end a mark
+ * under it; without Web Locks it still can. Two known limits; neither loses a save. A page closed during the fence leaves the marks of every confirmed game with
  * nothing cleared: new progress in such a game is not sent until the player answers its card. And a first upload (the
  * account has no copy yet) that another tab starts during the fence ends the mark, so that game is skipped and the
  * player presses Reset again. A sync pass must not take a mark away because the saves are equal: a reset still at its

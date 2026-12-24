@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { plan, readRecord, splitBundle, databaseGroup, accountGroup, mergeSite, keyHashes, hashGroup, realSave, RECORD, MAX_BODY, encodeBody, decodeBody, SETTINGS, TAKE_WINDOW, describeGroup, takeMark, databaseMismatch, keyProgress, TOOK } from '../experiments/kit/account-sync.js';
-import { createAccount, signIn, signOut, turn, Superseded, syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy, refuseEarlierUploads } from '../experiments/kit/account.js';
+import { createAccount, signIn, signOut, turn, Superseded, syncAccount, resolveConflict, applyGroup, settleConflict, EmptyCopy, refuseEarlierUploads, resetInTurn } from '../experiments/kit/account.js';
 import { travels, groupOf, SLUGS } from '../experiments/kit/move.js';
 import { savedGames, resetGames } from '../experiments/you/local-saves.js';
 import { readdirSync, statSync } from 'node:fs';
@@ -1485,6 +1485,48 @@ test('two tabs: a pass begun before a take does not write the older record back 
   const later = await syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true, turns });
   assert.deepEqual(later.choices, ['lantern'], 'asked about');
   assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '4', 'never sent over the newer save');
+});
+
+// lab-3ikz: the account has no copy yet, another tab's first upload starts while the reset waits for the server, and its
+// answer comes after the clearing. Without the turn the answer took the mark away and the new save went out unasked.
+test('a reset waits for the pass that is running and holds off the next: a late first upload cannot end its mark', async () => {
+  const scene = async inTurn => {
+    const srv = server(), store = signedIn({ 'lantern-night': '9' });
+    const fence = held(srv, r => r === 'POST reset'), late = held(srv, r => r === 'PUT group/lantern', 'answer');
+    const work = async () => resetGames(await savedGames(store), store, { fence: slugs => refuseEarlierUploads(slugs, { storage: store, fetch: fence.fetch }) });
+    const reset = inTurn ? resetInTurn(work, { storage: store, turns }) : work();
+    await fence.reached;
+    const pass = syncAccount({ storage: store, fetch: late.fetch, sendOnly: true, turns });
+    if (!inTurn) await late.reached; else await soon();
+    fence.go(); await reset; late.go(); await pass;
+    assert.equal(store.getItem('lantern-night'), null, 'cleared');
+    store.setItem('lantern-night', '1');
+    await syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true, turns });
+    return { srv, store };
+  };
+  const bad = await scene(false);
+  assert.equal((await bad.srv.body('lantern')).localStorage['lantern-night'], '1', 'the known bad case: night 9 replaced without a question');
+  const good = await scene(true);
+  assert.deepEqual([...good.srv.groups.keys()], ['lantern'], 'only the new save was ever sent');
+  assert.equal(good.srv.groups.get('lantern').version, 1);
+});
+
+test('a reset waits for a first upload already on its way, and the copy it leaves in the account is asked about', async () => {
+  const srv = server(), store = signedIn({ 'lantern-night': '9' }), late = held(srv, r => r === 'PUT group/lantern', 'answer');
+  const pass = syncAccount({ storage: store, fetch: late.fetch, sendOnly: true, turns });
+  await late.reached;
+  let began = false;
+  const reset = resetInTurn(async () => { began = true; return resetGames(await savedGames(store), store, { fence: slugs => refuseEarlierUploads(slugs, { storage: store, fetch: srv.fetch }) }); }, { storage: store, turns });
+  await soon(); assert.equal(began, false, 'nothing is cleared under a running pass');
+  late.go(); await pass; assert.equal(await reset, true);
+  store.setItem('lantern-night', '1');
+  assert.deepEqual((await syncAccount({ storage: store, fetch: srv.fetch, sendOnly: true, turns })).choices, ['lantern']);
+  assert.equal((await srv.body('lantern')).localStorage['lantern-night'], '9', 'the old save is still in the account');
+});
+
+test('a guest\'s reset waits for nobody', async () => {
+  const locks = { request: () => assert.fail('a guest takes no turn') };
+  assert.equal(await resetInTurn(async () => 'done', { storage: new Store(), turns: { locks } }), 'done');
 });
 
 test('a sign-out waits for the pass that is running, and no pass brings the record back', async t => {
