@@ -1123,6 +1123,8 @@ for (const [lang, words] of Object.entries(tables)) {
       await flush();
       assert.equal(turnstile.rendered.length, 2);
       assert.deepEqual(turnstile.removed, [1]);
+      p.press('lobby-language'); p.press('lobby-language');
+      assert.equal(p.get('human-ways').visible, true, 'a redraw keeps the choices during a fresh check');
 
       await p.press('human-cancel');
       await pressed;
@@ -1130,7 +1132,7 @@ for (const [lang, words] of Object.entries(tables)) {
       assert.deepEqual(turnstile.removed, [1, 2]);
       assert.equal(p.get('human-check').hidden, true);
       assert.equal(p.get('human-ways').visible, false);
-      assert.equal(p.get('feedback').textContent, '');
+      assert.equal(p.get('feedback').textContent, words.humanCheckCancelled);
       assert.equal(p.get('ranked').disabled, false);
       assert.equal(p.network.guest, false);
       assert.ok(!p.calls.some(([, action]) => action === 'join'), 'no rated match without the check');
@@ -1160,4 +1162,39 @@ test('a check passed on the second try still leads to the rated queue', async t 
   assert.equal(p.network.guest, true);
   assert.ok(p.calls.some(([, action]) => action === 'join'));
   assert.equal(p.get('human-ways').visible, false);
+});
+
+test('Cancel frees the lobby at once while a request hangs, and a late press cannot restart the check', async t => {
+  const turnstile = silentTurnstile(true);
+  const p = await page(t, 'en', { turnstile });
+  const answer = globalThis.fetch;
+  globalThis.fetch = (path, opts) => path.endsWith('/guest')
+    ? new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(opts.signal.reason))) : answer(path, opts);
+  const pressed = p.press('ranked');
+  await flush();
+  t.mock.timers.tick(4000); await flush();
+  assert.equal(p.get('human-ways').visible, true);
+  p.press('human-cancel');
+  p.press('human-again');
+  await pressed;
+  assert.equal(turnstile.rendered.length, 0);
+  assert.equal(p.get('human-ways').visible, false);
+  assert.equal(p.get('ranked').disabled, false);
+  assert.equal(p.network.guest, false);
+});
+
+test('Cancel leaves the line when another tab holds the guest lock', { skip: !globalThis.navigator?.locks }, async t => {
+  const p = await page(t, 'en', { turnstile: silentTurnstile(true) });
+  let release;
+  const held = navigator.locks.request('haul:guest', () => new Promise(resolve => { release = resolve; }));
+  await flush();
+  const pressed = p.press('ranked');
+  await flush();
+  t.mock.timers.tick(4000); await flush();
+  p.press('human-cancel');
+  await pressed;
+  assert.equal(p.get('ranked').disabled, false);
+  assert.equal(guestCalls(p), 0);
+  release(); await held; await flush();
+  assert.equal(guestCalls(p), 0, 'the cancelled request never runs');
 });

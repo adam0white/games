@@ -95,11 +95,11 @@ function challenge(bot) {
 }
 const terms = ({ id, version, elo, rated, k, day }) => ({ id, version, elo, rated, k, day });
 
-async function api(action, body, humanCheck) {
+async function api(action, body, humanCheck, signal) {
   const response = await fetch(apiBase + action, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'same-origin',
-    signal: AbortSignal.timeout(8000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
     headers: { 'X-Haul-Bot-Terms': '1', ...(body !== undefined && { 'Content-Type': 'application/json' }),
       ...(humanCheck && { 'X-Turnstile-Token': humanCheck }) },
     ...(body !== undefined && { body: JSON.stringify(body) }),
@@ -448,12 +448,12 @@ async function refresh(rechecking = false) {
 
 // A new guest passes the human check once. The Arena answers a guest request without a token with the sitekey,
 // or makes the guest at once while the check is not configured. Each try uses a fresh token.
-const humanCheckMessages = ['humanCheck', 'humanCheckBusy', 'humanCheckBlocked'];
+const humanCheckMessages = ['humanCheck', 'humanCheckBusy', 'humanCheckBlocked', 'humanCheckCancelled'];
 // Two first-time tabs would each get a new guest, and the last cookie would strand the first guest's invite (F5).
 // Enroll under a lock shared by this site's tabs, and reread status inside it: a guest made by another tab wins.
 function enroll(signal) {
   if (!navigator.locks?.request) return createGuest(signal);
-  return navigator.locks.request('haul:guest', { signal }, async () => (await api('status')) ?? createGuest(signal));
+  return navigator.locks.request('haul:guest', { signal }, async () => (await api('status', undefined, undefined, signal)) ?? createGuest(signal));
 }
 // The check can stay empty, or wait for a player who will not take it, and the lobby is locked meanwhile. So once it
 // asks for a hand, or has said nothing for WAYS_MS, the page offers Coach, a fresh check, and Cancel (`human-ways`).
@@ -466,8 +466,8 @@ function showWays(current, key) {
   draw();
 }
 async function makeGuest() {
-  for (;;) {
-    const current = check = { control: new AbortController(), shown: false, again: false };
+  for (let shown = false;; shown = true) {
+    const current = check = { control: new AbortController(), shown, again: false };
     const { signal } = current.control;
     const timer = setTimeout(() => showWays(current, 'humanCheckSlow'), WAYS_MS);
     try {
@@ -476,8 +476,8 @@ async function makeGuest() {
       throw signal.reason;
     } catch (error) {
       if (!signal.aborted) throw error;
-      message = '';
       if (!current.again) throw new Error('humanCheckCancelled');
+      message = 'humanCheckSlow';
     } finally {
       clearTimeout(timer);
       check = null;
@@ -486,7 +486,7 @@ async function makeGuest() {
 }
 async function createGuest(signal) {
   const current = check;
-  try { return await api('guest', {}); } catch (error) {
+  try { return await api('guest', {}, undefined, signal); } catch (error) {
     if (!error.sitekey) throw error;
     const token = await humanToken({ container: $('human-check'), sitekey: error.sitekey, language: lang(), signal,
       onInteractive: () => showWays(current, 'humanCheckPrompt') });
@@ -496,7 +496,7 @@ async function createGuest(signal) {
   }
 }
 function leaveCheck(again) {
-  if (!check) return;
+  if (!check || check.control.signal.aborted) return;
   check.again = again;
   check.control.abort();
 }
@@ -507,6 +507,7 @@ $('human-coach').onclick = () => { leaveCheck(false); location.href = practiceUR
 async function act(action, body = {}) {
   if (busy || entering || offline) return;
   ++generation;
+  const opener = document.activeElement;
   busy = true; message = '';
   clearTimeout(pollTimer);
   if (action === 'cancel') follow(false);
@@ -541,12 +542,17 @@ async function act(action, body = {}) {
     try {
       lobby = await api('status');
       if (stopMatching(lobby)) return;
-      message = error.message === 'humanCheckCancelled' ? '' : error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias', 'profileChanged', 'offerChanged', ...humanCheckMessages].includes(error.message) ? error.message : 'failed';
+      message = error.name === 'TimeoutError' ? 'timeout' : ['limited', 'unavailable', 'invalidAlias', 'profileChanged', 'offerChanged', ...humanCheckMessages].includes(error.message) ? error.message : 'failed';
       if (action === 'claim' && (lobby?.match || message === 'unavailable')) clearLink();
       if (playing && message !== 'offerChanged' && (lobby?.queued || lobby?.invite || lobby?.match)) follow(true);
       if (lobby?.match && following && lobby.match.kind !== 'bot') await enter(lobby.match);
     } catch (error) { offline = !stopMatching(error); }
-  } finally { busy = false; draw(); schedule(); }
+  } finally {
+    busy = false; draw(); schedule();
+    // Cancel hides itself, so keyboard focus goes back to the button that asked, or to the main one if a redraw
+    // replaced it (the ladder's buttons).
+    if (message === 'humanCheckCancelled') (opener?.id ? opener : $('next-bot')).focus();
+  }
 }
 
 for (const [button, action] of Object.entries({ ranked: 'join', 'invite-host': 'invite',
