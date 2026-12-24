@@ -115,6 +115,14 @@ async function recording(name,engine,device,base){
  const url=day=>withAgent(`${base}/small/thankful/?day=${day}&look=lamps`);
  await page.goto(url('2026-11-24'));await page.waitForFunction(()=>!!window.__thankful);await page.evaluate(()=>localStorage.removeItem('thankful:v1'));await page.reload();await page.waitForFunction(()=>!!window.__thankful);
  await assertNotice(page);assert.equal(lab.sent.length,0,'nothing is sent before a thanks is given');
+ // The notice says that typed words are not recorded, and so does the card they are typed on, in the page's language.
+ for(const [l,notice,card] of [['en',/words you type are not recorded\./,/does not record them/],['tr',/Yazdığın kelimeler bu kayda girmez\./,/kaydına girmez/]]){
+  await page.locator('#settings').tap();if(await page.evaluate(()=>document.documentElement.lang)!==l)await page.locator('#lang').tap();await page.locator('#settingsCard .close').tap();
+  await page.waitForFunction(s=>new RegExp(s).test(document.querySelector('.lab-notice').innerText),notice.source);
+  await page.locator('[data-kind="spark"]').tap();assert.match(await page.locator('#wordsKept').innerText(),card);
+  assert.ok(await page.evaluate(()=>{const r=document.querySelector('#wordForm').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}),`${l}: the words card fits the screen`);
+  await page.waitForTimeout(500);await page.screenshot({path:join(shots,`${name}-words-${l}.png`)});await page.locator('#words .close').tap();await page.screenshot({path:join(shots,`${name}-notice-${l}.png`)});}
+ await page.locator('#settings').tap();await page.locator('#lang').tap();await page.locator('#settingsCard .close').tap();
  await page.locator('[data-kind="bread"]').tap();await page.locator('[data-kind="water"]').tap();
  assert.equal(lab.sent.length,0,'a run that is not finished sends nothing yet');
  await page.locator('[data-kind="spark"]').tap();await page.fill('#word','SECRETWORD');await page.locator('#wordForm button[type=submit]').tap();
