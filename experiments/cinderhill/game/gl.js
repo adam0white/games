@@ -7,7 +7,7 @@
 // Draws, per frame: the ground and sky (one full-screen pass), the trail ribbons, ant shadows and ants (one
 // instanced buffer, two draws) and particles (points).
 
-import { MOUND, groundFS, antVS, ANT_FS as GARDEN_ANT_FS, plantVS, PLANT_FS, plantAtlas, plantBed, gardenLight } from './garden.js';
+import { PILES_DRAWN, MOUND, groundFS, antVS, ANT_FS as GARDEN_ANT_FS, plantVS, PLANT_FS, plantAtlas, plantBed, gardenLight } from './garden.js';
 
 const GROUND_VS = `#version 300 es
 in vec2 aPos; out vec2 vUv;
@@ -41,7 +41,7 @@ uniform float uDist;             // eye to the point looked at, cells
 uniform float uTime;
 uniform vec3 uSun;               // direction to the sun (x, y on the ground, z up), unit
 uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uNight; uniform float uInk;
-uniform vec4 uPile[16];          // x, y, amount, kind + 1 (0: none)
+uniform vec4 uPile[${PILES_DRAWN}];          // x, y, amount, kind + 1 (0: none)
 uniform vec4 uEntrance[2];       // x, y (cells), width, 1 when shown: a door for each colony on the hill
 uniform vec4 uAlarm;             // x, y, 0, 1 when live
 uniform vec4 uBeacon;            // x, y, age (s), 1 when live: a ring where something new has appeared
@@ -146,8 +146,8 @@ void main() {
   }
   // Food: a seed head (pale, clustered) or a beetle (a dark, shiny shell), each a little dome.
   float glow = 0.0;
-  for (int k = 0; k < 16; k++) {
-    vec4 p = uPile[k]; if (p.w < 0.5 || p.z <= 0.0) continue;
+  for (int k = 0; k < ${PILES_DRAWN}; k++) {
+    vec4 p = uPile[k]; if (p.w < 0.5) break; if (p.z <= 0.0) continue;
     float r = 0.7 + 1.5 * sqrt(p.z / 120.0);
     vec2 d = AT(r * 0.3) - p.xy - 0.5;
     float dist = length(d);
@@ -542,7 +542,7 @@ export class GameRenderer {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.covTex); gl.uniform1i(g.u.uCov, 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.scentTex); if (g.u.uScent) gl.uniform1i(g.u.uScent, 1);
     gl.uniform2f(g.u.uSize, L.w, L.h);
-    const pv = new Float32Array(64); (piles || []).slice(0, 16).forEach((p, k) => { pv[4 * k] = p.x; pv[4 * k + 1] = p.y; pv[4 * k + 2] = p.amount; pv[4 * k + 3] = p.kind + 1; });
+    const pv = new Float32Array(4 * PILES_DRAWN); (piles || []).slice(0, PILES_DRAWN).forEach((p, k) => { pv[4 * k] = p.x; pv[4 * k + 1] = p.y; pv[4 * k + 2] = p.amount; pv[4 * k + 3] = p.kind + 1; });
     gl.uniform4fv(g.u.uPile, pv);
     if (G) { const cv = new Float32Array(16); (clashes || []).slice(0, 4).forEach((c, k) => { cv[4 * k] = c.x; cv[4 * k + 1] = c.y; cv[4 * k + 2] = c.heat; }); gl.uniform4fv(g.u.uClash, cv); }
     gl.uniform4f(g.u.uAlarm, alarm ? alarm.x : 0, alarm ? alarm.y : 0, 0, alarm ? 1 : 0);
