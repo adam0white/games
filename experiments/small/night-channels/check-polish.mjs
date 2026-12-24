@@ -329,15 +329,22 @@ export async function polish(chromium, origin, only = []) {
         assert.deepEqual(bar.r.map(b => b.id), ['undo', 'openList'], lang + ': Undo stands where Daily garden was');
         assert.ok(bar.r[0].l >= 0 && bar.r[0].r < bar.r[1].l && bar.r[1].r <= 320 && bar.r.every(b => b.w <= 0) && bar.foot <= 568, lang + ': the bar fits ' + JSON.stringify(bar));
         assert.equal(bar.line, tables[lang].isolated);
+        const lines = await page.evaluate(w => { const e = document.querySelector('#result'), was = e.textContent, h = () => document.querySelector('.caption').getBoundingClientRect().height; const a = h(); e.textContent = w.thirsty; const b = h(); e.textContent = w.undone.replace('{n}', 12); const c = h(); e.textContent = was; return [a, b, c]; }, { thirsty: tables[lang].thirsty, undone: tables[lang].undone });
+        assert.ok(lines.every(h => h === lines[0]), lang + ': no message moves the garden ' + lines);
         if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/undo-' + lang + '.png' });
       }
       await page.tap('#undo'); assert.deepEqual(await soil(), one, 'the last stroke only'); assert.equal(await cuts(), full - 2);
-      await page.locator('#garden').focus(); await page.keyboard.press('z');
+      assert.match(await page.locator('#result').textContent(), /^(Geri alındı · \d+ kaldı|Yatak kopuk)/);
+      await page.locator('#garden').focus(); await page.keyboard.press('Control+z');
       assert.deepEqual(await soil(), before, 'Z takes back the first stroke'); assert.equal(await cuts(), full);
       assert.equal(await page.locator('#undo').isDisabled(), true);
       const spot = await page.locator('#undo').boundingBox(); await page.touchscreen.tap(spot.x + 10, spot.y + 10);
       assert.equal((await view(page)).day, null, 'one tap too many opens no daily garden');
+      // The moment the last bed opens, Undo's place must not turn into Daily garden under the finger.
+      await page.evaluate(() => { window.atWin = null; new MutationObserver(() => { if (!window.atWin && !document.querySelector('#next').hidden) window.atWin = { undo: !document.querySelector('#undo').hidden && document.querySelector('#undo').disabled, daily: !document.querySelector('#daily').hidden }; }).observe(document.querySelector('#next'), { attributes: true }); });
       await a.win(route);
+      assert.deepEqual(await page.evaluate(() => window.atWin), { undo: true, daily: false });
+      await page.waitForFunction(() => document.querySelector('#undo').hidden && !document.querySelector('#daily').hidden, null, { timeout: 5000 });
       assert.equal(await page.locator('#undo').isVisible(), false, 'nothing to undo in a finished garden');
       await page.locator('#garden').focus(); await page.keyboard.press('z');
       assert.equal((await view(page)).screen, 'won');

@@ -70,7 +70,7 @@ the code on 2026-12-15, and for the last fourteen games in the table on 2026-12-
 | Know Each Other | `/pair/` | Tab goes to the answers, arrows move between them, Enter picks, then Tab to the button. |
 | Lantern | `/lantern/` | Hold Left or Right, or A and D, to steer. Escape or P pauses; Space or Enter goes on. W or Up strikes with the Spark change; J and L steer the second boat with Duet. |
 | Night Flock | `/flock/` | Arrows move the dog. H holds. Q and E whistle the outrun left and right. |
-| Night Channels | `/small/night-channels/` | Arrows move the ring, and dig while the spade is down. Space or Enter lowers or lifts the spade. |
+| Night Channels | `/small/night-channels/` | Arrows move the ring, and dig while the spade is down. Space or Enter lowers or lifts the spade. Z undoes the last stroke. |
 | Thankful Garden | `/small/thankful/` | Buttons (Tab, Enter) for today's thanks. With the garden focused, arrows go from flower to flower and Enter shows its words. |
 | Firefly Ring | `/small/ring/` | Hold the arrows to move the ring. Space or Enter puts the thread down and lifts it. |
 | Thumb Duel | `/duel/` | Space taps, holds or flicks. Arrows move the paddle. 1 to 4 press the circles. Enter continues with `?keys=1` or on a focused button. |

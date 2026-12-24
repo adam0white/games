@@ -193,6 +193,7 @@ const fewNow = () => fewOf(level, seedOf());
 function folio() {
   return day ? t('folioDaily', { date: day }) : wild ? t('folioWild', { n: wild }) : t('folio', { n: number(level), total: GARDENS });
 }
+let settled = 0;
 function update() {
   get('folio').textContent = folio();
   get('gardenName').textContent = day ? t('dailyName') : wild ? t('wildName') : t('t' + level);
@@ -204,11 +205,13 @@ function update() {
   get('openList').hidden = state.won;
   get('nextText').textContent = wild ? t('nextWild', { n: wild + 1 }) : !day && level < GARDENS ? t('nextNamed', { name: t('t' + (level + 1)) }) : t('gardens');
   // While a garden is under way its bar holds Undo, and today's garden waits in the list. Undo stays, greyed, when
-  // nothing is left to undo, so a second tap never lands on Daily garden.
-  get('daily').hidden = running || day === today(); // a linked earlier day keeps the way to today's garden
-  get('undo').hidden = !running;
-  get('undo').disabled = !past.length;
-  get('share').hidden = !(day && state.won) || late;
+  // nothing is left to undo and for a second after the last flower, so a tap meant for it never lands on Daily
+  // garden or Share. Today's garden has no Daily button to replace, so Undo is there, greyed, from the start.
+  const settling = state.won && performance.now() < settled;
+  get('undo').hidden = !(running || settling || (day === today() && !state.won));
+  get('undo').disabled = !past.length || state.won;
+  get('daily').hidden = !get('undo').hidden || day === today(); // a linked earlier day keeps the way to today's garden
+  get('share').hidden = !(day && state.won) || late || settling;
   get('shareText').textContent = shared || t('share');
   const result = get('result');
   const spent = state.budget - state.remaining, p = parNow(), f = fewNow(), b = bestNow();
@@ -231,7 +234,7 @@ function update() {
   else result.textContent = '';
   // A garden that cannot flower any more points at Replant.
   const over = !state.won && [t('isolated'), t('thirsty')].includes(result.textContent);
-  get('retry').classList.toggle('call', over); get('undo').classList.toggle('call', over);
+  get('retry').classList.toggle('call', over); get('undo').classList.toggle('call', over && past.length > 0);
 }
 // A short word after a refused cut, for 1.6 seconds.
 let said = null, saidText = null, saidUntil = 0;
@@ -327,22 +330,22 @@ function start(n, date = null, w = 0) {
 }
 // Takes back the last stroke that dug something: soil, water and flowers are as they were when it began (undo.js).
 function undo() {
-  if (screen !== 'play') return;
+  if (screen !== 'play' || !past.length) return;
   lift();
   const m = past.pop();
-  if (!m) return;
   goBack(state, m.garden);
   ({ touched, blooms, connected, lastCutTick } = m);
   wet = new Set(m.wet); bloomed = new Set(m.bloomed); reached = new Set(m.reached);
   effects = []; hurry = false; lastCutAt = performance.now(); said = null; thirst.reset(); undos++;
   audio.tone(330,.12,.04,'triangle',60);
   pulse('cuts');
-  update();
+  say('undone', t('undone', { n: state.remaining })); // the result line is a live region
 }
-// A stroke begins: a finger on the soil or the spade put down.
-function begin() {
-  line = stroke(state, dig); lastCell = -1;
-  begun = { garden: mark(state), touched, blooms, connected, lastCutTick, wet: [...wet], bloomed: [...bloomed], reached: [...reached] };
+// A stroke begins: a finger on the soil or the spade put down. The mark is taken again before each cell until one is
+// dug, so a spade that waited a minute above the soil takes back its cuts and not that minute.
+function begin() { line = stroke(state, dig); lastCell = -1; begun = snapshot(); }
+function snapshot() {
+  return { garden: mark(state), touched, blooms, connected, lastCutTick, wet: [...wet], bloomed: [...bloomed], reached: [...reached] };
 }
 function win() {
   lift();
@@ -368,6 +371,7 @@ function win() {
   rec.event('garden-complete', { ...which(), cuts: spent, budget: state.budget, par: parNow(), fewest: fewNow() });
   if (day && !late) rec.event('daily-finished', { cuts: spent, par: parNow(), day });
   recEnd('won');
+  settled = performance.now() + 1000; setTimeout(update, 1050);
   feel.win({ fewest: fewNow() !== null && spent <= fewNow(), finale: !day && !wild && level === GARDENS });
   show('won');
   update();
@@ -511,6 +515,7 @@ function cut(x,y) {
   const i = y * state.cols + x;
   if (i === lastCell) return;
   lastCell = i;
+  if (begun) begun = snapshot();
   const what = line.enter(i);
   const c = state.cells[i];
   if (what === 'rock' || what === 'spent' || (what === 'broken' && (c.kind === 'soil' || c.kind === 'sand') && !c.dug)) {
@@ -573,10 +578,11 @@ function cellWords(i) {
   return t('cellAt', { row: Math.floor(i / state.cols) + 1, col: i % state.cols + 1, what: t('cell_' + what) });
 }
 function keyDig(e) {
-  if (onControl(e) || e.target !== canvas || screen !== 'play' || pointer !== null || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (onControl(e) || e.target !== canvas || screen !== 'play' || pointer !== null || e.altKey) return;
+  if (e.key === 'z' || e.key === 'Z' || (e.code === 'KeyZ' && e.key > '\x7f')) { e.preventDefault(); if (!e.repeat) undo(); return; } // Ctrl and Command too; the last is Z on a Russian or Greek keyboard
+  if (e.ctrlKey || e.metaKey) return;
   if (keyFor !== state || !state.cells[keyCell]) { keyFor = state; keyCell = Math.max(0, state.cells.findIndex(c => c.kind === 'spring')); }
   const k = arrow(e);
-  if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); if (!e.repeat) undo(); return; }
   if (k) {
     e.preventDefault();
     const x = Math.min(state.cols - 1, Math.max(0, keyCell % state.cols + k[0])), y = Math.min(state.rows - 1, Math.max(0, Math.floor(keyCell / state.cols) + k[1]));

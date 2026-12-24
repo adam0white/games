@@ -4,9 +4,10 @@
 
 From the blind testers' list (bead lab-xtxn): one slipped finger spent cuts, and the only way back was to replant the whole garden.
 
-- Undo takes back the last stroke that dug something, one stroke per press, back to the untouched garden. Z does the same from the keys. `undo.js` keeps the garden as it was when each stroke began (soil, water, moisture, growth, cuts, ticks) and puts all of it back, so what follows is exactly the garden in which the stroke was never drawn. Bests, par and the daily stay honest; `scripts/night-channels-undo.test.mjs` compares the two gardens to the last digit on all thirty and one daily.
-- It adds no button to the screen: from the first cut Undo stands where Daily garden was, and today's garden waits in the Gardens list. When nothing is left to undo it stays there, greyed, so a second tap never opens the daily.
-- When a garden cannot flower any more the line says "Isolated bed · Undo or replant".
+- Undo takes back the last stroke that dug something, one stroke per press, back to the untouched garden. Z does the same from the keys, with or without Ctrl or Command. `undo.js` keeps the garden as it was when each stroke began (soil, water, moisture, growth, cuts, ticks) and puts all of it back, so what follows is exactly the garden in which the stroke was never drawn. Bests, par and the daily stay honest; `scripts/night-channels-undo.test.mjs` compares the two gardens to the last digit on all thirty and one daily.
+- It takes a place that was already on the bar: from the first cut Undo stands where Daily garden was, and today's garden waits in the Gardens list. When nothing is left to undo it stays there, greyed, so a second tap never opens the daily; for the same reason it stays greyed for a second after the last flower. Today's garden never had a Daily button, so there Undo is on the bar, greyed, from the start and nothing moves at the first cut.
+- A spade or finger that waited above the soil before its first cut takes back its cuts, not the wait.
+- When a garden cannot flower any more the line says "Isolated bed · Undo or replant". The line for too little water is shorter, so it stays on one line at 320 px in both languages.
 - Decision: Undo is always there, not a setting, because Replant was already free and unlimited; it saves the redrawing, not a decision.
 - The run's record carries `undos`. What would show it helped: fewer runs that end by replanting after one or two strokes.
 - Also fixed: in Turkish on a 320 px phone the recording line was wider than the screen and pushed the bar 6 px past its edge.
