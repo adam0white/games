@@ -407,3 +407,6 @@ body.side #trainingNote { left: 8px; transform: none; width: min(205px, calc((10
    screen gives the tray to the pool's five choices (the Shield is back when nothing is chosen) */
 #hud .stat:has(#waveHud) { margin-left: 8px; }
 @media (max-width: 360px) { #tray:has(#p_growb:not([hidden])) #guardSlot { display: none; } }
+
+/* The key line sits under the counters, clear of the buttons at the foot of the screen. */
+body .kit-keys:not(.assist) { bottom: auto; top: calc(64px + env(safe-area-inset-top)); }

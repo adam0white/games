@@ -20,6 +20,7 @@ import { onLeave, isPauseKey } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
+import { keyBoard, keyAssist } from '../kit/keys.js';
 import { playZoom } from '../kit/zoom.js';
 import { settings } from '../kit/settings.js';
 import { feedback } from '../kit/fx.js';
@@ -643,6 +644,8 @@ function endCard(r) {
 function frame() {
   requestAnimationFrame(frame); frames++;
   const tn = now(), dt = Math.min(0.1, tn - last); last = tn;
+  const stop = screen === 'play' && !paused ? 0 : -1; // Tab reaches the field only while it is in play
+  if (canvas.tabIndex !== stop) { canvas.tabIndex = stop; if (!stop && keyed) canvas.focus({ preventScroll: true }); }
   if (screen === 'play' && !paused && s && !done(s)) {
     trainingMs += dt * 1000; updateTraining();
     // the guided signal: the game stands still while its card is up
@@ -689,7 +692,7 @@ function draw(tn) {
   art.zones(g, s, tt);
   art.hosts(g, s, tt);
   const w = w0, tp = teachPool();
-  art.niches(g, s, tt, sel, w && !w.swap ? w.n : sel === null && playing() ? nudgeNow : null, ghost, hold ? hold.n : null, sel === null ? hoverPool : null);
+  art.niches(g, s, tt, sel, w && !w.swap ? w.n : sel === null && playing() ? nudgeNow : null, ghost, hold ? hold.n : null, sel === null ? hoverPool : null, keyed);
   art.drops(g, s, tt);
   art.cells(g, s, tt);
   art.foes(g, s, tt);
@@ -1114,6 +1117,14 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) sig.add
 });
 sig.addEventListener('click', e => { if (e.detail === 0 && sel !== null && playing()) { act(s, { t: 'signal', n: sel }); pump(); } });
 
+// Keyboard play: the key line shows while the field has keyboard focus, and the spots carry the numbers that choose them.
+let keyed = keyAssist();
+const keyTip = keyBoard(canvas, () => t('keys'));
+canvas.tabIndex = -1;
+canvas.setAttribute('aria-label', t('title'));
+addEventListener('pointerdown', () => { keyed = keyAssist(); }, true);
+addEventListener('keydown', e => { if (!e.ctrlKey && !e.metaKey && !e.altKey && !/^(Shift|Control|Meta|Alt)$/.test(e.key)) keyed = true; }, true);
+const spotLine = n => { const p = s.pools[n]; return t('spotSay', { n: n + 1, what: p ? `${t('g_' + p.kind)} ${p.lv}` : t('spotEmpty') }); };
 addEventListener('keydown', e => {
   if (screen === 'story') {
     if (e.key === 'Escape') { e.preventDefault(); endStory(); }
@@ -1124,7 +1135,13 @@ addEventListener('keydown', e => {
   if (screen !== 'play' || paused || !s) return;
   const n = Number(e.key);
   // The same number again lets go of the spot, and the status line (call the next wave early) comes back.
-  if (n >= 1 && n <= site().niches.length) { choose(n - 1); fx('select', voice.select, null); return; }
+  if (n >= 1 && n <= site().niches.length) { choose(n - 1); if (sel !== null) say(spotLine(sel)); fx('select', voice.select, null); return; }
+  // Enter on the field goes to the chosen spot's buttons.
+  if (e.key === 'Enter' && e.target === canvas && sel !== null) {
+    const b = [...document.querySelectorAll('#tray button')].find(x => !x.disabled && x.getClientRects().length);
+    if (b) { e.preventDefault(); b.focus({ preventScroll: true }); }
+    return;
+  }
   // Arrow keys and WASD nudge where the collector rests, 30 units a press.
   const nudge = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (nudge) { e.preventDefault(); aimCollector(s.col.ax + 30 * nudge[0], s.col.ay + 30 * nudge[1]); fx('aim', null, null); }
@@ -1315,7 +1332,7 @@ $('pauseGuide').addEventListener('click', () => { guideFrom = 'paused'; store();
 
 const soundLabel = () => { $('sound').textContent = $('sound2').textContent = t(prefs.sound ? 'soundOn' : 'soundOff'); };
 function localize() {
-  apply(); for (const b of document.querySelectorAll('.language')) langLabel(b, lang()); document.title = t('title'); menuLabels(); soundLabel(); redrawOpts(); lastHud = ''; lastCard = '';
+  apply(); keyTip.update(); canvas.setAttribute('aria-label', t('title')); for (const b of document.querySelectorAll('.language')) langLabel(b, lang()); document.title = t('title'); menuLabels(); soundLabel(); redrawOpts(); lastHud = ''; lastCard = '';
   if (s && done(s)) endCard(result(s));
   if (screen === 'map') mapLabels();
   if (screen === 'guide') guideLabels();
