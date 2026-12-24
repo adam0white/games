@@ -192,7 +192,7 @@ export const labPages = {
     clock: true, menu: '#quit', sound: '#sound2', changed: { 'wild-pour:save': { tries: 1 } },
     state: () => { const s = window.pourState?.(); return s && { ...s, paused: !!s.paused }; },
     verify: () => ({ stars: window.pourState().saved, tries: JSON.parse(localStorage.getItem('wild-pour:save')).tries, sound: document.querySelector('#sound1').textContent, daily: document.querySelector('#dailyBest').textContent }),
-    expect: { stars: saves.pour.stars, tries: 3, sound: 'Sound: on', daily: `${utcDay} UTC · Best on this device: 1 from the line · 2 spilled` },
+    expect: { stars: saves.pour.stars, tries: 3, sound: 'Sound: on', daily: `Today’s pour · Best on this device: 1 from the line · 2 spilled` },
     touch: dragTouch(() => window.pourState().angle, n => window.pourState().angle > n + .02, [[140, 430], [200, 430]]),
     // The hint ('tip') goes only when the player's own pour lets a drop go: press where it shows, slide and hold (2026-12-08).
     hint: { before: () => window.pourState().angle, moved: n => window.pourState().angle > n + .02,

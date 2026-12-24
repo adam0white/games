@@ -57,7 +57,7 @@ export function planner() {
 }
 
 export function play(n, seed, policy, opts = {}) {
-  const s = create(n, seed, { mutate: MUTATE, settle: true, ...opts }); // the page plays every level with settle (sim.js)
+  const s = create(n, seed, { mutate: MUTATE, settle: true, topUp: true, ...opts }); // the page plays every level with settle and topUp (sim.js)
   for (let i = 0; i < 60 * 60 && !s.over; i++) step(s, policy(s));
   return s;
 }
@@ -132,7 +132,7 @@ function shelf2(from, pcount, tcount, levels = Array.from({ length: MORE }, (_, 
     for (const n of levels) { if (play(n, 1, () => 0, { shelf2: true }).won) idle++; for (let seed = 1; seed <= 5; seed++) if (play(n, seed, () => MAX_TILT, { shelf2: true }).won) dump++; }
     ok(idle === 0 && dump <= 2, `second shelf: doing nothing never wins (${idle}), tipping the whole jug wins at most 2 of 40 (${dump})`);
     for (const n of [LEVELS + 1, LEVELS + 5]) { // the two-glass levels
-      const s = create(n, 4, { mutate: MUTATE, shelf2: true, settle: true }); const pol = careful(); let bad = 0;
+      const s = create(n, 4, { mutate: MUTATE, shelf2: true, settle: true, topUp: true }); const pol = careful(); let bad = 0;
       for (let i = 0; i < 3600 && !s.over; i++) { step(s, pol(s)); if (s.inJug + s.glasses.reduce((a, g) => a + g.n, 0) + s.flying + s.spilled !== s.L.drops) bad++; }
       ok(bad === 0, `level ${n}: every drop is counted in exactly one place on every step`);
     }

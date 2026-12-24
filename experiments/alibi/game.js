@@ -1829,6 +1829,7 @@ addEventListener('keydown', e => {
     if (!e.repeat) nextStep();
     return;
   }
+  if (e.key === 'Enter' && e.repeat && step !== null) { e.preventDefault(); return; } // the same Enter, still held
   const armed = stampArmed;
   stampArmed = false;
   if (e.key.toLowerCase() === 'n') {
