@@ -24,9 +24,11 @@ const tidy = (name, max) => Array.from(String(name ?? '').replace(/[\p{Cc}<>]/gu
 const cut = (name, max) => name.slice(0, max).replace(/[\uD800-\uDBFF]$/, '').trim();
 // `own`: the name this game has stored.
 export const myName = (own = '', max = 24) => cut(lastTyped() || String(own ?? '').trim() || read(), max);
-// `before`: what the box held when the player began. Emptying a box that held the shared name forgets it, as Seed Sling does.
-export function typedName(name, before = '') {
-  const full = tidy(name, 24), forget = !full && read() && read() === tidy(before, 16);
+// `before`: what the box held when the player began, `max` its length limit. Emptying a box that held the shared name, or as
+// much of it as fits there, forgets it, as Seed Sling does.
+export function typedName(name, before = '', max = 24) {
+  const full = tidy(name, 24), was = String(before ?? '').trim();
+  const forget = !full && was && [lastTyped(), read()].some(n => n && cut(n, max) === was);
   if (!full && !forget) return;
   if (write(full)) try { full ? localStorage.setItem(TYPED, full) : localStorage.removeItem(TYPED); } catch { /* the games keep their own */ }
 }
@@ -34,7 +36,7 @@ export function typedName(name, before = '') {
 // every key. Call it before the page adds its own Enter handler, which may hide the box.
 export function nameBox(input) {
   let before = '', edited = false;
-  const done = () => { if (!edited) return; edited = false; typedName(input.value, before); before = input.value; };
+  const done = () => { if (!edited) return; edited = false; typedName(input.value, before, input.maxLength > 0 ? input.maxLength : 24); before = input.value; };
   input.addEventListener('focus', () => { before = input.value; edited = false; });
   input.addEventListener('input', () => { edited = true; });
   input.addEventListener('change', done);

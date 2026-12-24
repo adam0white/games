@@ -1538,10 +1538,10 @@ menu();
     const tab = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} } };
     const been = !!tab.get(`kit-relay:duel:${code}`); // the seat key of kit/room.js relay()
     if (query.get('host') === '1') {
-      tab.set('duel:host', code);
+      tab.set(`duel:host:${code}`, '1'); // by room: a second table does not turn this player into the first one's guest
       const url = new URL(location.href); url.searchParams.delete('host'); history.replaceState(history.state, '', url);
     }
-    linkCode = code; linkRole = tab.get('duel:host') === code || query.get('host') === '1' ? 'host' : 'guest';
+    linkCode = code; linkRole = tab.get(`duel:host:${code}`) || query.get('host') === '1' ? 'host' : 'guest';
     if (linkRole === 'host' || been || save.matches > 0) { openFriend(code, linkRole); if (!save.matches) showNotice(); } else invitedTo(code);
   }
 }

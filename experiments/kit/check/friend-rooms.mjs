@@ -51,6 +51,10 @@ for (const [game, g] of Object.entries(GAMES)) {
     assert.doesNotMatch(await text(page), g.host);
   });
 }
+await check('duel: a second table does not make the setter of the first a guest there', async page => {
+  for (const at of ['CPZT&host=1', 'DRZT&host=1', 'CPZT']) { await page.goto(`${base}/duel/?room=${at}&labRunSource=agent&lang=en`); await page.locator('#fHost').waitFor({ state: 'visible', timeout: 8000 }); }
+  assert.equal(await page.textContent('#fCode'), 'CPZT');
+});
 await check('one name: typed in Paper Pitch, it is there in Know Each Other; half a name is not', async page => {
   const names = () => page.evaluate(() => localStorage.getItem('kit:name'));
   await page.goto(`${base}/small/pitch/?room=CPZT&labRunSource=agent&lang=en`);

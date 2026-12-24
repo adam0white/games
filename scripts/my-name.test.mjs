@@ -21,6 +21,9 @@ test('one name: the name typed last wins, a game’s own name is read and never 
     local.m.set('kit:name', 'ivy_92'); assert.equal(myName('Mira'), 'Mira', 'a board name does not replace a name the game has');
     assert.equal(myName(''), 'ivy_92', 'and fills an empty one');
     typedName('', 'ivy_92'); assert.equal(myName(''), '', 'emptied by the player: forgotten'); assert.equal(myName('Mira'), 'Mira');
+    typedName('Alexandria the Great'); assert.equal(myName('', 14), 'Alexandria the');
+    typedName('', 'Alexandria', 14); assert.equal(myName(''), 'Alexandria the Great', 'another name in the box: not the shared one');
+    typedName('', 'Alexandria the', 14); assert.equal(myName('Mira'), 'Mira', 'emptied where only part of it fits');
     typedName('A<b>\u0007 name with 😀😀 more'); assert.equal(myName(''), 'Ab name with 😀😀 more'); assert.equal(myName('', 13), 'Ab name with', 'no half emoji');
     typedName('Ayla'); assert.equal(myName('Mira'), 'Ayla');
     local.m.delete('kit:name'); assert.equal(myName('Mira'), 'Mira', 'signed out: the typed name is forgotten'); assert.equal(myName(''), '');
