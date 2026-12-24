@@ -181,6 +181,49 @@ test('records refused for themselves let the rest of the queue past, and lose tr
   } finally { console.warn = quiet; }
 });
 
+test('however many rounds a page makes, one refusal costs one try, the oldest record pays it, and a run stays in order', async () => {
+  page();
+  const player = 'b'.repeat(32), key = 'hf-lab-kit-queue', sent = [], quiet = console.warn; console.warn = () => {};
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  localStorage.setItem('hf-lab-player', player);
+  const q = Array.from({ length: 12 }, (_, i) => queued('vine', i + 1, player));
+  q[1].r.runId = q[0].r.runId; // two parts of one run: the second would be stored, but must not pass the first
+  localStorage.setItem(key, JSON.stringify(q));
+  const fetch = async (_, init) => { const r = JSON.parse(gunzipSync(init.body)); if (r.game === 'vine') sent.push(Number(r.id)); return r.game === 'vine' && Number(r.id) !== 2 ? { status: 400, json: async () => ({ error: 'bad kind' }) } : { status: 200, json: async () => null }; };
+  try {
+    const rec = lab('lantern', { fetch }); rec.notice(document.createElement('div'));
+    for (let i = 0; i < 6; i++) { rec.event('buy', { i }); await settle(() => rec.sent === i + 1); }
+    await settle(() => sent.length === 11);
+    assert.deepEqual(sent, [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    assert.deepEqual(JSON.parse(localStorage.getItem(key)).map(x => x.n), [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  } finally { console.warn = quiet; }
+});
+
+test('an unstyled notice is covered while the lab refuses the page, whatever the page wrote in it, and shown again after', async () => {
+  page();
+  const make = document.createElement;
+  document.createElement = tag => { const e = make(tag); e.classList = { add() {}, contains: () => false }; e.dataset = {}; e.removeAttribute = k => { delete e.attrs[k]; }; e.replaceChildren = (...c) => { e.children = c; };
+    e.attachShadow = () => (e.shadowRoot = { children: [], replaceChildren(...c) { this.children = c; } }); e.tag = tag; return e; };
+  document.head = make('head');
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  let known = false; const quiet = console.warn; console.warn = () => {};
+  const fetch = async () => (known ? { status: 200, json: async () => null } : { status: 400, json: async () => ({ error: 'bad game' }) });
+  try {
+    const rec = lab('lantern', { fetch, also: () => 'Typed words are not recorded.' }), p = rec.notice(document.createElement('div'));
+    p.children = ['The page says it records.'];
+    assert.equal(p.shadowRoot, undefined, 'nothing is covered before a refusal');
+    rec.event('buy', {}); await settle(() => p.shadowRoot);
+    assert.match(p.shadowRoot.children[0].textContent, /^Play is not being recorded right now\..*Typed words are not recorded\. $/);
+    assert.deepEqual(p.children, ['The page says it records.'], 'the page\'s own words are not touched');
+    const late = rec.notice(document.createElement('div')), toggle = rec.toggle(document.createElement('div'));
+    assert.match(late.shadowRoot.children[0].textContent, /not being recorded/, 'one made after the refusal too');
+    assert.equal(toggle.attrs['data-stuck'], '(not recording right now)');
+    known = true; rec.event('buy', {}); await settle(() => rec.sent > 0);
+    assert.deepEqual([p, late].map(n => n.shadowRoot.children.map(c => c.tag)), [['slot'], ['slot']]);
+    assert.equal(toggle.attrs['data-stuck'], undefined);
+  } finally { console.warn = quiet; }
+});
+
 for (const [lang, no, yes, off, on] of [
   ['en', 'Play is not being recorded right now.', 'The game lab records your play', 'not recording right now', 'Record this play for the game lab'],
   ['tr', 'Oyun şu anda kaydedilmiyor.', 'Oyun laboratuvarı dokunuşlar', 'şu anda kaydedilmiyor', 'Bu oyunu oyun laboratuvarı için kaydet'],

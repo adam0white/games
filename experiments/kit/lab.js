@@ -251,7 +251,8 @@ export function lab(game, options = {}) {
   // said play is recorded, and that one game's queued record held back the others and put the warning on their pages. So:
   // while this game is in the list its notice and switch say play is not being recorded, its queue waits without losing
   // tries, and other games' records go past it. The next stored record takes it off the list.
-  const refused = new Set(), refusals = new Set(), sentBack = new Set(); // sentBack: queued records refused for themselves on this page; not sent again before the next page
+  const refused = new Set(), refusals = new Set(), sentBack = new Set(); // sentBack: queued records refused for themselves on this page, and their runs; not sent again before the next page
+  let charged = false; // one such refusal a page costs a try: the oldest record's, as when each round ended at the first refusal
   const stuck = () => refused.has(game) && allowed();
   const told = (g, answer) => {
     const was = refused.has(g);
@@ -326,7 +327,7 @@ export function lab(game, options = {}) {
         // The list was read before the wait for a place: by then a send of this page may have taken the record, or
         // recording may be off for this game or that one.
         const { id, kind, runId } = item.r, key = `${kind}:${runId}`;
-        if (deferred.has(key) || refused.has(item.r.game) || sentBack.has(item.r.id)) continue; // keep parts of one run in order
+        if (deferred.has(key) || refused.has(item.r.game) || sentBack.has(id) || sentBack.has(key)) continue; // keep parts of one run in order
         const still = () => on() && current(item.r) && !inFlight.has(id) && readQueue().some(x => x.r?.id === id);
         // The privacy flag says what holds when it is sent, not what held when the record was made.
         const out = () => { const o = { ...item.r }; delete o.privacyOverride; if (signal()) o.privacyOverride = true; return o; };
@@ -342,16 +343,15 @@ export function lab(game, options = {}) {
         });
         // Timeout is not a refusal. Keep this id for the next drain and let other runs through.
         if (answer === LATE) { if (runId) deferred.add(key); continue; }
-        // Of the refusals in one round only the first costs a try, as when a round ended at the first one.
-        if (answer === GONE || !settle(id, answer, !no)) continue;
+        if (answer === GONE || !settle(id, answer, !charged)) continue;
         heard(answer);
         if (answer === 'ok' || answer === 'skip') continue;
         // The warning is about this page's play: another game's refused record only goes to the console.
         if (item.r.game === game) warn(answer); else try { console.warn(`Lab not recording ${item.r.game}: ${answer}`); } catch {}
         if (!refusals.has(answer)) break; // no connection, or a busy lab: the rest would fail too
         if (answer === 'bad game') continue; // the game's other records are skipped above
-        sentBack.add(id); if (++no >= DRAIN_NOS) break;
-        if (runId) deferred.add(key);
+        charged = true; sentBack.add(id); if (runId) sentBack.add(key); // later parts of a run wait behind an earlier one
+        if (++no >= DRAIN_NOS) break;
       }
     } finally {
       draining = false;
@@ -675,11 +675,19 @@ export function lab(game, options = {}) {
     const root = p.shadowRoot ?? p.attachShadow({ mode: 'open' });
     if (!off) { root.replaceChildren(document.createElement('slot')); return; }
     const line = document.createElement('span'), link = privacyLink(); line.className = 'lab-stuck';
-    line.textContent = say('stuck') + ' ' + (typeof options.also === 'function' ? options.also() + ' ' : ''); link.textContent = say('privacy', true); link.href = say('href', true); root.replaceChildren(line, link);
+    line.textContent = say('stuck') + ' ' + (typeof options.also === 'function' ? options.also() + ' ' : ''); link.textContent = say('privacy', true); link.href = say('href', true);
+    Object.assign(link.style, { display: 'inline-block', padding: '14px 4px', margin: '-14px -4px' }); // the page's rules for a finger-sized link do not reach in here
+    root.replaceChildren(line, link);
   } catch {} }
+  let stuckStyle = false;
   function drawToggle(l) { try {
     if (!stuck()) { l.removeAttribute('data-stuck'); return; }
-    if (!document.getElementById('lab-stuck-style')) { const s = document.createElement('style'); s.id = 'lab-stuck-style'; s.textContent = '.lab-toggle[data-stuck]::after { content: attr(data-stuck); font-size: .85em; }'; document.head.append(s); }
+    if (!stuckStyle) {
+      stuckStyle = true; const css = '.lab-toggle[data-stuck]::after { content: attr(data-stuck); font-size: .85em; }';
+      // A constructed sheet where the browser has them: a page whose policy is style-src 'self' (workers/crumbwar) refuses a <style>.
+      try { const sheet = new CSSStyleSheet(); sheet.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; }
+      catch { const st = document.createElement('style'); st.textContent = css; document.head.append(st); }
+    }
     l.setAttribute('data-stuck', `(${say('stuckShort')})`);
   } catch {} }
   self.notice = parent => { try {
