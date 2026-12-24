@@ -3,7 +3,7 @@
 // Real mouse gestures only; positions are read from window.__ring, the page's simulation is never changed.
 // Serves experiments/ (the parent of lab/), so ../../kit/ imports resolve as on the site.
 import { answerLab, allowLocalSend, assertNotice, assertRun, assertOffSendsNothing } from '../../kit/check/lab-record.mjs';
-import { keyPlay, playFocus, resultKeys, cardSays } from '../../kit/check/keys.mjs';
+import { tabTo, keyPlay, playFocus, resultKeys, cardSays } from '../../kit/check/keys.mjs';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -500,6 +500,7 @@ async function improved(browser, device, phone) {
     const runs0 = await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results') || '{}').ring?.runs || 0);
     await page.click('#play');
     await until(page, () => window.__ring.mode === 'end', 'practice level left alone ends', 60000);
+    assert.doesNotMatch(await page.textContent('#endLine'), /the meadow can wait/, 'a run without keys is not told about the option for keys');
     assert.equal(await page.locator('#end .kit-home').count(), 1, 'from=small: the way back is on the end card');
     const hub = await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results') || '{}'));
     assert.equal(hub.ring?.runs, runs0 + 1, 'the run is reported to the home (quits count as runs too, as kit/home.js says)'); assert.equal(hub.ring?.last, 'lost', 'a practice level with no full jar is not a win');
@@ -848,6 +849,15 @@ try {
     await page.waitForFunction(n => window.__ring.fx.length > n && !window.__ring.fingerDown, fx0);
   });
     await keyPlay(chromium, `${base}/small/ring/`, page => playFocus(page, '#play', '#c', { click: true }));
+    // A run by keys that fills no jar names the option that makes the meadow wait; a mouse run left alone does not (above).
+    await keyPlay(chromium, `${base}/small/ring/?level=1`, async page => {
+      await tabTo(page, '#play'); await page.keyboard.press('Enter');
+      await page.waitForFunction(() => window.__ring.mode === 'play' && window.__ring.phase === 'play');
+      await page.keyboard.press(' '); await page.keyboard.down('ArrowRight'); await sleep(200); await page.keyboard.up('ArrowRight'); await page.keyboard.press(' ');
+      await page.waitForFunction(() => window.__ring.mode === 'end', null, { timeout: 60000 });
+      assert.match(await page.textContent('#endLine'), /the meadow can wait while you draw/, 'the end card names the option');
+      assert.ok(await page.evaluate(() => { const c = document.querySelector('#end > *'); return c.getBoundingClientRect().bottom <= innerHeight; }), 'and the card fits');
+    });
     // a practice level left alone ends by itself, and its card takes Enter
     await keyPlay(chromium, `${base}/small/ring/?level=1`, async page => { await playFocus(page, '#play', '#c');
       await until(page, () => window.__ring.mode === 'end', 'practice level left alone ends', 60000);

@@ -283,3 +283,7 @@ Owner: "the small games are mostly fun, but we didn't treat them all the same wa
 **Browser, final build** (Chromium, short sessions): the four `--polish` parts pass; `labPace=0.3` slows the dawn to 0.29 of real time (measured); screenshots read at 390x844, 320x568 and 1280x720 in both languages. The round's report has the list and what stayed unseen.
 
 **What no person has played**: all of it. The challenges' wording and whether they pull a person toward bigger rings; whether 25 / 45 / 70 are the right star lines for a hand that winds the thread (only discs were measured); the options on a phone; every sound; the Turkish (AI-written).
+
+## By keys, the option is named · 2026-12-24
+
+A blind keyboard player scored nothing (three missed waves) and never found "While you draw, the meadow: waits", which sits in Options on the menu and pause cards. The default stays: whether the meadow should wait by itself under `?keys=1` is the owner's question (lab-8tpb). Now a run drawn by keys that fills no jar ends with one line naming the option; a run by finger or mouse, a run that already uses it, and a run with a jar filled say nothing new. No rule, score, daily or save changed. Not built: holding Space to grow a circle (lab-8ykt).
