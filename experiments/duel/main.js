@@ -17,6 +17,7 @@ import { lab } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { newCode, cleanCode, codeFromLink, linkFor, share } from '../kit/room.js';
+import { roomTrouble } from '../kit/room-trouble.js';
 import { sameMath } from '../kit/samemath.js';
 import { FRIEND_KINDS, PER_TICK, drive, heldFrom, stateHash, tapsFor, tapHolds } from './net.js';
 import { friendLink } from './friend.js';
@@ -591,12 +592,13 @@ function openFriend(code, role) {
 }
 let inviteNotice = false;
 let linkCode = '', linkRole = 'guest';
+function showNotice() { if (!inviteNotice) { inviteNotice = true; rec.notice($('fJoinForm')); rec.toggle($('fJoinForm')); } }
 function invitedTo(code) {
   closeLink(); s = null; solo = null;
   $('fHost').hidden = true; $('fCode').textContent = ''; $('fNote').textContent = ''; $('fStatus').textContent = '';
   $('fJoin').value = code; $('fFallback').hidden = true;
   screen = 'friend'; show('friend');
-  if (!inviteNotice) { inviteNotice = true; rec.notice($('fJoinForm')); rec.toggle($('fJoinForm')); }
+  showNotice();
   $('fJoinGo').focus({ preventScroll: true });
 }
 function closeLink() {
@@ -610,7 +612,11 @@ const STUCK = ['failed', 'full', 'closed', 'version'];
 function friendState(state) {
   if (!link) return;
   if (link.m && STUCK.includes(state)) return linkGone('unreachable');
-  $('fStatus').textContent = tr(STATUS[state] ?? 'connecting');
+  if (state === 'meeting' || state === 'match') link.met = true;
+  // No friend was ever here: the room itself could not be opened, and one more line says what this page can tell about why.
+  const noRoom = state === 'failed' && !link.met, at = link;
+  $('fStatus').textContent = tr(noRoom ? 'noRoom' : STATUS[state] ?? 'connecting');
+  if (noRoom) roomTrouble(document.documentElement.lang).then(line => { if (link === at && link.f.state === 'failed') $('fStatus').textContent = `${tr('noRoom')} ${line}`; });
   if (STUCK.includes(state)) $('fFallback').hidden = false;
 }
 function startLink(go, ls) {
@@ -718,7 +724,7 @@ $('toFriend').addEventListener('click', () => { snd.unlock(); openFriend(newCode
 $('fShare').addEventListener('click', async () => {
   if (!link) return;
   const code = link.f.code, how = await share(code, tr('shareText'));
-  $('fNote').textContent = how === 'copied' ? tr('linkCopied') : how === 'shown' ? `${tr('linkShown')} ${linkFor(code)}` : '';
+  $('fNote').textContent = how === 'copied' ? `${tr('linkCopied')}: ${linkFor(code)}` : how === 'shown' ? `${tr('linkShown')} ${linkFor(code)}` : '';
 });
 $('fJoinForm').addEventListener('submit', e => {
   e.preventDefault();
@@ -1523,6 +1529,20 @@ menu();
 // A friend's link joins their room. A first visit (no match played on this phone) stops on the friend card with the room's
 // code in the Join field, the recording notice and its switch beside it: Join opens the room, and a waiting host's match
 // and the recorder start only after that tap (lab-7rr; before, the guest played without seeing the menu or the notice).
-// host=1 (a table this player set in a club's room, today/clubroom.js): the same link, arriving as the room's host.
-{ const code = codeFromLink(); if (code) { linkCode = code; linkRole = query.get('host') === '1' ? 'host' : 'guest'; if (save.matches > 0) openFriend(code, linkRole); else invitedTo(code); } }
+// host=1 (a table this player set in a club's room, today/clubroom.js): this player is the room's host and is in it at
+// once, with the link to send. The tab remembers that, and host=1 leaves the address, so a copied address is a guest's
+// link and never makes a second host. A reload goes straight back into the room the tab was in.
+{
+  const code = codeFromLink();
+  if (code) {
+    const tab = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} } };
+    const been = !!tab.get(`kit-relay:duel:${code}`); // the seat key of kit/room.js relay()
+    if (query.get('host') === '1') {
+      tab.set(`duel:host:${code}`, '1'); // by room: a second table does not turn this player into the first one's guest
+      const url = new URL(location.href); url.searchParams.delete('host'); history.replaceState(history.state, '', url);
+    }
+    linkCode = code; linkRole = tab.get(`duel:host:${code}`) || query.get('host') === '1' ? 'host' : 'guest';
+    if (linkRole === 'host' || been || save.matches > 0) { openFriend(code, linkRole); if (!save.matches) showNotice(); } else invitedTo(code);
+  }
+}
 requestAnimationFrame(frame);

@@ -11,6 +11,7 @@ import { DISTANCE, SEND_MS, clamp, cleanName, roomCode, makeCode, dailySeed, cou
 import { read, readJson, writeJson } from '../../kit/save.js';
 import { shareLink } from '../../kit/room.js';
 import { withSrc } from '../../kit/friend.js';
+import { myName, nameBox, lentLabel } from '../../kit/my-name.js'; // one name for one person in the games friends play together
 import { t } from '../words.js?v=37';
 
 // Save. lantern-mode-race:save is { v: 1, best: 0..100000 (the farthest crossing), name: the boat's name, played: races finished }.
@@ -76,7 +77,7 @@ export function mode(page) {
   const linkedRoom = linked === 'open' ? null : linked;
 
   // ------------------------------------------------------------ the lab page's state, as it was
-  let phase = 'menu', pausedPhase = null, pauseAt = 0, s = null, nameNow = save.name, codeNow = '', codeError = '', shareStatus = '', shareFallback = '';
+  let phase = 'menu', pausedPhase = null, pauseAt = 0, s = null, nameTyped = false, nameNow = myName(save.name === 'Lantern' ? '' : save.name, 16) || lentLabel(16) || 'Lantern', codeNow = '', codeError = '', shareStatus = '', shareFallback = '';
   let room = 'open', socket = null, connection = 0, timeout = null, online = false, offline = false, id = 1, connNote = '';
   let peers = new Map(), tracks = new Map(), racers = new Map(), bots = [];
   let pendingRoster = null, watching = new Map(), watchStart = 0, watchUntil = 0, readyUntil = 0, watchingOwnRound = false;
@@ -128,7 +129,7 @@ export function mode(page) {
       return;
     }
     const name = el('input', { id: 'raceName', maxLength: 16, autocomplete: 'off', placeholder: 'Lantern', value: nameNow });
-    name.oninput = () => { nameNow = name.value; };
+    name.oninput = () => { nameNow = name.value; nameTyped = true; }; nameBox(name);
     // Round thirteen (a code review: the lab recording keeps a pressed button's words, and "Join room KITE" put a private room's code in
     // it): the code stands on its own line, which names the button's room for a screen reader (aria-describedby); the button says "Join this room".
     const quick = el('button', { id: 'raceQuick', className: 'main', textContent: linkedRoom ? t('raceJoinLinked') : t('raceQuick') });
@@ -171,7 +172,8 @@ export function mode(page) {
   function enter(code) {
     page.unlock(); tone(); disconnect(); room = code; id = 1; nameNow = cleanName(nameNow); peers = new Map([[1, { id: 1, n: nameNow }]]); tracks.clear(); racers.clear(); ready = false; offline = false; roundKey = ''; finished = true; bots = [];
     pendingRoster = null; watching.clear(); watchStart = watchUntil = readyUntil = 0; watchingOwnRound = false;
-    save.name = nameNow; writeJson(KEY, save);
+    if (nameTyped) save.name = nameNow; // a name from another game or a club is not stored as Race's own
+    writeJson(KEY, save);
     connNote = t('raceConnecting'); shareStatus = shareFallback = ''; go('lobby');
     const epoch = connection;
     const fail = why => { if (epoch === connection) fallback(why); };
@@ -362,27 +364,43 @@ export function mode(page) {
       ...[...tracks].map(([key, track]) => ({ ...racers.get(key), ...interpolate(track, now) })),
     ];
   }
+  const nameSpot = new Map(); // where each boat's name was drawn last
   function top(now) {
     if (!s || !roundKey) return;
     const { W, H, unit, left, dpr, row = 0.74 } = page.size(), g = page.g(), sx = x => left + x * unit, sy = y => H * row - (y - s.y) * unit, tt = now / 1000;
     const visible = ghosts(now).filter(p => p.a && Math.abs(p.d / DISTANCE * 78 - s.y) < H / unit);
-    const play = page.screen?.() === 'play', placed = []; // names are drawn only in play, and pushed down past one another so boats side by side stay readable
+    const play = page.screen?.() === 'play', boats = [{ x: sx(s.x), y: H * row }], hw = unit * 0.025, hh = unit * 0.05;
     visible.forEach((p, i) => {
       // The report's distance is progress to dawn, including slow-water credit. No powers in a race.
-      let y = sy(p.y ?? p.d / DISTANCE * 78); if (Math.abs(y - H * row) < 34 * dpr) y -= (84 + i * 34) * dpr; // a name hangs below its boat: clear the player's own
+      let y = sy(p.y ?? p.d / DISTANCE * 78); if (Math.abs(y - H * row) < 34 * dpr) y -= (84 + i * 34) * dpr; // boats beside the player's own are drawn ahead of it, in a line
       const x = sx((p.x + 1) / 2), col = color(p.id), r = unit * 0.1;
+      boats.push({ x, y, p, col });
       g.save(); g.translate(x, y); g.globalAlpha = play ? 0.55 : 0.3;
       const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, `${col}38`); gr.addColorStop(1, `${col}00`); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
       hull(g, 'oak', unit * 0.85, '#99bab5', tt);
       g.shadowColor = col; g.shadowBlur = 12 * dpr; g.fillStyle = '#fff4d0'; g.beginPath(); g.ellipse(0, -3 * dpr, (3.5 + Math.sin(now / 87) * 0.5) * dpr, 7 * dpr, Math.sin(now / 200) * 0.12, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
-      if (!play) { g.restore(); return; }
-      g.globalAlpha = 0.95; g.font = `${14 * dpr}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-      const w = g.measureText(p.n).width + 16 * dpr, lx = clamp(x, w / 2 + 6 * dpr, W - w / 2 - 38 * dpr) - x;
-      let ly = 28 * dpr; while (placed.some(q => Math.abs(q.x - (x + lx)) < (q.w + w) / 2 && Math.abs(q.y - (y + ly)) < 26 * dpr)) ly += 26 * dpr;
-      placed.push({ x: x + lx, y: y + ly, w });
-      g.fillStyle = '#0b1018df'; g.fillRect(lx - w / 2, ly, w, 24 * dpr); g.fillStyle = col; g.fillText(p.n, lx, ly + 17 * dpr);
       g.restore();
     });
+    if (!play) return; // names are drawn only in play
+    // The names come after every boat, so no boat covers one (tester, 2026-12-23: four boats at the start line). A name hangs
+    // below its boat; where a boat or another name is in the way it goes beside it. It keeps its place while that is free.
+    const names = [], high = 24 * dpr;
+    g.save(); g.globalAlpha = 0.95; g.font = `${14 * dpr}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    for (const { x, y, p, col } of boats.slice(1)) {
+      const w = g.measureText(p.n).width + 16 * dpr, side = hw + 6 * dpr + w / 2;
+      const spots = { below: [x, y + Math.max(28 * dpr, hh + 2 * dpr)], right: [x + side, y - high / 2], left: [x - side, y - high / 2] };
+      const inside = cx => clamp(cx, w / 2 + 6 * dpr, W - w / 2 - 38 * dpr);
+      const free = ([cx, top]) => (cx === x || inside(cx) === cx)
+        && !boats.some(b => b.p !== p && Math.abs(b.x - inside(cx)) < w / 2 + hw && top < b.y + hh && top + high > b.y - hh)
+        && !names.some(q => Math.abs(q.x - inside(cx)) < (q.w + w) / 2 && Math.abs(q.top - top) < high + 2 * dpr);
+      const at = [nameSpot.get(p.id), 'below', 'right', 'left'].find(k => k && free(spots[k])) ?? 'below';
+      nameSpot.set(p.id, at);
+      let [cx, top] = spots[at]; cx = inside(cx);
+      while (names.some(q => Math.abs(q.x - cx) < (q.w + w) / 2 && Math.abs(q.top - top) < high + 2 * dpr)) top += high + 2 * dpr; // no free place: down past the other names
+      names.push({ x: cx, top, w });
+      g.fillStyle = '#0b1018df'; g.fillRect(cx - w / 2, top, w, high); g.fillStyle = col; g.fillText(p.n, cx, top + 17 * dpr);
+    }
+    g.restore();
   }
 
   // ------------------------------------------------------------ between frames: the lobby's clock, the countdown, the bots after the finish

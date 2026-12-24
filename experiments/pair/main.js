@@ -10,6 +10,8 @@ import { ME, LOCAL, PAIRS, KEYS, PREFS, HIDE, FILLED, EXTRAS_KEY, UI, TAB, readM
 import { drawGames, drawPromo, promoStep, promoLab, clubOffer, FOLLOW, followIndex, followName, followHref } from './extra.js';
 import { codeFromLink, linkFor, shareLink, newCode } from '../kit/room.js';
 import { makeClub, joinClub, clubLink } from '../kit/club.js';
+import { roomTrouble } from '../kit/room-trouble.js';
+import { myName, nameBox, lentLabel, lendLabel } from '../kit/my-name.js';
 import { read, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
 import { onLeave, isPauseKey } from '../kit/pause.js';
@@ -51,6 +53,9 @@ const storeLocal = () => writeJson(LOCAL, local);
 // these two setters and `me` are the only places this game reads or writes "my name and colour".
 const merged = mergeWho(readJson(WHO, null), me, local);
 if (merged.changed) { storeMe(); storeLocal(); writeJson(WHO, merged.who); }
+// The name typed last in any game (kit/my-name.js), unless it is this phone's second player's; stored with the next change here.
+const plain = n => String(n ?? '').trim().toLowerCase(), shared = myName(me.name, 14);
+if (shared && plain(shared) !== plain(local.names[1])) me.name = local.names[0] = shared;
 const setMyName = v => { me.name = String(v ?? '').slice(0, 14); local.names[0] = me.name; storeMe(); storeLocal(); };
 const setMyColour = c => { me.colour = c; local.colours[0] = c; if (local.colours[1] === c) local.colours[1] = COLOURS[(COLOURS.indexOf(c) + 1) % COLOURS.length]; storeMe(); storeLocal(); };
 // What was answered the last time each question came up (saves.js pair:past:v1): a question may then come back.
@@ -79,6 +84,8 @@ const tabStore = { read: code => { try { return readTab(JSON.parse(sessionStorag
 const animals = animalPair(ANIMALS.length);
 const seedAnimals = seed => { const n = ANIMALS.length, a = seed % n; return [a, (a + 1 + ((seed >>> 8) % (n - 1))) % n]; };
 const animalName = i => sayIn(ANIMALS[i] ?? ANIMALS[0]);
+// The name offered to a player who has none: the club's label for them, or an animal that stays the same in this tab.
+const unnamed = () => { if (!lentLabel(14)) lendLabel(animalName(animals[0])); return lentLabel(14) || animalName(animals[0]); };
 
 // ---------------------------------------------------------------- sound and feedback
 const snd = sound({ on: () => prefs.sound });
@@ -785,13 +792,14 @@ let invite = '', whoOpen = false, startedHere = false, copiedAt = 0;
 // tapped twice, and the phone goes straight back to its seat.
 const invited = code => !(read(`kit-room:pair:${code}`) || readKeys(readJson(KEYS, null)).keys[code] || pairs().pairs.some(p => p.code === code));
 const myNameNow = () => { const typed = $('myName').value.trim().slice(0, 14); if (typed !== me.name) setMyName(typed); };
+let whyNot = ''; // what this page can tell about a server out of reach (kit/room-trouble.js); asked again after a retry
 function linkScreen() {
   const s = linkView ?? link.state, live = s.status !== 'off';
   const head = (n, title, sub = '') => { $('linkStep').textContent = n ? t('stepOf', { n, of: 5 }) : ''; $('linkStep').hidden = !n; $('linkTitle').textContent = title; $('linkSub').textContent = sub; $('linkSub').hidden = !sub; };
   const who = on => {
     $('whoRow').hidden = !on; if (!on) return;
-    if (document.activeElement !== $('myName')) $('myName').value = me.name || animalName(animals[0]);
-    swatches($('swMe'), me.colour, null, c => { setMyColour(c); linkScreen(); }, me.name || t('yourName'));
+    if (document.activeElement !== $('myName')) $('myName').value = me.name || unnamed();
+    swatches($('swMe'), me.colour, null, c => { setMyColour(c); linkScreen(); }, me.name || unnamed());
   };
   $('hideBox').hidden = true;
   if (!live) {
@@ -801,11 +809,12 @@ function linkScreen() {
     head(invite ? 0 : 2, t(invite ? 'invitedTitle' : 'st_way'), t(invite ? 'invitedSub' : 'linkSub'));
     for (const id of ['makeRow', 'orLine', 'code', 'whoEdit']) $(id).hidden = !!invite;
     $('ownGo').hidden = !invite; $('joinGo').classList.toggle('main', !!invite);
-    $('whoEdit').textContent = t('whoEdit', { name: me.name || animalName(animals[0]) });
+    $('whoEdit').textContent = t('whoEdit', { name: me.name || unnamed() });
     if (invite) $('code').value = invite;
     pairsList($('pairsList'), true); $('pairsMore').hidden = !!invite || !pairs().pairs.length;
     return steps('link', 'way');
   }
+  if (s.status === 'connecting') whyNot = '';
   who(false);
   const otherSeat = s.seat === null ? 1 : 1 - s.seat, other = s.seats[otherSeat], theirName = s.pair?.name || t('someone');
   const bad = { unreachable: 'unreachable', full: 'full', version: 'version', closed: 'closed', stranger: 'stranger', failed: 'unreachable' }[s.status];
@@ -819,7 +828,8 @@ function linkScreen() {
     $('linkOwn').hidden = next !== 'own'; $('linkHere').hidden = !bad;
     steps('link', 'status');
   };
-  if (bad) return status(t(bad), bad === 'full' ? t('fullHint') : '', bad === 'version' ? 'reload' : bad === 'full' || bad === 'stranger' ? 'own' : 'retry');
+  if (s.status === 'unreachable' && !whyNot) roomTrouble(lang()).then(line => { whyNot = line; if (link.state.status === 'unreachable' && screen === 'link') linkScreen(); });
+  if (bad) return status(t(bad), bad === 'full' ? t('fullHint') : s.status === 'unreachable' ? whyNot : '', bad === 'version' ? 'reload' : bad === 'full' || bad === 'stranger' ? 'own' : 'retry');
   if (s.status === 'connecting') return status(t('connecting'));
   if (inviting && maker) {
     head(3, t('st_share'), t('codeHelp'));
@@ -864,13 +874,14 @@ function pairsList(box, withForget) {
   box.hidden = !list.length;
 }
 // (A player with no name takes their animal as a name here, so the name the other phone shows is one this phone keeps.)
-const atTable = how => { snd.unlock?.(); if (!me.name) setMyName(animalName(animals[0])); made = how; gameKey = ''; hideNow = false; startedHere = false; copiedAt = 0; invite = ''; whoOpen = false; lastMode('two'); };
+const atTable = how => { snd.unlock?.(); if (!me.name) setMyName(unnamed()); made = how; gameKey = ''; hideNow = false; startedHere = false; copiedAt = 0; invite = ''; whoOpen = false; lastMode('two'); };
 function openPair(p) { firstTapAt ??= performance.now(); atTable('again'); link.openPair(p); show('link'); linkScreen(); }
 function makeCode() { atTable(true); link.make(); linkScreen(); }
 $('two').addEventListener('click', () => { firstTapAt ??= performance.now(); fx('two', voice.button, null); link.leave(); made = false; invite = ''; whoOpen = false; show('link'); linkScreen(); });
 $('myName').addEventListener('input', e => setMyName(e.target.value));
+nameBox($('myName'));
 $('myName').addEventListener('keydown', e => { if (e.key === 'Enter') (invite ? $('joinGo') : $('whoNext')).click(); });
-$('whoNext').addEventListener('click', () => { fx('next', voice.button, null); myNameNow(); whoOpen = false; if (!me.name) setMyName(animalName(animals[0])); linkScreen(); });
+$('whoNext').addEventListener('click', () => { fx('next', voice.button, null); myNameNow(); whoOpen = false; if (!me.name) setMyName(unnamed()); linkScreen(); });
 $('whoEdit').addEventListener('click', () => { fx('who', voice.button, null); whoOpen = true; linkScreen(); $('myName').focus({ preventScroll: true }); });
 $('make').addEventListener('click', () => { fx('make', voice.button, null); makeCode(); });
 $('code').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
@@ -1480,6 +1491,7 @@ for (const b of document.querySelectorAll('.language')) b.addEventListener('clic
 const toggleSound = () => { prefs.sound = !prefs.sound; storePrefs(); soundLabel(); if (prefs.sound) { snd.unlock?.(); if (!paused) snd.release?.(); } else snd.hold?.(); fx('sound', voice.button, () => bump('#sound')); };
 $('sound').addEventListener('click', toggleSound); $('sound2').addEventListener('click', toggleSound);
 $('name0').addEventListener('input', e => setMyName(e.target.value));
+nameBox($('name0'));
 $('name1').addEventListener('input', e => { local.names[1] = e.target.value.slice(0, 14); storeLocal(); });
 // Names and colours, about you, the options, sound and the kept notes: one folded area under the two ways to play.
 $('moreButton').addEventListener('click', () => { const open = $('menuMore').hidden; $('menuMore').hidden = !open; $('menu').firstElementChild.classList.toggle('naming', open); $('moreButton').setAttribute('aria-expanded', String(open)); fx('names', voice.button, () => bump('#moreButton')); });
@@ -1585,7 +1597,12 @@ show('menu');
 // A link with a code (?room=CODE). A phone that has never sat at that table is invited: it sees the invited screen and
 // joins with one tap. A phone that has (a reload, the same link again) goes straight back to its seat.
 const fromLink = codeFromLink();
+// host=1: the table this player set in a club's room (today/clubroom.js). They made the code, so they get the screen that
+// shares it, not an invitation. host=1 leaves the address: a copied address is a guest's link.
+const hosting = !!fromLink && new URLSearchParams(location.search).get('host') === '1';
+if (hosting) { const u = new URL(location.href); u.searchParams.delete('host'); history.replaceState(history.state, '', u); }
 // The invited screen carries the recording notice and its switch, so a guest sees them before Join (lab-7rr: the guest
 // never sees the menu, where the notice is).
-if (fromLink && invited(fromLink)) { invite = fromLink; made = false; show('link'); linkScreen(); rec.notice($('link').firstElementChild); rec.toggle($('link').firstElementChild); }
+if (hosting && invited(fromLink)) { atTable(true); show('link'); link.join(fromLink); linkScreen(); rec.notice($('link').firstElementChild); rec.toggle($('link').firstElementChild); }
+else if (fromLink && invited(fromLink)) { invite = fromLink; made = false; show('link'); linkScreen(); rec.notice($('link').firstElementChild); rec.toggle($('link').firstElementChild); }
 else if (fromLink) { const tab = tabStore.read(fromLink); mode = 'two'; made = tab ? tab.made : null; hideNow = !!tab?.hide; lastMode('two'); show('link'); link.join(fromLink); linkScreen(); }
