@@ -10,6 +10,7 @@ import { ME, LOCAL, PAIRS, KEYS, PREFS, HIDE, FILLED, EXTRAS_KEY, UI, TAB, readM
 import { drawGames, drawPromo, promoStep, promoLab, clubOffer, FOLLOW, followIndex, followName, followHref } from './extra.js';
 import { codeFromLink, linkFor, shareLink, newCode } from '../kit/room.js';
 import { makeClub, joinClub, clubLink } from '../kit/club.js';
+import { roomTrouble } from '../kit/room-trouble.js';
 import { myName, typedName, lentLabel, lendLabel } from '../kit/my-name.js';
 import { read, readJson, writeJson } from '../kit/save.js';
 import { sound } from '../kit/audio.js';
@@ -789,6 +790,7 @@ let invite = '', whoOpen = false, startedHere = false, copiedAt = 0;
 // tapped twice, and the phone goes straight back to its seat.
 const invited = code => !(read(`kit-room:pair:${code}`) || readKeys(readJson(KEYS, null)).keys[code] || pairs().pairs.some(p => p.code === code));
 const myNameNow = () => { const typed = $('myName').value.trim().slice(0, 14); if (typed !== me.name) setMyName(typed); };
+let whyNot = ''; // what this page can tell about a server out of reach (kit/room-trouble.js); asked again after a retry
 function linkScreen() {
   const s = linkView ?? link.state, live = s.status !== 'off';
   const head = (n, title, sub = '') => { $('linkStep').textContent = n ? t('stepOf', { n, of: 5 }) : ''; $('linkStep').hidden = !n; $('linkTitle').textContent = title; $('linkSub').textContent = sub; $('linkSub').hidden = !sub; };
@@ -810,6 +812,7 @@ function linkScreen() {
     pairsList($('pairsList'), true); $('pairsMore').hidden = !!invite || !pairs().pairs.length;
     return steps('link', 'way');
   }
+  if (s.status === 'connecting') whyNot = '';
   who(false);
   const otherSeat = s.seat === null ? 1 : 1 - s.seat, other = s.seats[otherSeat], theirName = s.pair?.name || t('someone');
   const bad = { unreachable: 'unreachable', full: 'full', version: 'version', closed: 'closed', stranger: 'stranger', failed: 'unreachable' }[s.status];
@@ -823,7 +826,8 @@ function linkScreen() {
     $('linkOwn').hidden = next !== 'own'; $('linkHere').hidden = !bad;
     steps('link', 'status');
   };
-  if (bad) return status(t(bad), bad === 'full' ? t('fullHint') : '', bad === 'version' ? 'reload' : bad === 'full' || bad === 'stranger' ? 'own' : 'retry');
+  if (bad === 'unreachable' && !whyNot) roomTrouble(lang()).then(line => { whyNot = line; if (['unreachable', 'failed'].includes(link.state.status) && screen === 'link') linkScreen(); });
+  if (bad) return status(t(bad), bad === 'full' ? t('fullHint') : bad === 'unreachable' ? whyNot : '', bad === 'version' ? 'reload' : bad === 'full' || bad === 'stranger' ? 'own' : 'retry');
   if (s.status === 'connecting') return status(t('connecting'));
   if (inviting && maker) {
     head(3, t('st_share'), t('codeHelp'));

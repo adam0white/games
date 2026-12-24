@@ -751,7 +751,7 @@ function roomMessage() {
   if (roomTroubleLine) return `${t('noTable')} ${roomTroubleLine}`;
   switch (room?.status) {
     case 'connecting': return t(roomInviting ? 'waitingFriend' : 'connecting');
-    case 'waiting': return t('reconnecting');
+    case 'waiting': return t(roomSeat === null ? 'connecting' : 'reconnecting'); // no seat yet: never connected
     case 'full': return t('tableFull');
     case 'version': return t('reloadVersion');
     case 'closed': return t('tableClosed');
