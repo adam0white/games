@@ -458,6 +458,11 @@ test('Daily Play leaves both the village and campaign resumable across reloads',
   assert.ok(saved().current && saved().campaignCurrent);
 });
 
+test('Resume lays the fire out again, because the phone may have turned while paused',()=>{
+  const main=readFileSync(new URL('./main.js',import.meta.url),'utf8');
+  const resume=main.slice(main.indexOf('function resume()'),main.indexOf("$('pause').onclick=pause"));
+  assert.match(resume,/show\('game'\);[\s\S]*renderOrder\(\);/);
+});
 test('six compact neighbour rows keep Continue above the list in both languages',async()=>{
   const css=readFileSync(new URL('./style.css',import.meta.url),'utf8');
   assert.ok(html.indexOf('id="continue"')<html.indexOf('id="panel"'));

@@ -42,6 +42,12 @@ Only what can be pressed has an edge, and one amber button leads each screen. No
 - **Result.** "Back in the village" has one row for each neighbour whose home, goat, trust or closeness changed, and is absent when nothing did. Points and the river count fold away.
 - **Settings.** In a fire it opens with the place, what wins and the goals. The rules fold under "How it works".
 
+Found while playing it by keyboard and with Reduced motion on:
+
+- A picked neighbour's button jumped to the corner of the map for a fifth of a second: the kit's pulse sets `transform`, which also places the button. The pulse is gone, and the walk to the well answers the tap.
+- Resume measures the fire screen again, so a phone turned while paused no longer keeps the old layout.
+- Turkish: the first tab is "Yangınlar". "Köyler" beside "Köy" read as the same tab.
+
 ## Presentation · round three
 
 The six faces use fixed SVG parts. `moments.js` replays the saved orders for mood and dispatch events. A preview never changes a face. `words.js` pairs each line with HF’s actual offer and reason in English and Turkish.

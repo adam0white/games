@@ -265,7 +265,8 @@ function menu() {
   text('where',daily?new Date(state.day+'T00:00Z').toLocaleDateString(lang()==='tr'?'tr':'en-GB',{day:'numeric',month:'short',timeZone:'UTC'})+' · '+locationName(state):missionNo(state)+t(selected.id));
   const intro=(!daily && lessons(selected)) || t(villages[state.level]+'Info');
   const old=!daily && selected.index%3===0 && data.fires[selected.id] && data.best[state.level];
-  const mark=best(state)?t('best',{n:best(state)}):old?t('credit',{n:old}):'';
+  // The score keeps its word with it at the end of a line.
+  const mark=best(state)?t('best',{n:best(state)}).replaceAll(' ','\u00a0'):old?t('credit',{n:old}):'';
   text('problem',[locked?t('locked'):'',intro,mark,daily?t('dailyRule')+' '+dailyShort(t,data):''].filter(Boolean).join(' '));
   goalList('goals',state,data.fires[selected.id]??[]);
   // One slot holds the unfinished fire, so a new one deletes it. Resume leads.
@@ -426,7 +427,11 @@ function resume() {
   snd.release();
   if (previous==='menu') menu();
   else if (previous==='town') town(tab);
-  else show('game');
+  else {
+    show('game');
+    // The phone may have turned while this was paused.
+    renderOrder();
+  }
   $('pause').focus?.({preventScroll:true});
 }
 $('pause').onclick=pause;
@@ -437,6 +442,8 @@ $('leave').onclick=()=>{
   if (dry) town(); else menu();
 };
 onLeave(()=>{ if (!auto && screen==='game') pause(); });
+// Reduced motion draws only on a change, and a browser may drop the picture of a hidden page.
+page.addEventListener('visibilitychange',()=>{ dirty=true; });
 addEventListener('keydown',event=>{
   if (owner.active && !onControl(event) && isPauseKey(event)) {
     if (screen==='game') pause();
