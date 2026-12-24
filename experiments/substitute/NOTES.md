@@ -10,12 +10,12 @@ The five players are Human Framework (HF) people in both.
 | --- | --- | --- |
 | Rules, people, answers, bots, solver | `v3.js` `v3-people.js` `v3-answers.js` `v3-bots.js` `v3-solve.js`, written up in `V3.md` | `v3-check.mjs`, `v3-play.mjs` |
 | Steps, who joins where, hearts between matches, your moment, the daily | `path.js` (pure) | `path-check.mjs` |
-| The pitch, every touch on it, sound, 3D | `touch.js` `touch.css` `touch-words.js` `v3-sound.js` `v3-stage.js` | `joined-check.mjs` (touches, not the 3D picture) |
-| Every other screen, the save, the record | `index.html` `coach.js` `coach.css` `coach-words.js` `coach-figures.js` `save.js` | `coach-check.mjs` (about 7 s, and 16 s for `joined-check.mjs`) |
+| The pitch, every touch on it, sound, 3D, and the drawn pitch where there is no WebGL | `touch.js` `touch.css` `touch-words.js` `v3-sound.js` `v3-stage.js` `v3-flat.js` | `joined-check.mjs` (touches, not the 3D picture) |
+| Every other screen, the save, the record | `index.html` `coach.js` `coach.css` `coach-words.js` `coach-figures.js` `save.js` | `coach-check.mjs` (about 7 s, and 24 s for `joined-check.mjs`) |
 
 - `coach-check.mjs` runs the real `coach.js`, `save.js`, `path.js` and rules in Node on `page-stub.mjs`, with a stand-in
   for the pitch (`coach-stub.mjs`). It has no layout and no touches on the pitch. At its end it runs `joined-check.mjs`: the real `touch.js` under the real
-  `coach.js`, orders given by pointer events on the plain pitch without WebGL (first puzzles, a match with a reload, a change, a
+  `coach.js`, orders given by pointer events on the drawn pitch without WebGL (first puzzles, a match with a reload, a change, a
   refusal, a lost puzzle, your moment in both languages). Neither sees the 3D picture, the film or the layout. `page-check.mjs` does the same for
   `main.js` and `classic.html`. `check.mjs` (nightly) runs both at its end; the checks of the rules and the path run alone.
 - `?auto=1` shows a match won by the careful coach, without sound, save or record, and sets `body[data-auto=won]`.
@@ -37,6 +37,13 @@ The five players are Human Framework (HF) people in both.
   not while orders are being given, not with one play left. A lost one offers its moment, Try again and Play on; a safe one offers Finish. "Finish the match now" then also stands on the pause card.
   Finishing puts the certain result on the position as it is. The plays left are not played as holds: the goals they let in would make false "moments". No "clean sheet" trophy for it.
 - The pitch stops drawing on every other page (`stop()` and `go()` of `touch.js`).
+- Squares are named by column K, L, M, N and row 1 to 5. A and B are the two ways of the opponent with the ball, so no column has those letters.
+- A pass that fails as things stand can be ordered. Its button says what is missing ("Efe must stand in line"), the forecast shows it failing, and it counts once the other order is given.
+- "Back one play": `touch.js` reads the earlier states at every `open()`, from `view.history` or else from `opts.history`, and uses them only when the last of them is one play before the state it opens. So it works after a reload.
+- A moment and any other part of a match counts its own plays: `view.from` is the play it starts at ("Play 1 of 2").
+- Texts for the strip above the pitch fit two lines at 360 wide in both languages (measured 2026-12-23 for every text in `path.js`); a result may need three small lines. The forecast has one line: about 60 letters.
+- Without WebGL `stage()` gives null and `flatStage()` of `v3-flat.js` draws the same view from above in SVG: the same marks, arrows, ghosts, films and sounds, behind the same
+  functions. A new kind of mark, arrow or film in `v3-stage.js` needs its drawing there too; two scenes of `joined-check.mjs` list them. To see it, start Chromium with `--disable-webgl --disable-webgl2`; with `--disable-gpu` as well, the headless one draws no frames.
 - After a win, one talk, on a page of its own before the next match. Players speak (`talks()` in `path.js`); the answer is the talk, and the rest of what
   the player says comes after it, with what is different now (past halfway, passes again, or one more time to insist). "No talk now" keeps the talk for later.
 - A match not won names one play (`turning()`): where the ball was lost before the last goal against. With no goal against: the last open shot not taken, else how

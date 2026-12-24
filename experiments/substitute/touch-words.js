@@ -42,10 +42,10 @@ export const EN = {
   tell:{
     goal:(p, q) => `${p} scores.`, theirs:(p, q, r, n, told) => told ? 'They scored.' : 'They score.', cut:(p, q, r, n, told, i) => `${N(i)} ${told ? 'cut' : 'cuts'} out the pass to ${q}.`, robbed:(p, q, r, n, told, i) => `${N(i)} ${told ? 'took' : 'takes'} the ball from ${p}.`,
     tackle:p => `${p} takes the ball.`, stopPass:p => `${p} cuts out their pass.`, stopRun:p => `${p} stops him and has the ball.`, shield:p => `${p} keeps the ball from him.`,
-    noline:(p, q) => `${p} cannot pass to ${q}: no straight line.`, pass:(p, q) => `${p} passes to ${q}.`, carry:(p, q, r) => `${p} takes the ball ${to(r)}.`, keep:p => `${p} keeps the ball.`,
-    theypass:(p, q, r, n) => n ? `They pass along arrow ${ab(n)}.` : 'They pass.', therun:(p, q, r, n, told, i) => `${N(i)} ${n ? `follows arrow ${ab(n)} and ` : ''}keeps the ball.`, theykeep:() => 'They keep the ball.',
+    noline:(p, q) => `No straight line from ${p} to ${q}.`, pass:(p, q) => `${p} passes to ${q}.`, carry:(p, q, r) => `${p} takes the ball ${to(r)}.`, keep:p => `${p} keeps the ball.`,
+    theypass:(p, q, r, n) => n ? `They pass along arrow ${ab(n)}.` : 'They pass.', therun:(p, q, r, n, told, i) => n ? `${N(i)} takes the ball along arrow ${ab(n)}.` : `${N(i)} keeps the ball.`, theykeep:() => 'They keep the ball.',
   },
-  bothShut:() => 'Both his arrows are covered.',
+  bothShut:() => 'Both arrows are covered.',
   then:{ shoot:p => `${p} can shoot next.`, danger:() => 'They can shoot next.', solved:() => 'Solved.', failed:() => 'No plays left.', won:() => 'You win.', lost:() => 'You lose.', drew:() => 'It ends level.' },
   why:{
     open:() => 'Nobody stood ahead in the column.', nobody:() => 'None of yours stood between him and the goal.', stood:() => 'One of theirs stood in the line.', walked:() => 'One of theirs walked into the line.',
@@ -122,7 +122,7 @@ export const TR = {
   tell:{
     goal:(p, q, r, n, told) => told ? `${p} gol attı.` : `${p} gol atar.`, theirs:(p, q, r, n, told) => told ? 'Gol yedik.' : 'Gol yeriz.', cut:(p, q, r, n, told, i) => `${R(i)} pası ${told ? 'kesti' : 'keser'}: ${p} → ${q}.`, robbed:(p, q, r, n, told, i) => `${p} topu ${told ? 'kaptırdı' : 'kaptırır'}. Kapan: ${R(i)}.`,
     tackle:(p, q, r, n, told) => told ? `${p} topu kaptı.` : `${p} topu kapar.`, stopPass:(p, q, r, n, told) => told ? `${p} paslarını kesti.` : `${p} paslarını keser.`, stopRun:(p, q, r, n, told) => told ? `${p} yolu kapattı, top bizde.` : `${p} yolu kapatır, top bizde.`, shield:(p, q, r, n, told) => told ? `${p} topu sakladı.` : `${p} topu saklar.`,
-    noline:(p, q, r, n, told) => `Çizgi yok, pas ${told ? 'gitmedi' : 'gitmez'}: ${p} → ${q}.`, pass:(p, q, r, n, told) => told ? `Pas gitti: ${p} → ${q}.` : `Pas gider: ${p} → ${q}.`, carry:(p, q, r, n, told) => told ? `${p} topla ${yer(r)} ${r ? 'geldi' : 'gitti'}.` : `${p} topla ${yer(r)} gider.`, keep:(p, q, r, n, told) => told ? `Top bizde kaldı: ${p}.` : `Top bizde kalır: ${p}.`,
+    noline:(p, q, r, n, told) => `Pas çizgisi yok: ${p} → ${q}.`, pass:(p, q, r, n, told) => told ? `Pas gitti: ${p} → ${q}.` : `Pas gider: ${p} → ${q}.`, carry:(p, q, r, n, told) => told ? `${p} topla ${yer(r)} ${r ? 'geldi' : 'gitti'}.` : `${p} topla ${yer(r)} gider.`, keep:(p, q, r, n, told) => told ? `Top bizde kaldı: ${p}.` : `Top bizde kalır: ${p}.`,
     theypass:(p, q, r, n, told) => `${n ? `${ab(n)} oku boyunca pas` : 'Pas'} ${told ? 'verdiler' : 'verirler'}.`, therun:(p, q, r, n, told, i) => `${n ? `${R(i)} ${ab(n)} okunu ${told ? 'izledi' : 'izler'}. ` : ''}${told ? 'Top hâlâ onlarda.' : 'Top onlarda kalır.'}`, theykeep:(p, q, r, n, told) => told ? 'Top onlarda kaldı.' : 'Top onlarda kalır.',
   },
   bothShut:() => 'İki oku da kapalı.',
@@ -160,7 +160,7 @@ export const TR = {
   jobOff:'Kalemizin önünde boş yer arıyor.', arrowOn:(n, pass, all) => `${all < 2 ? 'Oku' : ab(n)}: ${n === 2 ? 'A’nın üstünde oyuncun varsa ' : ''}${pass ? 'pası bu çizgiden geçer' : 'topla buraya gelir'}. ${all < 2 ? 'Kesmek için üstünde dur.' : n === 1 ? 'Üstünde oyuncun varsa B’yi izler.' : 'Durdurmak için hem A’yı hem B’yi kapat.'}`, arrowTo:'Sırada bir rakip buraya gelir.',
   about:[ far => `${far ? '3. sıradan şut çeker, ötekilerden bir sıra önce. ' : ''}${far ? '3.' : '4.'} sıradan ve ilerisinden pas vermez.`, on => `${on ? 'Pasını rakip kesemez. ' : ''}Ona pas vermeyene o da pas vermez.`, on => `${on ? 'Enerjisi varken yerinde kalırsa topu saklar, bu bir enerji ister. ' : ''}3. sıraya ve ileriye ancak ♥2 ile gider.`, on => `${on ? 'İki adım gidebilir. ' : ''}Her adımdan sonra bir tur durur.`, () => 'En çok beş enerjisi olur, ötekilerin üç. Bir yere gitmesi ya da pas vermesi için şu an oraya en çok iki adım uzakta bir arkadaşı olmalı.' ],
   soreAt:q => ` ${q} ile küs.`, has:(l, m, h) => `Enerji ${l}/${m}, ♥${h}/3.`,
-  place:(r, c) => `${r}. sıra, ${c}. sütun`, empty:'boş', theirMan:n => `rakip ${n} numara`, ball:'top onda', chosen:'seçili', order:o => `emir: ${o}`, red:'burada topu kaparlar', comes:'bir rakip buraya gelir', numbered:n => `${ab(n)} okları burada biter`,
+  place:(r, c) => `${r}. sıra, ${c} sütunu`, empty:'boş', theirMan:n => `rakip ${n} numara`, ball:'top onda', chosen:'seçili', order:o => `emir: ${o}`, red:'burada topu kaparlar', comes:'bir rakip buraya gelir', numbered:n => `${ab(n)} okları burada biter`,
   goalButton:'Rakip kale', tone:{ good:'işe yarar', bad:'kötü biter', plain:'', no:'istemez', dead:'şimdi olmaz' }, pitch:'Saha. Ok tuşları kareler arasında gezer. Enter seçer. Escape bırakır.', benchButton:(p, l, m, h) => `${p}, yedekte, enerji ${l}/${m}, ${h} kalp`,
 };
 export const words = lang => String(lang).slice(0, 2) === 'tr' ? TR : EN;

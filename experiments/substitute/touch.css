@@ -116,12 +116,21 @@
 .tch.over .tch-go{background:var(--panel);color:var(--pale)}
 .tch-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(max-width:380px){.tch-dock{gap:6px}.tch .tch-back{width:64px;flex-direction:column;gap:0;font-size:12px}.tch-back svg{width:16px;height:14px}.tch .tch-bench button{flex-basis:62px}.do{padding:0 6px}.pl,.pl em{font-size:11.5px}.pl{padding:0 4px;gap:2.5px}}
-/* without 3D */
+/* without 3D: v3-flat.js */
 .flat .tch-flat{display:block}.flat canvas{display:none}
-.flat .tch-board{background:#2f8f4a}
-.flat .tch-sq{box-shadow:inset 0 0 0 1px #ffffff40}
-.flat .mn{top:12%;transform:translateX(-50%);padding:3px 5px;border-radius:7px;background:var(--red);color:#fff;font-size:11px;font-weight:800}
-.flat .mn.b{box-shadow:0 0 0 3px #fff}
+.flat .mn{bottom:1px;transform:translateX(-50%);height:18px;padding:0 6px;border-radius:7px;background:#7d1420e6;color:#fff;font-size:11.5px;font-weight:750;line-height:18px}
+.flat .pl.e0{left:-2px;transform:none}.flat .pl.e3{left:auto;right:-2px;transform:none}
+.flat .mn.b{box-shadow:0 0 0 2px #fff}
+.tch-flat .br{animation:tch-breathe 1.8s infinite alternate ease-in-out}.tch-flat [data-man]:nth-child(even) .br{animation-delay:-.9s}
+.tch-flat .flow{animation:tch-flow .7s linear infinite}
+.tch-flat .pulse{animation:tch-pulse .7s infinite alternate}
+.tch-flat .burst{transform-box:fill-box;transform-origin:center;animation:tch-burst .4s ease-out both}
+.tch-flat .bit{transform-box:fill-box;transform-origin:center;animation:tch-bit 1.5s ease-in both;animation-delay:var(--d)}
+@keyframes tch-breathe{to{transform:scale(1.015,.975)}}
+@keyframes tch-flow{to{stroke-dashoffset:-15}}
+@keyframes tch-pulse{to{stroke-opacity:.45}}
+@keyframes tch-burst{from{transform:scale(.2)}to{transform:scale(1.7);opacity:0}}
+@keyframes tch-bit{to{transform:translate(var(--x),300px) rotate(500deg);opacity:0}}
 @media(min-height:740px){.tch header{height:46px}.tch-line,.tch-line p{height:auto;min-height:46px}.tch-line{height:46px}.tch-line p{font-size:15.5px}.tch-fore{height:44px}.tch-orders{height:46px}.tch .tch-orders button{height:44px}.tch-dock{height:58px;padding-bottom:8px}}
 @keyframes tch-hot{to{scale:1.15}}
 @keyframes tch-told{from{scale:.96;opacity:.3}}

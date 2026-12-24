@@ -1,5 +1,6 @@
 import { W, H, NEAR, sq, col, row, dist, slots, gift, inRange, wallOf, canScore, theyScore, orders, why, reply, effect, forecast, next, swap, kind, squad } from './v3.js';
 import { stage } from './v3-stage.js';
+import { flatStage } from './v3-flat.js';
 import { matchSound } from './v3-sound.js';
 import { words } from './touch-words.js';
 
@@ -55,7 +56,7 @@ export function story(b, n) {
 }
 export function tell(T, r, told = false) {
   const p = r.p < 0 ? '' : name(r.p), q = r.q < 0 ? '' : name(r.q), then = r.then && (r.then === 'shoot' ? T.then.shoot(name(r.ball)) : T.then[r.then](told));
-  return T.tell[r.key](p, q, r.row, r.arrow, told, r.foe) + (r.both && !told ? ' ' + T.bothShut() : '') + (then ? ' ' + then : '');
+  return T.tell[r.key](p, q, r.row, r.arrow, told, r.foe) + (r.both && !told && !then ? ' ' + T.bothShut() : '') + (then ? ' ' + then : '');
 }
 
 export function playScreen(root, opts = {}) {
@@ -82,16 +83,9 @@ export function playScreen(root, opts = {}) {
   let V = null, flat = false, T = words(lang()), s = null, t = null, view = {}, past = [], sub = null, calls = [], F = null, N = null;
   let sel = -1, hover = null, coming = -1, D = null, note = '', toast = null, bubble = null, head = null, tips = [], look = -1, stopped = false, film = null, first = 0, box2 = [1, 1], places = [], pills = [], was = '', lens = [];
 
-  // ----- the pitch, or a plain one where 3D is missing -----
-  const plain = { stop() {}, go() {}, resize() {}, show() {}, play:() => Promise.resolve(), finish() {}, calm() {}, dispose() {}, project(what, up = 0) {
-    const [w, h] = box2, cw = (w - 16) / W, ch = (h - 60) / H, at = (c, r) => [8 + (c + .5) * cw, 44 + (H - r - .5) * ch];
-    if (Array.isArray(what)) return at(what[0] / 2 + 1.5, 2 - what[1] / 2.35);
-    if (typeof what === 'string' && what.includes('goal')) return [at(+what.split(':')[1], 0)[0], what[0] === 't' ? 24 : h - 8];
-    const q = typeof what === 'number' ? what : what[0] === 'p' ? t.pos[A(t.on, +what[1])] : t.opp[+what[1]], [x, y] = at(col(q), row(q)); return [x, y - (up === 'head' ? ch * .4 : 0)]; },
-  pick(x, y) { const [w, h] = box2, c = Math.floor((x - 8) / ((w - 16) / W)), r = H - 1 - Math.floor((y - 44) / ((h - 60) / H)), q = c >= 0 && c < W && r >= 0 && r < H ? sq(c, r) : null, k = q === null ? -1 : t.pos.indexOf(q), i = q === null ? -1 : t.opp.indexOf(q);
-    return { square:q, ground:q, person:k >= 0 ? 'p' + t.on[k] : i >= 0 ? 'o' + i : null, goal:q !== null ? null : y < 44 ? 'theirgoal' : y > h - 16 ? 'ourgoal' : null }; } };
+  // ----- the pitch: in 3D, or drawn from above where the browser has no WebGL 2 -----
   const settle = () => { const on = calm(); V?.calm(on); box.classList.toggle('still', on); };
-  function ready() { if (V) return; V = stage(canvas, { still:calm(), cue:cued }); if (!V) { V = plain; flat = true; box.classList.add('flat'); } }
+  function ready() { if (V) return; V = stage(canvas, { still:calm(), cue:cued }); if (!V) { V = flatStage($('flat'), { still:calm(), cue:cued }); flat = true; box.classList.add('flat'); } }
   function fit() {
     const w = board.clientWidth, h = board.clientHeight; if (!w || !h || !V) return; box2 = [w, h]; V.resize(w, h); lens = [];
     for (let q = 0; q < W * H; q++) {
@@ -237,13 +231,13 @@ export function playScreen(root, opts = {}) {
   const isKeeper = i => ['keep','mid','guard'].includes(t.jobs[i]);
   const resetAfter = () => !s.puzzle && s.events.some(e => e.t === 'goal');
   const benchShown = () => s.bench.length > 0 && !(s.puzzle && !s.subs && !sub && !s.moves.some(m => m.sub));
-  // Stamina: a bar for each step a player can still go. The word stands at the chosen one, and 'tired' where no bar is left.
+  // Stamina: a bar for each step a player can still go. The word stands at the chosen one unless a team-mate's name is right beside it, and 'tired' where no bar is left.
   const bars = (id, word) => t.en[id] < 1 ? `<span class="ti">${T.tired}</span><em class="h${t.hearts[id]}">♥${t.hearts[id]}</em>` : `${word ? `<small>${T.legs}</small>` : ''}<span class="lg">${Array.from({ length:squad[id].max }, (_, i) => `<i${i < t.en[id] ? ' class="f"' : ''}></i>`).join('')}</span><em class="h${t.hearts[id]}">♥${t.hearts[id]}</em>`;
   const clamp = (x, w) => Math.max(w / 2 + 6, Math.min(box2[0] - w / 2 - 6, x));
 
   // Their number, over the head, where no figure of ours can hide it. Red with the way he goes when he is about to take the ball.
   const badge = (i, q) => {
-    const to = t.intent.to[i], hot = !over_all() && t.side === 0 && to === t.pos[t.k] && to !== q && did('robbed', e => e.i === i), [hx, hy] = V.project('o' + i, 'head'), beside = t.pos.includes(q + W), x = beside ? hx + (col(q) ? -32 : 32) : hx, y = beside ? hy + 36 : hy;      // beside the head when the name of ours behind him is there
+    const to = t.intent.to[i], hot = !over_all() && t.side === 0 && to === t.pos[t.k] && to !== q && did('robbed', e => e.i === i), [hx, hy] = V.project('o' + i, 'head'), beside = t.pos.includes(q + W) || flat && t.opp.includes(q + W), x = beside ? hx + (col(q) ? -32 : 32) : hx, y = beside ? hy + 36 : hy;      // beside the head when a name behind him is there
     return `<span class="nr${hot ? ' hot' : ''}" style="left:${(x - lens[q].l).toFixed(0)}px;top:${(Math.max(8, y) - lens[q].t).toFixed(0)}px">${i + 1}${hot ? row(to) < row(q) ? '↓' : row(to) > row(q) ? '↑' : col(to) < col(q) ? '←' : '→' : ''}</span>`;
   };
 
@@ -251,15 +245,15 @@ export function playScreen(root, opts = {}) {
     if (!s || box.hidden) return; plan(); if (!lens.length || stopped) return;      // no size yet: fit() draws when there is one
     if (film) { frame(); return; }
     places = sel >= 0 && !over_all() ? placesOf(sel) : []; pills = [];
-    const pic = picture(), key = JSON.stringify(pic); if (key !== was) { was = key; V.show(pic); if (flat) paint(pic); }
+    const pic = picture(), key = JSON.stringify(pic); if (key !== was) { was = key; V.show(pic); }
     const danger = t.side === 0 ? t.intent.to.filter((q, i) => q !== t.opp[i]) : t.intent.to.filter((q, i) => q !== t.opp[i] && i !== t.k);
     cells.forEach((b, q) => {
       const k = t.pos.indexOf(q), i = t.opp.indexOf(q), m = places.find(x => x.q === q), n = onArrow(q), L = [], lo = k >= 0 || i >= 0 || m?.x >= 0; let h = '';
       if (k >= 0) {
         const id = t.on[k], sore = t.sore[id]; L.push(who(k)); if (t.side === 0 && t.k === k) L.push(T.ball); L.push(T.has(t.en[id], squad[id].max, t.hearts[id])); if (sore >= 0) L.push(T.soreAt(name(sore)).trim());
-        if (!m || m.what === 'hold') h += `<span class="pl${sel === k ? ' on' : ''}${F?.asked[k].cause ? ' no' : ''}"><b>${who(k)}</b>${guide() ? '' : bars(id, sel === k && !places.some(m => m.x >= 0 && row(m.q) === row(q)) || legsAt === s && sel < 0 && k === slots(t).find(x => t.en[t.on[x]] < squad[t.on[x]].max))}${sore >= 0 && t.on.includes(sore) ? '<u>!</u>' : ''}</span>`;
+        if (!m || m.what === 'hold') h += `<span class="pl e${col(q)}${sel === k ? ' on' : ''}${F?.asked[k].cause ? ' no' : ''}"><b>${who(k)}</b>${guide() ? '' : bars(id, !t.pos.some(p => row(p) === row(q) && Math.abs(col(p) - col(q)) === 1) && (sel === k && !places.some(m => m.x >= 0 && row(m.q) === row(q)) || legsAt === s && sel < 0 && k === slots(t).find(x => t.en[t.on[x]] < squad[t.on[x]].max)))}${sore >= 0 && t.on.includes(sore) ? '<u>!</u>' : ''}</span>`;
         if (sel === k) L.push(T.chosen); if (calls[k] !== 'hold') L.push(T.order(T.does[passTo(calls[k]) >= 0 ? 'pass' : kind(t, k, calls[k])](...args(k, calls[k]))));
-      } else if (i >= 0) { L.push(T.theirMan(i + 1) + ', ' + T.job[t.jobs[i]].toLocaleLowerCase(lang())); if (t.side === 1 && t.k === i) L.push(T.ball); h += badge(i, q); if (flat) h += `<span class="mn${t.side === 1 && t.k === i ? ' b' : ''}">${T.job[t.jobs[i]]}</span>`; }
+      } else if (i >= 0) { L.push(T.theirMan(i + 1) + ', ' + T.job[t.jobs[i]].toLocaleLowerCase(lang())); if (t.side === 1 && t.k === i) L.push(T.ball); h += badge(i, q); if (flat && !m && sel < 0) h += `<span class="mn${t.side === 1 && t.k === i ? ' b' : ''}">${T.job[t.jobs[i]]}</span>`; }
       else L.push(T.empty);
       if (!over_all()) { for (const x of n) if (t.intent.acts[x - 1].at === q) L.push(T.numbered(x)); if (danger.includes(q)) L.push(k >= 0 && t.side === 0 && t.k === k ? T.red : T.comes); }
       if (m && m.what !== 'hold') {
@@ -339,9 +333,9 @@ export function playScreen(root, opts = {}) {
     go.textContent = film ? T.skip : over_all() ? T.over : T.play; go.classList.toggle('ready', !film && !over_all() && calls.some(c => c !== 'hold') && wait < 0); go.classList.toggle('skip', Boolean(film)); go.setAttribute('aria-disabled', String(over_all()));
     crowd();
   }
-  // The line has the height of two lines of text. A longer one gets smaller letters, and only then grows upwards, over the score and never over the pitch.
-  const fitLine = p => { const most = p.className === 'ask' ? 84 : $('line').clientHeight + 1; p.style.fontSize = ''; for (let z = 14; z >= 12.5 && p.scrollHeight > most; z -= .5) p.style.fontSize = z + 'px'; };
-  const shrink = el => { el.style.fontSize = ''; for (let z = 15; z > 11 && el.scrollWidth > el.clientWidth + 1; z -= .5) el.style.fontSize = z + 'px'; };
+  // The line has the height of two lines of text. A longer one gets smaller letters, then room for three lines, and only then grows upwards, over the score and never over the pitch.
+  const fitLine = p => { const most = p.className === 'ask' ? 84 : $('line').clientHeight + 1; p.style.fontSize = p.style.padding = p.style.lineHeight = ''; for (let z = 14; z >= 12.5 && p.scrollHeight > most; z -= .5) p.style.fontSize = z + 'px'; if (p.className !== 'ask' && p.scrollHeight > most) Object.assign(p.style, { fontSize:'12px', padding:'0 12px', lineHeight:'1.15' }); };
+  const shrink = el => { el.style.fontSize = ''; for (let z = 15; z >= 11 && el.scrollWidth > el.clientWidth + 1; z -= .5) el.style.fontSize = z + 'px'; };
   function crowd() { if (over_all() || !s) return; const r = t.side === 0 ? row(t.pos[t.k]) / 4 : 1 - row(t.opp[t.k]) / 4, hot = t.side === 0 ? canScore(t) : theyScore(t); if (!film) snd.crowd(hot ? .85 : Math.max(s.turn === s.limit - 1 && !s.puzzle ? .5 : 0, r * .55)); }
   let heard = '';
   const hear = x => { if (x === heard) x += '\u00a0'; heard = x; $('sr').textContent = x; };
@@ -354,7 +348,7 @@ export function playScreen(root, opts = {}) {
   function choose(k) { sel = k; taught++; coming = -1; hover = null; snd.cue('press'); hear(T.choose(who(k))); }
   function give(m) {
     const k = sel; calls[k] = m.order; sel = -1; hover = null; if (tips.length < 2) tips = []; const no = refusal(k, m.order); event('order', { k, id:t.on[k], order:m.order, cause:no?.cause ?? '' });
-    if (no) { bubble = { k, no }; snd.cue('no'); hear(`${who(k)}: “${no.say}” ${no.ends} ${no.let}?`); draw(); if (!calm() && !flat) { const id = P(k); was = ''; V.play([{ do:'shake', id }]).then(() => { was = ''; if (!film && !box.hidden) draw(); }); } return; }
+    if (no) { bubble = { k, no }; snd.cue('no'); hear(`${who(k)}: “${no.say}” ${no.ends} ${no.let}?`); draw(); if (!calm()) { const id = P(k); was = ''; V.play([{ do:'shake', id }]).then(() => { was = ''; if (!film && !box.hidden) draw(); }); } return; }
     snd.cue(m.order === 'hold' ? 'press' : 'order'); draw(); const bad = fails(k, m.order, N); if (bad && !tip()) { answer(bad); frame(); } else hear(tell(T, story(t, N)));      // it can still work: another order in the same play may put it right
   }
   function refuse(k, o) { const r = reason(k, o); answer(r.text); event('refused', { k, order:o, code:r.code }); }
@@ -415,7 +409,7 @@ export function playScreen(root, opts = {}) {
     if (sub) return answer(T.oneSub); if (!s.subs) return answer(T.noSubs);
     coming = coming === b ? -1 : b; snd.cue('press'); if (coming >= 0) hear(T.comeOn(name(t.bench[b])));
   }
-  const swapFilm = (off, on) => { snd.cue('change'); was = ''; draw(); if (calm() || flat) return; const v = picture(), a = v.figures.find(f => f.id === 'p' + on), b = v.figures.find(f => f.id === 'p' + off); if (!a || !b) return; [a.square, b.square, a.bench, b.bench, a.ball, b.ball] = [null, a.square, b.bench, undefined, false, a.ball]; V.show(v); was = ''; V.play([{ do:'change', off:'p' + off, on:'p' + on }]).then(() => { was = ''; if (!film && !box.hidden) draw(); }); };
+  const swapFilm = (off, on) => { snd.cue('change'); was = ''; draw(); if (calm()) return; const v = picture(), a = v.figures.find(f => f.id === 'p' + on), b = v.figures.find(f => f.id === 'p' + off); if (!a || !b) return; [a.square, b.square, a.bench, b.bench, a.ball, b.ball] = [null, a.square, b.bench, undefined, false, a.ball]; V.show(v); was = ''; V.play([{ do:'change', off:'p' + off, on:'p' + on }]).then(() => { was = ''; if (!film && !box.hidden) draw(); }); };
   function change(k, b) { const off = s.on[k], on = s.bench[b]; coming = -1; hover = null; sub = [k, b]; calls[k] = 'hold'; event('change', { off, on }); hear(T.changed(name(on), name(off))); swapFilm(off, on); }
   function undo() { const [k, b] = sub, on = s.on[k], off = s.bench[b]; sub = null; calls[k] = 'hold'; event('change', { off, on, undo:true }); swapFilm(off, on); }
 
@@ -577,10 +571,4 @@ export function playScreen(root, opts = {}) {
     // For checks: what is planned and shown now.
     peek:() => ({ calls:calls.slice(), sub, sel, coming, bubble:bubble?.k ?? -1, places:places.map(m => m.order), film:Boolean(film), head, toast:toast?.text ?? '', note, stopped, tip:tip(), stats:V?.stats?.() ?? null, drawn:was ? JSON.parse(was) : null, where:V?.where?.(), seen:V?.seen?.() ?? null, spots:lens }),
   };
-  // Without 3D: arrows as plain lines over the squares.
-  function paint(pic) {
-    const g = $('flat'), pt = a => { const p = V.project(typeof a === 'string' && !a.includes('goal') ? a : a); return p; }; g.setAttribute('viewBox', `0 0 ${box2[0]} ${box2[1]}`);
-    const ball = pic.figures.find(f => f.ball), b = ball && lens[ball.square];
-    g.innerHTML = (b ? `<circle cx="${b.x - 26}" cy="${b.y}" r="7" fill="#fff" stroke="#14203f" stroke-width="2"/>` : '') + pic.arrows.map(a => { const [x, y] = pt(a.from), [z, w] = pt(a.to), c = a.shut || a.style === 'refused' ? '#c5cede' : a.style.startsWith('theirs') || a.style === 'run' ? '#ff4356' : a.style === 'will' ? '#b58cff' : a.style === 'order' ? '#ffd23f' : '#fff', d = Math.atan2(w - y, z - x), e = i => `${(z - 12 * Math.cos(d + i)).toFixed(1)},${(w - 12 * Math.sin(d + i)).toFixed(1)}`; return `<path d="M${x},${y}L${z},${w}M${e(.5)}L${z},${w}L${e(-.5)}" fill="none" stroke="${c}" stroke-width="4"${a.dash || a.style === 'pass' ? ' stroke-dasharray="8 6"' : ''}/>`; }).join('') + pic.numbers.map(n => { const [x, y] = pt(n.at); return `<text x="${x + 24}" y="${y - 16}" fill="#fff" font-size="20" font-weight="800"${n.shut ? ' text-decoration="line-through"' : ''}>${'AB'[n.n - 1]}</text>`; }).join('');
-  }
 }

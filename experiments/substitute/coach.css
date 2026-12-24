@@ -151,4 +151,4 @@ li:nth-child(2n)>.band{background:var(--grass2)}
 #rules li::before{content:counter(r);position:absolute;left:10px;top:9px;width:24px;height:24px;border-radius:50%;background:var(--sun);color:#2a1d05;font-weight:900;text-align:center;line-height:24px}
 #prefs .setting{margin:0 0 12px}#prefs .setting button{margin:5px 7px 0 0;min-width:84px}#prefs .on{background:var(--mint);color:var(--ink)}
 /* On a small phone the waiting moment takes the place of the picture, so the recording notice stays whole. */
-@media(max-height:690px){#path:has(#momentGo:not([hidden])) #scene{display:none}}
+@media(max-height:690px){#path:has(#momentGo:not([hidden]),#dailyOld:not([hidden])) #scene{display:none}}

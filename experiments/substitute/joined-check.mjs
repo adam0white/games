@@ -1,6 +1,6 @@
 // The real touch.js under the real coach.js: orders are given with fingers on the pitch, and the page around it has to follow.
-// Node, on the stand-in browser of page-stub.mjs with the parts added that the pitch needs. No WebGL, so touch.js shows its
-// plain pitch: the 3D picture, the film and the look are not checked here. Alone: node experiments/substitute/joined-check.mjs
+// Node, on the stand-in browser of page-stub.mjs with the parts added that the pitch needs. No WebGL, so touch.js shows
+// the pitch of v3-flat.js, except where a scene asks for the 3D one. How it looks is not checked here. Alone: node experiments/substitute/joined-check.mjs
 import assert from 'node:assert/strict';
 globalThis.realPitch = true;      // coach-stub.mjs leaves touch.js in place
 const { coach, KEY } = await import('./coach-stub.mjs');
@@ -49,7 +49,7 @@ async function start(options) {
     async give(s, { calls, sub = null }) {
       if (sub) { await press(one('bench').querySelectorAll('button')[sub[1]]); await tap(s.pos[sub[0]]); }
       for (const [k, o] of calls.entries()) if (o !== 'hold') { await tap(s.pos[k]); await tap(o === 'shoot' ? 'goal' : o.startsWith('pass') ? s.pos[+o[4]] : o); }
-      await press(one('go')); await tick();
+      await press(one('go')); if (one('go').classList.contains('skip')) await press(one('go')); await tick();      // the film is cut short
     },
     // The result stays 1.5 s or until the next touch.
     async close() { await press(one('go')); } });
@@ -113,7 +113,7 @@ for (const lang of ['en', 'tr']) await scene(lang + ': a lost match, its moment 
     while (!s.outcome) { await p.give(s, hold(s)); s = play(s, hold(s)); } await p.close();
     if (p.seen('moment') && !answer(p.save().moment.state)) p = null;
   }
-  assert.ok(p?.seen('moment')); const m = p.save().moment; s = m.state; p.clock.now += 700; p.click('next'); assert.equal(p.screen(), 'play');
+  assert.ok(p?.seen('moment')); const m = p.save().moment; s = m.state; p.clock.now += 700; p.click('next'); assert.equal(p.screen(), 'play'); { const T = (await import('./touch-words.js')).words(lang), head = document.querySelector('.tch-score').textContent; assert.ok(head.includes(T.turn(1, s.limit - s.turn)), 'a moment counts its own plays: ' + head); }
   for (const x of answer(s)) { await p.give(s, x); s = play(s, { sub:null, ...x }); } await p.close();
   assert.equal(p.screen(), 'end'); assert.ok(p.seen('gift')); assert.ok(!p.seen('toPath'), 'the card waits for the heart');
   p.click('gift-' + m.state.on[0]); assert.equal(p.save().moment, null); assert.ok(p.seen('toPath')); p.click('toPath'); assert.equal(p.screen(), 'path'); assert.ok(!p.seen('momentGo'));
@@ -130,13 +130,13 @@ const draw2d = new Proxy({}, { get:(o, k) => k in o ? o[k] : () => ({ addColorSt
 async function pitch3d(height, options = {}, lang = 'en') {
   const p = await start(options), proto = Object.getPrototypeOf(document.createElement('i')), blank = proto.getContext, tall = Object.getOwnPropertyDescriptor(proto, 'clientHeight'), errors = [];
   Object.defineProperty(proto, 'clientHeight', { configurable:true, get:() => height });
-  proto.getContext = function (kind) { return kind === '2d' ? draw2d : this.gl ??= noGL(this); };
+  proto.getContext = function (kind) { return options.flat ? null : kind === '2d' ? draw2d : this.gl ??= noGL(this); };
   const { playScreen } = await import('./touch.js'), root = document.createElement('main'); document.body.append(root);
   let state, ended = 0, motion = options.still ? 'still' : 'full'; const screen = playScreen(root, { lang, setting:n => n === 'sound' ? 'off' : motion, onState:s => { state = s; }, onEnd:() => { ended++; } });
   const one = c => root.querySelector('.tch-' + c), box = root.querySelector('.tch'), press = b => { p.clock.now += 700; box.dispatch('click', { target:b, detail:0 }); };
   const cell = q => root.querySelectorAll('.tch-sq').find(b => String(b.dataset.at) === String(q));
   const look = (what, s = state) => {
-    const { seen, spots, film } = screen.peek(), wrong = []; assert.ok(seen, 'the 3D pitch is in use'); assert.equal(film, false, what + ': the film is over');
+    const { seen, spots, film } = screen.peek(), wrong = []; assert.ok(seen, 'the pitch can be read'); assert.equal(box.classList.contains('flat'), Boolean(options.flat), 'the pitch that was asked for'); assert.equal(film, false, what + ': the film is over');
     for (const [id, q] of [...s.on.map((x, k) => ['p' + x, s.pos[k]]), ...s.opp.map((x, i) => ['o' + i, x])]) {
       const f = seen[id], c = spots[q]; if (!f) { wrong.push(id + ' is missing'); continue; }
       const size = f.foot[1] - f.head[1], [x, y] = f.foot;
@@ -153,8 +153,8 @@ async function pitch3d(height, options = {}, lang = 'en') {
     done() { screen.dispose(); proto.getContext = blank; Object.defineProperty(proto, 'clientHeight', tall); } };
 }
 const five = [3,3,3,3,5];
-for (const [height, still] of [[420, false], [460, false], [600, false], [420, true]]) await scene(`every figure is drawn, on a pitch ${height} high${still ? ' without motion' : ''}`, async () => {
-  const g = await pitch3d(height, { still }), m = (seed, more = {}) => v3.start({ team:3, seed, en:five, ...more });
+for (const [height, still, flat] of [[420, false], [460, false], [600, false], [420, true], [420, false, true], [600, false, true], [420, true, true]]) await scene(`every figure is drawn, on a pitch ${height} high${still ? ' without motion' : ''}${flat ? ' and without WebGL' : ''}`, async () => {
+  const g = await pitch3d(height, { still, flat }), m = (seed, more = {}) => v3.start({ team:3, seed, en:five, ...more });
   try {
     g.open(m(1)); await g.frames(30); g.look('a first match');
     await g.change(0, 0); g.look('a change that is planned', v3.swap(g.state, [0, 0])); await g.play(); g.look('the play after a change');
@@ -170,6 +170,25 @@ for (const [height, still] of [[420, false], [460, false], [600, false], [420, t
     g.open(z, { canBack:true }); await g.frames(30); g.look('a puzzle'); await g.change(0, 0); await g.play(); g.look('a change in a puzzle'); g.screen.back(); await g.frames(45); g.look('Back one play', z);
     for (let seed = 6; seed < 9; seed++) { g.open(m(seed)); await g.frames(3); for (let n = 0; n < 10 && !g.state.outcome; n++) { if (n % 3 === 1 && g.state.subs) await g.change(n % 3, 0); await g.play(n % 2 > 0); if (!g.state.outcome) g.look(`match ${seed}, play ${n + 1}`); } }
   } finally { g.done(); }
+});
+// ----- the pitch without WebGL: everything a view can ask for is drawn, and a film moves, tells its sounds and always ends -----
+await scene('without WebGL every arrow, mark, ghost, ring and number of a view is drawn', async () => {
+  await start(); const { flatStage } = await import('./v3-flat.js'), svg = document.createElement('svg'), V = flatStage(svg, {}), all = (what, v) => svg.querySelectorAll(`[data-${what}]`).filter(n => n.attrs['data-' + what] === v); V.resize(360, 420);
+  const styles = ['theirs1','theirs2','theirs3','run','order','refused','will','pass','shot'], kinds = ['lane','theirlane','danger','covered','safe','aim','take','place','no','will'];
+  V.show({ team:2, figures:[...[0,1,2,3,4].map(i => ({ id:'p' + i, side:'us', look:i, square:i, hearts:1 })), ...['press','mark','keep','guard','mid'].map((job, i) => ({ id:'o' + i, side:'them', job, square:10 + i, ball:!i }))],
+    arrows:styles.flatMap(style => [{ from:'p0', to:8, style }, { from:'o1', to:'p1', style, shut:true }, { from:'p2', to:'theirgoal:2', style }]), marks:[...kinds.flatMap((kind, i) => [{ square:i, kind }, { square:i, kind, hot:true }]), { square:'theirgoal:1', kind:'place' }], ghosts:['order','will','them'].map((tone, i) => ({ id:'p' + i, square:16 + i, tone })), numbers:[{ at:7, n:1, on:true }, { at:'ourgoal:2', n:2, shut:true }], rings:[{ at:'p3' }] });
+  for (const x of styles) { assert.equal(all('arrow', x).length, 3, x); assert.equal(all('arrow', x).filter(n => 'data-shut' in n.attrs).length, 1); } for (const x of kinds) assert.equal(all('mark', x).length, x === 'place' ? 3 : 2, x);
+  for (const x of ['p0','p1','p2']) assert.equal(all('ghost', x).length, 1); assert.equal(all('ring', 'p3').length, 1); for (const n of ['1','2']) assert.equal(all('number', n).length, 1); assert.ok(svg.querySelector('[data-holder]')); assert.ok([...svg.walk()].every(n => Object.values(n.attrs).every(x => !/NaN|undefined/.test(x))), 'every number is a number'); assert.equal(svg.querySelectorAll('[data-man]').length, 10); V.dispose();
+});
+await scene('without WebGL a film moves, tells its sounds, and ends on finish, on stop and when Movement is set to Little', async () => {
+  const p = await start(), { flatStage } = await import('./v3-flat.js'), heard = [], svg = document.createElement('svg'), V = flatStage(svg, { cue:(what, side) => heard.push(what + ' ' + side) }); V.resize(360, 420);
+  const at = (...f) => ({ team:0, figures:f.map(([id, square, ball]) => ({ id, side:id[0] === 'p' ? 'us' : 'them', look:+id[1], job:'mark', square, ball:Boolean(ball), hearts:1 })) }), run = async list => { let over = false; V.play(list).then(() => { over = true; }); await tick(); assert.equal(over, false, 'a film takes time'); return () => over; };
+  V.show(at(['p0', 5, true], ['p1', 6], ['o0', 9])); let over = await run([{ do:'pass', id:'p0', to:'p1' }, { do:'move', id:'p0', to:9 }, { do:'shot', id:'p1' }, { do:'goal', id:'p1' }]); const from = V.seen().p0.foot[1]; await p.frames(18); assert.ok(V.seen().p0.foot[1] < from, 'he is on his way'); await p.frames(100); assert.ok(over()); assert.deepEqual(heard, ['pass us', 'run us', 'shot us', 'net us']);
+  const cases = [['tackle', { id:'p0', on:'o0' }, 9, 5, 'p0'], ['stolen', { id:'o0', on:'p0' }, 9, 5, 'o0'], ['stolen', { id:'o0', on:'p0', stay:true }, 5, 9, 'o0'], ['cut', { id:'p0', to:'p1', by:'o0', at:10 }, 5, 10, 'o0'], ['shield', { id:'p0', from:'o0' }, 5, 9, 'p0'], ['stuck', { id:'p0', to:9 }, 5, 9, 'p0'], ['shake', { id:'p0' }, 5, 9, 'p0'], ['cheer', { side:'us' }, 5, 9, 'p0']];
+  for (const [what, how] of [['finish', () => V.finish()], ['stop', () => { V.stop(); V.go(); }], ['Movement', () => { V.calm(true); V.calm(false); }], ['the last frame', () => p.frames(60)]]) for (const [name, args, ours, theirs, owner] of cases) {
+    V.show(at(['p0', 5, name !== 'tackle'], ['p1', 6], ['o0', 9, name === 'tackle'])); over = await run([{ do:name, ...args }]); await p.frames(3); await how(); await tick(); assert.ok(over(), `${name} ends on ${what}`); const w = V.where(); assert.deepEqual([w.p0.sq, w.o0.sq, w.ball], [ours, theirs, owner], `${name}, ${what}`); assert.ok(w.p0.off < .01 && w.o0.off < .01, `${name}, ${what}: they stand on their squares`);
+  }
+  V.dispose();
 });
 // ----- passes to somebody who runs, and what is said at the moment of trying -----
 const two = (more = {}) => v3.setPuzzle({ team:0, on:[2,0], bench:[], pos:[5,10], opp:[15], jobs:['keep'], side:0, k:0, limit:3, en:[3,3,3,3,5], ...more });
