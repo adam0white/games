@@ -118,7 +118,7 @@ const show = screens(['menu', 'paused', 'end', 'orbCard', 'options'], name => {
   $('pause').classList.toggle('on', name === 'play');
   if (name === 'menu' || name === 'end') $('playStatus').textContent = '';
 });
-const endKeys = resultCard('end', () => mode === 'end' ? $('again') : null, { title: ['endTop', 'endTitle'], text: ['endLine'] }); // kit/keys.js
+const endKeys = resultCard('end', () => mode === 'end' ? $('again') : null, { title: ['endTop', 'endTitle'], text: ['stars', 'endStats', 'endLine'] }); // kit/keys.js
 // Play recording for the game lab: one run is one night, today's meadow, an endless meadow or a practice jar.
 // Opened from the small games' home, the menu and end cards get the way back, and a finished run is reported there.
 const rec = home(lab('ring', { lang, notice: 'b' }), { back: ['#menu > div', '#end > div'], lang });
@@ -551,7 +551,7 @@ function finish() {
   $('total').textContent = num(s.score); $('bestRing').textContent = num(s.bestRing);
   const showJars = kind !== 'endless' && kind !== 'still', shown = kind === 'still' ? stillStars(s.score) : st;
   $('jarRow').style.display = showJars ? 'block' : 'none'; $('stars').style.display = kind === 'night' || kind === 'daily' || kind === 'still' ? 'block' : 'none';
-  $('stars').textContent = '★'.repeat(shown) + '☆'.repeat(3 - shown);
+  $('stars').textContent = '★'.repeat(shown) + '☆'.repeat(3 - shown); $('stars').setAttribute('aria-label', t('starsAria', { n: num(shown) }));
   $('stillNav').hidden = kind !== 'still'; $('stillPrev').disabled = stillN <= 1;
   const jr = $('jarRow'), jc = jr.getContext('2d');
   jc.clearRect(0, 0, jr.width, jr.height);

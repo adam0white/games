@@ -50,6 +50,10 @@ export async function resultKeys(page, card, main) {
   await page.waitForFunction(s => !document.querySelector(s).checkVisibility(), card, { timeout: 3000 });
 }
 
+// What a screen reader is given with a card after its name: each line of its description, a labelled picture by its label.
+export const cardSays = (page, card) => page.evaluate(c => (document.querySelector(c).getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+  .map(id => { const el = document.getElementById(id); return (el.getAttribute('aria-label') ?? el.innerText).replace(/\s+/g, ' ').trim(); }), card);
+
 export async function keyPlay(engine, url, play, { init } = {}) {
   const browser = await engine.launch({ headless: true });
   try {

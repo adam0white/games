@@ -1786,7 +1786,7 @@ $('sendCard').addEventListener('click', async () => {
 
 // ---------------------------------------------------------------- menu, pause and cards
 const cards = screens(['menu', 'paused', 'done']);
-const doneKeys = resultCard('done', () => screen === 'done' ? $('next') : null, { title: ['doneTitle'], text: ['doneLine', 'payoff'] }); // kit/keys.js
+const doneKeys = resultCard('done', () => screen === 'done' ? $('next') : null, { title: ['doneTitle'], text: ['stars', 'doneLine', 'payoff'] }); // kit/keys.js
 function show(name) {
   screen = name; cards(name);
   updateBoardCue();
