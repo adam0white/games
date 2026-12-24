@@ -677,6 +677,15 @@ A playtester pressed Coach in the ladder and got the human check, although Coach
 
 The first visit was already unrated and free of the check: its one button is the local Coach match. The playtester's browser had played before, so it got the returning page, whose main button is the rated ladder.
 
+### When a page cannot connect, 2026-12-23
+
+- **Crumbwar.** When a socket never opened and the player has no seat, the page asks the player to wait a minute and try
+  again, and says that the browser or network may block live games. It links to Haul's Coach match, which needs no socket.
+  The browser cannot tell a blocked connection from a refused join, so the text covers both. A socket that opened and
+  then dropped, and a table closed by the room limit, keep their own texts.
+- **Haul's Coach advice.** The loss line names the second the rope opens on that table: 9 or 11.
+- **Older Safari.** Page code does not use `AbortSignal.any`; Safari has it only since 17.4.
+
 ### Haul bots v4, 2026-12-01
 
 - **Tug, Tempo and Marshal answer an early full-crew pull.** A fixed "20 ants at 3–5 s" beat each of them 84–100% of the time. Each bot now reads only what a player sees (the opponent's rope count and crew changes) and reacts no sooner than half a second later (10 ticks), as `rules.js` requires. `calibration/fixed-openings.mjs` reruns 23 fixed openings on fresh seeds and fails if any scores above 0.70 against Tug, 0.60 against Tempo or 0.50 against Marshal. `calibration/cues.mjs` plays each bot's published loss cue and checks it still wins.
