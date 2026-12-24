@@ -5,6 +5,7 @@ import {
   telemetryNotice,
   telemetryOn,
 } from '@adam0white/lab-kit';
+import { homePlay } from '../../../../experiments/kit/home.js';
 import { siteMark } from '../../../../experiments/kit/mark.js';
 import { required } from '../required.ts';
 import { displayOwner } from '../sim/display.ts';
@@ -863,6 +864,7 @@ function watch() {
   destroyStage();
   if (!s) return;
   lab.screen(`night ${s.night}: watch`);
+  homePlay('glance', Date.now());
   sheet = null;
   sheetKey = '';
   note = '';

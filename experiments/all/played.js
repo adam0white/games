@@ -133,10 +133,11 @@ export function openedAt(v) {
 // games: [{ slug }] in catalog order (MAIN, then SMALL). Gives [{ slug, at }] (at null for a game known only by its
 // save), at most n.
 export const RECENT = 14 * 864e5;
-export function playedGames(store, games, n = ROW, now = Date.now()) {
-  return recentGames(store, games, n, now);
+// stories: slugs of story games whose saves are only in IndexedDB, found by the badge reader (badge-sheet.js).
+export function playedGames(store, games, n = ROW, now = Date.now(), stories = []) {
+  return recentGames(store, games, n, now, null, stories);
 }
-function recentGames(store, games, n, now, earned = null) {
+function recentGames(store, games, n, now, earned = null, stories = []) {
   const results = obj(json(store, RESULTS)) ?? {}, opened = obj(json(store, OPENED)) ?? {};
   const out = [];
   games.forEach((game, i) => {
@@ -144,7 +145,10 @@ function recentGames(store, games, n, now, earned = null) {
       const slug = game.slug, times = [];
       const r = Object.hasOwn(results, slug) ? obj(results[slug]) : null;
       const own = SAVES[slug]?.(store, earned !== null) ?? null, finished = num(r?.runs) > 0;
-      const story = earned && stickerSave(store, slug), saved = earned && (earned.has(slug) || story);
+      // A story game's own save (2026-12-24): one played before it reported its starts (kit/home.js homePlay) still gets its
+      // mark. These saves are long, so they are parsed only when nothing else says the game was played.
+      const story = earned || !(r || own || Object.hasOwn(opened, slug)) ? stickerSave(store, slug) : null;
+      const saved = story || earned?.has(slug) || stories.includes(slug);
       if (earned && !(finished || own || saved)) return;
       // A match start updates Continue. Sticker order uses evidence of progress or a finished run.
       if (r && (!earned || (finished && r.last !== 'started'))) times.push(ms(r.at));
@@ -163,9 +167,10 @@ function recentGames(store, games, n, now, earned = null) {
 }
 
 // The root page's marks use the same evidence as Continue, without its row limit.
-export const playedAll = (store, games, now = Date.now()) => playedGames(store, games, games.length, now);
+export const playedAll = (store, games, now = Date.now(), stories = []) => playedGames(store, games, games.length, now, stories);
 
-// More save formats used only by the sticker book. Party also passes in Pocket's progress and the daily saves.
+// The story games' saves, for the marks above and the sticker book. Night Watch keeps its save only in IndexedDB, which
+// party/stickers.js reads. Party also passes in Pocket's progress and the daily saves.
 export const STORY_KEYS = {
   glance: ['glance-cast-local-v3'],
   murmur: ['murmur-week-v1', 'murmur-save-v1'],
