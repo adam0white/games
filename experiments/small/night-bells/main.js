@@ -394,9 +394,9 @@ function finish() {
   }
 }
 // The night's mistimed taps on one strip, on the same scale as the glow, and one sentence: a habit is easier to mend when
-// it can be seen (2026-12-24). Hits are faint. A miss is drawn beside its place by its own radius, so a near one is not half in the glow. Nothing below three taps whose timing was the fault.
+// it can be seen (2026-12-24). Hits are faint. A miss is drawn beside its place by its own radius, so a near one is not half in the glow. Nothing below three taps whose timing was the fault, and nothing on a won night: its card already names the misses beside the stars.
 function drawTiming() {
-  const l = lean(taps), at = (p, r, css) => `<circle cx="${(6 + mark(p.x) * 1.88 + (p.miss ? Math.sign(p.x) * r : 0)).toFixed(1)}" cy="11" r="${r}" ${css}/>`;
+  const l = s.won && !slow && !s.endless ? null : lean(taps), at = (p, r, css) => `<circle cx="${(6 + mark(p.x) * 1.88 + (p.miss ? Math.sign(p.x) * r : 0)).toFixed(1)}" cy="11" r="${r}" ${css}/>`;
   $('endTiming').hidden = !l; if (!l) return;
   $('timingText').textContent = t(l.key, l); $('timingEarly').textContent = t('early'); $('timingLate').textContent = t('late');
   const [a, b] = GLOW.map(x => 6 + x * 1.88);

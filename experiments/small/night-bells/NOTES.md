@@ -102,7 +102,7 @@ No rule, level, daily or old key changes; `sim.js` is untouched and `bots.mjs` o
 
 The result card shows a night's mistimed taps on one strip, on the scale of the glow, with one sentence: "Off the beat: 5 early, 2 late. Wait for the glow." On a phone held sideways the card shows the sentence alone. The idea in the bead was to replay one missed swing and offer that swing again. One swing is an accident and a night is a habit, so the card shows the habit; the replay and the repeated swing are not built.
 
-- `timing.js` (pure): a tap is its distance from the top in half-widths of the glow (-1 to 1 is the glow). Only taps whose timing was the fault count (`tapSide`); another bell's turn or a rung top does not. The sentence gives no total, because the line above it counts every mistimed tap. Under three of them the card says nothing. Three in four to one side is called a lean; less is given as two numbers.
+- `timing.js` (pure): a tap is its distance from the top in half-widths of the glow (-1 to 1 is the glow). Only taps whose timing was the fault count (`tapSide`); another bell's turn or a rung top does not. The sentence gives no total, because the line above it counts every mistimed tap. Under three of them the card says nothing, and a night won at normal speed says nothing: with the stars line it was two lines about the same taps on the fullest card. Three in four to one side is called a lean; less is given as two numbers.
 - No rule, save or key changes. A run's lab record gains `early` and `late` (counts), so a player's second try can be compared with the first.
 - Not known: whether a player who reads it does better. No person has played it.
 

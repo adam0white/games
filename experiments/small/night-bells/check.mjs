@@ -422,7 +422,7 @@ async function roundTwo(name, context) {
       await rotate(tr, { width, height }); await night(tr, 5); await lose(tr, 1, 5); c = await card(tr); await delay(300); await shot(tr, `${name}-32-timing-tr-${width}`);
       assert.ok(c.shown && c.wide <= 0 && (width === 844 || (c.scroll <= 0 && c.top >= 0 && c.bottom <= c.h)), `${width}x${height}: the card holds the strip (${JSON.stringify(c)})`);
     }
-    // Wins with misses, the tallest cards: a daily (stars, longest run, countdown) and slow practice. The offsets are worked
+    // Wins with misses: a daily (its card says it with the stars, so no strip) and slow practice (the tallest card with a strip). The offsets are worked
     // out again here from the bells, so a wrong scale fails; hits lie in the glow and misses outside it.
     const missed = page => page.evaluate(() => {
       const out = []; let st = window.bellsState();
@@ -445,7 +445,7 @@ async function roundTwo(name, context) {
       assert.equal(hit.length, won.hits, `${kind}: every ring is on the strip`); assert.ok(hit.every(p => Math.abs(p.x) <= 1 + 1e-9) && miss.every(p => Math.abs(p.x) > 1), `${kind}: rings lie in the glow, misses outside`);
       await rotate(tr, { width, height }); await delay(300); await shot(tr, `${name}-33-timing-${kind}-${width}`);
       const seen = await tr.evaluate(() => { const r = document.getElementById('next').getBoundingClientRect(), c = document.querySelector('#end .card').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight, card: c.top, text: !!document.getElementById('timingText').offsetHeight, strip: !!document.getElementById('timingStrip').getBoundingClientRect().height }; });
-      assert.ok(seen.card >= 0 && seen.top >= 0 && seen.bottom <= seen.h && seen.text && seen.strip === (width !== 844), `${kind} ${width}x${height}: the main button is in view under the strip (${JSON.stringify(seen)})`);
+      assert.ok(seen.card >= 0 && seen.top >= 0 && seen.bottom <= seen.h && seen.text === slow && seen.strip === (slow && width !== 844), `${kind} ${width}x${height}: the main button is in view under the strip (${JSON.stringify(seen)})`);
     }
     await tr.context().close();
   });
