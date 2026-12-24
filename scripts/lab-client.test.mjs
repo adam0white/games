@@ -126,7 +126,7 @@ test('an inherited queue is capped before the first send, keeping the newest eli
     const sent = [];
     const rec = lab('lantern', { fetch: async (_, init) => {
       sent.push(JSON.parse(gunzipSync(init.body)).id);
-      return { status: 400, json: async () => ({ error: 'test' }) };
+      return { status: 503, json: async () => ({ error: 'test' }) }; // a busy lab ends the round after one send
     } });
     rec.notice(document.createElement('div'));
     const kept = localStorage.getItem(key);
@@ -135,6 +135,125 @@ test('an inherited queue is capped before the first send, keeping the newest eli
     await settle(() => sent.length > 0);
     assert.deepEqual(sent, [inherited.at(-keep).r.id]);
   }
+});
+
+// 2026-12-23: Three Crowns went live before the lab knew its name. Its one queued record held back every other game's queue,
+// put the warning on their pages and lost a try at each page open, while the menus still said play is recorded.
+const queued = (game, i, player) => ({ r: { v: 2, id: String(i).padStart(32, '0'), player, session: 'c'.repeat(32), runId: String(i).padStart(32, 'd'), game, kind: 'run', at: Date.now(), data: {} }, n: 0 });
+test('a game the lab does not know keeps its records without losing tries and does not hold back or mark another game', async () => {
+  const body = page(), player = 'b'.repeat(32), key = 'hf-lab-kit-queue';
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  localStorage.setItem('hf-lab-player', player);
+  localStorage.setItem(key, JSON.stringify([queued('newgame', 1, player), queued('newgame', 2, player), queued('lantern', 3, player)]));
+  const sent = [], quiet = console.warn; console.warn = () => {};
+  let known = false;
+  const fetch = async (_, init) => { const r = JSON.parse(gunzipSync(init.body)); sent.push(`${r.game}:${Number(r.id)}`); return r.game === 'newgame' && !known ? { status: 400, json: async () => ({ error: 'bad game' }) } : { status: 200, json: async () => null }; };
+  try {
+    const rec = lab('lantern', { fetch });
+    rec.notice(document.createElement('div'));
+    await settle(() => rec.sent === 1);
+    assert.deepEqual(sent, ['newgame:1', 'lantern:3'], 'one refusal, then the other game goes through');
+    assert.deepEqual(warnings(body), [], 'no warning on a page whose own play is stored');
+    assert.deepEqual(JSON.parse(localStorage.getItem(key)).map(x => [x.r.game, x.n]), [['newgame', 0], ['newgame', 0]]);
+    known = true; // the lab learns the name: the next page sends both
+    lab('lantern', { fetch }).notice(document.createElement('div'));
+    await settle(() => localStorage.getItem(key) === null);
+    assert.deepEqual(sent.slice(2), ['newgame:1', 'newgame:2']);
+  } finally { console.warn = quiet; }
+});
+
+test('records refused for themselves let the rest of the queue past, and lose tries no faster than one a page', async () => {
+  page();
+  const player = 'b'.repeat(32), key = 'hf-lab-kit-queue', sent = [], quiet = console.warn; console.warn = () => {};
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  localStorage.setItem('hf-lab-player', player);
+  // Six games the lab does not know, two records it does not like, then a good one.
+  const q = [...[1, 2, 3, 4, 5, 6].map(i => queued(`new-${i}`, i, player)), queued('vine', 7, player), queued('vine', 8, player), queued('alibi', 9, player)];
+  localStorage.setItem(key, JSON.stringify(q));
+  const fetch = async (_, init) => { const r = JSON.parse(gunzipSync(init.body)); sent.push(r.game); const no = r.game.startsWith('new-') ? 'bad game' : r.game === 'vine' ? 'bad kind' : ''; return no ? { status: 400, json: async () => ({ error: no }) } : { status: 200, json: async () => null }; };
+  try {
+    const rec = lab('lantern', { fetch }); rec.notice(document.createElement('div'));
+    await settle(() => sent.includes('alibi'));
+    for (let i = 0; i < 5; i++) { rec.event('buy', { i }); await settle(() => rec.sent === i + 2); }
+    assert.equal(sent.filter(g => g === 'vine').length, 2, 'each refused record is sent once a page');
+    assert.equal(sent.filter(g => g.startsWith('new-')).length, 6);
+    assert.deepEqual(JSON.parse(localStorage.getItem(key)).map(x => x.n), [0, 0, 0, 0, 0, 0, 1, 0]);
+  } finally { console.warn = quiet; }
+});
+
+test('however many rounds a page makes, one refusal costs one try, the oldest record pays it, and a run stays in order', async () => {
+  page();
+  const player = 'b'.repeat(32), key = 'hf-lab-kit-queue', sent = [], quiet = console.warn; console.warn = () => {};
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  localStorage.setItem('hf-lab-player', player);
+  const q = Array.from({ length: 12 }, (_, i) => queued('vine', i + 1, player));
+  q[1].r.runId = q[0].r.runId; // two parts of one run: the second would be stored, but must not pass the first
+  localStorage.setItem(key, JSON.stringify(q));
+  const fetch = async (_, init) => { const r = JSON.parse(gunzipSync(init.body)); if (r.game === 'vine') sent.push(Number(r.id)); return r.game === 'vine' && Number(r.id) !== 2 ? { status: 400, json: async () => ({ error: 'bad kind' }) } : { status: 200, json: async () => null }; };
+  try {
+    const rec = lab('lantern', { fetch }); rec.notice(document.createElement('div'));
+    for (let i = 0; i < 6; i++) { rec.event('buy', { i }); await settle(() => rec.sent === i + 1); }
+    await settle(() => sent.length === 11);
+    assert.deepEqual(sent, [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    assert.deepEqual(JSON.parse(localStorage.getItem(key)).map(x => x.n), [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  } finally { console.warn = quiet; }
+});
+
+test('an unstyled notice is covered while the lab refuses the page, whatever the page wrote in it, and shown again after', async () => {
+  page();
+  const make = document.createElement;
+  document.createElement = tag => { const e = make(tag); e.classList = { add() {}, contains: () => false }; e.dataset = {}; e.removeAttribute = k => { delete e.attrs[k]; }; e.replaceChildren = (...c) => { e.children = c; };
+    e.attachShadow = () => (e.shadowRoot = { children: [], replaceChildren(...c) { this.children = c; } }); e.tag = tag; return e; };
+  document.head = make('head');
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  let known = false; const quiet = console.warn; console.warn = () => {};
+  const fetch = async () => (known ? { status: 200, json: async () => null } : { status: 400, json: async () => ({ error: 'bad game' }) });
+  try {
+    const rec = lab('lantern', { fetch, also: () => 'Typed words are not recorded.' }), p = rec.notice(document.createElement('div'));
+    p.children = ['The page says it records.'];
+    assert.equal(p.shadowRoot, undefined, 'nothing is covered before a refusal');
+    rec.event('buy', {}); await settle(() => p.shadowRoot);
+    assert.match(p.shadowRoot.children[0].textContent, /^Play is not being recorded right now\..*Typed words are not recorded\. $/);
+    assert.deepEqual(p.children, ['The page says it records.'], 'the page\'s own words are not touched');
+    const late = rec.notice(document.createElement('div')), toggle = rec.toggle(document.createElement('div'));
+    assert.match(late.shadowRoot.children[0].textContent, /not being recorded/, 'one made after the refusal too');
+    assert.equal(toggle.attrs['data-stuck'], '(not recording right now)');
+    known = true; rec.event('buy', {}); await settle(() => rec.sent > 0);
+    assert.deepEqual([p, late].map(n => n.shadowRoot.children.map(c => c.tag)), [['slot'], ['slot']]);
+    assert.equal(toggle.attrs['data-stuck'], undefined);
+  } finally { console.warn = quiet; }
+});
+
+for (const [lang, no, yes, off, on] of [
+  ['en', 'Play is not being recorded right now.', 'The game lab records your play', 'not recording right now', 'Record this play for the game lab'],
+  ['tr', 'Oyun şu anda kaydedilmiyor.', 'Oyun laboratuvarı dokunuşlar', 'şu anda kaydedilmiyor', 'Bu oyunu oyun laboratuvarı için kaydet'],
+]) test(`the notice and the switch stop saying play is recorded while the lab refuses it, and say so again after (${lang})`, async () => {
+  page();
+  const make = document.createElement;
+  document.createElement = tag => { const e = make(tag); e.classList = { add() {}, contains: () => false }; e.dataset = {}; e.removeAttribute = k => { delete e.attrs[k]; }; e.replaceChildren = (...c) => { e.children = c; }; return e; };
+  document.getElementById = () => null; document.head = document.createElement('head');
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  const text = e => typeof e === 'string' ? e : e.data ?? (e.textContent || (e.children ?? []).map(text).join(''));
+  let answer = [400, 'bad game'];
+  const up = await server(() => answer), rec = lab('newgame', { fetch: up.fetch, notice: 'a', lang: () => lang });
+  const card = document.createElement('div'), pause = document.createElement('div');
+  rec.notice(card); rec.toggle(pause);
+  const label = pause.children[0];
+  assert.ok(text(card).includes(yes));
+  rec.event('buy', {});
+  await settle(() => text(card).includes(no));
+  assert.ok(text(card).includes(no) && !text(card).includes(yes), text(card));
+  assert.equal(label.attrs['data-stuck'], `(${off})`);
+  assert.ok(label.children.includes(` ${on}`));
+  answer = [503, 'busy']; rec.event('buy', {});
+  await settle(() => up.seen.length === 2);
+  assert.ok(text(card).includes(no), 'a busy lab says nothing about the game');
+  answer = [200]; rec.event('buy', {});
+  await settle(() => text(card).includes(yes));
+  assert.ok(text(card).includes(yes) && !text(card).includes(no));
+  assert.equal(label.attrs['data-stuck'], undefined);
+  await settle(() => localStorage.getItem('hf-lab-kit-queue') === null);
+  assert.equal(localStorage.getItem('hf-lab-kit-queue'), null, 'what was refused has been sent');
 });
 
 test('unrelated storage changes cost no reads and the lab switch still follows other tabs', async () => {
