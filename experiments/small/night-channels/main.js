@@ -528,6 +528,7 @@ function cut(x,y) {
   if (c.kind === 'sand' && state.cells.filter(k => k.kind === 'sand' && k.dug).length === 1) say('sandDrinks');
   if (!touched && !running) { running = true; rec.start({ ...mus.snapshot(), ...set.snapshot(), look, ...which(), budget: state.budget, par: parNow() }); }
   if (begun) { past.push(begun); begun = null; }
+  if (said === 'undone') said = null; // its count is no longer right
   touched = true; hintControl.done();
   lastCutTick = state.ticks; lastCutAt = performance.now(); hurry = false;
   connected = state.beds.every(b => wetNetwork(state).has(b));
@@ -579,7 +580,7 @@ function cellWords(i) {
 }
 function keyDig(e) {
   if (onControl(e) || e.target !== canvas || screen !== 'play' || pointer !== null || e.altKey) return;
-  if (e.key === 'z' || e.key === 'Z' || (e.code === 'KeyZ' && e.key > '\x7f')) { e.preventDefault(); if (!e.repeat) undo(); return; } // Ctrl and Command too; the last is Z on a Russian or Greek keyboard
+  if (e.key === 'z' || e.key === 'Z' || (e.code === 'KeyZ' && e.key > '\x7f')) { e.preventDefault(); if (!e.repeat && !(e.shiftKey && (e.ctrlKey || e.metaKey))) undo(); return; } // Ctrl and Command too; the last is Z on a Russian or Greek keyboard
   if (e.ctrlKey || e.metaKey) return;
   if (keyFor !== state || !state.cells[keyCell]) { keyFor = state; keyCell = Math.max(0, state.cells.findIndex(c => c.kind === 'spring')); }
   const k = arrow(e);
