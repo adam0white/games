@@ -19,11 +19,12 @@ const keyTip=keyBoard(cv,()=>t('keys'));
 // Play recording for the game lab. One run is the day's thanks: it starts with the first thank given in this
 // visit and ends 'won' with the third. Record only the count, with no input trace.
 // Opened from the small games' home (?from=small): a way back on the settings card and under the tray, and a finished day reported there.
-const rec=home(lab('thankful',{lang,trace:false,also:()=>t('notRecorded')}),{back:['#settingsCard .card','#ritual'],lang});let running=false;
+const rec=home(lab('thankful',{lang,trace:false,notice:'b',also:()=>t('notRecorded')}),{back:['#settingsCard .card','#ritual'],lang});let running=false;
 // Options (owner, 2026-11-27: choices ship as settings with a default, and the record says who changed what).
 // hours: the garden's sky is always night (the default, as it always was) or follows the phone's clock.
 const set=settings('thankful',{hours:{values:['night','clock'],def:'night'}},{rec});let backs=0; // backs: times the diary was opened this visit (a count; never what was read)
-rec.notice($('ritual'));rec.toggle($('settingsCard').firstElementChild);
+Object.assign(rec.notice($('ritual'))?.style??{},{position:'static',transform:'none',margin:'4px auto 0',maxWidth:'100%'}); // pinned, it covered the site's mark
+rec.toggle($('settingsCard').firstElementChild);
 // A day that ends unfinished (the garden cleared, or midnight passed) ends its run as a quit, so one run never holds two days.
 function recQuit(){if(running){running=false;rec.end('quit',{look:state.look});}}
 function recGive(n){if(isDemo)return;if(!running){running=true;rec.start({...set.snapshot(),day:today===localDay()?'today':'set',look:state.look,already:n-1,lang:lang()});}rec.event('thanks',{n});if(n===3){running=false;rec.event('daily-finished',{look:state.look});rec.end('won',{thanks:3,look:state.look,back:backs});}}
