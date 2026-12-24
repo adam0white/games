@@ -79,7 +79,7 @@ export function badges(store, now, { progress = [], endings = [], lang = 'en', e
   add('pocket-5', pocketEver, 5, ['Handful', 'Play 5 different Pocket games.'], ['Bir avuç', '5 farklı Cep oyunu oyna.']);
   add('pocket-12', pocketEver, 12, ['A dozen', 'Play 12 different Pocket games.'], ['Bir düzine', '12 farklı Cep oyunu oyna.']);
   add('pocket-all', pocket, small.length, ['Full pockets', 'Play every Pocket game.'], ['Dolu cepler', 'Tüm Cep oyunlarını oyna.']);
-  add('picnic', toured, main.length, ['Grand tour', `Open all ${main.length} Picnic games that award stickers.`], ['Büyük tur', `Piknik’te çıkartma veren ${main.length} oyunun hepsini aç.`]);
+  add('picnic', toured, main.length, ['Grand tour', `Open every Picnic game except Crumbwar (${main.length}).`], ['Büyük tur', `Crumbwar dışındaki tüm Piknik oyunlarını aç (${main.length}).`]);
   add('story', begun, 1, ['Once upon a time', 'Begin a story game.'], ['Bir varmış bir yokmuş', 'Bir hikâye oyununa başla.']);
   add('ending', Number(finished), 1, ['The last page', 'Reach the end of a story game.'], ['Son sayfa', 'Bir hikâye oyununun sonuna ulaş.']);
   add('library', begun, stories.length, ['Bookshelf', 'Begin every story game.'], ['Kitaplık', 'Tüm hikâye oyunlarına başla.']);
@@ -91,8 +91,8 @@ export function badges(store, now, { progress = [], endings = [], lang = 'en', e
   add('visit-7', visit, 7, ['Campfire', 'Visit Picnic 7 days in a row.'], ['Kamp ateşi', '7 gün üst üste Piknik’e uğra.']);
   add('visit-30', visit, 30, ['Beacon', 'Visit Picnic 30 days in a row.'], ['Deniz feneri', '30 gün üst üste Piknik’e uğra.']);
   add('stickers-10', stickers.size, 10, ['Scrapbook', 'Collect 10 stickers.'], ['Hatıra defteri', '10 çıkartma topla.']);
-  add('stickers-25', stickers.size, 25, ['Gallery', 'Collect 25 stickers.'], ['Galeri', '25 çıkartma topla.']);
-  add('stickers-all', played(games.map(g => g.slug)), games.length, ['Complete set', `Collect ${games.length} different stickers.`], ['Tam takım', `${games.length} farklı çıkartma topla.`]);
+  add('stickers-25', stickers.size, 25, ['Gallery', 'Collect 25 stickers. Games that left still count.'], ['Galeri', '25 çıkartma topla. Siteden ayrılan oyunlar da sayılır.']);
+  add('stickers-all', played(games.map(g => g.slug)), games.length, ['Complete set', `Collect every sticker except Crumbwar’s (${games.length}).`], ['Tam takım', `Crumbwar dışındaki tüm çıkartmaları topla (${games.length}).`]);
   add('club', Number(member), 1, ['A seat at the table', 'Join or start a club.'], ['Sofrada bir yer', 'Bir kulübe katıl veya kulüp kur.']);
 
   const all = (...group) => Number(group.every(s => stickers.has(s)));

@@ -74,8 +74,8 @@ export function picnic({ t, lang, num, gameName, siteName, hrefOf, highlightDail
     if (how !== 'copied' && how !== 'failed') return;
     say(t(how === 'copied' ? 'picnicCopied' : 'picnicFailed'));
   });
-  return { panel, draw(day, state) {
-    const open = state.filter(d => !d.locked), done = open.filter(d => d.done).map(d => d.slug), key = [day, lang(), done, open.map(d => d.slug)].join('|');
+  return { panel, draw(day, state, yesterday = 0) {
+    const open = state.filter(d => !d.locked), done = open.filter(d => d.done).map(d => d.slug), key = [day, lang(), done, open.map(d => d.slug), yesterday].join('|');
     if (key === drawn) return; drawn = key; said = -1;
     const before = recall(day), fresh = before ? done.filter(s => !before.includes(s)) : [], whole = done.length > 0 && done.length === open.length;
     keep(day, done); now = { day, done, of: open.length };
@@ -95,7 +95,7 @@ export function picnic({ t, lang, num, gameName, siteName, hrefOf, highlightDail
     if (focused) foods.querySelector(`[data-slug="${focused}"]`)?.focus({ preventScroll: true });
     const last = fresh.at(-1);
     title.textContent = t('picnicTitle'); count.textContent = t('dayDone', { n: num(done.length), of: num(open.length) });
-    caption = whole ? t('picnicReady') : last ? t('picnicBrought', { game: gameName(last, lang()), food: FOODS[last]?.[two(lang())] ?? '' }) : t(done.length ? 'picnicSome' : 'picnicNone');
+    caption = whole ? t('picnicReady') : last ? t('picnicBrought', { game: gameName(last, lang()), food: FOODS[last]?.[two(lang())] ?? '' }) : done.length ? t('picnicSome') : [yesterday ? t('picnicBefore', { n: num(yesterday) }) : '', t('picnicNone')].filter(Boolean).join(' ');
     clearTimeout(quiet); line.textContent = caption;
     const v = visitorFor(day); guest.hidden = !done.length; drawOn(guest, v.art); guest.dataset.who = v.id; guest.setAttribute('aria-label', t('visitor_' + v.id));
     share.hidden = !whole; share.textContent = t('picnicShare');

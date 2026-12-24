@@ -247,7 +247,7 @@ export const tables = {
     privacy: 'Gizlilik',
     recordingOn: 'Oyun laboratuvarı nasıl oynadığını kaydeder. Bu cihazdaki kayıtlar eşleştirilir ve 180 gün tutulur. Kaydı mola ekranından kapatabilirsin.',
     recordingOff: 'Oyun kaydı kapalı.',
-    recordingToggle: 'Bu oyunu laboratuvar için kaydet',
+    recordingToggle: 'Bu oyunu oyun laboratuvarı için kaydet',
     notes: 'Notlar',
     need: 'gereken {n}',
     closeFold: 'Ağılı kapat · {home}/{total}',

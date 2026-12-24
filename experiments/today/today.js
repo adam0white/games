@@ -4,7 +4,7 @@
 import { words } from '../kit/i18n.js';
 import { readJson } from '../kit/save.js';
 import { TABLES } from './words.js';
-import { dailyDateKey, utcDay, utcDate, rememberLanguage, unsavedLanguage, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
+import { today, dailyDateKey, utcDay, utcDate, rememberLanguage, unsavedLanguage, withLang, GRAPEVINE_DAILY_AT } from './dailies.js';
 import { model, fetchPulse, el, scoreRefresh, onScoreReturn } from './pulse.js';
 import { gameName } from './names.js';
 import { artFrame, fillArt } from './art.js';
@@ -88,7 +88,9 @@ function drawDailies() {
   // The links are drawn again on a return to the page: keep keyboard focus on the same daily (by its slug), not on <body>.
   const had = document.activeElement?.closest?.('#dailies a')?.dataset.slug;
   const highlighted = $('dailies').querySelector('.dish-source')?.dataset.slug;
-  blanket.draw(utcDay(), state);
+  // After 00:00 UTC the blanket is new: yesterday's plates are counted from the same saves, until today's first one is filled.
+  const before = today(store, new Date(Date.now() - 864e5)).filter(d => d.done && !d.locked).length;
+  blanket.draw(utcDay(), state, before);
   $('dailies').replaceChildren(...state.map(dailyTile));
   if (state.some(d => d.slug === highlighted && d.done)) highlightDaily(highlighted);
   drawRiver();
@@ -106,7 +108,7 @@ const drawNewAt = () => {
 
 function draw() {
   document.title = `${t('title')} · ${siteName(lang())}`;
-  apply();
+  apply(); $('boardsLink').setAttribute('href', withLang('/party/#tables', lang()));
   $('date').textContent = dayDate(); $('date').setAttribute('datetime', utcDay()); $('date').title = t('dayUtc', { date: dayDate() });
   room.draw(); drawDailies(); drawNewAt();
 }

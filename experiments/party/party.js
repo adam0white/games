@@ -35,7 +35,7 @@ let pulse = null, pulseState = 'waiting', mine = {}, clubs = null;
 // ---------- what is new ----------
 const said = words => words[lang()] ?? words.en;
 // The picture an entry leads with: its own `pic`, else the game it links to, else Lantern's.
-const main = MAIN.map(([href, title, , more = {}]) => { const slug = slugOf(href); return { slug, href, title, name: more.trTitle, play: FACTS[slug]?.play }; });
+const main = MAIN.map(([href, title, line, more = {}]) => { const slug = slugOf(href); return { slug, href, title, name: more.trTitle, line, players: more.players ?? [], play: FACTS[slug]?.play }; });
 const picOf = n => iconUrl(n.pic) ?? iconUrl(n.href.split('/').filter(Boolean).at(-1)) ?? iconUrl('lantern');
 const picture = (slug, cls) => {
   if (!main.some(g => g.slug === slug)) return artFrame(document, slug, cls);
@@ -100,6 +100,9 @@ const known = [...main, ...smallOnly].map(g => ({ slug: g.slug }));
 // The book's pages, in the catalogs' order, so a sticker never moves: the main and story games, then Pocket's.
 const book = [...main.map(g => ({ ...g, play: g.play || g.href, tr: g.name })), ...smallOnly.map(g => ({ slug: g.slug, title: g.name.en, tr: g.name.tr, play: g.href }))];
 const bookName = g => (lang() === 'tr' && g.tr) || g.title;
+const pals = [...main.map(g => ({ ...g, play: g.play || g.href, tr: g.name, trLine: FACTS[g.slug]?.tr })),
+  ...smallOnly.map(g => ({ slug: g.slug, title: g.name.en, tr: g.name.tr, line: g.line.en, trLine: g.line.tr, play: g.href, players: playersOf(g) }))]
+  .filter(g => g.players.includes('same-phone') || g.players.includes('friend-link'));
 let played = [], storySaves = [];
 function drawBook() {
   $('shelfBadges').href = link('/') + '#badges';
@@ -115,7 +118,7 @@ function drawBook() {
 
 // A game opened from here joins the Continue row, as on the Games page (all/played.js openedNext).
 document.addEventListener('click', e => {
-  const a = e.target.closest?.('#stickers a'); if (!a) return;
+  const a = e.target.closest?.('#stickers a, .pals a'); if (!a) return;
   try { const next = openedNext(readJson(OPENED, null), a.dataset.slug, { now: Date.now(), slugs: known.map(g => g.slug) }); if (next) writeJson(OPENED, next); } catch { /* storage blocked: nothing kept */ }
 });
 
@@ -123,12 +126,18 @@ document.addEventListener('click', e => {
 function drawTiles() {
   for (const [id, slug] of Object.entries({ clubs: 'pair', tables: 'lantern', shelf: 'night-sand', together: 'duel' })) document.querySelector(`#t-${id} .tile-art`).replaceChildren(picture(slug, 'tile-pic'));
   fillArt(document.querySelector('.tiles'));
-  $('togetherLine').textContent = t('togetherLine', { n: num(SMALL.filter(g => playersOf(g).some(p => p !== 'solo')).length) });
-  $('t-together').setAttribute('href', '/small/' + (lang() === 'tr' ? '?lang=tr' : '') + '#together');
+  $('togetherLine').textContent = t('togetherLine', { n: num(pals.length) });
+  // Every game two friends can play, main and small, in the catalogs' order (playtest, 2026-12-23: no page said which they are).
+  for (const [id, way] of [['phoneGames', 'same-phone'], ['linkGames', 'friend-link']]) $(id).replaceChildren(...pals.filter(g => g.players.includes(way)).map(g => {
+    const li = el(document, 'li'), a = el(document, 'a', 'just-row'), text = el(document, 'span', 'just-text'); a.setAttribute('href', link(g.play)); a.dataset.slug = g.slug;
+    const pic = el(document, 'span', 'just-pic'); pic.setAttribute('aria-hidden', 'true'); pic.style.backgroundImage = `url(${iconUrl(g.slug)})`;
+    text.append(el(document, 'b', null, bookName(g)), el(document, 'span', 'just-line', (lang() === 'tr' && g.trLine) || g.line));
+    a.append(pic, text); li.append(a); return li;
+  }));
 }
 
 // ---------- the sheets ----------
-const SHEETS = { news: 'newsSheet', clubs: 'clubsSheet', tables: 'tablesSheet', shelf: 'shelfSheet' };
+const SHEETS = { news: 'newsSheet', clubs: 'clubsSheet', tables: 'tablesSheet', shelf: 'shelfSheet', together: 'togetherSheet' };
 let pushed = false; // the open sheet's address was added by a press here, so closing it goes back
 for (const id of Object.keys(SHEETS)) $('t-' + id).addEventListener('click', () => { pushed = true; });
 // The address #clubs also names the list inside that sheet, and a browser scrolls to it: a sheet opens at its top.

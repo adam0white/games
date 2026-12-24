@@ -22,7 +22,7 @@
   <span class="top-tools"><span class="top-acct current" id="acct" role="img" aria-current="page" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.9 3.8-6 7.2-6s6.3 2.1 7.2 6"/></svg><span class="top-word">Account</span><span class="top-full"></span><span class="top-dot" hidden></span></span><button type="button" id="lang" class="lang" hidden></button></span>
 </header>
 <main>
-  <p class="back"><a href="/" data-i18n="back">← All games</a></p>
+  <p class="back"><a id="back" href="/" data-i18n="back">← All games</a></p>
 
   <section id="local-saves">
     <h2 data-i18n="localHead">Saves in this browser</h2>
@@ -32,12 +32,12 @@
       <button type="button" id="restore-saves" aria-describedby="restore-note" data-i18n="localRestore">Restore from a file</button>
       <input type="file" id="save-file" accept=".json,application/json" hidden>
     </div>
+    <p id="local-status" class="quiet" role="status"></p>
     <p id="no-local-saves" class="quiet" hidden data-i18n="localEmpty">No game saves here yet.</p>
     <ul id="local-games" class="games"></ul>
     <div class="actions">
       <button type="button" id="reset-all" class="danger" disabled data-i18n="localResetAll">Reset saves in this browser</button>
     </div>
-    <p id="local-status" class="quiet" role="status"></p>
     <dialog id="reset-saves" aria-labelledby="reset-saves-text">
       <p id="reset-saves-text"></p>
       <p class="quiet" data-i18n="localClose">Close open tabs of these games first.</p>

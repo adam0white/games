@@ -9,7 +9,7 @@ export const PARTY = {
     close: 'Close', feedShort: 'Feed', jar: 'Firefly jar', discordShort: 'Discord', clubsNone: 'A small board for you and friends', clubsMany: '{n} clubs',
     clubsToday: 'Scores today · {n}', tablesQuiet: 'Open: be the first today', tablesOff: 'No connection', shelf: 'Sticker book',
     stickersNone: 'Play a game to earn its sticker', stickersCount: '{n} of {all} stickers', stickersLine: '{n} of {all}. Finish a run or make progress to earn a sticker.', stickersAll: 'Every sticker is yours.', stickerWaits: 'no sticker yet',
-    together: 'With a friend', togetherLine: '{n} games for two: one phone, or a link', clubsTitle: 'Your clubs', clubsWhat: 'A small board for you and your friends, shared by link. No account.', clubNameLabel: 'Make a club for friends', clubMakeGo: 'Make',
+    together: 'With a friend', togetherLine: '{n} games to play together: one phone, or a link', onePhone: 'On one phone', onePhoneHow: 'Sit side by side and share the screen.', byLink: 'Each on your own phone', byLinkHow: 'Open the game, make an invite there and send your friend the link or the room code.', clubsTitle: 'Your clubs', clubsWhat: 'A small board for you and your friends, shared by link. No account.', clubNameLabel: 'Make a club for friends', clubMakeGo: 'Make',
     clubMaxNote: 'Five clubs is the most on one device.', clubHow: 'Daily scores you share on the Lantern or Seed Sling board also appear in your clubs.', about: 'About', privacy: 'Privacy',
   },
   // This room's new words (2026-12-16) have not been read by a native Turkish speaker.
@@ -21,7 +21,7 @@ export const PARTY = {
     party: 'Parti', close: 'Kapat', feedShort: 'Akış', jar: 'Ateş böceği kavanozu', discordShort: 'Discord', clubsNone: 'Sen ve arkadaşların için küçük bir tablo', clubsMany: '{n} kulüp',
     clubsToday: 'Bugünkü puanlar · {n}', tablesQuiet: 'Açık: bugün ilk sen ol', tablesOff: 'Bağlantı yok', shelf: 'Çıkartma defteri',
     stickersNone: 'Bir oyun oyna, çıkartmasını kazan', stickersCount: '{all} çıkartmadan {n} tanesi', stickersLine: '{all} çıkartmadan {n} tanesi sende. Bir tur bitir veya oyunda ilerle, çıkartmasını kazan.', stickersAll: 'Bütün çıkartmalar senin.', stickerWaits: 'çıkartması henüz yok',
-    together: 'Arkadaşla', togetherLine: 'İki kişilik {n} oyun: tek telefonda ya da bağlantıyla', clubsTitle: 'Kulüplerin', clubsWhat: 'Sen ve arkadaşların için küçük bir tablo, bağlantıyla paylaşılır. Hesap gerekmez.',
+    together: 'Arkadaşla', togetherLine: 'Birlikte oynanan {n} oyun: tek telefonda ya da bağlantıyla', onePhone: 'Tek telefonda', onePhoneHow: 'Yan yana oturun, ekranı paylaşın.', byLink: 'Herkes kendi telefonunda', byLinkHow: 'Oyunu aç, orada bir davet oluştur ve bağlantıyı ya da oda kodunu arkadaşına gönder.', clubsTitle: 'Kulüpler', clubsWhat: 'Sen ve arkadaşların için küçük bir tablo, bağlantıyla paylaşılır. Hesap gerekmez.',
     clubNameLabel: 'Arkadaşların için bir kulüp kur', clubMakeGo: 'Kur', clubMaxNote: 'Bir cihaz en çok beş kulüpte olabilir.',
     clubHow: 'Fener veya Tohum Sapanı tablosunda paylaştığın günlük puanlar kulüplerinde de görünür.', about: 'Hakkında', privacy: 'Gizlilik',
   },

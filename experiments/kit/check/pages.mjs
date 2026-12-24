@@ -1784,12 +1784,13 @@ export const pageRuns = {
     const whole = () => page.evaluate(() => { const box = document.querySelector('#justIn').getBoundingClientRect(), rows = [...document.querySelectorAll('#justIn li')].map(l => l.getBoundingClientRect()).filter(r => r.height && r.left < box.right - 1 && r.left >= box.left - 1); return [rows.length >= 1, rows.every(r => r.bottom <= box.bottom + 1)]; });
     for (const [width, height] of [[360, 660], [390, 664], [390, 844], [1280, 720]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(120); assert.deepEqual(await whole(), [true, true], `news rows are whole at ${width} by ${height}`); }
     await page.setViewportSize({ width: 390, height: 844 });
-    assert.equal(await page.getAttribute('#t-together', 'href'), '/small/#together', 'games for two are in Pocket');
+    assert.deepEqual(await page.$$eval('#phoneGames a', l => l.map(a => a.dataset.slug)), ['lantern', 'pair', 'pitch', 'duel'], 'the games for one phone');
+    assert.deepEqual(await page.$$eval('#linkGames a', l => l.map(a => a.dataset.slug)), ['lantern', 'haul', 'cinderhill', 'crumbwar', 'pair', 'pitch', 'duel'], 'the games by a link');
     assert.doesNotMatch(await page.textContent('main'), /Mira|Careful|onerror/, 'no player is named on the room itself');
     assert.match(await page.textContent('#t-news'), new RegExp(`${NEWS.length}`));
     // Every sheet: the press opens it and puts its address in the bar; Close, Escape, a press on the page behind and Back each close
     // it, the focus returns to its tile, and Back never leaves the room.
-    for (const id of ['news', 'clubs', 'tables', 'shelf']) {
+    for (const id of ['news', 'clubs', 'tables', 'shelf', 'together']) {
       await sheet(id); assert.equal(new URL(page.url()).hash, '#' + id);
       const fit = await page.$eval('dialog.sheet[open]', d => { const r = d.getBoundingClientRect(); return [r.left >= 0 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5, d.scrollWidth <= d.clientWidth + 1, d.querySelector('.sheet-x').getBoundingClientRect().height >= 44]; });
       assert.deepEqual(fit, [true, true, true], `${id}: the sheet is inside the screen, no sideways scroll, a 44 px Close`);
@@ -2173,7 +2174,7 @@ export const pageRuns = {
         assert.equal(await page.locator('#featured .dish').count(), count);
         assert.equal(await page.locator('#featured .food, #featured .visitor:not([hidden]), #featured .picnic-share:not([hidden])').count(), 0);
         assert.equal(await page.textContent('#dayDone'), lang === 'tr' ? `0/${count} tamamlandı` : `0 of ${count} done`);
-        assert.equal(await page.textContent('.picnic-line'), lang === 'tr' ? 'Oynamak için boş bir tabağa dokun.' : 'Tap an empty plate to play.');
+        assert.equal(await page.textContent('.picnic-line'), lang === 'tr' ? 'Bir günlük oyunu kazan ya da puan al, tabağı dolsun.' : 'Win a daily or score in it to fill its plate.');
         for (const [width, height] of [[360, 660], [1440, 900]]) {
           await page.setViewportSize({ width, height });
           assert.deepEqual(await inside(), [0, true, true], `empty blanket with ${count} dishes, ${width} by ${height}, ${lang}`);
