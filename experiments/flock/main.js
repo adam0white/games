@@ -347,7 +347,7 @@ function clockText(left) {
   return Math.floor(seconds / 60) + '∶' + String(seconds % 60).padStart(2, '0');
 }
 // whys: under each star, what earns it and what this evening scored against that (end card only).
-function starRow(holder, names, earned, whys = []) {
+function starRow(holder, names, earned, whys = [], unearned = 'missed') {
   holder.replaceChildren(...names.map((name, index) => {
     const wonStar = Boolean(earned & (1 << index));
     const item = document.createElement('div');
@@ -355,7 +355,7 @@ function starRow(holder, names, earned, whys = []) {
     item.style.setProperty('--order', index);
     const mark = document.createElement('span');
     mark.textContent = wonStar ? '★' : '☆';
-    mark.setAttribute('aria-label', t(wonStar ? 'earned' : 'missed'));
+    mark.setAttribute('aria-label', t(wonStar ? 'earned' : unearned));
     item.append(mark, name);
     if (whys[index]) item.append(Object.assign(document.createElement('small'), { className: 'why', textContent: whys[index] }));
     return item;
@@ -389,9 +389,14 @@ function renderEnd() {
   // Each star says what earns it and how this evening did (2026-11-30: "59.5 s / 19 s par" did not say what was timed,
   // and the round clock counts down to dark, not the time taken).
   const took = game.time.toFixed(1);
+  // A lost evening earns no star, even with the calm kept: it says so, not "87% · needs 78%+" beside a missed star (2026-12-23).
+  const calmWhy = () => {
+    const why = t('calmWhy', { calm: calmPercent(game.minCalm), need: Math.round(calmStar * 100) });
+    return !won && game.minCalm >= calmStar ? t('needsWin', { why }) : why;
+  };
   starRow(el('stars'), starNames.map(name => t(name)), resultStars(), [
     t('homeWhy', { home: game.home, total: game.sheep.length }),
-    t('calmWhy', { calm: calmPercent(game.minCalm), need: Math.round(calmStar * 100) }),
+    calmWhy(),
     t('parWhy', { time: took, par: game.par }),
   ]);
   if (mode !== 'endless') el('end-score').textContent += ' · ' + t('result', { time: took, left: clockText(game.limit - game.time) });
@@ -428,7 +433,7 @@ function finish() {
 function renderPause() {
   el('pause-stars').hidden = mode === 'endless';
   starRow(el('pause-stars'), [t('noneLost'), t('calmGoal', { n: Math.round(calmStar * 100) }), t('parGoal', { n: game.par })],
-    mode === 'campaign' ? stars[level] || 0 : 0);
+    mode === 'campaign' ? stars[level] || 0 : 0, [], 'notYet');
   const best = mode === 'campaign' ? bestOf(level) : null;
   el('pause-best').textContent = best ? t('bestLine', { time: best.toFixed(1) }) : '';
   el('pause-best').hidden = !best;

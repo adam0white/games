@@ -114,6 +114,7 @@ export function badgeSheet({ store, lang, t, score }) {
         const next = await storyEvidence(stories);
         if (stories?.played.join() === next.played.join() && stories.endings.join() === next.endings.join()) continue;
         stories = next;
+        document.dispatchEvent(new CustomEvent('hub:stories', { detail: next.played })); // hub.js marks them as played
         if (local && !frame) draw();
       } while (trailing);
     } finally { scanning = false; }

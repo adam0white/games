@@ -4,52 +4,52 @@ export const PAGES = {
   'i8hnpv': 10, // 1.6, 4 moves more
   'pifo0p': 0, // 1.8, 3 moves more
   'gocvrz': 11, // 1.9, 2 moves more
-  '1ddjuej': 19, // 2.2, 2 moves more
-  'rbzg0c': 3, // 2.4, 2 moves more
-  '7p10g5': 4, // 2.6, 2 moves more
-  '12anqo9': 18, // 2.7, 4 moves more
-  'emeusf': 1, // 3.1, 5 moves more
-  'iesbio': 26, // 3.2, 3 moves more
-  'jwymmh': 1, // 3.3, 2 moves more
-  'h7mqmk': 4, // 3.5, 4 moves more
-  'dpc3qg': 24, // 3.6, 4 moves more
-  '18ivrj7': 30, // 3.7, 3 moves more
+  '1ddjuej': 19, // 2.3, 2 moves more
+  '12anqo9': 18, // 2.4, 4 moves more
+  'rbzg0c': 3, // 2.5, 2 moves more
+  '7p10g5': 4, // 2.7, 2 moves more
+  'jwymmh': 1, // 3.1, 2 moves more
+  'emeusf': 1, // 3.3, 5 moves more
+  'h7mqmk': 4, // 3.4, 4 moves more
+  '18ivrj7': 30, // 3.5, 3 moves more
+  'iesbio': 26, // 3.6, 3 moves more
+  'dpc3qg': 24, // 3.7, 4 moves more
   'e1t0qr': 27, // 3.8, 4 moves more
   '7phsrk': 6, // 4.1, 2 moves more
-  '188cnb0': 2, // 4.2, 4 moves more
-  '1tfle3t': 2, // 4.3, 3 moves more
-  '1n52wjf': 13, // 4.4, 2 moves more
-  '1hgiynt': 6, // 4.5, 3 moves more
-  'ktpw82': 6, // 4.6, 5 moves more
-  'sjt3da': 4, // 4.7, 4 moves more
-  '18jwwu2': 34, // 4.8, 4 moves more
-  'f8etwb': 10, // 4.9, 2 moves more
-  '1xljkbi': 0, // 4.10, 3 moves more
-  '1s8t3z2': 18, // 5.1, 3 moves more
-  '106snmk': 14, // 5.2, 5 moves more
-  'pzf7n': 0, // 5.3, 3 moves more
-  'x9y8k9': 23, // 5.4, 4 moves more
+  '1n52wjf': 13, // 4.2, 2 moves more
+  '1hgiynt': 6, // 4.3, 3 moves more
+  '188cnb0': 2, // 4.4, 4 moves more
+  'ktpw82': 6, // 4.5, 5 moves more
+  '1tfle3t': 2, // 4.6, 3 moves more
+  '1xljkbi': 0, // 4.7, 3 moves more
+  'f8etwb': 10, // 4.8, 2 moves more
+  'sjt3da': 4, // 4.9, 4 moves more
+  '18jwwu2': 34, // 4.10, 4 moves more
+  'pzf7n': 0, // 5.1, 3 moves more
+  '65rxd1': 12, // 5.2, 2 moves more
+  'xww60z': 20, // 5.3, 4 moves more
+  '1s8t3z2': 18, // 5.4, 3 moves more
   'jgrv2m': 14, // 5.5, 4 moves more
   '1ce5l2z': 2, // 5.6, 2 moves more
-  'xww60z': 20, // 5.7, 4 moves more
-  '65rxd1': 12, // 5.8, 2 moves more
+  'x9y8k9': 23, // 5.7, 4 moves more
+  '106snmk': 14, // 5.8, 5 moves more
   '17w9xas': 4, // 5.9, 5 moves more
   '6rvx0e': 1, // 6.1, 3 moves more
-  '1xgop6a': 18, // 6.2, 3 moves more
-  '1oe9fdd': 4, // 6.3, 3 moves more
+  '1oe9fdd': 4, // 6.2, 3 moves more
+  '1xgop6a': 18, // 6.3, 3 moves more
   'wm7ek': 0, // 6.4, 4 moves more
   '14i68z6': 5, // 6.5, 4 moves more
   'ke1bf5': 5, // 6.6, 5 moves more
   'ub1srb': 4, // 7.1, 2 moves more
-  '1h27u73': 23, // 7.2, 3 moves more
+  'esjlkm': 22, // 7.2, 5 moves more
   '1pnca28': 1, // 7.3, 4 moves more
-  'esjlkm': 22, // 7.4, 5 moves more
+  '1h27u73': 23, // 7.4, 3 moves more
   'b1r22u': 2, // 7.5, 3 moves more
   '1e7hf21': 9, // 7.6, 4 moves more
-  '11izk1x': 36, // 8.1, 5 moves more
-  '1ykzhxg': 5, // 8.2, 3 moves more
-  'yp8ljd': 17, // 8.3, 3 moves more
-  'qw30id': 18, // 8.4, 5 moves more
-  '4nr79p': 5, // 8.5, 4 moves more
+  'yp8ljd': 17, // 8.1, 3 moves more
+  '4nr79p': 5, // 8.2, 4 moves more
+  'qw30id': 18, // 8.3, 5 moves more
+  '11izk1x': 36, // 8.4, 5 moves more
+  '1ykzhxg': 5, // 8.5, 3 moves more
   '4zgpyu': 3, // 8.6, 5 moves more
 };

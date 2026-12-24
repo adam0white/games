@@ -1200,3 +1200,24 @@ The Garden look's quality control ignored frames over 200 ms, so the slowest dev
 - A Raptor that walks away from the prey for about 4 s leaves it behind (over 340 away), and the skill then has only wild prey to turn: 28 of 50 seeds at 240 steps.
 - On seeds past the eight that `practice-bots.mjs` uses, a few real skills miss their line now and then: over seeds 1 to 48, Python 43, Sabertooth 41, Komodo 46, Mole and Panther 47. Python is at the limit on the eight (7 of 8). Thirteen other moments to press or ways to steer gave Python at most 43 of 48, so its moment stays. If a later change to spawning turns it red, look at the seeds before blaming the skill.
 - Nobody has watched the circling prey on a phone.
+
+## 2026-12-23 — Wild hunts begin at level 4
+
+A playtest newcomer died twice inside the first minute on the default Wild rules. The timed hunt came at 45 s, at levels 1 to 3, where the meadow has no rocks or grass to hide in.
+
+- The timed hunt now starts at `HUNT_FROM` = 4, the level where cover starts (`COVER.from`), and `HUNT_WARM` = 20 s after reaching it. From there it is as before. The hide, sight and every other rule are unchanged.
+- The rules line and How to play say "From level 4" in English and Turkish.
+
+Measured with three newcomer bots (60 seeds, 3 minutes, start as an Ant, decide every 0.4 s, eat the nearest weaker animal):
+
+| Newcomer | Died in the first minute: Classic | Wild before | Wild now |
+| --- | --- | --- | --- |
+| Turns away at 220 | 3% | 28% | 5% |
+| Turns away at 120 | 53% | 55% | 52% |
+| Never turns away | 68% | 78% | 65% |
+
+A player who does not yet turn away dies as often on Classic, so the hunt is not the cause there. That is still open: the game may need to teach "stay out of its sight" sooner. No person has played this change.
+
+`node --test experiments/ant-promotion/first-hunt.test.mjs` checks the wait, the pause after reaching level 4, and that hunts at level 4 come as before.
+
+`node bots.mjs 10 12`: careful bot on Wild, median highest level 7 always strong, 12 always fast, 16 always sneaky (6, 12 and 14 on 2026-12-05 at the same settings). Every section passed but one page test, "a held pause key", which also failed on main: its stand-in page lacked `movementKeys`. The stand-in now has it; that test was rerun alone.

@@ -1,4 +1,4 @@
-import { FIELD_BOTTOM, HAZARD_TIME, PEN, WORLD, leftEdge, rightEdge } from './sim.js';
+import { FIELD_BOTTOM, GATE_REACH, GATE_SIDE, HAZARD_TIME, PEN, WORLD, leftEdge, rightEdge } from './sim.js';
 import { rearmost } from './teach.js';
 
 const { width, height } = WORLD;
@@ -498,6 +498,16 @@ function gateFence(ctx, gate) {
     }
     timberPost(ctx, end, y, 9);
   }
+}
+// The ground where the flock waits, worn pale by other flocks, while the cross-gate is shut: the hand shows where the dog lies, and
+// nothing showed where the sheep stand (playtest, 2026-12-23). It covers exactly the ground sim.js atGate counts.
+function waitingGround(ctx, gate) {
+  const half = gate.width / 2 + GATE_SIDE;
+  ctx.save();
+  ctx.fillStyle = '#e8cf9a30'; ctx.strokeStyle = '#f0dcae85'; ctx.lineWidth = 1.1; ctx.setLineDash([2, 6]);
+  ctx.beginPath(); ctx.roundRect(gate.x - half, gate.y + 3, half * 2, GATE_REACH - 3, 26);
+  ctx.fill(); ctx.stroke();
+  ctx.restore();
 }
 function gateLeaf(ctx, gate) {
   const { x, y, width: span, progress, open } = gate;
@@ -1359,6 +1369,7 @@ export function draw(ctx, game, { clock = 0, look = 'pine', guide = false, press
   ctx.globalCompositeOperation = 'source-over';
   const dark = nightfall(ctx, game, clock);
   lightAndWater(ctx, game, farmPalette(game.level, look), clock, dark);
+  if (game.terrain?.gate && !game.terrain.gate.open) waitingGround(ctx, game.terrain.gate);
   if (game.terrain?.gate) gateLeaf(ctx, game.terrain.gate);
   outrunMarks(ctx, game, clock);
   if (guide) guideGesture(ctx, game, clock);

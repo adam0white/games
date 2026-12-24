@@ -122,26 +122,26 @@
  },
  {
   "slug": "advisors",
-  "still": 22962,
-  "loop": 268926,
-  "seconds": 6.1,
-  "ms": 6083,
+  "still": 11908,
+  "loop": 288632,
+  "seconds": 4.8,
+  "ms": 4800,
   "fps": 10
  },
  {
   "slug": "pair",
-  "still": 31494,
-  "loop": 160566,
-  "seconds": 5.6,
-  "ms": 5583,
+  "still": 14546,
+  "loop": 279304,
+  "seconds": 4.8,
+  "ms": 4800,
   "fps": 10
  },
  {
   "slug": "thankful",
-  "still": 28364,
-  "loop": 388640,
-  "seconds": 5.7,
-  "ms": 5725,
-  "fps": 8
+  "still": 17054,
+  "loop": 357636,
+  "seconds": 4.8,
+  "ms": 4800,
+  "fps": 10
  }
 ]

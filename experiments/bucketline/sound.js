@@ -70,7 +70,7 @@ export function audio(on, rec, lang) {
   document.addEventListener('visibilitychange',()=>{
     if (master) master.gain.value=document.hidden ? 0 : .72;
   });
-  const {fx,bump} = feedback({canSound:audible});
+  const {fx} = feedback({canSound:audible});
   const cues = {
     select() { snd.tone(510,.135,.06,'triangle',130); },
     answer() { snd.tone(370,.22,.09,'triangle',-108); snd.tone(555,.24,.03,'sine',-162); },
@@ -86,5 +86,5 @@ export function audio(on, rec, lang) {
     kept() { motif(snd.ctx,master,[[0,988,.38],[.115,659,.67]]); },
     won() { motif(snd.ctx,master,[[0,196,1.2],[.13,247,1],[.26,294,1],[.4,392,1.2]]); },
   };
-  return { snd,music,bed,cue(id,el) { fx(id,cues[id],el?()=>bump(el):null); } };
+  return { snd,music,bed,cue(id) { fx(id,cues[id],null); } };
 }
