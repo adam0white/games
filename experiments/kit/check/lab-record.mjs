@@ -109,7 +109,7 @@ export function assertNoLeak(lab, forbidden) {
 }
 
 // Turn recording off in the pause card, play on, and check that nothing more is sent and the player id is gone.
-export async function assertOffSendsNothing(page, lab, game, { toggle = '.lab-toggle input', play }) {
+export async function assertOffSendsNothing(page, lab, game, { toggle = '.lab-toggle input:visible', play }) {
   const before = lab.sent.length;
   await page.uncheck(toggle);
   assert.equal(await page.evaluate(() => localStorage.getItem('hf-lab-recording-off')), '1');
