@@ -134,3 +134,22 @@ assert.ok($('resume').hidden && !$('warning').hidden);
 click('play'); assert.match($('title').textContent, /Turn 1/);
 now += 2000; frame(); click('rest'); assert.match($('title').textContent, /Turn 2/);
 console.log('Custom route and recovery from an illegal saved move passed.');
+
+await load(); click('puzzles'); click('play'); // the first puzzle opens on its own words, not on who would get up if the player rested
+assert.ok($('note').textContent.startsWith(puzzles[0].info), $('note').textContent);
+
+{ // A tester's last turn: the cheapest way to the third crown loses, the other way wins. The name opens on the way that wins.
+  const moves = [{ line: [32], reply: 'theirs' }, { line: [32, 33, 26, 19, 12, 5], reply: '' }, { line: [38, 39], reply: 'promise' }, { line: [46, 53, 54], reply: 'mend' }, { line: [30, 29, 22, 15], reply: '' }, { line: [61, 62], reply: 'promise' },
+    { line: [52, 51, 58, 57], reply: '' }, { line: [8, 1], reply: '' }, { line: [13], reply: '' }, { line: [], reply: '' }, { line: [], reply: '' }];
+  const last = { current: { v: 1, setup: { level: 2, seed: 3 }, moves }, unlocked: 2 };
+  seed(last); await load(); click('resume'); assert.match($('title').textContent, /Last turn|12/);
+  aim('hall2'); assert.match($('r-seat').textContent, /Supper is served/); assert.match($('note').textContent, /does not win now/);
+  now += 2000; press('1'); // the first answer by its number
+  assert.equal(replay(JSON.parse(saves.get(key)).won).out, 'won');
+  seed(last); await load(); click('resume');
+  drag([61, 60]); // the same door by hand, the way that loses: it is the player's line, and a tap on the name leaves it
+  assert.match($('then').textContent, /No answer here keeps a win/); assert.ok($('r-back') && !/lost/.test($('r-stop').textContent), 'said once, not on the button');
+  aim('hall2'); assert.ok(!$('r-seat') && $('r-stop'), 'a hand-drawn line was replaced'); assert.match($('r-way').textContent, /can win now/);
+  click('r-way'); assert.match($('r-seat').textContent, /Supper is served/);
+  console.log('The last turn opens on the way that wins.');
+}

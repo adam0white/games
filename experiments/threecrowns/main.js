@@ -1,4 +1,4 @@
-import { approaches, forecast, doomed, fewestTurns, cutOff, findWin, before } from './ways.js';
+import { approaches, opening as openOn, worth, forecast, doomed, noneKeeps, winKnown, fewestTurns, cutOff, findWin, before } from './ways.js';
 import * as bots from './bots.js';
 import { books as BOOKS, slots as SLOTS, tidy, restore } from './storage.js';
 import { tableMap } from './map.js';
@@ -7,6 +7,7 @@ import { lab } from '../kit/lab.js';
 import { screens } from '../kit/screens.js';
 import { settings } from '../kit/settings.js';
 import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
+import { keyAssist, keyLine } from '../kit/keys.js';
 import { playZoom } from '../kit/zoom.js';
 import { hubLink } from '../kit/home.js';
 import { utcDay, upTo } from '../kit/daily.js';
@@ -42,8 +43,9 @@ const DAYS = [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 18, 21, 22, 24, 25, 26, 27, 28
 const daySeed = day => 5000 + DAYS[Math.floor(Date.parse(day + 'T00:00:00Z') / 864e5) % upTo(DAY_STEPS, day)];
 
 const KEY = 'threecrowns:table', CLOTH_AT = [0, 2, 5, 8];
-const prefs = { 'boardStyle': ['valleyView', 'mapView'], 'look': looks, 'cloth': cloths, 'sound': ['on', 'off'], 'motion': ['full', 'still'] }; // quoted: these names are also word keys (scripts/i18n.test.mjs)
-const defaults = { boardStyle: 'valleyView', look: looks[0], cloth: cloths[0], sound: 'on', motion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'still' : 'full' };
+const prefs = { 'boardStyle': ['valleyView', 'mapView'], 'look': looks, 'cloth': cloths, 'sound': ['on', 'off'], 'motion': ['full', 'still'], 'lossMarks': ['on', 'off'] }; // quoted: these names are also word keys (scripts/i18n.test.mjs)
+const defaults = { boardStyle: 'valleyView', look: looks[0], cloth: cloths[0], sound: 'on', motion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'still' : 'full',
+  lossMarks: 'off' }; // off: a mark on one answer of several nearly always left a single answer without it, so the page chose for the player (NOTES.md)
 const stored = auto ? null : readJson(KEY);
 const data = tidy(stored, prefs, defaults);
 let seen = JSON.parse(JSON.stringify(data)); // the save as this tab last knew it
@@ -83,7 +85,7 @@ $('valley').addEventListener('webglcontextlost', () => { valley = null; selectBo
 // The menu opens on the game that is still unfinished, the last one played first.
 const open0 = [data.at, 'current', 'dailyRun', 'puzzleRun'].find(k => SLOTS.indexOf(k) >= 0 && SLOTS.indexOf(k) < 3 && data[k]);
 let screen, previous, bookFrom, daily = open0 === 'dailyRun', puzzle = open0 === 'puzzleRun' ? puzzles.findIndex(p => p.id === data.puzzleRun.puzzle) : -1, level = open0 === 'current' ? data.current.setup.level : !data.current && data.lost ? data.lost.setup.level : Math.min(LEVELS.length - 1, data.unlocked);
-let state, day = '', line = [], heard = null, ghost = null, pick = null, voice = '', teach = '', asked = '', hint = '', news = null;
+let state, day = '', line = [], drawn = null, heard = null, ghost = null, pick = null, voice = '', teach = '', asked = '', hint = '', news = null;
 let scout = null, about = '', hover = null, rewound = false, lock = 0, restLock = 0, sought = null, tap = null, sure = null, lesson = null, showed = '', first = {}; // scout: what somebody out of reach would say today
 let met = new Set(), told = new Map(), doubt = new Set(), yesOn = {}; // who the player has heard this supper, what they said, who would now say something else, and a yes found by hand
 let anchor = WELL, keys = false, held = -1, bumped = -1, bumpUntil = 0, anim = null, supper = null, facts = null, teller = null, keyboard = false, finale = false; // finale: the crown who is asked now would win the supper
@@ -250,7 +252,7 @@ function setLine(next, note = '', far = null, tell = '', want = null) {
   const w = heard?.w;
   finale = w?.kind === 'hall' && heard.replies[0] === '' && state.L.goal > 1 && forecast(state, line, '').effect === 'winsNow';
   if (w) {
-    pick = human(w); if (heard.verdict === 'assented') yesOn[pick.kind + pick.i] = state; hear(pick);
+    pick = human(w); if (heard.verdict === 'assented') yesOn[pick.kind + pick.i] = { state, by: { ...heard, way: line } }; hear(pick);
     const why = heard.own || lead(heard.why), id = [w.kind, w.i, why, heard.verdict].join();
     if (id !== asked) { // one person, one answer: the words stay while the line around it is redrawn
       asked = id; teach = why && !data.taught[why] && !data.taught['see' + ({ tiff: 'foe', feud: 'foe' }[why] || why)] && (first[why] ??= w.kind + w.i) === w.kind + w.i ? why : ''; // one person explains it, the next ones only say it
@@ -263,11 +265,13 @@ function setLine(next, note = '', far = null, tell = '', want = null) {
 }
 const can = c => { const i = line.indexOf(c); return i >= 0 || table[c] >= 0 || (!heard?.w && legal(state, [...line, c])); };
 let table = []; // steps from the well for every joined cell, -1 elsewhere
+const byHand = () => line.length > 0 && line === drawn; // the player drew this very line; the page never swaps it for another
+const draw = next => { drawn = next; setLine(next); };
 function extend(c) {
   const i = line.indexOf(c);
-  if (i >= 0) { if (i < line.length - 1) { cue('back'); pick = null; setLine(line.slice(0, i + 1)); } }
+  if (i >= 0) { if (i < line.length - 1) { cue('back'); pick = null; draw(line.slice(0, i + 1)); } }
   else if (table[c] >= 0) { anchor = c; if (line.length) { cue('back'); pick = null; setLine([]); } }
-  else { cue('tick'); setLine([...line, c]); }
+  else { cue('tick'); draw([...line, c]); }
 }
 function refuse(c) {
   bumped = c; bumpUntil = time + .5;
@@ -286,15 +290,15 @@ function drawTo(c) { // follow a pointer that may have jumped several cells
     if (heard?.w && !line.includes(c) && table[c] < 0) { // the line ends at a door; a finger that goes on to open ground takes it off again
       const short = line.slice(0, -1), on = toward(short.at(-1) ?? anchor, c).find(x => x === at || line.includes(x) || table[x] >= 0 || legal(state, [...short, x]));
       if (on === undefined || on === at) return;
-      cue('back'); pick = null; setLine(short); continue;
+      cue('back'); pick = null; draw(short); continue;
     }
     const next = step.find(can);
     if (next === undefined) { if (!heard?.w && bumped !== step[0]) refuse(step[0]); return; }
     extend(next);
   }
 }
-function aim(c) { // the cheapest open way to a cell; if there is none, up to the bees that close it
-  const w = whoAt(c), to = w ? person(w).c : c, lost = w && person(w).seat, way = wayTo(to), name = w && nameOf(state, w);
+function aim(c, cheapest = false) { // the way a name opens on, or the cheapest way to a cell; if there is none, up to the bees that close it
+  const w = whoAt(c), to = w ? person(w).c : c, lost = w && person(w).seat, way = cheapest || !w ? wayTo(to) : wayFor(w), name = w && nameOf(state, w);
   let ok = way || []; while (ok.length && !legal(state, ok)) ok = ok.slice(0, -1);
   const met2 = ok.length && ask(state, ok).w, a = w && !lost && way && !met2 ? ask(state, way) : null, far = a && same(human(a.w), w) ? { ...a, way } : null;
   pick = w; cue('select'); if (far) hear(w);
@@ -303,6 +307,7 @@ function aim(c) { // the cheapest open way to a cell; if there is none, up to th
   setLine(ok, met2 ? '' : !way ? w ? t('noWay', { name }) : t('noCell') : lost ? t('cutGuest', { name })
     : w || !ok.length ? t(w ? 'short' : 'short0', { name, n: price(state, way), m: state.planks }) + ' ' + t(ok.length ? 'shortLay' : 'shortRest') : '', far, tell, other);
 }
+const wayFor = w => { const h = person(w), way = wayTo(h.c); return puzzle < 0 && !h.seat && way?.at(-1) === h.c ? openOn(state, h.c) : way; }; // in a puzzle the better way is often the answer
 function wayTo(to, s = state) { // the cheapest open way; if there is none, up to the bees that close it. It ends where the table begins again
   let way = route(s, to);
   if (!way) { way = route(s, to, { through: true }); const k = way?.findIndex(x => s.hs.some(h => h.keep === x && !h.seat && !h.left)); if (k >= 0) way = way.slice(0, k + 1); }
@@ -319,14 +324,20 @@ function view(w, s = state) { // what this person would say today if the table c
 }
 const others = new WeakMap();
 function any(w, s = state, roomy = false) { // a yes by the cheapest way, or else by another way the page knows. roomy: planks may still come
-  const v = view(w, s); if (v?.verdict === 'assented' || !v) return v;
+  const v = view(w, s); if (!v) return v; if (v.verdict === 'assented') return !roomy && other(w, s, false) || v; // the same way that a tap opens on
+  return other(w, s, roomy);
+}
+function other(w, s, roomy) {
   if (!others.has(s)) others.set(s, {});
   const by = others.get(s), id = w.kind + w.i + roomy; if (id in by) return by[id];
-  const r = roomy ? by.rich ||= { ...s, planks: HOLD } : s;
-  for (const way of approaches(r, at(s, w).c)) { const a = ask(r, way); if (a.verdict === 'assented' && same(human(a.w), w)) return by[id] = { ...a, way }; }
-  return by[id] = null;
+  const r = roomy ? by.rich ||= { ...s, planks: HOLD } : s, way = openOn(r, at(s, w).c, true), a = way && legal(r, way) ? ask(r, way) : null;
+  return by[id] = a?.verdict === 'assented' && same(human(a.w), w) ? { ...a, way } : null;
 }
 const top = w => puzzle < 0 && any(w) || view(w); // a puzzle does not say that another way would do
+function speaks(w) { // the way the tick speaks for: what stands beside a name (strangers near, planks) is counted along it
+  const v = top(w), id = w.kind + w.i; if (v?.verdict === 'assented') return v;
+  return yesOn[id]?.state === state ? yesOn[id].by : puzzle < 0 && told.get(id) && !doubt.has(id) && any(w, state, true) || v;
+}
 function shutBy(w) { // whose hens, bath or bees close the cheapest way to somebody
   const way = wayTo(person(w).c), a = way?.length ? whoAnswers(state, way) : null;
   return a?.kind === 'keep' && way.at(-1) !== person(w).c ? a.i : -1;
@@ -350,19 +361,30 @@ function aftermath(reply) {
   }
   after = { id, of: state, note: out[0] || '' }; return after.note;
 }
-const willing = w => top(w)?.verdict === 'assented' || yesOn[w.kind + w.i] === state;
+const willing = w => top(w)?.verdict === 'assented' || yesOn[w.kind + w.i]?.state === state;
 function hear(w) { const id = w.kind + w.i; met.add(id); doubt.delete(id); told.set(id, willing(w)); }
 const parse = id => ({ kind: id.slice(0, 4), i: +id.slice(4) });
 function changed(w) { // would they now say something else than the player heard? A yes stands as long as any way still brings it
   return told.get(w.kind + w.i) ? !any(w, state, true) : willing(w);
 }
 function rainWords(next, w) { // who the rain cuts off tonight, and which crown gets up at dusk
-  const wet = next.last.ev.some(e => e.startsWith('rain')), { cut, rose } = cutOff(state, next), names = (wet ? cut : []).map(i => firstName(state, home(i)));
+  const wet = next.last.ev.some(e => e.startsWith('rain')), { cut, crowns: lone, rose } = cutOff(state, next), names = wet ? [...cut.map(i => firstName(state, home(i))), ...lone.map(i => nameOf(state, { kind: 'hall', i }))] : [];
   return [names.length && t('rainCuts', { names: list(names) }), ...rose.map(i => w?.kind === 'hall' && w.i === i ? t('risesThis') : t('risesName', { name: nameOf(state, { kind: 'hall', i }) }))].filter(Boolean).join(' ');
 }
-function outcome(f, w) { // the last line on a button
-  const e = puzzle >= 0 && f.effect === 'tooLate' ? f.quiet : f.effect, n = e === 'wash' ? cutOff(state, f.next).cut.length : 0;
-  return [e, e && t(n ? n === 1 ? 'washCut1' : 'washCut' : e === 'rises' && !(w?.kind === 'hall' && !f.next.halls[w.i].seat) ? 'risesOther' : e, { n })];
+function outcome(f, w, hush = false) { // the last line on a button. hush: that a win is gone is not said here; rain and promises always are
+  const gone = f.effect === 'tooLate' || f.effect === 'lastTurn', e = gone && hush || puzzle >= 0 && f.effect === 'tooLate' ? f.quiet : f.effect;
+  const say1 = k => {
+    if (k === 'wash') { const { cut, crowns: lone } = cutOff(state, f.next), who = [cut.length && t(cut.length === 1 ? 'guest1' : 'guestsN', { n: cut.length }), lone.length && t(lone.length === 1 ? 'crown1' : 'crownsN', { n: lone.length })].filter(Boolean); return who.length ? t('washCut', { who: list(who) }) : t('wash'); }
+    return t(k === 'rises' && !(w?.kind === 'hall' && !f.next.halls[w.i].seat) ? 'risesOther' : k);
+  };
+  return [e, [...new Set([e === 'winsNow' ? '' : f.quiet, e])].filter(Boolean).map(say1).join(' · ')];
+}
+// None of the replies on show keeps a win. It is said once, above them, and not when the bar at the top says that all is lost. Never in a puzzle.
+const noneHere = () => puzzle < 0 && !!heard?.w && !over(state) && !doomed(state) && noneKeeps(state, line, heard.replies);
+let known2 = { of: null, win: true };
+function winLeft() { // only near the end: there the search is short enough to run on a tap
+  if (known2.of !== state) known2 = { of: state, win: limit() - state.turn > 3 || winKnown(state, bots) };
+  return known2.win;
 }
 // In the first three suppers the page keeps saying who would sit now. Later it repeats what was heard, and only names those who have changed their mind since.
 const hushed = () => state.setup.level > 2;
@@ -399,18 +421,26 @@ cv.addEventListener('pointermove', e => {
   if (c >= 0) { tap = null; if (c !== (line.at(-1) ?? anchor)) drawTo(c); }
 });
 cv.addEventListener('pointerleave', () => { hover = null; cv.title = ''; for (const b of $('waiting').children) b.classList.remove('over'); });
-for (const type of ['pointerup', 'pointercancel']) cv.addEventListener(type, e => { if (e.pointerId !== held) return; held = -1; if (tap?.door && type === 'pointerup' && playing()) aim(tap.c); tap = null; }); // the door once more: the cheapest way to it
+for (const type of ['pointerup', 'pointercancel']) cv.addEventListener(type, e => { if (e.pointerId !== held) return; held = -1; if (tap?.door && type === 'pointerup' && playing()) aim(tap.c, byHand()); tap = null; }); // the door once more: the cheapest way to it, as the note beside a dear line says
 addEventListener('keydown', e => {
+  if (!e.ctrlKey && !e.altKey && !e.metaKey) numbers(true);
   if (e.repeat && e.key === 'Enter' && e.target.tagName === 'BUTTON') return e.preventDefault(); // a held key must not play the evening
   if (!onControl(e) && isPauseKey(e)) { if (screen === 'game') pause(); else if (screen === 'options') unpause(); return; }
+  if (/^[1-9]$/.test(e.key) && !onControl(e) && !e.ctrlKey && !e.altKey && !e.metaKey && playing()) { // a reply by its number, through the button itself, so its locks hold
+    const b = $('choices').children[e.key - 1]; if (b && !b.disabled) { e.preventDefault(); if (!e.repeat) b.click(); } return;
+  }
   if (e.target !== cv || !playing()) return;
   const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -W, ArrowDown: W }[e.key], at = line.at(-1) ?? anchor;
-  if (e.key === 'Backspace') { e.preventDefault(); keys = true; if (line.length) { cue('back'); pick = null; setLine(line.slice(0, -1)); } }
+  if (e.key === 'Backspace') { e.preventDefault(); keys = true; if (line.length) { cue('back'); pick = null; draw(line.slice(0, -1)); } }
   if (e.key === 'Enter') { e.preventDefault(); focus($('r-way').hidden ? $('choices').firstElementChild || $('waiting').firstElementChild : $('r-way')); } // without this the same key press would also push that button
   if (!d) return;
   e.preventDefault(); keys = true;
   if (near[at].includes(at + d)) { if (can(at + d)) extend(at + d); else refuse(at + d); render(); }
 });
+// The numbers show on the buttons while the keyboard is in use, and always with ?keys=1.
+const numbers = on => { document.body.dataset.keys = on || keyAssist() ? 'on' : 'off'; };
+numbers(false); keyLine(() => t('keys'));
+addEventListener('pointerdown', () => numbers(false), true);
 cv.addEventListener('focus', () => { if (playing() && cv.matches(':focus-visible')) { keys = true; render(); } });
 cv.addEventListener('blur', () => { keys = false; });
 function takeBack() { cue('back'); pick = null; setLine([]); if (keyboard) focus($('waiting').firstElementChild); }
@@ -448,7 +478,7 @@ function noGift() { // only what the state or HF's own answer shows
   if (w.kind === 'keep' || verdict === 'refused') return t('giftFirm');
   if (why.length > 1) return t('giftTwo');
   const moves = o => answer(who, why, o, s.led[w.p], !!heard.own).verdict === 'assented', f = s.hs[person(w).friend];
-  const planks = () => t('giftPlanks', { m: s.L.mend, n: s.planks - price(s, line) });
+  const planks = () => t(who.want === 'roof' ? 'giftPlanks' : 'giftPlanks2', { m: s.L.mend, n: s.planks - price(s, line) });
   if (who.want === 'roof' && moves('mend')) return planks();
   if (s.L.ribbons && moves('promise')) {
     if (s.hs.filter(h => h.due).length >= s.L.ribbons) return t('giftRibbons');
@@ -459,6 +489,11 @@ function noGift() { // only what the state or HF's own answer shows
   if (moves('mend')) return planks();
   if (mood(s, w.p) === 'cool') return t('giftCool', { people: peoples[w.p].name });
   return t(who.want === 'chair' ? heard.own && answer(who, why, 'mend', s.led[w.p], false).verdict === 'assented' ? 'giftLater' : 'giftRoof' : 'giftNone');
+}
+function favour(a) { // what the chair or the roof of somebody out of reach decides, said before it can be paid. HF is asked whether it is true
+  if (a?.w?.kind !== 'home' || a.verdict !== 'deferred') return '';
+  const roof = a.who.want === 'roof'; if (!roof && !state.L.ribbons) return '';
+  return answer(a.who, a.why, roof ? 'mend' : 'promise', state.led[a.w.p], !!a.own).verdict === 'assented' ? t(roof ? 'markRoof' : 'markChair', { n: state.L.mend }) : '';
 }
 function noIdea() { // they would have an idea for this, but today it cannot be done
   const { w, why, own } = heard, k = lead(why); return w.kind === 'home' && !own && !person(w).used.includes(k) && ['elbow', 'draught', 'first'].includes(k) ? t('no' + k) : '';
@@ -483,9 +518,9 @@ function render() {
   $('flags').replaceChildren(...peoples.map((p, i) => {
     const m = mood(s, i), chip = el('span', null, m); chip.style.setProperty('--flag', flags[i]);
     chip.append(el('strong', p.name), el('b', guests(s, i, table) + '/' + NEED));
-    const h = s.halls[i], v = w?.kind === 'hall' && w.i === i ? { ...heard, way: line } : top({ kind: 'hall', i }), asks = !h.seat && s.L.goal > 1 && crowns(s), early = !h.seat && s.L.goal > 1 && !asks && v && guests(s, i, table) >= NEED; // what the later crowns wait for, shown before the first one sits so that the order can be planned
-    chip.append(el('em', h.seat ? '♛ ' + t(table[h.c] >= 0 ? 'hasCrown' : 'cutCrown') : early ? t('strangersNow', { n: plain('count', v, v.way) }) : !asks ? t(m) : h.used.includes('proud') ? '♛ ' + t('content') : !v ? t('blocked') : t('strangers', { n: plain('count', v, v.way), m: asks })));
-    chip.setAttribute('aria-label', [p.name, guests(s, i, table) + '/' + NEED, chip.lastElementChild.textContent, t(m)].join(', ')); return chip;
+    const h = s.halls[i], v = w?.kind === 'hall' && w.i === i ? { ...heard, way: line } : speaks({ kind: 'hall', i }), asks = !h.seat && s.L.goal > 1 && crowns(s), early = !h.seat && s.L.goal > 1 && !asks && v && guests(s, i, table) >= NEED; // what the later crowns wait for, shown before the first one sits so that the order can be planned
+    chip.append(el('em', h.seat ? '♛ ' + t(table[h.c] >= 0 ? 'hasCrown' : 'cutCrown') : early ? t('strangersNow', { n: plain('count', v, v.way) }) : !asks ? m === 'even' ? t('habit' + i) : t(m) : h.used.includes('proud') ? '♛ ' + t('content') : !v ? t('blocked') : t('strangers', { n: plain('count', v, v.way), m: asks })));
+    chip.setAttribute('aria-label', [p.name, guests(s, i, table) + '/' + NEED, chip.lastElementChild.textContent, m !== 'even' && chip.lastElementChild.textContent !== t(m) && t(m)].filter(Boolean).join(', ')); return chip;
   }));
   $('lost').hidden = !!end || !doomed(s);
   if (!$('lost').hidden) { const n = back(); $('back').hidden = !n; text('back', t('goBack', { n })); }
@@ -507,16 +542,16 @@ function render() {
   // While they explain their habit themselves, the number is already in what they say.
   text('why', a ? yes ? w ? welcome() : t('scoutYes') : (w ? '' : t('scoutNo') + ' ') + [...new Set(a.why.filter(k => !(w && k === teach && a.why.length === 1 && ['draught', 'first', 'keep'].includes(k))).flatMap(k => (k === teach && k === 'elbow' ? plain(k).replace(/\. .*/, '.') : plain(k, a, w ? line : a.way)).split(/(?<=\.) /)))].join(' ') : lesson ? t('see' + lesson.k, { n: s.L.span }) : '');
   $('why').className = yes ? 'yes' : lesson ? 'lesson' : '';
-  const ground = !w && line.length ? (keys ? t('at', { r: (cell / W | 0) + 1, c: cell % W + 1 }) + ' ' : '') + t('ground' + (state.table.includes(cell) ? 'T' : s.t[cell]), { n: s.planks - price(s, line) }) : '';
-  text('note', w ? answerNote(gift) : news?.won ? t('allUp') : about || (line.length || hint ? hint ? '' : ground : [...news?.notes || [], ...(opening ? [t('tonight', { n: wanted(s) })] : goal())].slice(0, Math.max(news?.vital || 0, lesson ? 1 : 2)).join(' ')));
+  const ground = !w && line.length ? (keys ? t('at', { r: (cell / W | 0) + 1, c: cell % W + 1 }) + ' ' : '') + t.count('ground' + (state.table.includes(cell) ? 'T' : s.t[cell]), s.planks - price(s, line)) : '';
+  text('note', w ? answerNote(gift) : news?.won ? t('allUp') : about || favour(scout) || (line.length || hint ? hint ? '' : ground : [...news?.notes || [], ...(opening ? [t('tonight', { n: wanted(s) })] : goal())].slice(0, Math.max(news?.vital || 0, lesson ? 1 : 2)).join(' ')));
   const rain = !w || !heard.replies.some(r => r !== 'stop' && r !== 'theirs') ? line.length && !end ? rainWords(forecast(s, line, heard.replies[0]).next, w) : '' : '';
-  const warnings = w ? heard.replies.filter(r => r === '' || r === 'mend' || r === 'promise').map(r => [r, aftermath(r)]) : [];
+  const none = noneHere(), warnings = w && !none ? heard.replies.filter(r => r === '' || r === 'mend' || r === 'promise').map(r => [r, aftermath(r)]) : [];
   const both = warnings.length === 2 && warnings[0][1] !== warnings[1][1];
-  text('then', both ? warnings.map(([r, msg]) => msg && t(r === 'mend' ? 'afterGift' : 'afterPromise') + ' ' + msg).filter(Boolean).join(' ') : warnings[0]?.[1] || rain);
+  text('then', none ? [rainWords(forecast(s, line, heard.replies[0]).next, w), t(winLeft() ? 'noneHere' : 'noneFound')].filter(Boolean).join(' ') : both ? warnings.map(([r, msg]) => msg && t(r === 'mend' ? 'afterGift' : 'afterPromise') + ' ' + msg).filter(Boolean).join(' ') : warnings[0]?.[1] || rain);
   $('says').scrollTop = 0;
   const box = $('choices'); box.replaceChildren(); $('game').classList.toggle('asking', !!line.length);
   $('r-way').hidden = true;
-  if (line.length && !end) answers(box);
+  if (line.length && !end) answers(box, none);
   waiting();
   $('rest').disabled = !!anim; $('rest').hidden = !!end;
   $('says').tabIndex = $('says').scrollHeight > $('says').clientHeight + 1 ? 0 : -1; further();
@@ -527,17 +562,19 @@ $('further').onclick = () => { $('says').scrollTop += $('says').clientHeight * .
 function answerNote(gift) {
   const dear = dearer(), r = heard.replies, soft = r.includes('mend') && heard.who.want === 'chair', f = heard.w.kind === 'home' && person(heard.w).friend, out = [];
   if (dear) out.push(t(dear.over ? 'cheaper' : 'cheaper1', { what: dear.over && t(dear.over), n: planksWord(dear.n) }));
+  const v = byHand() || heard.w.kind === 'keep' || puzzle >= 0 ? null : view(human(heard.w)), mine = v && price(state, v.way) < price(state, line) ? worth(state, line) : 0;
+  if (mine > (v ? worth(state, v.way) : 0)) out.push(t(mine === 2 ? 'dearWins' : 'dearYes', { n: planksWord(price(state, v.way)) })); // why the page did not open on the cheapest way
   if (soft && !teach) out.push(t(heard.own || !person(heard.w).used.includes(lead(heard.why)) ? mood(state, heard.w.p) === 'warm' ? 'giftWarm' : 'giftNoIdea' : 'giftAfter'));
   else if (gift && !(gift === 'mend' && soft)) out.push(t('t' + gift));
   if (r.includes('promise') && (state.turn < person(home(f)).busy || view(home(f))?.why.some(k => ['elbow', 'draught', 'first'].includes(k)))) out.unshift(t('nribbon', { name: firstName(state, home(f)) }));
-  if (!out.length || r.length > 1 && r[0] !== '' && noIdea()) out.push(r.length === 1 && r[0] === 'stop' ? noIdea() || stuck() : noIdea() || noGift());
+  if (!out.length || r.length > 1 && r[0] !== '' && noIdea()) out.push(r.length === 1 && r[0] === 'stop' ? favour(heard) && noGift() || noIdea() || stuck() : noIdea() || noGift());
   if (state.setup.level === 0 && state.turn === 1 && puzzle < 0) out.splice(1, 1, t('spends'));
   return out.filter(Boolean).slice(0, r.length > 2 ? 1 : 2).join(' ');
 }
 function dearer() { // a hand-drawn line costs more than the cheapest way, and that way brings the same answer or a better one
   const w = heard.w; if (w.kind === 'keep' || puzzle < 0 && approaches(state, person(w).c).some(l => l.join() === line.join())) return null;
   const v = view(human(w)), n = v && price(state, v.way), extra = line.filter(c => !state.table.includes(c) && state.t[c] > 1 && !v?.way.includes(c));
-  if (!v || n >= price(state, line) || (heard.verdict === 'assented' && v.verdict !== 'assented')) return null;
+  if (!v || n >= price(state, line) || (heard.verdict === 'assented' && v.verdict !== 'assented') || puzzle < 0 && worth(state, line) > worth(state, v.way)) return null;
   return { n, over: extra.some(c => state.t[c] === 3) ? 'overRock' : extra.length ? 'overStream' : '' };
 }
 function lessonNow() { // the first time a new thing is on the board, one line says what it is. One a turn, from level 2 on
@@ -545,7 +582,8 @@ function lessonNow() { // the first time a new thing is on the board, one line s
   if (s.setup.level === 4 && s.turn === 1) data.taught.seefoe = 1; // the opening of that level says it
   const of = { busy: q.find(([h]) => h.busy > s.turn)?.[1], keep: q.find(([h]) => h.keep >= 0)?.[1], foe: q.find(([h]) => h.foe >= 0)?.[1] }, k = ['foe', 'busy', 'keep'].find(x => of[x] >= 0 && !data.taught['see' + x]);
   if (k) return { k, i: of[k] };
-  return !data.taught.seerough && s.t.some(x => x > 1) ? { k: 'rough', i: -1 } : null;
+  if (!data.taught.seerough && s.t.some(x => x > 1)) return { k: 'rough', i: -1 };
+  return !data.taught.seewant && q.length ? { k: 'want', i: q[0][1] } : null;
 }
 function stuck() { // why nobody here can help
   const { w, why } = heard, h = person(w), k = lead(why);
@@ -558,7 +596,7 @@ function needs() { // the fewest turns a win can take, by the same count as the 
 let goals = { of: null, lines: [] };
 function goal() { // what to go for next, said while nothing is drawn. Worked out once a turn; a line said last turn is not said again
   if (goals.of === state) return goals.lines;
-  const wet = !over(state) && rainWords(forecast(state, [], '').next), all = [...wet ? [wet] : [], ...goalLines()], was = goals.of && goals.of.setup.seed === state.setup.seed && goals.of.turn === state.turn - 1 ? goals.all : [];
+  const wet = !over(state) && rainWords(forecast(state, [], '').next), asks = puzzle >= 0 && state.moves.length === puzzles[puzzle].moves.length, all = [...wet && !asks ? [t('ifRest', { what: wet })] : [], ...goalLines()], was = goals.of && goals.of.setup.seed === state.setup.seed && goals.of.turn === state.turn - 1 ? goals.all : [];
   goals = { of: state, all, lines: state.setup.level ? all.filter(x => !was.includes(x)) : all }; return goals.lines;
 }
 function goalLines() {
@@ -573,17 +611,17 @@ function goalLines() {
   const one = s.setup.level === 0 ? [0, 1, 2].filter(p => !s.halls[p].seat && have[p] === 1) : [];
   const n = needs(), left = limit() - s.turn + 1, tight2 = n && s.turn > 3 && left - n < 3, spare = left - n;
   if (tight2) { // the count leaves out the turns that strangers for the next crown may take, so that is said beside it
-    const next = [0, 1, 2].filter(p => !s.halls[p].seat && !s.halls[p].used.includes('proud')).map(p => strangers(s, p, top(hall(p))?.way)), want = crowns(s), most = Math.max(...next, 0);
-    out.push(t(!spare ? n === 1 ? 'pace1' : 'pace0' : 'pace', { n, m: left }) + (want && crowned(s) < s.L.goal && next.length === s.halls.filter(h => !h.seat).length && most < want ? ' ' + t('paceNear', { n: most, m: want }) : ''));
+    const next = [0, 1, 2].filter(p => !s.halls[p].seat && !s.halls[p].used.includes('proud')).map(p => strangers(s, p, speaks(hall(p))?.way)), want = crowns(s), most = Math.max(...next, 0);
+    out.push((spare ? t.count('pace', n, { m: left }) : t(n === 1 ? 'pace1' : 'pace0', { m: left })) + (want && crowned(s) < s.L.goal && next.length === s.halls.filter(h => !h.seat).length && most < want ? ' ' + t('paceNear', { n: most, m: want }) : ''));
   }
   if (s.L.goal > 1 && crowned(s) === s.L.goal - 1 && !owe) out.unshift(t('oneCrown'));
   if (hushed()) { if (ready.length) out.push(t('goalMaybe', { name: list(ready.slice(0, 1).map(i => nameOf(s, hall(i)))) })); return out; }
   if (yes.length) {
-    const cost = i => price(s, top(hall(i)).way), near2 = yes.filter(i => cost(i) <= s.planks), name = nameOf(s, hall(yes[0]));
+    const cost = i => price(s, speaks(hall(i)).way), near2 = yes.filter(i => cost(i) <= s.planks), name = nameOf(s, hall(yes[0]));
     out.push(near2.length ? t(near2.length === 3 ? 'goalReady3' : near2.length === 2 ? 'goalReady2' : 'goalReady', { name: list(near2.map(i => nameOf(s, hall(i)))) }) : t('goalDear', { name, n: cost(yes[0]), m: s.planks }));
     if (yes.length > 1 && crowned(s) < s.L.goal - 1) out.push(t('goalOrder'));
   } else if (ready.length) {
-    const i = ready[0], v = top(hall(i)), short = v?.why[0] === 'proud' ? crowns(s) - strangers(s, i, v.way) : 0;
+    const i = ready[0], v = speaks(hall(i)), short = v?.why[0] === 'proud' ? crowns(s) - strangers(s, i, v.way) : 0;
     out.push(!v ? t('noWay', { name: nameOf(s, hall(i)) }) : short ? t(short === 1 ? 'goalProud1' : 'goalProud', { name: nameOf(s, hall(i)), n: short }) : t('goalNo', { name: nameOf(s, hall(i)), why: v.why.map(k => plain(k, v, v.way)).join(' ') }));
   } else if (one.length) out.push(t('goalOne', { names: one.map(p => peoples[p].guest).join(t('or')) }));
   else if (s.setup.level === 0) out.push(t('goalFirst', { n: NEED }), t('prices'));
@@ -596,27 +634,33 @@ let customWay = null;
 function alternatives() {
   const w = heard.w;
   if (!w || w.kind === 'keep' || puzzle >= 0) return; // in a puzzle the way is often the answer
-  const to = person(w).c, all = approaches(state, to), yes = l => ask(state, l).verdict === 'assented', routes = [...all.slice(0, 1), ...all.slice(1).filter(yes), ...all.slice(1).filter(l => !yes(l))]; // one press from the cheapest way to a yes
+  const to = person(w).c, first = openOn(state, to), rank = l => worth(state, l), routes = [...first && legal(state, first) ? [first] : [], ...approaches(state, to).filter(l => l.join() !== first?.join()).sort((a, b) => rank(b) - rank(a))]; // the way a tap opens on, then the best of the others
   const index = () => routes.findIndex(l => l.join() === line.join());
   if (index() < 0) customWay = { state, to, line };
   if (customWay?.state === state && customWay.to === to) routes.push(customWay.line);
   if (routes.length < 2) return;
   const i = index(), other = routes[(i + 1) % routes.length], b = $('r-way');
   b.hidden = false;
-  const better = heard.verdict !== 'assented' && yes(other); // the page says so, or a shut answer reads as a dead end
-  b.classList.toggle('better', better); b.replaceChildren(t('another'), el('i', better ? t('wayYes') : t('nextWay', { n: i + 1, m: routes.length }))); b.setAttribute('aria-label', t('anotherLong', { n: i + 1, m: routes.length }) + (better ? ' ' + t('wayYes') : ''));
+  const gain = rank(other) > rank(line) && rank(other), better = !!gain, gives = gain === 2 ? t('wayWins') : t('wayYes'); // the page says so, or a shut answer reads as a dead end
+  b.classList.toggle('better', better); b.replaceChildren(t('another'), el('i', better ? gives : t('nextWay', { n: i + 1, m: routes.length }))); b.setAttribute('aria-label', t('anotherLong', { n: i + 1, m: routes.length }) + (better ? ' ' + gives : ''));
   b.onclick = () => { cue('back'); setLine(other); if (keyboard) focus(b); };
 }
-function answers(box) {
+function answers(box, none) {
   alternatives();
   const replies = heard.replies;
-  if (replies.length === 1 && replies[0] === 'stop') {
+  if (replies.length === 1 && replies[0] === 'stop' || none && replies.length < 3) { // with more replies there is no room for it, and × does the same
     const b = el('button', t('back'), 'main'); b.id = 'r-back'; b.append(el('i', t('backFree'))); b.onclick = takeBack; box.append(b);
   }
-  for (const reply of replies) box.append(choice(reply));
-  box.classList.toggle('three', box.children.length === 3);
+  for (const reply of replies) box.append(choice(reply, !!heard.w && (none || !lastTurn(state) && (doomed(state) || data.lossMarks === 'off'))));
+  const n = none && !winLeft() ? back() : 0;
+  if (n) { // no win is known from here: the way back is offered now, not after one more lost turn. It gives turns up, so it wants a second press
+    const b = el('button', t('goBack', { n }), 'quiet'); b.id = 'r-turns'; b.append(el('i', t('goBackFor'))); let ready = false;
+    b.onclick = () => { if (ready) return goBack(); ready = true; b.replaceChildren(t.count('goBackSure', n)); }; box.append(b);
+  }
+  [...box.children].forEach((b, i) => { b.dataset.key = i + 1; b.setAttribute('aria-keyshortcuts', String(i + 1)); });
+  box.classList.toggle('three', box.children.length % 2 === 1);
 }
-function choice(r) {
+function choice(r, hush) {
   const { w, own } = heard, s = state, h = w && person(w), full = price(s, line);
   const id = r || (w ? 'seat' : 'lay'), seats = ['seat', 'promise', 'mend'].includes(id);
   const paid = seats ? full + (r === 'mend' ? s.L.mend : 0) : w ? price(s, line, w.at) : full;
@@ -625,7 +669,7 @@ function choice(r) {
     : id === 'promise' ? t('promise', { name: firstName(s, home(h.friend)), n: Math.min(s.turn + s.L.due, limit()) }).replace(/ (?=\S+$)/, '\u00a0')
     : id === 'mend' && h.want === 'chair' ? t('gift')
     : id === 'seat' && w.kind === 'hall' ? t(finale ? 'crownLast' : 'crown') : t(id);
-  const f = forecast(s, line, r), { next } = f, [effect, end] = outcome(f, w);
+  const f = forecast(s, line, r), { next } = f, [effect, end] = outcome(f, w, hush);
   const b = el('button', label, seats ? 'primary' : id === 'stop' ? 'quiet' : 'main');
   b.id = 'r-' + id;
   if (id === 'theirs') {
@@ -659,7 +703,7 @@ function waiting() {
   const row = $('waiting'), was = row.scrollLeft, asked = heard?.w ? human(heard.w) : scout?.w && human(scout.w), had = document.activeElement?.dataset?.who, call = w => w.kind === 'hall' && guests(state, w.i, table) >= NEED ? 1 : 0; hover = null; // a crown with two of their own here stands first
   if (waiting.of !== state) waiting.first = Object.fromEntries([...met].map(id => [id, doubt.has(id) ? 2 : told.get(id) ? 1 : 0])); // the order holds until the next turn: changed minds first, then a yes
   const early = w => waiting.first[w.kind + w.i] | 0, list = [...state.hs.map((h, i) => [h, home(i)]), ...state.halls.map((h, i) => [h, { kind: 'hall', i }])].filter(([h]) => !h.left && (!h.seat || table[h.c] < 0))
-    .map(([h, w]) => { const way = wayTo(h.c); return [way && (h.seat || way.at(-1) === h.c) ? price(state, way) : 99, w, h.seat]; })
+    .map(([h, w]) => { const way = wayFor(w); return [way && (h.seat || way.at(-1) === h.c) ? price(state, way) : 99, w, h.seat]; })
     .sort((a, b) => b[2] - a[2] || call(b[1]) - call(a[1]) || early(b[1]) - early(a[1]) || a[0] - b[0]);
   $('waiting').replaceChildren(...list.map(([n, w, cut]) => {
     const open = n < 90, b = el('button', (w.kind === 'hall' ? '♛ ' + nameOf(state, w).replace('The ', '') : firstName(state, w)), n <= state.planks ? 'near' : 'far'), m = cut ? '' : mark(w);
@@ -668,19 +712,22 @@ function waiting() {
     b.style.setProperty('--flag', flags[w.kind === 'hall' ? w.i : w.i % 3]); b.dataset.who = w.kind + w.i;
     b.setAttribute('aria-label', t(n === 1 ? 'away1' : open ? 'away' : 'awayNo', { name: nameOf(state, w), n }) + ', ' + (cut ? t('cutOff') : marks(w)) + (m ? ', ' + t(m === '✓' ? 'knownYes' : m === '?' ? 'knownNot' : 'knownNo') : '')); b.disabled = !!anim;
     b.onpointerenter = b.onfocus = () => { hover = w; }; b.onpointerleave = b.onblur = () => { hover = null; };
-    b.onclick = () => { aim(person(w).c); if (keyboard && line.length) focus($('r-way').hidden ? $('choices').firstElementChild : $('r-way')); };
+    b.onclick = () => { if (byHand() && line.at(-1) === person(w).c) cue('select'); else aim(person(w).c); if (keyboard && line.length) focus($('r-way').hidden ? $('choices').firstElementChild : $('r-way')); };
     return b;
   }));
   // The row stays where the thumb left it. It moves only at a new turn, or to show somebody who was asked on the board.
   row.scrollLeft = waiting.of === state ? was : 0; waiting.of = state;
   const on = asked && row.querySelector(`[data-who=${asked.kind}${asked.i}]`);
   if (on && on.offsetLeft < row.scrollLeft) row.scrollLeft = on.offsetLeft - 6; else if (on && on.offsetLeft + on.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = on.offsetLeft + on.offsetWidth - row.clientWidth + 6;
+  slid();
   if (had) focus($('waiting').querySelector(`[data-who=${had}]`));
   if (!line.length && !over(state)) {
     const f = forecast(state, [], ''), { next } = f, [effect, end] = outcome(f);
     $('rest').replaceChildren(t('rest'), el('i', [end, !over(next) && t('later', { n: next.planks })].filter(Boolean).join(' · '))); $('rest').dataset.effect = effect;
   }
 }
+function slid() { const r = $('waiting'); r.classList.toggle('before', r.scrollLeft > 6); r.classList.toggle('after', r.scrollWidth - r.clientWidth - r.scrollLeft > 6); } // the row fades where more names wait
+$('waiting').addEventListener('scroll', slid);
 $('rest').onclick = () => { if (performance.now() < restLock) return; setLine([]); heard = ask(state, []); commit(''); };
 
 function begin(s, resumed = false, back = false, heardOf = [], doubtOf = []) {
@@ -897,30 +944,30 @@ function names() {
   if (id === tags && names.board === boardView && names.state === s) return;
   tags = id; names.board = boardView; names.state = s;
   if (on) {
-    const add = (c, words, cls, p, oven) => out.push([c, words, cls, p, oven]), who = new Map(), name = (q, more = '') => who.set(q.kind + q.i, [q, more]);
+    const add = (c, words, cls, p, oven, vital) => out.push([c, words, cls, p, oven, vital]), who = new Map(), name = (q, vital = true) => { if (vital || !who.has(q.kind + q.i)) who.set(q.kind + q.i, [q, vital]); }; // vital: never left out for want of room
     if (w || scout) { const a = w ? heard : scout, q = human(a.w), h = person(q); name(q); if (sought) name(sought); if (ghost && ghost.who !== undefined && !(w.kind === 'hall' && ghost.who === w.i && !['alone', 'proud'].includes(ghost.own))) name(home(ghost.who)); if (q.kind === 'home') { if (h.foe >= 0 && s.hs[h.foe].seat) name(home(h.foe)); if (a.replies.includes('promise')) name(home(h.friend)); const d = stepsFrom({ table: [...s.table, ...(w ? line : a.way)].filter(c => !s.curt.includes(c)) }, h.c); if (a.why.includes('elbow')) s.hs.forEach((g, i) => { if (g.seat && d[g.c] >= 0 && d[g.c] <= s.L.elbow) name(home(i)); }); } }
     else if (!line.length) {
       if (hover) name(hover);
       if (pick) name(pick);
       s.hs.forEach((h, i) => {
         if (h.seat || h.left) return;
-        if (cv.clientHeight >= 460 || glow.set.has(h.c) || s.hs.some(g => g.due && g.friend === i)) name(home(i));
+        if (cv.clientHeight >= 460 || glow.set.has(h.c) || s.hs.some(g => g.due && g.friend === i)) name(home(i), s.hs.some(g => g.due && g.friend === i));
       });
     }
-    const cuts = new Set(s.L.rain === s.turn && !(line.length && !legal(s, line)) ? cutOff(s, forecast(s, line, heard?.replies[0] ?? '').next).cut : []); for (const i of cuts) name(home(i)); // whom the rain will cut off tonight
-    for (const [q] of who.values()) { const m = !person(q).seat && !w ? mark(q) : ''; add(person(q).c, firstName(s, q).replace('The ', '') + (cuts.has(q.i) && q.kind === 'home' ? ' ☂' : m && ' ' + m), 'name', q.kind === 'hall' ? q.i : q.i % 3, q.kind === 'home' && !person(q).seat && person(q).busy > s.turn && !saved(s, q.i) ? person(q).busy : 0); }
+    const wet = s.L.rain === s.turn && !(line.length && !legal(s, line)) ? cutOff(s, forecast(s, line, heard?.replies[0] ?? '').next) : { cut: [], crowns: [] }, cuts = new Set([...wet.cut.map(i => 'home' + i), ...wet.crowns.map(i => 'hall' + i)]); for (const id of cuts) name(parse(id)); // whom the rain will cut off tonight
+    for (const [q, vital] of who.values()) { const m = !person(q).seat && !w ? mark(q) : ''; add(person(q).c, firstName(s, q).replace('The ', '') + (cuts.has(q.kind + q.i) ? ' ☂' : m && ' ' + m), 'name', q.kind === 'hall' ? q.i : q.i % 3, q.kind === 'home' && !person(q).seat && person(q).busy > s.turn && !saved(s, q.i) ? person(q).busy : 0, vital); }
     if (boardView !== map) for (const c of line) if (s.t[c] > 1 && !s.table.includes(c)) add(c, t(s.t[c] === 3 ? 'rockTag' : 'streamTag', { n: s.t[c] }), 'cost');
     if (boardView !== map && lesson?.k === 'rough') for (const [c, n] of s.t.entries()) if (n > 1 && !s.table.includes(c) && !out.some(o => o[1].startsWith(n === 3 ? 'rock' : 'stream'))) add(c, t(n === 3 ? 'rockTag' : 'streamTag', { n }), 'cost');
   }
-  $('names').replaceChildren(...out.map(([c, words, cls, p, oven]) => { const p0 = boardView.screenOf(c), e = el('span', words, cls); if (oven) e.append(el('b', oven, 'oven')); if (p !== undefined) e.style.setProperty('--flag', flags[p]); e.style.left = p0.x + 'px'; e.style.top = p0.y + 'px'; return e; }));
+  $('names').replaceChildren(...out.map(([c, words, cls, p, oven, vital]) => { const p0 = boardView.screenOf(c), e = el('span', words, cls); e.vital = !!vital; if (oven) e.append(el('b', oven, 'oven')); if (p !== undefined) e.style.setProperty('--flag', flags[p]); e.style.left = p0.x + 'px'; e.style.top = p0.y + 'px'; return e; }));
   const wide = cv.clientWidth; for (const e of $('names').children) { const half = e.offsetWidth / 2, x = parseFloat(e.style.left); e.style.left = Math.max(half + 2, Math.min(wide - half - 2, x)) + 'px'; }
   const costs = [...$('names').children].filter(e => e.className === 'cost'); for (const e of costs) if (costs.some(o => o !== e && Math.abs(parseFloat(o.style.left) - parseFloat(e.style.left)) < 58 && Math.abs(parseFloat(o.style.top) - parseFloat(e.style.top)) < 18)) e.dataset.tight = 1;
   for (const e of costs) if (e.dataset.tight) e.textContent = e.textContent.split(' ').at(-1);
   const placed = []; // Avoid colliding labels, including at the bottom edge.
-  for (const e of [...$('names').children].filter(e => e.className === 'name').sort((a, b) => parseFloat(a.style.top) - parseFloat(b.style.top))) {
+  for (const e of [...$('names').children].filter(e => e.className === 'name').sort((a, b) => b.vital - a.vital || parseFloat(a.style.top) - parseFloat(b.style.top))) { // who is asked or in danger takes a place first
     const half = e.offsetWidth / 2, x = parseFloat(e.style.left), base = Math.min(parseFloat(e.style.top), cv.clientHeight - 26);
-    const y = [base, base + 22, base - 22].find(v => v >= 0 && v <= cv.clientHeight - 26 &&
-      placed.every(p => Math.abs(p.x - x) >= p.half + half || Math.abs(p.y - v) >= 21));
+    const free = [base, base + 22, base - 22].find(v => v >= 0 && v <= cv.clientHeight - 26 &&
+      placed.every(p => Math.abs(p.x - x) >= p.half + half || Math.abs(p.y - v) >= 21)), y = free ?? (e.vital ? base : undefined);
     if (y === undefined) { e.hidden = true; continue; }
     e.style.top = y + 'px'; placed.push({ x, y, half });
   }
