@@ -42,6 +42,7 @@ const COUNTS = {
   flock: async () => (await top('flock/sim.js')).LIMIT_LEVEL,
   vine: async () => (await top('vine/sim.js')).BEDS,
   sling: async () => (await top('sling/sim.js')).LEVELS,
+  bucketline: async () => (await top('bucketline/campaign.js')).campaign.length,
 };
 // Games without a level total in the catalogue.
 const UNCOUNTED = new Set(['thankful', 'pitch', 'ring', 'wild2-face-shift', 'advisors', 'pair']);
@@ -80,6 +81,7 @@ const finished = {
   flock: { 'night-flock-2:save': { v: 1, unlocked: 20, best: 0 }, 'night-flock-2:stars': byLevel(20, n => n % 8) },
   vine: { 'night-vine:save': { v: 1, unlocked: 10, level: 10 }, 'night-vine:garden': { v: 1, unlocked: 15, level: 15, stars: byLevel(15, n => 2 + (n % 2)) } },
   sling: { 'sling-gardens': { v: 1, g: ones(24), at: 23 } },
+  bucketline: { 'bucketline:brigade': { v: 1, unlocked: 5, fires: Object.fromEntries(['buckets', 'pasture', 'orchard', 'pass', 'oath', 'crest', 'crust', 'ford', 'marsh', 'clay', 'bricks', 'furnace', 'jetty', 'beacon', 'squall'].map((id, i) => [id, i % 2 ? [] : ['early']])) } },
 };
 const seed = saves => { store.clear(); for (const [k, v] of Object.entries(saves)) store.set(k, typeof v === 'string' ? v : JSON.stringify(v)); };
 

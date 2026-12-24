@@ -230,6 +230,15 @@ The eligible cutover is 2026-12-04 UTC. Follow Me remains the pick, and Harvest 
 
 The 390 px small-page layout and deck still need a browser check.
 
+## 2026-12-25 — Bucket Line joins
+
+The owner, 2026-12-23, after finishing its fifteen fires: "Declutter and dedupe. Polish further, then we can promote to pocket". It leaves the experiments page and keeps `/bucketline/`, its slug, saves and lab record.
+
+- **Kind:** Think. Fifteen fires, one player, no clock.
+- **Progress:** `bucketline:brigade` `fires`, a key per fire won. A win that met no goal is an empty list and still counts, as in Night Flock. The dry season and the daily fire do not count toward the fifteen.
+- **Way back:** the game now uses `home()` instead of `hubLink()`, so it links back to Pocket when opened from there and reports its results.
+- **Picks:** it can be drawn from its join day, so no earlier day changes. Its daily fire is not on `/today/`; nobody asked for that.
+
 ## 2026-12-23 — three games move to the main page
 
 The owner chose Two Advisors, Know Each Other and Thankful Garden for the main page. All three keep their addresses (Thankful Garden stays at `/small/thankful/`), saves, sign, marks and badge progress.

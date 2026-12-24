@@ -148,6 +148,8 @@ const P = {
     // Old lessons count as play without filling in the gardens.
     return !garden.score && (num(old?.level, 14) > 0 || num(old?.best, 1e9) > 0 || count(old?.stars) > 0) ? { ...garden, played: true } : garden;
   },
+  // fires maps each won fire's id to the goals met (progress.js); a win with no goal is an empty list, still a win.
+  bucketline() { const of = OF.bucketline, f = J('bucketline:brigade')?.fires; return levels('bucketline', f && typeof f === 'object' ? Math.min(of, Object.values(f).filter(Array.isArray).length) : 0); },
   // Two Advisors: advisors:prefs `seasons` counts every season finished, in any village (index.html finishSeason); a new
   // village starts the season save over but not this count. The season save (advisors:season:v3, else the older v2, v1;
   // sim.js SAVE_KEY, OLD_KEYS) lists the seasons begun, so a save with n seasons has finished n - 1, for a player from
