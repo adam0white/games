@@ -892,8 +892,8 @@ test('a restored Arena queue waits for the player to accept its offer', async t 
   assert.equal(p.calls.some(([, action]) => action === 'fallback'), false);
 });
 
-test('the solo Coach link starts practice, and the Coach ladder button still reserves its match', async t => {
-  const p = await page(t, 'tr');
+test('the solo Coach link starts practice, and a guest\'s Coach ladder button still reserves its match', async t => {
+  const p = await page(t, 'tr', { bots: BOT_ANCHORS.bots.map((_, i) => botListing(BOT_ANCHORS, i, { day: 20785 })) });
   await p.press('solo');
   assert.equal(new URL(p.get('solo').href).pathname, '/haul/play/');
   assert.equal(new URL(p.get('solo').href).searchParams.get('mode'), 'practice');
@@ -1001,6 +1001,7 @@ test('a fresh guest\'s main button is the unrated Coach match; one finished game
   assert.ok(p.get('next-bot').textContent.includes(tables.en['name-practice']));
   assert.equal(p.get('solo').visible, false);
   p.network.guest = true;
+  await p.press('reload');
   await p.press('next-bot');
   const [action, terms] = p.bodies.at(-1);
   assert.deepEqual([action, terms.id, terms.rated], ['challenge', 'practice', false]);
@@ -1077,3 +1078,86 @@ for (const [answer, key] of [['error', 'humanCheck'], ['wrong', 'humanCheck']]) 
     assert.equal(turnstile.rendered.length, 2, 'a retry renders a fresh widget for a fresh token');
   });
 }
+
+// A widget that never answers: it asks for a hand, or draws nothing at all.
+function silentTurnstile(asks) {
+  const rendered = [], removed = [];
+  return { rendered, removed, render(container, options) {
+    rendered.push(options);
+    if (asks) queueMicrotask(() => options['before-interactive-callback']());
+    return rendered.length;
+  }, remove(id) { removed.push(id); } };
+}
+const guestCalls = p => p.calls.filter(([, action]) => action === 'guest').length;
+
+for (const [lang, words] of Object.entries(tables)) {
+  test(lang + ' Coach needs no guest and no human check, from the ladder and from the main button', async t => {
+    const turnstile = silentTurnstile(true);
+    const p = await page(t, lang, { turnstile });
+    const coach = p.botRows()[0].querySelector('button');
+    for (const press of [() => coach.onclick(), () => p.press('next-bot')]) {
+      globalThis.location.href = 'https://example.org/haul/';
+      await press();
+      await flush();
+      const url = new URL(globalThis.location.href);
+      assert.equal(url.pathname + '?mode=' + url.searchParams.get('mode'), '/haul/play/?mode=practice');
+    }
+    assert.equal(guestCalls(p), 0);
+    assert.equal(turnstile.rendered.length, 0);
+  });
+
+  for (const asks of [true, false]) {
+    test(`${lang} a check that ${asks ? 'waits for a hand' : 'stays empty'} offers Coach, a fresh check and Cancel`, async t => {
+      const turnstile = silentTurnstile(asks);
+      const p = await page(t, lang, { turnstile });
+      assert.equal(p.get('human-ways').visible, false);
+      const pressed = p.press('ranked');
+      await flush();
+      if (!asks) { t.mock.timers.tick(4000); await flush(); }
+      assert.equal(p.get('human-ways').visible, true);
+      assert.equal(p.get('feedback').textContent, words[asks ? 'humanCheckPrompt' : 'humanCheckSlow']);
+      for (const id of ['human-coach', 'human-again', 'human-cancel']) assert.equal(p.get(id).disabled, false, id);
+      assert.equal(p.get('ranked').disabled, true);
+
+      await p.press('human-again');
+      await flush();
+      assert.equal(turnstile.rendered.length, 2);
+      assert.deepEqual(turnstile.removed, [1]);
+
+      await p.press('human-cancel');
+      await pressed;
+      await flush();
+      assert.deepEqual(turnstile.removed, [1, 2]);
+      assert.equal(p.get('human-check').hidden, true);
+      assert.equal(p.get('human-ways').visible, false);
+      assert.equal(p.get('feedback').textContent, '');
+      assert.equal(p.get('ranked').disabled, false);
+      assert.equal(p.network.guest, false);
+      assert.ok(!p.calls.some(([, action]) => action === 'join'), 'no rated match without the check');
+    });
+  }
+}
+
+test('Coach stays reachable while the check waits', async t => {
+  const p = await page(t, 'en', { turnstile: silentTurnstile(true) });
+  const pressed = p.press('ranked');
+  await flush();
+  await p.press('human-coach');
+  assert.equal(new URL(globalThis.location.href).searchParams.get('mode'), 'practice');
+  await pressed;
+  assert.equal(p.network.guest, false);
+});
+
+test('a check passed on the second try still leads to the rated queue', async t => {
+  let tries = 0;
+  const turnstile = { render(_, options) { if (++tries === 2) queueMicrotask(() => options.callback('pass')); return tries; }, remove() {} };
+  const p = await page(t, 'en', { turnstile });
+  const pressed = p.press('ranked');
+  await flush();
+  t.mock.timers.tick(4000); await flush();
+  await p.press('human-again');
+  await pressed;
+  assert.equal(p.network.guest, true);
+  assert.ok(p.calls.some(([, action]) => action === 'join'));
+  assert.equal(p.get('human-ways').visible, false);
+});
