@@ -282,6 +282,17 @@ test('a page and a room of different revisions part with the version message, in
   }
 });
 
+test('a page whose rules, map or rival come from another release than its room code gets another room number', async () => {
+  const { probe } = await import('../../../experiments/cinderhill/war/wire.js'), { Host } = await import('../../../experiments/cinderhill/war/host.js');
+  const whole = probe('stones');
+  assert.equal(probe('stones'), whole, 'the same files give the same number');
+  // An older map: one pile a cell nearer to one hill, as before rules version 10.
+  const older = probe('stones', o => { const h = new Host(o), p = [...h.sim.pileAmount].findIndex(n => n > 0); h.sim.pileCell[p]++; return h; });
+  assert.notEqual(older, whole);
+  // An older rule: ants hatch with one health less.
+  assert.notEqual(probe('stones', o => { const h = new Host(o); h.sim.hp[0]--; return h; }), whole);
+});
+
 test('a revision 2 room never displaces a seat, because a revision 2 page would retry a 4006 and take the seat back', () => {
   const { hill } = room();
   const sim = 200000 + (roomSim({ mission: 'crossing' }) % 100000);

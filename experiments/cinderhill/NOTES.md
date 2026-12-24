@@ -1666,4 +1666,5 @@ Rules now: a pile on the middle line is two half piles, one on each middle cell.
 
 - First Frost still leans a little to the right (44). Cause not found. The Wall's 55 may be chance.
 - `WAR_VERSION` is 10 and `WIRE` is 5. The page keeps no mid-mission checkpoint, so nobody loses a game; two people in a room need the same version of the page.
+- A room's number now also carries what the loaded rules, map and rival make of the first ten seconds of the mission (`probe` in `wire.js`). A page holding modules from two releases gets another number and is refused with the version message, not let in to drift apart (lab-di26). Limits: a change that shows only later in a mission needs its `WAR_VERSION` bump, and a page whose `wire.js` is older than this one does not probe.
 - The same change makes The Stones a little harder for the player and First Frost a little easier.
