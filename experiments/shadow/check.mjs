@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { ask, version } from '../kit/people/hf.js';
 import { briefing, situations, keyOf, pack, answer } from './people.js';
 import { HF, TABLE } from './answers.js';
-import { parse, start, step, run, solve, stars, happy, code, GO, WAIT, E, S, W } from './sim.js';
-import { careful, blind, careless, walker, lightOnly, noTurn, newcomer, without, IDEAS } from './bots.js';
+import { parse, start, step, run, solve, stars, happy, code, far, GO, WAIT, E, S, W } from './sim.js';
+import { careful, blind, careless, walker, lightOnly, noTurn, newcomer, without, IDEAS, difficulty } from './bots.js';
 import { RULES, newWalk, door, offer, enter, burn, settle, way, rescue, canUndo, canHint, canSit, sit, pays, choices, packWalk, openWalk } from './walk.js';
 import { BEST } from './best.js';
 import { CHAPTERS, DAILY, DAILY_STEPS, WALK } from './rooms.js';
@@ -15,7 +15,7 @@ import { LOOKS, PIECE, apart } from './looks.js';
 import { Vector3, Mesh, BoxGeometry } from '../kitchen/vendor/r187/three.module.js';
 import { fnv1a } from '../kit/seed.js';
 import { mulberry32 } from '../kit/seed.js';
-import { ready, BUILD_CAP, isLost, wayOut, hintWay, nextGoal, pushes, mayEnd, missed, foresee, hardness, cleanSave, mergeSave, SAMPLE, plotFrom, plotText, cells, paint, resize } from './play.js';
+import { ready, herWay, short, wants, BUILD_CAP, isLost, wayOut, hintWay, nextGoal, pushes, mayEnd, missed, foresee, hardness, cleanSave, mergeSave, SAMPLE, plotFrom, plotText, cells, paint, resize } from './play.js';
 import { tables, lineFor } from './words.js';
 
 // 1. Every answer in the table is what live Human Framework says now.
@@ -66,7 +66,7 @@ function comes(room, from, path, goal) {
 }
 
 // The house as it was on 2026-12-22, room ids by chapter. Doors open and "next room" goes by the rooms solved in a chapter, so an old save
-// keeps every open door as long as a room stays in its chapter. Places 1 and 2 carry lessons and stay too.
+// keeps every open door as long as a room stays in its chapter. Lessons go by id, so a place inside the chapter is free.
 const idOf = text => fnv1a(text).toString(36);
 const FIRST = [
   '1rumhn6 1jkw1v2 1r66605 i8hnpv gocvrz pifo0p',
@@ -79,9 +79,9 @@ const FIRST = [
   '11izk1x 1ykzhxg 4zgpyu qw30id',
 ].map(x => x.split(' '));
 const byId = new Map(CHAPTERS.flat().map(t => [idOf(t), t])), old = (c, i) => byId.get(FIRST[c][i]);
-const moved = house => FIRST.some((list, c) => { const now = house[c].map(idOf); return list.some(id => !now.includes(id)) || now[0] !== list[0] || now[1] !== list[1]; });
+const moved = house => FIRST.some((list, c) => { const now = house[c].map(idOf); return list.some(id => !now.includes(id)); });
 assert.ok(!moved(CHAPTERS));
-assert.ok(moved(CHAPTERS.map((l, c) => (c ? l : l.slice(0, -1))))); assert.ok(moved([CHAPTERS[1], CHAPTERS[0], ...CHAPTERS.slice(2)])); assert.ok(moved(CHAPTERS.map(l => [l[1], l[0], ...l.slice(2)])));      // known bad
+assert.ok(moved(CHAPTERS.map((l, c) => (c ? l : l.slice(0, -1))))); assert.ok(moved([CHAPTERS[1], CHAPTERS[0], ...CHAPTERS.slice(2)]));      // known bad
 
 // The sixteen rooms added on 2026-12-23, by id: what the room cannot be won without. star: the moves star cannot.
 // instead: the same room with one letter changed, which takes more than the best count for a star or has no way out.
@@ -115,7 +115,7 @@ const NEW = {
   assert.ok(!holds(old(0, 4), { door: ['no'] })); assert.ok(!holds(old(6, 2), { door: ['mirror'] })); assert.ok(!holds(old(2, 2), { door: ['own'] }));      // known bad: rooms that have another way
   // Trade places: each of the two starts beside the other one's door.
   const swap = text => { const r = parse(text), near = (a, b) => Math.abs(a % r.w - b % r.w) + Math.abs((a / r.w | 0) - (b / r.w | 0)) === 1; return near(r.kid, r.sdoor) && near(r.shade, r.door); };
-  assert.ok(swap(CHAPTERS[6][2])); assert.ok(!swap(old(6, 2)));
+  assert.ok(swap(byId.get('1pnca28'))); assert.ok(!swap(old(6, 2)));
 }
 
 // The first eight rooms: a careful newcomer is out after at most one lost move in 6 of 10 plays. In the order before this the fifth was not.
@@ -128,6 +128,28 @@ const NEW = {
   // Each of them asks for at most one idea more than the rooms before it.
   const met = new Set(); for (const text of CHAPTERS[0].slice(0, 8)) { const room = parse(text), fresh = Object.keys(IDEAS).filter(x => { const n = without(room, x); return !met.has(x) && (!n || n > room.par); }); assert.ok(fresh.length <= 1, text + ' ' + fresh); fresh.forEach(x => met.add(x)); }
 }
+
+// Inside a chapter the rooms go from easy to hard. A room that shows a new thing goes before the rooms that ask for it, and the last three
+// of the Hallway each show one new thing, so that chapter is sorted without them.
+{
+  const LEAD = ['7phsrk', '6rvx0e'], TAIL = ['c3t5rq', 'e0eq3o', '4gb4mw'], hard = new Map(CHAPTERS.flat().map(x => [idOf(x), difficulty(x)]));
+  const sorted = house => house.slice(1).every(list => { const ids = list.map(idOf).filter(id => !LEAD.includes(id) && !TAIL.includes(id)); return ids.every((id, i) => !i || hard.get(ids[i - 1]) <= hard.get(id)); });
+  assert.ok(sorted(CHAPTERS)); assert.ok(!sorted(FIRST.map(l => l.map(id => byId.get(id)))));      // known bad: the order before this
+  for (const id of LEAD) assert.equal(CHAPTERS.flatMap(l => idOf(l[0])).filter(x => x === id).length, 1); assert.deepEqual(CHAPTERS[1].slice(-3).map(idOf), TAIL);
+  // What an outside player found on 2026-12-23: the third Hallway room was easier than the first, the third Stairs room than the first, and the first Living room than the first Stairs room.
+  assert.ok(hard.get('9z5j7b') < hard.get('jhaodl')); assert.ok(hard.get('jwymmh') < hard.get('emeusf')); assert.ok(hard.get('7phsrk') < hard.get('emeusf')); assert.ok(difficulty(CHAPTERS[2][0]) < difficulty(CHAPTERS[3][0]));
+  const has = (id, c) => byId.get(id).split(';')[0].includes(c), met = new Set('w'); for (const id of [...CHAPTERS[1], ...CHAPTERS[2]].map(idOf)) if (has(id, 'v') && !met.has('v')) { assert.equal(id, 'c3t5rq'); met.add('v'); }      // the blue stone is met in its own room
+  const first = room => { const st = start(room); return wants(room, st); }; assert.equal(first(parse(byId.get('emeusf'))), 'moth'); assert.equal(first(parse(byId.get('jwymmh'))), 'moth');      // what tipFirst and tipStairs say
+}
+
+// Her way to her door: around the light below trust 3, through it at trust 3, and none when light closes it. The beam closes nothing.
+{
+  const at = (x, more) => herWay(parse(x), { ...start(parse(x)), ...more }); assert.equal(at('KS*d/D...;b2'), 4); assert.equal(at('KS*d/D...;b3'), 2); assert.equal(at('KS*d/D##.;b2'), -1); assert.equal(at('KS1d/D##.;b2', { t: 0 }), 2); assert.equal(at('KSad/DA#.;b2', { lamps: 0 }), 2);
+  const no = parse('KS*d/D##.;b2l9'); assert.equal(short(no, start(no)).who, 'Light'); assert.equal(short(parse('KS.d/D##.;b2l9'), start(parse('KS.d/D##.;b2l9'))).who, 'Her'); assert.notEqual(far(no)[1][no.shade], -1);      // known bad: walls only says 2
+}
+// One name for one thing: the blue stone. And the medal says what it counts.
+for (const [k, v] of Object.entries(tables.en)) assert.ok(!/\bgems?\b/i.test([v].flat().join(' ')), k);
+assert.match(tables.en.m_kind, /^A win without a push in 5/); assert.match(tables.tr.m_kind, /bir çıkış/);
 
 // 3. The gate, on every room of the house.
 const rooms = CHAPTERS.flat().map(t => parse(t));
@@ -451,6 +473,59 @@ const plain = (room, st, candle, paid) => {
 }
 console.log('Lost states the warning named:', lostStates, '(' + silent + ' past the old search).');
 console.log('ok:', asked, 'HF answers,', n, 'rooms,', DAILY.length, 'dailies,', WALK.length, 'walk rooms');
+// ---- 12. the paper room (flat.js), for a browser without WebGL: it answers like view.js and shows the same things ----
+{
+  const { lit } = await import('./sim.js'), { stage: cuts } = await import('./flat.js?own'), { pen } = await import('./page-stub.mjs'), { readFileSync } = await import('node:fs');
+  const view = cuts({ clientWidth: 340, clientHeight: 400 }, pen()), seen = kind => view.parts.seen.filter(x => x.kind === kind), where = kind => seen(kind).map(x => x.i), wait = (s, dt = .04) => { for (let t = 0; t < s; t += dt) view.frame(dt); };
+  // main.js asks the picture for nothing the paper one lacks.
+  const main = readFileSync(new URL('./main.js', import.meta.url), 'utf8'), asked = [...new Set([...main.matchAll(/(?<!\/)\bview\??\.(\w+)/g)].map(m => m[1]))]; assert.ok(asked.length > 8); assert.deepEqual(asked.filter(name => !(name in view)), []);
+  const cells = (room, c) => [...room.g].flatMap((x, i) => (x === c ? [i] : [])), sorted = list => [...list].sort((a, b) => a - b);
+  let rooms = 0;
+  CHAPTERS.forEach((list, look) => list.forEach(text => {
+    const room = parse(text), trail = run(room, careful(room).path).trail; view.load(room, { look, page: -1 });
+    for (const [n, st] of trail.entries()) {
+      view.show(st, !n); wait(.6);
+      assert.deepEqual([where('child'), where('shade')], st.out === 'won' && view.parts.opened > .97 ? [[], []] : [[st.k], [st.s]], text);
+      assert.deepEqual(sorted([...where('moth'), ...where('stone')]), sorted(room.wishes.filter((_, i) => !(st.done >> i & 1))), text);
+      assert.deepEqual(sorted(seen('light').filter(x => x.on).map(x => x.i)), [...room.g].flatMap((c, i) => ('*ab123'.includes(c) && lit(room, i, st.lamps, st.t) ? [i] : [])), text);
+      assert.deepEqual(sorted(seen('furniture').flatMap(f => (f.w > 1 ? [f.i, f.i + 1] : f.d > 1 ? [f.i, f.i - room.w] : [f.i]))), cells(room, '#'), text);
+      for (const [kind, c] of [['mirror', 'm'], ['gate', 'g'], ['plate', 'p']]) assert.deepEqual(where(kind), cells(room, c), text);
+      assert.deepEqual(where('button').length, cells(room, 'A').length + cells(room, 'B').length); assert.ok(seen('gate').every(x => x.open === !!st.gate));
+      const [kid, hers] = [false, true].map(h => seen('door').find(x => x.hers === h)); assert.deepEqual([kid.i, hers.i, kid.ready, hers.ready], [room.door, room.sdoor, st.k === room.door, st.s === room.sdoor], text);
+    }
+    assert.equal(trail.at(-1).out, 'won'); wait(1.4); assert.equal(view.parts.opened, 1); assert.deepEqual([seen('child').length, seen('shade').length], [0, 0]); rooms++;
+  }));
+  assert.equal(rooms, CHAPTERS.flat().length);
+  // A tap means the square under the finger: the middle of a square and its feet give that square, outside gives none.
+  for (const text of CHAPTERS.flat()) { const room = parse(text); view.load(room, {}); const [a, b, c] = [view.spot(0), view.spot(1), view.spot(room.w)], u = b[0] - a[0], v = c[1] - a[1]; for (let i = 0; i < room.g.length; i++) { const [x, y] = view.spot(i); assert.equal(view.cellAt(x, y + .5 * u), i, text); assert.ok(x > 0 && x < 340 && y > 0 && y + u < 400, text); } assert.ok(u > 30 && v > 26); assert.equal(view.cellAt(a[0] - u, a[1]), -1); assert.equal(view.cellAt(1, 399), -1); }
+  // Signs: what Hint marks, what she will refuse, that she stays, the page of the diary, and where a beam goes next.
+  let room = parse(CHAPTERS[0][2]), st = start(room); view.load(room, { page: 0 }); view.show(st, true); view.mark([1, 2]); view.warn([3]); view.frame(.02);
+  assert.deepEqual([where('mark'), where('warn'), where('paper')], [[1, 2], [3], [0]]); view.show(st, true, true); view.mark([]); view.warn(); view.frame(.02); assert.deepEqual([where('mark'), where('warn'), where('paper')], [[], [], []]);
+  assert.equal(view.parts.stay, false); view.show({ ...st, bond: 0 }, true); view.frame(.02); assert.equal(view.parts.stay, true);
+  for (const text of CHAPTERS.flat().filter(t => /[123]/.test(t.split(';')[0]))) { room = parse(text); st = start(room); view.load(room, {}); view.show(st, true); view.frame(.02); for (const c of '123') for (const i of cells(room, c)) { const now = lit(room, i, st.lamps, st.t), next = lit(room, i, st.lamps, st.t + 1); assert.equal(view.parts.dots[i], now === next ? undefined : now ? 'dark' : 'white', text); } }
+  // Her trust is in her face, a no is a shake of the head, and the tie is slack when she trusts little.
+  room = parse(CHAPTERS[0][2]); st = start(room); view.load(room, {}); const faces = [0, 1, 2, 3].map(bond => { view.show({ ...st, bond }, true); view.frame(.02); return { ...view.parts.shade, tie: view.parts.tie?.slack }; });
+  assert.deepEqual(faces.map(f => f.mouth), [0, 1, 2, 3]); assert.ok(faces[0].lid > faces[1].lid && faces[1].lid > faces[2].lid && faces[2].lid > faces[3].lid); assert.ok(faces[0].tie > faces[3].tie);
+  view.react('refuse', [1, 0]); view.frame(.3); assert.equal(view.parts.shade.mouth, 0); assert.ok(Math.abs(view.parts.shade.x) > .03); wait(1); assert.equal(view.parts.shade.x, 0);
+  // Reduced motion: every move is one picture, a face stays until the next move, and leaving is done at once.
+  view.still = true; const list = run(room, careful(room).path).trail; view.load(room, {}); view.show(list[0], true);
+  for (const next of list.slice(1)) { view.show(next); view.frame(.016); assert.equal(Math.floor(view.parts.child.x) + Math.floor(view.parts.child.y) * room.w, next.k); const a = JSON.stringify([view.parts.shade, view.parts.child, view.parts.opened, view.parts.seen]); wait(2); assert.equal(JSON.stringify([view.parts.shade, view.parts.child, view.parts.opened, view.parts.seen]), a); } assert.equal(view.parts.opened, 1); view.still = false;
+  // Known bad: with motion the same two seconds do change the picture.
+  view.load(room, {}); view.show(list[0], true); view.show(list[1]); view.frame(.016); const before = view.parts.child.x + view.parts.child.y + view.parts.shade.x; wait(2); assert.notEqual(view.parts.child.x + view.parts.child.y + view.parts.shade.x, before);
+  // Nothing hides the square behind it: the box round what is drawn, in squares, against the top of its own square (K high). Light and shadows do not count.
+  const { furniture, layout, palette, child, shadow, door, gate, moth, stone, page: sheetOfPaper } = await import('./cut.js?own'), K = .86;
+  const boxOf = draw => {
+    const b = [9, 9, -9, -9], stack = []; let m = [1, 0, 0, 1, 0, 0], path = []; const mul = (a, c, d, e, f, g) => { const [p, q, r, s, t, u] = m; m = [p * a + r * c, q * a + s * c, p * d + r * e, q * d + s * e, p * f + r * g + t, q * f + s * g + u]; }, dot = (x, y) => path.push([m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]), paint = style => { if (typeof style !== 'string' || +(/,([\d.]+)\)$/.exec(style)?.[1] ?? 1) < .5) return; for (const [x, y] of path) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } };
+    let clipped = 0; const c = { save() { stack.push([m, clipped]); }, restore() { [m, clipped] = stack.pop(); }, translate(x, y) { mul(1, 0, 0, 1, x, y); }, scale(x, y) { mul(x, 0, 0, y, 0, 0); }, rotate(a) { mul(Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), 0, 0); }, transform(...a) { mul(...a); }, beginPath() { path = []; }, closePath() {}, moveTo: dot, lineTo: dot, quadraticCurveTo(a, d, x, y) { dot(x, y); }, bezierCurveTo(a, d, e, f, x, y) { dot(x, y); }, arcTo(a, d) { dot(a, d); }, arc(x, y, r) { dot(x - r, y - r); dot(x + r, y + r); }, ellipse(x, y, r, s) { dot(x - r, y - s); dot(x + r, y + s); }, clip() { clipped = 1; }, fill() { if (!clipped) paint(c.fillStyle); }, stroke() { if (!clipped) paint(c.strokeStyle); }, createRadialGradient: () => ({ addColorStop() {} }) }; draw(c); return b;
+  };
+  const over = (foot, w, draw) => { const [l, t, r] = boxOf(draw), up = -t - foot; return up <= 0 ? 0 : up / K * (r - l) / w; };      // the part of the squares behind that is covered
+  const most = [0, '']; const judge = (name, n) => { assert.ok(n <= .2, `${name} hides ${n}`); if (n > most[0]) { most[0] = n; most[1] = name; } };
+  CHAPTERS.forEach((l, look) => l.forEach(text => { for (const f of layout(parse(text), look)) judge(f.name, over(.96 * K + (f.d - 1) * K, f.w, c => furniture(c, f, palette(LOOKS[look]), K))); }));
+  for (const [name, foot, draw] of [['child', (.5 * K + .3), c => child(c)], ['Shade in her crown', .5 * K + .37, c => shadow(c, {}, 'crown')], ['door', .5 * K + .4, c => door(c, false, 0, false, 0)], ['her door', .5 * K + .4, c => door(c, true, 0, false, 0)], ['gate', .5 * K + .34, c => gate(c, 0)], ['moth', .5 * K, c => moth(c, 0)], ['stone', .5 * K, stone], ['paper', .5 * K, sheetOfPaper]]) judge(name, over(foot, 1, draw));
+  assert.ok(over(.5 * K + .4, 1, c => { c.scale(1, 1.6); door(c, false, 0, false, 0); }) > .2);      // known bad: a door as tall as it was once
+  console.log(`paper: the most that is hidden of a square is ${Math.round(most[0] * 100)}%, by ${most[1]}`);
+  console.log(`paper: ${rooms} rooms played to the door on flat.js`);
+}
 await import('./page-check.mjs');
 
 // 11. The squares Hint lights up, in the real scene with a renderer that draws nothing. After the page check, which puts its own stage in view.js.
