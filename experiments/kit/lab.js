@@ -177,6 +177,8 @@ export function agentRun() {
 
 // options: { version, endpoint, fetch, trace } — fetch and endpoint are for tests; version goes in build.a; trace: false keeps
 // no input in the trace (no taps, keys, buttons, resizes or focus), only page errors, page hide and show, and frame times.
+// also: a function giving one more sentence for the default notice in the page's language, for what a player may ask about this
+// game alone (Thankful Garden: the words you type are not recorded). The styled notices do not show it.
 export function lab(game, options = {}) {
   const none = { notice() {}, toggle() {}, retext() {}, start() {}, event() {}, end() {}, get on() { return false; }, sent: 0 };
   try { if (!/^[a-z0-9-]{1,40}$/.test(game) || !globalThis.crypto?.getRandomValues) return none; } catch { return none; }
@@ -673,7 +675,7 @@ export function lab(game, options = {}) {
     const root = p.shadowRoot ?? p.attachShadow({ mode: 'open' });
     if (!off) { root.replaceChildren(document.createElement('slot')); return; }
     const line = document.createElement('span'), link = privacyLink(); line.className = 'lab-stuck';
-    line.textContent = say('stuck') + ' '; link.textContent = say('privacy', true); link.href = say('href', true); root.replaceChildren(line, link);
+    line.textContent = say('stuck') + ' ' + (typeof options.also === 'function' ? options.also() + ' ' : ''); link.textContent = say('privacy', true); link.href = say('href', true); root.replaceChildren(line, link);
   } catch {} }
   function drawToggle(l) { try {
     if (!stuck()) { l.removeAttribute('data-stuck'); return; }
@@ -691,7 +693,7 @@ export function lab(game, options = {}) {
         width: 'max-content', maxWidth: 'min(560px, calc(100vw - 16px))', boxSizing: 'border-box', margin: '0', padding: '6px 12px', borderRadius: '14px',
         background: 'rgba(16,16,16,.86)', color: '#fff', opacity: '1', zIndex: '2147483000', textAlign: 'left', boxShadow: '0 2px 10px rgba(0,0,0,.35)' });
       made.styled.push(p); syncs.add(() => drawStyled(p));
-    } else { p.append(say('notice') + ' ', privacyLink()); drawPlain(p); syncs.add(() => drawPlain(p)); }
+    } else { p.append(say('notice') + ' '); if (typeof options.also === 'function') { const s = document.createElement('span'); s.className = 'lab-notice-also'; s.textContent = options.also() + ' '; p.append(s); } p.append(privacyLink()); drawPlain(p); syncs.add(() => drawPlain(p)); }
     parent.append(p); made.notices.push(p); noticed = p.isConnected;
     // A run the page started before its first notice (a game that starts play at load) keeps recording only if the
     // notice is in sight now; one started behind a hidden notice stays dark to its end.
@@ -720,6 +722,7 @@ export function lab(game, options = {}) {
       if (made.styled.includes(p)) continue;
       drawPlain(p);
       if (p.firstChild?.nodeType === 3 && kit('notice').includes(p.firstChild.data.trim())) p.firstChild.data = say('notice') + ' ';
+      const s = p.querySelector('.lab-notice-also'); if (s) s.textContent = options.also() + ' ';
       const a = p.querySelector('a'); if (a && kit('privacy').includes(a.textContent)) a.textContent = say('privacy');
       if (a && kit('href').includes(a.getAttribute('href'))) a.href = say('href');
     }
