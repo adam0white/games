@@ -9,7 +9,7 @@ import { words } from './touch-words.js';
 // place is not from why(), the colour of a word from effect(), a refusal from reply(), and the forecast from forecast() and next().
 //
 //   const p = playScreen(root, { lang, setting, onState, onEnd, onMenu, onEvent });
-//   lang: 'en' | 'tr', or a function that returns one. setting(name): 'sound' -> 'on' | 'off', 'motion' -> 'full' | 'still'.
+//   lang: 'en' | 'tr', or a function that returns one. setting(name): 'sound' -> 'on' | 'off', 'motion' -> 'full' | 'still', 'pace' -> 'calm' | 'quick'.
 //   onState(state) as soon as Play is pressed, so that a page closed during a film loses nothing. onEnd(state) after the film of the last play and 1.5 s to read its result, or at the next touch.
 //   onEvent(name, data): 'order' { k, order, cause }, 'refused' { order, code } (a place that is not possible), 'read', 'change', 'play', 'skip', 'goal' { side }, 'back', 'hint'.
 //   p.open(state, view)   view { kind, title, goal, line, team, guide, canBack, hints }. Texts may be strings or { en, tr }.
@@ -84,6 +84,8 @@ export function* solvable(s, seen = new Map()) {
 export function playScreen(root, opts = {}) {
   const lang = () => (typeof opts.lang === 'function' ? opts.lang() : opts.lang) || 'en', say = x => x == null ? '' : typeof x === 'object' ? x[String(lang()).slice(0, 2)] ?? x.en ?? '' : String(x);
   const setting = n => opts.setting?.(n), quiet = () => ['off', 'false', '0'].includes(String(setting('sound'))), event = (n, d) => { try { opts.onEvent?.(n, d); } catch (e) { console.error(e); } };
+  // The setting "Speed of a play", read at every film. Quick runs the film and the wait after the last play 1.7 times as fast; what is written stays as long.
+  const pace = () => setting('pace') === 'quick' ? 1.7 : 1;
   const media = matchMedia('(prefers-reduced-motion:reduce)'), calm = () => { const m = setting('motion'); return m === undefined || m === null ? media.matches : m === 'still' || m === false; };
   const snd = matchSound(() => !quiet());
   const box = document.createElement('div'); box.className = 'tch'; box.hidden = true;
@@ -107,7 +109,21 @@ export function playScreen(root, opts = {}) {
 
   // ----- the pitch: in 3D, or drawn from above where the browser has no WebGL 2 -----
   const settle = () => { const on = calm(); V?.calm(on); box.classList.toggle('still', on); };
-  function ready() { if (V) return; V = stage(canvas, { still:calm(), cue:cued }); if (!V) { V = flatStage($('flat'), { still:calm(), cue:cued }); flat = true; box.classList.add('flat'); } }
+  function ready() {
+    if (V) return; try { V = stage(canvas, { still:calm(), cue:cued }); } catch (e) { console.warn('no WebGL, the pitch is drawn', e?.message); }
+    if (!V) return drawn();
+    canvas.addEventListener('webglcontextlost', () => { lost = true; waitLost(); }); canvas.addEventListener('webglcontextrestored', () => { lost = false; clearTimeout(lostT); if (V && !flat) { was = ''; if (!stopped && !film) draw(); } });
+  }
+  const drawn = () => { V = flatStage($('flat'), { still:calm(), cue:cued }); flat = true; box.classList.add('flat'); };
+  // A phone may take the 3D picture away for a moment. If it is not back after two seconds in sight, the drawn pitch takes over: the same position, the same orders.
+  let lostT = 0, lost = false;
+  function waitLost() { clearTimeout(lostT); if (V && !flat && lost) lostT = setTimeout(() => { if (document.hidden) return document.addEventListener('visibilitychange', waitLost, { once:true }); toDrawn(); }, 2000); }
+  function toDrawn() {
+    if (!V || flat) return; const old = V; deaf(); hover = null;
+    try { old.finish(); } catch (e) { console.warn(e?.message); }      // a film that runs ends here, and its play counts once
+    drawn(); try { old.dispose(); } catch (e) { console.warn(e?.message); }
+    lens = []; was = ''; fit(); if (stopped) V.stop();
+  }
   function fit() {
     const w = board.clientWidth, h = board.clientHeight; if (!w || !h || !V) return; box2 = [w, h]; V.resize(w, h); lens = [];
     for (let q = 0; q < W * H; q++) {
@@ -142,6 +158,8 @@ export function playScreen(root, opts = {}) {
   // One that names a man of theirs is over once he does not get the ball any more.
   const tip = () => tips.find(x => x.i >= 0 ? F?.events.some(e => e.i === x.i && (e.t === 'cut' || e.t === 'robbed')) : !x.order || calls[x.k] === 'hold') ?? null;
   // The numbers of their arrows that a square lies on.
+  // Does one of theirs without a numbered arrow come to this square, as the orders stand now?
+  const comes = q => ['run','robbed','shield'].some(x => did(x, e => e.at === q && !(t.side === 1 && e.i === t.k)));
   const onArrow = q => t.side === 1 ? t.intent.acts.map((a, n) => a.act !== 'shoot' && a.path.includes(q) ? n + 1 : 0).filter(Boolean) : [];
   const shootRow = k => { for (let r = 0; r < H; r++) if (inRange({ ...t, pos:t.pos.map((p, i) => i === k ? sq(0, r) : p) }, k)) return r + 1; return H; };
   function placesOf(k) {
@@ -253,8 +271,10 @@ export function playScreen(root, opts = {}) {
       // The keeper moves after our ball, so the next shot meets him here.
       if (!over_all()) for (const e of F.events) if (e.t === 'run' && isKeeper(e.i)) ghosts.push({ id:'o' + e.i, square:e.at, tone:'them' });
       // Ours: what was asked, and in violet what a player does of his or her own will.
+      // A pass goes to where he stands when it comes. Somebody may push him away after that.
+      const meets = (k, x) => (F.events.find(e => ['pass','noline'].includes(e.t) && e.k === k && e.x === x) ?? F.events.find(e => ['move','tackle'].includes(e.t) && e.k === x))?.at ?? plan.pos[x];
       slots(plan).forEach(k => {
-        const asked = F.calls[k], does = F.acts[k], no = Boolean(F.asked[k].cause), from = P(k), aim = o => o === 'shoot' ? `theirgoal:${col(plan.pos[k])}` : passTo(o) >= 0 ? end.pos[passTo(o)] : +o;
+        const asked = F.calls[k], does = F.acts[k], no = Boolean(F.asked[k].cause), from = P(k), aim = o => o === 'shoot' ? `theirgoal:${col(plan.pos[k])}` : passTo(o) >= 0 ? meets(k, passTo(o)) : +o;
         if (no && asked !== 'hold') arrows.push({ from, to:aim(asked), style:'refused' });
         if (does === 'hold') return;
         const x = passTo(does), lost = x >= 0 && ev(e => (e.t === 'cut' || e.t === 'noline') && e.k === k), stuck = ev(e => e.t === 'stuck' && e.k === k);
@@ -294,7 +314,6 @@ export function playScreen(root, opts = {}) {
     if (film) { frame(); return; }
     places = sel >= 0 && !over_all() ? placesOf(sel) : []; pills = [];
     const pic = picture(), key = JSON.stringify(pic); if (key !== was) { was = key; V.show(pic); }
-    const danger = t.side === 0 ? t.intent.to.filter((q, i) => q !== t.opp[i]) : t.intent.to.filter((q, i) => q !== t.opp[i] && i !== t.k);
     cells.forEach((b, q) => {
       const k = t.pos.indexOf(q), i = t.opp.indexOf(q), m = places.find(x => x.q === q), n = onArrow(q), L = [], lo = k >= 0 || i >= 0 || m?.x >= 0; let h = '';
       const beside = list => list.some(p => row(p) === row(q) && Math.abs(col(p) - col(q)) === 1);
@@ -304,7 +323,7 @@ export function playScreen(root, opts = {}) {
         if (sel === k) L.push(T.chosen); if (calls[k] !== 'hold') L.push(T.order(T.does[passTo(calls[k]) >= 0 ? 'pass' : kind(t, k, calls[k])](...args(k, calls[k]))));
       } else if (i >= 0) { L.push(T.theirMan(i + 1) + ', ' + T.job[t.jobs[i]].toLocaleLowerCase(lang())); if (t.side === 1 && t.k === i) L.push(T.ball); h += badge(i, q); if (flat && !m && sel < 0) h += `<span class="mn${t.side === 1 && t.k === i ? ' b' : ''}">${T.job[t.jobs[i]]}</span>`; }
       else L.push(T.empty);
-      if (!over_all()) { for (const x of n) if (t.intent.acts[x - 1].at === q) L.push(T.numbered(x)); if (danger.includes(q)) L.push(k >= 0 && t.side === 0 && t.k === k ? T.red : T.comes); }
+      if (!over_all()) { for (const x of n) if (t.intent.acts[x - 1].at === q) L.push(T.numbered(x)); if (did('robbed', e => e.at === q && e.k === k)) L.push(T.red); else if (comes(q)) L.push(T.comes); }
       if (m && m.what !== 'hold') {
         h += `<span class="do ${m.tone}${hover?.order === m.order ? ' hot' : ''}${lo ? ' lo' : ''}${m.x >= 0 && beside(places.filter(x => x.what !== 'hold').map(x => x.q)) ? ' two' : ''}">${m.e.tone === 'no' ? '<s>✕</s>' : ''}${m.word}</span>`; pills.push({ m, x:lens[q].x, y:lo ? lens[q].t + (lens[q].b - lens[q].t) * .74 : lens[q].y });
         L.unshift(`${m.x >= 0 ? T.pass + ': ' + who(m.x) : m.word}${m.tone !== 'plain' ? ', ' + T.tone[m.tone] : ''}`);
@@ -440,7 +459,7 @@ export function playScreen(root, opts = {}) {
     if (h.i >= 0) return `${T.num(h.i + 1)}. ` + (t.side === 1 && t.k === h.i ? T.heCarries(theyScore(t) ? -1 : t.intent.acts.filter(a => a.act !== 'hold').length) : t.side === 1 ? isKeeper(h.i) ? T.keeperOff : T.jobOff : (t.jobs[h.i] === 'guard' && nobodyUp(h.i) ? T.guardBall : T.hisJob[t.jobs[h.i]]) + (isKeeper(h.i) && t.side === 0 && F?.events.some(e => e.t === 'run' && e.i === h.i) ? ' ' + T.keeperTip : ''));
     if (h.k >= 0) { const id = t.on[h.k]; return `${T.has(t.en[id], squad[id].max, t.hearts[id])} ${T.about[id](t.met.includes(squad[id].gift))}${t.sore[id] >= 0 ? T.soreAt(name(t.sore[id])) : ''}`; }
     if (h.goal === 'theirgoal') return T.goalUp; if (h.goal) return T.goalDown; if (h.q === null) return T.not.off();
-    const n = onArrow(h.q)[0]; if (n) return T.arrowOn(n, t.intent.acts[n - 1].act === 'pass', two() ? 2 : 1); if (t.intent.to.some((q, i) => q === h.q && t.opp[i] !== q)) return T.arrowTo;
+    const n = onArrow(h.q)[0]; if (n) return T.arrowOn(n, t.intent.acts[n - 1].act === 'pass', two() ? 2 : 1); if (comes(h.q)) return T.arrowTo;
     return T.grass(at(h.q));
   }
   function act(h) {      // a tap, or Enter on a square
@@ -473,7 +492,7 @@ export function playScreen(root, opts = {}) {
     if (sub) return answer(T.oneSub); if (!s.subs) return answer(T.noSubs);
     coming = coming === b ? -1 : b; snd.cue('press'); if (coming >= 0) hear(T.comeOn(name(t.bench[b])));
   }
-  const swapFilm = (off, on) => { snd.cue('change'); was = ''; draw(); if (calm()) return; const v = picture(), a = v.figures.find(f => f.id === 'p' + on), b = v.figures.find(f => f.id === 'p' + off); if (!a || !b) return; [a.square, b.square, a.bench, b.bench, a.ball, b.ball] = [null, a.square, b.bench, undefined, false, a.ball]; V.show(v); was = ''; V.play([{ do:'change', off:'p' + off, on:'p' + on }]).then(() => { was = ''; if (!film && !box.hidden) draw(); }); };
+  const swapFilm = (off, on) => { snd.cue('change'); was = ''; draw(); if (calm()) return; const v = picture(), a = v.figures.find(f => f.id === 'p' + on), b = v.figures.find(f => f.id === 'p' + off); if (!a || !b) return; [a.square, b.square, a.bench, b.bench, a.ball, b.ball] = [null, a.square, b.bench, undefined, false, a.ball]; V.show(v); was = ''; V.play([{ do:'change', off:'p' + off, on:'p' + on }], pace()).then(() => { was = ''; if (!film && !box.hidden) draw(); }); };
   function change(k, b) { const off = s.on[k], on = s.bench[b]; coming = -1; hover = null; sub = [k, b]; calls[k] = 'hold'; event('change', { off, on }); hear(T.changed(name(on), name(off))); swapFilm(off, on); }
   function undo() { const [k, b] = sub, on = s.on[k], off = s.bench[b]; sub = null; calls[k] = 'hold'; event('change', { off, on, undo:true }); swapFilm(off, on); }
 
@@ -517,7 +536,7 @@ export function playScreen(root, opts = {}) {
     sel = -1; coming = -1; plan(); const taughtPlay = Boolean(g), b = t, n = next(s, calls, sub), list = acted(b, n), r = story(b, n), goal = n.events.find(e => e.t === 'goal'), before = s.hearts, f = film = { n, at:performance.now(), score:s.goals, fresh:list.some(x => x.do === 'fresh') };
     if (!s.turn && !s.puzzle) snd.cue('whistle');
     clear(); tips = []; settle(); grid.classList.add('off'); over.innerHTML = ''; event('play', { sub, calls:calls.slice() }); if (calls.filter(c => c !== 'hold').length > 1) several++; try { opts.onState?.(n); } catch (e) { console.error(e); } if (film !== f) return; frame();
-    V.play(list).then(() => {
+    V.play(list, pace()).then(() => {
       if (film !== f) return; if (goal) net(goal.side ? 'them' : 'us');
       const more = [];
       n.hearts.forEach((x, id) => { if (x !== before[id] && !taughtPlay) heartDue = true, more.push(`${name(id)} ♥${x > before[id] ? '+' : '−'}${Math.abs(x - before[id])}.`); });
@@ -527,7 +546,7 @@ export function playScreen(root, opts = {}) {
       past.push(s); s = n; seek(); sub = null; calls = []; film = null; was = ''; grid.classList.remove('off'); hush(goal ? calm() ? 900 : 500 : 0);
       head = { tone:r.tone, text:tell(T, r, true), why:f.fresh && r.key === 'goal' ? T.why.fresh(name(r.p)) : T.why[r.why](r.p < 0 ? '' : name(r.p)), more:more.join(' '), story:r };
       draw(); hear(`${head.text} ${head.why} ${head.more}`); clearTimeout(gone); gone = setTimeout(() => { if (head) { head = null; frame(); } }, 4500);
-      if (n.outcome) { snd.cue(n.puzzle ? n.outcome === 'won' ? 'won' : 'ask' : 'fulltime'); snd.crowd(n.outcome === 'won' ? .8 : .1, 1); ending = { n, t:stopped ? 0 : setTimeout(endNow, 1500) }; } else if (goal) setTimeout(() => { if (s === n && !film && !box.hidden) snd.cue('whistle'); }, calm() ? 0 : 1000);      // they walk back first
+      if (n.outcome) { snd.cue(n.puzzle ? n.outcome === 'won' ? 'won' : 'ask' : 'fulltime'); snd.crowd(n.outcome === 'won' ? .8 : .1, 1); ending = { n, t:stopped ? 0 : setTimeout(endNow, 1500 / pace()) }; } else if (goal) setTimeout(() => { if (s === n && !film && !box.hidden) snd.cue('whistle'); }, calm() ? 0 : 1000);      // they walk back first
     });
   }
   // The page hears of the end when the last result has been on the pitch long enough to read, or at the next touch.
@@ -541,6 +560,7 @@ export function playScreen(root, opts = {}) {
   const local = e => { const b = board.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   let lifted = -1e9, inBubble = false;
   const letGo = () => { clearTimeout(D?.timer); D = null; };      // with its timer: it may not read a position that is gone
+  const deaf = () => { if (!D) return; clearTimeout(D.timer); D = { id:D.id, dead:true }; hover = null; };      // a key or a second finger did something: the finger that is still down gives no order any more
   function down(e) {
     if (!s || e.button > 0 || !e.isPrimary) return; letGo();      // a first finger while one is held means that its end was lost
     snd.unlock(); if (ending) { D = { id:e.pointerId, dead:true }; ended = performance.now(); endNow(); return; }
@@ -553,7 +573,7 @@ export function playScreen(root, opts = {}) {
     const h = under(x, y), g = sel >= 0 ? target(h) : null; D = { id:e.pointerId, x, y, h, was:sel, mine:h.k >= 0 && !h.m ? h.k : -1, g };
     if (D.mine >= 0 && sel < 0 && coming < 0) { const gd = guide(); if (!gd || gd.k === undefined || gd.k === D.mine) { sel = D.mine; taught++; D.fresh = true; snd.cue('press'); } }
     try { board.setPointerCapture?.(e.pointerId); } catch {}
-    D.timer = setTimeout(() => { if (!D || D.drag) return; D.held = true; look = -1; const m = D.g?.m; note = m && m.order !== 'hold' ? sentence(sel, m) : D.g?.fork ? D.g.fork.text : D.g?.o && D.h.k < 0 ? reason(sel, D.g.o).text : about(D.h); if (D.h.k >= 0 && !(m && m.order !== 'hold')) note = `${who(D.h.k)}. ${note}`; if (m && m.order !== 'hold') hover = m; event('read'); hear(note); draw(); }, 450);
+    D.timer = setTimeout(() => { if (!D || D.drag || D.dead) return; D.held = true; look = -1; const m = D.g?.m; note = m && m.order !== 'hold' ? sentence(sel, m) : D.g?.fork ? D.g.fork.text : D.g?.o && D.h.k < 0 ? reason(sel, D.g.o).text : about(D.h); if (D.h.k >= 0 && !(m && m.order !== 'hold')) note = `${who(D.h.k)}. ${note}`; if (m && m.order !== 'hold') hover = m; event('read'); hear(note); draw(); }, 450);
     draw();
   }
   function move(e) {
@@ -573,7 +593,7 @@ export function playScreen(root, opts = {}) {
     const d = D; D = null; owed = true; lifted = performance.now(); clearTimeout(d.timer); if (d.dead || film) return;
     if (d.bench !== undefined) {
       if (!d.drag) { pickBench(d.bench); draw(); return; } hover = null; const k = d.h2?.k ?? -1;
-      if (d.idle) { pickBench(d.bench); draw(); return; } if (k >= 0) change(k, coming); else { answer(T.comeOn(name(s.bench[coming]))); } draw(); return;
+      if (d.idle) { pickBench(d.bench); draw(); return; } if (k >= 0) change(k, d.bench); else { answer(T.comeOn(name(s.bench[d.bench]))); } draw(); return;
     }
     if (d.held && !d.drag) { hover = null; if (d.fresh) sel = -1; draw(); return; }        // reading gives no order; the sentence stays until the next touch
     if (d.drag) {
@@ -584,7 +604,7 @@ export function playScreen(root, opts = {}) {
     if (d.fresh) { hear(T.choose(who(sel))); draw(); return; }
     act(d.h); draw();
   }
-  function drop(e) { if (!D || e.pointerId !== D.id) return; letGo(); hover = null; coming = -1; note = ''; draw(); }
+  function drop(e) { if (!D || e.pointerId !== D.id) return; const dead = D.dead; letGo(); if (dead) return; hover = null; coming = -1; note = ''; draw(); }
   box.addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', lift); addEventListener('pointercancel', drop);
   board.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -593,7 +613,7 @@ export function playScreen(root, opts = {}) {
   let owed = false;
   const ofFinger = e => { const mine = owed && e.detail !== 0 && performance.now() - lifted < 600; owed = false; return mine; };
   box.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b || !s || performance.now() - ended < 500 || endNow()) return;
+    const b = e.target.closest('button'); if (!b || !s || performance.now() - ended < 500 || endNow()) return; deaf();
     const byHand = ofFinger(e);
     if (b === $('menu')) { opts.onMenu?.(); return; } if (b === go) { film ? skip() : play(); return; } if (b === $('back')) { back(); return; }
     if (film) return skip();
@@ -610,7 +630,7 @@ export function playScreen(root, opts = {}) {
     act({ m:null, k:q === null ? -1 : t.pos.indexOf(q), i:q === null ? -1 : t.opp.indexOf(q), q, goal:q === null ? 'theirgoal' : null, bench:-1 }); draw(); if ((fork || standing() >= 0) && e.detail === 0) box.querySelector('.ask button')?.focus();
   });
   box.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && (sel >= 0 || coming >= 0 || fork || toast || note)) { clear(); sel = coming = -1; hover = null; draw(); e.stopPropagation(); return; }
+    if (e.key === 'Escape' && (sel >= 0 || coming >= 0 || fork || toast || note)) { deaf(); clear(); sel = coming = -1; hover = null; draw(); e.stopPropagation(); return; }
     const at = e.target.dataset?.at, d = { ArrowUp:[0,1], ArrowDown:[0,-1], ArrowLeft:[-1,0], ArrowRight:[1,0] }[e.key]; if (at === undefined || !d) return; e.preventDefault();
     if (at === 'goal') { if (d[1] < 0) cells[sq(t.side === 0 ? col(t.pos[t.k]) : 1, H - 1)].focus(); return; }
     const c = col(+at) + d[0], r = row(+at) + d[1]; if (r === H) goalB.focus(); else if (c >= 0 && c < W && r >= 0) cells[sq(c, r)].focus();
@@ -619,7 +639,7 @@ export function playScreen(root, opts = {}) {
   // ----- outside -----
   const stopFilm = () => { if (ending) { clearTimeout(ending.t); ending = null; } if (film) { film = null; V.finish(); grid.classList.remove('off'); } clearTimeout(gone); hush(0); };
   const wakeUp = () => { if (!stopped) return; stopped = false; V?.go(); was = ''; };
-  function go_() { if (!stopped) return; wakeUp(); fit(); draw(); if (ending) ending.t = setTimeout(endNow, 1500); }
+  function go_() { if (!stopped) return; wakeUp(); fit(); draw(); if (ending) ending.t = setTimeout(endNow, 1500 / pace()); }
   function stop() { if (stopped || !V) return; if (film) V.finish(); if (ending) clearTimeout(ending.t); letGo(); stopped = true; V.stop(); snd.rest(); }
   // The states before the saved plays, when they lead to this one.
   const before = (state, v) => { const h = v.history ?? opts.history, list = typeof h === 'function' ? h(state) : h; return Array.isArray(list) && list.length && list.at(-1)?.turn === state.turn - 1 ? list.slice() : []; };
@@ -633,15 +653,15 @@ export function playScreen(root, opts = {}) {
     box.hidden = false; T = words(lang()); ready(); stopFilm(); wakeUp(); ended = -1e9; letGo(); clear(); view = v; s = state; past = before(s, v); first = past[0]?.turn ?? s.turn; sub = null; calls = []; sel = coming = -1; hover = null; tips = []; was = ''; seek();
     for (const id of ['go','back']) $(id).disabled = false; settle(); plan(); fit(); draw(); $('score').classList.remove('hit');
   }
-  function back() { if (film || ending || !past.length) return false; wakeUp(); clear(); for (let n = backBy(); n > 0; n--) s = past.pop(); seek(); sub = null; calls = []; sel = coming = -1; hover = null; tips = []; was = ''; hush(0); snd.cue('press'); draw(); event('back'); hear(idle()); return s; }
+  function back() { if (film || ending || !past.length) return false; wakeUp(); deaf(); clear(); for (let n = backBy(); n > 0; n--) s = past.pop(); seek(); sub = null; calls = []; sel = coming = -1; hover = null; tips = []; was = ''; hush(0); snd.cue('press'); draw(); event('back'); hear(idle()); return s; }
   function hint(x) {
     const list = Array.isArray(x) ? x : typeof x === 'object' ? [x] : s && s.turn === first ? [view.hints?.[x - 1]] : []; if (!list.length || !list[0] || !s || film || over_all()) return false;
-    clear(); sel = coming = -1; hover = null; tips = list.map(h => { const k = h.k ?? -1; return { k, i:h.i ?? -1, order:h.order !== undefined && k >= 0 ? String(h.order) : null, text:h.text || (k >= 0 ? T.choose(who(k)) : '') }; }); draw(); hear(say(tip()?.text)); event('hint'); return true;
+    deaf(); clear(); sel = coming = -1; hover = null; tips = list.map(h => { const k = h.k ?? -1; return { k, i:h.i ?? -1, order:h.order !== undefined && k >= 0 ? String(h.order) : null, text:h.text || (k >= 0 ? T.choose(who(k)) : '') }; }); draw(); hear(say(tip()?.text)); event('hint'); return true;
   }
   return {
-    open, back, backBy, hint, stop, go:go_, state:() => s, busy:() => Boolean(film || ending), refresh() { if (!s) return; T = words(lang()); settle(); clear(); hover = null; was = ''; draw(); },
+    open, back, backBy, hint, stop, go:go_, state:() => s, busy:() => Boolean(film || ending), refresh() { if (!s) return; T = words(lang()); settle(); deaf(); clear(); hover = null; was = ''; draw(); },
     close() { stopFilm(); stop(); letGo(); box.hidden = true; },
-    dispose() { clearTimeout(searchT); search = null; stopFilm(); letGo(); snd.rest(); watch.disconnect(); removeEventListener('pointermove', move); removeEventListener('pointerup', lift); removeEventListener('pointercancel', drop); V?.dispose(); V = null; box.remove(); },
+    dispose() { clearTimeout(searchT); clearTimeout(lostT); search = null; stopFilm(); letGo(); snd.rest(); watch.disconnect(); removeEventListener('pointermove', move); removeEventListener('pointerup', lift); removeEventListener('pointercancel', drop); V?.dispose(); V = null; box.remove(); },
     // For checks: what is planned and shown now.
     peek:() => ({ calls:calls.slice(), sub, sel, coming, bubble:standing(), fork:fork ? [fork.k, fork.x] : null, backBy:backN, places:places.map(m => m.order), film:Boolean(film), head, toast:toast?.text ?? '', note, stopped, tip:tip(), stats:V?.stats?.() ?? null, drawn:was ? JSON.parse(was) : null, where:V?.where?.(), seen:V?.seen?.() ?? null, spots:lens }),
   };

@@ -175,7 +175,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   // cue(name, side) is called at the moment a film touches the ball or a man: 'run', 'pass', 'shot', 'tackle', 'cut', 'shield', 'save', 'net', 'no'. A film cut short stays silent.
   let mute = false, hoot = 0; const tell = (name, side) => { if (mute) return; if (side === 'us' && ['tackle','cut','shield'].includes(name)) hoot = .9; cue(name, side); };      // hoot: seconds left of the crowd's joy at a ball won or kept
   const gl = canvas.getContext('webgl2', { antialias:true, alpha:false, powerPreference:'high-performance' });
-  if (!gl) return null;
+  if (!gl || gl.isContextLost()) return null;      // a lost one can be handed out, too
   const R = new T.WebGLRenderer({ canvas, context:gl, antialias:true }), scene = new T.Scene(), cam = new T.PerspectiveCamera(17, 1, 5, 90);
   let ratio = Math.min(2, globalThis.devicePixelRatio || 1);
   R.setPixelRatio(ratio); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap; R.info.autoReset = true;
@@ -639,7 +639,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   };
   CLIP.stolen = CLIP.tackle;
   const TOGETHER = new Set(['move','stuck','shake','tackle','stolen']), names = s => [s.id, s.on, s.by, s.off, s.from].filter(x => x !== undefined);
-  function play(list) {
+  function play(list, pace = 1) {
     if (!list.length) { finish(); return Promise.resolve(); }
     finish(); freeze = 0; fresh = null; marksOff(); for (const f of people.values()) { if (f.go) { f.x = f.go.x; f.z = f.go.z; f.go = null; } f.chosen = false; }
     let t = 0, from = 0, group = [], last = null; const clips = [], steps = list.map(s => ({ ...s }));
@@ -650,7 +650,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       const c = CLIP[s.do](s, i, steps); clips.push(Object.assign(c, { at:from, on:false, over:false })); t = Math.max(t, from + c.d); group.push(...names(s)); last = { do:s.do, side };
     }
     const cap = (steps.some(s => s.do === 'goal') ? 3.2 : 1.6) + (steps.some(s => s.do === 'fresh') ? .6 : 0) + (steps.some(s => s.do === 'change') ? .8 : 0);
-    let done; const promise = new Promise(r => done = r); T0 = 0; cut = { clips, total:t, rate:Math.max(1, t / cap), done, hold:0 }; film = promise; seats(); wake();
+    let done; const promise = new Promise(r => done = r); T0 = 0; cut = { clips, total:t, rate:Math.max(1, t / cap) * pace, done, hold:0 }; film = promise; seats(); wake();
     if (still) { const c = cut; for (const x of clips) run(x, 1, 0); cut = { ...c, clips:[], hold:.3, total:0, rate:1 }; ball.free = steps.some(s => s.do === 'goal') || ball.free; draw(0); if (!manual) setTimeout(() => { if (cut?.done === done) finish(); }, 300); }
     return promise;
   }

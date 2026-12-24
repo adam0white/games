@@ -154,7 +154,7 @@ li:nth-child(2n)>.band{background:var(--grass2)}
 #prefs .setting{margin:0 0 12px}#prefs .setting button{margin:5px 7px 0 0;min-width:84px}#prefs .on{background:var(--mint);color:var(--ink)}
 /* On a small phone the waiting moment takes the place of the picture, so the recording notice stays whole. */
 #path.page{padding-bottom:max(6px,env(safe-area-inset-bottom))}
-@media(max-height:690px){#path:has(#momentGo:not([hidden]),#dailyOld:not([hidden]),#chapters>:nth-child(7),#dailyNote:not(:empty)) #scene{display:none}}
+@media(max-height:690px){#path:has(#momentGo:not([hidden]),#giftGo:not([hidden]),#dailyOld:not([hidden]),#chapters>:nth-child(7),#dailyNote:not(:empty)) #scene{display:none}}
 
 /* the moments: the six captains, then the six positions of one of them */
 #moments.on{min-height:100svh}#findGo{position:sticky;bottom:8px;margin-top:auto;min-height:50px}

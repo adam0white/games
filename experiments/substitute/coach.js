@@ -17,7 +17,7 @@ import * as path from './path.js';
 import { playScreen, story, tell } from './touch.js';
 import { words as pitchWords } from './touch-words.js';
 import { person, captain, ball, cup, lock } from './coach-figures.js';
-import { makeSave, oldClub, resumed, rulesOf, RULES, KEY, CUPS } from './save.js';
+import { makeSave, oldClub, resumed, rulesOf, stateOf, RULES, KEY, CUPS } from './save.js';
 import { tables } from './coach-words.js';
 
 const $ = id => document.getElementById(id);
@@ -310,6 +310,7 @@ function describe(r) {
     hints:(st.hints ?? []).map(h => h.text ? { ...h, text:say(h.text) } : h), canBack:st.kind === 'puzzle' };
 }
 function openRun(r, s = r.from, note = '') {
+  if (!r.moves.length) r.no = [...new Set([...r.no ?? [], ...save.data.no[r.slot] ?? []])];      // refused before the first play, and the page was opened again
   run = r; ended = null; film = false; warn(note || (save.stuck ? 'storage' : ''));
   r.send = r.moves.length ? r.send === true : Boolean(rec?.on);
   words2(); show('play');
@@ -361,32 +362,34 @@ function onEvent(name, data) {
   if (name === 'order' && data?.cause) said(run, data.id + '.' + data.cause);
   if (name === 'back') { const how = save.keep(run, view.state()); if (how !== 'kept') elsewhere(how); }
 }
-// Every order that somebody refused in this run, once each: 'person.cause'. Kept at once, not only with the next play: a reload does not take a no back.
+// Every order that somebody refused in this run, once each: 'person.cause'.
 function said(r, no) {
   if (r.no?.includes(no)) return;
-  r.no = [...r.no ?? [], no]; const { uid:id, slot } = r;
-  save.update(d => { const x = d.open[slot]; if (x?.uid === id && !x.no?.includes(no)) x.no = [...x.no ?? [], no]; });
+  r.no = [...r.no ?? [], no]; save.refuse(r, no);
 }
 
 // The result counts at once, on the play that brings it: the end of the run and everything it brings are one write. The card comes after the film.
 // early: how many plays were left when the match was stopped, 0 when it was played out. played: the match without the plays nobody gave orders for.
-function settle(s, early = 0, played = s) {
+// search: whether the card of this match looks for its moment. Until that is done the save says so (`look`), because a reload can come during the last film.
+function settle(s, early = 0, played = s, search = true) {
   const r = run, before = people(), was = { daily:dailyOpen(), sore:save.data.p.sore.slice(), done:Boolean(r.kind === 'step' && isDone(r.step)) };
-  const marks = r.kind === 'daily' ? marksOf(r.from, s.moves) : [], own = earned(r, s); let got = null;
-  const how = save.close(r, d => {
-    let news = [];
-    if (r.kind === 'step') { const out = path.finish(d.p, r.step, s, r.no); d.p = out.p; news = out.news ?? []; if (s.outcome === 'won' && d.moment?.step === r.step && !d.moment.solved) { d.moment = null; dropRun(d); } }
-    if (r.kind === 'find' && s.outcome === 'won' && !d.found.includes(r.find)) d.found.push(r.find);
-    if (r.kind === 'moment' && s.outcome === 'won' && d.moment && belongs(r, d.moment)) d.moment = pays(d.p, r.step) ? { ...d.moment, solved:true } : null;
-    if (r.kind === 'daily') { d.days[r.day] ??= { goals:s.goals, outcome:s.outcome, marks }; if (s.outcome === 'won') d.days[r.day].won = true; }      // the first result stays; a win later that day, or on a later day, counts for the trophy
-    const cups = [...own, ...(r.kind === 'daily' && Object.values(d.days).filter(x => x.won || x.outcome === 'won').length >= 3 ? ['days'] : []), ...(r.kind === 'find' ? findCups(d.found) : [])].filter(c => !d.cups.includes(c));
+  const marks = r.kind === 'daily' ? marksOf(r.from, s.moves) : [], won = s.outcome === 'won', of = r.kind === 'moment' ? save.data.moment : null; let got = null;
+  const look = search && r.kind === 'step' && !r.from.puzzle && !was.done ? { uid:r.uid, step:r.step, tries:r.tries, send:r.send, from:r.from, moves:played.moves, outcome:played.outcome } : null;
+  const how = save.close(r, (d, { no, again }) => {
+    let news = []; const own = earned({ ...r, no }, s);
+    if (r.kind === 'step') { const out = won || !again ? path.finish(d.p, r.step, s, no) : { p:d.p }; d.p = out.p; news = out.news ?? []; if (won && d.moment?.step === r.step) { d.moment = null; dropRun(d); } if (look) d.look = look; }
+    if (r.kind === 'find' && won && !d.found.includes(r.find)) d.found.push(r.find);
+    if (r.kind === 'moment' && won && of && belongs(r, of)) { if (d.moment?.uid === of.uid) d.moment = null; if (pays(d.p, r.step) && !d.over.includes(of.uid) && !d.owed.some(o => o.uid === of.uid)) d.owed.push({ ...of, solved:true }); }
+    if (r.kind === 'daily') { d.days[r.day] ??= { goals:s.goals, outcome:s.outcome, marks }; if (won) { d.days[r.day].won = true; if (d.won.length < 3 && !d.won.includes(r.day)) d.won.push(r.day); } }      // the first result stays; a win later that day, or on a later day, counts for the trophy
+    const cups = [...own, ...(r.kind === 'daily' && d.won.length >= 3 ? ['days'] : []), ...(r.kind === 'find' ? findCups(d.found) : [])].filter(c => !d.cups.includes(c));
     d.cups.push(...cups); got ??= { news, cups };
   });
   if (how !== 'kept') return elsewhere(how);
+  if (r.kind === 'daily' && r.day === linked) linkUsed = true;
   ended = { r, s, played, ...got, early, first:!was.done, joined:people().filter(i => !before.includes(i)), dailyNew:!was.daily && dailyOpen() && dailyBegun(), sore:was.sore, moment:null, looking:false };
 }
-// Whether a solved moment of this match still gives somebody a heart.
-const pays = (p, id) => path.people(p).some(i => path.easeWith(p, id, i).hearts[i] > p.hearts[i]);
+// Whether a solved moment of this match brings a heart: once for each match, and only while the match is still to be won. Who gets it can wait (`owed`).
+const pays = (p, id) => stepOf(id)?.kind === 'match' && !p.done.includes(id) && !p.eased.includes(id);
 function states(from, moves) { let s = from; return moves.map(m => (s = play(s, m))); }
 function marksOf(from, moves) { let g = from.goals; return states(from, moves).map(s => { const m = s.goals[0] > g[0] ? 'hit' : s.goals[1] > g[1] ? 'near' : 'miss'; g = s.goals; return m; }); }
 function earned(r, s) {
@@ -506,7 +509,7 @@ function playOn() { if (!current()) return; log(run, 'early', { on:true }); word
 // Ends the match here. Then its card, or whatever the pressed button is for.
 function stopHere(then = null) {
   if (!current()) return;
-  const now = view.state(), end = verdict?.uid === run.uid && verdict.value !== 'won' ? null : stillWon(now), s = end ?? certain(now); log(run, 'early', { on:false }); settle(s, now.limit - now.turn, end ? { ...now, outcome:'won' } : s);
+  const now = view.state(), end = verdict?.uid === run.uid && verdict.value !== 'won' ? null : stillWon(now), s = end ?? certain(now); log(run, 'early', { on:false }); settle(s, now.limit - now.turn, end ? { ...now, outcome:'won' } : s, !then);
   if (!ended) return;
   if (!then) return onEnd(s);
   view.close(); record(); then();
@@ -521,7 +524,7 @@ function onEnd(s) {
   if (!ended || ended.told) return;
   if (!s.puzzle || s.outcome === 'won') view?.close();      // a lost puzzle can still go back one play
   record();
-  if (ended.r.kind === 'step' && !ended.r.from.puzzle && ended.first && wantsMoment(ended.r)) look(ended);
+  if (ended.r.kind === 'step' && !ended.r.from.puzzle && ended.first) wantsMoment(ended.r) ? look(ended) : looked(ended.r);
   drawEnd();
 }
 function record() {
@@ -532,17 +535,26 @@ function record() {
 }
 // One position of a match that could have gone better, offered once for each match until it is solved. The search can take longer than
 // a frame (inSlices). The card is there from the first slice on; the button joins when it is found.
-const wantsMoment = r => !(save.data.p.eased ?? []).includes(r.step) && !save.data.moment?.solved;
-const keepMoment = (r, found) => { const m = { uid:uid(), step:r.step, send:r.send, ...found }; save.update(d => { if (d.moment?.solved || d.moment?.uid === m.uid || d.over.includes(m.uid)) return; d.moment = m; dropRun(d); }); return m; };
+const wantsMoment = r => !(save.data.p.eased ?? []).includes(r.step) && !save.data.owed.some(o => o.step === r.step);
+// Its id comes from the match, so two pages that search the same match find one moment and not two.
+const keepMoment = (r, found) => { const m = { uid:'m' + r.uid, step:r.step, send:r.send, ...found }; save.update(d => { if (d.look?.uid === r.uid) d.look = null; if (d.moment?.uid === m.uid || d.over.includes(m.uid) || d.owed.some(o => o.step === m.step)) return; d.moment = m; dropRun(d); }); return m; };
+const looked = r => save.update(d => { if (d.look?.uid === r.uid) d.look = null; });
+// The match whose last film a reload cut short: it is searched when the page opens.
+function lookAgain() {
+  const x = save.data.look; if (!x) return;
+  if (rulesOf(x.from) !== RULES || !wantsMoment(x)) return looked(x);
+  let played; try { played = { ...stateOf(x), outcome:x.outcome }; } catch (error) { console.error(error); return looked(x); }
+  look({ r:x, played, late:true });
+}
 let looks = 0;
 function look(mine) {
   const { r, played } = mine, nth = ++looks;
-  let g = null; try { g = path.searchMoment(played); } catch (error) { console.error(error); return; }
+  let g = null; try { g = path.searchMoment(played); } catch (error) { console.error(error); return looked(r); }
   inSlices(g, () => nth === looks, (found, late) => {      // a later match may have ended since
     mine.looking = false;
-    if (found && wantsMoment(r)) mine.moment = keepMoment(r, found);
+    if (found && wantsMoment(r)) mine.moment = keepMoment(r, found); else looked(r);
     log(r, 'moment', { step:r.step, try:r.tries, offered:Boolean(mine.moment), aim:mine.moment?.aim, turn:mine.moment?.turn });
-    if (!late) return;
+    if (!late && !mine.late) return;
     if (ended === mine && screen === 'end') drawMoment(); else if (screen === 'path') drawMomentGo();
   }, () => { mine.looking = true; });
 }
@@ -608,7 +620,7 @@ function drawEnd() {
   text('outcome', puzzle ? t(won ? 'solved' : 'notSolved') : t(s.outcome)); $('third').disabled = false; $('third').className = '';
   text('score', puzzle ? '' : `${s.goals[0]} : ${s.goals[1]}`); hide('score', puzzle);
   hide('scorers', !goals.length); text('scorers', goals.length ? t('scorers', { list:goals.map(g => t('inPlayN', { name:nameOf(g.id), n:g.n })).join(', ') }) : '');
-  text('report', (ended.early ? t('stoppedWith', { k:playsWord(ended.early) }) + ' ' : '') + (won ? [puzzle ? '' : beaten(r, s), r.kind === 'step' && !ended.early ? say(st.win) : r.kind === 'find' && findOf(r.find).win ? say(findOf(r.find).win) : r.kind === 'moment' && r.aim ? t(r.aim === 'score' ? 'momentSolvedGoal' : 'momentSolvedStop') : ''].filter(Boolean).join(' ') : puzzle ? lastPlay(r, s) + (r.kind === 'step' ? ' ' + t('goalWas', { goal:say(st.goal) }) : '') : [r.kind === 'step' ? t(s.outcome === 'drew' ? 'drewNote' : 'lossFree') : '', turning(r, s), r.kind === 'daily' ? t('turnTip') : ''].filter(Boolean).join(' ')));
+  text('report', (ended.early ? t('stoppedWith', { k:playsWord(ended.early) }) + ' ' : '') + (won ? [puzzle ? '' : beaten(r, s), r.kind === 'step' && !ended.early ? say(st.win) : r.kind === 'find' ? foundWord(r, s) : r.kind === 'moment' && r.aim ? t(r.aim === 'score' ? 'momentSolvedGoal' : 'momentSolvedStop') : ''].filter(Boolean).join(' ') : puzzle ? lastPlay(r, s) + (r.kind === 'step' ? ' ' + t('goalWas', { goal:say(st.goal) }) : '') : [r.kind === 'step' ? t(s.outcome === 'drew' ? 'drewNote' : 'lossFree') : '', turning(r, s), r.kind === 'daily' ? t('turnTip') : ''].filter(Boolean).join(' ')));
   const dots = won && ch && !isLast(ch);      // the way through the chapter, so only when a step of it is done
   hide('endDots', !dots); $('endDots').replaceChildren(...(dots ? dotsOf(ch, ch.steps.map(id => markOf(id, next))) : []));
   // The one who joins stands in front and speaks. After the last team everybody comes, with the cup.
@@ -624,7 +636,7 @@ function drawEnd() {
   tomorrow($('tomorrow'), { on:r.kind === 'daily', zone:'utc', day:r.day, lang });
   const replay = t(puzzle ? 'tryAgain' : 'playAgain');
   if (r.kind === 'moment') {
-    if (won && save.data.moment?.solved) return giveHeart(r);
+    if (won && owedOf(r)) return giveHeart(r);
     if (won) return onward(r);
     backOrAgain(r, s, replay); button('third', t('momentSkip'), () => { dropMoment(r); enter(r.step); });
   } else if (r.kind === 'find') {
@@ -671,38 +683,48 @@ function openMoment(note = '', tries = 0) {
   save.sync(); if (save.data.open.moment) { const r = save.data.open.moment; if (!save.data.moment || !belongs(r, save.data.moment)) save.update(dropRun); }
   const m = save.data.moment, going = save.data.open.moment;
   if (!m) return drawPath(note && t(note));
-  if (m.solved) {      // solved earlier, and nobody has been given the heart yet
-    if (!pays(save.data.p, m.step)) { dropMoment(); return drawPath(); }
-    ended = { r:{ kind:'moment', step:m.step, aim:m.aim, turn:m.turn, from:m.state, send:m.send }, s:{ ...m.state, outcome:'won' }, news:[], cups:[], joined:[], told:true }; run = null; return drawEnd();
-  }
   if (going && going.uid !== run?.uid) return resume(going);
   if (rulesOf(m.state) !== RULES) { dropMoment(); return drawPath(t('oldMoment')); }
   openRun({ uid:uid(), slot:'moment', kind:'moment', of:m.uid, step:m.step, aim:m.aim, turn:m.turn, tries:tries + 1, from:m.state, moves:[] }, m.state, note);
 }
 function dropMoment() { const id = save.data.moment?.uid; save.update(d => { if (id && d.moment?.uid === id) { d.over.push(id); d.moment = null; dropRun(d); } }); }
 function drawMomentGo() {
-  const m = save.data.moment, heart = m && pays(save.data.p, m.step);
-  hide('momentGo', !m || (m.solved && !heart)); if (m) text('momentGo', (heart ? '♥ ' : '') + t(m.solved ? 'momentGift' : isDone(m.step) ? 'momentExtra' : 'momentWaits'));
+  const m = save.data.moment, heart = m && pays(save.data.p, m.step), gift = save.data.owed[0];
+  hide('giftGo', !gift); if (gift) text('giftGo', '♥ ' + t('momentGift'));
+  hide('momentGo', !m); if (m) text('momentGo', (heart ? '♥ ' : '') + t(isDone(m.step) ? 'momentExtra' : 'momentWaits'));
   // From a match that was not won it comes first. From a match that was won it is an extra: below the way on, and not in the colour of a fault.
-  const extra = Boolean(m && !m.solved && isDone(m.step)); $('momentGo').className = extra ? 'slim' : 'slim moment'; $(extra ? 'extra' : 'waiting').append($('momentGo'));
+  const extra = Boolean(m && isDone(m.step)); $('momentGo').className = extra ? 'slim' : 'slim moment'; $(extra ? 'extra' : 'waiting').append($('momentGo'));
 }
 // After a solved moment: its match again while that is not won, else the next step of the path.
 function onward(r) {
   const next = isDone(r.step) ? nextId() : r.step;
   button('next', next === r.step ? t('playAgain') : next ? t('next', { title:titleOf(stepOf(next)) }) : t('toPath'), () => next ? enter(next) : drawPath()); hide('toPath', !next);
 }
+// The heart a solved moment owes: of the one just solved, or of the one the path asked about.
+const owedOf = r => save.data.owed.find(o => o.uid === r.of) ?? (r.of ? null : save.data.owed.find(o => belongs(r, o)) ?? null);
+// It waits in the save until somebody gets it, also over a reload and over later matches.
+function openGift() {
+  save.sync(); const m = save.data.owed[0]; if (!m) return drawPath();
+  ended = { r:{ kind:'moment', of:m.uid, step:m.step, aim:m.aim, turn:m.turn, from:m.state, send:m.send }, s:{ ...m.state, outcome:'won' }, news:[], cups:[], joined:[], told:true }; run = null; drawEnd();
+}
+$('giftGo').onclick = () => openGift();
 function giveHeart(r) {
-  // The solved moment is saved, so after a reload the path still asks who gets the heart.
-  const { uid:id, step } = save.data.moment; hide('gift', false); button('next', ''); button('second', ''); hide('toPath', true);
-  $('gifts').replaceChildren(...people().slice().sort((a, b) => a - b).map(i => {
-    const b = live('button', 'gift-' + i, undefined, () => {
-      let given = false;
-      save.update(d => { if (d.moment?.uid !== id) return; d.p = path.easeWith(d.p, step, i); d.over.push(id); d.moment = null; given = true; });
-      log(r, 'moment', { given:i });
-      hide('gift', true); hide('toPath', false); text('report', given ? t('momentGiven', { name:nameOf(i) }) : t('over'));
-      button('second', ''); onward(r); $('next').focus({ preventScroll:true });
+  const { uid:id, step } = owedOf(r), full = i => save.data.p.hearts[i] >= HEARTS, here = people().slice().sort((a, b) => a - b);
+  const close = words => { hide('gift', true); hide('toPath', false); text('report', words); button('second', ''); onward(r); $('next').focus({ preventScroll:true }); };
+  if (here.every(full)) { save.update(d => { d.owed = d.owed.filter(o => o.uid !== id); if (!d.over.includes(id)) d.over.push(id); }); return close(t('momentFull')); }
+  hide('gift', false); button('next', ''); button('second', ''); hide('toPath', true);
+  $('gifts').replaceChildren(...here.map(i => {
+    const n = save.data.p.hearts[i], b = live('button', 'gift-' + i, undefined, () => {
+      let given = false;      // only a heart that is really added uses the reward up: another tab may have given this one the third heart meanwhile
+      save.update(d => {
+        if (!d.owed.some(o => o.uid === id)) return; const p = path.easeWith(d.p, step, i, true); if (p.hearts[i] <= d.p.hearts[i]) return;
+        d.p = p; d.owed = d.owed.filter(o => o.uid !== id); d.over.push(id); given = true;
+      });
+      if (given) log(r, 'moment', { given:i }); else if (owedOf(r)) return giveHeart(r);
+      close(given ? t('momentGiven', { name:nameOf(i) }) : t('over'));
     });
-    b.className = 'pick'; b.append(drawn(person(i, { mood:'calm' }), 'who'), el('b', nameOf(i)));
+    b.className = 'pick'; b.disabled = full(i); b.setAttribute('aria-label', `${nameOf(i)}, ${t('hearts', { n })}`);
+    b.append(drawn(person(i, { mood:'calm' }), 'who'), el('b', nameOf(i)), hearts(n));
     return b;
   }));
 }
@@ -714,6 +736,8 @@ const finds = await import('./moments.js').catch(error => { console.error(error)
 const FINDS = (finds?.MOMENTS ?? []).map(m => ({ ...m, team:typeof m.team === 'string' ? CHAPTERS.find(c => c.id === m.team).team : m.team }));
 const findOf = id => FINDS.find(m => m.id === id), findsOf = team => FINDS.filter(m => m.team === team), isFound = id => save.data.found.includes(id), TEAMS = CHAPTERS.filter(c => !isLast(c));
 const findsOpen = team => { const id = TEAMS.find(c => c.team === team)?.steps.findLast(id => stepOf(id).kind === 'match'); return Boolean(id) && (isDone(id) || isPassed(id)); };
+// The sentence of a moment tells its own way to solve it, with names. Somebody who found another way reads what is true of every way.
+const foundWord = (r, s) => { const { win, line, aim } = findOf(r.find), same = s.moves.length === line.length && s.moves.every((m, i) => String(m.calls) === String(line[i].calls) && String(m.sub ?? '') === String(line[i].sub ?? '')); return same && win ? say(win) : t({ score:'foundGoal', ball:'foundBall' }[aim] ?? 'foundStop'); };
 // The next one not solved: of this opponent, else of the first open opponent that has one.
 // A position that needs a change waits for the drill that teaches one. Solved ones stay open.
 const CHANGE = '4.3', needsChange = m => m.line.some(x => x.sub), findReady = m => isFound(m.id) || Boolean(save.data.open['find:' + m.id]) || !needsChange(m) || isDone(CHANGE) || isPassed(CHANGE);
@@ -774,11 +798,12 @@ function openDaily(day = utcDay(), note = '') {
 }
 $('daily').onclick = () => { if (!dailyBegun()) return; if (dailyOpen()) openDaily(); else drawPath(t('dailyShut', { name:say(DAILY_AFTER.name) })); };
 // A link names its day: ?daily=2026-12-31. Without one, or with a day that has not come, it means today.
+let linkUsed = false;      // its match has been played to the end since this page was opened
 const asked1 = query.get('daily'), linked = asked1 && asked1 <= utcDay() && path.daily(asked1) ? asked1 : '';
-// The match of an earlier day that can still be played: the one of the link, or the last one left open.
+// The match of an earlier day that can be played: the one of the link, played before or not, or the last one left open. The first result of a day stays.
 function earlierDay() {
   const today = utcDay(), open = Object.values(save.data.open).filter(r => r.kind === 'daily' && r.day < today).map(r => r.day).sort();
-  return linked && linked < today && (open.includes(linked) || !save.data.days[linked]) ? linked : open.at(-1) ?? '';
+  return linked && linked < today && (open.includes(linked) || !linkUsed) ? linked : open.at(-1) ?? '';
 }
 // The result and when the goals fell, not how: a friend can still play the same match.
 const MARK = { hit:'🟦', near:'🟥', miss:'⬜' };
@@ -834,6 +859,7 @@ function refresh() {
 addEventListener('pageshow', e => { if (e.persisted && !auto) { save.check(); refresh(); } });
 
 drawPath();
+if (!auto) lookAgain();
 if (query.has('daily') && !auto) openDailyLink();
 // A shared link shows the path with today's match ready, so the recording notice has been seen before anything starts.
 function openDailyLink() {

@@ -147,9 +147,9 @@ const draw2d = new Proxy({}, { get:(o, k) => k in o ? o[k] : () => ({ addColorSt
 async function pitch3d(height, options = {}, lang = 'en') {
   const p = await start(options), proto = Object.getPrototypeOf(document.createElement('i')), blank = proto.getContext, tall = Object.getOwnPropertyDescriptor(proto, 'clientHeight'), errors = [];
   Object.defineProperty(proto, 'clientHeight', { configurable:true, get:() => height });
-  proto.getContext = function (kind) { return options.flat ? null : kind === '2d' ? draw2d : this.gl ??= noGL(this); };
+  proto.getContext = function (kind) { return options.flat ? null : kind === '2d' ? draw2d : this.gl ??= options.gl?.(this) ?? noGL(this); };
   const { playScreen } = await import('./touch.js'), root = document.createElement('main'); document.body.append(root);
-  let state, ended = 0, motion = options.still ? 'still' : 'full'; const screen = playScreen(root, { lang, setting:n => n === 'sound' ? 'off' : motion, onState:s => { state = s; }, onEnd:() => { ended++; } });
+  let state, ended = 0, motion = options.still ? 'still' : 'full'; const screen = playScreen(root, { lang, setting:n => n === 'sound' ? 'off' : n === 'pace' ? options.pace : motion, onState:s => { state = s; }, onEnd:() => { ended++; } });
   const one = c => root.querySelector('.tch-' + c), box = root.querySelector('.tch'), press = b => { p.clock.now += 700; box.dispatch('click', { target:b, detail:0 }); };
   const cell = q => root.querySelectorAll('.tch-sq').find(b => String(b.dataset.at) === String(q));
   const look = (what, s = state) => {
@@ -407,6 +407,79 @@ await scene('R4: Play looks like a button that works only while it does, and nam
     for (const q of [9, 10]) assert.match(g.cell(q).innerHTML, /class="pl [^"]*tight/, 'names side by side'); assert.doesNotMatch(g.cell(1).innerHTML, /tight/);
   } finally { g.dispose?.(); }
 });
+
+// ----- round 5: a second input during a gesture, the picture that is lost, what an arrow and a label say -----
+const five5 = [3,3,3,3,5], lostGL = c => new Proxy(noGL(c), { get:(o, k) => k === 'isContextLost' ? () => true : k === 'getContextAttributes' ? () => null : o[k] });
+const benchDrag = (g, b, q) => { const btn = g.one('bench').querySelectorAll('button')[b], h = hand(g); g.p.clock.now += 700; g.root.querySelector('.tch').dispatch('pointerdown', { pointerId:1, isPrimary:true, button:0, clientX:20, clientY:500, target:btn }); h.send('move', q); return h; };
+const escape = g => g.root.querySelector('.tch').dispatch('keydown', { key:'Escape', target:g.one('go') });
+await pitch('R5 A3: Escape, or a second finger, during a change from the bench ends the change, and Play still works', async g => {
+  for (const other of [() => escape(g), () => g.press(g.one('orders')?.querySelector('button') ?? g.cell(g.screen.state().pos[1])), () => g.press(g.one('bench').querySelectorAll('button')[0])]) {
+    const s = v3.start({ team:3, seed:2, en:five5 }); g.open(s); await g.frames(5); const h = benchDrag(g, 0, s.pos[0]); assert.equal(g.screen.peek().coming, 0); other(); const now = g.screen.peek();
+    h.send('up', s.pos[0]); await g.frames(3); const p = g.screen.peek(); assert.ok(!p.sub || p.sub.every(x => x >= 0), JSON.stringify(p.sub)); assert.deepEqual([p.sub, p.sel, p.coming], [now.sub, now.sel, now.coming], 'the finger that was down changes nothing');
+    escape(g); g.p.clock.now += 700; await g.play(); assert.equal(g.screen.state().turn, 1, 'the play runs');
+  }
+});
+await pitch('R5 S8: Back, Escape or Play by keyboard while a square is held does not leave a reading behind', async (g, h) => {
+  const errors = [], on = e => errors.push(String(e)); process.on('uncaughtException', on);
+  try { for (const what of ['back', 'escape', 'play']) {
+    const st = path.STEPS.find(x => x.id === '1.6'); g.open(path.setup(path.fresh(), '1.6', { seed:1 }), { canBack:true }); await g.frames(5); await g.play(); const s = g.screen.state(); assert.equal(s.turn, 1); void st;
+    g.p.clock.now += 700; g.press(g.cell(s.pos[0])); assert.equal(g.screen.peek().sel, 0); const m = g.screen.peek().places.find(o => !isNaN(o)); assert.ok(m, 'a square to hold');
+    h.send('down', +m); if (what === 'back') g.press(g.one('back')); else if (what === 'escape') escape(g); else g.press(g.one('go'));
+    await new Promise(r => setTimeout(r, 500)); assert.deepEqual(errors, [], what); assert.equal(g.screen.peek().note, '', what); h.send('up', +m); await g.frames(3); assert.deepEqual(g.screen.peek().sel, -1, what); if (what === 'play') { for (let i = 0; i < 40 && g.screen.peek().film; i++) await g.frames(5); }
+  } } finally { process.off('uncaughtException', on); }
+});
+await pitch('R5 A10: the arrow of a pass ends where the pass arrives, also when the one who gets it is then pushed away', async g => {
+  let pushed = 0; const s = path.setup({ ...path.fresh(), done:path.STEPS.slice(0, 4).map(x => x.id) }, '1.5', { seed:1 }); g.open(s); await g.frames(5);
+  const umut = s.on.indexOf(2), ela = s.on.indexOf(4), to = 2 * 4 + 1; g.p.clock.now += 700; g.press(g.cell(s.pos[umut])); g.press(g.cell(s.pos[ela])); g.press(g.cell(s.pos[ela])); g.press(g.cell(to)); await g.frames(3);
+  const { calls, drawn } = g.screen.peek(), n = v3.play(s, { calls, sub:null }), pass = n.events.find(e => e.t === 'pass'); assert.ok(pass, JSON.stringify(calls)); if (n.pos[pass.x] !== pass.at) pushed++;
+  assert.equal(drawn.arrows.find(a => a.style === 'pass').to, pass.at); assert.equal(pushed, 1, 'the case of the review: she is pushed');
+});
+for (const lang of ['en', 'tr']) await pitch(lang + ' R5 A11: the label of a square says that they take the ball only when they do', async (g, h, T) => {
+  let seen = 0; const open = s => { g.open(s); return g.frames(4); }, label = q => g.cell(q).getAttribute('aria-label');
+  const one = async s => { await open(s); const n = v3.play(s, { calls:g.screen.peek().calls, sub:null }), rob = n.events.find(e => e.t === 'robbed'), sh = n.events.find(e => e.t === 'shield'); s.pos.forEach((q, k) => assert.equal(label(q).includes(T.red), rob?.k === k && rob.at === q, label(q)));
+    for (let q = 0; q < 20; q++) if (label(q).includes(T.comes)) assert.ok(n.events.some(e => ['run','robbed','shield'].includes(e.t) && e.at === q), label(q)); if (sh) { seen++; assert.ok(label(sh.at).includes(T.comes)); } };
+  await one(path.setup({ ...path.fresh(), done:path.STEPS.slice(0, path.STEPS.findIndex(x => x.id === '4.1')).map(x => x.id) }, '4.1', { seed:1 })); assert.equal(seen, 1, 'Umut keeps it');
+  for (let seed = 0; seed < 20; seed++) await one(v3.start({ team:seed % 6, seed, en:five5 }));
+}, 460, {}, lang);
+await scene('R5 S10: what brings a heart back is true for whoever has none', async () => {
+  let back = 0, lostIt = 0; for (let seed = 0; seed < 60; seed++) { let s = v3.start({ team:seed % 6, seed, en:five5 }); s = { ...s, hearts:s.hearts.map(() => 0) }; for (let i = 0; i < 4 && !s.outcome; i++) { const n = v3.play(s, { calls:s.on.map(() => 'hold'), sub:null }); s.on.forEach((id, k) => { if (s.hearts[id]) return; const gone = n.events.some(e => ['robbed','cut'].includes(e.t) && e.k === k); assert.equal(n.hearts[id] > 0, !gone); gone ? lostIt++ : back++; }); s = n; } }
+  assert.ok(back && lostIt, `${back} ${lostIt}`); const { words } = await import('./touch-words.js'); assert.match(words('en').ends.trust('Efe', ['he','him']), /without losing the ball/); assert.match(words('tr').ends.trust('Efe', []), /kaptırmazsa/);
+});
+await pitch('R5 A2: a browser that hands out a lost 3D picture gets the drawn pitch at once', async g => {
+  g.open(v3.start({ team:3, seed:4, en:five5 })); await g.frames(5); assert.ok(g.root.querySelector('.tch').classList.contains('flat')); assert.equal(Object.keys(g.screen.peek().seen).length, 7); await g.play(); assert.equal(g.screen.state().turn, 1);
+}, 460, { gl:lostGL });
+const loseIt = (g, what = 'webglcontextlost') => g.root.querySelector('canvas').dispatch(what, { preventDefault() {} }), later = ms => new Promise(r => setTimeout(r, ms));
+for (const when of ['open', 'paused', 'film']) await pitch('R5 S2: the 3D picture is lost for good, ' + when + ': the drawn pitch shows the same position with the same orders', async (g, h) => {
+  const s = v3.start({ team:3, seed:4, en:five5 }), box = g.root.querySelector('.tch'); g.open(s); await g.frames(5); const id = benchDrag(g, 0, s.pos[1]); id.send('up', s.pos[1]); await g.frames(60); await tick(); const was = g.screen.peek(); assert.deepEqual(was.sub, [1, 0]); assert.ok(!box.classList.contains('flat'));
+  if (when === 'film') { g.p.clock.now += 700; g.press(g.one('go')); assert.ok(g.screen.peek().film); }
+  loseIt(g); if (when === 'paused') { g.screen.stop(); await later(100); } await later(2100); await tick(); if (when === 'paused') { g.screen.go(); await g.frames(3); }
+  assert.ok(box.classList.contains('flat')); const p = g.screen.peek(); assert.equal(Object.keys(p.seen).length, 7, 'everybody is on the pitch'); assert.ok(p.drawn, 'and drawn');
+  if (when === 'film') { assert.equal(p.film, false); assert.equal(g.screen.state().turn, 1, 'the play counts once'); } else { assert.deepEqual([p.calls, p.sub], [was.calls, was.sub]); assert.equal(g.screen.state(), s); }
+  g.screen.stop(); g.screen.go(); await g.frames(3); assert.equal(Object.keys(g.screen.peek().seen).length, 7); const turn = g.screen.state().turn; await g.play(); assert.equal(g.screen.state().turn, turn + 1);
+});
+await pitch('R5 S2: a 3D picture that comes back in time stays, also when it came back out of sight', async g => {
+  const s = v3.start({ team:3, seed:4, en:five5 }), box = g.root.querySelector('.tch'); g.open(s); await g.frames(5); loseIt(g); await later(300); loseIt(g, 'webglcontextrestored'); await later(2000); assert.ok(!box.classList.contains('flat')); g.look('back');
+  document.hidden = true; loseIt(g); await later(2100); assert.ok(!box.classList.contains('flat'), 'not while nobody looks'); loseIt(g, 'webglcontextrestored'); document.hidden = false; document.dispatch?.('visibilitychange', {}); await later(2100); assert.ok(!box.classList.contains('flat'));
+});
+for (const flat of [false, true]) await scene('R5: Quick shortens the film of a play' + (flat ? ' on the drawn pitch' : ''), async () => {
+  const long = async pace => { const g = await pitch3d(460, { flat, pace }); try { g.open(v3.start({ team:3, seed:4, en:five5 })); await g.frames(5); g.p.clock.now += 700; g.press(g.cell(g.screen.state().pos[0])); const m = g.screen.peek().places.find(o => !isNaN(o)); g.press(g.cell(+m)); g.press(g.one('go')); let n = 0; for (; n < 600 && g.screen.peek().film; n++) { await g.frames(1); await tick(); } return n; } finally { g.done(); } };
+  const calm = await long('calm'), quick = await long('quick'); assert.ok(calm > 20 && calm < 600, 'calm ' + calm); assert.ok(quick < calm * .7 && quick > calm * .5, `${quick} of ${calm} frames`);
+});
+
+for (const lang of ['en', 'tr']) await pitch(lang + ' R5 A11: a square that is chosen by keyboard says that somebody comes only when he does, with the orders as they stand', async (g, h, T) => {
+  const free = (s, q) => [q, q - 4].every(x => !s.pos.includes(x) && !s.opp.includes(x));      // nobody stands there, or in front of it
+  let voided = 0, true1 = 0; for (let seed = 0; seed < 40 && !(voided > 1 && true1); seed++) {
+    const s = v3.start({ team:seed % 6, seed, en:five5 }); if (s.side !== 0) continue; const said = v3.council(s);
+    for (const [calls] of every(s, said.map(x => Object.fromEntries(Object.entries(x).filter(([, r]) => !r.cause))))) {
+      if (voided > 1 && true1) break; const n = v3.play(s, { calls, sub:null }), gone = s.intent.to.find((q, i) => q !== s.opp[i] && free(s, q) && !n.events.some(e => ['run','robbed','shield'].includes(e.t) && e.at === q)), real = n.events.find(e => e.t === 'run' && free(s, e.at)); if ((voided > 1 || gone === undefined) && (true1 || !real) || n.outcome || calls.filter(c => c !== 'hold').length !== 1 || !calls.some(c => !isNaN(c))) continue;
+      g.open(s); await g.frames(3); const k = calls.findIndex(c => c !== 'hold'); g.p.clock.now += 700; g.press(g.cell(s.pos[k])); g.press(g.cell(+calls[k])); await g.frames(3); if (g.screen.peek().calls.join() !== calls.join()) continue;
+      const read = async q => { g.p.clock.now += 700; g.press(g.cell(q)); await g.frames(2); return g.screen.peek().toast; };
+      if (gone !== undefined) { assert.ok(!(await read(gone)).includes(T.arrowTo), `${seed} ${calls} ${gone}`); voided++; }
+      const told = real && await read(real.at); if (real) { assert.ok(told.includes(T.arrowTo), `${seed} ${calls} ${real.at} ${told}`); true1++; }
+    }
+  }
+  assert.ok(voided > 0 && true1 > 0, `${voided} ${true1}`);
+}, 460, {}, lang);
 
 if (failed.length) { console.error(`joined: ${failed.length} of ${ran} scenes failed\n` + failed.join('\n')); process.exit(1); }
 console.log(`joined: ${ran} scenes passed in ${(Number(process.hrtime.bigint() - from) / 1e9).toFixed(1)} s`);

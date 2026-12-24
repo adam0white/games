@@ -128,14 +128,14 @@ export function flatStage(svg, { still = false, cue = () => {} } = {}) {
   CLIP.stolen = CLIP.tackle; CLIP.save = CLIP.block;
   const run = (c, u) => { if (c.over) return; if (!c.on) { c.on = true; c.start?.(); } c.tick(u); if (u >= 1) { c.over = true; c.end(); } };
   // Steps follow one another; neighbours of one side that share nobody run together, as in v3-stage.js.
-  function play(list) {
+  function play(list, pace = 1) {
     finish(); if (!list.length || halted || dead) return Promise.resolve(); bare(); L.fx.innerHTML = ''; for (const m of men.values()) if (m.go) { m.x = m.go.x; m.y = m.go.y; m.go = null; }
     let t = 0, from = 0, group = [], last = null; const clips = [], steps = list.map(s => ({ ...s }));
     for (const [i, s] of steps.entries()) {
       if (!CLIP[s.do]) throw Error('No such step: ' + s.do); const side = men.get(s.id ?? s.by ?? s.off)?.side, joined = s.with ?? (last && TOGETHER.has(s.do) && TOGETHER.has(last.do) && last.side === side && !names(s).some(n => group.includes(n)));
       if (!joined) { from = t; group = []; } const c = CLIP[s.do](s, i, steps); clips.push(Object.assign(c, { at:from })); t = Math.max(t, from + c.d); group.push(...names(s)); last = { do:s.do, side };
     }
-    const cap = (steps.some(s => s.do === 'goal') ? 3.2 : 1.6) + (steps.some(s => s.do === 'fresh') ? .6 : 0) + (steps.some(s => s.do === 'change') ? .8 : 0); let done; const promise = new Promise(r => done = r); cut = { clips, t:0, rate:Math.max(1, t / cap), done };
+    const cap = (steps.some(s => s.do === 'goal') ? 3.2 : 1.6) + (steps.some(s => s.do === 'fresh') ? .6 : 0) + (steps.some(s => s.do === 'change') ? .8 : 0); let done; const promise = new Promise(r => done = r); cut = { clips, t:0, rate:Math.max(1, t / cap) * pace, done };
     if (still) { const c = cut; for (const x of clips) run(x, 1); draw(); setTimeout(() => { if (cut === c) finish(); }, 300); } else wake();
     return promise;
   }

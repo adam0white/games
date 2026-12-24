@@ -266,7 +266,9 @@ export function finish(p0, id, s, refused = []) {
   if (st.kind === 'match') {
     // A night's sleep: nobody keeps three hearts and nobody wakes up with none.
     // The pitch does not play a refused order, so today a match can end Nil's grudge and not begin one. Scoring makes nobody angry.
-    p.hearts = s.hearts.map(h => Math.max(1, Math.min(OVERNIGHT, h))); p.sore = s.sore.slice(); p.wins++; p.talk = true; p.last = s.args ? { id, did:deeds(s, refused) } : null;
+    // What changed on the path while the match was open is not undone by it: a heart given meanwhile is added, and only grudges that this match changed are taken from it.
+    const { hearts:had = p.hearts, sore:was = s.sore } = s.args ?? {}, given = p.hearts.map((h, i) => Math.max(0, h - had[i]));
+    p.hearts = s.hearts.map((h, i) => Math.max(1, Math.min(OVERNIGHT, h + given[i]))); p.sore = s.sore.map((x, i) => s.args && x === was[i] ? p.sore[i] : x); p.wins++; p.talk = true; p.last = s.args ? { id, did:deeds(s, refused) } : null;
   }
   const now = clean(p);
   return { p:now, news:moves ? news(p0, now, st) : [] };
@@ -418,10 +420,10 @@ export function talk(p0, pick) {
   p.talk = false;
   return clean(p);
 }
-// The heart for a solved moment, once for each match that is still to be won.
-export function easeWith(p0, id, person) {
+// The heart for a solved moment, once for each match that is still to be won. owed: the moment was solved before the match was won, and the heart is given only now.
+export function easeWith(p0, id, person, owed = false) {
   const p = clean(p0);
-  if (step(id).kind !== 'match' || p.done.includes(id) || p.eased.includes(id) || !people(p).includes(person)) return p;
+  if (step(id).kind !== 'match' || !owed && p.done.includes(id) || p.eased.includes(id) || !people(p).includes(person)) return p;
   p.eased.push(id); p.hearts[person] = Math.min(G.HEARTS, p.hearts[person] + 1);
   return clean(p);
 }

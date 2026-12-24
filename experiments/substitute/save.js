@@ -8,7 +8,7 @@ export const RULES = v3.RULES ?? 3, rulesOf = s => s?.rules ?? 3;
 
 export const KEY = 'substitute:path', OLD = 'substitute:club';
 export const CUPS = ['clean','four','agree','peace','moment','days','six','every'];
-const OPEN_MAX = 80, FOUND_MAX = 200, OVER_MAX = 60, DAYS_MAX = 60, SEEDS_MAX = 40;
+const OPEN_MAX = 80, FOUND_MAX = 200, OVER_MAX = 60, DAYS_MAX = 60, DAYS_KEPT = 2000, SEEDS_MAX = 60, OWED_MAX = 12, WON_MAX = 3;
 const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
 const list = (x, ok) => [...new Set(Array.isArray(x) ? x.filter(ok) : [])];
 const word = x => typeof x === 'string' && x.length > 0 && x.length < 80;
@@ -33,7 +33,17 @@ function runs(x) {
   for (const r of Object.values(obj(x)).filter(isRun)) if (!out[r.slot] || (r.at ?? 0) > (out[r.slot].at ?? 0)) out[r.slot] = r;
   return Object.fromEntries(Object.entries(out).sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0)).slice(0, OPEN_MAX));
 }
-const days = x => Object.fromEntries(Object.entries(obj(x)).filter(([d, r]) => isDay(d) && Array.isArray(r?.goals) && ['won','lost','drew'].includes(r.outcome)).sort().slice(-DAYS_MAX));
+// days: the first result of every day played. The last DAYS_MAX keep the marks of each play, older ones only the result: a day that was played stays a day
+// that was played, and its first result is never taken for a new one. won: up to three days that were won, for the trophy; no result is needed for it later.
+const allDays = x => Object.entries(obj(x)).filter(([d, r]) => isDay(d) && Array.isArray(r?.goals) && ['won','lost','drew'].includes(r.outcome)).sort();
+const days = x => Object.fromEntries(allDays(x).slice(-DAYS_KEPT).map(([d, r], i, all) => [d, i < all.length - DAYS_MAX ? { goals:r.goals, outcome:r.outcome, ...(r.won ? { won:true } : {}) } : r]));
+const won = x => [...new Set([...list(x.won, isDay), ...allDays(x.days).filter(([, r]) => r.won || r.outcome === 'won').map(([d]) => d)])].sort().slice(0, WON_MAX);
+// no: what was refused in a match before its first play, by slot ('person.cause'). Such a match is not in `open` yet; its first play takes them over.
+const refused = x => Object.fromEntries(Object.entries(obj(x)).map(([slot, l]) => [slot, list(l, word).slice(0, 40)]).filter(([slot, l]) => word(slot) && l.length).slice(-SEEDS_MAX));
+// owed: solved moments whose heart nobody has got yet, the oldest first. They wait next to the moment of a later match (`moment`), not in its place.
+const owed = x => { const over = list(x.over, word), seen = new Set(), all = [...Array.isArray(x.owed) ? x.owed : [], ...x.moment?.solved ? [x.moment] : []]; return all.filter(m => m && word(m.uid) && word(m.step) && Array.isArray(m.state?.pos) && !over.includes(m.uid) && !seen.has(m.uid) && seen.add(m.uid)).slice(-OWED_MAX); };
+// look: a match that has ended and has not been searched for its moment yet: { uid, step, tries, send, from, moves, outcome }. A reload during its last film searches it then.
+const lookOf = x => x && word(x.uid) && word(x.step) && Array.isArray(x.moves) && Array.isArray(x.from?.pos) && ['won','lost','drew'].includes(x.outcome) ? x : null;
 
 // seeds: the seed of a step that has been opened and not finished, by step. A reload before the first play, or another choice of the
 // three who start, then gets the same kick-off and not a better one.
@@ -48,9 +58,10 @@ const known = (path, p) => [...path.people(p).map(i => 'p' + i), ...path.CHAPTER
 const TABS = 12, tabs = x => Object.fromEntries(Object.entries(obj(x)).filter(([id, n]) => word(id) && Number.isInteger(n) && n > 0).slice(-TABS));
 
 export function makeSave(path, { off = false, onStuck = () => {}, onRepair = () => {} } = {}) {
-  const fresh = () => ({ v:1, p:path.fresh(), open:{}, over:[], moment:null, days:{}, cups:[], found:[], lineup:[], seeds:{}, met:known(path, path.fresh()), by:{} });
+  const fresh = () => ({ v:1, p:path.fresh(), open:{}, over:[], moment:null, owed:[], look:null, days:{}, won:[], no:{}, cups:[], found:[], lineup:[], seeds:{}, met:known(path, path.fresh()), by:{} });
   const clean = x => x?.v !== 1 ? fresh() : { v:1, p:path.clean(x.p), seeds:seeds(x.seeds), met:Array.isArray(x.met) ? list(x.met, word).slice(0, 40) : known(path, path.clean(x.p)), open:runs(x.open), over:list(x.over, word).slice(-OVER_MAX),
-    moment:x.moment && word(x.moment.step) && Array.isArray(x.moment.state?.pos) && !list(x.over, word).includes(x.moment.uid) ? x.moment : null, days:days(x.days), cups:list(x.cups, c => CUPS.includes(c)), found:list(x.found, word).slice(0, FOUND_MAX),
+    owed:owed(x), look:lookOf(x.look), won:won(x), no:refused(x.no),
+    moment:x.moment && !x.moment.solved && word(x.moment.step) && Array.isArray(x.moment.state?.pos) && !list(x.over, word).includes(x.moment.uid) ? x.moment : null, days:days(x.days), cups:list(x.cups, c => CUPS.includes(c)), found:list(x.found, word).slice(0, FOUND_MAX),
     lineup:list(x.lineup, i => Number.isInteger(i) && i >= 0 && i < 5).slice(0, 3), by:tabs(x.by) };
   // The storage and the locks of this page, asked once: a late look must not read those of another page (coach-check.mjs opens many).
   const box = (() => { try { return globalThis.localStorage; } catch { return null; } })(), locks = globalThis.navigator?.locks;
@@ -87,21 +98,35 @@ export function makeSave(path, { off = false, onStuck = () => {}, onRepair = () 
   // tab, or another tab has its own match on the same step).
   const standing = (d, uid, slot, rev) => { const there = d.open[slot]; return d.over.includes(uid) ? 'over' : there && (there.uid !== uid || there.rev !== rev) ? 'moved' : 'kept'; };
   const next = () => `${me}.${count + 1}`;
-  const shut = (d, uid, slot) => { d.over = [...d.over.filter(x => x !== uid), uid].slice(-OVER_MAX); if (d.open[slot]?.uid === uid) delete d.open[slot]; };
+  const shut = (d, uid, slot) => { d.over = [...d.over.filter(x => x !== uid), uid].slice(-OVER_MAX); if (d.open[slot]?.uid === uid) delete d.open[slot]; delete d.no[slot]; };
+  const both = (...lists) => [...new Set(lists.flatMap(l => l ?? []))];
   return {
     get data() { return data; }, get stuck() { return stuck; }, sync, update, check,
     where(run) { sync(); return standing(data, run.uid, run.slot, run.rev); },
     // Keeps the match as it stands after a play. Anything but 'kept' writes nothing, and the page takes the stored one.
     keep(run, state) {
       const { moves, args, ...now } = state, was = run.rev, r = structuredClone({ ...run, moves, now, rev:next(), at:Date.now() });
-      const how = update(d => { const h = standing(d, r.uid, r.slot, was); if (h === 'kept') d.open = runs({ ...d.open, [r.slot]:structuredClone(r) }); return h; });
-      if (how === 'kept') Object.assign(run, { moves:r.moves, now:r.now, rev:r.rev, at:r.at });
+      const how = update(d => { const h = standing(d, r.uid, r.slot, was); if (h !== 'kept') return h; r.no = both(r.no, d.open[r.slot]?.no, d.no[r.slot]); delete d.no[r.slot]; d.open = runs({ ...d.open, [r.slot]:structuredClone(r) }); return h; });      // what was refused in another tab meanwhile adds up
+      if (how === 'kept') Object.assign(run, { moves:r.moves, now:r.now, rev:r.rev, at:r.at, no:r.no });
       return how;
     },
-    // The run is over: it leaves the list, and credit(d) adds what it brought, all in the same write. `anew`: thrown away, so the next one gets another kick-off.
+    // Somebody refused an order in this run. Kept at once, not only with the next play: a reload does not take a no back.
+    refuse(run, no) {
+      const { uid, slot } = run, before = !run.moves.length;
+      update(d => { const x = d.open[slot]; if (x?.uid === uid) x.no = both(x.no, [no]); else if (before && !x && !d.over.includes(uid)) d.no[slot] = both(d.no[slot], [no]); });
+    },
+    // The run is over: it leaves the list, and credit(d, { no, again }) adds what it brought, all in the same write. `anew`: thrown away, so the next one gets another kick-off.
+    // Whether this tab may end the run is asked once. When another tab writes over the end, it is made again whatever that tab has played meanwhile:
+    // the player has seen the result. no: every order refused in this run, in any tab. again: another tab has ended the same run too, so what is counted is counted.
     close(run, credit = () => {}, { anew = true } = {}) {
-      const { uid, slot, rev, kind, step } = run;
-      return update(d => { const h = standing(d, uid, slot, rev); if (h !== 'kept') return h; if (kind === 'step' && anew) delete d.seeds[step]; shut(d, uid, slot); credit(d); return h; });
+      const { uid, slot, rev, kind, step } = run; let first = '', seed;
+      return update(d => {
+        if (!first) { first = standing(d, uid, slot, rev); seed = d.seeds[step]; }
+        if (first !== 'kept') return first;
+        const there = d.open[slot], no = both(run.no, there?.uid === uid ? there.no : null, there ? null : d.no[slot]), again = d.over.includes(uid);
+        if (kind === 'step' && anew && d.seeds[step] === seed) delete d.seeds[step];
+        shut(d, uid, slot); credit(d, { no, again }); return first;
+      });
     },
     // The seed of a step: a new one the first time, then the same one until the step is closed.
     seed(id) { const s = 1 + Math.floor(Math.random() * 1e9); return update(d => d.seeds[id] ??= s); },
@@ -113,6 +138,8 @@ export function oldClub() {
   const d = readJson(OLD);
   if (d?.v !== 1) return null;
   const going = r => Boolean(r && Array.isArray(r.moves)), ids = ['sunday','bus','hounds','foxes','mirrors','crown'];
-  return { beaten:list(d.beaten, x => ids.includes(x)), stars:list(d.stars, x => ids.includes(x)), cups:list(d.cups, x => /^cup[A-Z]/.test(x)),
+  // Before that season had an order of its own, `unlocked` counted beaten teams in the order of `ids`; club.js still reads it that way, and so does this.
+  const count = Number.isInteger(d.unlocked) && d.unlocked > 0 ? d.unlocked : 0;
+  return { beaten:[...new Set([...list(d.beaten, x => ids.includes(x)), ...ids.slice(0, count)])], stars:list(d.stars, x => ids.includes(x)), cups:list(d.cups, x => /^cup[A-Z]/.test(x)),
     solved:list(d.solved, Number.isInteger).length, open:['season','pieces','daily'].filter(m => going(d.open?.[m])).concat(going(d.current) ? ['season'] : []).slice(0, 1)[0] ?? '' };
 }
