@@ -34,7 +34,7 @@ a{color:var(--mint)}
 /* At the lower edge of the screen until it has been in view (coach.js adds seen); lab.js counts it only while it is visible. */
 #notice{position:sticky;bottom:0;z-index:2;visibility:hidden;margin:0 -10px;padding:0 10px 4px;background:var(--ink)}#notice.seen{visibility:visible}#notice:has([data-quiet]){position:static}
 #daily,#momentsGo{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;padding:4px}#path nav #daily{flex:1.4}#path nav #momentsGo{flex:1.2}#path nav>*{min-width:0}#daily b,#momentsGo b{font-weight:720}#daily small,#momentsGo small{font-size:11px}
-#waiting:not(:has(>:not([hidden]))){display:none}
+#waiting:not(:has(>:not([hidden]))),#extra:not(:has(>:not([hidden]))){display:none}
 #dailyNote{font-size:13px;text-align:center}#dailyNote:empty{display:none}
 #daily.call{background:var(--mint);color:var(--ink)}
 
@@ -80,15 +80,16 @@ blockquote::before{content:'';position:absolute;left:calc(50% - 9px);top:-8px;bo
 #talkScene:has(.who+.who)+blockquote::before{left:calc(31% - 9px)}
 #talkGives{line-height:1.35;min-height:40px}
 #talk .stack{margin-top:auto}#talkGo{min-height:50px}
-.pick.head{max-width:84px;min-height:60px;padding:3px}.pick.head .face{align-self:center;width:36px}.pick.head small{color:#ff9fb0;font-size:11px}.pick.head.on small{color:#fff}
+.pick.head{max-width:84px;min-height:60px;padding:3px}.pick.head .face{align-self:center;width:36px}.pick.head small,.pick.head .hearts{color:#ff9fb0;font-size:11px}.pick.head .hearts{letter-spacing:1px}.pick.head.on small,.pick.head.on .hearts{color:#fff}
+#talkMust{margin:0;font-size:14px;color:#c9d5ff;text-align:center}
 .pleased .sway{animation:jump .5s cubic-bezier(.3,0,.4,1) 6 alternate}
 .pleased::before{content:'♥';position:absolute;z-index:1;top:14%;left:62%;font-size:44px;line-height:1;color:#ff7f98;text-shadow:0 2px 6px #0008;animation:heart 1.5s ease-out both}
 @keyframes heart{from{transform:translateY(46px) scale(.2);opacity:0}35%{opacity:1}to{transform:none;opacity:1}}
 
 /* the next thing */
 #go{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 10px;text-align:left;min-height:60px;padding:7px 14px}
-#go small{font-size:12px;font-weight:750;opacity:.8}#go b{grid-column:1;font-size:18px;line-height:1.1}
-#go span{grid-column:2;grid-row:1/3;padding:9px 14px;border-radius:10px;background:#2a1d05;color:var(--sun);max-width:132px;text-align:center;line-height:1.1;font-size:15px}
+#go small{white-space:nowrap;font-size:12px;letter-spacing:-.01em;font-weight:750;opacity:.8}#go b{grid-column:1;font-size:18px;line-height:1.1}
+#go span{grid-column:2;grid-row:1/3;padding:9px 14px;border-radius:10px;background:#2a1d05;color:var(--sun);max-width:118px;text-align:center;line-height:1.1;font-size:15px}#go span.open{padding:8px;font-size:14px;letter-spacing:-.01em}
 
 /* six bands of grass, a chalk line through the steps */
 #chapters{border-radius:14px;overflow:hidden}
@@ -152,6 +153,7 @@ li:nth-child(2n)>.band{background:var(--grass2)}
 #rules li::before{content:counter(r);position:absolute;left:10px;top:9px;width:24px;height:24px;border-radius:50%;background:var(--sun);color:#2a1d05;font-weight:900;text-align:center;line-height:24px}
 #prefs .setting{margin:0 0 12px}#prefs .setting button{margin:5px 7px 0 0;min-width:84px}#prefs .on{background:var(--mint);color:var(--ink)}
 /* On a small phone the waiting moment takes the place of the picture, so the recording notice stays whole. */
+#path.page{padding-bottom:max(6px,env(safe-area-inset-bottom))}
 @media(max-height:690px){#path:has(#momentGo:not([hidden]),#dailyOld:not([hidden]),#chapters>:nth-child(7),#dailyNote:not(:empty)) #scene{display:none}}
 
 /* the moments: the six captains, then the six positions of one of them */

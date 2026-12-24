@@ -60,7 +60,7 @@ const scene = async (name, run) => { ran++; try { await run(); } catch (e) { fai
 const willing = s => council(s).map(x => Object.fromEntries(Object.entries(x).filter(([, r]) => !r.cause)));
 function answer(s) { for (const [calls] of every(s, willing(s))) { const n = play(s, { calls, sub:null }); if (n.outcome === 'won') return [{ calls }]; if (!n.outcome) { const more = answer(n); if (more) return [{ calls }, ...more]; } } return null; }
 const done = id => path.STEPS.slice(0, path.STEPS.findIndex(s => s.id === id)).map(s => s.id), first = path.STEPS.filter(s => s.kind === 'puzzle').slice(0, 4).map(s => s.id), m1 = path.STEPS.find(s => s.kind === 'match').id;
-const at = id => path.setup({ ...path.fresh(), done:done(id) }, id, { seed:1 }), idle = s => { while (!s.outcome) s = play(s, { calls:s.on.map(() => 'hold'), sub:null }); return s; };
+const at = id => path.setup({ ...path.fresh(), done:done(id) }, id, { seed:1 });
 const kept = (p, open = {}) => new Map([[KEY, JSON.stringify({ v:1, p:{ ...path.fresh(), ...p }, open })]]);
 const match = (seed, uid = 'x') => ({ uid, slot:'step:' + m1, kind:'step', step:m1, tries:1, from:path.setup({ ...path.fresh(), done:done(m1) }, m1, { seed }), moves:[], rev:1, at:Date.UTC(2027, 0, 2) });
 
@@ -84,9 +84,14 @@ await scene('a whole match by touch: every play is saved as ordered, a reload go
   }
   await p.close(); assert.equal(p.screen(), 'end'); assert.equal(p.text('score'), `${s.goals[0]} : ${s.goals[1]}`); assert.equal(p.save().open['step:' + m1], undefined);
 });
+// A puzzle begun well and then lost by standing still: the last pitch from which it can be solved is not its start. With the start the card says Try again instead of Back (coach-check.mjs).
+// all: every pitch; calls: what was ordered on each; good: the last one that can still be solved, with more than `gap` plays after it.
+const slip = gap => { for (const { id } of path.STEPS.filter(x => x.kind === 'puzzle' && !x.guide)) { const way = answer(at(id)); for (let k = 1; way && k < way.length; k++) {
+  const all = [at(id)], calls = []; while (!all.at(-1).outcome) { const s = all.at(-1); calls.push(calls.length < k ? way[calls.length].calls : s.on.map(() => 'hold')); all.push(play(s, { calls:calls.at(-1), sub:null })); }
+  const good = all.findLastIndex(s => !s.outcome && answer(s)); if (all.at(-1).outcome === 'lost' && good >= 1 && all.length - 1 - good > gap) return { id, all, calls, good }; } } };
 await scene('a lost puzzle says what happened, and Back returns to the last pitch from which it can still be solved', async () => {
-  const id = path.STEPS.find(x => x.kind === 'puzzle' && !x.guide && x.id !== first[0] && idle(at(x.id)).outcome === 'lost').id, p = await start({ storage:kept({ done:done(id) }) }); p.click('go'); let s = path.setup(p.save().p, id, { seed:1 }); const seen = [];
-  while (!s.outcome) { seen.push(s); await p.give(s, { calls:s.on.map(() => 'hold') }); s = play(s, { calls:s.on.map(() => 'hold'), sub:null }); }
+  const hit = slip(0), { id } = hit, p = await start({ storage:kept({ done:done(id) }) }); p.click('go'); const s = hit.all.at(-1), seen = hit.all.slice(0, -1);
+  for (const [i, x] of seen.entries()) await p.give(x, { calls:hit.calls[i] });
   await p.close(); assert.equal(s.outcome, 'lost'); assert.equal(p.screen(), 'end'); assert.equal(p.text('outcome'), 'Not this time'); assert.match(p.text('report'), /^\S.*\.$/);
   p.clock.now += 700; p.click('next'); assert.equal(p.screen(), 'play'); const good = seen.findLast(x => answer(x)); assert.ok(good); assert.match(p.score(), new RegExp(`Play ${good.turn + 1} of ${s.limit}`)); assert.equal(p.save().open['step:' + id].moves.length, good.turn, 'and it is saved');
 });
@@ -95,11 +100,9 @@ await scene('the card at the end does not take the click of a finger that was st
   const click = detail => p.$('end').dispatch('click', { detail, target:p.$('toPath') }).defaultPrevented; assert.equal(click(1), true); assert.equal(click(0), false, 'a keyboard counts at once'); p.clock.now += 500; assert.equal(click(1), false);
 });
 await scene('after a reload in a lost position, Back still goes to the last pitch from which the puzzle can be solved', async () => {
-  // A puzzle in which standing still loses the way before the last play.
-  const run = id => { const out = [at(id)]; while (!out.at(-1).outcome) out.push(play(out.at(-1), { calls:out.at(-1).on.map(() => 'hold'), sub:null })); return out; };
-  const hit = path.STEPS.filter(x => x.kind === 'puzzle' && !x.guide).map(x => ({ id:x.id, all:run(x.id) })).map(x => ({ ...x, good:x.all.findLastIndex(s => !s.outcome && answer(s)) })).find(x => x.all.at(-1).outcome === 'lost' && x.good >= 0 && x.all.length - 2 - x.good >= 1); assert.ok(hit, 'no such puzzle');
-  const storage = kept({ done:done(hit.id) }), p = await start({ storage }); p.click('go'); for (const s of hit.all.slice(0, -2)) await p.give(s, { calls:s.on.map(() => 'hold') });
-  const q = await start({ storage }); q.click('go'); const last = hit.all.at(-2); await q.give(last, { calls:last.on.map(() => 'hold') }); assert.equal(q.one('back').hidden, true, 'on Finished it would do nothing'); await q.close(); assert.equal(q.screen(), 'end');
+  const hit = slip(1); assert.ok(hit, 'no such puzzle');
+  const storage = kept({ done:done(hit.id) }), p = await start({ storage }); p.click('go'); for (const [i, s] of hit.all.slice(0, -2).entries()) await p.give(s, { calls:hit.calls[i] });
+  const q = await start({ storage }); q.click('go'); const last = hit.all.at(-2); await q.give(last, { calls:hit.calls.at(-1) }); assert.equal(q.one('back').hidden, true, 'on Finished it would do nothing'); await q.close(); assert.equal(q.screen(), 'end');
   assert.equal(q.text('next'), `Back ${hit.all.length - 1 - hit.good} plays`); q.clock.now += 700; q.click('next'); assert.equal(q.screen(), 'play'); assert.equal(q.save().open['step:' + hit.id].moves.length, hit.good);
 });
 await scene('a refusal stays open when the click of the same finger lands on its button', async () => {
@@ -395,6 +398,14 @@ for (const flat of [false, true]) for (const still of [false, true]) await scene
 });
 await pitch('a puzzle taken out of a match counts its own plays', async (g, h, T) => {
   g.open({ ...two(), turn:4, limit:6 }, { from:4 }); await g.frames(3); const head = () => g.one('score').textContent; assert.ok(head().includes(T.turn(1, 2)), head()); await g.play(); assert.ok(head().includes(T.turn(2, 2)), head());
+});
+await scene('R4: Play looks like a button that works only while it does, and names or passes side by side get the narrow form', async () => {
+  const g = await pitch3d(460), has = c => g.one('go').classList.contains(c); try {
+    g.open(v3.start({ team:3, seed:4, en:five })); await g.frames(5); assert.ok(!has('wait'), 'nothing is missing');
+    const a = path.setup(path.fresh(), path.STEPS[0].id); g.open(a, { guide:{ k:0, orders:['shoot'], text:'x' } }); await g.frames(5); assert.ok(has('wait'), 'an order is asked for first');
+    const s = v3.setPuzzle({ met:['long','vision'], team:1, on:[1,0,2], bench:[], pos:[1,9,10], opp:[17,14], jobs:['keep','press'], side:0, k:0, limit:3, en:five, sore:[-1,-1,-1,-1,-1] }); g.open(s); await g.frames(5);
+    for (const q of [9, 10]) assert.match(g.cell(q).innerHTML, /class="pl [^"]*tight/, 'names side by side'); assert.doesNotMatch(g.cell(1).innerHTML, /tight/);
+  } finally { g.dispose?.(); }
 });
 
 if (failed.length) { console.error(`joined: ${failed.length} of ${ran} scenes failed\n` + failed.join('\n')); process.exit(1); }

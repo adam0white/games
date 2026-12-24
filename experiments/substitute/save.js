@@ -20,11 +20,12 @@ const isDay = x => /^\d{4}-\d{2}-\d{2}$/.test(x);
 export const stateOf = run => run.moves.reduce(v3.play, structuredClone(run.from));
 const CORE = ['turn','limit','side','k','goals','pos','opp','on','bench','hearts','en','ran','sore','subs','outcome'];
 const core = s => Object.fromEntries(CORE.map(f => [f, s[f]]));
-// The state a saved run goes on from, or null when today's rules do not lead to the position the player left.
+// The state a saved run goes on from, or null when it was begun by other rules or today's do not lead to the position the player left.
 export function resumed(run) {
   let s; try { s = stateOf(run); } catch { return null; }
   if (!Array.isArray(s?.pos) || !s.pos.length) return null;
-  return (run.now ? JSON.stringify(core(s)) === JSON.stringify(core(run.now)) : rulesOf(run.from) === RULES) ? s : null;
+  if (rulesOf(run.from) !== RULES) return null;      // the plays that come would go by other rules than the ones that are over
+  return !run.now || JSON.stringify(core(s)) === JSON.stringify(core(run.now)) ? s : null;
 }
 const isRun = r => word(r?.uid) && word(r.slot) && ['step','daily','moment','find'].includes(r.kind) && Array.isArray(r.moves) && Array.isArray(r.from?.pos);
 function runs(x) {

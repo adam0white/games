@@ -135,7 +135,7 @@ assert(solver({ ban:idea.through }).win(make({ ...step('3.1').at, opp:[19,14,4] 
 clock('puzzles');
 
 // ----- texts -----
-const texts = [...STEPS.flatMap(s => [s.title, s.goal, s.line, s.win, s.guide?.text, ...[s.lead ?? []].flat().map(l => l.text), ...s.hints.map(h => h.text)]), ...P.SAYS.flat().map(x => x[1]), ...P.PEACE.filter(Boolean).flat(), ...CHAPTERS.flatMap(c => [c.name, c.about]), P.daily('2026-12-27').title].filter(Boolean);
+const texts = [...STEPS.flatMap(s => [s.title, s.goal, s.line, s.win, s.guide?.text, ...[s.lead ?? []].flat().map(l => l.text), ...s.hints.map(h => h.text)]), ...P.SAYS.flat().map(x => x[1]), ...P.PEACE.filter(Boolean).flat(), ...CHAPTERS.flatMap(c => [c.name, c.about]), P.daily('2026-12-30').title].filter(Boolean);
 for (const x of texts) {
   assert.deepEqual(Object.keys(x), ['en','tr']);
   for (const t of [x.en, x.tr]) assert(t.trim() === t && t && !/[—–]|\u0307|  /.test(t) && t.length <= 120, t);
@@ -205,11 +205,11 @@ clock('path');
 
 // ----- today's match -----
 const DAYS = ['0ea0d4d2255e481e','cfc0a80c0810e834','5e3de3a045607a5c'];
-assert.equal(P.daily('2026-12-26'), null); assert.equal(P.daily('x'), null); assert.equal(P.daily('2027-02-31x'), null); assert.equal(P.daily('2026-12-27').args.team, 1);
-const days = Array.from({ length:60 }, (_, i) => new Date(Date.parse('2026-12-27') + i * 864e5).toISOString().slice(0, 10)), hash = x => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
+assert.equal(P.daily('2026-12-29'), null); assert.equal(P.daily('x'), null); assert.equal(P.daily('2027-02-31x'), null); assert.equal(P.daily('2026-12-30').args.team, 1);
+const days = Array.from({ length:60 }, (_, i) => new Date(Date.parse('2026-12-30') + i * 864e5).toISOString().slice(0, 10)), hash = x => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16);
 assert.equal(new Set(days.map(d => P.daily(d).args.team + '/' + P.daily(d).args.on)).size, 42, 'every opponent with every three before anything comes back');
-// Made again on 2026-12-23, before the first day anybody could play (2026-12-27): the seeds now come from a list, and the opponents are those of rules 5. From 2026-12-27 on no print may change.
-const long = Array.from({ length:42 * 14 }, (_, i) => new Date(Date.parse('2026-12-27') + i * 864e5).toISOString().slice(0, 10)), prints = [hash(long.map(P.daily)),
+// Made again on 2026-12-23, before the first day anybody could play: the seeds now come from a list, and the opponents are those of rules 5. The first day is 2026-12-30 (it was 2026-12-27; the table moved with it, so the prints stayed). From 2026-12-30 on no print may change.
+const long = Array.from({ length:42 * 14 }, (_, i) => new Date(Date.parse('2026-12-30') + i * 864e5).toISOString().slice(0, 10)), prints = [hash(long.map(P.daily)),
   hash(days.slice(0, 14).map(d => { const s = G.start(P.daily(d).args); return [s.pos, s.opp, s.side, s.k, s.intent.to]; })),
   hash(days.slice(0, 14).map(d => { const { args } = P.daily(d); return Array.from({ length:args.limit - 1 }, (_, t) => P.picture(args, args.seed, t + 1)); }))];
 console.log('daily', JSON.stringify(prints));

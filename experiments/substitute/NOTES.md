@@ -35,9 +35,10 @@ The five players are Human Framework (HF) people in both.
   or another choice of who starts does not deal another one. After a loss the kept one is deleted and another is drawn at random: the same opening comes back 1 time in 12. "Start a new match" on the pause card deals another one too, without a failed try.
 - Somebody new gets a card once (`met` in the save): a chapter with its captain, a player with what he or she can do. Who joins after a puzzle stands on the
   card of that puzzle; everybody else comes before the step opens. A save older than this list counts all it has open as met.
-- When `settled()` of `path.js` proves the result, a page says so once for each match ("This match is decided", "You can no longer be caught"): after the film,
+- When `settled()` of `path.js` proves the result, or standing still to the end wins ("You can finish now"), a page says so once for each match ("This match is decided", "You can no longer be caught"): after the film,
   not while orders are being given, not with one play left. A lost one has its moment first, as the yellow button (Try again takes its place when there is none), then Try again and Play on; a safe one offers Finish. "Finish the match now" then also stands on the pause card.
-  Finishing puts the certain result on the position as it is. The plays left are not played as holds: the goals they let in would make false "moments". No "clean sheet" trophy for it.
+  A won match is finished as if everybody stood still in the plays left (`stillWon`): score, hearts, trophies and marks are those of playing on that way, and the page says the score before. "Your moment" is searched in the plays that were really played:
+  the goals the holds let in would make false "moments". A lost one keeps the position as it is. Standing still can stop being enough after another play, so the pause card asks again each time. That offer does not use up the news that the match is lost (`earlyDone`).
 - Somebody who comes on and shoots in the same play has his own film and sound, up to 0.6 s longer (`v3-stage.js`, `v3-flat.js`). The rule that he may is unchanged.
 - The ghost of their keeper has an explanation of its own (`touch-words.js`): towards the ball, the middle, or our player furthest up without the ball. When all of those are on row 1 it says that he goes towards the ball (`guardBall`).
 - The page of a moment says where it comes from: "play 5, 0 : 1" (`findWas`).
@@ -62,27 +63,27 @@ The five players are Human Framework (HF) people in both.
 - Two kinds of marks on the pitch: opponents are 1, 2, 3 (over the head), the ways of the one with the ball are A and B. The
   number of an opponent about to take the ball turns red and shows the direction.
 - A lost puzzle says what the last play brought. It offers "Back one play" first ("Back 2 plays" when `backBy()` of `touch.js` says that only the earlier position can still be solved). A hint comes after two failed tries, "Go on without it" after three.
-- A match may offer "Your moment", also a won one (then its button stands above "Next", and its place stays empty when nothing is found, so no button moves). The page promises a heart only when one can still be given. It waits on the path until it is solved, passed over or the match is won. Solving it gives one
+- A match may offer "Your moment", also a won one (then its button stands above "Next", and its place stays empty when nothing is found, so no button moves). On the path it is coral while the match is still to be won, and a quiet button under the others, as an extra, once it is won. The page promises a heart only when one can still be given. It waits on the path until it is solved, passed over or the match is won. Solving it gives one
   heart to a player you choose, once for each match; the card of a solved moment is left only after that choice. `path.js` offers none when no position is hard enough.
   The search runs in slices of 8 ms a frame. The card shows at once; its first button is shut until the search is over, and no other button moves. It goes on when the card is left.
   An unfinished try at it belongs to that moment (`of` on the run) and goes when the moment goes. Before this, it opened in place of the next match's moment.
-- Moments (page `moments`, positions in `moments.js`, six for each opponent): an opponent's six open when that match is won (a match cannot be passed over).
+- Moments (page `moments`, positions in `moments.js`, six for each opponent): an opponent's six open when that match is won (a match cannot be passed over). One that needs a change opens after drill 4.3, which teaches changes (`needsChange`, `findReady` in `coach.js`); its row says so.
   Reached from the path, from the opponent's chapter page and from the card after one. "Next" is the first not solved, of the same opponent if there is one. They give no heart. Slot `find:<id>`, kind `find`.
   `moments.js` is loaded with a guarded `import()`: without it the page works and does not mention them. Hints as for a puzzle: from the third try on, or from the button on the card after two that failed.
 - "How it works" is two pages, a play and then passes and players: as one it was 780 px high on a phone of 640.
 - The daily opens after chapter 4, for anybody with a save of the first season, and for anybody who comes by `?daily`. The last two get one line that offers the drills, and a button to them on the card of the daily.
-  Version 3's days start 2026-12-27. Until then the button is shut, says that date and does nothing (it once opened the first
+  Version 3's days start 2026-12-30 (2026-12-27 until 2026-12-24: rules may still change before anybody has played one; the table moved with the date). Until then the button is shut, says that date and does nothing (it once opened the first
   season, and a player took that for lost progress). The date comes from `path.daily()`.
-- A daily keeps its day: played again it is the same day, the shared link carries it (`?daily=2026-12-27`), and yesterday's unfinished match has its own button. A day that has not come, or is before the first, counts as today.
+- A daily keeps its day: played again it is the same day, the shared link carries it (`?daily=2026-12-30`), and yesterday's unfinished match has its own button. A day that has not come, or is before the first, counts as today.
 - `?daily` shows the path with today's match marked. It does not start it: the recording notice has to be seen first.
 - A daily's first result stays. `won` on the day says that it was won at some try; the trophy for three days counts that.
-- Trophies: one for each opponent, one for all six again, and eight more (`CUPS` in `save.js`; earned in `earned()` in `coach.js`).
+- Trophies: one for each opponent, one for all six again, and eight more (`CUPS` in `save.js`; earned in `earned()` in `coach.js`). "Nobody refuses": the pitch never plays an order somebody refuses, so the moves cannot tell. The refusals shown in a match are kept on the run (`no`, 'player.cause') at once, and one is enough to lose the trophy. One shown before the first play is lost by a reload, because the run is stored from the first play on.
 
 ## Version 3: the save (`substitute:path`)
 
 - `{ v:1, p, open, over, moment, days, cups, found, lineup, seeds, met, by }`. `found`: ids of solved moments, only ever added to; ids this version does not know stay. `p` is `path.js` progress. `open` holds matches and puzzles in
   progress by slot (`step:<id>`, `daily:<day>`, `moment`, `find:<id>`): the whole first state `from`, every play since, and `now`, the state after them. A reload computes
-  the state again and compares it with `now`. If today's rules lead elsewhere, the page says so and the step starts again without a failed try. If they lead to the same position it goes on, also when the rules version (`RULES` of `v3.js`) is another.
+  the state again and compares it with `now`. If today's rules lead elsewhere, or the run was begun by another rules version (`RULES` of `v3.js`), the page says so and the step starts again without a failed try.
 - Saved when Play is pressed, before the film. Orders given but not played are lost on a reload. The last play, the end of the run and what it brings are one write (`close`).
 - Every change is a function of the whole save (`update`). The tab keeps its changes for 10 s, numbered in `by`, looks again 60 and 700 ms after each write (under `navigator.locks` where there is one), and makes again
   what another tab wrote over. A change must therefore take no time and no chance and must do nothing the second time. Gap: a tab closed within those 60 ms after being written over cannot repair it.
@@ -110,7 +111,8 @@ The five players are Human Framework (HF) people in both.
 - The Turkish has not been read by a native speaker.
 - Two tabs, a full device and the locks were tried in Node with stand-ins (`coach-check.mjs`), never with two real browser tabs. The stand-in for the locks shows that the look asks for one, not that it keeps another tab out.
 - In Chromium the search for a moment made no task over 50 ms. With the pitch open there were tasks of 52 to 98 ms; whether they come from the 3D start or from `settled()` was not measured (its slowest slice in Node: 2.8 ms, `path-check.mjs`).
-- Pictures were looked at in desktop Chromium at 360x640 and 390x780, and the path and the page before a match at 360x480. In round 3 the path (new, by a link, with a moment and a daily waiting, finished), moments, how, early and end pages were measured at the two larger sizes in both languages: only Squad scrolls. No real phone, no Safari, no screen reader.
+- Pictures were looked at in desktop Chromium at 360x640 and 390x780, and the path and the page before a match at 360x480. In round 3 the path (new, by a link, with a moment and a daily waiting, finished), moments, how, early and end pages were measured at the two larger sizes in both languages: only Squad scrolls. No real phone, no Safari, no screen reader. On 2026-12-24 again, at both sizes in both languages: path, talk, page before a match, pitch, early, end, moments, Squad.
+- Names of players side by side stand in two lines (`tight`), passes side by side too (`two`), so they do not cover each other. Play is yellow while it works and grey (`wait`) while an order is missing or somebody refuses; a white edge (`ready`) says that an order was given. The checks see the classes, not the picture.
 - At the end of round 3 the joined page was played with touches in desktop Chromium: English at 360x640 (chapter 1 from an empty save, m1, m2, m4, m5, four moments, talks, refusals, Back), Turkish at 390x780 (m1, a talk, a moment, How it works), and m4 on the drawn pitch without WebGL. Most orders came from the careful bot, pressed on the page. The sounds were not listened to.
 - At 360x640 the card at the end fits with up to five lines of news, also with the button for the moment (measured with lines put in by hand).
 - The record was decoded in Node. It was not followed to the live recorder.

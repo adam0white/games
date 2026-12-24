@@ -39,7 +39,8 @@ export function story(b, n) {
   const goal = e('goal'), cut = e('cut'), rob = e('robbed'), tackle = e('tackle'), stop = e('stop'), shield = e('shield'), off = e('noline'), pass = e('pass'), their = e('theypass'), run = n.events.find(x => x.t === 'run' && x.ball), end = n.end, two = b.intent.acts.filter(a => a.act !== 'hold').length > 1;
   const nth = (act, at) => b.intent.acts.findIndex(a => a.act === act && a.at === at) + 1;
   let r;
-  if (goal) r = goal.side ? o('theirs', 'bad', `ourgoal:${col(end.opp[goal.i])}`, 'nobody') : o('goal', 'good', `theirgoal:${col(end.pos[goal.i])}`, 'open', { p:P(goal.i) });
+  if (goal?.side) { const from = end.opp[goal.i], late = slots(b).find(k => col(end.pos[k]) === col(from) && row(end.pos[k]) < row(from)); r = o('theirs', 'bad', `ourgoal:${col(from)}`, late === undefined ? 'nobody' : 'late', late === undefined ? {} : { p:P(late) }); }      // late: he came below the ball in the play of the shot
+  else if (goal) r = o('goal', 'good', `theirgoal:${col(end.pos[goal.i])}`, 'open', { p:P(goal.i) });
   else if (cut) r = o('cut', 'bad', cut.at, cut.walked ? 'walked' : 'stood', { p:P(cut.k), q:P(cut.x), foe:cut.i + 1 });
   else if (rob) r = o('robbed', 'bad', rob.at, 'arrow', { p:P(rob.k), foe:rob.i + 1 });
   else if (tackle) r = o('tackle', 'good', tackle.at, 'stepped', { p:P(tackle.k) });
@@ -296,15 +297,16 @@ export function playScreen(root, opts = {}) {
     const danger = t.side === 0 ? t.intent.to.filter((q, i) => q !== t.opp[i]) : t.intent.to.filter((q, i) => q !== t.opp[i] && i !== t.k);
     cells.forEach((b, q) => {
       const k = t.pos.indexOf(q), i = t.opp.indexOf(q), m = places.find(x => x.q === q), n = onArrow(q), L = [], lo = k >= 0 || i >= 0 || m?.x >= 0; let h = '';
+      const beside = list => list.some(p => row(p) === row(q) && Math.abs(col(p) - col(q)) === 1);
       if (k >= 0) {
         const id = t.on[k], sore = t.sore[id]; L.push(who(k)); if (t.side === 0 && t.k === k) L.push(T.ball); L.push(T.has(t.en[id], squad[id].max, t.hearts[id])); if (sore >= 0) L.push(T.soreAt(name(sore)).trim());
-        if (!m || m.what === 'hold') h += `<span class="pl e${col(q)}${sel === k ? ' on' : ''}${F?.asked[k].cause ? ' no' : ''}"><b>${who(k)}</b>${guide() ? '' : bars(id, !t.pos.some(p => row(p) === row(q) && Math.abs(col(p) - col(q)) === 1) && (sel === k && !places.some(m => m.x >= 0 && row(m.q) === row(q)) || legsAt === s && sel < 0 && k === slots(t).find(x => t.en[t.on[x]] < squad[t.on[x]].max)))}${sore >= 0 && t.on.includes(sore) ? '<u>!</u>' : ''}</span>`;
+        if (!m || m.what === 'hold') h += `<span class="pl e${col(q)}${beside(t.pos) && !guide() ? ' tight' : ''}${sel === k ? ' on' : ''}${F?.asked[k].cause ? ' no' : ''}"><b>${who(k)}</b>${guide() ? '' : bars(id, !beside(t.pos) && (sel === k && !places.some(m => m.x >= 0 && row(m.q) === row(q)) || legsAt === s && sel < 0 && k === slots(t).find(x => t.en[t.on[x]] < squad[t.on[x]].max)))}${sore >= 0 && t.on.includes(sore) ? '<u>!</u>' : ''}</span>`;
         if (sel === k) L.push(T.chosen); if (calls[k] !== 'hold') L.push(T.order(T.does[passTo(calls[k]) >= 0 ? 'pass' : kind(t, k, calls[k])](...args(k, calls[k]))));
       } else if (i >= 0) { L.push(T.theirMan(i + 1) + ', ' + T.job[t.jobs[i]].toLocaleLowerCase(lang())); if (t.side === 1 && t.k === i) L.push(T.ball); h += badge(i, q); if (flat && !m && sel < 0) h += `<span class="mn${t.side === 1 && t.k === i ? ' b' : ''}">${T.job[t.jobs[i]]}</span>`; }
       else L.push(T.empty);
       if (!over_all()) { for (const x of n) if (t.intent.acts[x - 1].at === q) L.push(T.numbered(x)); if (danger.includes(q)) L.push(k >= 0 && t.side === 0 && t.k === k ? T.red : T.comes); }
       if (m && m.what !== 'hold') {
-        h += `<span class="do ${m.tone}${hover?.order === m.order ? ' hot' : ''}${lo ? ' lo' : ''}">${m.e.tone === 'no' ? '<s>✕</s>' : ''}${m.word}</span>`; pills.push({ m, x:lens[q].x, y:lo ? lens[q].t + (lens[q].b - lens[q].t) * .74 : lens[q].y });
+        h += `<span class="do ${m.tone}${hover?.order === m.order ? ' hot' : ''}${lo ? ' lo' : ''}${m.x >= 0 && beside(places.filter(x => x.what !== 'hold').map(x => x.q)) ? ' two' : ''}">${m.e.tone === 'no' ? '<s>✕</s>' : ''}${m.word}</span>`; pills.push({ m, x:lens[q].x, y:lo ? lens[q].t + (lens[q].b - lens[q].t) * .74 : lens[q].y });
         L.unshift(`${m.x >= 0 ? T.pass + ': ' + who(m.x) : m.word}${m.tone !== 'plain' ? ', ' + T.tone[m.tone] : ''}`);
       }
       if (b.innerHTML !== h) b.innerHTML = h;
@@ -388,7 +390,7 @@ export function playScreen(root, opts = {}) {
     const bs = $('bench'), show = benchShown(); bs.hidden = !show; bs.setAttribute('aria-label', T.bench);
     if (show) { const [word, left] = T.benchLeft(s.subs - (sub ? 1 : 0)), h = `<span><b>${word}</b>${left}</span>` + t.bench.map((id, b) => { const undo = sub && sub[1] === b; return `<button type="button" data-n="${b}" class="${coming === b ? 'on' : ''}${undo ? ' un' : ''}${!s.subs && !sub ? ' off' : ''}" aria-pressed="${coming === b}" aria-label="${undo ? T.undo + ', ' : ''}${T.benchButton(name(id), t.en[id], squad[id].max, t.hearts[id])}"><b>${name(id)}</b>${undo ? `<small>${T.undo}</small>` : bars(id)}</button>`; }).join(''); if (bs.innerHTML !== h) { const had = bs.contains(document.activeElement) ? document.activeElement.dataset.n : null; bs.innerHTML = h; if (had !== null) bs.querySelector(`[data-n="${had}"]`)?.focus(); } }
     const bk = $('back'); bk.hidden = !view.canBack || !past.length || over_all(); $('dock').classList.toggle('keep', Boolean(view.canBack)); { const w = backN > 1 ? T.backBy(backN) : T.back; if (bk.textContent !== w) bk.innerHTML = `${BACK}<span>${w}</span>`; } bk.disabled = Boolean(film);
-    go.textContent = film ? T.skip : over_all() ? T.over : T.play; go.classList.toggle('ready', !film && !over_all() && calls.some(c => c !== 'hold') && wait < 0 && st < 0); go.classList.toggle('skip', Boolean(film)); go.setAttribute('aria-disabled', String(over_all() || st >= 0)); go.classList.toggle('wait', st >= 0);
+    go.textContent = film ? T.skip : over_all() ? T.over : T.play; go.classList.toggle('ready', !film && !over_all() && calls.some(c => c !== 'hold') && wait < 0 && st < 0); go.classList.toggle('skip', Boolean(film)); go.setAttribute('aria-disabled', String(over_all() || st >= 0)); go.classList.toggle('wait', !film && !over_all() && (st >= 0 || wait >= 0));
     crowd();
   }
   // The line has the height of two lines of text. A longer one gets smaller letters, then room for three lines, and only then grows upwards, over the score and never over the pitch.

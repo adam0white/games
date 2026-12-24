@@ -44,6 +44,7 @@
 .pl{bottom:0;transform:translateX(-50%);height:20px;padding:0 5px;border-radius:7px;background:#101a33e6;display:flex;gap:3px;align-items:center;font-size:12px;letter-spacing:-.01em;font-weight:700}
 .pl small{font-size:11px;font-weight:700;opacity:.85}
 .ti{position:static!important;transform:none!important;padding:0 3px;border-radius:4px;background:#ffffff2e;font-size:11px;font-weight:750}
+.pl.tight{height:auto;width:62px;flex-wrap:wrap;justify-content:center;gap:0 3px;padding:2px 3px;line-height:1.15}.pl.tight b{flex-basis:100%;text-align:center}
 .pl.on .ti{background:#0002}
 .pl.on{background:var(--sun);color:#2a1d05}
 .pl.no{box-shadow:0 0 0 2px var(--violet)}
@@ -62,10 +63,12 @@
 /* the word on a place */
 .do{top:50%;transform:translate(-50%,-50%);min-width:52px;height:28px;padding:0 9px;border-radius:14px;background:#ffffffe0;color:#14203f;font-weight:800;font-size:13.5px;line-height:28px;text-align:center;box-shadow:0 2px 6px #0007;z-index:2}
 .do.lo{top:74%}
+.do.two{height:auto;min-width:0;width:70px;padding:3px 5px;line-height:1.05;white-space:normal!important}
 .do.good{background:var(--mint)}
 .do.bad{background:#ffc9d0;color:#8c1020}
 .do.no{background:#5b6780;color:#fff}
 .do.dead{background:#4b5670f2;color:#e6ebf6;font-weight:700;width:86px;height:auto;padding:4px 6px;font-size:12px;line-height:1.1;white-space:normal!important}
+.do.two.dead{width:78px;padding:4px 3px}
 .do s{text-decoration:none;margin-right:4px}
 .do.hot{transform:translate(-50%,-50%) translateY(-34px) scale(1.2);box-shadow:0 0 0 3px #14203f,0 6px 14px #0009;z-index:5}
 [data-at=goal] .do.hot{transform:translate(-50%,-50%) scale(1.25)}
@@ -112,8 +115,8 @@
 .tch .tch-back:disabled{opacity:.4}
 /* Its room is kept from the first play on, so Play stays where it is when Back appears. */
 .tch .tch-dock.keep .tch-back[hidden]{display:flex!important;visibility:hidden}
-.tch .tch-go{flex:1 0 96px;border-radius:14px;background:#c9b25a;color:#1d1503;font-weight:850;font-size:19px}
-.tch .tch-go.ready{background:var(--sun)}
+.tch .tch-go{flex:1 0 96px;border-radius:14px;background:var(--sun);color:#1d1503;font-weight:850;font-size:19px}
+.tch .tch-go.ready{box-shadow:0 0 0 3px #fff8}
 .tch .tch-go.skip{background:var(--panel);color:#fff}
 .tch .tch-go[aria-disabled=true]{opacity:1}
 .tch .tch-go.wait{background:var(--panel);color:var(--pale)}
