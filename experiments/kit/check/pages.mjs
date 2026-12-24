@@ -1346,7 +1346,9 @@ export const pageRuns = {
     // Read the first rendered frame in each document, before a later update could correct the selection.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.addInitScript(() => {
+      window.firstTicks = 0;
       const first = () => {
+        window.firstTicks++;
         const hub = window.hubState?.(), pocket = window.smallState?.();
         if (hub) window.firstRoom = [hub.who, hub.look, hub.featured];
         else if (pocket) window.firstRoom = [pocket.view, document.querySelector('#tiles .on')?.dataset.slug];
@@ -1355,7 +1357,18 @@ export const pageRuns = {
       requestAnimationFrame(first);
     });
     const tab = room => page.click(`#rooms [data-room="${room}"]`);
-    const first = async () => { await until(page, () => window.firstRoom, 'the first room frame'); return page.evaluate(() => window.firstRoom); };
+    // This wait timed out twice in CI on WebKit for a reason not found (lab-i73r), so a timeout says what the page was doing.
+    const first = async () => {
+      try { await until(page, () => window.firstRoom, 'the first room frame'); } catch (error) {
+        const seen = () => page.evaluate(() => ({ path: location.pathname + location.search + location.hash, ready: document.readyState, visible: document.visibilityState,
+          frames: window.firstTicks, hub: typeof window.hubState, pocket: typeof window.smallState, room: window.firstRoom ?? null }));
+        const slow = new Promise(done => setTimeout(done, 5000, 'the page did not answer'));
+        const a = await Promise.race([seen().catch(String), slow]); await new Promise(done => setTimeout(done, 1000));
+        const b = await Promise.race([seen().catch(String), slow]);
+        throw new Error(`${error.message}; then ${JSON.stringify(a)}; a second later ${JSON.stringify(b)}`);
+      }
+      return page.evaluate(() => window.firstRoom);
+    };
     await page.goto(`${base}/?lang=en&who=all`); await first();
     await page.click('#who [data-who="online"]');
     const slug = await page.locator('.trailer .dot').last().getAttribute('data-slug');
