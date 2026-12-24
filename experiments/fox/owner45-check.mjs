@@ -1,5 +1,5 @@
 import './test-roster.mjs';
-import {measureWatch} from './check/watch-time.mjs';
+import {measureWatch,machineScale} from './check/watch-time.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {performance} from 'node:perf_hooks';
@@ -394,8 +394,9 @@ test('24-hour Night watch with all prop buyers and both repeats',()=>{
     runs.push({company,orders});
     return ()=>g.offline(company,86400,...events(orders,company));
   });
-  console.log('Night with 24h coverage',elapsed,'ms,',runs[0].orders.length,'actions');
-  assert.ok(elapsed.median<200,elapsed.median+' ms CPU (median)');
+  const scale=machineScale(),limit=200*scale;
+  console.log('Night with 24h coverage',elapsed,'ms, limit',limit,'at machine scale',scale,'·',runs[0].orders.length,'actions');
+  assert.ok(elapsed.median<limit,elapsed.median+' ms CPU (median), limit '+limit);
   const clock={};
   for(let t=0;t<86400;t++)g.offline(s,1,...events(purchases,s),undefined,1,clock);
   for(const {orders,company} of runs){
