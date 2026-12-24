@@ -23,7 +23,7 @@ import { labPages } from './lab-pages.mjs';
 import { NOTICE } from '../lab.js';
 import { pinClock } from './clock.mjs';
 import { assertTomorrow } from './tomorrow.mjs';
-import { phoneFailure, sparkSnapshot } from './phone-errors.mjs';
+import { cancelledFetch, phoneFailure, sparkSnapshot } from './phone-errors.mjs';
 import { fillPracticeBar } from './ant-practice.mjs';
 import { withViewAbort } from './view-abort.mjs';
 import { faults } from './faults.mjs';
@@ -5926,11 +5926,7 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     const recordError = error => {
       // The root preview loader (all/hub.js) aborts a loop on a new pick or pagehide. WebKit can report
       // that cancellation as an access control failure. A different origin, including another port, still fails.
-      if (phone === 'webkit') {
-        const message = (error.message ?? error).replace('http: /', 'http://');
-        const match = /^Fetch API cannot load (http:\/\/\S+) due to access control checks\.$/.exec(message);
-        if (match && URL.parse(match[1])?.origin === base) return;
-      }
+      if (phone === 'webkit' && cancelledFetch(error, base)) return;
       errors.push(String(error));
     };
     page.on('pageerror', e => { if (!context.faults.raised(e)) recordError(e); });

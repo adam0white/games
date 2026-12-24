@@ -103,3 +103,17 @@ test('Spark timeout identifies a live river that has not hit anything yet', asyn
   assert.ok(info.light > 0.9 && info.t > 20);
   assert.equal(info.paused, false);
 });
+
+test('a fetch WebKit reports as cancelled is excused as a page error and as a console line, from this site only', async () => {
+  const { cancelledFetch } = await import('../experiments/kit/check/phone-errors.mjs');
+  const base = 'http://127.0.0.1:35799';
+  // What Playwright makes of WebKit's page error: name and message cut at the first colon, two characters dropped (CI, 2026-12-23).
+  const pageError = (url, words = 'due to access control checks.') => Object.assign(new Error(`${url.slice('http:/'.length)} ${words}`), { name: 'Fetch API cannot load http' });
+  const loop = base + '/all/previews/lantern-loop.webp';
+  assert.equal(String(pageError(loop)), 'Fetch API cannot load http: /127.0.0.1:35799/all/previews/lantern-loop.webp due to access control checks.');
+  assert.equal(cancelledFetch(pageError(loop), base), true);
+  assert.equal(cancelledFetch(`Fetch API cannot load ${loop} due to access control checks.`, base), true);
+  assert.equal(cancelledFetch(pageError('http://127.0.0.1:35800/all/x.webp'), base), false, 'another port');
+  assert.equal(cancelledFetch(pageError(loop, 'for another reason.'), base), false);
+  assert.equal(cancelledFetch(new TypeError('Load failed'), base), false);
+});
