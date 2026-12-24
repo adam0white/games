@@ -8,16 +8,15 @@ const scoreIn = n => n === 1 ? L('Score now', 'Şimdi gol at') : L(`Score in ${n
 const TAKE = L('Take the ball now', 'Topu şimdi kap');
 const winIn = (n, down = 1) => L(`Win. ${n} plays, you start ${down ? '0-1' : '0-0'}`, `Kazan. ${n} tur, maç ${down ? '0-1' : '0-0'} başlıyor`);
 
-// What sets each opponent apart in a match, in a sentence a player can say (about, below). sunday: the keeper stays in the middle, and one arrow, never two.
-// bus: the keeper follows the ball. hounds: three run to the ball. foxes: a second arrow when the first is covered. mirrors: two and the keeper go with our men without the ball. crown: hounds and mirrors at once.
-// foxes and mirrors wear other shirts than in v3.js for that, in the path only: the daily keeps those of v3.js. opens (below) picks kick-offs in which the trait shows at once.
-const SHIRTS = { 3:['press','keep','press','mark'], 4:['mark','guard','mark','press'] }, shirts = team => SHIRTS[team] ? { jobs:SHIRTS[team].slice() } : {};
+// What sets each opponent apart in a match, in a sentence a player can say (about, below). sunday: the keeper goes to the middle, and one arrow, never two.
+// bus: the keeper follows the ball. hounds: three run to the ball. foxes: they shoot from row 4, one row further away than anybody else. mirrors: two and the keeper go with our men
+// without the ball. crown: hounds and mirrors at once. All of it is in v3.js, so a name means the same here, in chapter 7 and in the daily.
 // guide limits the first play to one player and one order. lead only points at orders, one after the other (touch.js: hint(lead)); the others may act in the same play.
 // A puzzle. d is what setPuzzle takes. The hints: whom to look at, then the first order (only a text where the first order is a change).
 const pz = (id, d, title, line, win, hints, more = {}) => ({ id, kind:'puzzle', chapter:id[0] === 'r' ? 7 : +id[0], at:{ bench:[], side:0, k:0, aim:'score', ...d },
   title, goal:d.aim === 'ball' ? TAKE : d.aim === 'keep' ? L(`No goal for ${d.limit} plays`, `${d.limit} tur gol yeme`) : scoreIn(d.limit), line, win, joins:null, teaches:'', choose:0, must:[], guide:null, lead:null, hints, ...more });
 // at.on of a match is the three a player has there who changes nobody the page did not ask for: who must start, then the three of the match before (path-check.mjs).
-const mt = (id, at, title, line, win, more = {}) => ({ id, kind:'match', chapter:id[0] === 'n' ? 7 : +id[1], at:{ limit:10, score:[0,1], met:ALL, ...shirts(at.team), ...at },
+const mt = (id, at, title, line, win, more = {}) => ({ id, kind:'match', chapter:id[0] === 'n' ? 7 : +id[1], at:{ limit:10, score:[0,1], met:ALL, ...at },
   title, goal:winIn(at.limit ?? 10, (at.score ?? [0,1])[1]), line, win, joins:null, teaches:'', choose:3, must:[], guide:null, lead:null, hints:[], ...more });
 const NAMES = [L('Sunday Legs','Pazar Bacakları'), L('The Bus','Otobüs'), L('Hounds','Tazılar'), L('Foxes','Tilkiler'), L('Mirrors','Aynalar'), L('The Crown','Kraliyet')];
 const again = i => L(NAMES[i].en + ', again', NAMES[i].tr + ', yeniden');
@@ -41,17 +40,17 @@ export const STEPS = [
     [{ k:0, text:L('Umut is one step from the ball.','Umut topa bir adım uzakta.') }, { k:0, order:'10' }], { joins:2 }),
   // A lead with several entries: the next one shows once the order before it is given. The last one names nobody of ours, only the man (i): the player finds out who can stop number 2.
   pz('1.5', { team:0, met:FIRST, on:[0,2,4], pos:[7,8,13], opp:[12,5,17], jobs:['press','press','mid'], k:1, limit:2 },
-    L('All three','Üçü birden'), L('Efe runs, Umut passes. But number 2 walks into the way of that pass. Who can stop him?','Efe koşar, Umut pas verir. Ama 2 numara pasın yoluna giriyor. Onu kim durdurur?'),
+    L('All three','Üçü birden'), L('One goal, three players. Look at the arrow of number 2, too. All three have something to do.','Bir gol, üç oyuncu. 2 numaranın okuna da bak. Üçünün de işi var.'),
     L('One ran, one passed, one stood in the way. Nobody was standing around.','Biri koştu, biri pas verdi, biri yolu kesti. Boş duran olmadı.'),
     [{ k:2, text:L('Ela is one step from the square where the arrow of number 2 ends.','Ela, 2 numaranın okunun bittiği kareye bir adım uzakta.') }, { k:2, order:'9' }],
-    { lead:[{ k:0, order:'11', text:L('Efe runs first: drag him up one square.','Önce Efe koşsun: bir kare yukarı sürükle.') },
-      { k:1, order:'pass0', text:L('Now Umut passes to Efe, in the same play.','Şimdi aynı turda Umut pas versin, Efe alsın.') },
+    { lead:[{ k:0, order:'11', text:L('Begin with Efe. Where can he shoot from?','Efe ile başla. Nereden şut çekebilir?') },
+      { k:1, order:'pass0', text:L('The ball has to be there, too, in the same play.','Top da aynı turda oraya varmalı.') },
       { k:-1, i:1, text:L('Number 2 walks into the pass and takes the ball. Who can stand in his way?','2 numara pasın yoluna girip topu alıyor. Yolunu kim kesebilir?') }] }),
   pz('1.6', { team:0, met:FIRST, on:[0,2,4], pos:[11,2,7], opp:[13,6,18], jobs:['press','press','keep'], side:1, k:1, limit:3 },
     L('Three against three','Üçe üç'), L('Take the ball, pass it on, then shoot. There is more than one way.','Topu kap, pas ver, sonra şut çek. Birden fazla yolu var.'), L('A whole attack, and you planned it.','Baştan sona bir atak. Planı da senindi.'),
     [{ k:1, text:L('Umut and Ela both stand next to number 2. One of them takes the ball, the others can already run.','Umut ve Ela 2 numaranın yanında. Biri topu kapsın, ötekiler şimdiden koşabilir.') }, { k:1, order:'6' }]),
   mt('m1', { team:0, met:FIRST, on:[0,2,4], bench:[], limit:7, score:[0,0] },
-    NAMES[0], L('Their keeper stays in the two middle columns. Score at the left edge or at the right edge.','Kaleci ortadaki iki sütundan çıkmaz. Golü sol ya da sağ kenardan at.'), L('Your first win. Seven plays were enough.','İlk galibiyetin. Yedi tur yetti.'), { choose:0 }),
+    NAMES[0], L('When you have the ball, their keeper wants to be in the middle. Score at the left or right edge.','Top sendeyken kaleci ortada durmak ister. Golü sol ya da sağ kenardan at.'), L('Your first win. Seven plays were enough.','İlk galibiyetin. Yedi tur yetti.'), { choose:0 }),
   // 2
   pz('2.3', { team:1, met:FIRST, on:[0,2], pos:[8,12], opp:[16,9], jobs:['keep','press'], limit:3 },
     L('Efe wants to shoot','Efe şut istiyor'), L('From row 3 or higher Efe does not pass. On row 2 he does.','Efe 3. sıradan ve daha ileriden pas vermez. 2. sırada verir.'), L('One step back and he passed. Do not mention it to him.','Bir adım geri gitti, pası verdi. Ona hiç söyleme.'),
@@ -71,9 +70,9 @@ export const STEPS = [
   pz('3.2', { team:2, met:WITH_KAAN, on:[0,3], pos:[6,12], opp:[8,14], jobs:['press','mark'], limit:2 },
     L('Look where they go','Nereye gidiyorlar?'), L('The pass to Kaan looks open. Look at the arrows first.','Kaan boşta gibi. Önce oklara bak.'), L('Number 1 ran to stop a pass that never came.','1 numara hiç gelmeyen bir pası kesmeye koştu.'),
     [{ k:0, text:L('Number 2 leaves the column in front of Efe.','2 numara, Efe önündeki sütundan çıkıyor.') }, { k:0, order:'10' }]),
-  pz('3.1', { team:2, met:WITH_NIL, on:[0,1], pos:[8,11], opp:[9,15], jobs:['mark','mark'], k:1, limit:2 },
-    L('Nil sees a way','Nil yolu görür'), L('Number 1 stands between Nil and Efe. A pass from Nil gets past him, from anybody else it does not.','Nil ve Efe arasında 1 numara duruyor. Yalnız Nil pas verirse top yanından geçer.'), L('It went past number 1 and he did nothing about it.','Top 1 numarayı geçti. O da arkasından baktı.'),
-    [{ k:1, text:L('Nobody stops a pass from Nil.','Nil pas verince kimse kesemez.') }, { k:1, order:'pass0' }], { joins:1, teaches:'vision' }),
+  pz('3.1', { team:2, met:WITH_NIL, on:[0,1], pos:[8,6], opp:[9,14,4], jobs:['press','press','press'], k:1, limit:2 },
+    L('Nil sees a way','Nil yolu görür'), L('Number 1 is in the way. Only a pass from Nil gets past him, straight or diagonal. Where to?','1 numara yolda. Onu yalnız Nil pas verirse top geçer, düz ya da çapraz. Nereye?'), L('It went past number 1 and he did nothing about it.','Top 1 numarayı geçti. O da arkasından baktı.'),
+    [{ k:0, text:L('Where Efe stands now, no straight or diagonal way leads to him.','Efe şu an düz ya da çapraz bir pasın gidemeyeceği yerde.') }, { k:0, order:'12' }], { joins:1, teaches:'vision' }),
   pz('4.3', { team:2, met:WITH_NIL, on:[0,4], bench:[1], pos:[7,15], opp:[11], jobs:['mark'], limit:2, en:[0,3,3,3,5], subs:1 },
     L('Efe is tired','Efe yoruldu'), L('Efe has no stamina left: he cannot run. Number 1 is in the way. Nil is on the bench.','Efe için enerji kalmadı, koşamaz. Önünde 1 numara var. Nil yedekte.'), L('Efe saw the goal from the best seat.','Efe golü en iyi yerden izledi.'),
     [{ k:0, text:L('Bring on somebody for Efe.','Efe çıksın, yerine biri girsin.') }, { k:0, text:L('Nil comes on for Efe and passes to Ela.','Efe çıkar, Nil girer. Nil pas verir, Ela alır.') }], { chapter:3 }),
@@ -86,18 +85,18 @@ export const STEPS = [
   pz('4.1', { team:3, met:ALL, on:[1,2], pos:[5,7], opp:[6], jobs:['press'], k:1, limit:3 },
     L('Umut stays','Umut yerinde'), L('If Umut stays where he is he keeps the ball. Each time it uses one stamina.','Umut yerinde kalırsa topu kaptırmaz. Her seferinde bir enerji kullanır.'), L('Number 1 ran into him. Umut did not move.','1 numara geldi, çarptı. Umut kıpırdamadı.'),
     [{ k:0, text:L('Umut keeps the ball. Nil has time to go up.','Top Umut ile güvende. Nil ileri çıkabilir.') }, { k:0, order:'9' }], { teaches:'shield' }),
-  pz('6.1', { team:3, met:ALL, on:[0,2], pos:[10,4], opp:[17,6,5], jobs:['press','mark','mark'], side:1, k:2, limit:3 },
-    L('Take it and score','Kap ve gol at'), L('Number 3 shoots next. Take the ball, then score yourself.','3 numara şut çekmek üzere. Topu kap, sonra golü sen at.'), L('They were about to shoot. Then you did.','Şut çekeceklerdi. Sen çektin.'),
-    [{ k:1, text:L('Umut stands beside number 3.','Umut, 3 numaranın yanında.') }, { k:1, order:'5' }], { chapter:4 }),
+  pz('5.2', { team:3, met:ALL, on:[0,3], pos:[10,14], opp:[15,17,16], jobs:['mid','press','mark'], side:1, k:2, aim:'keep', limit:2 },
+    L('One play early','Bir tur erken'), L('Foxes shoot from row 4. In this play the ball gets there, in the next one they shoot.','Tilkiler 4. sıradan şut çeker. Top bu tur oraya varır, şut öbür tur gelir.'), L('Two ways to a shot. Somebody was standing in each.','Şuta giden iki yol vardı. İkisinde de biri duruyordu.'),
+    [{ k:1, text:L('Kaan can be where arrow A ends. Below the end of arrow B is as good as on it.','Kaan, A okunun ucuna varabilir. B okunun ucunun altında durmak da yeter.') }, { k:1, order:'12' }], { chapter:4 }),
   mt('m4', { team:3, on:[0,1,2], limit:10 },
-    NAMES[3], L('They scored before you came. Stop one arrow and they try another. Stand on both, or take the ball.','Sen gelmeden bir gol attılar. Bir oku kesersen ötekini denerler. İkisinde de dur ya da topu kap.'), L('They had a second plan. You had a player there.','İkinci bir planları vardı. Orada da senin bir oyuncun.'), { must:[2] }),
+    NAMES[3], L('They shoot from far away, already from row 4. Keep somebody in the column of the ball.','Uzaktan, daha 4. sıradan şut çekerler. Topun olduğu sütunda hep biri dursun.'), L('They shot from far away. You came closer.','Onlar uzaktan denedi. Sen yaklaştın.'), { must:[2] }),
   // 5
   pz('5.1', { team:4, met:ALL, on:[0,4], pos:[11,15], opp:[19,6,16], jobs:['guard','mark','press'], k:0, limit:3 },
     L('Come back first','Önce geri gel'), L('Their keeper follows your player furthest up without the ball. Here that is Ela.','Kaleci, topsuz en ilerideki oyuncunu takip eder. Burada o oyuncu Ela.'), L('Ela went, the keeper went with her, and the goal was empty.','Ela gitti, kaleci de peşinden gitti. Kale boş kaldı.'),
     [{ k:1, text:L('Ela can lead the keeper out of the column. Efe needs one step back to keep the ball safe.','Ela kaleciyi o sütundan çekebilir. Efe topu korumak için bir adım geri gelsin.') }, { k:1, order:'14' }]),
-  pz('5.2', { team:4, met:ALL, on:[3,4], pos:[5,2], opp:[11,15,12], jobs:['mark','press','press'], side:1, k:2, aim:'keep', limit:2 },
-    L('One play early','Bir tur erken'), L('Number 3 shoots in play 2. Only somebody who is in his column before that stops the shot.','3 numara ikinci turda şut çeker. Şutu ancak ondan önce o sütuna giren biri keser.'), L('He wanted to shoot. Kaan was already there.','Şut çekecekti. Kaan çoktan oradaydı.'),
-    [{ k:0, text:L('Arrow A stays in the left column. Who can be below it after this play?','A oku sol sütunda kalıyor. Bu turda onun altına kim girebilir?') }, { k:0, order:'4' }]),
+  pz('6.1', { team:4, met:ALL, on:[0,2], pos:[10,4], opp:[17,6,5], jobs:['press','mark','mark'], side:1, k:2, limit:3 },
+    L('Take it and score','Kap ve gol at'), L('Number 3 shoots next. Take the ball, then score yourself.','3 numara şut çekmek üzere. Topu kap, sonra golü sen at.'), L('They were about to shoot. Then you did.','Şut çekeceklerdi. Sen çektin.'),
+    [{ k:1, text:L('Umut stands beside number 3.','Umut, 3 numaranın yanında.') }, { k:1, order:'5' }], { chapter:5 }),
   mt('m5', { team:4, on:[0,1,4], limit:10 },
     NAMES[4], L('They scored early. Keeper and two others follow whoever has no ball. Lead them away.','Erken gol attılar. Kaleci ve iki kişi topsuz oyuncularını takip eder. Onları uzağa çek.'), L('They copied everything except the goals.','Her şeyi taklit ettiler, goller hariç.'), { must:[4] }),
   // 6
@@ -135,18 +134,31 @@ export const STEPS = [
     [{ k:0, text:L('Nil goes after number 2. Umut waits.','Nil topun peşinden gitsin, Umut beklesin.') }, { k:0, order:'11' }]),
   mt('n6', { team:5, on:[0,1,2] }, again(5), L('The champions once more. Efe, Nil and Umut start.','Şampiyonlarla bir daha. Efe, Nil ve Umut ilk üçte.'), L('Nobody is left to beat. They would like a rest.','Yenecek kimse kalmadı. Takım biraz dinlenmek istiyor.'), { choose:0 }),
 ];
-// The kick-offs of the first win against each of the six: seeds in which what sets the opponent apart shows in the first plays and has to be dealt with for the first goal,
-// with most of the threes a player can pick, and no two restarts look alike. V3.md says how they were found. After the first win, in the matches of chapter 7 and in the daily any kick-off can come.
-// A change in v3.js that moves a kick-off, or another limit or other shirts of a match, needs new ones.
-const OPENS = { m1:[4,16,28,39,40,46,65,70,96,99,100,122],
-  m2:[6,21,29,77,85,86,89,91,94,102,112,130],
-  m3:[3,25,29,70,151,167,188,281,322,369,385,436],
-  m4:[38,98,108,169,205,212,246,307,404,410,443,479],
-  m5:[7,9,136,162,175,234,255,287,386,418,467,481],
-  m6:[20,45,46,54,128,143,153,165,175,348,441,486] };
-for (const s of STEPS) s.opens = OPENS[s.id] ?? null;
-const about = [L('Their keeper stays in the two middle columns.','Kalecileri ortadaki iki sütunda durur.'), L('Their keeper follows the ball.','Kalecileri topu takip eder.'), L('Three of them run to the ball.','Üçü birden topa koşar.'),
-  L('Stop one of their arrows and they try another.','Bir oklarını kesersen ötekini denerler.'), L('Two of them and the keeper follow your players without the ball.','İkisi ve kaleci topsuz oyuncularını takip eder.'), L('Three run to the ball, the keeper follows your furthest player without it.','Üçü topa koşar, kaleci topsuz en ilerideki oyuncunu takip eder.')];
+// Where the matches begin: seeds in which no order and no change brings a goal of ours in the first or the second play, whoever starts, with one, two or three hearts each,
+// and no two restarts after our goals look alike (one pair at m1). V3.md says how they were found, path-check.mjs tries every order again.
+// OPENS: until the first win. There, too, what sets the opponent apart shows on the way to the first goal. AGAIN: every match won before, and chapter 7.
+// A change in v3.js that moves a kick-off or an arrow, and another limit, another bench or other jobs of a match, need new ones.
+const OPENS = { m1:[6,13,53,57,78,84,110,122,135,170,190,247],
+  m2:[6,34,35,41,42,53,70,163,178,182,229,387],
+  m3:[119,124,155,173,212,757,1062,2540,3240,300622,300929,303836],
+  m4:[56,404,1521,2125,2455,2457,2741,3092,4310,13139,18917,47500],
+  m5:[11,81,158,179,230,253,289,381,407,601,645,9083],
+  m6:[44,59,86,131,224,433,733,778,864,1468,1942,2466] };
+const AGAIN = { m1:[100005,100007,100014,100019,100025,100026,100033,100035,100040,100042,100043,100044,100046,100050,100052,100054,100057,100065,100076,100084,100085,100090,100103,100109],
+  m2:[6,15,41,53,55,59,69,70,71,97,120,178,100005,100030,100032,100076,100085,100088,100096,100106,100109,100165,100186,100190],
+  m3:[5,135,155,461,469,757,821,1156,1167,2540,100004,100017,100026,100029,100031,100033,100036,100039,100110,100112,100138,100156,100206,100219],
+  m4:[100003,100010,100046,100053,100096,100098,100111,100150,100156,100177,100182,100199,100209,100237,100301,100312,100327,100336,100384,100400,100601,100609,100692,101636],
+  m5:[100008,100009,100013,100018,100019,100020,100033,100044,100051,100052,100058,100060,100062,100071,100078,100085,100086,100087,100090,100100,100109,100112,100114,100124],
+  m6:[34,44,59,61,66,69,80,86,109,131,239,419,573,100027,100164,100198,100272,100711,100740,100766,104921,106019,106275,108846],
+  n1:[10,47,76,98,120,182,234,300,313,379,443,649],
+  n2:[20,37,44,51,56,97,127,136,149,172,188,197,205,246,397,654,1484,100041,100046,100096,100119,100166,100671,111493],
+  n3:[5,41,44,57,85,137,138,193,221,285,310,362,395,410,483,702,100017,100033,100059,100110,100137,100143,100182,100300],
+  n4:[100096,100121,100125,100149,100182,100209,100220,100227,100239,100336,100344,100380,100384,100389,100471,100589,100622,100708,100769,101078,101255,101315,101636,101728],
+  n5:[100009,100011,100033,100055,100095,100112,100116,100128,100132,100134,100135,100137,100142,100160,100172,100182,100183,100191,100221,100253,100265,100278,100279,100280],
+  n6:[100011,100027,100036,100042,100046,100052,100066,100095,100113,100116,100160,100163,100164,100169,100175,100187,100251,100272,100274,100290,100296,100340,100369,100374] };
+for (const s of STEPS) { s.opens = OPENS[s.id] ?? null; s.again = AGAIN[s.id] ?? null; }
+const about = [L('When you have the ball, their keeper wants to be in the middle.','Top sendeyken kalecileri ortada durmak ister.'), L('Their keeper follows the ball.','Kalecileri topu takip eder.'), L('Three of them run to the ball.','Üçü birden topa koşar.'),
+  L('They shoot from far away, already from row 4.','Uzaktan şut çekerler, daha 4. sıradan.'), L('Two of them and the keeper follow your players without the ball.','İkisi ve kaleci topsuz oyuncularını takip eder.'), L('Three run to the ball, the keeper follows your furthest player without it.','Üçü topa koşar, kaleci topsuz en ilerideki oyuncunu takip eder.')];
 const stepsOf = n => STEPS.filter(s => s.chapter === n).map(s => s.id);
 // team is the opponent whose captain stands for the chapter. The seventh chapter meets all six again: there the team of a step is in step.at.team.
 export const CHAPTERS = [...['sunday','bus','hounds','foxes','mirrors','crown'].map((id, i) => ({ id, team:i, name:NAMES[i], about:about[i], steps:stepsOf(i + 1) })),
@@ -157,12 +169,13 @@ const PEOPLE = 5, OVERNIGHT = 2, IDS = [0,1,2,3,4];
 
 // ----- progress -----
 // last: what each of the five did in the match won last, as words of DID; the talk after it is made from that.
-// tries: puzzles failed and matches not won. eased: matches whose moment has paid its heart. wins: matches that moved the path on; the higher one decides a merge.
-export const fresh = () => ({ v:1, done:[], passed:[], tries:{}, eased:[], wins:0, hearts:[1,1,1,1,1], sore:[-1,0,-1,-1,-1], talk:false, last:null });
+// said: how often each sentence of a talk was heard. tries: puzzles failed and matches not won. eased: matches whose moment has paid its heart. wins: matches that moved the path on; the higher one decides a merge.
+export const fresh = () => ({ v:1, done:[], passed:[], tries:{}, eased:[], wins:0, hearts:[1,1,1,1,1], sore:[-1,0,-1,-1,-1], talk:false, last:null, said:{} });
 const list = (x, ok) => { const has = new Set(Array.isArray(x) ? x.filter(id => typeof id === 'string' && ID.has(id) && ok(step(id))) : []); return STEPS.filter(s => has.has(s.id)).map(s => s.id); };
 const whole = (n, lo, hi, other) => Number.isInteger(n) && n >= lo && n <= hi ? n : other;
 const DID = ['played','bench','goal','goals','setup','got','ignored','kept','greedy','snub','safety','again','alone'];
 const cleanLast = x => x && ID.has(x.id) && step(x.id).kind === 'match' && Array.isArray(x.did) && x.did.length === PEOPLE ? { id:x.id, did:x.did.map(a => DID.filter(w => Array.isArray(a) && a.includes(w))) } : null;
+const cleanSaid = x => Object.fromEntries([...SAYS.flatMap((l, id) => l.map((_, n) => id + '.' + n)), ...IDS.map(i => 'p.' + i)].map(k => [k, whole(x?.[k], 1, 99, 0)]).filter(([, n]) => n));
 export function clean(x) {
   const f = fresh();
   if (!x || typeof x !== 'object' || x.v !== 1) return f;
@@ -170,7 +183,7 @@ export function clean(x) {
   // The path is walked in order, so an open puzzle behind the last step that is over was put in later. It counts as left open and pulls nobody back.
   const left = [...(Array.isArray(x.passed) ? x.passed : []), ...STEPS.slice(0, Math.max(0, end)).map(s => s.id)], five = (a, lo, hi, d) => Array.from({ length:PEOPLE }, (_, i) => whole(Array.isArray(a) ? a[i] : null, lo, hi, d[i]));
   return { v:1, done, passed:list(left, s => s.kind === 'puzzle' && !done.includes(s.id)), tries:Object.fromEntries(STEPS.map(s => [s.id, whole(x.tries?.[s.id], 1, 9999, 0)]).filter(([, n]) => n)),
-    eased:list(x.eased, s => s.kind === 'match'), wins:whole(x.wins, 0, 9999, 0), hearts:five(x.hearts, 0, G.HEARTS, f.hearts), sore:five(x.sore, -1, PEOPLE - 1, f.sore).map((n, i) => n === i ? -1 : n), talk:x.talk === true, last:cleanLast(x.last) };
+    eased:list(x.eased, s => s.kind === 'match'), wins:whole(x.wins, 0, 9999, 0), hearts:five(x.hearts, 0, G.HEARTS, f.hearts), sore:five(x.sore, -1, PEOPLE - 1, f.sore).map((n, i) => n === i ? -1 : n), talk:x.talk === true, last:cleanLast(x.last), said:cleanSaid(x.said) };
 }
 // Two copies of one save. Lists join. Hearts, grudges and the talk belong together, so they come from one side: more wins, then the talk already used, then more hearts.
 const rank = p => [p.wins, p.talk ? 0 : 1, p.hearts.join(''), p.sore.map(n => n + 1).join(''), JSON.stringify(p.last)];
@@ -179,19 +192,22 @@ export function merge(a, b) {
   a = clean(a); b = clean(b);
   const top = ahead(a, b), tries = { ...a.tries };
   for (const [id, n] of Object.entries(b.tries)) tries[id] = Math.max(n, tries[id] ?? 0);
-  return clean({ ...top, done:[...a.done, ...b.done], passed:[...a.passed, ...b.passed], eased:[...a.eased, ...b.eased], tries });
+  const said = { ...a.said }; for (const [k, n] of Object.entries(b.said)) said[k] = Math.max(n, said[k] ?? 0);
+  return clean({ ...top, said, done:[...a.done, ...b.done], passed:[...a.passed, ...b.passed], eased:[...a.eased, ...b.eased], tries });
 }
 const over = (p, id) => p.done.includes(id) || p.passed.includes(id);
 export const nextStep = p => STEPS.find(s => !over(p, s.id))?.id ?? null;
 export const isOpen = (p, id) => over(p, id) || nextStep(p) === id;
 export const failed = (p, id) => p.tries[id] ?? 0;
+// The daily needs what the first four chapters teach: all five people, the grudge, changes, keeping the ball.
+export const DAILY_AFTER = 'm4', dailyOpen = p => p.done.includes(DAILY_AFTER);
 // A person is there from the start of the step where he or she joins; a gift likewise.
 export const people = p => STEPS.filter(s => s.joins !== null && isOpen(p, s.id)).map(s => s.joins);
 export const gifts = p => STEPS.filter(s => s.teaches && isOpen(p, s.id)).map(s => s.teaches);
 
 // ----- one step -----
 // A kick-off depends on the seed and the play it falls in, and several shapes look alike once ours stand a row lower. So a seed may bring the same picture
-// after two goals. setup() takes the first of some seeds, beginning with the given one, with the fewest such pairs. The picture: our squares and their ball, or its mirror.
+// after two goals: twins() counts such pairs. The picture: our squares and their ball, or its mirror.
 export function picture(at, seed, turn) {
   const s = { ...G.start({ ...at, seed }), turn:turn - 1, side:0, k:0, pos:[16,1,2], opp:at.jobs?.map((_, i) => [19,18,17,15][i]) ?? [19,18,17,15], intent:{ to:[19,18,17,15], acts:[] } };      // a shot nobody stops
   return pictureOf(G.advance(s, ['shoot','hold','hold'], G.obeys(s)));
@@ -202,22 +218,17 @@ export function twins(at, seed) {
   for (let turn = 1; turn < at.limit; turn++) { const x = picture(at, seed, turn); for (let i = 0; i < turn - 2; i++) if (seen[i] === x) n++; seen.push(x); }
   return n;
 }
-const SEEDS = 24;
-function fresher(at, seed) {
-  // The next one to try is far away: with seed + 1 two seeds side by side would end in the same match.
-  let best = seed, least = Infinity, x = seed;
-  for (let i = 0; i < SEEDS && least; i++) { const n = twins(at, x); if (n < least) { least = n; best = x; } x = (Math.imul(x, 1664525) + 1013904223) >>> 0; }
-  return best;
-}
 // on: the three who start, in any order. The state carries what start() was given, so moment() can play the match again.
 export function setup(p, id, { on, seed = 1 } = {}) {
   const st = step(id);
   if (st.kind === 'puzzle') return { ...G.setPuzzle({ ...st.at, seed }), step:id };
   const here = people(p), asked = st.choose ? [...new Set([...st.must, ...(on ?? []).filter(i => here.includes(i))])].slice(0, 3) : [];
   const start = asked.length === 3 ? asked.sort((a, b) => a - b) : st.at.on;
-  const args = { ...st.at, on:start, bench:st.at.bench ?? here.filter(i => !start.includes(i)).sort((a, b) => a - b), hearts:p.hearts.slice(), sore:p.sore.slice() };
-  // Until this match is won: one of its own kick-offs, another one after a match not won.
-  args.seed = st.opens && !p.done.includes(id) ? st.opens[(seed + failed(p, id)) % st.opens.length] : fresher(args, seed);
+  // What they have learned by now counts, also in an early match played again: s.met says what each can do in this one.
+  const learned = gifts(p), args = { ...st.at, met:ALL.filter(g => st.at.met.includes(g) || learned.includes(g)), on:start, bench:st.at.bench ?? here.filter(i => !start.includes(i)).sort((a, b) => a - b), hearts:p.hearts.slice(), sore:p.sore.slice() };
+  // Another kick-off after a match not won.
+  const from = st.opens && !p.done.includes(id) ? st.opens : st.again;
+  args.seed = from[(seed + failed(p, id)) % from.length];
   return { ...G.start(args), step:id, args };
 }
 // The state before every play and after the last one.
@@ -272,72 +283,137 @@ export function pass(p0, id) {
 export const SAYS = [
   [ // Efe
     ['goals', L('I scored more than once. I shoot from row 3, so bring me the ball there again.','Birden fazla gol attım. 3. sıradan şut çekerim, topu yine oraya getir.'), 'row3'],
+    ['goals', L('More than one goal. The secret: an empty column in front of me.','Birden fazla gol. Sırrı şu: önümdeki sütun boştu.'), 'row3'],
     ['goal', L('I scored. I shoot from row 3. The others have to walk to row 4 first.','Gol attım. Ben 3. sıradan şut çekerim. Ötekiler önce 4. sıraya yürüyecek.'), 'row3'],
+    ['goal', L('A goal. The column in front of me was empty, that is all I ask for.','Bir gol. Önümdeki sütun boştu, başka bir şey istemem.'), 'row3'],
     ['greedy', L('You told me to pass and I did not. On row 2 I pass. On row 3 I see the goal.','Pas ver dedin, vermedim. 2. sırada veririm. 3. sırada gözüm kaleyi görür.'), 'pass2'],
+    ['greedy', L('You wanted a pass and I was looking at the goal. Take me back to row 2, then I pass.','Pas istedin, ben kaleye bakıyordum. Beni 2. sıraya çek, o zaman veririm.'), 'pass2'],
     ['bench', L('Nice bench. Did you know that I can shoot from row 3 and they cannot?','Yedek kulübesi güzelmiş. 3. sıradan bir tek ben şut çekebilirim, haberin olsun.'), 'row3'],
+    ['bench', L('I watched from the bench. Nobody of ours shot from row 3. That is my job.','Yedekten izledim. Bizden kimse 3. sıradan şut çekmedi. O benim işim.'), 'row3'],
     ['ignored', L('Nobody passed to me. Pass to me on row 3 and I can shoot in the next play.','Kimse bana pas vermedi. 3. sırada pas gelirse sonraki tur şut çekebilirim.'), 'row3'],
+    ['ignored', L('A whole match and not one pass to me. Look for me on row 3.','Koca maçta bana tek pas gelmedi. Beni 3. sırada ara.'), 'row3'],
     ['setup', L('I passed and somebody else scored. I am fine. I pass from rows 1 and 2, remember.','Pas verdim, golü başkası attı. İyiyim. 1. ve 2. sırada pas veririm, unutma.'), 'pass2'],
+    ['setup', L('I passed and we scored from it. Next time I would like to be the one who shoots.','Pasımdan gol çıktı. Bir dahaki sefere şutu ben çekmek isterim.'), 'row3'],
     ['', L('Next time I want an empty column in front of me. Then I do not need anybody.','Bir dahaki sefere önümdeki sütun boş olsun. O zaman kimseye ihtiyacım yok.'), 'row3'],
     ['', L('If you want a pass from me, ask on row 2. Higher up I say no.','Benden pas istiyorsan 2. sırada iste. Daha ileride vermem.'), 'pass2'],
+    ['', L('When one of theirs stands in front of me, take me to the side. One step is often enough.','Önümde rakip varsa beni yana çek. Çoğu zaman bir adım yeter.'), 'aside'],
+    ['', L('When I have no stamina left I cannot run. I can still shoot, so leave me where I can see the goal.','Enerjim bitince koşamam. Ama şut çekerim, beni kaleyi gören bir yerde bırak.'), 'legs'],
+    ['', L('A shot costs me no stamina. Ask me for one even when I am tired.','Şut enerji harcamaz. Yorgunken bile benden şut isteyebilirsin.'), 'free'],
+    ['', L('Put me in an empty column before the ball comes. Then I can shoot in the next play.','Top gelmeden beni boş bir sütuna koy. Bir sonraki tur şut çekerim.'), 'early'],
   ],
   [ // Nil
     ['goal', L('I scored. Now they watch me. Good, my passes go past them anyway.','Gol attım. Artık bana bakarlar. Baksınlar, pasım yanlarından geçer.'), 'past'],
+    ['goal', L('I scored. Do not get used to it. I still see the pass first.','Gol attım. Alışma. Ben yine önce pası görürüm.'), 'past'],
     ['goals', L('More than one goal, and I am the one who passes. My passes go past their men, too.','Birden fazla gol attım, hem de asıl işim pas. Pasım da rakibin yanından geçer.'), 'past'],
+    ['goals', L('Two goals or more, from me. Now they will stand in front of me. Then I pass.','İki gol ya da daha fazla, hem de benden. Artık önümde dururlar. O zaman pas veririm.'), 'past'],
     ['snub', L('I said no to a pass. When somebody does not pass to me, I do not pass to them. One pass ends it.','Bir pasa hayır dedim. Bana pas vermeyene ben de vermem. Bir pas yeter, barışırız.'), 'anger'],
+    ['snub', L('I did not pass, and you know why. One pass from the same player and it is forgotten.','Pas vermedim, nedenini biliyorsun. Aynı oyuncudan bir pas gelsin, unuturum.'), 'anger'],
     ['setup', L('I passed, we scored. A man in the way does not stop my pass. Use that again.','Pas verdim, gol oldu. Araya giren adam pasımı kesemez. Yine kullan.'), 'past'],
+    ['setup', L('That goal began with my pass. Men in the way are not my problem.','O gol benim pasımla başladı. Araya girenler beni ilgilendirmez.'), 'past'],
     ['bench', L('I watched it all from the bench. A man in the way stops their passes. He does not stop mine.','Maçı kenardan izledim. Araya giren, ötekilerin pasını keser. Benimkini kesemez.'), 'past'],
+    ['bench', L('From the bench I saw passes that I would have given. Even with a man in the way.','Yedekten, verebileceğim paslar gördüm. Araya biri girse de verirdim.'), 'past'],
     ['ignored', L('Nobody passed to me. I noticed. With the ball I can pass even when a man is in the way.','Kimse bana pas vermedi. Fark ettim. Top bendeyken arada adam olsa da pas veririm.'), 'past'],
+    ['ignored', L('Not one pass to me in the whole match. I do not need free space, I need the ball.','Bütün maç bana tek pas gelmedi. Bana boş yer değil, top lazım.'), 'past'],
     ['got', L('You got the ball to me. Do it again when every other line is closed.','Top bana geldi. Bütün yollar kapalıyken yine bana ver.'), 'past'],
+    ['got', L('I got the ball. I like that. Do it again and I find the way through.','Bana pas geldi. Bunu severim. Yine ver, yolu ben bulurum.'), 'past'],
     ['', L('Give me the ball when one of theirs stands in the way. My pass goes past him.','Araya biri girdiyse topu bana ver. Pasım yanından geçer.'), 'past'],
     ['', L('Do not ask for a pass to me that will be refused. I hear the no, and I remember it.','Reddedilecek bir pası bana isteme. O hayırı duyarım, unutmam da.'), 'anger'],
+    ['', L('My pass goes straight or diagonal, past any man. Look for somebody in line with me.','Pasım düz ya da çapraz gider, araya girene takılmaz. Benimle aynı çizgide birini ara.'), 'line'],
+    ['', L('When Efe has the ball on row 3, do not ask him to pass to me. He says no, and I hear it.','Top 3. sırada Efe ile ise ondan bana pas isteme. Hayır der, ben de duyarım.'), 'anger'],
+    ['', L('A pass costs me no stamina. When I am tired I can still pass.','Pas enerji harcamaz. Yorulsam da pas veririm.'), 'free'],
+    ['', L('I can shoot, too, from row 4. Then nobody has to pass to anybody.','Ben de şut çekerim, 4. sıradan. O zaman kimsenin pas vermesine gerek kalmaz.'), 'row4'],
   ],
   [ // Umut
     ['kept', L('One of them ran into me and I kept the ball. I only have to stand still.','Biri gelip bana çarptı, top bende kaldı. Yerimde durmam yetiyor.'), 'still'],
+    ['kept', L('He ran into me. I said sorry and kept the ball. It costs me one stamina each time.','Bana çarptı. Özür diledim, topu da vermedim. Her seferinde bir enerjim gider.'), 'still'],
     ['safety', L('You sent me forward and I stayed. I go up there only with two hearts.','Beni ileri gönderdin, gitmedim. Oraya ancak iki kalple çıkarım.'), 'two'],
+    ['safety', L('That was too far up for me with one heart. With two I go.','Tek kalple orası bana çok ileriydi. İki kalple giderim.'), 'two'],
     ['goal', L('I scored. I am still surprised. With two hearts I go up there again.','Gol attım. Hâlâ şaşkınım. İki kalple yine oraya çıkarım.'), 'two'],
+    ['goal', L('I scored, and nobody got hurt. With two hearts I try it again.','Gol attım, kimseye de bir şey olmadı. İki kalple yine denerim.'), 'two'],
     ['goals', L('More than one goal. Do not tell my mother, she worries. With two hearts I go up again.','Birden fazla gol. Anneme söyleme, merak eder. İki kalple yine çıkarım.'), 'two'],
+    ['goals', L('Two goals or more. Was that really me? With two hearts I go up again.','İki gol ya da daha fazla. O gerçekten ben miydim? İki kalple yine çıkarım.'), 'two'],
     ['bench', L('The bench was safe. I would still like to play. I take the ball from the side, too.','Yedekte güvendeydim. Yine de oynamak isterim. Topu yandan da kaparım.'), 'side'],
-    ['ignored', L('Nobody passed to me. I understand. Talk to me and I go further up next time.','Kimse bana pas vermedi. Anlıyorum. Benimle konuş, bir dahaki sefere daha ileri giderim.'), 'two'],
-    ['', L('With one heart I stop at row 2. This talk makes it two. Then I go all the way up.','Tek kalple 2. sırada dururum. Bu konuşmayla iki olur. O zaman sonuna kadar giderim.'), 'two'],
+    ['bench', L('Nothing happened to me on the bench. But from the side I can take the ball from anybody.','Yedekte bana hiçbir şey olmadı. Ama yandan gelip topu herkesten kaparım.'), 'side'],
+    ['ignored', L('Nobody passed to me. I understand. With two hearts I go further up, a pass finds me there, too.','Kimse bana pas vermedi. Anlıyorum. İki kalple daha ileri çıkarım, pas orada da gelir.'), 'two'],
+    ['ignored', L('Nobody passed to me. Maybe I looked worried. With two hearts I look better.','Kimse bana pas vermedi. Belki korkmuş görünüyordum. İki kalple daha iyi görünürüm.'), 'two'],
+    ['', L('With one heart I stop at row 2. With two I go all the way up.','Tek kalple 2. sırada dururum. İki kalple sonuna kadar giderim.'), 'two'],
     ['', L('Put me beside the man with the ball. I take it from the side. I say sorry afterwards.','Beni toplu adamın yanına koy. Topu yandan alırım. Sonra özür dilerim.'), 'side'],
+    ['', L('Behind the man with the ball I can do nothing. Put me beside him or in front of him.','Toplu adamın arkasında bir şey yapamam. Beni yanına ya da önüne koy.'), 'side'],
+    ['', L('Somebody has to stay back. I like staying back. I stand in the column of their shot.','Birinin geride kalması lazım. Ben severim. Şut hangi sütundan gelecekse orada dururum.'), 'back'],
+    ['', L('When I stand still, one stamina comes back. I am very good at standing still.','Bir tur durunca bir enerjim geri gelir. En iyi bildiğim iş durmak.'), 'rest'],
+    ['', L('I can shoot, too, from row 4. But to go there I need two hearts.','Ben de şut çekerim, 4. sıradan. Ama oraya gitmek için bana iki kalp lazım.'), 'row4'],
   ],
   [ // Kaan
     ['goals', L('More than one goal. Right after a run I cannot shoot, so let me rest first. I like that part.','Birden fazla gol. Koştuktan hemen sonra şut çekemem, önce dinleneyim. O kısmı da severim.'), 'rest'],
+    ['goals', L('Two goals or more. Now I would like to lie down. After a run I always rest.','İki gol ya da daha fazla. Şimdi uzanmak isterim. Koşudan sonra hep dinlenirim.'), 'rest'],
     ['goal', L('I scored. Right after a run I cannot shoot. One play of rest, then I can. Tell nobody.','Gol attım. Koştuktan hemen sonra şut çekemem. Bir tur dinlenince çekerim. Kimseye söyleme.'), 'rest'],
+    ['goal', L('I scored. I was rested, that is the whole trick.','Gol attım. Dinlenmiştim, bütün numara bu.'), 'rest'],
     ['again', L('You called me while I was resting. After any step I stand still for one play.','Dinlenirken bana seslendin. Bir adım da atsam sonra bir tur dururum.'), 'rest'],
+    ['again', L('I do not run in two plays one after the other. One to run, one to rest.','İki tur üst üste koşmam. Bir tur koşarım, bir tur dinlenirim.'), 'rest'],
     ['bench', L('I sat the whole match. I can run two squares in one play. On the bench I ran none.','Bütün maç oturdum. Bir turda iki kare koşarım. Yedekte hiç koşmadım.'), 'two'],
+    ['bench', L('The bench is a good place. But on the pitch I run two squares in one play.','Yedek iyi yer. Ama sahada bir turda iki kare koşarım.'), 'two'],
     ['ignored', L('Nobody passed to me. Send me two squares ahead, then pass while I rest.','Kimse bana pas vermedi. Beni iki kare ileri gönder, dinlenirken pas ver.'), 'two'],
+    ['ignored', L('No pass to me in the whole match. In one play I can be two squares away. Pass there.','Bütün maç bana pas gelmedi. Bir turda iki kare öteye varırım. Pası oraya ver.'), 'two'],
     ['', L('Pass to me while I rest. In the play after that I am ready again.','Ben dinlenirken pas ver. Ondan sonraki tur yine hazırım.'), 'rest2'],
     ['', L('If you need me in the next play, tell me to stay in this one.','Sonraki tur bana ihtiyacın varsa bu tur dur de.'), 'stay'],
+    ['', L('The others are still on the way when I am already there. Give me the long way.','Ötekiler yoldayken ben varmış olurum. Uzun yolu bana ver.'), 'two'],
+    ['', L('Let me run one play early. Then I am rested when you need the shot.','Beni bir tur erken koştur. Şut gerektiğinde dinlenmiş olurum.'), 'early'],
+    ['', L('While I rest I do not pass, either. So do not leave me alone with the ball after a run.','Dinlenirken pas da vermem. Koştuktan sonra topla beni yalnız bırakma.'), 'alone'],
+    ['', L('Two squares cost me two stamina, one square costs one. I count them.','İki kare iki enerji, bir kare bir enerji. Hepsini sayarım.'), 'count'],
   ],
   [ // Ela
     ['goals', L('More than one goal. I can run for long: I have five stamina, the others have three.','Birden fazla gol. Uzun süre koşarım: bende beş enerji var, ötekilerde üç.'), 'legs'],
+    ['goals', L('Two goals or more, and I could go on. I have five stamina.','İki gol ya da daha fazla. Devam da ederim, bende beş enerji var.'), 'legs'],
     ['goal', L('I scored. Keep somebody within two steps of me and I get there again.','Gol attım. İki adım yakınımda biri olsun, yine oraya giderim.'), 'near'],
+    ['goal', L('I scored. When one of ours is close to me, I go anywhere.','Gol attım. Yakınımda bizden biri varsa her yere giderim.'), 'near'],
     ['alone', L('You sent me off alone and I stayed. Two steps from a team-mate, that is my limit.','Beni tek başıma gönderdin, gitmedim. Bir arkadaşıma en fazla iki adım uzak dururum.'), 'near'],
+    ['alone', L('That was too far from everybody. Send somebody along and I go.','Orası herkese çok uzaktı. Yanımda biri gelirse giderim.'), 'near'],
     ['bench', L('I sat there with five stamina. Five. The others have three. Think about it.','Beş enerjiyle oturdum. Beş. Ötekilerde üç tane var. Bir düşün.'), 'legs'],
+    ['bench', L('Five stamina, and I used none. Let me run next time.','Beş enerji, hiçbirini kullanmadım. Bir dahaki sefere koşayım.'), 'legs'],
     ['ignored', L('Nobody passed to me. I have five stamina, the others have three. Let me run to where the ball can reach me.','Kimse bana pas vermedi. Beş enerjim var, ötekilerin üç. Topun gelebileceği yere ben koşarım.'), 'legs'],
+    ['ignored', L('Nobody passed to me in the whole match. Keep somebody within two steps, then the ball comes and goes.','Bütün maç kimse bana pas vermedi. İki adım yakınımda biri olsun, top gider gelir.'), 'near'],
     ['setup', L('I passed, we scored. I pass to a team-mate within two steps, not further.','Pas verdim, gol oldu. İki adım yakındakine pas veririm, daha uzağa vermem.'), 'near'],
+    ['setup', L('My pass, our goal. The other one was close, so I did not say no.','Pas benden, gol bizden. Arkadaşım yakındı, o yüzden hayır demedim.'), 'near'],
     ['', L('Let me do the running. I have five stamina, the others have three.','Koşma işini bana ver. Benim beş enerjim var, ötekilerin üç.'), 'legs'],
     ['', L('Move two of us together. Alone I do not go far, with somebody near I do.','Bizi ikişer gönder. Tek başıma uzağa gitmem, yakınımda biri varsa giderim.'), 'near'],
+    ['', L('When the others are tired, give the long runs to me.','Ötekiler yorulunca uzun koşuları bana ver.'), 'legs2'],
+    ['', L('Leave somebody near me and I go to the edge, too.','Yakınımda biri kalsın, kenara kadar da giderim.'), 'near2'],
+    ['', L('A diagonal is two steps for me. A team-mate there is still near.','Çapraz bana göre iki adım. Orada biri varsa yine yakınımda sayılır.'), 'diagonal'],
+    ['', L('I can shoot, too, from row 4. For a shot I need nobody near me.','Ben de şut çekerim, 4. sıradan. Şut için yanımda kimse olmasa da olur.'), 'row4'],
   ],
 ];
-export const PEACE = [L('I do not pass to Efe until he passes to me. Or you talk to us now.','Efe bana pas verene kadar ben de vermem. Ya da şimdi bizi konuştur.'), null, L('I do not pass to Umut until he passes to me. Or you talk to us now.','Umut bana pas verene kadar ben de vermem. Ya da şimdi bizi konuştur.'),
-  L('I do not pass to Kaan until he passes to me. Or you talk to us now.','Kaan bana pas verene kadar ben de vermem. Ya da şimdi bizi konuştur.'), L('I do not pass to Ela until she passes to me. Or you talk to us now.','Ela bana pas verene kadar ben de vermem. Ya da şimdi bizi konuştur.')];
-// Two or three lines: one or two about the last match, then what he or she wants, on something not said yet.
+const PRON = { 0:'he', 2:'he', 3:'he', 4:'she' }, HIM = { he:'him', she:'her' };
+export const PEACE = ['Efe', '', 'Umut', 'Kaan', 'Ela'].map((n, i) => !n ? null : [L(`I do not pass to ${n} until ${PRON[i]} passes to me. Or you talk to us now.`, `${n} bana pas verene kadar ben de vermem. Ya da şimdi bizi konuştur.`),
+  L(`${n} did not pass to me, so I do not pass to ${HIM[PRON[i]]}. A word from you would end it, too.`, `${n} bana pas vermedi, ben de ona vermem. Sen araya girersen de biter.`)]);
+// What was said is counted (p.said: person.number in SAYS, or p.player for a grudge), so that a sentence comes back only when there is no other. The numbers stay as they are: put new sentences at the end of a person.
+const heard = (p, at) => p.said[at] ?? 0, least = (p, id, ns) => ns.reduce((a, b) => heard(p, id + '.' + b) < heard(p, id + '.' + a) ? b : a);
+// Two or three sentences, as numbers in SAYS[id]: one or two about the last match, then what he or she wants, on something not said yet.
 function lines(p, id) {
-  const did = p.last?.did[id] ?? [], past = SAYS[id].filter(([w]) => w && did.includes(w)).slice(0, 2), want = SAYS[id].filter(([w]) => !w), other = want.find(x => !past.some(y => y[2] === x[2])) ?? want[0];
-  return (past.length ? [...past, other] : want).map(x => x[1]);
+  const S = SAYS[id], did = p.last?.did[id] ?? [], of = w => S.map((_, n) => n).filter(n => S[n][0] === w), often = n => heard(p, id + '.' + n), want = of('');
+  const past = [...new Set(S.map(x => x[0]))].filter(w => w && did.includes(w)).map(w => least(p, id, of(w))), low = Math.min(...want.map(often)), some = past.filter(n => often(n) <= low).slice(0, 2);
+  const next = got => { const free = want.filter(n => !got.includes(n)), other = free.filter(n => !got.some(g => S[g][2] === S[n][2])); return least(p, id, other.length ? other : free); };
+  if (some.length) { const n = next(some); return some.length > 1 && often(n) ? some : [...some, n]; }      // two are enough when every wish was heard
+  const one = next([]); return [one, next([one])];
 }
 // One entry for each thing a talk can do. who speaks (id is the same person), says is the first line and lines are all of them, each true.
 // gives: { heart:1 } for the one who speaks, or { peace:other }: the grudge at that player is over.
-export const talks = p => !p.talk ? [] : [...people(p).filter(i => p.hearts[i] < OVERNIGHT).map(id => { const x = lines(p, id); return { t:'listen', id, other:-1, who:id, says:x[0], lines:x, gives:{ heart:1 } }; }),
-  ...people(p).filter(i => people(p).includes(p.sore[i])).map(id => ({ t:'settle', id, other:p.sore[id], who:id, says:PEACE[p.sore[id]], lines:[PEACE[p.sore[id]]], gives:{ peace:p.sore[id] } }))];
+// There are always two or more, so that it is a choice who gets the heart: when fewer than two are below two hearts, the others are asked, too, after them. A third heart lasts for the next match.
+export function talks(p) {
+  if (!p.talk) return [];
+  const here = people(p), settle = here.filter(i => here.includes(p.sore[i])).map(id => { const x = PEACE[p.sore[id]], line = x[heard(p, 'p.' + p.sore[id]) % x.length]; return { t:'settle', id, other:p.sore[id], who:id, says:line, lines:[line], gives:{ peace:p.sore[id] } }; });
+  const listen = id => { const x = lines(p, id).map(n => SAYS[id][n][1]); return { t:'listen', id, other:-1, who:id, says:x[0], lines:x, gives:{ heart:1 } }; };
+  const low = here.filter(i => p.hearts[i] < OVERNIGHT), rest = low.length + settle.length > 1 ? [] : here.filter(i => !low.includes(i) && p.hearts[i] < G.HEARTS);
+  return [...low.map(listen), ...settle, ...rest.map(listen)];
+}
 export function talk(p0, pick) {
-  const p = clean(p0);
-  if (!talks(p).some(x => x.t === pick?.t && x.id === pick.id)) return p;
+  const p = clean(p0), offers = talks(p);
+  if (!offers.some(x => x.t === pick?.t && x.id === pick.id)) return p;
+  // The one who was picked said everything, the others what stands above their button.
+  const count = at => { p.said[at] = Math.min(99, heard(p, at) + 1); };
+  for (const x of offers) if (x.t === 'settle') count('p.' + x.other); else lines(p, x.id).slice(0, x.t === pick.t && x.id === pick.id ? 3 : 1).map(n => x.id + '.' + n).forEach(count);
   if (pick.t === 'listen') p.hearts[pick.id]++; else p.sore[pick.id] = -1;
   p.talk = false;
-  return p;
+  return clean(p);
 }
 // The heart for a solved moment, once for each match that is still to be won.
 export function easeWith(p0, id, person) {
@@ -452,13 +528,21 @@ export function* settled(s) {
 }
 
 // ----- today's match -----
-// The same for everybody. Everything about a day is worked out from its date and written out in full, so a later change on the path does not change a day.
-// Never edit these lines: a new kind of day gets a new start date. The three other line-ups are left out: with the kick-offs of 2026-12-23 the careful bot won 63 to 92% with them, 74 to 100% with these seven.
-const DAILY = { from:'2026-12-27', teams:[1,2,3,0,4,5], trios:[[0,1,2],[1,2,4],[0,3,4],[0,1,3],[0,2,4],[0,1,4],[0,2,3]], limit:10, score:[0,1] };
+// The same for everybody. Everything about a day comes from its date and this table and is written out in full, so a later change on the path does not change a day.
+// Never edit these lines once a day has been played: a new kind of day gets a new start date. The three other line-ups are left out: the careful bot won less often with them.
+// seeds: a row for each opponent (in the order of teams), in it a list for each three. As on the path: no order and no change brings a goal in the first two plays, no two restarts look alike,
+// and the careful bot wins. A pair of opponent and three comes back after 42 days with its next seed.
+const DAILY = { from:'2026-12-27', teams:[1,2,3,0,4,5], trios:[[0,1,2],[1,2,4],[0,3,4],[0,1,3],[0,2,4],[0,1,4],[0,2,3]], limit:10, score:[0,1], seeds:[
+  [[12,35,1,37,6,28,38,4,7,9,14,27],[71,4,35,37,59,22,127,6,97,28,55,69],[51,6,37,70,7,55,35,73,4,14,28,34],[70,38,140,23,378,6,229,194,227,27,34,69],[55,51,6,37,1,28,35,49,4,7,12,14],[6,12,51,1,4,35,37,28,38,9,27,34],[97,70,55,1,6,17,71,12,23,27,38,59]],
+  [[51,57,44,20,62,67,41,87,85,23,34,43],[21,43,85,5,14,23,41,44,57,62,67,72],[51,44,57,31,5,23,34,41,14,20,21,26],[85,41,67,265,287,5,34,276],[51,41,44,57,20,23,26,31,34,39,62,21],[51,57,44,20,67,72,5,34,62,21,23,41],[445,142,87,41,23,34,124,287,5,14,67,72]],
+  [[35,22,18,45,56,71,38,39,43,44,63,58],[18,49,22,27,45,58,26,38,44,56,35,41],[52,35,22,34,38,45,49,58,12,1,27,43],[22,52,34,49,35,44,18,39,38,43,26,27],[35,22,49,56,38,63,45,1,12,27,41,43],[35,22,18,49,45,12,39,56,38,1,43,41],[22,52,34,49,44,56,35,38,41,43,26,27]],
+  [[1093,692,234,366,429,591,667,487,586,1035,1530,1624],[487,1035,1530,234,586,667,692,1624],[112,40,97,243,66,163,192,307,408,409,23,234],[163,234,408,156,1035,487,586,112],[23,40,97,243,376,387,149,192,307,586,234,409],[23,149,243,66,192,376,409,40,97,387,307,234],[174,732,592,234,408,996,156,487,112,163,295,1035]],
+  [[19,11,12,2,3,25,6,7,22,9,8,13],[12,25,2,9,13,1,6,7,8,11,14,19],[19,2,11,12,25,3,8,14,9,26,1,6],[19,2,11,6,12,3,7,9,22,13,25,26],[2,12,19,11,7,3,14,8,1,6,9,13],[11,12,2,19,9,14,7,3,22,8,1,6],[19,11,2,6,13,7,3,12,1,8,9,22]],
+  [[42,34,64,13,57,59,68,46,56,10,27,30],[102,42,61,64,69,10,80,86,13,34,52,57],[61,13,27,44,59,30,64,21,34,42,43,52],[61,57,13,34,21,27,44,52,10,30,42,56],[69,61,59,10,13,36,43,66,73,34,44,52],[59,80,34,57,61,13,66,27,30,44,52,56],[13,61,27,56,59,21,30,34,42,44,52,57]]] };
 export function daily(day) {
   const at = typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(day + 'T00:00:00Z') : NaN;
   if (Number.isNaN(at) || day < DAILY.from) return null;
-  const n = Math.round((at - Date.parse(DAILY.from + 'T00:00:00Z')) / 864e5), team = DAILY.teams[n % 6], on = DAILY.trios[n % 7].slice();
-  return { args:{ team, on, bench:[0,1,2,3,4].filter(i => !on.includes(i)), limit:DAILY.limit, score:DAILY.score.slice(), seed:+day.replaceAll('-', ''), met:['long','vision','shield','pace'], hearts:[1,1,1,1,1], sore:[-1,0,-1,-1,-1], subs:3 },
+  const n = Math.round((at - Date.parse(DAILY.from + 'T00:00:00Z')) / 864e5), team = DAILY.teams[n % 6], on = DAILY.trios[n % 7].slice(), seeds = DAILY.seeds[n % 6][n % 7];
+  return { args:{ team, on, bench:[0,1,2,3,4].filter(i => !on.includes(i)), limit:DAILY.limit, score:DAILY.score.slice(), seed:seeds[Math.floor(n / 42) % seeds.length], met:['long','vision','shield','pace'], hearts:[1,1,1,1,1], sore:[-1,0,-1,-1,-1], subs:3 },
     title:L(`${NAMES[team].en}. You start 0-1`, `${NAMES[team].tr}. Maç 0-1 başlıyor`) };
 }

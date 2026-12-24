@@ -56,7 +56,9 @@ async function start(options) {
 }
 const failed = [], from = process.hrtime.bigint(); let ran = 0;
 const scene = async (name, run) => { ran++; try { await run(); } catch (e) { failed.push(name + ': ' + String(e.stack).split('\n').slice(0, 8).join('\n   ')); } };
-function answer(s) { for (const [calls] of every(s, council(s))) { const n = play(s, { calls, sub:null }); if (n.outcome === 'won') return [{ calls }]; if (!n.outcome) { const more = answer(n); if (more) return [{ calls }, ...more]; } } return null; }
+// Only orders that nobody refuses: a refused one cannot be played.
+const willing = s => council(s).map(x => Object.fromEntries(Object.entries(x).filter(([, r]) => !r.cause)));
+function answer(s) { for (const [calls] of every(s, willing(s))) { const n = play(s, { calls, sub:null }); if (n.outcome === 'won') return [{ calls }]; if (!n.outcome) { const more = answer(n); if (more) return [{ calls }, ...more]; } } return null; }
 const done = id => path.STEPS.slice(0, path.STEPS.findIndex(s => s.id === id)).map(s => s.id), first = path.STEPS.filter(s => s.kind === 'puzzle').slice(0, 4).map(s => s.id), m1 = path.STEPS.find(s => s.kind === 'match').id;
 const at = id => path.setup({ ...path.fresh(), done:done(id) }, id, { seed:1 }), idle = s => { while (!s.outcome) s = play(s, { calls:s.on.map(() => 'hold'), sub:null }); return s; };
 const kept = (p, open = {}) => new Map([[KEY, JSON.stringify({ v:1, p:{ ...path.fresh(), ...p }, open })]]);
@@ -76,17 +78,29 @@ await scene('the first puzzles, solved by touch, each lead to a card and to the 
 await scene('a whole match by touch: every play is saved as ordered, a reload goes on, the card shows the score', async () => {
   const storage = kept({ done:done(m1) }, { ['step:' + m1]:match(3) }); let p = await start({ storage }), s = match(3).from, n = 0; p.click('go');
   while (!s.outcome) {
-    const m = choose(s); await p.give(s, m); s = play(s, m); n++;
+    const m = choose(s); m.calls = m.calls.map((o, k) => reply(v3.swap(s, m.sub), k, o).action); await p.give(s, m); s = play(s, m); n++;
     if (!s.outcome) { assert.deepEqual(p.save().open['step:' + m1].moves.at(-1).calls, m.calls, 'play ' + n); assert.equal(p.save().open['step:' + m1].moves.length, n); assert.match(p.score(), new RegExp(`^Play ${n + 1} of ${s.limit}.*${s.goals[0]} – ${s.goals[1]}$`)); }
     if (n === 2) { p = await start({ storage }); p.click('go'); assert.match(p.score(), /^Play 3 of/, 'after a reload'); }
   }
   await p.close(); assert.equal(p.screen(), 'end'); assert.equal(p.text('score'), `${s.goals[0]} : ${s.goals[1]}`); assert.equal(p.save().open['step:' + m1], undefined);
 });
-await scene('a lost puzzle says what happened, and Back one play returns to the pitch before it', async () => {
-  const id = path.STEPS.find(x => x.kind === 'puzzle' && !x.guide && x.id !== first[0] && idle(at(x.id)).outcome === 'lost').id, p = await start({ storage:kept({ done:done(id) }) }); p.click('go'); let s = path.setup(p.save().p, id, { seed:1 });
-  while (!s.outcome) { await p.give(s, { calls:s.on.map(() => 'hold') }); s = play(s, { calls:s.on.map(() => 'hold'), sub:null }); }
+await scene('a lost puzzle says what happened, and Back returns to the last pitch from which it can still be solved', async () => {
+  const id = path.STEPS.find(x => x.kind === 'puzzle' && !x.guide && x.id !== first[0] && idle(at(x.id)).outcome === 'lost').id, p = await start({ storage:kept({ done:done(id) }) }); p.click('go'); let s = path.setup(p.save().p, id, { seed:1 }); const seen = [];
+  while (!s.outcome) { seen.push(s); await p.give(s, { calls:s.on.map(() => 'hold') }); s = play(s, { calls:s.on.map(() => 'hold'), sub:null }); }
   await p.close(); assert.equal(s.outcome, 'lost'); assert.equal(p.screen(), 'end'); assert.equal(p.text('outcome'), 'Not this time'); assert.match(p.text('report'), /^\S.*\.$/);
-  p.clock.now += 700; p.click('next'); assert.equal(p.screen(), 'play'); assert.match(p.score(), new RegExp(`Play ${s.turn} of ${s.limit}`));
+  p.clock.now += 700; p.click('next'); assert.equal(p.screen(), 'play'); const good = seen.findLast(x => answer(x)); assert.ok(good); assert.match(p.score(), new RegExp(`Play ${good.turn + 1} of ${s.limit}`)); assert.equal(p.save().open['step:' + id].moves.length, good.turn, 'and it is saved');
+});
+await scene('the card at the end does not take the click of a finger that was still on the pitch', async () => {
+  const p = await start(); p.click('go'); await p.give(at(first[0]), { calls:['shoot'] }); await p.close(); assert.equal(p.screen(), 'end');
+  const click = detail => p.$('end').dispatch('click', { detail, target:p.$('toPath') }).defaultPrevented; assert.equal(click(1), true); assert.equal(click(0), false, 'a keyboard counts at once'); p.clock.now += 500; assert.equal(click(1), false);
+});
+await scene('after a reload in a lost position, Back still goes to the last pitch from which the puzzle can be solved', async () => {
+  // A puzzle in which standing still loses the way before the last play.
+  const run = id => { const out = [at(id)]; while (!out.at(-1).outcome) out.push(play(out.at(-1), { calls:out.at(-1).on.map(() => 'hold'), sub:null })); return out; };
+  const hit = path.STEPS.filter(x => x.kind === 'puzzle' && !x.guide).map(x => ({ id:x.id, all:run(x.id) })).map(x => ({ ...x, good:x.all.findLastIndex(s => !s.outcome && answer(s)) })).find(x => x.all.at(-1).outcome === 'lost' && x.good >= 0 && x.all.length - 2 - x.good >= 1); assert.ok(hit, 'no such puzzle');
+  const storage = kept({ done:done(hit.id) }), p = await start({ storage }); p.click('go'); for (const s of hit.all.slice(0, -2)) await p.give(s, { calls:s.on.map(() => 'hold') });
+  const q = await start({ storage }); q.click('go'); const last = hit.all.at(-2); await q.give(last, { calls:last.on.map(() => 'hold') }); assert.equal(q.one('back').hidden, true, 'on Finished it would do nothing'); await q.close(); assert.equal(q.screen(), 'end');
+  assert.equal(q.text('next'), `Back ${hit.all.length - 1 - hit.good} plays`); q.clock.now += 700; q.click('next'); assert.equal(q.screen(), 'play'); assert.equal(q.save().open['step:' + hit.id].moves.length, hit.good);
 });
 await scene('a refusal stays open when the click of the same finger lands on its button', async () => {
   // The first step to a square that somebody refuses, on whatever step of the path it is.
@@ -95,8 +109,8 @@ await scene('a refusal stays open when the click of the same finger lands on its
   await p.tap(s.pos[k]); await p.tap(o, () => p.bubble()?.querySelector('[data-b=let]') ?? p.cell(o));
   assert.ok(p.bubble(), 'the refusal is shown'); assert.ok(p.line().includes('Choose another move')); assert.equal(p.one('over').innerHTML, '', 'nothing is written on the pitch');
   await p.press(p.bubble().querySelector('[data-b=let]')); assert.equal(p.bubble(), null);
-  // Left alone it is gone at the next touch, the order stays, and the line says what Play would cost.
-  await p.tap(s.pos[k]); await p.tap(o); assert.ok(p.bubble()); await p.press(p.one('line')); assert.equal(p.bubble(), null); assert.match(p.line(), /says no/);
+  // Left alone it stays, with the order, until the player chooses.
+  await p.tap(s.pos[k]); await p.tap(o); assert.ok(p.bubble()); await p.press(p.one('line')); assert.ok(p.bubble(), 'still asked'); await p.press(p.one('go')); assert.ok(p.bubble()); assert.ok(!p.save().open['step:' + id]?.moves.length, 'and nothing is played');
 });
 await scene('the menu opens the pause card, and Continue comes back to the same play', async () => {
   const p = await start({ storage:kept({ done:done(m1) }, { ['step:' + m1]:match(5) }) }); p.click('go'); await p.press(p.one('menu')); assert.equal(p.screen(), 'pause'); p.click('resume'); assert.equal(p.screen(), 'play'); assert.match(p.score(), /^Play 1 of/);
@@ -174,7 +188,7 @@ for (const [height, still, flat] of [[420, false], [460, false], [600, false], [
 // ----- the pitch without WebGL: everything a view can ask for is drawn, and a film moves, tells its sounds and always ends -----
 await scene('without WebGL every arrow, mark, ghost, ring and number of a view is drawn', async () => {
   await start(); const { flatStage } = await import('./v3-flat.js'), svg = document.createElement('svg'), V = flatStage(svg, {}), all = (what, v) => svg.querySelectorAll(`[data-${what}]`).filter(n => n.attrs['data-' + what] === v); V.resize(360, 420);
-  const styles = ['theirs1','theirs2','theirs3','run','order','refused','will','pass','shot'], kinds = ['lane','theirlane','danger','covered','safe','aim','take','place','no','will'];
+  const styles = ['theirs1','theirs2','theirs3','run','order','refused','will','pass','shot'], kinds = ['lane','theirlane','danger','covered','safe','aim','take','place','no','will','near'];
   V.show({ team:2, figures:[...[0,1,2,3,4].map(i => ({ id:'p' + i, side:'us', look:i, square:i, hearts:1 })), ...['press','mark','keep','guard','mid'].map((job, i) => ({ id:'o' + i, side:'them', job, square:10 + i, ball:!i }))],
     arrows:styles.flatMap(style => [{ from:'p0', to:8, style }, { from:'o1', to:'p1', style, shut:true }, { from:'p2', to:'theirgoal:2', style }]), marks:[...kinds.flatMap((kind, i) => [{ square:i, kind }, { square:i, kind, hot:true }]), { square:'theirgoal:1', kind:'place' }], ghosts:['order','will','them'].map((tone, i) => ({ id:'p' + i, square:16 + i, tone })), numbers:[{ at:7, n:1, on:true }, { at:'ourgoal:2', n:2, shut:true }], rings:[{ at:'p3' }] });
   for (const x of styles) { assert.equal(all('arrow', x).length, 3, x); assert.equal(all('arrow', x).filter(n => 'data-shut' in n.attrs).length, 1); } for (const x of kinds) assert.equal(all('mark', x).length, x === 'place' ? 3 : 2, x);
@@ -266,8 +280,8 @@ await pitch('stop() frees the graphics card and asks for no frames, a film is ov
   let most = 0; for (let team = 0; team < 6; team++) { g.open(v3.start({ team, seed:team, en:five })); await g.frames(20); most = Math.max(most, g.screen.peek().stats.geometries); g.screen.close(); } assert.ok(most <= full + 6, `${most} geometries after six teams, ${full} at the start`);
 });
 await pitch('Back one play after a reload, from the saved plays', async g => {
-  const s0 = v3.setPuzzle({ team:0, on:[0,2], bench:[], pos:[1,3], opp:[19], jobs:['keep'], side:0, k:0, limit:4, en:five }), move = { sub:null, calls:['hold','hold'] }, s1 = v3.play(s0, move), s2 = v3.play(s1, move), back = g.one('back');
-  g.open(s2, { canBack:true, history:[s0, s1] }); await g.frames(3); assert.equal(back.hidden, false); g.press(back); assert.equal(g.screen.state().turn, 1); g.press(back); assert.equal(g.screen.state().turn, 0); assert.equal(back.hidden, true);
+  const s0 = v3.setPuzzle({ team:0, on:[0,2], bench:[], pos:[1,3], opp:[19], jobs:['keep'], side:0, k:0, limit:5, en:five }), move = { sub:null, calls:['hold','hold'] }, s1 = v3.play(s0, move), s2 = v3.play(s1, move), back = g.one('back');
+  g.open(s2, { canBack:true, history:[s0, s1] }); await g.frames(3); assert.equal(back.hidden, false); g.press(back); assert.equal(g.screen.state().turn, 1, 'five plays: the second position can still be solved'); g.press(back); assert.equal(g.screen.state().turn, 0); assert.equal(back.hidden, true);
   g.open(s2, { canBack:true, history:[s0] }); assert.equal(back.hidden, true, 'a history of another state is not used');
 });
 await pitch('the three orders stand below the pitch; a touch chooses the player, a second one takes the order back', async (g, h, T) => {
@@ -280,24 +294,104 @@ await pitch('a danger is red until an order solves it, then green, and the line 
 await pitch('a list of hints points at the next order when the one before is given', async (g, h) => {
   g.open(two()); await g.frames(5); g.screen.hint([{ k:1, order:'9', text:'First.' }, { k:0, order:'pass1', text:'Second.' }, { text:'Third.' }]); await g.frames(1); assert.equal(h.line(), 'First.'); await h.drag(10, 9); assert.equal(h.line(), 'Second.'); await h.drag(5, 9); assert.equal(h.line(), 'Third.');
 });
-for (const lang of ['en', 'tr']) await pitch(lang + ': on the screen a refusal at no heart costs nothing, and the last play says what is needed', async (g, h, T) => {
-  const at = n => ({ ...v3.setPuzzle({ team:0, on:[0,2], bench:[], pos:[10,5], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five }), hearts:[n,1,1,1,1] });
-  for (const n of [1, 0]) {
-    g.open(at(n)); await g.frames(5); await h.drag(10, 5); const b = g.root.querySelector('[data-b=let]'); assert.ok(b, 'a refusal'); assert.equal(b.textContent, T.let(T.does.hold('Efe', '', 3), n)); assert.equal(b.textContent === T.does.hold('Efe', '', 3).replace(/\.$/, ''), n === 0, b.textContent);
-    g.p.clock.now += 700; h.send('down', [180, 300]); h.send('up', [180, 300]); await g.frames(2); g.screen.refresh(); await g.frames(1); assert.equal(h.line(), T.noPlay('Efe', n)); assert.equal(h.fore().includes('Efe ♥−1'), n === 1, h.fore());
+// ----- a refused order stands until the player chooses; Play waits -----
+const refuses = (n, more = {}) => ({ ...v3.setPuzzle({ team:0, on:[0,2], bench:[], pos:[10,5], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five, ...more }), hearts:[n,1,1,1,1] });
+for (const lang of ['en', 'tr']) await pitch(lang + ': Play does nothing over a refusal, the two ways out stay in the line, and the button tells what the forecast says', async (g, h, T) => {
+  const chase = { opp:[14], jobs:['press'] };      // number 1 takes the ball when Efe stays
+  for (const [n, more, d] of [[1, {}, 0], [0, {}, 1], [1, chase, -1], [0, chase, 0]]) {
+    const s = refuses(n, more), what = `♥${n}, ${d}`; g.open(s); await g.frames(5); await h.drag(10, 5); const b = () => g.root.querySelector('[data-b=let]'); assert.ok(b(), 'a refusal'); assert.equal(h.calls()[0], 'pass1');
+    assert.equal(v3.forecast(s, ['hold','hold']).hearts[0], d, what); assert.equal(b().textContent, T.let(T.does.hold('Efe', '', 3), d), what); assert.equal(/♥/.test(b().textContent), d !== 0); assert.ok(!/no heart|kalp gitmez/.test(b().textContent));
+    g.press(g.one('go')); await g.frames(3); assert.equal(g.screen.peek().film, false, 'Play waits'); assert.equal(g.screen.state().turn, 0); assert.equal(g.one('go').attrs['aria-disabled'], 'true'); assert.ok(b(), 'still there after Play'); await tick(); await g.frames(40);
+    g.p.clock.now += 700; h.send('down', [180, 300]); h.send('up', [180, 300]); await g.frames(2); g.p.clock.now += 700; h.key(g.one('fore')); await g.frames(1); h.send('down', [180, 300]); h.send('up', [180, 300]); g.screen.refresh(); await g.frames(1); assert.ok(b(), 'and after other touches');
+    assert.ok(h.fore().startsWith(T.ifLet(T.does.hold('Efe').replace(/\.$/, ''))), h.fore()); assert.equal(h.fore().includes('Efe ♥'), d !== 0, h.fore());
+    h.key(b()); await g.frames(1); assert.deepEqual(h.calls(), ['hold', 'hold']); assert.ok(!b()); assert.equal(g.one('go').attrs['aria-disabled'], 'false'); await g.play(); assert.equal(g.state.hearts[0], n + d, 'what the button said: ' + what);
   }
+  g.open(refuses(1)); await g.frames(5); await h.drag(10, 5); h.key(g.root.querySelector('[data-b=other]')); assert.equal(g.screen.peek().sel, 0); assert.deepEqual(h.calls(), ['hold', 'hold']);
   const s = v3.start({ team:3, seed:1, en:five }); for (const goals of [[1,0], [1,1], [0,1], [0,3]]) { g.open({ ...s, turn:s.limit - 1, goals }); await g.frames(3); assert.ok(h.line().startsWith(T.lastAim(goals[0] - goals[1])), h.line()); }
 }, 460, { query:'?lang=' + lang }, lang);
-await pitch('a refusal at no heart names no cost; every text of the screen exists in both languages', async (g, h, T) => {
+await pitch('no text speaks of insisting; every text of the screen exists in both languages; no lesson asks for an order that is refused', async () => {
   const { EN, TR } = await import('./touch-words.js'), keys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => v && typeof v === 'object' ? keys(v, p + k + '.') : [p + k]); assert.deepEqual(keys(EN).sort(), keys(TR).sort());
-  assert.ok(!/costs ♥1/.test(EN.noPlay('Ela', 0)) && /♥1/.test(EN.noPlay('Ela', 1)) && !/♥1/.test(TR.noPlay('Ela', 0))); assert.equal(EN.let(EN.does.hold('Ela'), 1), 'Ela stays, no heart lost'); assert.equal(EN.let(EN.does.hold('Ela'), 0), 'Ela stays'); void T;
+  for (const x of [EN.noPlay('Ela', 0), EN.noPlay('Ela', 1), TR.noPlay('Ela', 1)]) assert.ok(!/anyway|costs|yine de|♥/i.test(x), x);
+  for (const x of path.STEPS) if (x.guide?.orders) for (const o of x.guide.orders) assert.equal(reply(at(x.id), x.guide.k, o).cause, '', x.id + ' ' + o);
+});
+// ----- the finger that means the square, not the man on it -----
+for (const lang of ['en', 'tr']) for (const way of ['drag', 'tap']) await pitch(`${lang}: the one with the ball is sent to a square that a team-mate leaves in this play: a question, no silent pass (${way})`, async (g, h, T) => {
+  const leaves = (on, more = {}) => v3.setPuzzle({ team:0, on, bench:[], pos:[5,9], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five, ...more }), go = async (a, b) => { if (way === 'drag') return h.drag(a, b); await h.tap(a); await h.tap(b); }, two = () => g.root.querySelectorAll('.two')[0]?.kids ?? [];
+  g.open(leaves([2,0])); await g.frames(5); await h.drag(9, 10); assert.deepEqual(h.calls(), ['hold', '10']); await go(5, 9);
+  assert.deepEqual(h.calls(), ['hold', '10'], 'no order is given'); assert.ok(h.line().includes(T.leaves('Umut', 'L3', 'Efe')), h.line()); assert.deepEqual(two().map(b => b.textContent), [T.passTo('Efe'), T.other]);
+  h.key(two()[0]); await g.frames(2); assert.deepEqual(h.calls(), ['pass1', '10']); assert.equal(g.root.querySelector('.ask'), null);
+  // Who would refuse the pass is not offered it, and says why.
+  g.open(leaves([0,2], { pos:[9,13], k:0 })); await g.frames(5); await h.drag(13, 14); await go(9, 13); assert.deepEqual(h.calls(), ['hold', '14']); assert.deepEqual(two().map(b => b.textContent), [T.other]); assert.ok(h.line().includes(T.say.greedy('', 3)), h.line());
+  g.press(g.one('go')); await g.frames(2); assert.ok(g.screen.peek().film, 'a question does not hold up Play');
+}, 460, { query:'?lang=' + lang }, lang);
+// ----- the line above the pitch -----
+for (const lang of ['en', 'tr']) await pitch(lang + ': "Now press Play" only when the forecast is not bad for us', async (g, h, T) => {
+  let bad = 0, good = 0; const { story } = await import('./touch.js');
+  for (const x of path.STEPS.filter(x => x.kind === 'puzzle')) { const s = at(x.id); for (const k of v3.slots(s)) for (const o of orders(s, k)) {
+    if (o === 'hold' || reply(s, k, o).cause || x.guide && (x.guide.k !== k || !x.guide.orders.includes(o))) continue; const calls = s.on.map((_, i) => i === k ? o : 'hold');
+    g.open(s, x.guide ? { guide:{ ...x.guide, text:x.guide.text[lang] } } : {}); await h.tap(s.pos[k]); h.key(o === 'shoot' ? g.one('grid').kids[0] : g.cell(o.startsWith('pass') ? s.pos[+o[4]] : o)); if (h.calls()[k] !== o) continue; g.p.clock.now += 700; h.send('down', [180, 2]); h.send('up', [180, 2]); g.screen.refresh();
+    const tone = story(s, v3.next(s, calls)).tone, says = h.line().includes(T.nowPlay); if (tone === 'bad') { bad++; assert.ok(!says, `${x.id} ${calls}: ${h.line()} / ${h.fore()}`); } else good += says;
+  } }
+  assert.ok(bad > 20 && good > 5, `${bad} bad, ${good} with Play`);
+}, 460, { query:'?lang=' + lang }, lang);
+await pitch('the first drill: the ghost is explained before the shot, the shot is faster, and no hearts are named', async (g, h, T) => {
+  const x = path.STEPS[0], s = at(x.id); g.open(s, { guide:{ ...x.guide, text:x.guide.text.en } }); await g.frames(5); assert.ok(h.line().includes(T.ghostTip), h.line()); assert.equal(g.screen.peek().drawn.ghosts.length, 1);
+  await h.tap(s.pos[0]); h.key(g.one('grid').kids[0]); assert.equal(h.line(), T.shotFirst + ' ' + T.nowPlay); assert.ok(!h.fore().includes('♥'), h.fore()); await g.play(); assert.equal(g.state.outcome, 'won'); assert.ok(!h.line().includes('♥'), h.line());
+});
+// ----- Back -----
+await pitch('Back goes to the last position that can still be solved, and says how many plays that is', async (g, h, T) => {
+  const s0 = v3.setPuzzle({ team:0, on:[0,2], bench:[], pos:[1,3], opp:[19], jobs:['keep'], side:0, k:0, limit:4, en:five }), move = { sub:null, calls:['hold','hold'] }, s1 = v3.play(s0, move), s2 = v3.play(s1, move), back = g.one('back');
+  assert.ok(answer(s0) && !answer(s1)); g.open(s2, { canBack:true, history:[s0, s1] }); for (let i = 0; i < 40 && back.textContent === T.back; i++) await new Promise(r => setTimeout(r, 10)); assert.equal(back.textContent, T.backBy(2)); assert.equal(g.screen.backBy(), 2); g.press(back); assert.equal(g.screen.state().turn, 0); assert.equal(back.hidden, true); assert.ok(g.one('dock').classList.contains('keep'), 'its room is kept');
+  // Pressed at once, before the search is over.
+  g.open(s2, { canBack:true, history:[s0, s1] }); g.press(back); assert.equal(g.screen.state().turn, 0);
+});
+// ----- Ela, Umut, Kaan -----
+for (const lang of ['en', 'tr']) await pitch(lang + ': Ela: the squares within two steps and who counts are shown, and her no says what is missing', async (g, h, T) => {
+  const s = v3.setPuzzle({ team:0, on:[4,0,2], bench:[], pos:[4,10,5], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five }), near = () => g.screen.peek().drawn.marks.filter(m => m.kind === 'near').map(m => m.square).sort((a, b) => a - b), rings = () => g.screen.peek().drawn.rings.filter(r => r.color === '#5ff0c0').map(r => r.at), within = q => Array.from({ length:20 }, (_, i) => i).filter(i => i !== q && v3.dist(i, q) <= 2);
+  g.open(s); await g.frames(5); assert.deepEqual(near(), []); await h.tap(4); assert.deepEqual(near(), within(4)); assert.deepEqual(rings(), ['p2']);
+  assert.equal(reply(s, 0, 'pass1').cause, 'alone'); assert.equal(v3.dist(4, 10), 3); await h.tap(10); assert.ok(h.line().includes(T.say.alone('', 0, { q:'Efe', d:3 })), h.line()); assert.match(h.line(), /3/); assert.deepEqual(rings(), ['p2'], 'while the refusal stands too');
+  const lone = v3.setPuzzle({ team:0, on:[4,0], bench:[], pos:[4,10], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five }); g.open(lone); await g.frames(5); assert.equal(reply(lone, 0, '0').cause, 'alone'); await h.drag(4, 0); assert.ok(h.line().includes(T.say.alone('', 0, { a:'K1', q:'Efe', d:4 })), h.line()); assert.deepEqual(near(), within(0), 'measured from the square she would go to');
+}, 460, { query:'?lang=' + lang }, lang);
+await pitch('a place is green only when the shot it opens would be taken; a tackle from two steps says why not', async (g, h, T) => {
+  const s = v3.setPuzzle({ team:0, on:[3], bench:[], pos:[8], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five }); g.open(s); await g.frames(5); assert.equal(v3.effect(s, ['hold'], 0, '12').tone, 'plain'); assert.equal(reply(v3.next(s, ['12']), 0, 'shoot').cause, 'again'); await h.tap(8); assert.ok(g.cell(12).innerHTML.includes('do plain'), g.cell(12).innerHTML);
+  const d = v3.setPuzzle({ team:0, on:[3], bench:[], pos:[5], opp:[13], jobs:['press'], side:1, k:0, aim:'ball', limit:3, en:five }); g.open(d); await g.frames(5); await h.tap(5); await h.tap(13); assert.ok(h.line().includes(T.not.twoBall('Kaan')), h.line());
+  const up = v3.setPuzzle({ team:0, on:[2], bench:[], pos:[9], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five }); for (const [o, no] of [['10', ''], ['5', ''], ['13', 'safety']]) assert.equal(reply({ ...up, hearts:[1,1,1,1,1] }, 0, o).cause, no, 'only up, as the words say');
 });
 
+for (const lang of ['en', 'tr']) await pitch(lang + ': the keeper who follows a player says where he goes, also when nobody is up', async (g, h, T) => {
+  // at: ours, the ball with the first. Where he really goes is read from the state after a play in which nobody moves.
+  const seen = new Set(), col = v3.col;
+  for (const at of [[9,14,2], [8,1,2], [11,0,1], [8,3,2], [9,6,0]]) for (const keeper of [16,17,18,19]) {
+    const s = v3.setPuzzle({ team:4, on:[0,1,2], bench:[], pos:at, opp:[keeper], jobs:['guard'], side:0, k:0, limit:3, en:five }), to = s.intent.to[0], others = at.slice(1), top = Math.max(...others.map(v3.row));
+    g.open(s); await g.frames(5); await h.tap(keeper); const says = h.line(), ball = says.includes(T.guardBall), man = says.includes(T.hisJob.guard); assert.ok(ball !== man, says); seen.add(ball);
+    const toward = c => Math.sign(c - col(keeper)), aims = ball ? [col(at[0])] : others.filter(q => v3.row(q) === top).map(col); assert.ok(aims.some(c => toward(c) === col(to) - col(keeper)), `${at} keeper ${keeper} goes to ${to}: ${says}`);
+  }
+  assert.equal(seen.size, 2);
+}, 460, { query:'?lang=' + lang }, lang);
+await pitch('a finger still down when the pitch goes does not wake up later', async (g, h) => {
+  const late = [], add = e => late.push(String(e)); process.on('uncaughtException', add);
+  try { for (const end of ['stop', 'close']) { g.open(alone()); await g.frames(5); g.p.clock.now += 700; h.send('down', 10); g.screen[end](); await new Promise(r => setTimeout(r, 480)); }
+    g.open(alone()); await g.frames(5); g.p.clock.now += 700; h.send('down', 10); const { dispose } = g.screen; dispose(); g.screen.dispose = () => {}; await new Promise(r => setTimeout(r, 480)); assert.deepEqual(late, []);
+  } finally { process.off('uncaughtException', add); }
+});
+for (const lang of ['en', 'tr']) await pitch(lang + ': Nil says from which rows Efe can make it up, and he can from each of them', async (g, h, T) => {
+  for (const [from, can] of [[2, true], [6, true], [10, false]]) { const s = v3.setPuzzle({ team:0, on:[0,1], bench:[], pos:[from, from + 1], opp:[16], jobs:['keep'], side:0, k:0, limit:3, en:five }); assert.equal(!reply(s, 0, 'pass1').cause, can, String(from)); }
+  const s = v3.setPuzzle({ team:0, on:[1,0], bench:[], pos:[5,6], opp:[19], jobs:['keep'], side:0, k:0, limit:3, en:five, sore:[-1,0,-1,-1,-1] }); g.open(s); await g.frames(5); assert.equal(reply(s, 0, 'pass1').cause, 'snub'); await h.drag(5, 6); assert.match(h.line(), lang === 'en' ? /from row 2 or lower/ : /2\. sırada ya da daha geride/);
+}, 460, { query:'?lang=' + lang }, lang);
 for (const lang of ['en', 'tr']) await scene(lang + ': the lesson for three players points at one order after the other, then at the man who takes the pass, and is over once he is stopped', async () => {
   const p = await start({ query:'?lang=' + lang, storage:kept({ done:done('1.5') }) }), lead = path.STEPS.find(s => s.id === '1.5').lead.map(x => x.text[lang]), s = at('1.5'); p.click('go'); assert.equal(p.screen(), 'play');
   assert.ok(p.line().includes(lead[0]), p.line()); await p.tap(s.pos[0]); await p.tap(11); assert.ok(p.line().includes(lead[1]), p.line());
   await p.tap(s.pos[1]); await p.tap(11); assert.ok(p.line().includes(lead[2]), p.line()); await p.tap(s.pos[2]); await p.tap(9); assert.ok(!lead.some(x => p.line().includes(x)), p.line());
   await p.press(p.one('go')); await tick(); assert.equal(p.save().open['step:1.5'].moves.length, 1);
+});
+for (const flat of [false, true]) for (const still of [false, true]) await scene(`the one from the bench shoots at once: his own film, sound and words${flat ? ', without WebGL' : ''}${still ? ', without motion' : ''}`, async () => {
+  const g = await pitch3d(460, { flat, still }), { matchSound } = await import('./v3-sound.js'), one = matchSound(() => false), old = one.cue; let cues = []; one.cue = id => { cues.push(id); };
+  const s = v3.setPuzzle({ team:0, on:[0], bench:[4], pos:[13], opp:[4], jobs:['keep'], side:0, k:0, limit:2, en:[1,3,3,3,5], subs:1 });
+  try {
+    g.open(s); await g.frames(5); await g.change(0, 0); cues = []; g.press(g.cell(13)); g.press(g.cell('goal')); assert.deepEqual(g.screen.peek().calls, ['shoot'], g.one('line').textContent); await g.play();
+    assert.equal(g.state.outcome, 'won'); assert.deepEqual(cues.filter(x => ['fresh','shot','net','freshgoal'].includes(x)), ['fresh','shot','net','freshgoal']); assert.match(g.one('line').textContent, /came on from the bench/); if (!still) g.look('after the goal');
+    g.open(v3.setPuzzle({ ...s, on:[4], bench:[0], subs:0, limit:2 })); await g.frames(5); cues = []; g.press(g.cell(13)); g.press(g.cell('goal')); await g.play(); assert.equal(g.state.outcome, 'won'); assert.ok(cues.includes('net') && !cues.includes('fresh') && !cues.includes('freshgoal'), 'an ordinary goal: ' + cues);
+  } finally { one.cue = old; g.done(); }
 });
 await pitch('a puzzle taken out of a match counts its own plays', async (g, h, T) => {
   g.open({ ...two(), turn:4, limit:6 }, { from:4 }); await g.frames(3); const head = () => g.one('score').textContent; assert.ok(head().includes(T.turn(1, 2)), head()); await g.play(); assert.ok(head().includes(T.turn(2, 2)), head());

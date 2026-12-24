@@ -20,7 +20,8 @@ export function playScreen(root, opts) {
     back() { if (!me.past.length) return false; s = me.past.pop(); opts.onEvent('back'); return true; }, hint(n) { me.hints.push(n); return true; } };
 }`;
 registerHooks({ load(url, context, next) { return !globalThis.realPitch && url === here + 'touch.js' ? { format:'module', source:pitch, shortCircuit:true } : next(url, context); },
-  resolve(name, context, next) { return name === './touch.js' ? { url:here + name.slice(2), shortCircuit:true } : next(name, context); } });
+  resolve(name, context, next) { if (name === './moments.js' && globalThis.noMoments) name = './moments-not-there.js';
+    return name === './touch.js' ? { url:here + name.slice(2), shortCircuit:true } : next(name, context); } });
 
 export const KEY = 'substitute:path';
 export async function coach(options = {}) {

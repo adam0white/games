@@ -7,14 +7,14 @@ import * as v3 from './v3.js';
 export const RULES = v3.RULES ?? 3, rulesOf = s => s?.rules ?? 3;
 
 export const KEY = 'substitute:path', OLD = 'substitute:club';
-export const CUPS = ['clean','four','agree','peace','moment','days'];
-const OPEN_MAX = 40, OVER_MAX = 60, DAYS_MAX = 60, SEEDS_MAX = 40;
+export const CUPS = ['clean','four','agree','peace','moment','days','six','every'];
+const OPEN_MAX = 80, FOUND_MAX = 200, OVER_MAX = 60, DAYS_MAX = 60, SEEDS_MAX = 40;
 const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
 const list = (x, ok) => [...new Set(Array.isArray(x) ? x.filter(ok) : [])];
 const word = x => typeof x === 'string' && x.length > 0 && x.length < 80;
 const isDay = x => /^\d{4}-\d{2}-\d{2}$/.test(x);
 
-// A match or puzzle in progress: { uid, slot, kind, step, day, tries, from, moves, now, rev, at, send }. `from` is the whole state before
+// A match or puzzle in progress: { uid, slot, kind, step, day, find, of, tries, from, moves, now, rev, at, send }. `from` is the whole state before
 // the first play, `moves` is every play since, `now` is the state after the last of them. rev names the write: tab and number.
 // send: every play so far was made while recording was on. Without it nothing about this run is ever sent.
 export const stateOf = run => run.moves.reduce(v3.play, structuredClone(run.from));
@@ -26,7 +26,7 @@ export function resumed(run) {
   if (!Array.isArray(s?.pos) || !s.pos.length) return null;
   return (run.now ? JSON.stringify(core(s)) === JSON.stringify(core(run.now)) : rulesOf(run.from) === RULES) ? s : null;
 }
-const isRun = r => word(r?.uid) && word(r.slot) && ['step','daily','moment'].includes(r.kind) && Array.isArray(r.moves) && Array.isArray(r.from?.pos);
+const isRun = r => word(r?.uid) && word(r.slot) && ['step','daily','moment','find'].includes(r.kind) && Array.isArray(r.moves) && Array.isArray(r.from?.pos);
 function runs(x) {
   const out = {};
   for (const r of Object.values(obj(x)).filter(isRun)) if (!out[r.slot] || (r.at ?? 0) > (out[r.slot].at ?? 0)) out[r.slot] = r;
@@ -40,13 +40,16 @@ const seeds = x => Object.fromEntries(Object.entries(obj(x)).filter(([id, n]) =>
 // met: the people ('p4') and chapters ('bus') whose card the player has seen. A save from before these cards knows everybody who is already there.
 const known = (path, p) => [...path.people(p).map(i => 'p' + i), ...path.CHAPTERS.filter(c => path.isOpen(p, c.steps[0])).map(c => c.id)];
 
+// found: the ids of the solved positions of moments.js. Only ever added to, each by a change of its own, so what two tabs solve is all kept. An id this
+// version does not know stays: it may come from a newer one.
+
 // The number of the last change of each tab that this save contains.
 const TABS = 12, tabs = x => Object.fromEntries(Object.entries(obj(x)).filter(([id, n]) => word(id) && Number.isInteger(n) && n > 0).slice(-TABS));
 
 export function makeSave(path, { off = false, onStuck = () => {}, onRepair = () => {} } = {}) {
-  const fresh = () => ({ v:1, p:path.fresh(), open:{}, over:[], moment:null, days:{}, cups:[], lineup:[], seeds:{}, met:known(path, path.fresh()), by:{} });
+  const fresh = () => ({ v:1, p:path.fresh(), open:{}, over:[], moment:null, days:{}, cups:[], found:[], lineup:[], seeds:{}, met:known(path, path.fresh()), by:{} });
   const clean = x => x?.v !== 1 ? fresh() : { v:1, p:path.clean(x.p), seeds:seeds(x.seeds), met:Array.isArray(x.met) ? list(x.met, word).slice(0, 40) : known(path, path.clean(x.p)), open:runs(x.open), over:list(x.over, word).slice(-OVER_MAX),
-    moment:x.moment && word(x.moment.step) && Array.isArray(x.moment.state?.pos) && !list(x.over, word).includes(x.moment.uid) ? x.moment : null, days:days(x.days), cups:list(x.cups, c => CUPS.includes(c)),
+    moment:x.moment && word(x.moment.step) && Array.isArray(x.moment.state?.pos) && !list(x.over, word).includes(x.moment.uid) ? x.moment : null, days:days(x.days), cups:list(x.cups, c => CUPS.includes(c)), found:list(x.found, word).slice(0, FOUND_MAX),
     lineup:list(x.lineup, i => Number.isInteger(i) && i >= 0 && i < 5).slice(0, 3), by:tabs(x.by) };
   // The storage and the locks of this page, asked once: a late look must not read those of another page (coach-check.mjs opens many).
   const box = (() => { try { return globalThis.localStorage; } catch { return null; } })(), locks = globalThis.navigator?.locks;

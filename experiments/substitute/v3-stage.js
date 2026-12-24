@@ -8,7 +8,7 @@ import * as T from '../kitchen/vendor/r187/three.module.js';
 //             word, legs, max, hearts, tired, ball, chosen }
 //   arrows  { from, to, style:'theirs1'|'theirs2'|'theirs3'|'run'|'order'|'refused'|'will'|'pass'|'shot', dash, bend, shut }
 //   ghosts  { id, square, tone:'order'|'will'|'them' }
-//   marks   { square, kind:'place'|'no'|'danger'|'take'|'covered'|'will', hot }
+//   marks   { square, kind:'place'|'no'|'danger'|'take'|'covered'|'will'|'near', hot }
 //   numbers { at, n:1..3, on, shut }      rings { at, color, size, pulse }
 //   A place (from, to, at) is a square 0..19, a figure's id, 'theirgoal:column', 'ourgoal:column' or [x, z].
 // film [ { do, id, ... } ] in order; neighbours that move together are found here, `with` forces it either way.
@@ -16,7 +16,7 @@ import * as T from '../kitchen/vendor/r187/three.module.js';
 //   tackle { id, on, back, stay } and stolen (the same): id has the ball and stands in the other's square; the other goes to `back`,
 //     by default the square id came from. stay: `on` ran into id, and both keep their squares
 //   shot { id } then goal { id }, save { by, at } or block { by, at }.   at: the square where he meets the ball, if he walks there
-//   shake { id }   shield { id, from }   change { off, on }   cheer { ids | side }
+//   shake { id }   shield { id, from }   change { off, on }   cheer { ids | side }   fresh { id }: before the shot of one who has just come on; the goal after it is a bigger one
 const GX = 2, GZ = 2.35, COLS = 4, ROWS = 5, EX = COLS * GX / 2, EZ = ROWS * GZ / 2;
 const POST = 3.2, BAR = 1.3, DEEP = 1.05, TAU = Math.PI * 2;
 export const HAIR = ['#ff5a4e','#8b5bff','#1d2438','#ff9a1f','#12b886'];
@@ -300,7 +300,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   })();
   const dummy = new T.Object3D();
   const bits = (geo, n, mat) => { const o = new T.InstancedMesh(keep(geo), keep(mat), n); keep(o); o.frustumCulled = false; o.visible = false; o.setColorAt(0, col.set('#fff')); scene.add(o); return { o, n, list:[] }; };
-  const dust = bits(new T.IcosahedronGeometry(1, 1), 40, new T.MeshLambertMaterial({ transparent:true, opacity:.75, depthWrite:false })), paper = bits(new T.PlaneGeometry(.13, .2), 130, new T.MeshBasicMaterial({ side:T.DoubleSide }));
+  const dust = bits(new T.IcosahedronGeometry(1, 1), 40, new T.MeshLambertMaterial({ transparent:true, opacity:.75, depthWrite:false })), paper = bits(new T.PlaneGeometry(.13, .2), 290, new T.MeshBasicMaterial({ side:T.DoubleSide }));
   const discs = (() => { const o = new T.InstancedMesh(keep(new T.CircleGeometry(1, 20).rotateX(-Math.PI / 2)), keep(new T.MeshBasicMaterial({ color:'#06321d', transparent:true, opacity:.34, depthWrite:false })), 24); keep(o); o.frustumCulled = false; o.renderOrder = 1; scene.add(o); return o; })();
   const puff = (x, z, n, dx = 0, dz = 0, c = '#d9efc0') => { if (still) return; for (let k = 0; k < n && dust.list.length < dust.n; k++) { const a = Math.random() * TAU, s = .4 + Math.random() * 1.1; dust.list.push({ x:x + Math.cos(a) * .12, y:.08, z:z + Math.sin(a) * .12, vx:Math.cos(a) * s + dx, vy:.7 + Math.random() * 1.3, vz:Math.sin(a) * s + dz, r:.05 + Math.random() * .08, t:0, life:.35 + Math.random() * .3, c:k % 4 ? c : '#3a9a58' }); } };
   const confetti = (x, z, n) => { if (still) return; for (let k = 0; k < n && paper.list.length < paper.n; k++) { const s = k % 2 ? 1 : -1; paper.list.push({ x:x + s * (2.2 + Math.random()), y:.6, z:z + Math.random() * .8, vx:-s * (1 + Math.random() * 3.4), vy:5 + Math.random() * 4, vz:.8 + Math.random() * 3.4, r:1, t:0, life:1.6 + Math.random() * .8, a:Math.random() * 6, c:['#ffd23f','#ffffff','#ffb52e','#7fd6ff'][k % 4] }); } };
@@ -323,15 +323,22 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     m.onBeforeCompile = s => { s.uniforms.time = clock; s.vertexShader = 'attribute vec2 fx; varying vec2 vFx;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFx = fx;');
       s.fragmentShader = 'uniform float time; varying vec2 vFx;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'if (vFx.x > 1.5) { float w = fract(vFx.y * .45 - time * .9); outgoingLight = mix(outgoingLight, vec3(1.), .55 * smoothstep(.72, .95, w) * (1. - smoothstep(.95, 1., w))); } else if (vFx.x > .5) diffuseColor.a *= .78 + .22 * sin(time * 4.2 + vFx.y);\n#include <opaque_fragment>'); };
     const o = new T.Mesh(new T.BufferGeometry(), m); o.position.y = .022; o.renderOrder = 2; o.frustumCulled = false; scene.add(o); keep(o.geometry);
-    let P = [], C = [], F = [];
+    // Where a figure stands in front of one of their arrows, the arrow shows through him, weaker: an order needs to see where it goes.
+    const m2 = keep(m.clone()); m2.onBeforeCompile = m.onBeforeCompile; m2.depthFunc = T.GreaterDepth; m2.opacity = .85; m2.polygonOffset = false; const top = new T.Mesh(new T.BufferGeometry(), m2); top.position.y = .022; top.renderOrder = 7; top.frustumCulled = false; scene.add(top); keep(top.geometry);
+    let P = [], C = [], F = [], through = [];
     const shape = (pts, c, a, fx = 0, s = null) => { col.set(c); pts.forEach(([x, z], k) => { P.push(x, 0, z); C.push(col.r, col.g, col.b, a); F.push(fx, s ? s[k] : 0); }); };
     const rect = (x0, z0, x1, z1, c, a, fx) => shape([[x0,z0],[x1,z0],[x1,z1],[x0,z0],[x1,z1],[x0,z1]], c, a, fx);
     const round = (x, z, a, b, r) => { const q = []; for (const [cx, cz, s] of [[a - r,-b + r,-Math.PI / 2],[a - r,b - r,0],[-a + r,b - r,Math.PI / 2],[-a + r,-b + r,Math.PI]]) for (let k = 0; k <= 5; k++) { const t = s + k / 5 * Math.PI / 2; q.push([x + cx + Math.cos(t) * r, z + cz + Math.sin(t) * r]); } return q; };
     const fill = (q, x, z, c, a, fx) => shape(q.flatMap((p, k) => [[x, z], p, q[(k + 1) % q.length]]), c, a, fx);
     const band = (q, r, c, a, fx) => shape(q.flatMap((p, k) => { const n = (k + 1) % q.length; return [p, q[n], r[n], p, r[n], r[k]]; }), c, a, fx);
     return {
-      begin() { P = []; C = []; F = []; },
-      end() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 4)); g.setAttribute('fx', new T.Float32BufferAttribute(F, 2)); drop(o.geometry); o.geometry = keep(g); o.visible = P.length > 0; },
+      begin() { P = []; C = []; F = []; through = []; },
+      end() {
+        const put = (o, P, C, F) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 4)); g.setAttribute('fx', new T.Float32BufferAttribute(F, 2)); drop(o.geometry); o.geometry = keep(g); o.visible = P.length > 0; };
+        put(o, P, C, F); const cut = (A, n) => through.flatMap(([a, b]) => A.slice(a * n, b * n)); put(top, cut(P, 3), cut(C, 4), cut(F, 2));
+      },
+      // What draw() draws is seen through the figures too.
+      over(draw) { const a = P.length / 3; draw(); through.push([a, P.length / 3]); },
       tile(q, c, a, { edge = 0, hot = false, fx = 0, edgeAlpha = 1 } = {}) { const [x, z] = centre(q), A = GX / 2 - .09, B = GZ / 2 - .09, o = round(x, z, A, B, .26); fill(o, x, z, c, a, fx); if (edge) band(o, round(x, z, A - edge, B - edge, .2), c, edgeAlpha, fx); void hot; },
       hatch(q, c, a, gap = .42, wide = .17) {
         const [x, z] = centre(q), A = GX / 2 - .13, B = GZ / 2 - .13;
@@ -497,7 +504,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       const q = people.get(m.square)?.sq ?? m.square, k = m.kind;
       if (typeof q !== 'number') { const [x, z] = where(q), c = k === 'will' ? WILL : k === 'danger' ? '#ff2f49' : FREE; if (m.hot) ink.disc(x, z, .5, c, .75); else ink.disc(x, z, .16, c, 1); ink.ring(x, z, .62, .11, c, 1, 1); continue; }
       if (k === 'danger') { ink.tile(q, '#ff1f3a', .26, { edge:.12 }); ink.hatch(q, '#ff2f49', .62); } else if (k === 'aim') ink.tile(q, '#ff4b5c', .1, { edge:.12, fx:1 });
-      else if (k === 'safe') ink.tile(q, '#5ff0c0', .12, { edge:.12 }); else if (k === 'lane') ink.tile(q, FREE, .42); else if (k === 'theirlane') ink.tile(q, '#ff4058', .5); else if (k === 'covered') { ink.tile(q, '#1c2b45', .22); ink.hatch(q, '#aab6cc', .5, .5, .1); }
+      else if (k === 'safe') ink.tile(q, '#5ff0c0', .12, { edge:.12 }); else if (k === 'near') ink.tile(q, '#5ff0c0', .2, { edge:.05, edgeAlpha:.75 }); else if (k === 'lane') ink.tile(q, FREE, .42); else if (k === 'theirlane') ink.tile(q, '#ff4058', .5); else if (k === 'covered') { ink.tile(q, '#1c2b45', .22); ink.hatch(q, '#aab6cc', .5, .5, .1); }
       else if (k === 'take') { ink.tile(q, US, m.hot ? .5 : .2, { edge:m.hot ? .17 : .1, fx:1 }); const [x, z] = centre(q); ink.ring(x, z, .8, .1, US, 1, 1); }
       else if (k === 'no') { ink.tile(q, '#7f8aa3', m.hot ? .5 : .3, { edge:.06, edgeAlpha:.8 }); const [x, z] = centre(q); ink.cross(x, z, .26, '#dfe5f2', .9); }
       else { const c = k === 'will' ? WILL : FREE; ink.tile(q, k === 'will' ? '#8a4dff' : c, m.hot ? k === 'will' ? .62 : .5 : .2, { edge:m.hot ? .17 : .085, fx:m.hot ? 0 : 1 }); if (!m.hot) { const [x, z] = centre(q); ink.disc(x, z, .13, c, .85); } }
@@ -508,7 +515,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       if (s.max) for (let k = 0; k < s.max; k++) { const span = Math.min(.5, 2 / s.max), a = Math.PI / 2 + (s.max / 2 - k - 1) * span + .05; ink.ring(x, z + .02, .64, .17, k < (s.legs ?? 0) ? US : '#0d2b3a', k < (s.legs ?? 0) ? 1 : .75, 0, a, a + span - .1); }
     }
     for (const r of view.rings || []) { const [x, z] = spot(r.at); ink.ring(x, z + .02, r.size || .88, .13, r.color || US, 1, r.pulse === false ? 0 : 1); }
-    for (const a of view.arrows || []) { const { c, ...o } = ARROW[a.style] || ARROW.order; ink.arrow(spot(a.from), spot(a.to), a.shut ? '#a3aec3' : c, { ...o, ...(a.shut ? { w:.12, flow:false, a:.8 } : {}), ...(a.dash === undefined ? {} : { dash:a.dash }), ...(a.bend === undefined ? {} : { bend:a.bend }), ...(people.has(a.to) && !o.stop ? { stop:.62 } : {}) }); }
+    for (const a of view.arrows || []) { const { c, ...o } = ARROW[a.style] || ARROW.order, one = () => ink.arrow(spot(a.from), spot(a.to), a.shut ? '#a3aec3' : c, { ...o, ...(a.shut ? { w:.12, flow:false, a:.8 } : {}), ...(a.dash === undefined ? {} : { dash:a.dash }), ...(a.bend === undefined ? {} : { bend:a.bend }), ...(people.has(a.to) && !o.stop ? { stop:.62 } : {}) }); /^theirs/.test(a.style) ? ink.over(one) : one(); }
     ink.end();
     const words = [...new Set((view.figures || []).map(f => f.word).filter(Boolean))]; letter(words);
     quads(signs[0], (view.figures || []).filter(f => f.word && f.square != null).map(f => { const k = words.indexOf(f.word), [x, z] = centre(f.square); return { c:[x, .03, z + .74], u:[1.15, 0, 0], v:[0, 0, -.216], x0:(k % 2) * 512, x1:(k % 2) * 512 + 512, y0:128 + (k >> 1) * 96, y1:224 + (k >> 1) * 96 }; }));
@@ -527,7 +534,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   const tone = { order:tint('#ffc414', .78), will:tint('#a574ff', .74), them:tint('#ff4860', .72) };
 
   // ----- film: each step becomes a clip, a function of its own progress 0..1 -----
-  let film = null, T0 = 0, cut = null, crowdJoy = [0, 0], tense = 0, kick = 0, netT = null, shake = 0, lens = { zoom:1, x:0, z:0, k:0 };
+  let film = null, T0 = 0, cut = null, crowdJoy = [0, 0], tense = 0, kick = 0, netT = null, shake = 0, freeze = 0, fresh = null, lens = { zoom:1, x:0, z:0, k:0 };
   const travel = (f, a, b, u, dt, face = true) => { const e = ease(u), x = mix(a[0], b[0], e), z = mix(a[1], b[1], e), d = Math.hypot(x - f.x, z - f.z); f.x = x; f.z = z; f.ph += d * 4.1; f.run = Math.max(f.run, Math.min(1, 5.2 * u * (1 - u) + (u < 1 && u > 0 ? .15 : 0))); if (face) f.dir = Math.atan2(b[0] - a[0], b[1] - a[1]); if (f.run > .7 && Math.random() < dt * 14) puff(f.x, f.z, 1); };
   const fly = (a, b, u, high) => { ball.free = true; ball.x = mix(a[0], b[0], u); ball.z = mix(a[1], b[1], u); ball.y = mix(a[2] || 0, b[2] || 0, u) + 4 * high * u * (1 - u); };
   const own = id => { for (const f of people.values()) f.has = f.id === id; ball.owner = id; ball.free = false; };
@@ -538,9 +545,11 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     return { d:.8, start() { ball.owner = g.id; }, tick(u, dt) {
       const k = u < .45 ? .5 * ease(part(u, 0, .45)) : .5 * (1 - out(part(u, .45, 1))), q = Math.sin(part(u, .25, .75) * Math.PI) * .2; g.x = b[0] - dx * k; g.z = b[1] - dz * k; f.x = a[0] + dx * q; f.z = a[1] + dz * q; f.dir = Math.atan2(dx, dz); g.dir = Math.atan2(-dx, -dz);
       if (u < .42) { g.run = .9; g.ph += dt * 15; } else keys(g, u, [[.42, null], [.55, TRIP], [.75, TRIP], [1, null]]); keys(f, u, [[0, null], [.42, LUNGE], [.6, LUNGE], [1, null]]);
-      if (u > .45) { if (!hit) { hit = true; tell('tackle', f.side); puff(b[0] - dx * .5, b[1] - dz * .5, 8); own(f.id); } fly([from[0] - dx * .5, from[1] - dz * .5, 0], [...to, 0], out(part(u, .45, .85)), .5); }
+      if (u > .45) { if (!hit) { hit = true; tell('tackle', f.side); strike(b[0] - dx * .5, b[1] - dz * .5, f.side); own(f.id); } fly([from[0] - dx * .5, from[1] - dz * .5, 0], [...to, 0], out(part(u, .45, .85)), .5); }
     }, end() { f.dir = g.dir = null; own(f.id); } };
   };
+  // The moment of a tackle, a blocked pass or a block: everything stops for a blink, and the grass flies. Bigger when it is ours.
+  const strike = (x, z, side) => { const us = side === 'us'; puff(x, z, us ? 12 : 6); if (us) puff(x, z, 5, 0, 0, '#ffe58a'); if (!mute && !still) { freeze = us ? .09 : .05; shake = Math.max(shake, us ? .4 : .2); } };
   const CLIP = {
     move(s) { const f = people.get(s.id), a = centre(f.sq), b = centre(s.to); f.sq = s.to; return { d:.56 + (Math.hypot(a[0] - b[0], a[1] - b[1]) > 3 ? .2 : 0), start() { tell('run', f.side); }, tick:(u, dt) => travel(f, a, b, u, dt), end() { f.dir = null; } }; },
     stuck(s) { const f = people.get(s.id), a = centre(f.sq), b = centre(s.to), m = [mix(a[0], b[0], .3), mix(a[1], b[1], .3)]; return { d:.5, tick(u, dt) { u < .5 ? travel(f, a, m, u * 2, dt) : (f.x = mix(m[0], a[0], out(u * 2 - 1)), f.z = mix(m[1], a[1], out(u * 2 - 1)), f.dir = null); if (u > .45) act(f, NO, .8 * (1 - part(u, .85, 1))); }, end() { f.dir = null; } }; },
@@ -553,7 +562,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
         if (u < .3) f.run = Math.min(1, run * 3); else keys(f, u, [[.3, null], [.4, SLIDE], [.66, SLIDE], [.9, null], [1, null]]);
         if (u > .3 && u < .66 && !still && Math.random() < dt * 60) puff(f.x + dx / L * .5, f.z + dz / L * .5, 2, dx / L * 1.2, dz / L * 1.2);
         const q = part(u, .44, .98), e = ease(q); g.x = mix(b[0], c0[0], e) - nx * .62 * Math.sin(e * Math.PI); g.z = mix(b[1], c0[1], e) - nz * .62 * Math.sin(e * Math.PI); if (u > .42) keys(g, u, [[.42, null], [.54, TRIP], [.76, TRIP], [1, null]]);
-        if (u >= .44) { if (!hit) { hit = true; tell('tackle', f.side); puff(from[0], from[1], 9); own(s.id); } fly([...from, 0], [...to, 0], out(part(u, .44, .86)), .75); }
+        if (u >= .44) { if (!hit) { hit = true; tell('tackle', f.side); strike(from[0], from[1], f.side); own(s.id); } fly([...from, 0], [...to, 0], out(part(u, .44, .86)), .75); }
       }, end() { f.dir = null; own(s.id); } };
     },
     pass(s) {
@@ -568,7 +577,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       return { d:.62 + L * .03, start() { trail.tint.set(f.side === 'us' ? '#fff2b0' : '#ffb3bb'); }, tick(u, dt) {
         f.dir = Math.atan2(aimAt[0] - a[0], aimAt[1] - a[1]); keys(f, u, [[0, null], [.18, BACK], [.32, HIT], [.5, HIT], [.8, null], [1, null]]); if (u > .26 && !f.kicked) { f.kicked = true; tell('pass', f.side); } g.dir = Math.atan2(a[0] - b[0], a[1] - b[1]);
         if (s.at !== undefined && b0 !== b && u < .62) travel(g, b0, b, part(u, .05, .58), dt, false); if (u > .4) { g.x = mix(b0[0], b[0], ease(part(u, .05, .58))); g.z = mix(b0[1], b[1], ease(part(u, .05, .58))); keys(g, u, [[.4, null], [.56, LUNGE], [.74, LUNGE], [1, null]]); }
-        const mid = [b[0] + Math.sin(g.dir) * .55, b[1] + Math.cos(g.dir) * .55]; if (u > .26) { const k = part(u, .26, .6), r = part(u, .6, 1); trail.on = k < 1; k < 1 ? fly([...from, 0], [...mid, .1], k, .1 + L * .05) : fly([...mid, .1], [...end, 0], out(r), .5); if (k >= 1 && !hit) { hit = true; tell('cut', g.side); puff(...mid, 7); own(g.id); } } else ball.owner = s.id;
+        const mid = [b[0] + Math.sin(g.dir) * .55, b[1] + Math.cos(g.dir) * .55]; if (u > .26) { const k = part(u, .26, .6), r = part(u, .6, 1); trail.on = k < 1; k < 1 ? fly([...from, 0], [...mid, .1], k, .1 + L * .05) : fly([...mid, .1], [...end, 0], out(r), .5); if (k >= 1 && !hit) { hit = true; tell('cut', g.side); strike(...mid, g.side); own(g.id); } } else ball.owner = s.id;
       }, end() { f.dir = g.dir = null; f.kicked = false; own(s.by); } };
     },
     shot(s, i, list) {
@@ -586,13 +595,22 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     goal(s, i, list) {
       const us = s.side ? s.side === 'us' : people.get(s.id).side === 'us', f = people.get(s.id), e = us ? -1 : 1, shot = list[i - 1]?.do === 'shot' ? list[i - 1] : null, end = shot?.end || [clamp(centre(f.sq)[0], -2.7, 2.7), e * (EZ + .92), .6], home = centre(f.sq);
       const mates = team(f.side).filter(g => g !== f), sad = team(us ? 'them' : 'us'), wing = home[0] > 0 ? -1 : 1, spot = [clamp(home[0] + wing * 1.1, -3, 3), clamp(home[1] - e * .3 + (us ? .9 : -.4), -4.6, 4.6)], saver = sad.find(g => g.role === 'keep');
-      return { d:2.05, start() { own(null); tell('net', f.side); netT = { e, t:0, x:end[0], y:end[2], big:1 }; shake = 1; crowdJoy = us ? [1, 0] : [0, 1]; if (us) confetti(0, -EZ - .6, 110); puff(end[0], end[1], 4, 0, 0, '#ffffff'); }, tick(u, dt) {
+      return { d:2.05, start() { own(null); tell('net', f.side); netT = { e, t:0, x:end[0], y:end[2], big:1 }; shake = 1; crowdJoy = us ? [1, 0] : [0, 1]; if (us) confetti(0, -EZ - .6, fresh === s.id ? 220 : 110); if (us && fresh === s.id) confetti(end[0], -EZ + 2.4, 60); puff(end[0], end[1], 4, 0, 0, '#ffffff'); }, tick(u, dt) {
         tense = 0; const t = u * 2.05, d = part(t, 0, .22), fall = part(t, .16, .62); ball.free = true; ball.x = end[0]; ball.z = end[1] + e * .42 * Math.sin(Math.min(1, d) * Math.PI / 2) * (1 - fall) - e * fall * .1; ball.y = fall < 1 ? end[2] * (1 - fall * fall) : Math.abs(Math.sin((t - .62) * 9)) * .22 * Math.exp(-(t - .62) * 4);
         lens.want = t < .42 ? [1.24, end[0] * .55, end[1] * .62] : [1.34, spot[0] * .55, mix(spot[1], end[1], us ? .3 : .12)];
         const r = part(t, .3, .92); if (r > 0) { travel(f, home, spot, r, dt); if (r < 1 && f.look === 0) act(f, JOY[0], .9); if (r >= 1) { f.dir = us ? near(0, Math.atan2(-spot[0] * .2, 1)) : 0; f.run = 0; } } if (r >= 1) { act(f, us ? JOY[f.look] : JOY[4]); f.aim[N.y] = Math.abs(Math.sin((t - .92) * 8)) * .42; }
         mates.forEach((g, k) => { const h = centre(g.sq), q = part(t, .42 + k * .08, 1.12 + k * .08), side = k % 2 ? 1 : -1, goTo = [clamp(spot[0] + side * .95, -3.5, 3.5), spot[1] + .35 + (k > 1 ? .9 : 0)], far = Math.hypot(h[0] - spot[0], h[1] - spot[1]) > 5.5, to = far ? [mix(h[0], goTo[0], .6), mix(h[1], goTo[1], .6)] : goTo; if (g.tired) { if (q > .3) act(g, JOY[3], .7); return; } travel(g, h, to, q, dt); if (q >= 1) { g.run = 0; g.dir = 0; act(g, us ? JOY[g.look] : JOY[2]); g.aim[N.y] = Math.abs(Math.sin(t * 7.4 + k * 1.4)) * .34; } });
+        // Who made room for the scorer jumps up on the bench, and so do the others there.
+        if (us) for (const g of people.values()) if (g.seat >= 0 && !g.coach) { act(g, JOY[g.look] ?? JOY[2], Math.min(1, t * 3)); g.aim[N.y] = Math.abs(Math.sin(t * 7 + g.seat)) * (fresh === s.id ? .45 : .25); }
         sad.forEach((g, k) => { if (g === saver && shot) { const side = Math.sign(g.x - centre(g.sq)[0]) || 1; keys(g, u, [[0, REACH], [.35, REACH], [.6, LOW], [1, LOW]]); g.aim[N.roll] = -side * 1.35 * (1 - ease(part(u, .4, .6))); g.aim[N.y] = 0; } else act(g, k % 2 ? GRIEF : LOW, ease(part(u, .1, .25))); });
       }, end() { for (const g of people.values()) g.dir = null; f.bow = true; crowdJoy = [0, 0]; } };
+    },
+    // The one from the bench has the ball at his feet: the camera goes to him, he looks up, everybody holds their breath.
+    fresh(s) {
+      const f = people.get(s.id), a = centre(f.sq); fresh = s.id;
+      return { d:.62, start() { ball.owner = s.id; tell('fresh', f.side); }, tick(u) {
+        tense = 1; lens.want = [1.34, a[0] * .7, a[1] * .62]; f.dir = u < .55 ? .25 : Math.PI; const w = Math.min(1, u * 6, (1 - u) * 5); f.aim[N.aL] = mix(f.aim[N.aL], 2.6, w * .9); f.aim[N.eL] = mix(f.aim[N.eL], .1, w * .9); f.aim[N.y] = Math.abs(Math.sin(u * Math.PI * 2)) * .16;
+      }, end() { f.dir = null; } };
     },
     save(s, i, list) { return this.block(s, i, list); },
     block(s, i, list) {
@@ -623,7 +641,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   const TOGETHER = new Set(['move','stuck','shake','tackle','stolen']), names = s => [s.id, s.on, s.by, s.off, s.from].filter(x => x !== undefined);
   function play(list) {
     if (!list.length) { finish(); return Promise.resolve(); }
-    finish(); marksOff(); for (const f of people.values()) { if (f.go) { f.x = f.go.x; f.z = f.go.z; f.go = null; } f.chosen = false; }
+    finish(); freeze = 0; fresh = null; marksOff(); for (const f of people.values()) { if (f.go) { f.x = f.go.x; f.z = f.go.z; f.go = null; } f.chosen = false; }
     let t = 0, from = 0, group = [], last = null; const clips = [], steps = list.map(s => ({ ...s }));
     for (const [i, s] of steps.entries()) {
       if (!CLIP[s.do]) throw Error('No such step: ' + s.do);
@@ -631,7 +649,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
       if (!joined) { from = Math.max(0, t - (last && !['goal','save','block'].includes(s.do) ? .07 : 0)); group = []; } else if (last?.do !== 'change') from += .035;
       const c = CLIP[s.do](s, i, steps); clips.push(Object.assign(c, { at:from, on:false, over:false })); t = Math.max(t, from + c.d); group.push(...names(s)); last = { do:s.do, side };
     }
-    const cap = (steps.some(s => s.do === 'goal') ? 3.2 : 1.6) + (steps.some(s => s.do === 'change') ? .8 : 0);
+    const cap = (steps.some(s => s.do === 'goal') ? 3.2 : 1.6) + (steps.some(s => s.do === 'fresh') ? .6 : 0) + (steps.some(s => s.do === 'change') ? .8 : 0);
     let done; const promise = new Promise(r => done = r); T0 = 0; cut = { clips, total:t, rate:Math.max(1, t / cap), done, hold:0 }; film = promise; seats(); wake();
     if (still) { const c = cut; for (const x of clips) run(x, 1, 0); cut = { ...c, clips:[], hold:.3, total:0, rate:1 }; ball.free = steps.some(s => s.do === 'goal') || ball.free; draw(0); if (!manual) setTimeout(() => { if (cut?.done === done) finish(); }, 300); }
     return promise;
@@ -640,7 +658,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
   const marksOff = () => { ink.begin(); ink.end(); for (const o of signs) o.visible = false; for (const o of ghosts.values()) unrig(o); ghosts.clear(); };
   function finish() {
     if (!cut) return; const c = cut; for (const f of people.values()) { f.aim ??= pose({}); }
-    mute = true; for (const x of c.clips) run(x, 1, 0); mute = false; cut = null; tense = 0; crowdJoy = [0, 0]; trail.on = false; trail.pts.length = 0; netT = null; nets[0].push.value = nets[1].push.value = 0; dust.list = []; paper.list = []; shake = 0; lens = { zoom:1, x:0, z:0, k:0 };
+    mute = true; for (const x of c.clips) run(x, 1, 0); mute = false; cut = null; tense = 0; crowdJoy = [0, 0]; trail.on = false; trail.pts.length = 0; netT = null; freeze = 0; fresh = null; nets[0].push.value = nets[1].push.value = 0; dust.list = []; paper.list = []; shake = 0; lens = { zoom:1, x:0, z:0, k:0 };
     for (const f of people.values()) { f.run = 0; f.dir = null; f.kicked = false; f.snap = true; } if (!ball.owner && ball.free) ball.rest = [ball.x, ball.z];
     c.done(); wake(); if (still || manual) draw(0);
   }
@@ -654,7 +672,7 @@ export function stage(canvas, { still = false, trim = 0, seed = 1, cue = () => {
     for (const f of people.values()) { f.run = 0; f.base ??= pose({}); if (f.go) { const g = f.go; g.t += dt; const u = Math.min(1, g.t / g.d); travel(f, [g.x0, g.z0], [g.x, g.z], u, dt); if (u >= 1) { f.go = null; f.dir = null; } } }
     lens.want = null; trail.on = false;
     if (cut && cut.clips.length) {
-      T0 += dt * cut.rate; const go = [];
+      const slowed = freeze > 0 ? .08 : 1; freeze = Math.max(0, freeze - dt); T0 += dt * cut.rate * slowed; const go = [];
       for (const c of cut.clips) if (!c.over && T0 >= c.at) go.push([c, Math.min(1, (T0 - c.at) / c.d)]);
       for (const f of people.values()) f.base && live(f, dt);
       for (const [c, u] of go) { const was = [...people.values()].map(f => f.run); run(c, u, dt * cut.rate); [...people.values()].forEach((f, k) => { if (f.run > .02 && !was[k] && !f.hard) { const keepAim = f.run; live(f, 0); f.run = keepAim; } }); }

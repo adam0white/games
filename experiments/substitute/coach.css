@@ -18,7 +18,7 @@ button,.button{font:inherit;font-weight:720;min-height:44px;cursor:pointer;borde
 .button{display:grid;place-items:center;text-decoration:none;margin-top:8px}
 button:active:not(:disabled){transform:translateY(1px)}
 button:disabled{opacity:.55;cursor:default}button[aria-disabled=true]{cursor:default;color:#b9c6ee;border-style:dashed}
-.empty{visibility:hidden}.over{order:-1;padding-block:4px}.over small{display:block;font-size:12px;line-height:1.2}
+.empty{visibility:hidden}#end .over{order:-1;padding-block:4px}#end .over small{display:block;font-size:12px;line-height:1.2}
 .lock{width:13px;height:15px;display:block}
 button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .icon{width:44px;padding:0;font-size:22px;line-height:1}
@@ -33,14 +33,15 @@ a{color:var(--mint)}
 #notice,footer{font-size:12px;text-align:center}
 /* At the lower edge of the screen until it has been in view (coach.js adds seen); lab.js counts it only while it is visible. */
 #notice{position:sticky;bottom:0;z-index:2;visibility:hidden;margin:0 -10px;padding:0 10px 4px;background:var(--ink)}#notice.seen{visibility:visible}#notice:has([data-quiet]){position:static}
-#daily{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;padding:4px}#path nav #daily{flex:0 0 150px}#daily b{font-weight:720}#daily small{font-size:11px}
+#daily,#momentsGo{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;padding:4px}#path nav #daily{flex:1.4}#path nav #momentsGo{flex:1.2}#path nav>*{min-width:0}#daily b,#momentsGo b{font-weight:720}#daily small,#momentsGo small{font-size:11px}
+#waiting:not(:has(>:not([hidden]))){display:none}
 #dailyNote{font-size:13px;text-align:center}#dailyNote:empty{display:none}
 #daily.call{background:var(--mint);color:var(--ink)}
 
 /* the ground the squad stands on */
 #scene,#endScene,#meetScene,#talkScene,.lineup{position:relative;overflow:hidden;border-radius:14px}
 #scene,#endScene,#meetScene,#talkScene{background:linear-gradient(#0a1233 0 30%,transparent 0),repeating-linear-gradient(90deg,var(--grass) 0 48px,var(--grass2) 48px 96px)}
-#scene{height:clamp(72px,100svh - 590px,132px)}
+#scene{height:clamp(66px,100svh - 590px,132px)}
 #stand,#endScene::before,#meetScene::before,#talkScene::before{content:'';position:absolute;inset:0 0 70%;background:radial-gradient(circle at 5px 6px,#ffd23f 0 2.5px,transparent 3px) 0 0/22px 14px,radial-gradient(circle at 5px 6px,#8fb0ff 0 2.5px,transparent 3px) 11px 5px/22px 14px,radial-gradient(circle at 5px 6px,#ff8a7a 0 2.5px,transparent 3px) 5px 9px/33px 18px;opacity:.55;border-bottom:3px solid #fff}
 #cast,.lineup{display:flex;align-items:flex-end;justify-content:center;gap:2px}
 #cast{position:absolute;inset:6px 6px 3px}
@@ -137,8 +138,8 @@ li:nth-child(2n)>.band{background:var(--grass2)}
 #end{text-align:center}#end.on{min-height:100svh}#endButtons{margin-top:auto}#endDots{align-self:center;gap:14px;margin:4px 0}#endDots .dot{width:20px;height:20px;background-color:var(--ink)}#endDots .dot.done{background:#fff}#endDots .dot.now{background:var(--sun)}#endDots .dot.match{width:26px;height:26px}#endDots .ball{width:26px;height:26px}#outcome{font-size:32px}#score{font:900 34px/1 system-ui;font-variant-numeric:tabular-nums;color:var(--sun)}
 #scorers{font-size:14px;color:#d9e2ff}#endSay{text-align:left}
 #endCast .scorer b{background:var(--sun);color:#2a1d05}#endCast .prize{align-self:flex-end;width:62px;flex:0 0 62px}#endCast .prize .cup{width:62px;height:62px;animation:beat 1.1s ease-in-out infinite alternate}
-/* Four lines of news on a small phone: every button still fits. */
-@media (max-height:700px){#endScene:has(~#news li:nth-child(4)){min-height:108px;flex-basis:108px}#news:has(li:nth-child(4)) li{padding-block:5px}#endDots:has(~#news li:nth-child(4)),#endDots:has(~#endButtons>.over:not([hidden])){display:none}}
+/* Four or five lines of news on a small phone: every button still fits. */
+@media (max-height:700px){#endScene:has(~#news li:nth-child(4)),#endScene:has(~#news li:nth-child(2)):has(~#endButtons>.over:not([hidden])){min-height:104px;flex-basis:104px}#news:has(li:nth-child(4)) li{padding-block:4px;margin-block:2px}#endScene#endScene#endScene:has(~#news li:nth-child(5)){min-height:72px;flex-basis:72px}#endDots:has(~#news li:nth-child(4)),#endDots:has(~#endButtons>.over:not([hidden])){display:none}}
 #news li{margin:3px 0;padding:7px 12px;border-radius:10px;background:#174a3f;color:var(--mint);font-weight:700}
 #moment{padding:4px 12px 10px;border:2px solid var(--coral);border-radius:14px;background:#3b1c3a}#moment h2{color:var(--coral);margin-top:4px}
 
@@ -147,8 +148,16 @@ li:nth-child(2n)>.band{background:var(--grass2)}
 .player.away{opacity:.8}.player.away .man .sway{filter:brightness(0) opacity(.6)}
 .cups{display:grid;grid-template-columns:1fr 1fr;gap:6px}.cups li{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:10px;background:#142148;font-size:13px;line-height:1.2;color:#b9c6ee}.cups .on{color:var(--paper);background:#2b3566}
 .cup{width:26px;height:26px;flex:none}
-#rules{counter-reset:r}#rules li{counter-increment:r;position:relative;padding:9px 10px 9px 44px;margin-bottom:6px;border-radius:12px;background:var(--panel)}
+#rules{counter-reset:r}#rules.second{counter-reset:r 5}#rules li{counter-increment:r;position:relative;padding:9px 10px 9px 44px;margin-bottom:6px;border-radius:12px;background:var(--panel)}
 #rules li::before{content:counter(r);position:absolute;left:10px;top:9px;width:24px;height:24px;border-radius:50%;background:var(--sun);color:#2a1d05;font-weight:900;text-align:center;line-height:24px}
 #prefs .setting{margin:0 0 12px}#prefs .setting button{margin:5px 7px 0 0;min-width:84px}#prefs .on{background:var(--mint);color:var(--ink)}
 /* On a small phone the waiting moment takes the place of the picture, so the recording notice stays whole. */
-@media(max-height:690px){#path:has(#momentGo:not([hidden]),#dailyOld:not([hidden])) #scene{display:none}}
+@media(max-height:690px){#path:has(#momentGo:not([hidden]),#dailyOld:not([hidden]),#chapters>:nth-child(7),#dailyNote:not(:empty)) #scene{display:none}}
+
+/* the moments: the six captains, then the six positions of one of them */
+#moments.on{min-height:100svh}#findGo{position:sticky;bottom:8px;margin-top:auto;min-height:50px}
+#findTeams .pick{min-height:58px;padding:3px 1px}#findTeams .face{align-self:center}#findTeams .far .man{opacity:.45}#findTeams .far .lock{margin:auto}#findName{margin-top:2px}#findNote{font-size:14px;line-height:1.35}
+#findList .step{min-height:46px;margin-bottom:5px;padding-block:3px}#findList b{line-height:1.15}#findList small{line-height:1.15}
+#findTeams small{color:#eef2ff;font-weight:700}
+#before:has(#who[hidden]) #beforeCast{height:auto;flex:1 1 200px;max-height:46svh}#before:has(#who[hidden]) .who{max-height:240px}#before:has(#who[hidden]) #beforeAbout{font-size:17px;margin-top:8px}
+#path:has(#chapters>:nth-child(7)) #more{margin-top:-6px}

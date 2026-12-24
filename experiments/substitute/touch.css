@@ -76,7 +76,8 @@
 .tch-big{position:absolute;inset:0;display:none;pointer-events:none;align-items:center;justify-content:center;flex-direction:column;z-index:8}
 .tch-big.on{display:flex}
 .tch-big.us{background:radial-gradient(circle at 50% 45%,#ffd23f66,#ffd23f00 70%);animation:tch-flash .5s}
-.tch-big.us{flex-direction:row;flex-wrap:wrap;align-content:center}
+/* Low on the pitch: the one who scored cheers above the letters and is seen. */
+.tch-big.us{flex-direction:row;flex-wrap:wrap;align-content:flex-end;padding-bottom:16px;box-sizing:border-box}
 .tch-big i{font-style:normal;font-weight:900;font-size:min(24vw,118px);line-height:1;letter-spacing:-.03em;color:var(--sun);text-shadow:0 5px 0 #14203f,0 0 3px #14203f,0 0 26px #000a;animation:tch-pop .5s both;animation-delay:calc(var(--i)*45ms)}
 .tch-big.on em{flex-basis:100%;text-align:center;font-size:44px;font-weight:850;color:#fff;text-shadow:0 3px 0 #14203f,0 0 18px #000a}
 .tch-big.them em{flex-basis:auto}
@@ -109,10 +110,14 @@
 .tch .tch-back{flex:none;width:92px;border-radius:12px;background:var(--panel);font-size:13px;font-weight:700;line-height:1.1;display:flex;align-items:center;justify-content:center;gap:6px}
 .tch-back svg{flex:none}
 .tch .tch-back:disabled{opacity:.4}
+/* Its room is kept from the first play on, so Play stays where it is when Back appears. */
+.tch .tch-dock.keep .tch-back[hidden]{display:flex!important;visibility:hidden}
 .tch .tch-go{flex:1 0 96px;border-radius:14px;background:#c9b25a;color:#1d1503;font-weight:850;font-size:19px}
 .tch .tch-go.ready{background:var(--sun)}
 .tch .tch-go.skip{background:var(--panel);color:#fff}
 .tch .tch-go[aria-disabled=true]{opacity:1}
+.tch .tch-go.wait{background:var(--panel);color:var(--pale)}
+.tch-line p.ask.again{animation:tch-again .4s}
 .tch.over .tch-go{background:var(--panel);color:var(--pale)}
 .tch-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(max-width:380px){.tch-dock{gap:6px}.tch .tch-back{width:64px;flex-direction:column;gap:0;font-size:12px}.tch-back svg{width:16px;height:14px}.tch .tch-bench button{flex-basis:62px}.do{padding:0 6px}.pl,.pl em{font-size:11.5px}.pl{padding:0 4px;gap:2.5px}}
@@ -137,6 +142,9 @@
 @keyframes tch-in{from{opacity:0}}
 @keyframes tch-hit{30%{transform:scale(1.12)}}
 @keyframes tch-pop{from{transform:scale(0) rotate(-14deg)}65%{transform:scale(1.25) rotate(3deg)}}
+@keyframes tch-again{25%{transform:translateX(-7px)}60%{transform:translateX(6px)}}
+/* One who has just come on scores: the letters are bigger and gold runs round the pitch. */
+.tch-big.us.fresh{box-shadow:inset 0 0 0 6px #ffd23f}.tch-big.us.fresh i{scale:1.12}
 @keyframes tch-flash{from{background-color:#fff9}}
 @keyframes tch-hand{0%,18%{transform:translate(-50%,0);opacity:1}28%{transform:translate(-50%,0) scale(.8)}75%,85%{transform:translate(calc(-50% + var(--dx)),var(--dy)) scale(.8);opacity:1}100%{transform:translate(calc(-50% + var(--dx)),var(--dy));opacity:0}}
 @media(prefers-reduced-motion:reduce){.tch *{animation:none!important}}

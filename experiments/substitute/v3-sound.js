@@ -40,6 +40,9 @@ export function matchSound(on) {
     cut() { snd.noise(.07, .3, 700); snd.tone(240, .1, .07, 'triangle', -90); },
     shield() { snd.noise(.12, .34, 300); snd.tone(95, .18, .12, 'triangle', -30); },
     cheer() { snd.noise(1.1, .3, 1250); setTimeout(() => snd.noise(.7, .2, 2000), 120); },      // a ball won: short, so that a goal stays the loudest
+    won1() { snd.tone(587, .12, .06, 'triangle', 40); setTimeout(() => snd.tone(880, .2, .06, 'triangle', 30), 80); },      // the ball is ours: two notes up, over the cheer
+    fresh() { snd.noise(.5, .12, 700); for (const [i, d] of [0, 190, 380].entries()) setTimeout(() => { snd.tone(82, .16, .2, 'sine', -22); snd.tone(330 + i * 65, .12, .035, 'triangle', 20); }, d); },      // one from the bench has the ball: three heartbeats, each a little higher
+    freshgoal() { for (const [i, hz] of [784, 988, 1175, 1568].entries()) setTimeout(() => { snd.tone(hz, .5, .05, 'triangle'); snd.tone(hz / 2, .5, .03, 'triangle'); }, 620 + i * 110); snd.noise(3.2, .3, 1400); },      // on top of net()
     save() { snd.noise(.09, .4, 420); snd.tone(150, .12, .1, 'triangle', -60); },
     whistle() { snd.tone(2150, .3, .035, 'square', 50); snd.tone(2240, .3, .028, 'square', -30); },
     fulltime() { for (const d of [0, 330, 660]) setTimeout(() => { snd.tone(2150, d === 660 ? .8 : .22, .035, 'square', 40); snd.tone(2240, d === 660 ? .8 : .22, .028, 'square', -30); }, d); },

@@ -13,13 +13,12 @@
 <body>
 <div id="warning" role="alert" hidden></div>
 <main id="path" class="page">
-  <header><h1 id="title" tabindex="-1" data-i18n="title"></h1><button id="language"></button><button id="options" class="icon" data-i18n-aria="settings">⚙</button></header>
+  <header><h1 id="title" tabindex="-1" data-i18n="title"></h1><button id="language"></button><button id="howGo" class="icon" data-i18n-aria="how">?</button><button id="options" class="icon" data-i18n-aria="settings">⚙</button></header>
   <div id="scene"><div id="stand" aria-hidden="true"></div><div id="cast"></div></div>
   <button id="go" class="primary"><small id="goWhere"></small><b id="goTitle"></b><span id="goWord"></span></button>
-  <button id="momentGo" class="slim moment" hidden></button>
-  <button id="dailyOld" class="slim" hidden></button>
+  <div class="row" id="waiting"><button id="momentGo" class="slim moment" hidden></button><button id="dailyOld" class="slim" hidden></button></div>
   <ol id="chapters"></ol>
-  <nav class="row"><button id="daily"><b data-i18n="daily"></b><small id="dailyFrom"></small></button><button id="squadGo" data-i18n="squad"></button><button id="howGo" data-i18n="how"></button></nav>
+  <nav class="row"><button id="daily"><b data-i18n="daily"></b><small id="dailyFrom"></small></button><button id="momentsGo"><b data-i18n="moments"></b><small id="momentsCount"></small></button><button id="squadGo" data-i18n="squad"></button></nav>
   <p id="dailyNote" role="status"></p>
   <div id="notice"></div>
   <footer id="more"></footer>
@@ -30,6 +29,15 @@
   <blockquote id="chapterSay"></blockquote>
   <p id="chapterAbout"></p>
   <ol id="steps"></ol>
+  <button id="chapterMoments"></button>
+</main>
+<main id="moments" class="page">
+  <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="momentsTitle" tabindex="-1" data-i18n="moments"></h1></header>
+  <div id="findTeams" class="five"></div>
+  <h2 id="findName"></h2>
+  <p id="findNote" role="status"></p>
+  <ol id="findList"></ol>
+  <button id="findGo" class="primary"></button>
 </main>
 <main id="meet" class="page">
   <header><button class="back icon" data-i18n-aria="back">‹</button><p id="meetWhere"></p></header>
@@ -78,7 +86,7 @@
   <p id="report"></p>
   <ul id="news"></ul>
   <section id="moment"><h2 data-i18n="yourMoment"></h2><p id="momentText"></p></section>
-  <section id="gift"><h2 data-i18n="momentGift"></h2><div id="gifts" class="five"></div></section>
+  <section id="gift"><h2 data-i18n="momentHeart"></h2><div id="gifts" class="five"></div></section>
   <div class="stack" id="endButtons"><button id="next" class="primary"></button><button id="second"></button><button id="third"></button><button id="share"></button><button id="toPath" data-i18n="toPath"></button></div>
   <div id="tomorrow"></div>
 </main>
@@ -92,7 +100,7 @@
 <main id="how" class="page">
   <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="howTitle" tabindex="-1" data-i18n="how"></h1></header>
   <ol id="rules"></ol>
-  <p data-i18n="howTouch"></p><p data-i18n="howPeople"></p><p data-i18n="howLegs"></p>
+  <button id="howMore" class="primary"></button>
 </main>
 <main id="settings" class="page">
   <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="settingsTitle" tabindex="-1" data-i18n="settings"></h1></header>

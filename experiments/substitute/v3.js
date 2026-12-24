@@ -5,8 +5,9 @@ import { answer, squad, cost, HEARTS } from './v3-people.js';
 // Three things stop an arrow: somebody stands on its square (event held), he was tackled this play, or a goal ended the play.
 // PLAYS and DOWN: you come on for the last ten plays, a goal down. FAR: Umut needs this many hearts to go past halfway.
 // NEAR: Ela keeps a team-mate within this many steps. A player stands on row RANGE or higher to shoot; Efe one row lower.
-// RULES goes up with every change that can make a saved match go another way; every state carries it. 4: how the second and the fifth opponent restart (2026-12-23).
-export const RULES = 4;
+// RULES goes up with every change that can make a saved match go another way; every state carries it. 4: how the second and the fifth opponent restart.
+// 5: kick-offs of the second to the fifth opponent, what the fourth and the fifth do, and nobody can shoot straight from a kick-off (all 2026-12-23).
+export const RULES = 5;
 export const W = 4, H = 5, TOP = H - 1, SUBS = 3, PLAYS = 10, DOWN = 1, HALF = 2, FAR = 2, NEAR = 2, RANGE = 3;
 export { squad, HEARTS };
 export const IDS = squad.map((_, i) => i);
@@ -26,14 +27,16 @@ export const teams = [
     kick:[[[1,2],[3,1],[0,2]], [[1,1],[0,2],[2,1]], [[0,2],[1,2],[3,3]], [[0,2],[3,2],[2,2]], [[0,2],[1,1],[3,3]], [[0,2],[1,2],[2,2]], [[3,1],[1,2],[0,1]], [[0,1],[3,3],[1,2]]] },
   { id:'bus',     jobs:['mark','keep','press','press'],   arrows:2, shoots:2,
     back:[[[1,0],[0,1],[2,1]], [[3,3],[1,1],[0,1]], [[0,1],[2,0],[1,1]], [[2,1],[0,1],[3,3]], [[1,1],[2,3],[0,1]], [[0,1],[3,1],[1,0]], [[0,3],[2,1],[1,1]], [[2,3],[0,1],[1,0]]],
-    kick:[[[0,2],[1,2],[2,1]], [[3,3],[1,2],[2,2]], [[0,3],[2,1],[1,2]], [[0,2],[2,2],[1,1]], [[0,2],[1,1],[3,1]], [[1,2],[2,2],[0,2]], [[1,2],[3,2],[2,3]], [[1,3],[0,2],[3,2]]] },
+    kick:[[[0,2],[1,2],[2,1]], [[3,3],[1,2],[2,2]], [[0,3],[2,1],[1,2]], [[0,2],[2,2],[1,1]], [[0,2],[1,1],[3,1]], [[1,3],[3,3],[1,2]], [[1,2],[3,2],[2,3]], [[1,3],[2,3],[1,2]]] },
   { id:'hounds',  jobs:['press','keep','press','press'],  arrows:2, shoots:2,
-    kick:[[[3,3],[1,1],[0,2]], [[0,2],[2,1],[1,1]], [[1,1],[0,2],[2,2]], [[0,1],[1,2],[3,2]], [[1,2],[3,3],[0,2]], [[0,2],[2,2],[3,1]], [[0,2],[1,2],[3,3]], [[1,2],[2,1],[3,2]]] },
-  { id:'foxes',   jobs:['press','guard','press','mark'],  arrows:2, shoots:2,
-    kick:[[[1,2],[0,2],[3,1]], [[3,1],[0,2],[1,3]], [[3,1],[0,3],[1,2]], [[2,3],[3,1],[1,2]], [[0,2],[3,2],[1,1]], [[0,2],[1,1],[2,2]], [[0,2],[1,2],[3,1]], [[0,2],[1,2],[2,1]]] },
-  { id:'mirrors', jobs:['mark','guard','press','press'],  arrows:2, shoots:2,
+    back:[[[1,0],[0,1],[2,1]], [[3,3],[1,1],[0,1]], [[0,1],[2,0],[1,1]], [[2,1],[0,1],[3,3]], [[1,1],[2,3],[0,1]], [[0,1],[3,1],[1,0]], [[0,3],[2,1],[1,1]], [[2,3],[0,1],[1,0]]],
+    kick:[[[3,3],[1,1],[0,2]], [[0,2],[2,1],[1,1]], [[0,3],[1,3],[1,2]], [[1,3],[2,3],[1,2]], [[1,2],[3,3],[0,2]], [[0,2],[2,2],[3,1]], [[0,2],[1,2],[3,3]], [[1,2],[2,1],[3,2]]] },
+  { id:'foxes',   jobs:['press','mid','mark','press'],    arrows:2, shoots:3,
+    back:[[[1,0],[0,1],[2,1]], [[3,3],[1,1],[0,1]], [[0,1],[2,0],[1,1]], [[2,1],[0,1],[3,3]], [[1,1],[2,3],[0,1]], [[0,1],[3,1],[1,0]], [[0,3],[2,1],[1,1]], [[2,3],[0,1],[1,0]], [[1,0],[3,1],[0,2]], [[0,0],[2,1],[1,1]]],
+    kick:[[[0,2],[2,3],[3,3]], [[0,2],[0,1],[1,3]], [[1,3],[3,3],[1,2]], [[1,1],[2,3],[1,2]], [[1,2],[0,1],[2,3]], [[2,3],[0,2],[3,1]], [[0,2],[0,1],[3,3]], [[0,3],[2,3],[1,2]]] },
+  { id:'mirrors', jobs:['mark','guard','mark','press'],   arrows:2, shoots:2,
     back:[[[1,0],[0,1],[2,1]], [[1,0],[2,1],[0,2]], [[0,1],[2,0],[1,1]], [[3,1],[0,1],[1,3]], [[1,1],[2,3],[0,1]], [[0,1],[3,1],[1,0]], [[2,3],[0,1],[1,0]], [[1,1],[3,1],[0,0]]],
-    kick:[[[3,3],[0,2],[2,1]], [[0,2],[2,3],[1,2]], [[1,2],[3,1],[0,3]], [[0,2],[1,2],[3,3]], [[0,3],[2,1],[1,2]], [[1,1],[0,2],[2,1]], [[0,2],[3,2],[2,3]], [[0,1],[1,2],[3,3]]] },
+    kick:[[[1,2],[2,2],[3,3]], [[0,2],[2,3],[3,3]], [[1,2],[0,1],[3,3]], [[0,2],[0,1],[1,3]], [[0,2],[2,2],[2,3]], [[2,1],[2,3],[0,2]], [[2,3],[3,3],[1,2]], [[1,3],[0,2],[3,1]]] },
   { id:'crown',   jobs:['press','guard','press','press'], arrows:2, shoots:2,
     kick:[[[3,1],[2,3],[1,2]], [[0,2],[3,2],[2,2]], [[3,3],[0,1],[1,2]], [[2,3],[0,1],[1,2]], [[0,2],[2,1],[3,3]], [[0,2],[1,2],[3,1]], [[1,1],[0,2],[2,2]], [[1,2],[3,3],[0,2]]] },
 ];
@@ -88,6 +91,11 @@ function kickoff(s, side) {
     const deal = s.opp.slice(), up = p => p - W >= W && !s.pos.includes(p - W) ? p - W : p;
     const n = [...deal.keys()].filter(n => !isKeep(s.jobs[n])).find(n => !openAt(s, up(deal[n])));
     if (n !== undefined) { s.opp[n] = deal[s.k]; s.opp[s.k] = up(deal[n]); }
+  }
+  // Who can shoot from row 3 changes places with one who has a man of ours below him: again no shot before you gave an order.
+  if (side && openAt(s, s.opp[s.k])) {
+    const n = [...s.opp.keys()].find(n => !isKeep(s.jobs[n]) && !openAt(s, s.opp[n]));
+    if (n !== undefined) [s.opp[n], s.opp[s.k]] = [s.opp[s.k], s.opp[n]];
   }
 }
 const five = (a, d) => a ? a.slice() : Array(5).fill(d);
@@ -418,7 +426,7 @@ export function forecast(s, calls, sub = null) {
     hearts:n.hearts.map((h, i) => h - s.hearts[i]), legs:n.en.map((h, i) => h - s.en[i]), outcome:n.outcome };
 }
 // One order with the others as they stand. tone: 'no' he refuses, 'good' a goal for us, or we have the ball after not having it, or a pass or step that
-// leaves an open shot; 'bad' a goal against us, or the ball is lost, or they stand ready to shoot; else 'plain'. why says which.
+// leaves an open shot that he would take in the next play; 'bad' a goal against us, or the ball is lost, or they stand ready to shoot; else 'plain'. why says which.
 export function effect(s, calls, k, order, sub = null) {
   const t = swap(s, sub), r = reply(t, k, order), all = calls.slice(); all[k] = order;
   if (r.cause) return { tone:'no', why:r.cause, does:r.action, remedy:REMEDY[r.cause] };
@@ -427,5 +435,6 @@ export function effect(s, calls, k, order, sub = null) {
   if (n.goals[1] > s.goals[1]) return out('bad', 'goal');
   if (e.side === 1) return s.side === 0 ? out('bad', 'lost') : theyScore(e) ? out('bad', 'danger') : out('plain', '');
   if (s.side === 1) return out('good', 'won');
-  return canScore(e) ? out('good', 'open') : out('plain', '');
+  // Open only counts when there is a play left and he would take the shot: Kaan does not, right after a step.
+  return canScore(e) && !n.outcome && !reply(n, n.k, 'shoot').cause ? out('good', 'open') : out('plain', '');
 }

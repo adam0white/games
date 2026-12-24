@@ -105,7 +105,8 @@ function probe(s) {
   assert.deepEqual({ pos:ours, opp:them, side, k }, m.end);
   for (const a of f.asked) if (a.cause) { causes[a.cause] = (causes[a.cause] ?? 0) + 1; assert.ok(G.REMEDY[a.cause] && a.remedy); }
   const k0 = roll(n);
-  for (const o of G.orders(t, k0)) { const e = G.effect(s, calls, k0, o, sub); tones[e.tone + ' ' + e.why] = (tones[e.tone + ' ' + e.why] ?? 0) + 1; assert.ok(['no','good','bad','plain'].includes(e.tone)); assert.equal(G.why(t, k0, o), ''); }
+  for (const o of G.orders(t, k0)) { const e = G.effect(s, calls, k0, o, sub); tones[e.tone + ' ' + e.why] = (tones[e.tone + ' ' + e.why] ?? 0) + 1; assert.ok(['no','good','bad','plain'].includes(e.tone)); assert.equal(G.why(t, k0, o), '');
+    if (e.why === 'open') { const m = G.next(s, calls.map((c, k) => k === k0 ? o : c), sub); assert.ok(!m.outcome && m.side === 0 && !G.reply(m, m.k, 'shoot').cause, 'called open, and nobody can or will shoot'); } }
   for (let q = 0; q < 20; q++) assert.equal(G.why(t, k0, String(q)) === '', G.orders(t, k0).includes(String(q)));
   return m;
 }
@@ -168,14 +169,17 @@ for (const team of G.season) for (const on of HEART) { const b = byHeart(team, o
 clock('openings');
 // ----- after our goal -----
 // How often the new-player bot has the ball back one play after they kick off, and how many different kick-offs of that kind there are (squares of ours and their ball, a mirror counts as the same).
+// Each opponent gets 250 restarts or more: against one who concedes little, a fixed number of matches holds too few to count the kinds.
 // The first opponent hands the ball over on purpose; the second and the fifth did so too, until 2026-12-23.
 function restarts(team, n = ALL ? 400 : 150) {
   let all = 0, back = 0; const seen = new Set(), look1 = (s, f) => s.pos.map(f).sort((a, b) => a - b).join() + '/' + f(s.opp[s.k]);
-  for (let q = 0; q < n; q++) { let s = G.start({ team, seed:7000 + q }), was = false; while (!s.outcome) { const b = s; if (was) { all++; seen.add([look1(s, p => p), look1(s, p => at(3 - G.col(p), G.row(p)))].sort()[0]); } s = G.next(s, look(s).calls); if (was) back += s.end.side === 0; was = s.goals[0] > b.goals[0]; } }
+  for (let q = 0; q < n || all < 250 && q < 8 * n; q++) { let s = G.start({ team, seed:7000 + q }), was = false; while (!s.outcome) { const b = s; if (was) { all++; seen.add([look1(s, p => p), look1(s, p => at(3 - G.col(p), G.row(p)))].sort()[0]); } s = G.next(s, look(s).calls); if (was) back += s.end.side === 0; was = s.goals[0] > b.goals[0]; } }
   return { share:back / all, kinds:seen.size, all };
 }
 for (const t of G.season) { const r = restarts(t); console.log(`${G.teams[t].id.padEnd(8)} after our goal: ball back at once in ${pc(r.share, 1)}% of ${r.all}, ${r.kinds} different kick-offs`); if (t) assert.ok(r.share < .4, G.teams[t].id + ': the ball comes back at once'); if (G.teams[t].back) assert.ok(r.kinds >= 25); }
-{ const t = G.teams[1], back = t.back; delete t.back; t.near = true; const r = restarts(1); assert.ok(r.share > .7 && r.kinds < 20, 'the known bad case'); t.back = back; delete t.near; }
+{ // The second opponent as it was before, with its kick-off shapes of that time.
+  const t = G.teams[1], { back, kick } = t; delete t.back; t.near = true; t.kick = [[[0,2],[1,2],[2,1]], [[3,3],[1,2],[2,2]], [[0,3],[2,1],[1,2]], [[0,2],[2,2],[1,1]], [[0,2],[1,1],[3,1]], [[1,2],[2,2],[0,2]], [[1,2],[3,2],[2,3]], [[1,3],[0,2],[3,2]]];
+  const r = restarts(1); assert.ok(r.share > .7 && r.kinds < 20, 'the known bad case'); t.back = back; t.kick = kick; delete t.near; }
 // ----- the season -----
 const trios = [[0,1,2],[0,1,3],[0,1,4],[0,2,3],[0,2,4],[0,3,4],[1,2,3],[1,2,4],[1,3,4],[2,3,4]], FROM = ALL ? 2000 : 500, SEEDS = ALL ? 24 : 4, ONLY = process.env.TEAM;
 let hash;
@@ -209,8 +213,8 @@ for (const team of G.season) {
 const sum = (L, f) => L.reduce((a, m) => a + m[f], 0), share = (L, a, b) => sum(L, a) / sum(L, b);
 console.log(`new player bot: nothing worth calling ${pc(sum(N, 'dull'), sum(N, 'plays'))}%, without the ball ${pc(sum(N, 'offdull'), sum(N, 'off'))}%. Lose: ${Object.entries(easy).map(([b, m]) => `${b} ${pc(m.lost, m.n)}%`).join(', ')}. column change before ${pc(sum(C, 'recipe'), sum(C, 'goals'))}% of goals`);
 // The rules are locked: these change when any result of any of these matches does.
-const LOCK = { quick:["90fcb5bd7359","68d6910ea237","93d5d9d6f6ce","ce46a42426b0","6ee2b3b1d91c","11029eacf5af"],
-  all:["e6f0b3174a52","1368fd5f3b80","621faab9cad1","3b965b4a0d1c","17905e9c46c3","eb5bfff09f27"] }[ALL ? 'all' : 'quick'];
+const LOCK = { quick:["90fcb5bd7359","af9acf2b971c","e0a01fe40703","f15f634bb01b","4405372ecaee","11029eacf5af"],
+  all:["e6f0b3174a52","10b5e285d7cb","0167ff3b33cc","05698a5de7f5","04e957c5a2a7","eb5bfff09f27"] }[ALL ? 'all' : 'quick'];
 console.log('prints', JSON.stringify(prints));
 if (ONLY === undefined) {
 assert.ok(share(C, 'won', 'n') >= .7); assert.ok(share(C, 'won', 'n') - share(O, 'won', 'n') >= .2);

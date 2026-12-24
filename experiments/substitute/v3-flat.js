@@ -40,7 +40,7 @@ export function flatStage(svg, { still = false, cue = () => {} } = {}) {
     const q = men.get(square)?.sq ?? square, g = inside => `<g data-mark="${k}" data-at="${square}">${inside}</g>`;
     if (typeof q !== 'number') { const [x, y] = where(q), c = k === 'will' ? WILL : k === 'danger' ? '#ff2f49' : k === 'no' ? '#9aa5bd' : FREE; return g(`<circle cx="${n1(x)}" cy="${n1(y)}" r="16" fill="${c}" fill-opacity="${hot ? .75 : .2}" stroke="${c}" stroke-width="3"/>`); }
     const [x, y] = centre(q);
-    if (k === 'danger') return g(tile(q, '#ff1f3a', .3, 5) + hatch(q, '#ff2f49', .5)); if (k === 'aim') return g(tile(q, '#ff4b5c', .16, 4)); if (k === 'safe') return g(tile(q, '#5ff0c0', .22, 4));
+    if (k === 'danger') return g(tile(q, '#ff1f3a', .3, 5) + hatch(q, '#ff2f49', .5)); if (k === 'aim') return g(tile(q, '#ff4b5c', .16, 4)); if (k === 'near') return g(tile(q, '#5ff0c0', .2, 2, .8)); if (k === 'safe') return g(tile(q, '#5ff0c0', .22, 4));
     if (k === 'lane') return g(tile(q, FREE, .38)); if (k === 'theirlane') return g(tile(q, '#ff4058', .5)); if (k === 'covered') return g(tile(q, '#1c2b45', .3) + hatch(q, '#aab6cc', .45));
     if (k === 'take') return g(tile(q, US, hot ? .55 : .25, hot ? 6 : 4) + `<ellipse cx="${n1(x)}" cy="${n1(y + ch * .22)}" rx="${n1(cw * .36)}" ry="${n1(ch * .15)}" fill="none" stroke="${US}" stroke-width="4"/>`);
     if (k === 'no') return g(tile(q, '#7f8aa3', hot ? .55 : .35, 2, .8) + cross(x, y, 9, '#dfe5f2', 4));
@@ -97,7 +97,7 @@ export function flatStage(svg, { still = false, cue = () => {} } = {}) {
     move(s) { const m = men.get(s.id), a = stand(m.sq), b = stand(m.sq = s.to); return { d:.56, start() { tell('run', m.side); }, tick(u) { put(m, a, b, u); }, end() { calmDown(m); } }; },
     stuck(s) { const m = men.get(s.id), a = stand(m.sq), b = stand(s.to), c = [mix(a[0], b[0], .3), mix(a[1], b[1], .3)]; return { d:.5, tick(u) { u < .5 ? put(m, a, c, u * 2) : put(m, c, a, u * 2 - 1); }, end() { [m.x, m.y] = a; calmDown(m); } }; },
     tackle(s) {
-      const f = men.get(s.id), g = men.get(s.on), a = stand(f.sq), b = stand(g.sq), q = f.sq; let hit = false; const take = () => { if (hit) return; hit = true; tell('tackle', f.side); burst([(f.x + g.x) / 2, (f.y + g.y) / 2]); own(s.id); };
+      const f = men.get(s.id), g = men.get(s.on), a = stand(f.sq), b = stand(g.sq), q = f.sq; let hit = false; const take = () => { if (hit) return; hit = true; tell('tackle', f.side); burst([(f.x + g.x) / 2, (f.y + g.y) / 2], f.side === 'us' ? US : '#fff'); own(s.id); };
       if (s.stay) return { d:.8, start() { ball.owner = s.on; }, tick(u) { const k = u < .45 ? .5 * ease(u / .45) : .5 * (1 - ease(part(u, .45, 1))); g.x = mix(b[0], a[0], k); g.y = mix(b[1], a[1], k); g.tilt = u > .45 && u < .9 ? 22 : 0; if (u > .45) take(); }, end() { calmDown(f); calmDown(g); own(s.id); } };
       const c = s.back === undefined ? a : stand(s.back); f.sq = g.sq; g.sq = s.back ?? q; const side = a[0] === b[0] ? 1 : 0;
       return { d:.85, start() { ball.owner = s.on; }, tick(u) { const p = part(u, 0, .6), r = part(u, .42, 1), bow = 16 * Math.sin(p * Math.PI), back = 16 * Math.sin(r * Math.PI); put(f, a, b, p); f.x += side * bow; f.y += (1 - side) * bow; f.tilt = u > .25 && u < .6 ? -24 : 0; put(g, b, c, r); g.x -= side * back; g.y -= (1 - side) * back; g.tilt = u > .42 && u < .8 ? 24 : 0; if (u > .44) take(); }, end() { [f.x, f.y] = b; [g.x, g.y] = c; calmDown(f); calmDown(g); own(s.id); } };
@@ -105,7 +105,7 @@ export function flatStage(svg, { still = false, cue = () => {} } = {}) {
     pass(s) { const f = men.get(s.id), g = men.get(s.to), a = feet({ x:stand(f.sq)[0], y:stand(f.sq)[1] }), b = feet({ x:stand(g.sq)[0], y:stand(g.sq)[1] }), d = far(a, b); let hit = false; return { d:.42 + d * .045, tick(u) { f.tilt = u < .3 ? -10 : u < .6 ? 10 : 0; if (u > .25) { if (!hit) { hit = true; tell('pass', f.side); } fly(a, b, part(u, .25, .95), s.over ? 40 : 12); } }, end() { calmDown(f); own(s.to); } }; },
     cut(s) {
       const f = men.get(s.id), g = men.get(s.by), a = feet({ x:stand(f.sq)[0], y:stand(f.sq)[1] }), b0 = stand(g.sq), b = stand(g.sq = s.at ?? g.sq), e = feet({ x:b[0], y:b[1] }); let hit = false, kick = false;
-      return { d:.62 + far(a, e) * .03, tick(u) { f.tilt = u < .25 ? -10 : u < .5 ? 10 : 0; put(g, b0, b, part(u, .05, .6)); if (u > .25) { if (!kick) { kick = true; tell('pass', f.side); } if (u < .62) fly(a, e, part(u, .25, .62), 10); } if (u >= .62 && !hit) { hit = true; tell('cut', g.side); burst(e); own(s.by); } if (u > .62) g.tilt = 14 * (1 - part(u, .62, 1)); }, end() { [g.x, g.y] = b; calmDown(f); calmDown(g); own(s.by); } };
+      return { d:.62 + far(a, e) * .03, tick(u) { f.tilt = u < .25 ? -10 : u < .5 ? 10 : 0; put(g, b0, b, part(u, .05, .6)); if (u > .25) { if (!kick) { kick = true; tell('pass', f.side); } if (u < .62) fly(a, e, part(u, .25, .62), 10); } if (u >= .62 && !hit) { hit = true; tell('cut', g.side); burst(e, g.side === 'us' ? US : '#fff'); own(s.by); } if (u > .62) g.tilt = 14 * (1 - part(u, .62, 1)); }, end() { [g.x, g.y] = b; calmDown(f); calmDown(g); own(s.by); } };
     },
     shot(s, i, list) {
       const f = men.get(s.id), us = f.side === 'us', by = men.get(list[i + 1]?.by), a = feet({ x:stand(f.sq)[0], y:stand(f.sq)[1] }), e = s.end = by ? feet({ x:stand(by.sq = list[i + 1].at ?? by.sq)[0], y:stand(by.sq)[1] }) : [clamp(stand(f.sq)[0], w * .2, w * .8), us ? 26 : h - 6], b0 = by && [by.x, by.y]; let hit = false;
@@ -115,6 +115,7 @@ export function flatStage(svg, { still = false, cue = () => {} } = {}) {
       const f = men.get(s.id), side = s.side ?? f.side, us = side === 'us', e = list[i - 1]?.end ?? [w / 2, us ? 26 : h - 6];
       return { d:1.9, start() { own(null); ball.free = true; [ball.x, ball.y] = e; ball.up = 0; tell('net', side); if (still) return; burst(e, us ? US : THEM); if (us) L.fx.innerHTML += Array.from({ length:26 }, (_, k) => `<rect class="bit" x="${n1((k * 61.8) % 100 / 100 * w)}" y="30" width="6" height="9" rx="1.500" fill="${[US, FREE, WILL, '#5ff0c0', THEM][k % 5]}" style="--x:${(k * 37) % 60 - 30}px;--d:${(k * 53) % 45 / 100}s"/>`).join(''); }, tick(u) { party(side, u, true); }, end:quiet };
     },
+    fresh(s) { const m = men.get(s.id); return { d:.62, start() { own(s.id); tell('fresh', m.side); burst(feet(m), US); }, tick(u) { m.act = 'glad'; m.up = Math.abs(Math.sin(u * Math.PI * 2)) * 10; }, end() { calmDown(m); } }; },
     block(s) { const m = men.get(s.by); return { d:.4, start() { tell('save', m.side); burst(feet(m)); own(s.by); }, tick(u) { m.up = Math.sin(u * Math.PI) * 10; }, end() { calmDown(m); } }; },
     shake(s) { const m = men.get(s.id), [x] = stand(m.sq); return { d:.7, start() { tell('no', m.side); }, tick(u) { m.x = x + Math.sin(u * Math.PI * 6) * 5 * (1 - u); }, end() { m.x = x; calmDown(m); } }; },
     shield(s) { const f = men.get(s.id), g = men.get(s.from), a = stand(f.sq), b = g ? stand(g.sq) : a; let hit = false; return { d:.72, tick(u) { const k = u < .4 ? .55 * ease(u / .4) : .55 * (1 - ease(part(u, .4, .95))); if (g) { g.x = mix(b[0], a[0], k); g.y = mix(b[1], a[1], k); g.tilt = u > .4 && u < .85 ? 20 : 0; } f.tilt = u > .3 && u < .8 ? -8 : 0; if (u > .4 && !hit) { hit = true; tell('shield', f.side); burst([mix(b[0], a[0], .6), mix(b[1], a[1], .6)], US); } }, end() { calmDown(f); if (g) { [g.x, g.y] = b; calmDown(g); } } }; },
@@ -134,7 +135,7 @@ export function flatStage(svg, { still = false, cue = () => {} } = {}) {
       if (!CLIP[s.do]) throw Error('No such step: ' + s.do); const side = men.get(s.id ?? s.by ?? s.off)?.side, joined = s.with ?? (last && TOGETHER.has(s.do) && TOGETHER.has(last.do) && last.side === side && !names(s).some(n => group.includes(n)));
       if (!joined) { from = t; group = []; } const c = CLIP[s.do](s, i, steps); clips.push(Object.assign(c, { at:from })); t = Math.max(t, from + c.d); group.push(...names(s)); last = { do:s.do, side };
     }
-    const cap = (steps.some(s => s.do === 'goal') ? 3.2 : 1.6) + (steps.some(s => s.do === 'change') ? .8 : 0); let done; const promise = new Promise(r => done = r); cut = { clips, t:0, rate:Math.max(1, t / cap), done };
+    const cap = (steps.some(s => s.do === 'goal') ? 3.2 : 1.6) + (steps.some(s => s.do === 'fresh') ? .6 : 0) + (steps.some(s => s.do === 'change') ? .8 : 0); let done; const promise = new Promise(r => done = r); cut = { clips, t:0, rate:Math.max(1, t / cap), done };
     if (still) { const c = cut; for (const x of clips) run(x, 1); draw(); setTimeout(() => { if (cut === c) finish(); }, 300); } else wake();
     return promise;
   }
