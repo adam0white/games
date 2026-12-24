@@ -30,6 +30,8 @@
 //                    match but an unfinished tutorial also writes hub:results (2026-12-24), so a Skirmish or a room counts.
 //     defence        defence:prefs runs > 0 (main.js 558, at the end of a run), or a defence:campaign:v1 save. It also
 //                    writes hub:results.
+//     haul           haul:finished-casual > 0 (casual rounds). Every finished round, ranked too, also writes hub:results
+//                    (2026-12-24).
 //     fox            fox:run:v1, including a first lesson with no parts completed. fox/main.js snapshot writes the wall
 //                    time in ms inside the compressed book.
 //   Lantern is frozen for a playtest: its keys are read here, and nothing under experiments/lantern/ changes.

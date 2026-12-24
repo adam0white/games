@@ -517,6 +517,7 @@ test("Haul practice writes on the first frame and refreshes on a round after rel
     frame(ws, createHaul(2, { round: 2 }), 2);
     await Promise.resolve();
     assert.equal(JSON.parse(p.local.getItem(key)).haul.at, now, "a rematch writes on its first frame");
+    assert.equal(JSON.parse(p.local.getItem(key)).haul.runs, 0, "a round left unfinished is not a finished run");
     saved = p.local.getItem(key);
   });
   await t.test("reloaded play page", async t => {
@@ -524,6 +525,29 @@ test("Haul practice writes on the first frame and refreshes on a round after rel
     const p = await page(t, { search: "?mode=practice", saved: { [key]: saved } });
     await p.waitForPracticeFrame();
     assert.equal(JSON.parse(p.local.getItem(key)).haul.at, now);
+  });
+});
+
+test("a finished Haul round, ranked or against a bot, counts once for the sticker book", async t => {
+  for (const [kind, winner, last, wins] of [["ranked", 0, "won", 1], ["bot", 1, "lost", 0], ["ranked", null, "tie", 0]]) await t.test(`${kind} ${last}`, async t => {
+    const p = await page(t);
+    const { start, finishDuel } = await import("../public/haul/play/haul.js?test=" + encodeURIComponent(t.name));
+    const { connectDuel } = await import("../public/haul/ranked-transport.js");
+    const match = { id: crypto.randomUUID(), kind, ...(kind === "bot" ? { botId: "pollen", rated: true } : {}) };
+    start(kind, { noticeSeen: true, connect: callbacks => connectDuel(match, callbacks, {
+      phase() {}, result() { finishDuel(last); }, lost() { assert.fail("unexpected disconnect"); },
+    }) });
+    const [ws] = p.sockets, state = createHaul(1);
+    ws.receive({ kind: "welcome", seat: 0, mode: kind === "bot" ? "practice" : "ranked" });
+    frame(ws, state, 1);
+    state.tick = state.difficulty.roundTicks;
+    state.result = { winner };
+    frame(ws, state, 1);
+    frame(ws, state, 1);
+    ws.receive({ kind: "result", reason: "score", winner });
+    await Promise.resolve();
+    const got = JSON.parse(p.local.getItem("hub:results")).haul;
+    assert.deepEqual([got.runs, got.wins, got.last], [1, wins, last]);
   });
 });
 
@@ -1373,6 +1397,9 @@ test("a settled Arena round records ranked eligibility without its match or lobb
   await Promise.resolve();
   assert.equal(JSON.parse(p.local.getItem("hub:results")).haul.last, "started");
   ws.receive({ kind: "result", reason: "forfeit", winner: 0 });
+  await Promise.resolve();
+  const { runs: rounds, wins, last } = JSON.parse(p.local.getItem("hub:results")).haul;
+  assert.deepEqual({ rounds, wins, last }, { rounds: 1, wins: 1, last: "won" }, "a rival who gives up leaves one finished win");
   assert.equal(p.doc.getElementById("status").textContent, "FINAL");
   const [run] = await flush(p.received, 1);
   assert.equal(run.data.outcome, "won");

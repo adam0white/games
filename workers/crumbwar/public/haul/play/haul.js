@@ -182,6 +182,7 @@ let connection = null,
   rematchTimer,
   run = false,
   seenRound = null,
+  openRound = null, // a round this page saw in play and has not seen end
   accepted = 0,
   firstBank = false,
   grooveMin = null,
@@ -502,6 +503,7 @@ function onState(next, s, h, reassigned) {
   if (seenRound !== next.round) {
     if (!next.result && !agent) {
       const startedAt = Date.now();
+      openRound = next.round;
       homeReady.then(kit => kit?.homePlay?.("haul", startedAt)).catch(() => {});
     }
     if (status === "waiting") status = "connected";
@@ -545,6 +547,8 @@ function onState(next, s, h, reassigned) {
     : "";
   if (next.result || next.cracker.owner !== null) resetSlider();
   if (next.result) {
+    if (openRound === next.round)
+      finishedRound(next.result.winner === null ? "tie" : next.result.winner === seat ? "won" : "lost");
     if (!old?.result || old.round !== next.round) {
       if (isPlayPage && casualFinished < 3) {
         casualFinished++;
@@ -565,6 +569,12 @@ function onState(next, s, h, reassigned) {
     );
   } else $("end").hidden = true;
   update();
+}
+// One finished round for the sticker book, casual or ranked. A result read again after a reconnect adds nothing.
+function finishedRound(outcome) {
+  if (openRound === null) return;
+  openRound = null;
+  homeReady.then(kit => kit?.homeResult?.("haul", outcome)).catch(() => {});
 }
 function onEvent(e) {
   if (e.type === "majority" || e.type === "grip" || e.type === "slider") ropeEvents.push(e);
@@ -687,6 +697,7 @@ export function start(mode, duel) {
   update();
 }
 export function finishDuel(outcome) {
+  if (outcome === "won") finishedRound("won"); // the rival gave up, so no last frame may come
   lostWithoutFrame = outcome === "lost" && !state?.result;
   endRecord(outcome);
   armed = admittedFrame = false;
