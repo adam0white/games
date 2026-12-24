@@ -7,6 +7,7 @@ import { manifest, packageReleaseMetadata, scopedHeaders, scopedRedirects, secon
 import { validateGame } from './game.mjs';
 import { isProbe } from '../src/probe.mjs';
 import { planExperiments } from './experiments.mjs';
+import { addFresh } from './fresh.mjs';
 if (!registry.games.length) throw new Error('Cannot build an empty game registry');
 const commit = head();
 if (!clean()) throw new Error('Build requires a clean checkout');
@@ -69,6 +70,12 @@ for (const { slug, from } of experiments) {
   // test programs: check.mjs and *-check.mjs, *.test.mjs, and test/, walks/ and check/ folders. They stay in the checkout, unpublished.
   const authoring = /(?:^|\/)(?:NOTES\.md|HANDOFF\.md|(?:[^/]+-)?check\.mjs|[^/]+\.test\.m?js|test|walks|check)$/;
   cpSync(from, `dist/${slug}`, { recursive: true, filter: source => source !== own && !/[/\\]\.[^/\\]+$/.test(source) && !authoring.test(relative(from, source).replaceAll('\\', '/')) });
+  // A page that met two releases at once reloads itself, once (experiments/kit/fresh.js).
+  for (const entry of readdirSync(`dist/${slug}`, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.html')) continue;
+    const file = `${entry.parentPath}/${entry.name}`, html = readFileSync(file, 'utf8'), fresh = addFresh(html, commit);
+    if (fresh !== html) writeFileSync(file, fresh);
+  }
 }
 // Which build a page is (bead lab-g0cc: playtests could not tell). /kit/build.json names the commit and its date; both come
 // from git, so the same commit always builds the same file.
