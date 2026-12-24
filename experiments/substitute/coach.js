@@ -635,7 +635,7 @@ function drawEnd() {
   const dots = won && ch && !isLast(ch);      // the way through the chapter, so only when a step of it is done
   hide('endDots', !dots); $('endDots').replaceChildren(...(dots ? dotsOf(ch, ch.steps.map(id => markOf(id, next))) : []));
   // The one who joins stands in front and speaks. After the last team everybody comes, with the cup.
-  const mood = won ? 'glad' : s.outcome === 'drew' ? 'even' : 'low', team = guest >= 0 ? [guest] : six || all ? IDS : s.on;
+  const mood = won ? 'glad' : s.outcome === 'drew' ? 'even' : 'low', team = guest >= 0 ? [guest] : six || all ? IDS : won ? [...new Set([...s.on, ...goals.map(g => g.id)])] : s.on;
   const crowd = team.map(i => { const e = who(i, { mood:i === guest ? 'glad' : mood }); if (won && goals.some(g => g.id === i)) e.classList.add('scorer'); return e; });
   if (six || all) crowd.splice(3, 0, drawn(cup(true), 'prize')); else if (!puzzle) crowd.push(drawn(captain(r.from.team, { mood:won ? 'low' : s.outcome === 'drew' ? 'even' : 'glad' }), 'who rival'));
   cast('endCast', crowd);
