@@ -34,7 +34,7 @@ function page(disk, day = '', lang = 'en') {
     screens: (_, show) => show, matchMedia: () => ({ matches: true }), addEventListener: window.addEventListener.bind(window),
     sound: () => ({ unlock: noop, release: noop, hold: noop, tone: noop }),
     home: () => ({ start: noop, end: noop, event: noop, notice: noop, toggle: noop }),
-    lab: noop, hint: noop, playZoom: noop, slowPace: noop, keyLine: noop, onLeave: noop, tomorrow: noop, requestAnimationFrame: noop,
+    lab: noop, hint: noop, playZoom: noop, slowPace: noop, keyLine: noop, keyAssist: () => false, onLeave: noop, tomorrow: noop, requestAnimationFrame: noop,
   });
   const run = code => runInContext(code, context);
   for (const file of ['save', 'seed', 'daily']) run(script('kit/' + file + '.js'));
