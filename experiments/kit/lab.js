@@ -249,7 +249,7 @@ export function lab(game, options = {}) {
   // said play is recorded, and that one game's queued record held back the others and put the warning on their pages. So:
   // while this game is in the list its notice and switch say play is not being recorded, its queue waits without losing
   // tries, and other games' records go past it. The next stored record takes it off the list.
-  const refused = new Set(), refusals = new Set();
+  const refused = new Set(), refusals = new Set(), sentBack = new Set(); // sentBack: queued records refused for themselves on this page; not sent again before the next page
   const stuck = () => refused.has(game) && allowed();
   const told = (g, answer) => {
     const was = refused.has(g);
@@ -324,7 +324,7 @@ export function lab(game, options = {}) {
         // The list was read before the wait for a place: by then a send of this page may have taken the record, or
         // recording may be off for this game or that one.
         const { id, kind, runId } = item.r, key = `${kind}:${runId}`;
-        if (deferred.has(key) || refused.has(item.r.game)) continue; // keep parts of one run in order
+        if (deferred.has(key) || refused.has(item.r.game) || sentBack.has(item.r.id)) continue; // keep parts of one run in order
         const still = () => on() && current(item.r) && !inFlight.has(id) && readQueue().some(x => x.r?.id === id);
         // The privacy flag says what holds when it is sent, not what held when the record was made.
         const out = () => { const o = { ...item.r }; delete o.privacyOverride; if (signal()) o.privacyOverride = true; return o; };
@@ -340,13 +340,15 @@ export function lab(game, options = {}) {
         });
         // Timeout is not a refusal. Keep this id for the next drain and let other runs through.
         if (answer === LATE) { if (runId) deferred.add(key); continue; }
-        if (answer === GONE || !settle(id, answer)) continue;
+        // Of the refusals in one round only the first costs a try, as when a round ended at the first one.
+        if (answer === GONE || !settle(id, answer, !no)) continue;
         heard(answer);
         if (answer === 'ok' || answer === 'skip') continue;
         // The warning is about this page's play: another game's refused record only goes to the console.
         if (item.r.game === game) warn(answer); else try { console.warn(`Lab not recording ${item.r.game}: ${answer}`); } catch {}
-        // No connection, or a busy lab: the rest would fail too. A few refusals in a row end this round as well.
-        if (!refusals.has(answer) || ++no >= DRAIN_NOS) break;
+        if (!refusals.has(answer)) break; // no connection, or a busy lab: the rest would fail too
+        if (answer === 'bad game') continue; // the game's other records are skipped above
+        sentBack.add(id); if (++no >= DRAIN_NOS) break;
         if (runId) deferred.add(key);
       }
     } finally {
@@ -357,10 +359,10 @@ export function lab(game, options = {}) {
   // A drained record's answer: stored or never retried leaves the queue, anything else counts one try. False when the
   // record has left the queue meanwhile. "bad game" costs no try: the record is sound and the lab has yet to learn the
   // game, so it waits (at most QUEUE_DAYS) rather than being dropped after 20 page opens.
-  const settle = (id, answer) => {
+  const settle = (id, answer, counts = true) => {
     const q = readQueue(), i = q.findIndex(x => x.r?.id === id);
     if (i < 0) return false;
-    if (answer === 'ok' || answer === 'skip') q.splice(i, 1); else if (answer !== 'bad game') q[i].n = (q[i].n ?? 0) + 1;
+    if (answer === 'ok' || answer === 'skip') q.splice(i, 1); else if (counts && answer !== 'bad game') q[i].n = (q[i].n ?? 0) + 1;
     writeQueue(q); return true;
   };
   const dequeue = id => { const q = readQueue(), i = q.findIndex(x => x.r?.id === id); if (i >= 0) { q.splice(i, 1); writeQueue(q); } };
@@ -662,22 +664,21 @@ export function lab(game, options = {}) {
       p.replaceChildren(label, ' ' + say(off ? 'stuck' : 'switched') + ' ', privacyLink());
     }
   }
-  // The unstyled notice. The kit's own words are swapped while records are turned down. A page's own words (Lantern, Vine)
-  // are put aside whole, since they say play is recorded, and come back as they were; the Privacy link stays in reach.
-  const aside = new Map();
+  // While records are turned down: the unstyled notice is covered, and the switch says so after its words. Pages rewrite
+  // both in their own words and language at any moment, and keep or replace the nodes (Lantern, Vine, Fix-It Stall), so
+  // nothing in them is touched: the cover is a shadow root, which hides what is in the notice and goes where it goes, and
+  // the switch's line is drawn by CSS from an attribute.
   function drawPlain(p) { try {
-    const off = stuck(), first = p.firstChild, held = aside.get(p);
-    if (!held && first?.nodeType === 3 && [...kit('notice'), ...kit('stuck')].includes(first.data.trim())) { first.data = say(off ? 'stuck' : 'notice') + ' '; return; }
-    if (held && p.contains(held.line)) { if (off) { held.line.textContent = say('stuck') + ' '; held.link.textContent = say('privacy', true); held.link.href = say('href', true); } else { p.replaceChildren(...held.nodes); aside.delete(p); } return; }
-    aside.delete(p);
-    if (off) { const line = document.createElement('span'), link = privacyLink(); aside.set(p, { nodes: [...p.childNodes], line, link }); link.textContent = say('privacy', true); link.href = say('href', true); line.textContent = say('stuck') + ' '; p.replaceChildren(line, link); }
+    const off = stuck(); if (!off && !p.shadowRoot) return;
+    const root = p.shadowRoot ?? p.attachShadow({ mode: 'open' });
+    if (!off) { root.replaceChildren(document.createElement('slot')); return; }
+    const line = document.createElement('span'), link = privacyLink(); line.className = 'lab-stuck';
+    line.textContent = say('stuck') + ' '; link.textContent = say('privacy', true); link.href = say('href', true); root.replaceChildren(line, link);
   } catch {} }
-  const toggleWords = () => ' ' + say('toggle') + (stuck() ? ` (${say('stuckShort')})` : '');
   function drawToggle(l) { try {
-    const n = l.lastChild;
-    if (n?.nodeType === 3 && kit('toggle').some(w => n.data.trim().startsWith(w))) { n.data = toggleWords(); return; }
-    l.querySelector('.lab-stuck')?.remove(); // a page's own words for the switch: the state goes after them
-    if (stuck()) { const s = document.createElement('small'); s.className = 'lab-stuck'; s.textContent = ` (${say('stuckShort')})`; l.append(s); }
+    if (!stuck()) { l.removeAttribute('data-stuck'); return; }
+    if (!document.getElementById('lab-stuck-style')) { const s = document.createElement('style'); s.id = 'lab-stuck-style'; s.textContent = '.lab-toggle[data-stuck]::after { content: attr(data-stuck); font-size: .85em; }'; document.head.append(s); }
+    l.setAttribute('data-stuck', `(${say('stuckShort')})`);
   } catch {} }
   self.notice = parent => { try {
     const p = document.createElement('p'); p.className = 'lab-notice'; Object.assign(p.style, { fontSize: '12px', lineHeight: '1.3', margin: '.5em 0 0', opacity: '.8', pointerEvents: 'auto' });
@@ -690,7 +691,7 @@ export function lab(game, options = {}) {
         width: 'max-content', maxWidth: 'min(560px, calc(100vw - 16px))', boxSizing: 'border-box', margin: '0', padding: '6px 12px', borderRadius: '14px',
         background: 'rgba(16,16,16,.86)', color: '#fff', opacity: '1', zIndex: '2147483000', textAlign: 'left', boxShadow: '0 2px 10px rgba(0,0,0,.35)' });
       made.styled.push(p); syncs.add(() => drawStyled(p));
-    } else { p.append(say(stuck() ? 'stuck' : 'notice') + ' ', privacyLink()); syncs.add(() => drawPlain(p)); }
+    } else { p.append(say('notice') + ' ', privacyLink()); drawPlain(p); syncs.add(() => drawPlain(p)); }
     parent.append(p); made.notices.push(p); noticed = p.isConnected;
     // A run the page started before its first notice (a game that starts play at load) keeps recording only if the
     // notice is in sight now; one started behind a hidden notice stays dark to its end.
@@ -705,7 +706,7 @@ export function lab(game, options = {}) {
     Object.assign(input.style, { width: '22px', height: '22px', margin: '0' });
     const sync = () => { input.checked = allowed(); drawToggle(label); };
     input.addEventListener('change', () => turn(input.checked));
-    label.append(input, toggleWords());
+    label.append(input, ' ' + say('toggle'));
     syncs.add(sync); sync(); parent.append(label); made.toggles.push(label); watch(); return label;
   } catch { return null; } };
   // Puts the kit's words in the page's language again (after the page switched language). Called by itself when the
@@ -718,11 +719,11 @@ export function lab(game, options = {}) {
     for (const p of made.notices) {
       if (made.styled.includes(p)) continue;
       drawPlain(p);
-      if (aside.has(p)) continue;
+      if (p.firstChild?.nodeType === 3 && kit('notice').includes(p.firstChild.data.trim())) p.firstChild.data = say('notice') + ' ';
       const a = p.querySelector('a'); if (a && kit('privacy').includes(a.textContent)) a.textContent = say('privacy');
       if (a && kit('href').includes(a.getAttribute('href'))) a.href = say('href');
     }
-    made.toggles.forEach(drawToggle);
+    for (const l of made.toggles) { drawToggle(l); const n = l.lastChild; if (n?.nodeType === 3 && kit('toggle').includes(n.data.trim())) n.data = ' ' + say('toggle'); }
   } catch {} };
   let watching = false;
   function watch() { try {

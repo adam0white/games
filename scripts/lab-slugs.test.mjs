@@ -37,4 +37,6 @@ test('pages wait until the live lab accepts every game they record', async () =>
   // A lab that is down says nothing about the names: the pages still go, with a warning.
   assert.equal(await check(source, { get: async () => ({ ok: false, status: 503 }) }), null);
   assert.match(lines.at(-1), /^::warning::.*http 503/);
+  assert.equal(await check('no list here'), null);
+  assert.match(lines.at(-1), /^::warning::.*LAB_PROTOTYPES not found/);
 });

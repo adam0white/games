@@ -31,15 +31,15 @@ export function senders(root) {
 // the live lab names the commit it was built from, and that commit's list must hold every name these pages send under.
 // A lab that cannot be read does not stop the pages (it says nothing about the names); it prints a warning.
 export async function checkLiveLab({ root, run, get = fetch, log = console.log }) {
-  let commit, source;
+  let commit, accepted;
   try {
     const res = await get(LAB_RELEASE, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(`http ${res.status}`);
     commit = (await res.json()).commit;
     if (!/^[a-f0-9]{40}$/.test(commit ?? '')) throw new Error('no commit in release.json');
-    source = run('git', ['show', `${commit}:${SLUG_SOURCE}`]);
+    accepted = acceptedSlugs(run('git', ['show', `${commit}:${SLUG_SOURCE}`]));
   } catch (error) { log(`::warning::Could not read the live lab's list of games (${error.message}); not checked`); return null; }
-  const accepted = acceptedSlugs(source), missing = [...new Set(senders(root).map(s => s.slug))].filter(slug => !accepted.has(slug));
+  const missing = [...new Set(senders(root).map(s => s.slug))].filter(slug => !accepted.has(slug));
   if (missing.length) throw new Error(`The live lab (${commit.slice(0, 12)}) does not accept records of: ${missing.join(', ')}. Deploy the lab first (npm run deploy in lab/), then run the Deploy workflow again.`);
   log(`The live lab (${commit.slice(0, 12)}) accepts every game these pages record.`);
   return commit;

@@ -162,13 +162,33 @@ test('a game the lab does not know keeps its records without losing tries and do
   } finally { console.warn = quiet; }
 });
 
+test('records refused for themselves let the rest of the queue past, and lose tries no faster than one a page', async () => {
+  page();
+  const player = 'b'.repeat(32), key = 'hf-lab-kit-queue', sent = [], quiet = console.warn; console.warn = () => {};
+  const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
+  localStorage.setItem('hf-lab-player', player);
+  // Six games the lab does not know, two records it does not like, then a good one.
+  const q = [...[1, 2, 3, 4, 5, 6].map(i => queued(`new-${i}`, i, player)), queued('vine', 7, player), queued('vine', 8, player), queued('alibi', 9, player)];
+  localStorage.setItem(key, JSON.stringify(q));
+  const fetch = async (_, init) => { const r = JSON.parse(gunzipSync(init.body)); sent.push(r.game); const no = r.game.startsWith('new-') ? 'bad game' : r.game === 'vine' ? 'bad kind' : ''; return no ? { status: 400, json: async () => ({ error: no }) } : { status: 200, json: async () => null }; };
+  try {
+    const rec = lab('lantern', { fetch }); rec.notice(document.createElement('div'));
+    await settle(() => sent.includes('alibi'));
+    for (let i = 0; i < 5; i++) { rec.event('buy', { i }); await settle(() => rec.sent === i + 2); }
+    assert.equal(sent.filter(g => g === 'vine').length, 2, 'each refused record is sent once a page');
+    assert.equal(sent.filter(g => g.startsWith('new-')).length, 6);
+    assert.deepEqual(JSON.parse(localStorage.getItem(key)).map(x => x.n), [0, 0, 0, 0, 0, 0, 1, 0]);
+  } finally { console.warn = quiet; }
+});
+
 for (const [lang, no, yes, off, on] of [
   ['en', 'Play is not being recorded right now.', 'The game lab records your play', 'not recording right now', 'Record this play for the game lab'],
   ['tr', 'Oyun şu anda kaydedilmiyor.', 'Oyun laboratuvarı dokunuşlar', 'şu anda kaydedilmiyor', 'Bu oyunu oyun laboratuvarı için kaydet'],
 ]) test(`the notice and the switch stop saying play is recorded while the lab refuses it, and say so again after (${lang})`, async () => {
   page();
   const make = document.createElement;
-  document.createElement = tag => { const e = make(tag); e.classList = { add() {}, contains: () => false }; e.dataset = {}; e.replaceChildren = (...c) => { e.children = c; }; return e; };
+  document.createElement = tag => { const e = make(tag); e.classList = { add() {}, contains: () => false }; e.dataset = {}; e.removeAttribute = k => { delete e.attrs[k]; }; e.replaceChildren = (...c) => { e.children = c; }; return e; };
+  document.getElementById = () => null; document.head = document.createElement('head');
   const { lab } = await import(`../experiments/kit/lab.js?${Math.random()}`);
   const text = e => typeof e === 'string' ? e : e.data ?? (e.textContent || (e.children ?? []).map(text).join(''));
   let answer = [400, 'bad game'];
@@ -176,20 +196,19 @@ for (const [lang, no, yes, off, on] of [
   const card = document.createElement('div'), pause = document.createElement('div');
   rec.notice(card); rec.toggle(pause);
   const label = pause.children[0];
-  // The fake page keeps strings; the kit edits the switch's words as a text node.
-  label.children[1] = { nodeType: 3, data: label.children[1] }; Object.defineProperty(label, 'lastChild', { get: () => label.children[1] });
   assert.ok(text(card).includes(yes));
   rec.event('buy', {});
   await settle(() => text(card).includes(no));
   assert.ok(text(card).includes(no) && !text(card).includes(yes), text(card));
-  assert.ok(label.children[1].data.includes(off));
+  assert.equal(label.attrs['data-stuck'], `(${off})`);
+  assert.ok(label.children.includes(` ${on}`));
   answer = [503, 'busy']; rec.event('buy', {});
   await settle(() => up.seen.length === 2);
   assert.ok(text(card).includes(no), 'a busy lab says nothing about the game');
   answer = [200]; rec.event('buy', {});
   await settle(() => text(card).includes(yes));
   assert.ok(text(card).includes(yes) && !text(card).includes(no));
-  assert.equal(label.children[1].data.trim(), on);
+  assert.equal(label.attrs['data-stuck'], undefined);
   await settle(() => localStorage.getItem('hf-lab-kit-queue') === null);
   assert.equal(localStorage.getItem('hf-lab-kit-queue'), null, 'what was refused has been sent');
 });
