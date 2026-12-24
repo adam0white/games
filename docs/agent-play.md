@@ -72,15 +72,15 @@ the code on 2026-12-15, and for the last fourteen games in the table on 2026-12-
 | Night Channels | `/small/night-channels/` | Arrows move the ring, and dig while the spade is down. Space or Enter lowers or lifts the spade. |
 | Thankful Garden | `/small/thankful/` | Buttons (Tab, Enter) for today's thanks. With the garden focused, arrows go from flower to flower and Enter shows its words. |
 | Firefly Ring | `/small/ring/` | Hold the arrows to move the ring. Space or Enter puts the thread down and lifts it. |
-| Thumb Duel | `/duel/` | Space taps, holds or flicks. Arrows move the paddle. 1 to 4 press the circles. Enter continues. |
+| Thumb Duel | `/duel/` | Space taps, holds or flicks. Arrows move the paddle. 1 to 4 press the circles. Enter continues with `?keys=1` or on a focused button. |
 | Body Defense | `/defence/` | Buttons for the story and the map. In a level, number keys pick a spot (the same number lets go), and arrows or WASD move where the collector rests, 30 units a press. |
-| Sky Kitchen | `/kitchen/` | Needs 3D graphics. Arrows move the tray; Space or Enter chops, cooks and serves. Q swaps, 1 to 3 pick a guest. |
+| Sky Kitchen | `/kitchen/` | Needs 3D graphics. Arrows move the tray; Space or Enter chops, cooks and serves. Q swaps. In a day, Left and Right choose a guest and Space or Enter calls the next one; in a shift, 1 to 3 open a guest's sheet. |
 | The Night Train | `/nighttrain/` | Buttons only: Tab and Enter. |
 | My Shadow Has Plans | `/shadow/` | Arrows or WASD walk. Space waits. G says "Shade goes". Z undoes, H gives a hint, R restarts. |
 | The Substitute | `/substitute/` | Buttons only: Tab and Enter. |
-| Three Crowns | `/threecrowns/` | Arrows draw the line. Backspace shortens it. Enter goes to the choices. |
+| Three Crowns | `/threecrowns/` | With the map focused (Tab): arrows draw the line. Backspace shortens it. Enter goes to the choices. |
 | Bucket Line | `/bucketline/` | Buttons only: Tab and Enter. |
-| Cinderhill | `/cinderhill/` | Needs 3D graphics. A ring on the map and one in the nest: arrows move it (Shift: four cells), Enter or Space acts there as a tap does. The tutorial and the first mission are checked by keys from start to end; later missions are not. |
+| Cinderhill | `/cinderhill/` | Needs 3D graphics. A ring on the map and one in the nest: arrows move it (Shift: four cells), Enter or Space acts there as a tap does on the map. In the nest, Enter starts a stroke, arrows carry it, Enter sends it and Escape drops it. Tab to the map or the nest first. The tutorial and the first mission are checked by keys from start to end; later missions are not. |
 | Exile | `/exile/` | Needs 3D graphics. Made for keyboard and mouse together; play by keys alone is not checked. |
 
 ## Not yet keyboard-playable or not checked

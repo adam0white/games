@@ -1161,7 +1161,7 @@ export const pageRuns = {
               return r.width && r.height && box.left < r.right - .5 && r.left < box.right - .5 && box.top < r.bottom - .5 && r.top < box.bottom - .5;
             });
             n.remove(); const unmarkedHeight = card.getBoundingClientRect().height; card.prepend(n);
-            return Math.abs(bounds.height - unmarkedHeight) < .5 && !sharesSpace && text.left >= box.left && text.right <= box.right
+            return Math.abs(bounds.height - unmarkedHeight) < .5 && !sharesSpace && text.left >= bounds.left && text.right <= bounds.right
               && oneLine;
           }));
           assert.ok(fit, `${look} ${lang} ${width}×${height}: one line without overlap or a change in card height`);
