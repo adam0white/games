@@ -1994,8 +1994,10 @@ export const pageRuns = {
     await page.goto(`${base}/party/?lang=en#tables`); await page.reload(); await until(page, () => window.partyState?.().pulse === 'off' && window.partyState().open === 'tables', 'the pulse fails quietly');
     assert.equal(await page.isVisible('#boardsOff'), true); assert.equal(await page.isVisible('#lately'), false); await page.unroute('**/lab-api/pulse');
     // The connection comes back: the tables fill without a reload. A later failed read keeps the ones shown.
+    const own = { ...JSON.parse(readFileSync(new URL('./pulse.json', import.meta.url), 'utf8')), day: await page.evaluate(() => new Date().toISOString().slice(0, 10)) }; // the page's clock is not this script's
+    await page.route('**/lab-api/pulse', route => route.fulfill({ json: own }));
     await page.evaluate(() => dispatchEvent(new Event('online'))); await until(page, () => window.partyState().pulse === 'on', 'the tables fill when the connection returns');
-    let failed = 0; await page.route('**/lab-api/pulse', route => { failed++; return route.abort('aborted'); });
+    let failed = 0; await page.unroute('**/lab-api/pulse'); await page.route('**/lab-api/pulse', route => { failed++; return route.abort('aborted'); });
     await page.evaluate(() => dispatchEvent(new Event('online'))); for (let i = 0; i < 40 && failed < 2; i++) await page.waitForTimeout(100);
     await page.waitForTimeout(300); assert.equal(failed, 2, 'the page asks again, with one retry'); assert.equal(await page.evaluate(() => window.partyState().pulse), 'on', 'a failed read keeps the tables shown'); await page.unroute('**/lab-api/pulse');
     await page.route('**/lab-api/pulse', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ day, boards: [{ game: 'lantern-daily', daily: true, today: 0, rows: [{ n: 'Careful bot', s: 738, b: 1 }] }, { game: 'sling-daily', daily: true, today: 0, rows: [{ n: 'Quick bot', s: 994_996, b: 1 }] }], feed: [{ game: 'lantern-daily', n: 'Careful bot', s: 738, t: Date.now() - 6e5, b: 1 }] }) }));
