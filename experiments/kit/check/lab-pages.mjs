@@ -9,7 +9,7 @@ const utcDay = checkDay;
 const saves = {
   face: { v: 1, best: 300, runs: 3, stars: [2, 1, 0, 0], sound: true },
   faceBooth: { v: 1, best: 2400, runs: 2, bestStreak: 6, photos: 40 },
-  pour: { v: 1, stars: [0, 0, 0, 0, 0, 0, 0, 0], sound: true, tries: 3 },
+  pour: { v: 1, stars: [2, 0, 0, 0, 0, 0, 0, 0], sound: true, tries: 3 },
   bells: { v: 1, stars: [2, 0, 0, 0, 0, 0, 0, 0], best: 120, sound: true, tries: 3, look: 'moon' },
   channels: { unlocked: 3, completed: false, sound: true },
   podwire: { v: 1, next: 2, complete: false, sound: true },
@@ -192,7 +192,7 @@ export const labPages = {
     clock: true, menu: '#quit', sound: '#sound2', changed: { 'wild-pour:save': { tries: 1 } },
     state: () => { const s = window.pourState?.(); return s && { ...s, paused: !!s.paused }; },
     verify: () => ({ stars: window.pourState().saved, tries: JSON.parse(localStorage.getItem('wild-pour:save')).tries, sound: document.querySelector('#sound1').textContent, daily: document.querySelector('#dailyBest').textContent }),
-    expect: { stars: saves.pour.stars, tries: 3, sound: 'Sound: on', daily: `${utcDay} UTC · Best on this device: 1 from the line · 2 spilled` },
+    expect: { stars: saves.pour.stars, tries: 3, sound: 'Sound: on', daily: `Today’s pour · Best on this device: 1 from the line · 2 spilled` },
     touch: dragTouch(() => window.pourState().angle, n => window.pourState().angle > n + .02, [[140, 430], [200, 430]]),
     // The hint ('tip') goes only when the player's own pour lets a drop go: press where it shows, slide and hold (2026-12-08).
     hint: { before: () => window.pourState().angle, moved: n => window.pourState().angle > n + .02,
