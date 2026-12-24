@@ -416,9 +416,9 @@
   #fly { position: fixed; z-index: 3; left: 0; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: radial-gradient(#fffbe0, #ffc257 55%, #ff9a3c00 75%); box-shadow: 0 0 14px 6px #ffbc6daa; pointer-events: none; display: none; }
   #hearts.shake { animation: heart-shake .5s ease-out; }
   @keyframes heart-shake { 15%, 55% { transform: translateX(-6px); } 35%, 75% { transform: translateX(6px); } }
-  #reedGlow { position: fixed; top: 0; bottom: 0; width: 16vw; pointer-events: none; opacity: 0; transition: opacity .3s; } #reedGlow.on { opacity: 1; transition: opacity .08s; } /* the reeds touched (round six): the bank's side of the screen glows green while the boat rubs it */
-  #reedGlow { -webkit-mask-image: linear-gradient(transparent, #000 6vh, #000 88%, transparent); mask-image: linear-gradient(transparent, #000 6vh, #000 88%, transparent); } /* round seven: it starts below the HUD and the pause button on its side (set as it turns on) and fades in and out at its ends */
-  #reedGlow.left { left: 0; background: linear-gradient(90deg, #8be29acc, #8be29a00); } #reedGlow.right { right: 0; background: linear-gradient(270deg, #8be29acc, #8be29a00); }
+  /* The reeds touched (round six): the bank glows green while the boat rubs it. It sits on the bank beside the boat (reedPlace), not at the
+     window's edge, where a wide window showed a green block 400 px from the river (playtest, 2026-12-23). */
+  #reedGlow { position: fixed; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(closest-side, #8be29ab3, #8be29a4d 55%, #8be29a00); } #reedGlow.on { opacity: 1; transition: opacity .08s; }
   #heartLoss { position: fixed; top: calc(4px + env(safe-area-inset-top)); left: calc(96px + env(safe-area-inset-left)); padding: 2px 9px; border-radius: 10px; background: #2a0b10e6; color: #ffb0b5; font: bold 20px/1.3 system-ui, sans-serif; pointer-events: none; opacity: 0; transition: opacity .4s; }
   #heartLoss.on { opacity: 1; transition: none; }
   #fedNote { position: fixed; top: calc(100px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); max-width: min(17em, 70vw); padding: .35em .6em; border-radius: 10px; background: #0b1421f0; border: 1px solid #ffd9a088; color: #ffe6bd; font-size: 16px; line-height: 1.3; pointer-events: none; opacity: 0; transition: opacity .5s; }
@@ -897,14 +897,14 @@
     <li id="resultTime"></li><li id="resultEmbers"></li><li id="resultGrazes"></li>
     <li id="resultHearts"></li><li id="resultBest"></li>
   </ul><p id="nextRiver" class="hint" hidden></p></div><div id="resultActions">
-  <p id="primaryRetry"><button id="sameRiver" hidden data-i18n="sameRiver">Same river</button><button id="go" class="main">Play again</button></p>
+  <p id="primaryRetry"><button id="sameRiver" hidden data-i18n="sameRiver">Same river</button><button id="go" class="main">Play again</button><button id="tutAgain" type="button" hidden data-i18n="tutAgain">Practise those</button></p>
   <p id="riverRetries" hidden><button id="wonNewRiver" data-i18n="newRiver">New river</button><button id="wonSameRiver" data-i18n="sameRiver">Same river</button><button id="keepRoll" type="button" hidden data-i18n="keepRoll">Keep this roll</button></p><p id="rollNudges" hidden><button id="rollEasier" type="button" data-i18n="rollEasier">Slightly easier</button><button id="rollHarder" type="button" data-i18n="rollHarder">Slightly harder</button></p><p id="lastRolls" aria-label=""></p>
   <p id="dareRow" hidden><span id="resultDareAsk"></span><span id="dareAsk" hidden><label for="dareName" data-i18n="dareYou">Your name (optional)</label><br><input id="dareName" maxlength="16" autocomplete="nickname" enterkeyhint="send"><br></span><button id="dareSend" aria-describedby="dareSame">Dare a friend</button><br><span class="hint" id="dareSame" data-i18n="dareSame">Same river, same hearts.</span><br><span id="resultDareShare"></span><span class="hint" id="dareNote" aria-live="polite"></span><input id="dareUrl" readonly hidden aria-label="Dare link" data-i18n-aria="dareLinkLabel"></p>
   <div id="ask" hidden><p id="askText" data-i18n="ask"></p><p><input id="askName" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Type a name"></p><p class="hint" id="askNote" role="status"></p><p><button id="askYes" data-i18n="askYes">Yes, show them</button><button id="askNo" data-i18n="askNo">No</button></p></div>
   <p><button id="toMenu">Menu</button><button id="toHome" hidden data-i18n="menu">Menu</button><button class="music"></button></p><p><button id="pauseControls" data-i18n="controls" hidden>Controls</button></p><div id="recordCard"></div></div></div></div>
 <script type="module">
 import { create, step, centre, half, sight, fall, fog, wind, rain, dazzle, level, score, boat, progress, DT, GOAL, BOAT, NIGHTS, STATS, POWERS, LAST, FLOORS, LEVELS, SECTORS, towerStage, climbPace, FIELD, REBORN_PACE, GIFTS, ABILITIES, startAt, pace, gradeOf, whole, cleanStats, dailyRiver, dailyLoadout, GRACE, GRACE_PASS } from './sim.js?v=27';
-import { TUTOR, rock, createTutor, startTutor, stepTutor, steerProgress, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=14';
+import { TUTOR, rock, createTutor, startTutor, stepTutor, steerProgress, tutorCanSkip, againKey, whyKey } from './tutorial.js?v=15';
 import { read, readNumber, readJson, write } from '../kit/save.js';
 import { clubScore, clubForget } from '../kit/club.js';
 import { sound } from '../kit/audio.js';
@@ -943,7 +943,7 @@ import { tomorrow } from '../kit/tomorrow.js'; // after Today's river: when the 
 import { hubLink } from '../kit/home.js'; // "More games" to the all-games page, on the menu and the result card
 import { hull, wake, stone as drawStone, stoneEdge, stoneRadius, flame, burn, glow as flameGlow, mark, TINT, reeds, shine, halo, flood } from './looks.js?v=6';
 // every word the player sees, in English and Turkish
-import { t, lang, setLang, apply, langs } from './words.js?v=36';
+import { t, lang, setLang, apply, langs } from './words.js?v=37';
 import { RIVER_URL, RIVER_PER_RUN, fetchRiver, riverModel, riverText, riverBar, riverStyle, riverT } from '../kit/river.js'; // the week's co-op river: riverTicket below
 
 const query = new URLSearchParams(location.search);
@@ -1288,7 +1288,7 @@ document.addEventListener('click', e => {
 const cards = screens(['menu', 'shop', 'credits', 'card', 'board', 'modes', 'controls', 'tutor', 'mode', 'settings', 'dayStart']);
 // More modes (NOTES.md, "How a mode plugs in"): a mode is a module in modes/ that index.html loads when it is chosen. mod is the mode
 // chosen, or null; with null, every line below runs as before modes. A mode is drawn flat: the view the player chose comes back after.
-const MODES = { spark: () => import('./modes/spark.js?v=37'), tide: () => import('./modes/tide.js?v=37'), duet: () => import('./modes/duet.js?v=36'), race: () => import('./modes/race.js?v=36'), flame: () => import('./modes/flame.js?v=30') }, made = {};
+const MODES = { spark: () => import('./modes/spark.js?v=38'), tide: () => import('./modes/tide.js?v=38'), duet: () => import('./modes/duet.js?v=37'), race: () => import('./modes/race.js?v=37'), flame: () => import('./modes/flame.js?v=31') }, made = {};
 let mod = null, modeBuilds = 0, modePick = 0; // modeBuilds: modes built on this page, read by the browser checks
 const pct = () => mod ? mod.reach() : progress(s);
 const dawnPct = () => Math.floor(pct() * 100); // one rounding for the HUD, its bar and the pause card (round seven: the HUD said 1% while the card said 2%)
@@ -1323,6 +1323,7 @@ function show(name) {
   const from = screen;
   screen = name;
   cards(name);
+  $('tutAgain').hidden = !(name === 'card' && !paused && practiceFinished && undone.length);
   if (name === 'menu' && plainRun) { plainRun = false; looksApply(); }
   weirdShow();
   $('skipCrash').hidden = true;
@@ -1766,7 +1767,8 @@ function playScene() {
   hud();
 }
 // Hazard lines (two blind first players, 2026-12-01, did not know rocks cost a heart or that ice moves): each is said once a visit,
-// when the hazard first comes into view and no other line or note is up. The rock line is for a first run only.
+// when the hazard first comes into view and no other line or note is up. The rock line is for a player with no dawn yet: the
+// practice or a few saved embers used to end it, and such a player met the first rock with no word (playtest, 2026-12-23).
 const toldHazard = new Set();
 function hazardLines() {
   if (!playing || paused) return;
@@ -1774,7 +1776,7 @@ function hazardLines() {
   // The rock line on a first run comes when the first rock is in reach and never after the first hit (third blind pair, 2026-12-01:
   // the reeds line held the screen and the rock line came seconds late). It takes the place of any other line, except that the opening
   // ember line stays up for its first 1.2 s; the ember note is a separate box and stays.
-  if (firstRun && !toldHazard.has('rock') && !toldHazard.has('hurt') && s.rocks.some(k => !k.ice && (!k.kind || k.kind === 'hidden' || k.kind === 'chaser') && ahead(k))) {
+  if (noDawnYet && !toldHazard.has('rock') && !toldHazard.has('hurt') && s.rocks.some(k => !k.ice && (!k.kind || k.kind === 'hidden' || k.kind === 'chaser') && ahead(k))) {
     if ($('say').style.opacity === '1' && $('say').textContent === t('lessonFeed') && performance.now() - saidAt < 1200) return;
     reedOn = false;
     toldHazard.add('rock'); say(t('hazardRock'), 2800); return;
@@ -1861,6 +1863,9 @@ const scale = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5];
 
 // Practice uses the same river and keeps its state and score separate from a night.
 let tutor = null;
+// The lessons the river moved on from before the player had done them: the end card names them and offers them again.
+const TUT_ITEM = [null, 'tutItem1', 'tutItem2', 'tutItem3', 'tutItem4', 'tutItem5'];
+let undone = [];
 const newcomer = () => read('lantern-tutorial') === null && read('lantern-bank') === null && read('lantern-night') === null;
 let tutorHelp = null;
 function clearTutorHelp() { tutorHelp?.dispose(); tutorHelp = null; }
@@ -1869,10 +1874,10 @@ const tutorSaid = new Set(); // the reasons said in this practice
 // Round eighteen-B (a blind player: "A reload mid-tutorial does not resume"): each lesson reached is kept in lantern-tutor-at (a new key,
 // set back to 0 when the practice ends or is skipped). A page opened with it set offers How to play again, and its Yes starts at that lesson.
 const tutorSaved = () => { const n = readNumber('lantern-tutor-at', 0); return Number.isInteger(n) && n > 0 && n < TUTOR.length ? n : 0; };
-function tutorial() {
+function tutorial(only = null) {
   store.set('lantern-tutorial', '1'); endless = tower = daily = false;
-  tutor = createTutor(); tutor.at = tutorSaved(); tutorSaid.clear();
-  $('tutor').querySelector('h2').textContent = t('tutorAsk');
+  tutor = createTutor(only); if (!only) tutor.at = tutorSaved(); undone = []; tutorSaid.clear();
+  $('tutor').querySelector('h2').textContent = t('tutorAsk'); $('tutorYes').textContent = t('tutorYes');
   begin();
 }
 // A repeated lesson says a new line on each of its first three repeats: what to do differently and the help the river now gives.
@@ -1924,16 +1929,16 @@ function tutorEnd(why = 'done') {
   if (paused) snd.release();
   paused = false; keys.clear(); clearTutorHelp();
   rec.end(why, { mode: 'tutorial', night: 0, repeats: [...tutor.repeats] });
-  write('lantern-tutor-at', '0');
+  write('lantern-tutor-at', '0'); undone = why === 'done' ? [...tutor.undone] : [];
   playing = false; ended = performance.now(); tutor = null; steer.drop(); pads.drop(); $('tip').textContent = ''; $('tutSkip').hidden = true; $('tutMeter').hidden = true;
-  $('toMenu').textContent = t('menu'); $('ask').hidden = $('pauseControls').hidden = true; $('title').textContent = t(why === 'skip' ? 'tutSkipped' : 'tutDone'); // a skipped practice does not say "You know the river" (round five)
-  $('line').textContent = t(dare ? 'tutDoneDare' : why === 'skip' ? 'tutSkippedLine' : 'tutDoneLine'); $('sub').textContent = ''; $('bankParts').hidden = $('nextGoal').hidden = true;
+  $('toMenu').textContent = t('menu'); $('ask').hidden = $('pauseControls').hidden = true; $('title').textContent = t(why === 'skip' ? 'tutSkipped' : undone.length ? 'tutOver' : 'tutDone'); // a skipped practice does not say "You know the river" (round five)
+  $('line').textContent = undone.length ? t('tutOverLine', { list: undone.map(i => t(TUT_ITEM[i])).join(', ') }) : t(dare ? 'tutDoneDare' : why === 'skip' ? 'tutSkippedLine' : 'tutDoneLine'); $('sub').textContent = ''; $('bankParts').hidden = $('nextGoal').hidden = true;
   $('go').textContent = dare ? t('dareGo') : t('playNight', { n: stage });
   practiceFinished = true;
   tomorrow('#resultActions', { on: false }); // a practice after Today's river: its card is not the daily's
   show('card');
 }
-let practiceFinished = false, firstRun = false;
+let practiceFinished = false, firstRun = false, noDawnYet = false;
 // The first night of a new player (2026-12-01: of 11 fresh first sessions one reached dawn; two blind first players learned only from
 // "Flame low" seconds before the end that embers are fuel). freshVisit: this page opened with no save at all. Until the player's first
 // ember, a gentle night 1 is a lesson run: its first ember lies in the boat's own path, one line says embers feed the flame before
@@ -1977,10 +1982,16 @@ function begin({ replay, challenge = null } = {}) {
   if (daySet) runStats = daySet.stats;
   const abilities = tutor ? [] : daySet ? daySet.powers : challenge?.abilities ?? (replay ? [...replay.on, ...replay.gifts] : powersOwned());
   const opening = !tutor && !mod && (challenge ? Boolean(challenge.daily) : replay ? Boolean(replay.daily) : daily && endless); // today's river and its dares have the calm opening (sim.js dailyRiver)
+  // Playtest 2026-12-23 (night 1 ended at 36 to 51 s on its rocks): until a first dawn, night 1 on the gentle river starts with a third
+  // heart. It is the Hearts stat, so a dare's link carries it and the friend gets the same hearts; Same river keeps the last run's.
+  const firstHeart = gentleRun() && !challenge && runNight === 1 && (replay ? Boolean(replay.firstHeart) : dawnsReached() === 0);
+  if (firstHeart) runStats = { ...runStats, hearts: Math.max(1, runStats.hearts ?? 0) };
   s = mod ? mod.start(abilities) : opening ? dailyRiver(runSeed, abilities, runStats) : create(runSeed, runNight, tower ? 'tower' : endless, abilities, runStats, climb, tutor ? 0 : challenge?.reborn ?? reborn);
   firstRun = !tutor && !mod && newcomer(); // read before the run banks its embers, which ends newcomer()
+  noDawnYet = !tutor && !mod && dawnsReached() === 0;
   s.embersMissed = 0;
   if (challenge) s.dare = challenge;
+  s.firstHeart = firstHeart;
   // One fixed rule for every run that is compared with someone else's (endless, today's river, any dare): the defaults, pass-through grace
   // and the flame light. Each setting off is weakly harder (a shorter grace; a light never longer than the flame's, litEnd), so a story
   // run played with them off can still dare a friend, who plays the default.
@@ -2000,7 +2011,7 @@ function begin({ replay, challenge = null } = {}) {
   song?.start(s.seed); // a new tune for each river; today's river has the same tune for everyone
   if (endless && !tower && !challenge) boardTicket(); else ticket = null; // a dare never takes a board ticket
   riverTicket();
-  const boosted = fresh && Object.values(runStats).some(v => v > 0);
+  const boosted = fresh && !firstHeart && Object.values(runStats).some(v => v > 0);
   target = s.x; crash = null; victory = null; playing = true; paused = false; acc = 0; streak = 0; sparks = []; lastLevel = 1; size = 1; fire0 = flame(); nearFall = false; weather = ''; steer.reset(); pads.drop(); snap3 = true; slide = 0; tilt.zero();
   if (tutor) startTutor(s, tutor);
   if (challenge?.gentle ?? (replay ? Boolean(replay.gentle) : gentleRun())) { s.gentle = true; s.hearts = Math.max(s.hearts, 2 + s.st.hearts); } // a gentle river gives a spare heart, and a bought Hearts +1 still adds one (blind first player, 2026-12-01: it showed 2 after buying)
@@ -2042,7 +2053,7 @@ function begin({ replay, challenge = null } = {}) {
   }
   floor = fromFloor;
   const river = challenge || replay ? (s.gentle ? 'gentle' : 'classic') : riverRule();
-  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(challenge ? { their: challenge.score } : {}), ...(daySet ? { loadout: 'daily' } : {}), ...(mod?.record?.() ?? {}), mods: Mods.label(s.pick), reward: s.reward, ...(story && Object.values(grant).some(v => v > 0) ? { granted: STAT.filter(id => grant[id] > 0).map(id => `${id}${grant[id]}`).join('+') } : {}), light: litRun() ? 'flame' : 'band', pulse: 0, grace: s.pass ? 'pass' : 'short', ...runFacts(runSeed) }); // the rule this run used (a fixed-rule run can differ from the settings)
+  rec.start({ ...opts.snapshot(), view, river, mode: mode(), night: runNightNumber(), grade, ...(tower ? { level: climb, floor: fromFloor } : {}), gentle: !!s.gentle, ...(s.firstHeart ? { firstHeart: 1 } : {}), ...(challenge ? { their: challenge.score } : {}), ...(daySet ? { loadout: 'daily' } : {}), ...(mod?.record?.() ?? {}), mods: Mods.label(s.pick), reward: s.reward, ...(story && Object.values(grant).some(v => v > 0) ? { granted: STAT.filter(id => grant[id] > 0).map(id => `${id}${grant[id]}`).join('+') } : {}), light: litRun() ? 'flame' : 'band', pulse: 0, grace: s.pass ? 'pass' : 'short', ...runFacts(runSeed) }); // the rule this run used (a fixed-rule run can differ from the settings)
 }
 // The gentle river (the lab's own change, 2026-11-27; NOTES.md): play records showed new players ending their first runs on the bank
 // within seconds. On story nights a gentle river's banks push the boat back and dim the flame a little; rocks, ice and the dark are as
@@ -2853,6 +2864,7 @@ function playStory() { endless = tower = daily = false; begin(); }
 $('play').addEventListener('click', playStory);
 $('dareGo').addEventListener('click', () => dareSend(true));
 $('dareAgain').addEventListener('click', () => playDare());
+$('tutAgain').addEventListener('click', () => { if (screen === 'card' && undone.length) tutorial([...undone]); });
 $('tutSkip').addEventListener('click', () => { if (tutor) tutorEnd('skip'); });
 $('dareName').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); dareSend(screen === 'menu'); } });
 $('dareSend').addEventListener('click', () => dareSend());
@@ -2917,7 +2929,7 @@ $('name').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 
 function closeControls() {
   if (paused) pauseText();
   show(paused ? 'card' : 'settings');
-  $(paused ? 'pauseControls' : 'toView').focus();
+  $(paused ? 'go' : 'toView').focus(); // the pause card says Enter goes on, so Go on takes the focus (playtest, 2026-12-23)
 }
 // How it works opens in the header, above the packs' list, which keeps every pack in its place in the list; a second tap, or a new visit, closes it.
 function howShown(on) { $('shopIntro').hidden = !on; $('shopHow').setAttribute('aria-expanded', String(on)); }
@@ -3004,7 +3016,7 @@ $('skipCrash').addEventListener('click', () => {
   show('card');
 });
 // The same recording switch is reachable before play and on the pause card.
-const rec = lab('lantern', { version: 'pt1.6' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
+const rec = lab('lantern', { version: 'pt1.7' }), recording = rec.toggle($('recordMenu')), notice = rec.notice($('recordMenu'));
 stopAsk = askOnce('lantern', { rec, fresh: freshVisit, lang });
 // A run can leave a Lantern entry behind the menu or result. Use the link's address in either case.
 hubLink('#menuTools', { lang, back: false });
@@ -3977,6 +3989,15 @@ function lessonEmber() {
   const next = s.embers.find(n => n.kind === 'ember' && n.y > e.y);
   if (next) next.opening = true;
 }
+// The reed glow's place: on the bank the boat rubs, mostly outside the water so the boat stays clear, at the boat's height, and kept on the screen in first person.
+function reedPlace(el) {
+  const [bx, by] = boatSpot ?? [innerWidth / 2, innerHeight * row], side = s.x < centre(s, s.y) ? -1 : 1;
+  const u = view !== '2d' && R3 ? R3.boatRow().unit * W / canvas3.width / dpr : unit / dpr;
+  const x = Math.max(0, Math.min(innerWidth, bx + (centre(s, s.y) + side * half(s, s.y) - s.x) * u)), wide = Math.min(0.26 * unit / dpr, 170), tall = wide * 2.6;
+  el.className = `${side < 0 ? 'left' : 'right'}${el.classList.contains('on') ? ' on' : ''}`;
+  el.style.width = `${Math.round(wide)}px`; el.style.height = `${Math.round(tall)}px`;
+  el.style.transform = `translate(${Math.round(x - wide / 2 + side * wide * 0.3)}px, ${Math.round(by - tall / 2)}px)`;
+}
 function tick() {
   const keyed = keys.size > 0;
   if (!keyed && !dragging()) glide();
@@ -4000,14 +4021,8 @@ function tick() {
     tone(170, 0.2, 0.07, 'sine', -40); shake = Math.max(shake, 0.25);
   }
   const reeds = !mod && playing && !!s.brushed, glow = $('reedGlow');
-  if (glow.classList.contains('on') !== reeds) {
-    if (reeds) {
-      const left = s.x < centre(s, s.y), edge = innerWidth * 0.16;
-      glow.className = left ? 'left' : 'right';
-      glow.style.top = `${Math.max(0, ...hudAll.filter(b => left ? b.left < edge : b.right > innerWidth - edge).map(b => b.bottom + 8))}px`;
-    }
-    glow.classList.toggle('on', reeds);
-  }
+  if (reeds) reedPlace(glow);
+  if (glow.classList.contains('on') !== reeds) glow.classList.toggle('on', reeds);
   if (reedOn && !s.brushed) { reedOn = false; if ($('say').textContent === t('brush')) hush(); }
   if (!tutor && !mod) hazardLines();
   // Past the magnet's reach: this ember was missed, including when the music is off.
@@ -4367,6 +4382,7 @@ function draw(now) {
   const dawn = looking === 'win' ? 1 : s.endless ? 0 : Math.max(0, (progress(s) - 0.86) / 0.14), day = looking === 'win' ? 0.7 : s.over === 'dawn' ? Math.max(0, Math.min(1, (now - ended) / 2500)) : 0; // a frame's time can be a little older than ended, and a day below 0 gave the dawn light a negative radius
   if (mod && !looking) canvas3.hidden = true; // a mode is drawn flat
   if (mod?.draw && !looking) { mod.draw(now, day); return; } // a mode that draws its own river (Spark); one without draw() (Tide) draws on the page's river through water()
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; // a frame starts plain, whatever the last one left (playtest 2026-12-23: a washed-out river after a pause, not reproduced)
   const solid = view !== '2d' && R3 && !looking; canvas3.hidden = !solid; if (solid) { draw3(now, step3, dawn, day); return; } // a look in the shop stays flat
   const kick = recoil(now), jitter = reducedMotion.matches ? 0 : shake * 14;
   const ox = (jitter * (Math.random() - 0.5) - kick * (impactFx?.side || 0) * 9) * dpr;
@@ -4685,7 +4701,7 @@ if (query.get('daily') === '1' && !dare && !PORTAL && !Object.hasOwn(MODES, aske
 // the lab notice and its switch on it (nothing is recorded before they are seen). One tap starts the practice; Skip, or Escape, goes on.
 // It shows once: the Settings row (howto) turns off here and the player may turn it on again. Never over a dare, a mode's link or a portal copy.
 if (screen === 'menu' && !dare && !PORTAL && !Object.hasOwn(MODES, askedMode) && opts.get('howto') === '1') { write('lantern-howto-seen', '1'); show('tutor'); }
-else if (screen === 'menu' && !dare && !PORTAL && !Object.hasOwn(MODES, askedMode) && tutorSaved()) { $('tutor').querySelector('h2').textContent = t('tutorBack'); show('tutor'); }
+else if (screen === 'menu' && !dare && !PORTAL && !Object.hasOwn(MODES, askedMode) && tutorSaved()) { $('tutor').querySelector('h2').textContent = t('tutorBack'); $('tutorYes').textContent = t('tutorResume'); show('tutor'); }
 booting = false; menuSeen = screen === 'menu' && !(Object.hasOwn(MODES, askedMode) && !dare && askedMode !== 'flame'); // a mode's link shows its card once the mode has loaded
 if (screen === 'menu') screenFocus('menu', ''); // round fourteen: the first screen starts on Play (show('menu') above was from 'menu' to itself)
 requestAnimationFrame(frame);
