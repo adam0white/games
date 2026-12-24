@@ -2,6 +2,7 @@ import { lab } from '../kit/lab.js';
 import { readJson, writeJson } from '../kit/save.js';
 import { screens } from '../kit/screens.js';
 import { settings } from '../kit/settings.js';
+import { resultCard } from '../kit/keys.js';
 import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
 import { playZoom } from '../kit/zoom.js';
 import { keyLine } from '../kit/keys.js';
@@ -82,6 +83,8 @@ const show = screens(['menu', 'options', 'help', 'game', 'end', 'roster', 'ride'
   $('caption').hidden = true;
   window.scrollTo(0, 0);
 });
+// Enter takes Forward, or Retry after a loss. A won daily or last line names no next step, so its card stays as it is.
+const endKeys = resultCard('end', () => screen !== 'end' ? null : !$('forward').hidden ? $('forward') : $('rideEnd').hidden ? $('retry') : null, { title: ['outcome'], text: ['report', 'lesson', 'award'] });
 const motion = () => !auto && data.motion === 'full' && draw;
 const keyFor = s => s.setup.puzzle || s.setup.day || String(s.setup.level);
 const best = s => data.best[keyFor(s)] || 0;
@@ -692,6 +695,7 @@ function finish(recovered = false) {
   // The big button was where these links are: a last tap to skip must not leave the game.
   $('moreEnd').inert = true; setTimeout(() => { $('moreEnd').inert = false; }, 900);
   tomorrow('#tomorrow', { on: Boolean(s.setup.day), zone: 'utc', day: s.setup.day, lang });
+  endKeys.shown();
 }
 let onward = false;
 function rideLine(saved) {

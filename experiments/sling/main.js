@@ -7,7 +7,7 @@ import { clubScore } from '../kit/club.js';
 import * as profile from '../kit/profile.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
-import { keyLine } from '../kit/keys.js';
+import { keyLine, resultCard } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js';
@@ -498,6 +498,8 @@ function events() {
 }
 
 // ---- The end of a garden
+// A won daily hides Next and has a name to type and a board: it is left as it is.
+const doneKeys = resultCard('done', () => screen === 'done' ? $('next') : null, { title: ['doneTitle'], text: ['stars', 'doneScore', 'doneHow', 'doneBest'] }); // kit/keys.js
 let doneInfo = null;
 // settle() keeps the result on the frame the garden ends; finish() shows it after the bloom (sweep 2026-12-02: a
 // Restart or a closed tab during the bloom lost a completed win).
@@ -537,6 +539,7 @@ function finish() {
     setTimeout(() => { el.classList.add('in'); if (i < stars && screen === 'done') fx('star', () => tone(note(4 + i * 2), 0.3, 0.06, 'triangle')); }, calm ? 0 : 180 + i * 220);
   }
   box.setAttribute('role', 'img'); box.setAttribute('aria-label', t('stars', { n: stars, max: 3 }));
+  doneKeys.shown();
   if (won && isDaily && s.seeds <= 999) loadBoard();
   else if (won && isDaily) $('boardStatus').textContent = t('over999');
 }

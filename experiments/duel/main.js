@@ -12,7 +12,7 @@ import { readJson, writeJson } from '../kit/save.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
 import { screens } from '../kit/screens.js';
-import { keyBoard, keyLine, keyAssist } from '../kit/keys.js';
+import { keyBoard, keyLine, keyAssist, resultCard } from '../kit/keys.js';
 import { lab } from '../kit/lab.js';
 import { hint } from '../kit/hint.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
@@ -477,7 +477,7 @@ function endRun() {
   $('re0').classList.remove('ready'); $('re0').textContent = tr('runAgain');
   $('half1').classList.add('ghost'); $('half0').classList.add('c0'); $('half0').classList.remove('c1');
   nextUp = null; ready = [false, true];
-  screen = 'end'; show('end');
+  screen = 'end'; show('end'); soloEnd();
   announce($('endT0').textContent);
   if (news.best || news.medal) { confetti = calm ? 40 : 160; burst(0); buzz([40, 40, 40, 40, 120]); feel('runBest', () => voice.win(), () => bump('#re0')); }
   else feel('runOver', () => voice.over(), () => bump('#re0'));
@@ -538,10 +538,17 @@ function endMatch() {
   confetti = calm ? 40 : 160; burst(w);
   feel('win', () => voice.win(), () => bump('#re0'));
   announce(solo ? $('endT0').textContent : tr('goodGame'));
+  if (solo) soloEnd();
   // Beating The Final gets a second burst and a fanfare of its own.
   if (solo && match.rank === FINAL && w === 0) { buzz([40, 40, 40, 40, 120]); setTimeout(() => { if (screen === 'end') { burst(0); feel('champion', () => voice.decider(), null); } }, 700); }
 }
 let nextUp = null; // after a ladder win: the rank the one-tap button plays next
+// One player at this device: Enter takes the bottom button. Two players, or a friend by link, each answer for themselves.
+const endKeys = resultCard('end', () => screen === 'end' && solo && !link ? $('re0') : null, { title: ['endT0'], text: ['score0', 'endL0', 'endN0'] }); // kit/keys.js
+function soloEnd() {
+  kb.held = false; kb.chargeAt = null; // the card may keep the key's release to itself, and a held Space would play on in the next duel
+  endKeys.shown();
+}
 function rematch(i) {
   if (screen !== 'end') return;
   if (link) { // my vote goes to the friend; the host starts the next match when both have voted

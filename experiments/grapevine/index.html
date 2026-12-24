@@ -221,7 +221,7 @@ import { readJson, writeJson } from '../kit/save.js';
 import { sharedDate, lineZone, SHARED_DAY_FROM } from '../kit/daily.js';
 import { sound, musicSwitch } from '../kit/audio.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
-import { keyBoard, keyFocus, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
+import { keyBoard, keyFocus, resultCard, arrow as arrowKey, nearest, ring } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { playZoom } from '../kit/zoom.js'; playZoom({ surface: '#c' }); // menus and text zoom, the play surface does not (WCAG 1.4.4; note #74)
 import { lab, agentRun } from '../kit/lab.js';
@@ -1524,6 +1524,7 @@ function showEnd() {
   strip.style.height = `${rows * ROW_H + 6}px`;
   const r = strip.getBoundingClientRect();
   strip.width = Math.round(r.width * dpr); strip.height = Math.round(r.height * dpr);
+  doneKeys.shown();
 }
 function score(got, total) { return word('progress', { got: number(got), total: number(total) }); }
 function labelledPicture(text, label) {
@@ -1785,6 +1786,7 @@ $('sendCard').addEventListener('click', async () => {
 
 // ---------------------------------------------------------------- menu, pause and cards
 const cards = screens(['menu', 'paused', 'done']);
+const doneKeys = resultCard('done', () => screen === 'done' ? $('next') : null, { title: ['doneTitle'], text: ['stars', 'doneLine', 'payoff'] }); // kit/keys.js
 function show(name) {
   screen = name; cards(name);
   updateBoardCue();

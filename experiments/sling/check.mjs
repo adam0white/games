@@ -144,7 +144,7 @@ async function run(test, phone) {
     contentType: 'text/javascript', body: "export { lab } from './lab.js?recorder'; export const agentRun = () => false;",
   }), { times: 1 });
   await menu(page);
-  assert.match(await page.textContent('#menu'), /The game lab records play/, 'the recording notice comes before play');
+  assert.ok(await page.locator('#menu').getByText('Play is recorded for the game lab').first().isVisible(), 'the recording notice comes before play');
   assert.equal(await page.locator('.kit-home-small').count(), 0, 'no link to the small games when the page was opened directly');
   assert.equal(await page.locator('#menu .kit-home-hub').count(), 1, 'opened directly: the menu links on to the other games');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'menu has no sideways scroll');
