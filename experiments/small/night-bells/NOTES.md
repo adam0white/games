@@ -98,6 +98,14 @@ No rule, level, daily or old key changes; `sim.js` is untouched and `bots.mjs` o
 - Vibration (pause card): with sound (as before) | on | off. On is the player's own word: it holds with Sound off and under reduced motion. The button is not shown where the browser has no vibration (Safari). The value at the start of a run is in its record as `buzz`. When storage refuses the write, the choice (this one, Ticking bells and the speed) holds for the page; a sync takes a stored value only when it has changed since the page last looked.
 - A mistimed tap says Early or Late (Erken, Geç) when the timing was the fault. "Mistimed" stays for another bell's turn, the wrong side of a handstroke, a top already rung, and taps near the middle of the swing: past halfway from the edge of the bell's timing window to 0.5 of a half swing, and never under 0.4 (a fixed 0.4 left almost no room late in Endless, where the window reaches 0.397). Same colour, sound and cost. Whether a mistimed tap should feel like a penalty is an open owner question.
 
+## 2026-12-24: which way the taps leaned (lab-c8ly)
+
+The result card shows a night's mistimed taps on one strip, on the scale of the glow, with one sentence: "5 of 7 mistimed taps came early. Wait for the glow." The idea in the bead was to replay one missed swing and offer that swing again. One swing is an accident and a night is a habit, so the card shows the habit; the replay and the repeated swing are not built.
+
+- `timing.js` (pure): a tap is its distance from the top in half-widths of the glow (-1 to 1 is the glow). Only taps whose timing was the fault count (`tapSide`); another bell's turn or a rung top does not. Under three of them the card says nothing. Three in four to one side is called a lean; less is given as two numbers.
+- No rule, save or key changes. A run's lab record gains `early` and `late` (counts), so a player's second try can be compared with the first.
+- Not known: whether a player who reads it does better. No person has played it.
+
 ### Tried and dropped
 
 - A line on a first daily win asking the player back tomorrow: the kit's "new daily in n hours" line already says it, and the Turkish card ran long at 320x568.
