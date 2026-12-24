@@ -13,6 +13,10 @@ export function dailyEvening(date) {
 export const GATE = Object.freeze({ x: 180, y: 118, width: 86 });
 export const PEN = Object.freeze({ left: 106, right: 254, top: 38, bottom: GATE.y });
 export const FIELD_BOTTOM = 500;
+// How far below a closed cross-gate sheep still wait at it, and how far a dog lying near settles them. Until 2026-12-23 these were 30
+// and 45: a flock of eight stands three rows deep, its back rows settled just outside the 30, and the gate never opened (playtest).
+export const GATE_REACH = 80;
+export const atGate = (gate, s) => s.y >= gate.y && s.y < gate.y + GATE_REACH && Math.abs(s.x - gate.x) < gate.width / 2;
 export const HOME_POINTS = 25;
 export const RESCUE_POINTS = 2500;
 export const HAZARD_TIME = 1.15;
@@ -510,7 +514,7 @@ function guideSheep(game, field, index, barriers, out) {
     }
   }
   const watch = game.terrain.gate;
-  if (watch && !watch.open && y >= watch.y && y < watch.y + 45 && dog.mode === 'hold' &&
+  if (watch && !watch.open && y >= watch.y && y < watch.y + GATE_REACH && dog.mode === 'hold' &&
       dogDistance < 120) {
     vx *= .13; vy *= .13;
     animal.panic = Math.max(0, animal.panic - TICK * 1.1);
@@ -685,8 +689,10 @@ export function step(game, dt, target = null) {
     game.minCalm = Math.min(game.minCalm, game.calm);
     const gate = game.terrain.gate;
     if (gate && !gate.open) {
-      const waiting = field.filter(s => s.y >= gate.y && s.y < gate.y + 30 && Math.abs(s.x - gate.x) < gate.width / 2);
-      const settled = waiting.length && waiting.every(s => s.grazing);
+      const waiting = field.filter(s => atGate(gate, s));
+      // Settled: the front row grazes, as before 2026-12-23, or half of all that wait do (one restless ewe at the back is no veto).
+      const front = waiting.filter(s => s.y < gate.y + 30), calm = waiting.filter(s => s.grazing).length;
+      const settled = waiting.length && ((front.length && front.every(s => s.grazing)) || calm * 2 >= waiting.length);
       // The gate hand needs both settled stock and a stationed dog before
       // stepping into the opening. A dog finishing a flank stays on its feet.
       const watching = game.dog.mode === 'hold' && Math.hypot(game.dog.x - gate.x, game.dog.y - gate.y) < 125;

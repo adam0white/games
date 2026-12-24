@@ -1,4 +1,5 @@
-// What the page pictures for the player at this moment. No page or sim imports, so the bots read the same answer.
+// What the page pictures for the player at this moment. No page imports, so the bots read the same answer;
+// the one sim import is the cross-gate's reach, so the ring and the rule cannot differ.
 //   cue(game) -> null or { kind, ... }
 //     'drag'    the first evening: a finger behind the flock, moving uphill; `from` is the rearmost sheep
 //     'outrun'  the bellwether grazes apart: flick towards `dir` (-1 left, 1 right)
@@ -8,6 +9,8 @@
 //               sheep: the dotted line starts at it, and the scripted players drive from behind it
 //     'hold'    sheep wait at the closed cross-gate: press and keep still at { x, y }
 //     'edge'    a sheep is on a bank: put the dog at { x, y }, on the far side of it
+import { atGate } from './sim.js';
+
 export const HOLD_BELOW = 57;
 export const EDGE_NEAR = 12;
 const leftEdge = y => 53 + 7 * Math.sin(y * 0.023) + 6 * Math.sin(y * 0.044 + 1.3);
@@ -28,8 +31,7 @@ export function atBank(game) {
 export function waiting(game) {
   const gate = game.terrain.gate;
   if (!gate || gate.open) return [];
-  return game.sheep.filter(s => s.status === 'field' && s.y >= gate.y && s.y < gate.y + 30 &&
-    Math.abs(s.x - gate.x) < gate.width / 2);
+  return game.sheep.filter(s => s.status === 'field' && atGate(gate, s));
 }
 
 // The sheep the drive starts from: the one farthest down the field.
