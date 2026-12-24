@@ -729,7 +729,7 @@ test('a tap and Tab leave the steering lesson open while real steering retires i
 });
 test('a held pause key toggles only on the first keydown', () => {
   let press;
-  const state = { mode: 'play', isPauseKey, addEventListener: (_, fn) => { press = fn; }, show: mode => { state.mode = mode; } };
+  const state = { mode: 'play', isPauseKey, movementKeys: new Set(['w']), addEventListener: (_, fn) => { press = fn; }, show: mode => { state.mode = mode; } };
   runInNewContext(section("addEventListener('keydown'", "addEventListener('keyup'"), state);
   press({ key: 'p' }); press({ key: 'p', repeat: true }); assert.equal(state.mode, 'paused');
   press({ key: 'p' }); assert.equal(state.mode, 'play');

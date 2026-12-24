@@ -1219,3 +1219,5 @@ Measured with three newcomer bots (60 seeds, 3 minutes, start as an Ant, decide 
 A player who does not yet turn away dies as often on Classic, so the hunt is not the cause there. That is still open: the game may need to teach "stay out of its sight" sooner. No person has played this change.
 
 `node --test experiments/ant-promotion/first-hunt.test.mjs` checks the wait, the pause after reaching level 4, and that hunts at level 4 come as before.
+
+`node bots.mjs 10 12`: careful bot on Wild, median highest level 7 always strong, 12 always fast, 16 always sneaky (6, 12 and 14 on 2026-12-05 at the same settings). Every section passed but one page test, "a held pause key", which also failed on main: its stand-in page lacked `movementKeys`. The stand-in now has it; that test was rerun alone.
