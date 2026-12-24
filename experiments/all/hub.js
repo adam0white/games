@@ -551,14 +551,14 @@ function drawCont() {
   contMore();
   const day = $('contDay'); if (day) { day.textContent = run >= 2 ? t('inARow', { n: run }) : ''; day.hidden = run < 2; }
 }
-// More games to the side: the row's end fades instead of cutting a name.
+// More games to the side: the row's end fades instead of cutting a name. A chip that only loses its padding is left as it is.
 function contMore() {
   const list = $('contList'); if (!list) return;
-  list.classList.toggle('more', list.scrollWidth - list.clientWidth - list.scrollLeft > 4);
+  list.classList.toggle('more', list.scrollWidth - list.clientWidth - list.scrollLeft > 20);
 }
 $('contList')?.addEventListener('scroll', contMore, { passive: true });
 addEventListener('resize', contMore);
-document.addEventListener('hub:stories', e => { storiesPlayed = e.detail; drawCont(); });
+document.addEventListener('hub:stories', e => { if (e.detail.join() === storiesPlayed.join()) return; storiesPlayed = e.detail; drawCont(); });
 // A press on a game link (a card, a Trailer slide, the Continue row) keeps when it was pressed in hub:opened: the only
 // evidence for the games served from another origin (Haul, Crumbwar) and for Exile. A swipe's cancelled click is not a press.
 document.addEventListener('click', e => {
