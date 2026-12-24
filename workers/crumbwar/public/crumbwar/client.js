@@ -158,7 +158,7 @@ const rankName = i => t('ranks')[i] ?? RANKS[i];
 // The card's text, the page title, the status line and the recording notice, drawn again after a language switch.
 // *x* in a table value is drawn bold.
 let status = null;
-function setStatus(key, vars) { status = key ? [key, vars] : null; $('status').textContent = key ? t(key, vars) : ''; }
+function setStatus(key, vars) { status = key ? [key, vars] : null; $('status').textContent = key ? t(key, vars) : ''; $('without-live').hidden = key !== 'blocked'; }
 let updateStore;
 try { updateStore = sessionStorage; } catch {}
 if (takeUpdateNotice(updateStore)) setStatus('updated');
@@ -214,6 +214,8 @@ function connect() {
   }
   const s = ws = new WebSocket(u); s.binaryType = 'arraybuffer';
   heard = performance.now();
+  let opened = false;
+  s.onopen = () => { opened = true; };
   s.onmessage = e => { if (s === ws) { heard = performance.now(); bytesIn += e.data.byteLength; receive(new P.Reader(e.data)); } };
   s.onclose = e => {
     if (s !== ws) return;
@@ -222,6 +224,7 @@ function connect() {
     if (e.code === UPDATE_CODE) return updated();
     const budget = budgetClose(e.code, e.reason);
     if (!budget && ![4001, 4003, ROOM_FULL_CODE, C.REPEATED_LAG_CODE].includes(e.code) && me && retries < 4) { say(t('reconnecting'), 60000); reconnectTimer = setTimeout(connect, 400 * 2 ** retries++); return; }
+    const neverOpened = !opened && !me;
     record.end(e.code === 4003 ? 'idle' : 'lost-connection');
     leaveSeat(); disablePlay(false);
     if (budget) setStatus(budget === 'budget-month' ? 'budgetMonth' : 'budgetDay');
@@ -231,7 +234,7 @@ function connect() {
       if (url.searchParams.has('room')) { url.searchParams.delete('room'); history.replaceState(history.state, '', url); }
       setStatus('roomFull');
     }
-    else if (e.code === 4003) setStatus('away'); else if (e.code === 1006 || !e.code) setStatus('unreachable'); else setStatus('disconnected', { code: e.code });
+    else if (e.code === 4003) setStatus('away'); else if (e.code === 1006 || !e.code) setStatus(neverOpened ? 'blocked' : 'unreachable'); else setStatus('disconnected', { code: e.code });
   };
 }
 
@@ -457,7 +460,7 @@ for (const button of plays) button.addEventListener('click', () => {
     avoid = ''; avoided = 0;
     redraw();
   }
-  button.after($('status'));
+  button.after($('status'), $('without-live'));
   connect();
 });
 
