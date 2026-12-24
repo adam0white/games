@@ -747,10 +747,6 @@ const GAMES = {
     await page.click('#boardPlay'); await endlessRun(); await sleep(300); assert.equal(await page.isVisible('#ask'), false, 'no second question after a no'); assert.equal((await saved())['lantern-asked'], '1', 'one question shown so far'); assert.equal(posts.length, 2, 'nothing is sent after a no'); assert.equal(starts.length, 1, 'and no ticket is asked for'); await page.click('#toMenu');
     await page.evaluate(() => { localStorage.removeItem('lantern-share'); localStorage.removeItem('lantern-board-id'); localStorage.removeItem('lantern-name'); }); await page.reload();
     await page.click('#endless'); await endlessRun(); assert.equal(await page.isVisible('#askYes'), true); await page.click('#askYes'); assert.match(await page.textContent('#askNote'), /Type a name first/); assert.equal(posts.length, 2, 'no name, nothing sent');
-    // Unanswered, the question comes three times in all, then stays away; the count is set back for the lines below.
-    await page.click('#toMenu'); await page.click('#endless'); await endlessRun(); assert.equal(await page.isVisible('#ask'), true, 'the third question');
-    await page.click('#toMenu'); await page.click('#endless'); await endlessRun(); assert.equal(await page.isVisible('#ask'), false, 'no fourth question');
-    await page.evaluate(() => localStorage.removeItem('lantern-asked')); await page.click('#toMenu'); await page.click('#endless'); await endlessRun();
     await page.fill('#askName', 'Rio'); await page.click('#askYes'); await until(page, () => /Your next run goes up/.test(document.querySelector('#sub').textContent), 'the card says the next run goes up'); assert.equal(posts.length, 2); assert.equal(starts.length, 1); assert.equal(await page.isVisible('#ask'), false); assert.equal((await saved())['lantern-share'], '1');
     await page.click('#toMenu'); await openBoard(); await page.uncheck('#share'); for (let i = 0; i < 40 && posts.length < 3; i++) await sleep(50); assert.equal(posts.length, 3); await page.click('#board .back');
     await page.evaluate(() => localStorage.setItem('lantern-name', 'Rio <b>river</b')); // as the lines below expect
@@ -2685,6 +2681,15 @@ const GAMES = {
     assert.deepEqual(await heart('#play', 3), { hearts: 3, fed: true, taken: 0, say: 'Your hearts are full: it feeds the flame' });
     assert.deepEqual(await heart('#play', 1), { hearts: 2, fed: false, taken: 0, say: 'A heart: one more life' });
     assert.deepEqual(await heart('#endless', 3), { hearts: 3, fed: false, taken: 0, say: 'Your hearts are full' });
+    // Unanswered, the board question comes on three endless result cards, then stays away. The page still asks for nothing on a first run.
+    const asked = [];
+    for (let i = 0; i < 4; i++) {
+      await page.evaluate(() => { const s = window.lanternSim(); s.extra = 30; s.light = 0.0001; s.warm = 0; });
+      await until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, 'an endless run ends', 15000);
+      asked.push(await page.isVisible('#ask'));
+      if (i < 3) { await page.click('#toMenu'); await page.click('#endless'); await until(page, () => window.lanternState().playing && window.lanternSim().y > 0.3, 'another run', 12000); }
+    }
+    assert.deepEqual(asked, [true, true, true, false], 'three questions at most');
   },
   // The flame-light experiment (2026-12-01, lantern NOTES "Experiment: the flame is your light"), only by link: ?light=flame makes the
   // lit route end where the flame's light ends, &pulse=1 adds a button that spends flame to light far ahead. Without the link nothing changes.
