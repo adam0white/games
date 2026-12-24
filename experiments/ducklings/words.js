@@ -357,7 +357,7 @@ export const tables = {
     next: 'Sonraki · {n}',
     notice: 'Oyun laboratuvarı bu oturumu kaydeder, bu cihazdaki diğer laboratuvar kayıtlarınla ilişkilendirir ve 180 gün saklar. Kaydı duraklatma menüsünden kapatabilirsin.',
     privacy: 'Gizlilik',
-    record: 'Bu oyunu kaydet',
+    record: 'Bu oyunu oyun laboratuvarı için kaydet',
     notes: 'Notlar',
     hint: 'Basılı tut, sürükle',
     firstTap: 'Yuvaya dokun. Yön vermek için sürükle.',

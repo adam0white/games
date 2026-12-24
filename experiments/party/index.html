@@ -51,7 +51,7 @@
   </div>
   <!-- Everything current, one screen (owner, 2026-12-16: "Change the News to be a better hub", "friend groups, news, and
        what else"): the river everyone shares, four tiles that say how things stand, and the news. A tile opens its part in
-       a sheet (party.js; the dialogs below); With a friend opens that view of Pocket. -->
+       a sheet (party.js; the dialogs below). -->
   <section id="river" class="river" aria-labelledby="h-river">
     <div class="river-card"><div class="river-copy"><h2 id="h-river">Light the long river</h2></div><a class="river-go" href="/lantern/">Play Lantern</a></div>
   </section>
@@ -59,7 +59,7 @@
     <a class="tile" href="#clubs" id="t-clubs" aria-haspopup="dialog"><span class="tile-art" aria-hidden="true"></span><b data-i18n="clubsTitle">Your clubs</b><span class="tile-line" id="clubsLine"></span></a>
     <a class="tile" href="#tables" id="t-tables" aria-haspopup="dialog"><span class="tile-art" aria-hidden="true"></span><b data-i18n="boards">Today's scores</b><span class="tile-line" id="tablesLine"></span></a>
     <a class="tile" href="#shelf" id="t-shelf" aria-haspopup="dialog"><span class="tile-art" aria-hidden="true"></span><span class="tile-stickers" id="tileStickers" aria-hidden="true"></span><b data-i18n="shelf">Sticker book</b><span class="tile-line" id="shelfTileLine"></span></a>
-    <a class="tile" href="/small/#together" id="t-together"><span class="tile-art" aria-hidden="true"></span><b data-i18n="together">With a friend</b><span class="tile-line" id="togetherLine"></span></a>
+    <a class="tile" href="#together" id="t-together" aria-haspopup="dialog"><span class="tile-art" aria-hidden="true"></span><b data-i18n="together">With a friend</b><span class="tile-line" id="togetherLine"></span></a>
   </div>
   <section class="just" aria-labelledby="h-just">
     <div class="just-head"><h2 id="h-just" data-i18n="newsTitle">What's new</h2><a class="all-news" href="#news" id="t-news" aria-haspopup="dialog"></a></div>
@@ -104,6 +104,13 @@
     <p id="shelfLine" class="shelf-line"></p>
     <a id="shelfBadges" class="all-news" href="/#badges" data-i18n="badges">Badges</a>
     <ul id="stickers" class="stickers"></ul>
+  </div>
+</dialog>
+<dialog class="sheet" id="togetherSheet" aria-labelledby="h-togetherSheet">
+  <div class="sheet-head"><h2 id="h-togetherSheet" data-i18n="together">With a friend</h2><button type="button" class="sheet-x" data-i18n="close">Close</button></div>
+  <div class="sheet-body">
+    <section aria-labelledby="h-phone"><h3 id="h-phone" data-i18n="onePhone">On one phone</h3><p class="quiet" data-i18n="onePhoneHow">Sit side by side and share the screen.</p><ul id="phoneGames" class="pals"></ul></section>
+    <section aria-labelledby="h-link"><h3 id="h-link" data-i18n="byLink">Each on your own phone</h3><p class="quiet" data-i18n="byLinkHow">Open the game, make an invite there and send your friend the link or the room code.</p><ul id="linkGames" class="pals"></ul></section>
   </div>
 </dialog>
 <script type="module" src="/party/party.js"></script>

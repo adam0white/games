@@ -153,7 +153,7 @@ export const tables = {
     privacy: 'Gizlilik',
     recordingOn: 'Oyun laboratuvarı bu oturumu kaydeder, bu cihazdaki diğer laboratuvar kayıtlarınla ilişkilendirir ve 180 gün saklar. Kaydı mola ekranından kapatabilirsin.',
     recordingOff: 'Oyun kaydı kapalı.',
-    recordingToggle: 'Bu oyunu laboratuvar için kaydet',
+    recordingToggle: 'Bu oyunu oyun laboratuvarı için kaydet',
     notes: 'Notlar',
   },
 };

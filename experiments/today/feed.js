@@ -20,7 +20,7 @@ export function atom(news, { site = SITE } = {}) {
   <title>New at Pocket Picnic Party</title>
   <subtitle>New games and changes to the browser games.</subtitle>
   <link rel="self" type="application/atom+xml" href="${site}/feed.xml"/>
-  <link rel="alternate" type="text/html" href="${site}/today/"/>
+  <link rel="alternate" type="text/html" href="${site}/party/#news"/>
   <author><name>Pocket Picnic Party</name></author>
   <updated>${esc(updated)}</updated>
 ${items.map(entry).join('\n')}

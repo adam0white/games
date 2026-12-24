@@ -378,7 +378,7 @@ for (const lang of ['en', 'tr']) {
     globalThis.fetch = async url => Response.json(url.includes('/club/')
       ? { members: 2, rows: [{ g: 'lantern-daily', n: 'X', s: 1 }] } : { boards: [] });
     document.querySelector = get;
-    for (const id of ['newsSheet', 'clubsSheet', 'shelfSheet', 'tablesSheet']) get(id).querySelector = get;
+    for (const id of ['newsSheet', 'clubsSheet', 'shelfSheet', 'tablesSheet', 'togetherSheet']) get(id).querySelector = get;
     await import(new URL('party/party.js?load=' + ++load, pages));
     await tick();
     assert.deepEqual(window.partyState().clubs.clubs.map(c => c.rows), [1, 1]);

@@ -12,7 +12,7 @@ const stub = source => 'data:text/javascript,' + encodeURIComponent(source);
 const visual = {
   '/all/top.js': stub('export const topBar = () => ({ draw() {} });'),
   '/you/offline.js': stub('export const offlineLine = () => "Offline";'),
-  '/all/site.js': stub('export const privacyHref = () => "/about/";'),
+  '/all/site.js': stub('export const privacyHref = () => "/about/"; export const siteName = () => "Pocket Picnic Party";'),
   '/today/art.js': stub('export const artFrame = doc => doc.createElement("span"); export function fillArt() {}'),
 };
 registerHooks({ resolve(spec, context, next) {
