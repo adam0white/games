@@ -134,3 +134,17 @@ New storage keys: the four above, `pitch:stats` (`{chain, top, stars}`), `pitch:
 - Sound was not heard (the machine's audio device raised errors throughout).
 - Keyboard play of a keeper's page, two players on a non-classic pitch, and pages 2 to 8 in the browser: not run (pages 2 to 8 are checked in Node only).
 - Firefox and WebKit: not run this round.
+
+## 2026-12-24: finish my move (`finish.js`, lab-e07w)
+
+After a bot match the end card offers "Send best goal". The link holds the position before that goal and the goal itself. A friend opens it on a card (the recording notice is there before the first line), gets the same position, and must score in one turn.
+
+- **Which goal.** Only the player's own goal in a bot match, of three lines or more, and only when no goal of one or two lines existed. The hardest one of the match is sent (`betterGoal`). Otherwise there is no button.
+- **How often** (300 sheets a pairing on the classic pitch, bots playing both sides, so not a measure of people): 21 of 165 goals (bot 0 v 0), 133 of 290 (3 v 0), 73 of 300 (6 v 2), 149 of 263 (6 v 5).
+- **The link is untrusted.** Every line is checked with the rules, only the game's own pitch sizes are taken, and 400 lines is the most. Anything else opens a card that says the link is broken.
+- **The friend's way** is never shown unasked, and the pointing finger avoids its first line. After three misses "Show me" appears in the corner. The result picture draws it in pencil when the player went another way.
+- **Pass it on** sends the same position. The finish in it is the player's when it was shorter.
+- Nothing is saved, and no match, puzzle or ladder count moves.
+- `node check.mjs chromium --finish-only` runs just these steps.
+
+Left out: goals from friends' tables and two-player matches, and the same idea in other games (still on lab-e07w). No person has played it.
