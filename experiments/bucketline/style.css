@@ -57,6 +57,7 @@ canvas{display:block;width:100%;aspect-ratio:3/2;height:auto}
 .flat .hot.danger::before{content:'▲▲▲'}
 .flat .hot[data-scorched=true]::before{content:'▲▲▲▲▲';font-size:10px}
 #problem,#report,#lesson,#award{text-align:center;display:block;margin:8px 0;line-height:1.38}
+#report{display:list-item;list-style-position:inside}
 #notice,footer{font-size:13px;text-align:center;margin-top:10px}
 a{color:var(--foam)}
 body:not([data-screen=menu]) h1{font:850 18px/1.23 system-ui;letter-spacing:-.025em}
@@ -161,7 +162,7 @@ body[data-look=dusk] .story{background:#27263e;color:var(--paper);box-shadow:ins
 #map b{font:700 16px/1.1 Georgia,serif}
 #map button{display:grid;place-content:center;justify-items:center;padding:2px;line-height:1.05;font-variant-numeric:tabular-nums;border:0;box-shadow:none;background:#1c3641}
 #map button[aria-pressed=true]{background:var(--amber);color:#301f20}
-#map button[data-status=shut][aria-pressed=false]{background:none;color:#8fa6ad}
+#map button[data-status=shut][aria-pressed=false]{background:none;color:#a9c0c6}
 #map button[aria-pressed=true] span{color:#6a4300}
 #map p{grid-column:1/-1;margin-top:6px;font-size:14px;text-align:center;color:#c9dde0}
 #map span{display:block;font-size:11px;color:var(--amber);letter-spacing:.06em}

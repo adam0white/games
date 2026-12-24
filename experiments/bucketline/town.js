@@ -98,7 +98,7 @@ export function changes(t,result,{moods,beats,fallen},away=false,close=true) {
   }
   for (const [i,events] of result.facts.entries()) {
     const lines=[];
-    for (const key of ['home','goat','kept','broken','override','rescue','collapse']) {
+    for (const key of ['home','goat','scorch','shed','kept','broken','override','rescue','collapse']) {
       if (events[key]) lines.push(tally(t,key,events[key]));
     }
     if (close && result.delta[i]) lines.push(t('closer',{n:signed(result.delta[i])}));
@@ -183,8 +183,8 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
   function action(id,i,parent=panel) {
     const b=button(parent,'do'+id,t(id),()=>buy(id,i));
     b.disabled=over || !allowed(v,id,i,legacy);
-    // What a neighbour cannot be offered now is left out. Works stay, with their price.
-    b.hidden=b.disabled && (i!==undefined || id==='drill' && !v.drill);
+    // What a neighbour cannot be offered now is left out. Works and the drill stay, with their price.
+    b.hidden=b.disabled && i!==undefined;
     if (i!==undefined) {
       b.textContent=id==='thanks'?t(id):t(id+'Title')+' · '+t('once');
       const lines=[];
@@ -310,7 +310,7 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
     // On the first visits thanks shows only where it does something.
     const opens=stories[tab].some(([key])=>key==='thanks') && !p.events.thanks;
     if (v.helpers.includes(tab) && (show.trust || v.debt.includes(tab) || opens)) action('thanks',tab);
-    if (!over && !v.evenings && !v.favours.includes(tab)) add(panel,'p',t('noEvenings'));
+    if (!over && !dry && !v.evenings && !v.favours.includes(tab)) add(panel,'p',t('noEvenings'));
     const pages=chapters(p,tab);
     add(panel,'h3',t('stories')+' · '+pages.length+'/4');
     // A page opened just now is already at the top of the screen.

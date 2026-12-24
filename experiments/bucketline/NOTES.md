@@ -40,13 +40,22 @@ Only what can be pressed has an edge, and one amber button leads each screen. No
 - **Map.** The three goals are listed here and in Pause during a fire, and no longer in the village. Stars show only on won fires. A dim number is locked. Gear and replays live in Settings.
 - **Village.** A neighbour's row has a name, a line, trust and one tag. Closeness is on their page and in the row's spoken label. One hint a visit, in this order: a new part, trust in a saved fire, evenings to spend, a free thank-you. The first watch explains its trust on its own page. What a neighbour cannot be offered now is left out. The main button is amber when no evening is left.
 - **Result.** "Back in the village" has one row for each neighbour whose home, goat, trust or closeness changed, and is absent when nothing did. Points and the river count fold away.
-- **Settings.** In a fire it opens with the place, what wins and the goals. The rules fold under "How it works".
+- **Settings.** In a fire it opens with the place, what wins and the goals. The rules fold under "How it works". "Skip tips" lives here too, on the two guided fires, so the fire screen has one button fewer.
 
 Found while playing it by keyboard and with Reduced motion on:
 
 - A picked neighbour's button jumped to the corner of the map for a fifth of a second: the kit's pulse sets `transform`, which also places the button. The pulse is gone, and the walk to the well answers the tap.
 - Resume measures the fire screen again, so a phone turned while paused no longer keeps the old layout.
+- `?auto=1` can show a black ground for some seconds: the bot fills the main thread between two frames. The test run only. A person's first tap, half a second after loading, draws the ground.
 - Turkish: the first tab is "Yangınlar". "Köyler" beside "Köy" read as the same tab.
+
+A review of the calm screens put back what they had lost by mistake:
+
+- A shed pulled down and scorched eaves are named in the result rows, because both leave a repair to decide on.
+- The drill stays in Works when it cannot be bought, like the buildings.
+- A season neighbour no longer says that evenings come after campaign fires.
+- New gear says where to put it on. The points line shows that it opens.
+- White on the red heat number, and a locked fire's number, now reach 4.5:1 (computed from the colours).
 
 ## Presentation · round three
 

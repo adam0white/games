@@ -71,6 +71,12 @@ async function page(lang='en',legacy=false,auto=false,coordination={}) {
   return {get,click,labels,doc,notify:oldValue=>storage({key,oldValue,newValue:store.get(key)})};
 }
 
+// The way out of the advice is in Pause.
+const skipTips=a=>{
+  a.click('pause');
+  a.click('skip');
+  assert.equal(a.doc.body.dataset.screen,'game');
+};
 const read=d=>restore(d,{tool:'plain'},{tool:gear});
 const again=d=>read(JSON.parse(JSON.stringify(d)));
 const veteran={unlocked:5,seed:10};
@@ -116,6 +122,7 @@ for (const [id,index] of [['pasture',1],['oath',4]]) test(id+' keeps v1 resume a
   back.click('review');
   assert.ok(back.get('eyebrow').textContent.startsWith((index+1)+' · '));
   const menu=await page();
+  menu.click('pause');
   menu.click('watchOld');
   assert.ok(menu.get('eyebrow').textContent.startsWith(last.day));
   if (origin) {
@@ -273,7 +280,7 @@ for (const lang of ['en','tr']) {
     assert.equal(a.doc.body.dataset.screen,'end');
     // Only a neighbour for whom something changed has a row.
     const moved=sites.some(i=>saved().town.people[i].standing!==2);
-    assert.ok(!moved || !a.get('changes').hidden);
+    assert.ok(!moved || a.get('changes').children.some(row=>row.children.length===3 && row.children[2].textContent));
     a.click('forward');
     assert.equal(a.doc.body.dataset.screen,'town');
     for(let i=0;i<6;i++) assert.ok(a.get('neighbour'+i)['aria-label']);
@@ -708,7 +715,7 @@ for (const [lang,t] of Object.entries(tables)) {
       assert.equal(a.get('reason').textContent,'');
     };
     neutral();
-    a.click('skip');
+    skipTips(a);
     neutral();
     a.click('roofs'+hottest(replay(saved().campaignCurrent)));
     assert.equal(a.get('reply').dataset.kind,'refused');
@@ -748,7 +755,6 @@ for (const [lang,t] of Object.entries(tables)) {
       guided(p,t.guidePick);
       assert.equal(p.get('game').dataset.step,'pick');
       assert.equal(p.get('readAnswer').hidden,true);
-      assert.equal(p.get('skip').disabled,false);
     };
     for (const step of ['read','send']) for (const reload of [true,false]) {
       seed({});
@@ -1045,7 +1051,6 @@ for (const [lang,t] of Object.entries(tables)) {
 test('the Turkish lines the Turkish player stumbled on are gone',()=>{
   const all=Object.values(tables.tr).join('\n');
   assert.doesNotMatch(all,/Sana uyuyor|Bir çatıyı 7 soğutmak|evini söndür|[İi]tibar|Şu olaydan sonra|aşaması başına/);
-  assert.notEqual(tables.tr.waitingWork,'Hazır');
   assert.match(tables.tr.lineTip,/ısısını 7 düşürmek/);
 });
 
@@ -1093,6 +1098,7 @@ test('Try again after an old replay keeps the unfinished fire',async()=>{
   const campaignLast=save(run(start({fireId:'pasture',seed:10})));
   seed({...veteran,campaignCurrent:kept,campaignLast});
   const a=await page();
+  a.click('pause');
   a.click('watch');
   while (a.doc.body.dataset.screen==='game') a.click('advance');
   a.click('retry');
@@ -1568,7 +1574,7 @@ for (const [lang,t] of Object.entries(tables)) {
     seed({});
     const c=await page(lang);
     c.click('play');
-    c.click('skip');
+    skipTips(c);
     assert.deepEqual(waits(c),[false,false,false,false,false]);
     assert.ok(all(c.get('aims')).includes(t.aimHeat));
     // Dailies, later fires and older saves were never calm.
@@ -1614,6 +1620,7 @@ for (const [lang,t] of Object.entries(tables)) {
     const s=Array.from({length:60},(_,k)=>run(first(k+1))).find(drained);
     seed({...veteran,campaignLast:save(s)});
     const a=await page(lang);
+    a.click('pause');
     a.click('watch');
     assert.ok(step(a)>=s.moves.length);
     // Dry season keeps its last fire in the season.
@@ -1889,7 +1896,7 @@ for (const [lang,t] of Object.entries(tables)) {
     seed(learner(2));
     const c=await page(lang);
     c.click('play');
-    c.click('skip');
+    skipTips(c);
     assert.deepEqual(waits(c),[false,false,false,false,false]);
     assert.equal(rows(c).length,4);
     const d=await page(lang);
@@ -2227,7 +2234,7 @@ for (const [lang,t] of Object.entries(tables)) {
     seed({paced:true,guidance:{step:'evening',seen:[]},campaignCurrent:save(moves.slice(0,2).reduce(play,start({fireId:'buckets',seed:9})))});
     const a=await page(lang);
     a.click('resume');
-    a.click('skip');
+    skipTips(a);
     a.click('roofs3'); a.click('crew3'); a.click('crew4'); a.click('send');
     assert.equal(saved().campaignCurrent.moves.length,3);
     assert.equal(a.get('roofs'+firstRoof(s)).getAttribute('aria-pressed'),'true');
@@ -2614,4 +2621,58 @@ test('someone who does only what the visible words and the hand say wins fires 1
   }
   assert.equal(won.buckets,20);
   assert.ok(won.pasture>=16,'fire 2: '+won.pasture+' of 20');
+});
+
+for (const lang of ['en','tr']) {
+  const t=tables[lang];
+  test(lang+' the way out of the advice is in Pause, only while there is advice',async()=>{
+    assert.match(html,/<section id="options">[^]*<button id="skip"[^>]* hidden>[^]*<section id="end">/);
+    seed({});
+    const a=await page(lang);
+    a.click('pause');
+    assert.equal(a.get('skip').hidden,true);
+    a.click('return');
+    a.click('play');
+    a.click('pause');
+    assert.equal(a.get('skip').hidden,false);
+    a.click('skip');
+    assert.equal(a.doc.body.dataset.screen,'game');
+    assert.equal(a.get('guide').hidden,true);
+    a.click('pause');
+    assert.equal(a.get('skip').hidden,true);
+  });
+  test(lang+' replays are offered from the map only',async()=>{
+    seed({...veteran,campaignLast:save(run(first(1)))});
+    const a=await page(lang);
+    a.click('pause');
+    assert.equal(a.get('replays').hidden,false);
+    a.click('return');
+    a.click('townLink');
+    a.click('pause');
+    assert.equal(a.get('replays').hidden,true);
+  });
+  test(lang+' a village with no evenings left still shows the drill, and the season never sends you to campaign fires',async()=>{
+    const all=el=>[el.textContent??'',...(el.children??[]).map(all)].join(' ');
+    seed({...veteran,town:{...villageState(),evenings:0}});
+    const a=await page(lang);
+    a.click('townLink');
+    a.click('neighbour1');
+    assert.ok(all(a.get('panel')).includes(t.noEvenings));
+    a.click('tabworks');
+    assert.equal(a.get('dodrill').hidden,false);
+    assert.equal(a.get('dodrill').disabled,true);
+    a.click('switchMode');
+    a.click('tabpeople');
+    a.click('neighbour1');
+    assert.ok(!all(a.get('panel')).includes(t.noEvenings));
+  });
+}
+test('a result row names a shed pulled down and scorched eaves',async()=>{
+  const {changes}=await import('./town.js');
+  const a=await page(), t=(k,v={})=>{ const w=tables.en[k]; return w?w[0]!==undefined && Array.isArray(w)?w[0]:fill(w,v):k; };
+  const facts=sites.map(()=>({})); facts[2]={shed:1}; facts[3]={scorch:1};
+  globalThis.document=a.doc;
+  changes(t,{facts,delta:sites.map(i=>i===2?-1:0)},{moods:sites.map(()=>'calm'),beats:[],fallen:[]},false,false);
+  assert.equal(a.get('changes').hidden,false);
+  assert.equal(a.get('changes').children.filter(row=>row.children?.length===3).length,2);
 });

@@ -35,7 +35,7 @@
 .roof{position:absolute;left:0;top:0;width:124px;display:grid;justify-items:center;gap:3px;transform:translate(calc(var(--x) - 50%),calc(var(--y) - 14px))}
 .heat{width:min(104px,calc(var(--column) - 8px));height:26px;display:flex;align-items:center}
 .heat b{position:relative;z-index:1;flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2.5px solid var(--deep);background:#ffb52e;color:#2b1620;font:900 16px/1 system-ui;font-variant-numeric:tabular-nums;--deep:#2b1620}
-[data-kind=hard] .heat .now{background:#ee3a24;color:#fff}
+[data-kind=hard] .heat .now{background:#d2361a;color:#fff}
 [data-kind=cold] .heat .now{background:#e9f3ee}
 .track{position:relative;flex:1;height:14px;margin:0 -5px;border:2.5px solid #2b1620;border-radius:3px;background:#fff5db;overflow:hidden}
 .track i{position:absolute;top:0;bottom:0}
@@ -48,7 +48,7 @@
 .wreck svg{display:block}
 .heat:has(.then:not([hidden])) .wreck{display:none}
 .then[data-way=less]{background:#8ff0d3!important;color:#0d3a36!important}
-.then[data-way=more]{background:#ee3a24;color:#fff!important}
+.then[data-way=more]{background:#d2361a;color:#fff!important}
 [data-falls=true] .heat{animation:shake .5s infinite alternate}
 @keyframes shake{0%,60%{transform:none}70%{transform:rotate(-2.5deg)}85%{transform:rotate(2.5deg)}}
 .sparks{display:grid;justify-items:center;gap:2px}
@@ -163,7 +163,6 @@
 #send:disabled{background:#2a3f46;border-color:transparent;color:#a9bfc2;box-shadow:none}
 [data-ready=true] #send{animation:ready 1.1s ease-in-out infinite alternate}
 @keyframes ready{to{box-shadow:0 2px #081c25,0 0 0 5px #ffce6944}}
-#skip{position:absolute;right:0;top:-66px;display:none}
 
 @media(orientation:landscape) and (max-height:570px) and (min-width:560px){
   [data-screen=game] main{flex-direction:row;max-width:none}

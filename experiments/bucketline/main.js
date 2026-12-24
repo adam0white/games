@@ -419,6 +419,9 @@ function pause() {
   $('return').focus?.({preventScroll:true});
   preferences();
   $('leave').hidden=previous!=='game';
+  // The first fires stay clear of it. Ending the advice is one tap away here.
+  $('skip').hidden=previous!=='game' || !guiding || !coach.step || coach.step==='done';
+  $('closeRule').hidden=!parts(data).watch;
   $('replays').hidden=previous!=='menu' || $('watch').hidden && $('watchOld').hidden;
   text('leave',t(film?'menu':'leave'));
   text('return',t(previous==='game'?'resume':'close'));
@@ -664,9 +667,8 @@ function showGuide() {
   const plan=guiding && pair.length===size()?dispatch(state,order(),replies):undefined;
   const prompt=guiding?coach.prompt(state,pair,speaker,replies,t,plan,post,call):'';
   $('guide').hidden=!prompt;
-  $('skip').disabled=$('readAnswer').disabled=false;
+  $('readAnswer').disabled=false;
   $('readAnswer').hidden=coach.step!=='read';
-  $('skip').hidden=!prompt;
   text('prompt',prompt);
   $('game').dataset.step=prompt?coach.step:'';
 }
@@ -681,8 +683,8 @@ $('readAnswer').onclick=()=>{
 $('skip').onclick=()=>{
   coach.skip();
   rememberTips();
-  // Everything appears at once, in the space it already had.
-  renderOrder();
+  // Back to the fire, which draws itself again without the advice.
+  resume();
   $('roofs'+post).focus?.({preventScroll:true});
 };
 addEventListener('pagehide',rememberTips,true);
@@ -865,7 +867,7 @@ function scene(plan,preview) {
   const ids=pair.toSorted((a,b)=>a-b), done=i=>plan?.actions[ids.indexOf(i)] ?? replies[i].action;
   let point;
   // Fire 2 opens on the goat, so the hand shows the roof and then its owner.
-  if (guiding && !pass && (s.fireId==='buckets'?s.turn<2:!s.turn)) {
+  if (guiding && coach.step!=='done' && !pass && (s.fireId==='buckets'?s.turn<2:!s.turn)) {
     if (!asked && s.heat.some(burning)) point={roof:post};
     else if (asked && pair.length<2) {
       // Someone from the pair the guide would praise, so it never has to take a pick back.
@@ -1148,6 +1150,8 @@ function finish() {
   const summary=t('result',{points:score(s)})+' · '+t('best',{n:best(s)});
   text('report',dry ? t('survived',{n:result?.survived??tonight(data,true).survived,best:data.ledger.dryBest})
     : summary);
+  // Dry season has no sum to open.
+  $('report').tabIndex=dry?-1:0;
   text('lesson',t('damage',{n:s.damage,trust:s.trust.reduce((a,b)=>a+b)*5,water:s.water*3,
     saved:(6-losses(s))*200, win:s.outcome==='won'?1000:0, time:15*(LIMIT-s.turn)}));
   goalList('results',s,earned(s),!replaying && result?.first);
