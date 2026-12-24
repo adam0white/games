@@ -466,7 +466,7 @@ function render() {
     const { adds } = can[pick][job], unsafe = danger(view, job);
     const b = button('job-' + job, t(job + 'Short'), job === 'camp' ? c.energy < 5 ? t('gainRest', { n: Math.min(5 - c.energy, s.setup.gear === 'cook' ? 3 : 2) }) : '☾ 0' : !adds ? '0' : job === 'shore' ? t('gainBrace') : job === 'haul' ? t('gainRails', { n: adds }) : '+' + adds, o.job === job, () => setJob(job));
     // A hurt crew keeps the row, greyed, so that nothing on the screen moves under a finger.
-    b.disabled = Boolean(c.hurt);
+    if (c.hurt) b.disabled = true;
     b.className = (unsafe ? 'unsafe' : '') + (adds || job === 'camp' ? '' : ' none');
     b.setAttribute('aria-label', [t(job), b.lastChild.textContent, unsafe && t('unsafe')].filter(Boolean).join(', '));
     return b;

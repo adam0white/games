@@ -114,6 +114,7 @@ async function send(v, watch) {
   await page.waitForTimeout(550);
   await press(v, 'send');
   await page.waitForFunction(() => document.body.classList.contains('night'), null, { timeout: 15000 });
+  assert.equal(await page.evaluate(() => document.body.classList.contains('night') ? document.querySelectorAll('#jobs button:enabled').length : 0), 0, `${v.name}: jobs can be changed while the night plays`);
   if (watch) {
     const told = new Set();
     let mid = false;
