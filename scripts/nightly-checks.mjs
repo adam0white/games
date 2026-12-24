@@ -54,7 +54,7 @@ export const CHECKS = [
   ['experiments/threecrowns/puzzles.check.mjs', []], // no browser
   ['experiments/threecrowns/page.check.mjs', []], // no browser
   ['experiments/shadow/check.mjs', []], // no browser
-  ['experiments/substitute/check.mjs', []], // no browser
+  ['experiments/substitute/check.mjs', [], [], 1200], // no browser; 538 s on a hosted runner (2026-12-24)
   ['experiments/substitute/v3.check.mjs', [], [], 1500], // no browser: the rules; 524 s on a hosted runner under rules 6 (2026-12-24)
   ['experiments/substitute/path.check.mjs', [], [], 2400], // no browser: matches and lessons; 10.5 minutes on a hosted runner under rules 6 (2026-12-24)
   ['experiments/substitute/moments.check.mjs', []], // no browser, 40 s
