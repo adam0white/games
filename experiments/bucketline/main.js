@@ -540,7 +540,7 @@ function toggle(i) {
   asked=true;
   looked=i;
   renderOrder();
-  cue(replies[i].action===replies[i].plan?'select':'answer',motion()?$('crew'+i):null);
+  cue(replies[i].action===replies[i].plan?'select':'answer');
 }
 function order() {
   const [a,b,c]=pair.toSorted((x,y)=>x-y);
