@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createContext, runInContext } from 'node:vm';
 import * as sim from '../experiments/small/night-bells/sim.js';
+import * as timing from '../experiments/small/night-bells/timing.js';
 import { dayCard, dayLabel as cardDayLabel } from '../experiments/kit/daycard.js';
 
 const read = name => readFileSync(new URL('../experiments/' + name, import.meta.url), 'utf8');
@@ -25,7 +26,7 @@ function page(disk, day = '', lang = 'en') {
     return elements.get(id);
   };
   const context = createContext({
-    ...sim, dayCard, cardDayLabel, URLSearchParams, performance, window, structuredClone,
+    ...sim, ...timing, dayCard, cardDayLabel, URLSearchParams, performance, window, structuredClone,
     Date: class extends Date { constructor(value = now + 'T12:00:00Z') { super(value); } },
     location: { search: '?day=' + day + '&lang=' + lang, host: 'localhost', pathname: '/small/night-bells/' },
     localStorage: { getItem: key => disk.get(key), setItem: (key, value) => disk.set(key, value) },
