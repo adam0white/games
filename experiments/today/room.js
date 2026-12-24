@@ -2,6 +2,7 @@
 import { ROOM_GAMES, labelWords, setTable, removeTable } from './clubroom.js';
 import { clubs } from '../kit/club.js';
 import { newCode } from '../kit/room.js';
+import { lendLabel } from '../kit/my-name.js';
 import { fnv1a } from '../kit/seed.js';
 import { settings } from '../kit/settings.js';
 import { read, write } from '../kit/save.js';
@@ -49,6 +50,13 @@ function renderResidents(doc, picks, { t, num, lang, link }) {
   return block;
 }
 
+// Lab options in this page's own address go along to the game (docs/agent-play.md), so an agent's run stays marked as one.
+const LAB = ['labRunSource', 'labNoAutoPause', 'keys', 'hint'];
+export function withLab(href, search = globalThis.location?.search ?? '') {
+  const from = new URLSearchParams(search), add = LAB.filter(k => from.has(k)).map(k => `${k}=${encodeURIComponent(from.get(k))}`);
+  return add.length ? href + (href.includes('?') ? '&' : '?') + add.join('&') : href;
+}
+
 function age(t, now, { t: word, num }) {
   const minutes = Math.floor((now - t) / 60000);
   if (minutes < 1) return word('clubNow');
@@ -56,8 +64,9 @@ function age(t, now, { t: word, num }) {
   return word('clubHours', { n: num(Math.floor(minutes / 60)) });
 }
 
-export function renderRoom(doc, club, room, { t, num, lang, link = href => withLang(href, lang), view = {}, changed, botRows = [] }) {
+export function renderRoom(doc, club, room, { t, num, lang, link = href => withLab(withLang(href, lang)), view = {}, changed, botRows = [] }) {
   const box = el(doc, 'section', 'club-room');
+  const lend = () => { const me = room.here?.find(p => p.me); lendLabel(me ? labelWords(me.w, lang) : ''); }; // the name to start with (kit/my-name.js)
   const title = g => g === 'lantern-race' ? t('clubRace') : gameName(g, lang);
   if (room.here) {
     const here = el(doc, 'p', 'club-here');
@@ -103,11 +112,19 @@ export function renderRoom(doc, club, room, { t, num, lang, link = href => withL
     const sit = el(doc, 'a', 'club-sit-' + code + ' club-sit', t('clubSit'));
     sit.setAttribute('aria-label', t('clubSit') + ' · ' + title(g));
     sit.setAttribute('href', link(game.href(code, table.mine === true)));
+    sit.addEventListener('click', lend);
     tools.append(sit);
     if (table.mine) {
-      const take = button('club-take-' + code + ' club-take', t('clubTake'), () => {
+      // A second tap takes it away, as with Leave. `view` keeps the first one through a redraw.
+      const sure = view.armed === code;
+      const take = button('club-take-' + code + ' club-take' + (sure ? ' armed' : ''), t(sure ? 'clubTakeSure' : 'clubTake'), () => {
+        if (view.armed !== code) {
+          view.armed = code; clearTimeout(view.disarm); view.disarm = setTimeout(() => { if (view.armed === code) { view.armed = ''; changed?.(); } }, 5000);
+          view.disarm?.unref?.(); changed?.(); return;
+        }
+        clearTimeout(view.disarm); // it stays as it is until the server answers
         const hadFocus = doc.activeElement === take;
-        return change(() => removeTable(club, code), () => {
+        return change(() => removeTable(club, code).then(answer => { view.armed = ''; return answer; }), () => {
           // An unchanged row may have survived a newer answer.
           const latest = view.room ?? room;
           latest.tables = latest.tables.filter(item => item.code !== code);
@@ -116,7 +133,7 @@ export function renderRoom(doc, club, room, { t, num, lang, link = href => withL
           changed?.();
         });
       });
-      take.setAttribute('aria-label', t('clubTake') + ' · ' + title(g));
+      take.setAttribute('aria-label', t(sure ? 'clubTakeSure' : 'clubTake') + ' · ' + title(g));
       tools.append(take);
     }
     row.append(tools); list.append(row);
@@ -134,6 +151,7 @@ export function renderRoom(doc, club, room, { t, num, lang, link = href => withL
       const code = newCode();
       return change(() => setTable(club, game.g, code), () => {
         if ((view.box ?? box).isConnected !== false && view.sheet?.open !== false) {
+          lend();
           doc.defaultView.location.href = link(game.href(code, true));
         }
         changed?.();
@@ -145,6 +163,21 @@ export function renderRoom(doc, club, room, { t, num, lang, link = href => withL
   const picks = residents(club.c, botRows);
   if (picks.length) box.append(renderResidents(doc, picks, { t, num, lang, link }));
   return box;
+}
+
+// People, minutes and residents change every few seconds. They are changed in place, so that a button about to be pressed
+// is still the same button; only a change to the tables or the buttons draws the room again. Returns whether that was enough.
+const LOOSE = ['.club-here', '.club-line', '.club-residents'];
+function freshen(old, next) {
+  const bare = box => { const b = box.cloneNode(true); for (const s of LOOSE) b.querySelector(s)?.remove(); for (const by of b.querySelectorAll('.club-by')) by.textContent = ''; return b; };
+  if (!bare(old).isEqualNode(bare(next)) || LOOSE.some(s => !old.querySelector(s) !== !next.querySelector(s))) return false;
+  const by = next.querySelectorAll('.club-by');
+  old.querySelectorAll('.club-by').forEach((e, i) => { if (e.textContent !== by[i].textContent) e.textContent = by[i].textContent; });
+  for (const s of LOOSE) {
+    const a = old.querySelector(s), b = next.querySelector(s);
+    if (a && !a.isEqualNode(b)) a.replaceWith(b);
+  }
+  return true;
 }
 
 // Server timestamps need only the elapsed time on this page. Expire data even between retries.
@@ -214,7 +247,7 @@ export function startRooms(doc, { t, num, roomRead, getPulse, awaitingInvite = (
     const pulse = showBots() && getPulse?.();
     const botRows = pulse?.day === utcDay() ? pulse.botRows : [];
     const box = renderRoom(doc, club, room, { t, num, lang: doc.documentElement.lang, view, changed, botRows });
-    if (view.box && card.contains(view.box) && view.box.isEqualNode(box)) return;
+    if (view.box && card.contains(view.box) && (view.box.isEqualNode(box) || freshen(view.box, box))) return;
     view.box?.remove(); card.append(box); view.box = box;
     if (focus) (box.querySelector('.' + focus) ?? box.querySelector('.club-set')).focus({ preventScroll: true });
   }

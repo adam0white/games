@@ -28,15 +28,16 @@ export function renderClub(doc, club, info, { t, num }) {
       for (const r of rows) { const li = el(doc, 'li', 'club-row'); li.append(el(doc, 'span', 'nm', r.n), el(doc, 'span', 'score', scoreText(g, r.s, { t, num }))); list.append(li); }
       box.append(list);
     }
-    // A gentle line: an invitation, never a judgement.
+    // A gentle line: an invitation, never a judgement. A club of one is asked once, below its boards.
+    if (info.members < 2) continue;
     let line;
-    if (info.members < 2) line = 'clubAlone';
-    else if (!rows.length) line = g === 'sling-daily' ? 'clubGardenNobody' : 'clubNobody';
+    if (!rows.length) line = g === 'sling-daily' ? 'clubGardenNobody' : 'clubNobody';
     else if (rows.length >= info.members) line = 'clubEveryone';
     else line = g === 'sling-daily' ? 'clubGardenSome' : 'clubSome';
     // A club of one gets its invitation once, not under every board.
     if (line !== 'clubAlone' || g === CLUB_GAMES.at(-1)) box.append(el(doc, 'p', 'club-line', t(line)));
   }
+  if (info.members < 2) box.append(el(doc, 'p', 'club-line', t('clubAlone')));
   return box;
 }
 
@@ -127,7 +128,7 @@ export function startClubs({ doc = document, t, num, where = location, onChange 
     unarm();
     const url = clubLink(club.c, where);
     const how = await shareLink(url, t('clubInviteText', { name: club.n }));
-    note = how === 'copied' ? t('clubCopied') : how === 'shared' ? '' : t('clubShow', { url }); noteCode = club.c;
+    note = how === 'copied' ? t('clubCopied', { url }) : how === 'shared' ? '' : t('clubShow', { url }); noteCode = club.c;
     draw();
   }
 

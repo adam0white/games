@@ -296,7 +296,7 @@ test('the card counts members who shared a score, shows scores best first and ke
   assert.equal(line({ error: 'none' }), 'This club has closed.'); assert.equal(line({ error: 'net' }), TABLES.en.clubOff); assert.equal(line(undefined), TABLES.en.clubOff);
   assert.equal(byClass(renderClub(doc, club, { error: 'net' }, ctx), 'club-name')[0].textContent, 'Crew', 'offline, the name this device kept');
   const tr = renderClub(doc, club, { name: 'x', members: 3, rows: [{ g: 'lantern-daily', n: 'A', s: 1 }] }, { ...ctx, t: words('tr') });
-  assert.equal(byClass(tr, 'club-who')[0].textContent, 'Fener · Günün nehri · Bugün 3 kişiden 1 kişi puan paylaştı');
+  assert.equal(byClass(tr, 'club-who')[0].textContent, 'Fener · Günün nehri · Bugün 1/3 kişi puan paylaştı');
 });
 
 test('the club card shows Seed Sling after Lantern, with seeds and seconds in both languages', () => {

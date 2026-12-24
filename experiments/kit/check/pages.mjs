@@ -2020,7 +2020,7 @@ export const pageRuns = {
     await until(page, () => window.copied, 'Invite copies the link');
     assert.equal(await page.evaluate(() => window.copied), `${base}/today/?club=CREW2345&src=friend`, 'the address clubs have always sent');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'no sideways scroll with clubs');
-    await swap(); assert.equal(await page.textContent('#h-clubsSheet'), 'Kulüpler'); assert.match(await page.textContent('.club .club-who'), /Bugün 3 kişiden 2 kişi puan paylaştı/); await swap();
+    await swap(); assert.equal(await page.textContent('#h-clubsSheet'), 'Kulüpler'); assert.match(await page.textContent('.club .club-who'), /Bugün 2\/3 kişi puan paylaştı/); await swap();
     // Leave asks for a second tap, in place: the first sends nothing.
     await page.click('.club[data-code="RAVEN234"] .club-leave');
     assert.equal(await page.textContent('.club[data-code="RAVEN234"] .club-leave'), 'Tap again to leave');

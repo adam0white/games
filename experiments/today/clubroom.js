@@ -2,11 +2,12 @@
 import { CLUB_NAME } from '../kit/club.js';
 import { TABLES } from './words.js';
 
+// The member who set the table arrives as its host (host=1): seated at once, waiting for a friend. Each game takes host=1
+// off its address, so a copied address is a guest's link.
 export const ROOM_GAMES = [
-  { g: 'pitch', href: code => `/small/pitch/?room=${code}` },
-  // Thumb Duel needs one host and one guest: the member who set the table arrives as its host (duel/main.js reads host=1).
+  { g: 'pitch', href: (code, mine) => `/small/pitch/?room=${code}${mine ? '&host=1' : ''}` },
   { g: 'duel', href: (code, mine) => `/duel/?room=${code}${mine ? '&host=1' : ''}` },
-  { g: 'pair', href: code => `/pair/?room=${code}` },
+  { g: 'pair', href: (code, mine) => `/pair/?room=${code}${mine ? '&host=1' : ''}` },
   { g: 'lantern-race', href: code => `/lantern/?mode=race&room=${code}` },
 ];
 
