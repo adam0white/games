@@ -120,8 +120,8 @@ a.top-acct:hover { background: #ffffff14; }
 .card:hover .go { background: #ffe6bf; }
 
 /* List uses its bottom padding. Trailer gives the warning a line above the preview inside the same card height. */
-.needs-3d { color: var(--amber); font: 500 12px/24px var(--sans); text-align: center; white-space: nowrap; }
-#main[data-look="list"] .needs-3d { position: absolute; inset: auto 6px 0; font-size: 11px; line-height: 14px; }
+.needs-3d { box-sizing: border-box; width: fit-content; margin: 0 auto; padding: 0 9px; border: 1px solid var(--amber); border-radius: 99px; background: #0b0d14; color: var(--paper); font: 500 12px/22px var(--sans); text-align: center; white-space: nowrap; }
+#main[data-look="list"] .needs-3d { position: absolute; inset: auto 0 0; padding: 0; border: 0; background: none; color: var(--amber); font-size: 11px; line-height: 14px; }
 .trailer .needs-3d { flex: none; }
 @media (max-width: 699px) {
   .trailer .slide:has(> .needs-3d) .shot { height: calc(var(--h) - 24px); }

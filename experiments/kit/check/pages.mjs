@@ -1139,7 +1139,7 @@ export const pageRuns = {
       await page.waitForSelector('.slide[data-slug="lantern"]'); await frames();
       assert.deepEqual(await probe(), { calls: [], released: 0 }, 'other games can draw without asking for WebGL');
       const copy = lang === 'en' ? 'Needs 3D graphics, which are off in this browser' : '3B grafik gerekiyor, bu tarayıcıda kapalı';
-      for (const slug of ['kitchen', 'cinderhill']) {
+      for (const slug of ['kitchen', 'cinderhill', 'exile']) {
         await page.click(`.dot[data-slug="${slug}"]`);
         assert.equal(await page.textContent(`.slide[data-slug="${slug}"] ${note}`), copy);
         assert.equal(await page.getAttribute('.slide', 'href'), `/${slug}/${lang === 'tr' ? '?lang=tr' : ''}`);
@@ -1149,7 +1149,7 @@ export const pageRuns = {
       for (const look of ['trailer', 'list']) {
         if (look === 'list') await page.click('#view');
         assert.deepEqual(await page.$$eval(`#main ${note}`, notes => notes.map(n => n.closest('.card').dataset.slug)),
-          look === 'list' ? ['kitchen', 'cinderhill'] : ['cinderhill'], 'only the named games carry the warning');
+          look === 'list' ? ['kitchen', 'cinderhill', 'exile'] : ['exile'], 'only the named games carry the warning');
         for (const [width, height] of sizes) {
           await page.setViewportSize({ width, height }); await frames();
           const fit = await page.$$eval(`#main ${note}`, notes => notes.every(n => {

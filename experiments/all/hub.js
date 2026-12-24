@@ -292,7 +292,7 @@ function heat(card) {
 }
 
 // ---------- the two looks ----------
-const NEEDS_3D = new Set(['kitchen', 'cinderhill']);
+const NEEDS_3D = new Set(['kitchen', 'cinderhill', 'exile']);
 let graphics3D;
 function canDraw3D() {
   try {

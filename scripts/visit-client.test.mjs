@@ -38,6 +38,11 @@ test('the beacon carries only the first path segment and a listed campaign token
   assert.equal(sourceOf('other'), sourceOf('private_marker_479'));
 });
 
+test('a page opened as an agent run is not counted as a visit, whatever the browser says about automation', async () => {
+  assert.equal((await beacon({ path: '/lantern/', search: '?lang=en&labRunSource=agent' })).length, 0);
+  assert.equal((await beacon({ path: '/lantern/', search: '?labRunSource=person' })).length, 1);
+});
+
 test('the page list of campaign tokens is the Worker list', () => {
   const list = SOURCE.match(/const SOURCES = (\[[^\]]*\])/)?.[1];
   assert.ok(list, 'visit.js names its list');
