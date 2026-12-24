@@ -114,8 +114,9 @@ function solidView(canvas) {
   else {
     let made; try { made = scenes.stage(canvas); } catch (error) { console.warn('no WebGL, the room is drawn on paper', error?.message); can3d = false; return flatView(); }
     const mine = solid = { canvas, view: made };
-    canvas.addEventListener('webglcontextlost', () => { if (!paper) waitLost(); else if (solid === mine) solid = null; });      // lost while paper is in use: made anew if it is asked for
-    canvas.addEventListener('webglcontextrestored', () => clearTimeout(lostTimer));
+    // A lost picture is not used again unless it comes back: choosing 3D meanwhile makes a new one.
+    canvas.addEventListener('webglcontextlost', () => { if (solid === mine) solid = null; if (view === made) waitLost(); });
+    canvas.addEventListener('webglcontextrestored', () => { solid ||= mine; if (view === made) clearTimeout(lostTimer); });
   }
   swapTo(canvas); view = solid.view; paper = false;
 }

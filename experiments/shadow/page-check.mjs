@@ -498,6 +498,9 @@ await scene('picture: Options changes it in the middle of a room and back, the c
     p.click('leave'); pick(p, '3d'); back(p); assert.equal(p.$('stage'), solidCanvas); assert.equal(p.$('stage').parent, p.$('board')); assert.equal(p.st.t, at.t); assert.equal(p.$('board').children.filter(x => x.tag === 'canvas').length, 1);
     p.click('leave'); pick(p, 'paper'); back(p); assert.equal(p.$('stage'), paperCanvas); solidCanvas.dispatch('webglcontextlost'); assert.equal(p.$('stage'), paperCanvas); assert.equal(p.$('warning').hidden, true);
     p.click('leave'); pick(p, '3d'); assert.notEqual(p.$('stage'), solidCanvas); assert.deepEqual(on(p), [w.pic_3d]); pick(p, 'paper'); back(p);
+    // Lost while 3D is in use, then paper before the two seconds are over: 3D is made anew. One that came back is used again.
+    p.click('leave'); pick(p, '3d'); const lost = p.$('stage'); lost.dispatch('webglcontextlost'); pick(p, 'paper'); pick(p, '3d'); const fresh = p.$('stage'); assert.notEqual(fresh, lost);
+    pick(p, 'paper'); fresh.dispatch('webglcontextlost'); fresh.dispatch('webglcontextrestored'); pick(p, '3d'); assert.equal(p.$('stage'), fresh); pick(p, 'paper'); back(p);
     // The next visit starts on paper.
     globalThis.paperView = null; p = await open({ query: '?lang=' + lang, storage }); assert.ok(globalThis.paperView); await p.frames(1); assert.ok(globalThis.paperView.parts.seen.some(x => x.kind === 'title'));
   }
