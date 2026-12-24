@@ -26,7 +26,7 @@ export const FACTS = {
   // The story games: the Story tag comes first, then one tag for what each game is about (2026-12-24: all six said
   // "People can say no", so the tags told nobody which one to pick). The Turkish has not been read by a native speaker.
   murmur: { focus: 58, facts: ['innerVoice'], enOnly: true, tr: 'Dilan’ın ya da Halil’in zihnindeki ses ol. Sen öner, o karar versin.' },
-  stairwell: { focus: 42, facts: ['winVote'], enOnly: true, tr: 'Kapılara siparişleri bırak ve ek ödeme için apartman sakinlerinin oyunu al.' },
+  stairwell: { focus: 42, facts: ['winVote'], enOnly: true, tr: 'Siparişleri kapılara bırak, oyları topla, kapıcı ikramiyesini al.' },
   watch: { focus: 40, facts: ['nightRounds'], enOnly: true, tr: 'Sur içindeki köyü korumak için akşam nöbetçi seç, gece feneri taşı.' },
   pass: { focus: 34, facts: ['kitchenDebt'], enOnly: true, tr: 'Teyzenin mutfağında işleri dağıt ve banka borcunu ödeyecek para kazan.' },
   glance: { focus: 25, facts: ['nights5'], enOnly: true, tr: 'Görevlilerin raporlarını oku ve barajdan ne kadar su bırakacağına karar ver.' },

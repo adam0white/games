@@ -57,8 +57,10 @@ export const rollBand = x => (Number.isFinite(x) && x >= 0.3 && (x < 0.7 || x > 
 // by the two it sits between; else the module's label, a switch's on or off, ×n for an x code. Round twenty-two (owner: "Grip's Sure shows
 // \"Sure x ...\" which is useless"): a name is never followed by a multiplier; a step Knob stretch adds past a named end is named with
 // pluses (Sure+, Tame++).
+// Turkish writes the percent sign first and a decimal comma: 40% is %40.
+export const sayPct = (text, lang) => (lang === 'tr' ? String(text).replace(/(\d+(?:[.,]\d+)?)%/g, '%$1') : String(text));
 export function stepName(M, id, code, lang, t) {
-  const fmt = v => (lang === 'tr' ? String(v).replace('.', ',') : String(v));
+  const fmt = v => (lang === 'tr' ? sayPct(String(v).replace('.', ','), lang) : String(v));
   const h = M.halfOf(id, code); if (h) return t('halfStep', { a: stepName(M, id, h[0], lang, t), b: stepName(M, id, h[1], lang, t) });
   const m = M.byId[id], l = m.label?.(code);
   if (l) return typeof l === 'string' ? fmt(l) : l[lang] ?? l.en;

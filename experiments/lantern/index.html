@@ -925,7 +925,7 @@ import * as Unlocks from './unlocks.js?v=4';
 // Round eighteen-B: looks, sounds, toys and the knobs past the last night (extras.js).
 import * as Extras from './extras.js?v=4';
 // Round twenty: the Modifiers sheet's icons, the total's heat, saved setups.
-import * as Sheet from './sheet.js?v=3';
+import * as Sheet from './sheet.js?v=4';
 // round twenty-one: a roll of Random every night is checked by the bot before its river
 import * as Roll from './roll.js?v=2';
 // round sixteen: modifiers on story nights (NOTES "Round sixteen")
@@ -3227,7 +3227,7 @@ const cardOpts = () => ({ gentle: riverRule() === 'gentle', reborn, free: grant 
 const secs = v => Number.isFinite(v) ? `${Math.round(v)} ${t('secShort')}` : '∞';
 // The night in numbers: each row from Mods.nightCard, which reads sim.js; a row a modifier changes is lit.
 function nightRows(n, p) {
-  const c = Mods.nightCard(n, p, {}, cardOpts()), base = Mods.nightCard(n, {}, {}, cardOpts()), pct = v => `${Math.round(v * 100)}%`;
+  const c = Mods.nightCard(n, p, {}, cardOpts()), base = Mods.nightCard(n, {}, {}, cardOpts()), pct = v => t('flamePct', { p: Math.round(v * 100) });
   // Round eighteen-A: the first row is the night's own stack against night 1 (nights.js, Mods.nightStack).
   return [
     ['ncOwnRow', c.own ? t(c.own.falls ? 'ncOwnValFalls' : 'ncOwnVal', { pace: fmtN(c.own.pace, 2), rows: fmtN(c.own.rows, 2), falls: c.own.falls, n: c.own.hazards.length }) : '', false],
@@ -3349,7 +3349,7 @@ function modRowBuild(m) {
     kh.querySelector('.ic').style.color = heatColour(f);
     row.querySelector('.track')?.classList.toggle('easy', f < 1);
     const v = Mods.valueOf(m.id, sw ? m.legacy : code);
-    nums.textContent = m.id === 'bare' ? `${t(`bareWhat_${Math.max(1, Number(code))}`)} ${t('bareNotDaily')}` : on || sw ? m.nums(Mods.nightCard(stage, {}, {}, cardOpts()).sim, v).map(([k, w]) => `${t(k)} ${w}`).join(' · ') : '';
+    nums.textContent = m.id === 'bare' ? `${t(`bareWhat_${Math.max(1, Number(code))}`)} ${t('bareNotDaily')}` : on || sw ? m.nums(Mods.nightCard(stage, {}, {}, cardOpts()).sim, v).map(([k, w]) => `${t(k)} ${Sheet.sayPct(w, lang())}`).join(' · ') : '';
     why.textContent = !open ? t('modLockedAt', { n: MOD_AT[m.id] }) : clash && !on ? t('modsClash', { name: modName(clash) }) : moot ? t(by === 'ice' ? 'modsMootIce' : by === 'night' ? 'modsMootNight' : 'modsMoot', { name: modName('spark') }) : priceWhy ? priceWhy : on && m.id === 'pace' && Number(Mods.runValue('pace', code)) > 1 ? t('modsPaceNote') : !full && easy.length < Mods.codes(m.id).length - 1 ? t('modEasyOnly', { n: MOD_AT[m.id] }) : '';
     row.classList.toggle('note', Boolean(why.textContent));
     if (sw) { ctl.textContent = t(on ? 'optOn' : 'optOff'); ctl.setAttribute('aria-pressed', String(on)); ctl.disabled = !open; val.textContent = ''; return; }

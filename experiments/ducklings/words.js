@@ -305,7 +305,7 @@ export const tables = {
     set_steer: 'Parmağını kaldırınca',
     set_steer_keep: 'Yüzmeye devam eder',
     set_steer_hold: 'Durur',
-    set_arrows: 'Ekran dışındaki kuşlara ok',
+    set_arrows: 'Ekran dışındaki yavrulara ok',
     set_arrows_on: 'Açık',
     set_arrows_off: 'Kapalı',
     set_tail: 'Son yavruda halka',
