@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { die } from './actor-life.ts';
 import { DAY } from './config.ts';
-import { living, readDeaths } from './life.ts';
+import { ageOf, living, readDeaths, starve } from './life.ts';
 import { personOf } from './people.ts';
 import { keepDeeds, keepWorks, reckoning } from './remember.ts';
 import { WatchRun } from './run.ts';
@@ -97,6 +97,42 @@ it('tells a ward of a guardian, not of a parent', () => {
   expect(reckoning(s).lived.find((x) => x.who === 'Ada')?.text).toBe(
     '“I lost Kian, who looked after me, this winter.”',
   );
+});
+
+it('says that hunger took someone in the spring, not in the winter', () => {
+  const { s } = village();
+  s.wintered = living(s).map((p) => p.id);
+  const samira = personOf(s, 'samira');
+  if (!samira) throw new Error('Samira is not here.');
+  starve(s, samira);
+  expect(reckoning(s).lived.find((x) => x.who === 'Lena')?.text).toBe(
+    '“I lost my mother, Samira, to hunger in the spring.”',
+  );
+  expect(
+    reckoning(s)
+      .lived.map((x) => x.text)
+      .join(),
+  ).not.toContain('this winter');
+});
+
+it('never gives two people the same sentence at the thaw', () => {
+  const { s, lose } = village();
+  s.wintered = living(s).map((p) => p.id);
+  // Three who can speak and are kin to nobody lost here become Samira's children, with Lena.
+  const others = living(s).filter((p) => ageOf(p, s.minute) >= 4 && !['samira', 'lena'].includes(p.id));
+  lose('samira');
+  const kin = s.farewells[0]?.kin;
+  if (!kin) throw new Error('Samira had no kin.');
+  kin.spouses = [];
+  kin.parents = [];
+  kin.wards = [];
+  kin.children = ['lena', ...others.slice(0, 2).map((p) => p.id)];
+  const r = reckoning(s);
+  const of = r.lived.map((x) => x.text).filter((x) => x.includes('mother'));
+  expect(of).toEqual(['“I lost my mother, Samira, this winter.”', '“Samira was my mother too.”']);
+  // The third is named, and everyone is told of once.
+  expect(new Set(r.lived.map((x) => x.text)).size).toBe(r.lived.length);
+  expect(r.lived.length + r.also.length).toBe(living(s).length);
 });
 
 it('tells of the wall first, then of a loss, and counts the work of two people at most', () => {
