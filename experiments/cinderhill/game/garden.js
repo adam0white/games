@@ -4,6 +4,8 @@
 // Rule of the look: orange is yours, blue is the rival's, gold and crimson are food, and nothing else on the ground is.
 
 // The two mounds. uEntrance[0] is always the player's own. A point on a mound is lifted by moundH, and so is an ant on it.
+// The most food piles the ground draws, nearest the view first. The Hunt starts with 19 and its beast leaves one more.
+export const PILES_DRAWN = 24;
 export const MOUND = `
 uniform vec4 uEntrance[2];
 float moundR(float r) { return 1.75 * (1.0 - smoothstep(1.7, 5.0, r)) - 1.75 * (1.0 - smoothstep(0.75, 1.7, r)); }
@@ -15,7 +17,7 @@ precision highp float; precision highp int;
 in vec2 vUv; out vec4 outColor;
 uniform sampler2D uCov; uniform vec2 uSize; uniform float uDist; uniform float uTime;
 uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb; uniform float uNight; uniform float uFrost;
-uniform vec4 uPile[16]; uniform vec4 uAlarm; uniform vec4 uBeacon;
+uniform vec4 uPile[${PILES_DRAWN}]; uniform vec4 uAlarm; uniform vec4 uBeacon;
 uniform vec4 uClash[4];          // x, y, heat 0..1, 0: where ants are biting each other now
 ${COMMON}
 ${CAM}
@@ -107,8 +109,8 @@ void main() {
     shade = 0.35 * ss(2.0, 1.2, r); onGround = false;
   }
   // Food: solid heaps. Gold seeds in a cluster, or a crimson beetle with a split back, each in a soft ring of its colour.
-  for (int k = 0; k < 16; k++) {
-    vec4 p = uPile[k]; if (p.w < 0.5 || p.z <= 0.0) continue;
+  for (int k = 0; k < ${PILES_DRAWN}; k++) {
+    vec4 p = uPile[k]; if (p.w < 0.5) break; if (p.z <= 0.0) continue;  // the list has no gaps: the first empty place ends it
     float r = 0.95 + 1.65 * sqrt(p.z / 120.0), hz = r * 0.85; vec2 c = p.xy + 0.5; bool seed = p.w < 1.5;
     vec3 tint = seed ? vec3(1.0, 0.80, 0.22) : vec3(1.0, 0.16, 0.22);
     float gd = length(w - c);
