@@ -161,6 +161,8 @@ const idOf = text => fnv1a(text).toString(36), solved = { s: 3, m: 9, p: true, h
 const all = () => Object.fromEntries(CHAPTERS.flat().map(t => [idOf(t), solved]));      // the whole house is open
 const enter = (p, c, i) => { p.click('toRooms'); p.$('chapters').querySelectorAll('.doors')[c].children[i].click(); };
 const withPage = p => { for (const act of pagePath(p.room, p.page)) press(p, act); };
+// By id: a room may change its place, its lessons go with it.
+const enterId = (p, id) => { const c = CHAPTERS.findIndex(l => l.some(x => idOf(x) === id)); enter(p, c, CHAPTERS[c].findIndex(x => idOf(x) === id)); };
 const where = c => CHAPTERS[c].map((t, i) => [idOf(t), i]).filter(([id]) => id in PAGES);
 for (const lang of ['en', 'tr']) await scene('diary: she picks a paper up, Undo puts it back, the end card and the diary show it, ' + lang, async () => {
   const words = tables[lang], [[id, i], [, second]] = where(1), p = await open({ query: '?lang=' + lang, storage: kept({ rooms: all() }) });
@@ -222,8 +224,8 @@ await scene('diary: no two buttons share a name', async () => {
     const names = p.$('diary').querySelectorAll('button').map(b => b.getAttribute('aria-label') || b.textContent); assert.equal(new Set(names).size, names.length, names.join()); }
 });
 await scene('Your turn: the first new room has the tip, and she says you waited, the first time only', async () => {
-  const rooms = all(); for (const i of [2, 4, 6]) delete rooms[idOf(CHAPTERS[3][i])];
-  const p = await open({ storage: kept({ rooms }) }); enter(p, 3, 2); assert.equal(p.$('say').textContent, tables.en.tipTurn); assert.equal(p.look, 3);
+  const rooms = all(); for (const id of ['1tfle3t', '1hgiynt', 'sjt3da']) delete rooms[id];
+  const p = await open({ storage: kept({ rooms }) }); enterId(p, '1tfle3t'); assert.equal(p.$('say').textContent, tables.en.tipTurn); assert.equal(p.look, 3);
   for (const act of path(p)) press(p, act); assert.equal(p.$('say').textContent, tables.en.wonTurn); p.win.dispatch('pagehide');
   p.click('again'); for (const act of path(p)) press(p, act); assert.notEqual(p.$('say').textContent, tables.en.wonTurn);
 });
@@ -337,8 +339,62 @@ await scene('ask: a question goes when its text or its screen goes', async () =>
   }
 });
 await scene('ask: a moth on the same turn gives the heart back, so no heart is asked for', async () => {
-  const p = await open({ storage: kept({ rooms: all(), told: 1 }) }); enter(p, 2, 0); press(p, 1); press(p, 0); assert.equal(p.st.bond, 1);
+  const p = await open({ storage: kept({ rooms: all(), told: 1 }) }); enterId(p, 'emeusf'); press(p, 1); press(p, 0); assert.equal(p.st.bond, 1);
   assert.ok(!button(p, 1).classList.contains('cost')); assert.ok(!button(p, 1).getAttribute('aria-label').includes(tables.en.seeCost)); tap(p, 1); assert.deepEqual([p.st.t, p.st.bond], [3, 1]); assert.ok(p.st.last.pushed);
+});
+await scene('ask: that press says both, the heart that goes and the heart that comes', async () => {
+  for (const lang of ['en', 'tr']) {
+    const p = await open({ query: '?lang=' + lang, storage: kept({ rooms: all(), told: 1 }) }); enterId(p, 'emeusf'); assert.notEqual(button(p, 1).querySelector('i').textContent, '−♥ +♥'); press(p, 1); press(p, 0);
+    const b = button(p, 1); assert.equal(b.querySelector('i').textContent, '−♥ +♥'); assert.ok(b.classList.contains('swap')); assert.ok(b.getAttribute('aria-label').includes(tables[lang].seeSwap)); tap(p, 1); assert.equal(p.$('emote').textContent, '−♥ +♥');
+  }
+});
+await scene('lessons go by the room: each new thing is told in the room that shows it', async () => {
+  for (const [id, tip] of Object.entries({ '9z5j7b': 'tipWish', jhaodl: 'tipPush', c3t5rq: 'tipGem', e0eq3o: 'tipOut', '4gb4mw': 'tipStubborn', jwymmh: 'tipStairs', emeusf: 'tipFirst', '7phsrk': 'tipSwitch', pzf7n: 'tipGate', '6rvx0e': 'tipBeam', '1oe9fdd': 'tipWait', ub1srb: 'tipMirror' })) for (const lang of ['en', 'tr']) {
+    const p = await open({ query: '?lang=' + lang, storage: kept({ rooms: all(), told: 1 }) }); enterId(p, id); assert.equal(p.$('say').textContent, tables[lang][tip], id);
+  }
+  // The first room of each chapter has a line, and the first Stairs room says why there is one heart.
+  for (let c = 0; c < 7; c++) { const p = await open({ storage: kept({ rooms: all(), told: 1 }) }); enter(p, c, 0); assert.notEqual(p.$('say').textContent, tables.en.goalRoom, 'chapter ' + c); if (c === 2) { assert.equal(p.st.bond, 1); assert.match(p.$('say').textContent, /start with one ♥/); } }
+});
+await scene('on her door: the line that offers to stay names the price that comes next', async () => {
+  for (const lang of ['en', 'tr']) {
+    const p = await open({ query: '?lang=' + lang }); p.click('play'); press(p, 1); assert.equal(p.st.s, p.room.sdoor); assert.equal(p.$('say').textContent, tables[lang].tipRing); assert.match(p.$('say').textContent, lang === 'en' ? /light.*say no.*♥/ : /ışığa.*hayır.*♥/);
+    tap(p, 1); assert.ok(asked(p, 1)); assert.equal(p.$('say').textContent, tables[lang].askHere.replace('{d}', '▶')); p.clock.now += 600; tap(p, 1); assert.equal(p.st.bond, 1); assert.equal(p.st.out, 'won');
+  }
+});
+await scene('in words: a dark lamp is off, and light between her and her door is said', async () => {
+  for (const lang of ['en', 'tr']) {
+    const p = await open({ query: '?lang=' + lang, storage: kept({ rooms: all(), told: 1 }) }), w = tables[lang]; const says = (key, i, n) => assert.ok(p.$('where').textContent.includes(w[key].replace('{r}', (i / p.room.w | 0) + 1).replace('{c}', i % p.room.w + 1).replace('{n}', n)), p.$('where').textContent);
+    enterId(p, 'jhaodl'); says('srHer', p.st.s, 5);      // walls only: 2, through the light
+    enterId(p, '1ddjuej'); says('srHerLight', p.st.s);
+    enterId(p, '7phsrk'); const lamp = w.p_lamp.split(':')[0], count = (s, x) => s.split(x).length - 1, on = count(p.$('roomText').textContent, lamp); assert.ok(on > 0); assert.equal(count(p.$('roomText').textContent, w.srOff), 0);
+    for (const act of path(p)) { press(p, act); if (!(p.st.lamps & 1)) break; } assert.equal(p.st.lamps & 1, 0); assert.equal(count(p.$('roomText').textContent, w.srOff), on); assert.equal(count(p.$('roomText').textContent, lamp + ','), 0, p.$('roomText').textContent);
+  }
+});
+await scene('keys: G is Shade goes, Space is Wait, and both are named', async () => {
+  const p = await open({ storage: kept({ rooms: all(), told: 1 }) }), key = k => p.win.dispatch('keydown', { key: k, target: p.$('board') }); enterId(p, '9z5j7b');
+  key('g'); assert.equal(p.st.last.act, 5); key(' '); assert.equal(p.st.last.act, 4);
+  assert.equal(button(p, 5).querySelector('kbd').textContent, 'G'); assert.equal(button(p, 4).querySelector('kbd').textContent, tables.en.keySpace); assert.match(p.doc.querySelector('.keys').textContent, /Space to wait, G for “Shade goes”/);
+});
+await scene('daily: a piece the player has not met is named in the menu, and in the room its squares glow the first time', async () => {
+  const { DAILY } = await import('./rooms.js'), n = DAILY.findIndex(x => /m/.test(x.split(';')[0])), day = new Date(Date.parse('2026-12-22') + n * 864e5).toISOString().slice(0, 10);
+  for (const lang of ['en', 'tr']) {
+    const w = tables[lang], rooms = Object.fromEntries(CHAPTERS.flat().slice(0, 6).map(x => [idOf(x), solved])), storage = kept({ rooms, told: 1 }), name = w.newPieceTag.replace('{name}', w.s_mirror);
+    let p = await open({ query: `?lang=${lang}&day=${day}`, storage }); assert.ok(p.$('toDaily').textContent.includes(name)); p.click('toDaily');
+    assert.equal(p.$('say').textContent, w.newPiece.replace('{name}', w.s_mirror).replace('{line}', w.tipMirror)); assert.ok(p.marked.length && p.marked.every(i => p.room.g[i] === 'm')); press(p, 4); assert.ok(!p.marked.some(i => p.room.g[i] === 'm'));
+    p = await open({ query: `?lang=${lang}&day=${day}`, storage }); assert.ok(!p.$('toDaily').textContent.includes(name)); p.click('toDaily'); assert.equal(p.$('say').textContent, w.tipMirror); assert.deepEqual(p.marked, []);      // the second time: the rule alone
+    p = await open({ query: `?lang=${lang}&day=${day}`, storage: kept({ rooms: all(), told: 1 }) }); assert.ok(!p.$('toDaily').textContent.includes(name));      // met in the house
+  }
+});
+await scene('rooms: a dot on a room the player went past and never opened, until it is opened', async () => {
+  const rooms = all(); delete rooms['9z5j7b']; const storage = kept({ rooms, told: 1 }), dots = p => p.$('chapters').querySelectorAll('.fresh').length; let p = await open({ storage }); p.click('toRooms'); assert.equal(dots(p), 1);
+  assert.match(p.$('chapters').querySelectorAll('.doors')[1].children[0].getAttribute('aria-label'), /, new,/); enterId(p, '9z5j7b'); p = await open({ storage }); p.click('toRooms'); assert.equal(dots(p), 0);
+  p = await open({ storage: kept({ rooms: { [idOf(CHAPTERS[0][0])]: solved }, told: 1 }) }); p.click('toRooms'); assert.equal(dots(p), 0);      // a new player sees none
+});
+await scene('a save from before the new order keeps its stars, pages and open doors', async () => {
+  const past = '1rumhn6 1jkw1v2 1r66605 i8hnpv gocvrz pifo0p jhaodl 1ddjuej rbzg0c vl0e9m 7p10g5 1njz6zp emeusf iesbio dpc3qg 7phsrk 188cnb0 1tfle3t'.split(' '), rooms = Object.fromEntries(past.map(id => [id, solved])), pages = Object.fromEntries(past.filter(id => id in PAGES).map(id => [id, 1]));
+  const p = await open({ storage: kept({ rooms, pages, told: 1 }) }); p.click('toRooms'); const lists = p.$('chapters').querySelectorAll('.doors'); assert.equal(lists.length, 5);
+  CHAPTERS.slice(0, 5).forEach((list, c) => list.forEach((x, i) => { const b = lists[c].children[i], had = past.includes(idOf(x)); assert.equal(b.querySelector('small').textContent.startsWith('★'), had, idOf(x)); if (idOf(x) in PAGES) assert.equal(b.querySelector('i').className, had ? '' : 'not'); }));
+  p.doc.querySelector('#rooms .backBtn').click(); assert.ok(p.$('toRooms').textContent.includes('53 of'), p.$('toRooms').textContent); enterId(p, '9z5j7b'); win(p); const now = p.save(); for (const id of past) assert.deepEqual(now.rooms[id], { ...solved, s: Math.min(3, id === '1rumhn6' ? 2 : 3) }); assert.deepEqual(Object.keys(now.pages), Object.keys(pages));
 });
 await scene('swipe: the release of another pointer, or one after a cancel, is no swipe', async () => {
   const p = await open(), b = p.$('board'), go = (type, pointerId, y) => b.dispatch(type, { pointerId, clientX: 100, clientY: y }); p.click('play');
@@ -366,7 +422,7 @@ await scene('end card: what is left is a challenge on the replay button, and two
   const q = await open(); q.click('play'); press(q, 4); press(q, 4); win(q); assert.equal(q.$('again').textContent, 'Finish in 3 moves');
 });
 await scene('end card: a heart that came back does not cost the happy star, and the words do not say it does', async () => {
-  const p = await open({ storage: kept({ rooms: all(), told: 1 }) }); enter(p, 1, 6); for (const a of [0, 3, 3, 3, 2, 3]) press(p, a); assert.equal(p.st.out, 'won'); assert.ok(p.st.bond >= p.room.bond); p.win.dispatch('pagehide'); assert.match(p.$('starList').textContent, /trust ♥+ or more/);
+  const p = await open({ storage: kept({ rooms: all(), told: 1 }) }); enterId(p, '12anqo9'); for (const a of [0, 3, 3, 3, 2, 3]) press(p, a); assert.equal(p.st.out, 'won'); assert.ok(p.st.bond >= p.room.bond); p.win.dispatch('pagehide'); assert.match(p.$('starList').textContent, /trust ♥+ or more/);
 });
 await scene('house: after three bedrooms the moth comes first, on the end card and in the menu, and the bedrooms stay in reach', async () => {
   const rooms = Object.fromEntries(CHAPTERS[0].slice(0, 2).map(x => [idOf(x), solved])), p = await open({ storage: kept({ told: 1, rooms }) }); enter(p, 0, 2); win(p);
@@ -399,6 +455,37 @@ await scene('build: no way out says why', async () => {
 await scene('build: the first visit names one square, and the wall there makes the room longer', async () => {
   const p = await open(); p.click('toBuild'); assert.equal(p.$('buildIntro').textContent, tables.en.buildFirst); const glow = p.$('plot').children.filter(b => b.classList.contains('glow')); assert.equal(glow.length, 1);
   glow[0].click(); assert.equal(p.$('buildIntro').textContent, tables.en.buildThen); p.click('test'); await new Promise(r => setTimeout(r, 400)); assert.match(p.$('buildSay').textContent, /It works: 11 moves/); assert.ok(p.$('buildPlay').classList.contains('primary'));
+});
+
+// On paper the room and the state are asked of the picture itself, so what it shows is what is checked.
+const onPaper = p => Object.defineProperties(p, { room: { get: () => globalThis.paperView.parts.room }, st: { get: () => globalThis.paperView.parts.state } });
+await scene('no WebGL: every page with a room draws it on paper, and no message stands over it', async () => {
+  const day = '2026-12-24', full = () => kept({ rooms: all(), told: 1, walk: 3, made: 1, draft: 'K..D/.#../S..d;b2' });
+  for (const query of ['', '&flat=1']) for (const lang of ['en', 'tr']) {
+    globalThis.paperView = null; const p = onPaper(await open({ query: `?lang=${lang}&day=${day}${query}`, storage: full(), view: !!query })), seen = kind => globalThis.paperView.parts.seen.some(x => x.kind === kind), quiet = where => { assert.equal(p.$('warning').hidden, true, where); };
+    assert.ok(globalThis.paperView, 'no paper picture'); await p.frames(2); assert.equal(p.$('art').hidden, false); assert.ok(seen('title')); quiet('menu'); assert.equal(p.$('stage').parent, p.$('art'));
+    enter(p, 6, 0); await p.frames(3); assert.equal(p.$('stage').parent, p.$('board')); assert.ok(seen('child') && seen('shade') && seen('mirror') && !seen('title')); quiet('room');
+    p.click('hint'); await p.frames(1); assert.ok(seen('mark')); for (const act of path(p)) { press(p, act); await p.frames(3); } assert.equal(p.st.out, 'won'); await p.frames(40); assert.equal(globalThis.paperView.parts.opened, 1); assert.ok(!seen('child')); p.win.dispatch('pagehide'); assert.equal(p.screen(), 'end'); quiet('end'); p.click('endMenu'); await p.frames(1); assert.ok(seen('title') && !seen('door'), 'the menu still shows the room');
+    p.click('toDaily'); await p.frames(2); assert.ok(seen('child') && seen('door')); quiet('daily'); p.click('leave'); p.click('quit');
+    p.click('toWalk'); await p.frames(2); assert.ok(seen('child')); quiet('walk'); p.click('leave'); p.click('quit'); if (p.screen() !== 'menu') { p.$('landing').hidden || p.click('landKeep'); }
+    p.click('toBuild'); quiet('build'); p.click('test'); for (let n = 0; n < 200 && p.$('buildPlay').disabled; n++) await beat(); p.click('buildPlay'); await p.frames(1); assert.equal(p.screen(), 'game'); assert.ok(seen('child') && !seen('title')); quiet('own room'); p.click('leave'); p.click('quit');
+    if (p.screen() === 'build') p.doc.querySelector('#build .backBtn').click(); p.click('toBook'); quiet('book'); const hat = p.$('hats').querySelectorAll('button').find(b => !b.disabled && b.getAttribute('aria-pressed') === 'false'); hat.click(); p.doc.querySelector('#book .backBtn').click(); await p.frames(1); assert.notEqual(globalThis.paperView.parts.seen.find(x => x.kind === 'title').hat, 'none');
+  }
+});
+await scene('no WebGL and no 2D picture: only then the page says that it cannot draw', async () => {
+  globalThis.noPen = true; try { const p = await open({ view: false }); assert.equal(p.$('warning').textContent, tables.en.nogl); p.click('play'); press(p, 1); assert.equal(p.$('board').hidden, false); } finally { globalThis.noPen = false; }
+});
+await scene('a 3D picture that is lost for good: paper takes over where the player is, and one that comes back does not', async () => {
+  const wait = globalThis.setTimeout, late = []; globalThis.setTimeout = (fn, ms, ...a) => (ms === 2000 ? (late.push(fn), late.length) : wait(fn, ms, ...a)); const clear = globalThis.clearTimeout; globalThis.clearTimeout = id => { if (typeof id === 'number') late.length = 0; else clear(id); };
+  try {
+    globalThis.paperView = null; const p = await open({ storage: kept({ rooms: all(), told: 1 }) }); enter(p, 0, 2); press(p, path(p)[0]); const at = p.st;
+    p.$('stage').dispatch('webglcontextlost'); assert.equal(late.length, 1); p.$('stage').dispatch('webglcontextrestored'); assert.equal(late.length, 0); assert.equal(globalThis.paperView, null);
+    p.$('stage').dispatch('webglcontextlost'); late.shift()(); assert.ok(globalThis.paperView); await p.frames(2); const { seen } = globalThis.paperView.parts, find = kind => seen.find(x => x.kind === kind)?.i;
+    assert.deepEqual([find('child'), find('shade')], [at.k, at.s]); assert.equal(p.$('stage').parent, p.$('board')); assert.equal(p.$('board').children.filter(x => x.tag === 'canvas').length, 1); assert.equal(p.$('warning').hidden, true);
+    // A tap on the new picture still walks.
+    const next = solve(globalThis.paperView.parts.room, { ...at, last: undefined }).path.find(a => a < 4), cell = at.k + [-globalThis.paperView.parts.room.w, 1, globalThis.paperView.parts.room.w, -1][next], [x, y] = globalThis.paperView.spot(cell);
+    for (const type of ['pointerdown', 'pointerup']) p.$('board').dispatch(type, { clientX: x, clientY: y + 30, pointerId: 1 }); await p.frames(1); assert.equal(globalThis.paperView.parts.state.last.act, next); assert.equal(globalThis.paperView.parts.state.t, at.t + 1);
+  } finally { globalThis.setTimeout = wait; globalThis.clearTimeout = clear; }
 });
 
 Math.random = random;
