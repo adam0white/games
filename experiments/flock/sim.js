@@ -15,8 +15,9 @@ export const PEN = Object.freeze({ left: 106, right: 254, top: 38, bottom: GATE.
 export const FIELD_BOTTOM = 500;
 // How far below a closed cross-gate sheep still wait at it, and how far a dog lying near settles them. Until 2026-12-23 these were 30
 // and 45: a flock of eight stands three rows deep, its back rows settled just outside the 30, and the gate never opened (playtest).
-export const GATE_REACH = 80;
-export const atGate = (gate, s) => s.y >= gate.y && s.y < gate.y + GATE_REACH && Math.abs(s.x - gate.x) < gate.width / 2;
+// The same playtest had a flock refused that stood just left of the panel, so the waiting ground is a little wider than the opening too.
+export const GATE_REACH = 80, GATE_SIDE = 30;
+export const atGate = (gate, s) => s.y >= gate.y && s.y < gate.y + GATE_REACH && Math.abs(s.x - gate.x) < gate.width / 2 + GATE_SIDE;
 export const HOME_POINTS = 25;
 export const RESCUE_POINTS = 2500;
 export const HAZARD_TIME = 1.15;

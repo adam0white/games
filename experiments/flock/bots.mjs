@@ -664,5 +664,15 @@ for (const depth of [5, 20, 32, 45]) for (const side of [-60, 60]) {
   while (game.time < 8 && !gate.open) step(game, 1 / 60);
   assert.ok(gate.open, `the cross-gate opens for a flock ${depth} below it with the dog ${side} to the side`);
 }
+// A flock just left or right of the panel opens it too; one well to the side does not.
+for (const [aside, opens] of [[-55, true], [55, true], [-120, false]]) {
+  const game = createGame(2, 1), gate = game.terrain.gate;
+  game.started = true;
+  game.sheep.forEach((s, i) => Object.assign(s, { x: gate.x + aside + (i % 3 - 1) * 14, y: gate.y + 20 + Math.floor(i / 3) * 16, vx: 0, vy: 0, panic: 0 }));
+  Object.assign(game.dog, { x: gate.x, y: gate.y + 75 });
+  command(game, 'hold');
+  while (game.time < 4 && !gate.open) step(game, 1 / 60);
+  assert.equal(gate.open, opens, `a flock ${aside} to the side of the cross-gate ${opens ? 'opens it' : 'does not'}`);
+}
 // The music claims (above) run with the rest; `node bots.mjs music` runs them alone.
 assert.equal(await musicClaims(), 0, 'the music claims hold');

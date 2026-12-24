@@ -123,6 +123,7 @@ The failing run (Actions 46971009125) timed out in `selectEvening` waiting for e
 - **2026-11-24** Twenty evenings, gestures, stars, daily, endless; first-use phone review (guide hand, rotation, feedback link); promotion to `/flock/` with the first card, Turkish, recording (`kit/lab.js`, slug `flock`: `hold`, `flick`, `send`, `gate`, `gathered` events and a summary), teaching by pictures, the foothold at the banks from evening 2, the finale; music.
 - **2026-11-29** Hub refresh: the wolf takes, the fold can be shut, news every evening, evenings 11–20 each with their own layout, the gradient, options (look, pace, press, aim), juice through kit/fx.js. A Codex review fixed five bugs (shut fold not recorded, two wolves taking one sheep, and others).
 - **2026-12-02/03** Stable daily and standard pace for dailies; evening 1's still-press exploit closed; rescue pay only for a sheep the evening put out alone.
+- **2026-12-23 (PR 1204, second part)** The waiting ground below a shut cross-gate is drawn (`art.js waitingGround`) and reaches 30 past each side of the panel (`GATE_SIDE`): a tester's flock just left of the panel was refused, and nothing showed where the sheep should stand.
 - **2026-12-22 (PR 1128)** Tester features: tap or click sends the dog (setting), outrun arcs for Q and E from the sim's own route, Q and E as the first key, one rule for when keys act, cross-gate and wolf lines on evening 2.
 
 ## Not played by a person
