@@ -408,5 +408,6 @@ body.side #trainingNote { left: 8px; transform: none; width: min(205px, calc((10
 #hud .stat:has(#waveHud) { margin-left: 8px; }
 @media (max-width: 360px) { #tray:has(#p_growb:not([hidden])) #guardSlot { display: none; } }
 
-/* The key line sits under the counters, clear of the buttons at the foot of the screen. */
-body .kit-keys:not(.assist) { bottom: auto; top: calc(64px + env(safe-area-inset-top)); }
+/* The key line is one line on the floor of the field: clear of the training card above and the pool buttons below. */
+body .kit-keys:not(.assist) { bottom: calc(97px + env(safe-area-inset-bottom)); width: max-content; max-width: 97vw; padding: 3px 10px; font-size: 12px; }
+@media (min-aspect-ratio: 6/5) { body .kit-keys:not(.assist) { bottom: calc(8px + env(safe-area-inset-bottom)); } }

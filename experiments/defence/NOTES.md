@@ -1892,3 +1892,16 @@ Not verified:
 With Placing a pool set to “Show first, tap again”, the first tap previews the selected cell kind and its reach. Training hid the normal preview card and only gave a second-tap prompt for its suggested kind. The training note now names and highlights the selected kind, asks for a second tap, and shows the missing protein if the pool costs more than the player has. The second tap spends protein and opens the pool. The “One tap” setting still opens a pool on the first tap.
 
 `node --test experiments/defence/training-tray.test.mjs` checks all four kinds, switching previews, the protein shortfall and direct purchase. The note and tray still need a phone layout check in English and Turkish.
+
+## 2026-12-23 — Keys you can see
+
+A playtest called the game unplayable by keyboard. The keys existed (digits, arrows, Tab and Enter), but nothing said so.
+
+- After a key press the spots carry the numbers that choose them. A tap or a click takes the numbers away, so touch play looks as before.
+- While the field has keyboard focus, one line on the floor of the field names the keys (`keys` in words.js, `kit/keys.js`).
+- Enter on the field goes to the chosen spot's first button. Before, reaching it took several Tabs past Pause and the training card.
+- Choosing a spot by key says its number and what stands there ("Spot 3: empty") to a screen reader.
+- Tab reaches the field only during play.
+- Turkish pool buttons say "Akıncı" and "İşaretçi", one of each like "Yutucu". The plurals were cut off at 390 px.
+
+`node --test experiments/defence/keys.test.mjs` checks the numbers, both languages, and that a pointer hides them. The simulation is unchanged.
