@@ -187,6 +187,13 @@ export async function refuseEarlierUploads(slugs, { storage = localStorage, fetc
   if (!signedIn(storage)) return false;
   try { return (await api('reset', { method: 'POST', body: { slugs }, fetch, signal: AbortSignal.timeout(3000) })).ok; } catch { return false; }
 }
+/**
+ * A reset is one turn of the account, so no pass of another tab runs between its marks and its clearing: a first upload
+ * answered after the clearing took the mark away, and the next save replaced the account's copy unasked (lab-3ikz).
+ * work(step) calls step() before each game it clears: when another tab took the turn over meanwhile, that throws
+ * Superseded and the reset stops there. A guest has nothing to wait for.
+ */
+export function resetInTurn(work, { storage = localStorage, turns } = {}) { return signedIn(storage) ? turn(storage, work, turns) : work(() => {}); }
 
 // ---- Writing one group into this browser. ----
 

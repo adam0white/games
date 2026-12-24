@@ -4,7 +4,7 @@ import { SMALL, LEFT } from '/small/catalog.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { downloadSave } from '/kit/save-export.js';
 import { WATCH_SCENE_KEYS } from '/kit/move.js';
-import { refuseEarlierUploads } from '/kit/account.js';
+import { refuseEarlierUploads, resetInTurn } from '/kit/account.js';
 import { ALL, backupFile, readBackup, resetSelectedGames, restoreGames, savedGames, selectSaves, UnsupportedDatabase } from './local-saves.js';
 
 const archived = ['smallworks', 'neighbours', 'lefthand', 'warren', 'word'];
@@ -106,7 +106,7 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     busy = true;
     $('local-saves').inert = true;
     try { await action(); }
-    catch { say(t('localFailed')); }
+    catch (error) { say(t(error?.superseded ? 'otherTab' : 'localFailed')); }
     finally {
       await refresh();
       $('local-saves').inert = false;
@@ -122,7 +122,11 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     const { ready, skipped } = selected;
     dialog.close();
     return work(async () => {
-      const result = await resetSelectedGames(ready, localStorage, { fence: refuseEarlierUploads });
+      // Another tab may be syncing: say so once the wait can be felt.
+      const waiting = setTimeout(() => say(t('localWaiting')), 1000);
+      let result;
+      try { result = await resetInTurn(step => { clearTimeout(waiting); return resetSelectedGames(ready, localStorage, { fence: refuseEarlierUploads, step }); }); }
+      finally { clearTimeout(waiting); }
       say([
         result.reset.length && t('localResetDone', { names: labels(result.reset) }),
         skipped.length && t('localSkipped', { names: labels(skipped) }),

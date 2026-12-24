@@ -189,13 +189,14 @@ export async function restoreGames(groups, storage = localStorage) {
  * Clears the confirmed games. fence(slugs) (kit/account.js refuseEarlierUploads) runs once, between the reset marks and
  * the clearing: from the marks on no sync pass sends the old save, and the fence turns away one already on its way. Each
  * game is compared again after it, so a save written meanwhile is kept.
- * Two known limits; neither loses a save. A page closed during the fence leaves the marks of every confirmed game with
+ * On the page a reset holds the account's turn (kit/account.js resetInTurn), so another tab's first upload cannot end a mark
+ * under it; without Web Locks it still can. Two known limits; neither loses a save. A page closed during the fence leaves the marks of every confirmed game with
  * nothing cleared: new progress in such a game is not sent until the player answers its card. And a first upload (the
  * account has no copy yet) that another tab starts during the fence ends the mark, so that game is skipped and the
  * player presses Reset again. A sync pass must not take a mark away because the saves are equal: a reset still at its
  * fence looks the same.
  */
-export async function resetSelectedGames(groups, storage = localStorage, { fence = async () => {} } = {}) {
+export async function resetSelectedGames(groups, storage = localStorage, { fence = async () => {}, step = () => {} } = {}) {
   const current = await savedGames(storage);
   const { ready, skipped } = selectSaves(groups, { reset: true });
   const reset = [], partial = [], marked = [];
@@ -222,8 +223,12 @@ export async function resetSelectedGames(groups, storage = localStorage, { fence
     marked.push({ slug, group, here, marks, unmark, unchanged: () => marks.every(([key]) => storage.getItem(key) === mark) && sameLocal() });
   }
   if (marked.length) await fence(marked.flatMap(({ marks }) => marks.map(([, , game]) => game))).catch(() => {});
+  let lost = null;
   for (const { slug, group, here, unmark, unchanged } of marked) {
     let cleared = false;
+    // The turn went to another tab (this one stood still too long): its pass may be sending this save, so leave it.
+    if (!lost) try { step(); } catch (error) { lost = error; }
+    if (lost) { unmark(); skipped.push(slug); continue; }
     try {
       await inTurn(async () => {
         for (const [name, db] of Object.entries(group.indexedDB)) cleared = await emptyDatabase(name, db, unchanged);
@@ -236,6 +241,7 @@ export async function resetSelectedGames(groups, storage = localStorage, { fence
       (cleared ? partial : skipped).push(slug);
     }
   }
+  if (lost && !reset.length && !partial.length) throw lost; // nothing was reset: the page says another tab went first
   return { reset, skipped, partial };
 }
 
