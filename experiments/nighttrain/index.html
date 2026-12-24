@@ -19,37 +19,50 @@
   </header>
   <div id="board">
     <canvas id="valley" width="960" height="560" aria-hidden="true"></canvas>
+    <p id="caption" aria-live="polite" hidden></p>
     <button id="whistle" data-i18n="whistle" hidden></button>
   </div>
   <div id="bars" role="list"></div>
   <section id="menu">
     <div class="row"><button id="campaign" data-i18n="campaign"></button><button id="daily" data-i18n="daily"></button><button id="puzzles" data-i18n="puzzles"></button></div>
-    <div class="row"><button id="prev" data-i18n-aria="prev">‹</button><b id="where"></b><button id="next" data-i18n-aria="next">›</button></div>
+    <div class="row"><button id="lineBack" data-i18n-aria="prev">‹</button><b id="where"></b><button id="lineOn" data-i18n-aria="next">›</button></div>
     <p id="problem"></p>
     <div class="row"><button id="play" class="primary" data-i18n="play"></button><button id="resume" data-i18n="resume"></button></div>
-    <div class="row"><button id="book" data-i18n="roster"></button><button id="wagon"></button><button id="rideMenu" data-i18n="ride"></button></div>
+    <div class="row wrap"><button id="how" data-i18n="rules"></button><button id="book" data-i18n="roster"></button><button id="wagon"></button><button id="rideMenu" data-i18n="ride"></button></div>
     <div id="notice"></div>
     <footer id="more"></footer>
   </section>
   <section id="game">
-    <div id="status"><span id="sky"></span><b id="railsN"></b><b id="coinN"></b></div>
-    <div id="due"></div>
-    <div id="voice" aria-live="polite"></div>
-    <div id="crew"></div>
-    <div id="jobs"></div>
-    <div id="deal"></div>
-    <div id="shop"></div>
-    <div id="effect" role="status"></div>
-    <button id="send" class="primary wide"></button>
+    <div class="col one">
+      <p id="teach"></p>
+      <p id="dawn" role="status"></p>
+      <div id="strike"></div>
+      <div id="crew"></div>
+    </div>
+    <div class="col two">
+      <div id="voice"><small id="who"></small><q id="said" aria-live="polite"></q></div>
+      <div id="jobs"></div>
+      <div id="deal"></div>
+    </div>
+    <div class="col three">
+      <div id="status"><span id="sky"></span><b id="railsN"></b><b id="coinN"></b></div>
+      <p id="due"></p>
+      <div id="shop"></div>
+      <p id="effect" role="status"></p>
+      <button id="send" class="primary wide"></button>
+    </div>
   </section>
   <section id="options">
-    <div class="row"><h2 data-i18n="options"></h2><button id="return" class="primary"></button></div>
+    <div class="row"><h2 id="optionsName"></h2><button id="return" class="primary"></button></div>
     <div id="prefs"></div>
     <button id="music"></button>
     <div id="record"></div>
+    <button id="howPause" data-i18n="rules"></button>
     <button id="leave" data-i18n="leave"></button>
-    <h2 data-i18n="rules"></h2>
-    <p data-i18n="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p><p data-i18n="rule5"></p><p data-i18n="rule6"></p><p data-i18n="rule7"></p>
+  </section>
+  <section id="help">
+    <div class="row"><h2 data-i18n="rules"></h2><button id="shutHelp" class="primary" data-i18n="close"></button></div>
+    <p data-i18n="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p><p data-i18n="rule5"></p><p data-i18n="rule6"></p><p data-i18n="starTip"></p>
   </section>
   <section id="roster">
     <div class="row"><h2 data-i18n="roster"></h2><button id="shut" class="primary" data-i18n="close"></button></div>
@@ -61,12 +74,14 @@
     <p id="report"></p>
     <p id="lesson"></p>
     <b id="award"></b>
+    <p id="drift"></p>
     <div class="row"><button id="retry" data-i18n="retry"></button><button id="forward" class="primary" data-i18n="forward"></button></div>
     <div class="row"><button id="rideEnd" data-i18n="ride"></button><button id="bookEnd" data-i18n="roster"></button><button id="home" data-i18n="menu"></button></div>
     <div id="tomorrow"></div>
     <footer id="moreEnd"></footer>
   </section>
   <section id="ride">
+    <ol id="moments"></ol>
     <div class="row"><button id="rideAgain" data-i18n="again"></button><button id="rideBack" class="primary" data-i18n="menu"></button></div>
   </section>
 </main>

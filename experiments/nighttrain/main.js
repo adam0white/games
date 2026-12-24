@@ -4,13 +4,18 @@ import { screens } from '../kit/screens.js';
 import { settings } from '../kit/settings.js';
 import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
 import { playZoom } from '../kit/zoom.js';
+import { keyLine } from '../kit/keys.js';
 import { hubLink } from '../kit/home.js';
 import { utcDay } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
-import { start, play, save, replay, reply, evening, lines, puzzles, JOBS, SKILL, GEAR, PRICE, BONUS, RAILS,
+import { start, play, save, replay, reply, evening, yields, why, promisable, affordable, lines, puzzles, JOBS, SKILL, GEAR, PRICE, BONUS, RAILS,
   site, open, danger, payday, trust, score, stars, carry, left, done } from './sim.js';
 import { foremen } from './people.js';
+import { suggest } from './suggest.js';
 import { valley, coats } from './scene.js';
+import { valley as flat } from './flat.js';
+import { shift } from './night.js';
+import { caption, dawn, moments, names } from './report.js';
 import { t, lang, apply, speech } from './words.js';
 import { audio } from './sound.js';
 
@@ -21,7 +26,7 @@ const el = (tag, content, cls) => { const e = document.createElement(tag); if (c
 const query = new URLSearchParams(location.search);
 const auto = query.get('auto') === '1';
 playZoom({ surface: null });
-const rec = auto ? null : lab('nighttrain', { lang, version: '1', notice: 'a' });
+const rec = auto ? null : lab('nighttrain', { lang, version: '2', notice: 'a' });
 rec?.notice($('notice'));
 rec?.toggle($('record'));
 hubLink('#more', { lang });
@@ -36,6 +41,9 @@ const data = { v: 1, unlocked: 0, seed: 1, best: {}, stars: {}, trust: [.5, .5, 
   ...defaults, ...(stored?.v === 1 ? stored : {}) };
 if (!Number.isInteger(data.unlocked) || data.unlocked < 0 || data.unlocked > lines.length) data.unlocked = 0;
 if ((data.seed >>> 0) !== data.seed) data.seed = 1;
+// `taught` is how much of the page the first line has opened so far, 0 to 4. A save from before it had everything.
+if (!(data.taught >= 0 && data.taught <= 4)) data.taught = stored?.v === 1 ? 4 : 0;
+if (auto || data.unlocked) data.taught = 4;
 for (const key of ['best', 'stars']) if (!data[key] || typeof data[key] !== 'object') data[key] = {};
 if (!Array.isArray(data.trust) || data.trust.length !== 4 || data.trust.some(v => !(v >= .2 && v <= .8))) data.trust = [.5, .5, .5, .5];
 if (!Array.isArray(data.memory) || data.memory.length !== 4) data.memory = [0, 1, 2, 3].map(blank);
@@ -48,19 +56,30 @@ function persist() { if (!auto && !writeJson(KEY, data)) warning('storage'); }
 const options = settings('nighttrain', Object.fromEntries(Object.entries(prefs)
   .map(([id, values]) => [id, { values, live: true, def: () => data[id] }])), { rec });
 const { cue, snd, music } = audio(() => !auto && data.sound === 'on', rec, lang);
-let draw;
-try { draw = valley($('valley')); } catch (error) { console.error(error); }
-$('board').classList.toggle('flat', !draw);
+// 3D where the browser has it, else the same valley drawn flat. A canvas that failed one may refuse the other, so each try gets a fresh one.
+let draw = null;
+function picture(kind) {
+  const old = $('valley'), fresh = old.cloneNode();
+  if (kind === 'flat') old.replaceWith(fresh);
+  try { draw = (kind === '3d' ? valley : flat)($('valley')); } catch { draw = null; }
+  document.body.dataset.picture = draw ? kind : 'none';
+  return draw;
+}
+// ?picture=flat or 3d keeps one of them, for checks and for looking.
+const wanted = query.get('picture');
+(wanted !== 'flat' && picture('3d')) || picture('flat');
+$('board').hidden = !draw;
 
 let screen, previous, daily = false, level = Math.min(lines.length - 1, data.unlocked), puzzle = -1;
 const slot = () => puzzle < 0 ? 'current' : 'puzzleRun';
-let state, view, orders = [], heard = [], pick = 0, buy = new Set(), settle = new Set(), fire;
-let pass = null, run = null, ride = false, news = '', award = '', flash = 0;
-const show = screens(['menu', 'options', 'game', 'end', 'roster', 'ride'], page => {
+let state, view, orders = [], heard = [], can = [], pick = 0, buy = new Set(), settle = new Set(), fire, stage = 4;
+let pass = null, run = null, ride = false, note = '', word = '', award = '', flash = 0, quiet = 0, tale = [];
+const show = screens(['menu', 'options', 'help', 'game', 'end', 'roster', 'ride'], page => {
   screen = document.body.dataset.screen = page;
-  $('pause').hidden = page === 'end' || page === 'ride' || page === 'roster';
+  $('pause').hidden = ['end', 'ride', 'roster', 'help'].includes(page);
   text('pause', t(page === 'menu' ? 'options' : 'pause'));
   $('whistle').hidden = page !== 'ride' && page !== 'end';
+  $('caption').hidden = true;
   window.scrollTo(0, 0);
 });
 const motion = () => !auto && data.motion === 'full' && draw;
@@ -68,8 +87,18 @@ const keyFor = s => s.setup.puzzle || s.setup.day || String(s.setup.level);
 const best = s => data.best[keyFor(s)] || 0;
 const lineName = s => t(s.setup.puzzle || lines[s.setup.level].id);
 const skyWord = k => t(k === 'frost' ? 'frost_' : k);
+const lesson = () => !auto && puzzle < 0 && !daily && level === 0 && data.taught < 4;
 const fresh = () => puzzle >= 0 ? start({ puzzle: puzzles[puzzle].id }) :
   daily ? start({ day: utcDay() }) : start({ level, seed: data.seed, gear: data.gear, trust: data.trust });
+// A button with a small second line: what it costs or gives.
+function button(id, label, sub, on, press, off = false) {
+  const b = el('button', label); b.id = id;
+  if (sub) b.append(el('i', sub));
+  if (on !== null) pressed(b, on);
+  b.disabled = Boolean(pass || off);
+  b.onclick = press;
+  return b;
+}
 
 // A foreman's face, drawn here. Brows and mouth follow how far they trust you.
 function face(cv, i, faith, c = null) {
@@ -95,25 +124,34 @@ function face(cv, i, faith, c = null) {
   g.restore();
 }
 const trustTier = v => v < .25 ? 0 : v < .42 ? 1 : v < .56 ? 2 : v < .68 ? 3 : 4;
+const hearts = v => Math.round(100 * v);
 
+const signs = { track: 'M1 5h14M1 10h14M3 3v9M8 3v9M13 3v9', bridge: 'M1 4h14M3 4v8M13 4v8M3 12q5-9 10 0', tunnel: 'M2 13V8a6 6 0 0 1 12 0v5M6 13V9a2 2 0 0 1 4 0v4' };
+function sign(kind) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  svg.setAttribute('viewBox', '0 0 16 15'); path.setAttribute('d', signs[kind]); svg.append(path);
+  return svg;
+}
+// The stretches in order. Those open to a crew tonight say how much is left there: that is all one night can finish.
 function bars(after) {
-  const row = $('bars');
+  const row = $('bars'), s = view || state;
   row.replaceChildren();
-  if (!state) return;
-  const s = view || state;
+  const tonight = screen === 'game' && !s.outcome ? ['track', 'bridge', 'tunnel', 'shore'].map(job => site(s, job)) : [];
   s.works.forEach((w, i) => {
-    const kind = w.kind === 'plain' ? 'track' : w.kind, span = el('span', null, done(w) ? 'done' : danger(s, kind) && site(s, kind === 'tunnel' && !w.shored ? 'shore' : kind) === i ? 'risk' : '');
-    span.style.setProperty('--w', s.works.length > 4 ? 1 : w.need);
+    const kind = w.kind === 'plain' ? 'track' : w.kind, now = tonight.includes(i), job = kind === 'tunnel' && !w.shored ? 'shore' : kind;
+    const span = el('span', null, (done(w) ? 'done' : now ? 'now' : '') + (now && (job === 'shore' || danger(s, kind)) ? ' risk' : ''));
+    span.style.setProperty('--w', now ? 2.2 : 1);
     span.setAttribute('role', 'listitem');
-    span.setAttribute('aria-label', `${t(kind + 'Short')} ${Math.min(w.done, w.need)}/${w.need}`);
-    const fill = el('i'); fill.style.width = Math.min(100, w.done / w.need * 100) + '%';
-    const label = s.works.length <= 4 ? t(kind + 'Short') : t(kind + 'Abbr');
+    span.setAttribute('aria-label', `${t(kind + 'Short')} ${w.done}/${w.need}`);
+    const fill = el('i'); fill.style.width = w.done / w.need * 100 + '%';
     if (after && after.works[i].done > w.done) {
       const preview = el('i', null, 'gain');
       preview.style.width = after.works[i].done / w.need * 100 + '%';
       span.append(preview);
     }
-    span.append(fill, el('b', label + ' ' + w.done + '/' + w.need));
+    const label = el('b', done(w) ? '✓' : now ? t('tonightLeft', { n: w.need - w.done }) : t('nextUp', { n: w.need - w.done }));
+    label.prepend(sign(kind));
+    span.append(fill, label);
     row.append(span);
   });
 }
@@ -123,19 +161,19 @@ function menu() {
   apply();
   document.title = t('title');
   music.draw();
-  pass = run = null; ride = false; news = '';
+  pass = run = null; ride = false; note = word = '';
   state = fresh(); view = null; orders = [];
   const short = puzzle >= 0, locked = !short && !daily && level > data.unlocked;
   const index = short ? puzzle : level, list = short ? puzzles : lines;
   text('title', t('title'));
   text('eyebrow', t('subtitle'));
   pressed($('daily'), daily); pressed($('campaign'), !daily && !short); pressed($('puzzles'), short);
-  $('prev').hidden = $('next').hidden = daily;
-  $('prev').disabled = index === 0; $('next').disabled = index === list.length - 1;
+  $('lineBack').hidden = $('lineOn').hidden = daily;
+  $('lineBack').disabled = index === 0; $('lineOn').disabled = index === list.length - 1;
   const got = data.stars[keyFor(state)] | 0;
   const mark = short ? (best(state) ? ' ✓' : '') : got ? ' · ' + '★'.repeat(got) : '';
   text('where', (daily ? state.setup.day + ' UTC' : `${index + 1} / ${list.length}`) + ' · ' + lineName(state) + mark);
-  text('problem', locked ? t('locked') : t((state.setup.puzzle || lines[state.setup.level].id) + 'Info') + (best(state) ? ' ' + t('best', { n: best(state) }) : ''));
+  text('problem', locked ? t('locked') : t((state.setup.puzzle || lines[state.setup.level].id) + 'Info', { n: left(state) }) + (best(state) ? ' ' + t('best', { n: best(state) }) : ''));
   $('play').disabled = locked;
   $('resume').hidden = !data[slot()];
   if (data[slot()]) {
@@ -144,12 +182,12 @@ function menu() {
     text('resume', t('resume') + (name ? ' · ' + t(name) : ''));
   }
   $('rideMenu').hidden = !data.won;
-  text('wagon', t('depot') + ': ' + t(daily ? 'none' : data.gear).split(' · ')[0].toLowerCase());
-  $('wagon').hidden = daily || short;
+  text('wagon', t('depot') + ': ' + t(data.gear).split(' · ')[0]);
+  $('wagon').hidden = daily || short || !gearOpen('cook');
   bars();
 }
-$('prev').onclick = () => { if (puzzle >= 0) puzzle--; else level--; menu(); };
-$('next').onclick = () => { if (puzzle >= 0) puzzle++; else level++; menu(); };
+$('lineBack').onclick = () => { if (puzzle >= 0) puzzle--; else level--; menu(); };
+$('lineOn').onclick = () => { if (puzzle >= 0) puzzle++; else level++; menu(); };
 $('daily').onclick = () => { puzzle = -1; daily = true; menu(); };
 $('campaign').onclick = () => { puzzle = -1; daily = false; menu(); };
 $('puzzles').onclick = () => {
@@ -162,17 +200,19 @@ function change(id, value) {
   options.track(id, value, data[id]);
   data[id] = value;
   persist();
-  preferences();
+  preferences(id === 'gear');
 }
-function preferences() {
+// Settings, or with `wagon` only the one item that rides along.
+function preferences(wagon = false) {
   $('prefs').replaceChildren();
-  for (const id of ['look', 'sound', 'motion', 'gear']) {
-    if (id === 'gear' && (previous !== 'menu' || daily || puzzle >= 0)) continue;
+  text('optionsName', t(wagon ? 'depot' : 'options'));
+  for (const id of ['music', 'record', 'howPause']) $(id).hidden = wagon;
+  for (const id of wagon ? ['gear'] : ['look', 'sound', 'motion']) {
     const row = el('p');
     row.append(t(id), el('br'));
     for (const value of prefs[id]) {
-      const b = el('button', id === 'gear' && !gearOpen(value) ? t('gearLocked', { n: GEAR.indexOf(value) * 2 }) : t(value));
-      b.disabled = id === 'gear' && !gearOpen(value);
+      const locked = id === 'gear' && !gearOpen(value), b = el('button', locked ? t('gearLocked', { n: GEAR.indexOf(value) * 2 }) : t(value));
+      b.disabled = locked;
       pressed(b, data[id] === value);
       b.onclick = () => change(id, value);
       row.append(b);
@@ -180,12 +220,12 @@ function preferences() {
     $('prefs').append(row);
   }
 }
-function pause() {
+function pause(wagon = false) {
   if (run || (screen !== 'menu' && screen !== 'game')) return;
   previous = screen;
   snd.hold();
   show('options');
-  preferences();
+  preferences(wagon);
   $('leave').hidden = previous !== 'game';
   text('return', t(previous === 'game' ? 'resume' : 'close'));
 }
@@ -193,13 +233,33 @@ function resume() {
   snd.release();
   if (previous === 'menu') menu(); else { show('game'); render(); }
 }
-$('pause').onclick = $('wagon').onclick = pause;
+$('pause').onclick = () => pause();
+$('wagon').onclick = () => pause(true);
 $('return').onclick = resume;
 $('leave').onclick = () => { rec?.end('left', { night: state.night }); snd.release(); menu(); };
+let helpFrom = 'menu';
+$('how').onclick = $('howPause').onclick = () => { helpFrom = screen; show('help'); };
+$('shutHelp').onclick = () => helpFrom === 'menu' ? menu() : show(helpFrom);
 onLeave(() => { if (!auto && screen === 'game') pause(); });
+
+// Keys: a number picks a crew, a letter presses the button it names, Enter sends.
+const KEYS = { 1: 'crew0', 2: 'crew1', 3: 'crew2', 4: 'crew3', t: 'job-track', b: 'job-bridge', u: 'job-tunnel', h: 'job-haul', r: 'job-shore', c: 'job-camp',
+  f: 'deal-rest', m: 'deal-pay', i: 'deal-insist', v: 'fire', enter: 'send' };
+let keyTip;
 addEventListener('keydown', event => {
-  if (!onControl(event) && isPauseKey(event)) { if (screen === 'game') pause(); else if (screen === 'options') resume(); }
+  if (onControl(event)) return;
+  if (isPauseKey(event)) {
+    if (screen === 'game') pause(); else if (screen === 'options') resume(); else if (screen === 'help') $('shutHelp').click();
+    return;
+  }
+  const id = screen === 'game' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && KEYS[event.key.toLowerCase()];
+  if (!id) return;
+  event.preventDefault();
+  if ($(id)?.checkVisibility()) $(id).click();
 });
+
+// A click or a tap leaves no focus behind, so Enter sends straight after it.
+$('game').addEventListener('click', event => { if (event.detail) document.activeElement?.blur(); });
 
 // The crews' book: what each foreman thinks of you and what they remember.
 let bookFrom = 'menu';
@@ -216,7 +276,7 @@ function book(from) {
     meter.setAttribute('aria-label', t('trustWord'));
     const kinds = [['kept', 'memKept'], ['broken', 'memBroken'], ['pushed', 'memPushed'], ['hurt', 'memHurt'], ['good', 'memGood']]
       .filter(([k]) => m[k]).map(([k, w]) => `${m[k]} × ${t(w)}`);
-    card.append(cv, el('b', f.name), el('em', t('gang' + SKILL[i]) + ' · ' + t('t' + trustTier(faith))), meter,
+    card.append(cv, el('b', f.name), el('em', t('gang' + SKILL[i]) + ' · ' + t(`tier${trustTier(faith)}`) + ' · ♥' + hearts(faith)), meter,
       el('span', kinds.length ? t('remembers') + ': ' + kinds.join(', ') : t('noMemory')));
     list.append(card);
   });
@@ -226,178 +286,227 @@ $('bookEnd').onclick = () => book('end');
 $('shut').onclick = () => { if (bookFrom === 'menu') menu(); else show('end'); };
 
 // One evening: who is asked to do what, and what each of them says to it.
+const camps = () => state.crews.map(() => ({ job: 'camp' }));
 const move = () => ({ orders: orders.map(o => ({ ...o })), ...(buy.size && { buy: [...buy] }), ...(settle.size && { settle: [...settle] }), ...(fire !== undefined && { fire }) });
-function suggest(previous = []) {
-  return state.crews.map((c, i) => {
-    if (c.hurt || c.rest || c.owed === 'rest') return { job: 'camp' };
-    const last = previous[i]?.job;
-    for (const job of [last, SKILL[i], 'track', 'bridge', 'tunnel', 'haul']) if (job && job !== 'camp' && open(state, job) && !danger(state, job)) return { job };
-    return { job: 'camp' };
+const agrees = r => r.verdict === 'assented' || r.verdict === 'complied';
+const jobOpen = (s, job) => job === 'camp' || open(s, job) || (job === 'tunnel' && site(s, 'shore') >= 0);
+function listen() {
+  view = evening(state, { ...move(), orders: camps() });
+  orders = orders.map(o => jobOpen(view, o.job) ? o : { job: 'camp' });
+  heard = orders.map((o, i) => reply(view, i, o));
+  can = yields(view, orders);
+}
+// Every tap goes through here. A move the rules refuse is put back, so evening() and play() only ever see a legal one.
+function attempt(change) {
+  const was = [orders, new Set(buy), new Set(settle), fire];
+  orders = [...orders];
+  change();
+  let ok = affordable(state, { ...move(), orders: camps() });
+  if (ok) { listen(); ok = affordable(state, move()); }
+  if (!ok) { [orders, buy, settle, fire] = was; listen(); }
+  return ok;
+}
+// Only offers that turn this no into a yes, and only for work that adds something. HF answers each one.
+function offers(i) {
+  const o = orders[i], bare = { job: o.job };
+  if (stage < 2 || view.crews[i].hurt || o.job === 'camp') return [];
+  const yes = agrees(reply(view, i, bare)), others = orders.filter((x, j) => j !== i && x.promise === 'pay').length;
+  return ['rest', 'pay', 'insist'].filter(kind => {
+    if (kind === 'insist' ? o.insist : o.promise === kind) return true;
+    if (yes || !can[i][o.job].adds) return false;
+    if (kind === 'insist') return stage > 3 && reply(view, i, { ...bare, insist: true }).verdict === 'complied';
+    return promisable(view, kind, others) && reply(view, i, { ...bare, promise: kind }).verdict === 'assented';
   });
 }
-function listen() {
-  view = evening(state, move());
-  if (!open(view, 'shore')) {
-    orders = orders.map(o => o.job === 'shore' ? { job: 'camp' } : o);
-  }
-  heard = orders.map((o, i) => reply(view, i, o));
-}
-// A visit may have turned a no into a yes. Keep the original offers available.
-function canOffer(i) {
-  const o = orders[i];
-  if (view.crews[i].hurt || o.job === 'camp') return false;
-  if (o.promise || o.insist || !agrees(heard[i])) return true;
-  return fire === i && !agrees(reply(evening(state, { ...move(), fire: undefined }), i, o));
-}
-const agrees = r => r.verdict === 'assented' || r.verdict === 'complied';
+// Why a willing crew would add nothing tonight, or ''.
+const idle = i => agrees(heard[i]) && orders[i].job !== 'camp' && !can[i][orders[i].job].adds ? can[i][orders[i].job].idle : '';
+const onStrike = i => Boolean(view.crews[i].owed) && !agrees(reply(view, i, { job: 'haul' }));
+
 function header(after) {
   const s = state, n = s.night + (s.outcome ? 0 : 1);
-  text('eyebrow', lineName(s) + ' · ' + t('night', { n, m: s.nights }) + (after ? ' · ' + skyWord(s.sky[s.night]) : ''));
-  text('title', after ? t('goal', { n: left(s), m: left(after) }) : t('title'));
+  text('eyebrow', lineName(s) + ' · ' + t('night', { n, m: s.nights }));
+  text('title', !after ? t('title') : left(after) === left(s) ? t.count('yardsLeft', left(s)) : t('goal', { n: left(s), m: left(after) }));
 }
+function teaching() {
+  if (!lesson()) return '';
+  const no = heard.flatMap((r, i) => !agrees(r) && r.verdict !== 'hurt' ? [i] : []);
+  if (stage === 1) return t('teachSend', { name: names(state.crews.flatMap((c, i) => c.streak > 1 ? [i] : [])) });
+  if (state.night === 2) return t('teachPay');
+  if (state.night === 3) return t('teachAll');
+  return no.length ? t('teachNo', { name: names(no) }) : state.night === 1 ? t('teachYes') : '';
+}
+const broke = after => after.last.events.filter(e => e[0] === 'broke');
 function advice(after) {
-  const s = state, said = after.last.said, r = said[pick], o = orders[pick];
+  const s = state, said = after.last.said, r = said[pick], o = orders[pick], c = view.crews[pick];
   const hurt = said.findIndex(a => a.hurt);
   if (hurt >= 0) return t('willHurt', { name: foremen[hurt].name });
-  if (after.tally.broken > s.tally.broken) {
-    const broken = after.last.events.find(e => e[0] === 'broke');
-    return broken ? t('willBreak', { name: foremen[broken[1]].name, what: t(broken[2] === 'pay' ? 'whatPay' : 'whatRest') }) : t('shortPay');
-  }
+  if (broke(after).length) { const [, i, what] = broke(after)[0]; return t(what === 'pay' ? 'willBreakPay' : 'willBreakRest', { name: foremen[i].name }); }
   if (after.outcome === 'won') return t('ready');
-  const idle = said.findIndex(a => !a.out && a.job !== 'camp');
-  if (idle >= 0) {
-    const a = said[idle], w = site(view, a.job);
-    const short = a.job === 'track' && !done(after.works[w]);
-    return t(short ? 'noRails' : 'noWork', { name: foremen[idle].name });
+  if (note) return note;
+  const empty = idle(pick) ? pick : [0, 1, 2, 3].find(i => idle(i));
+  if (empty !== undefined && (agrees(heard[pick]) || r.verdict === 'hurt')) {
+    const name = foremen[empty].name, w = view.works[site(view, orders[empty].job)];
+    return { full: () => t.count('idleFull', w.need - w.done, { name }), rails: () => t('idleRails', { name }), braced: () => t('idleBraced', { name }) }[idle(empty)]?.() || t('idleNone', { name });
   }
   if (r.verdict === 'hurt') return t('recover');
-  if (r.reason === 'norm:owed') return t(view.crews[pick].owed === 'pay' ? 'payTip' : 'restTip');
-  if (r.reason === 'norm:spent') return t('restTip');
+  const fact = why(view, pick, o);
+  if (fact === 'owed') return t('tipOwed');
   if (danger(view, o.job)) return t(o.job === 'tunnel' ? 'braceTip' : s.sky[s.night] === 'rain' ? 'lampTip' : 'stormTip');
-  if (!agrees(r)) return t('tip');
+  if (!agrees(r)) {
+    if (stage < 4) return '';
+    if (offers(pick).some(kind => kind !== 'insist' && o.promise !== kind)) return teaching() ? '' : t('tip');
+    return t(c.streak >= 4 || c.energy <= 1 ? 'tipTired' : fact === 'unpaid' || c.pay ? 'tipUnpaid' : fact === 'tired' ? 'tipRest' : 'tipNone');
+  }
   if (r.verdict === 'complied') return t('pushTip');
-  if (o.promise === 'rest' && !after.outcome) return t('restDeal');
-  if (o.promise === 'pay') return t('payDeal');
+  if (o.promise && agrees(reply(view, pick, { job: o.job }))) return t('needless');
+  if (o.promise === 'rest') return t('restDeal');
+  if (o.promise === 'pay') return t(s.night === s.nights - 1 ? 'payDealLast' : 'payDeal');
+  if (stage < 4) return '';
   if (r.job === 'shore') return t('braceTomorrow');
   if (r.job === 'haul') return t('haulTip');
   if (r.job === 'camp') return t('campTip');
   if (site(view, 'shore') >= 0 && !said.some(a => a.job === 'shore')) return t('braceTip');
   if (s.sky[s.night] === 'frost') return t('frostTip');
-  return t('changeTip');
+  return teaching() ? '' : t('changeTip');
+}
+// The button says what sending costs, so no night is lost without a word.
+function sendWord(after) {
+  if (pass) return t('skipNight');
+  const { events, said } = after.last, n = left(state) - left(after), rails = said.reduce((sum, r) => sum + (r.job === 'haul' ? r.out : 0), 0);
+  const hurt = events.filter(e => e[0] === 'hurt').map(e => e[1]);
+  if (hurt.length) return t('sendHurt', { name: names(hurt) });
+  if (broke(after).length) return t('sendBreak', { name: names(broke(after).map(e => e[1])) });
+  if (after.outcome === 'won') return t('sendWin');
+  if (after.outcome) return t.count('sendLost', left(after));
+  return n ? t.count('send', n) : rails ? t('sendRails', { n: rails }) : t('sendZero');
+}
+function moneyWord(after) {
+  const s = view, due = s.crews.reduce((sum, c) => sum + c.pay, 0) * BONUS, said = after.last.said, last = Boolean(after.outcome);
+  const fresh = said.filter(r => r.promise === 'pay' && r.job !== 'camp' && agrees(r)).length * BONUS, now = last ? due + fresh : payday(s.night) ? due : 0;
+  const coin = s.coin + after.last.events.filter(e => e[0] === 'built').length * 2, short = now > coin ? ' ' + t('payShort', { n: coin }) : '';
+  if (last) return now ? t('payLast', { n: now }) + short : '';
+  if (payday(s.night)) return (due ? t('payTonight', { n: due }) + short : t('payNone')) + (fresh ? ' ' + t('payNext', { n: fresh }) : '');
+  return due + fresh ? t('payLater', { n: Math.min(s.nights, s.night + 3 - s.night % 3), c: due + fresh }) : '';
+}
+function mark(r, i, crew, after) {
+  if (r.verdict === 'hurt') return t('markHurt');
+  if (r.hurt) return t('markInjury');
+  if (!agrees(r)) return t(r.job === 'shore' ? 'markNoBrace' : 'markNo');
+  if (idle(i)) return t(r.asked + 'Short') + ': ' + t({ rails: 'markRails', braced: 'markBraced' }[idle(i)] || 'markFull');
+  const gain = after.crews[i].energy - crew.energy;
+  if (r.job === 'camp') return t('campShort') + (gain > 0 ? ' +' + gain + ' ⚡' : '');
+  return t(r.job + 'Short') + (r.job === 'shore' ? '' : ' +' + r.out) + (r.verdict === 'complied' ? ' · ' + t('markForced') : '');
 }
 function render() {
   if (screen !== 'game' || !state || run) return;
-  const s = state, after = pass?.next || play(s, move());
+  const focus = document.activeElement?.id;
+  const s = state, after = pass?.next || play(s, move()), c = view.crews[pick], o = orders[pick];
   header(after); bars(after);
-  const ahead = s.setup.gear === 'wire' ? 6 : 3;
-  $('sky').replaceChildren(...s.sky.slice(s.night, s.night + ahead).map((k, i) => {
-    const chip = el('em', ahead === 6 ? skyWord(k).slice(0, 2) : skyWord(k));
+  document.body.classList.toggle('night', Boolean(pass));
+  $('game').dataset.stage = stage;
+  text('teach', teaching());
+  $('dawn').replaceChildren(...(s.last ? dawn(s) : arrivals()).map(([tone, line]) => el('span', line, tone)));
+  // Weather only where it can change, and what was bought to last.
+  const ahead = s.setup.gear === 'wire' ? 6 : 3, dry = !s.setup.puzzle && !lines[s.setup.level].sky.slice(1).some(Boolean);
+  $('sky').replaceChildren(...(dry ? [] : s.sky.slice(s.night, s.night + ahead).map((k, i) => {
+    const chip = el('em', ahead === 6 && i ? skyWord(k).slice(0, 2) : skyWord(k));
     chip.setAttribute('aria-label', t('night', { n: s.night + i + 1, m: s.nights }) + ' ' + skyWord(k));
     return chip;
+  })), ...(view.lamps && s.works.some(w => w.kind === 'bridge' && !done(w)) ? [el('u', t('lampsLit'))] : []),
+  ...(view.works.some(w => w.kind === 'tunnel' && w.shored && !done(w)) ? [el('u', t('rockSafe'))] : []));
+  text('railsN', t('rails', { n: view.rails }) + (after.rails === view.rails ? '' : ' → ' + after.rails));
+  text('coinN', view.coin === s.coin ? t('coin', { n: s.coin }) : t('spend', { n: s.coin, c: s.coin - view.coin }));
+  text('due', stage > 2 || view.crews.some(c => c.pay) || orders.some(o => o.promise === 'pay') ? moneyWord(after) : '');
+  $('who').replaceChildren(...[foremen[pick].name, t('whoTrust', { n: hearts(trust(view, pick)) }), t('whoEnergy', { n: c.energy }),
+    c.streak ? t.count('whoNights', c.streak) : t('whoRested')].map(x => el('span', x)));
+  text('said', word || speech(heard[pick], o, c, agrees(heard[pick]) ? '' : why(view, pick, o), idle(pick)));
+  // A broken word and what mends it, for every crew, whoever is picked.
+  $('strike').replaceChildren(...s.crews.flatMap((crew, i) => {
+    if (!crew.owed) return [];
+    const row = el('p'), name = foremen[i].name, paid = settle.has(i), rest = crew.owed === 'rest', out = onStrike(i);
+    row.append(el('span', rest ? t(orders[i].job === 'camp' ? 'campClears' : out ? 'strikeRest' : 'oweNight', { name }) : t(out ? 'strikePay' : 'oweBonus', { name })));
+    if (rest && orders[i].job === 'camp') row.firstChild.prepend(t('oweNight', { name }) + ' ');
+    else if (rest) row.append(button('camp-' + i, t('giveCamp'), '', null, () => { pick = i; setJob('camp'); }));
+    else if (paid || affordable(s, { ...move(), settle: [...settle, i] })) row.append(button('settle-' + i, t(paid ? 'paying' : 'payNow', { n: PRICE.settle }), '', paid, event => {
+      attempt(() => paid ? settle.delete(i) : settle.add(i));
+      pick = i; note = ''; word = paid ? '' : t('square' + i); cue('coin', event.currentTarget); render();
+    }));
+    else row.append(el('span', t('needCoin', { n: PRICE.settle })));
+    return [row];
   }));
-  const change = key => t(key) + ' ' + s[key] + (after[key] === s[key] ? '' : '→' + after[key]);
-  text('railsN', change('rails'));
-  text('coinN', change('coin'));
-  const due = s.crews.reduce((sum, c) => sum + c.pay, 0) * BONUS;
-  const promised = after.last.events.filter(([k, , what]) => k === 'promised' && what === 'pay').length * BONUS;
-  const tonight = payday(s.night), closing = Boolean(after.outcome);
-  const bill = closing ? t('closing', { n: due + promised }) : tonight ? t('payday', { n: due, m: promised })
-    : t('paydayIn', { n: Math.min(s.nights, s.night + 3 - s.night % 3), c: due + promised });
-  $('due').replaceChildren(el('span', bill), el('span', eventsText(s.last)));
-  const c = view.crews[pick];
-  text('voice', news || speech(t, foremen[pick].name, heard[pick], orders[pick], c));
   view.crews.forEach((crew, i) => {
     let b = $('crew' + i);
     if (!b) {
       b = el('button'); b.id = 'crew' + i; b.style.setProperty('--coat', coats[i]);
       const cv = el('canvas'); cv.width = cv.height = 88;
       b.append(cv, el('b'), el('em'), el('span'));
-      b.onclick = () => { pick = i; news = ''; cue(agrees(heard[i]) ? 'select' : 'no', b); render(); };
+      b.onclick = () => { pick = i; note = word = ''; cue(agrees(heard[i]) ? 'select' : 'no', b); render(); };
       $('crew').append(b);
     }
-    const r = after.last.said[i], faith = Math.round(100 * trust(view, i));
+    const r = after.last.said[i], faith = hearts(trust(view, i)), yes = agrees(r) && r.job !== 'camp';
     face(b.children[0], i, trust(view, i), crew);
-    b.children[1].textContent = foremen[i].name + '  ♥' + faith;
-    const debt = crew.owed ? t(crew.owed === 'pay' ? 'owesPay' : 'owesRest') : crew.rest ? t('restDue') :
-      crew.pay || (agrees(r) && r.promise === 'pay') ? t('promisedPay') : agrees(r) && r.promise === 'rest' ? t('promisedRest') : '';
-    b.children[2].textContent = (debt || t('skill' + SKILL[i])) + ' · ⚡' + crew.energy + ' ☾' + crew.streak;
-    const mark = r.verdict === 'hurt' ? t('hurt') : r.hurt ? t('injury') :
-      !agrees(r) ? t('refuses') + ' → ' + t(r.job + 'Short') :
-      r.job === 'camp' ? t('campShort') + ' +' + (after.crews[i].energy - crew.energy) + '⚡' :
-      t(r.job + 'Short') + ' +' + r.out + (r.verdict === 'complied' ? ' !' : '');
-    b.children[3].textContent = mark;
-    b.className = agrees(r) && !r.hurt && (r.out || r.job === 'camp') ? 'yes' : 'no';
+    const tag = crew.owed ? t(onStrike(i) ? 'tagStrike' : 'tagOwed') : crew.rest ? t('tagDue') : crew.pay ? t('tagBonus') : yes && r.promise === 'rest' ? t('tagRest') : yes && r.promise === 'pay' ? t('tagPay') : '';
+    const label = el('i', tag || t('gang' + SKILL[i]).replace(/ crew$/, ''), crew.owed ? 'owed' : tag ? 'vow' : '');
+    b.children[1].replaceChildren(el('small', i + 1), foremen[i].name, label);
+    b.children[2].textContent = `♥${faith}  ⚡${crew.energy}  ☾${crew.streak}`;
+    const line = mark(r, i, crew, after);
+    b.children[3].textContent = line;
+    b.className = agrees(r) && !r.hurt && !idle(i) ? 'yes' : 'no';
     b.disabled = Boolean(pass);
-    b.setAttribute('aria-label', [foremen[i].name, t('gang' + SKILL[i]), t('trustWord') + ' ' + faith,
-      debt, t('energy', { n: crew.energy, m: crew.streak }), t(r.asked), mark].filter(Boolean).join('. '));
+    b.setAttribute('aria-label', [i + 1 + ' ' + foremen[i].name, t('gang' + SKILL[i]), t('whoTrust', { n: faith }), t('whoEnergy', { n: crew.energy }), t.count('whoNights', crew.streak), tag, t(r.asked), line].filter(Boolean).join('. '));
     pressed(b, pick === i);
   });
-  // Jobs for the foreman in front of you.
-  const o = orders[pick];
-  JOBS.forEach(job => {
-    let b = $('job-' + job);
-    if (!b) { b = el('button', t(job + 'Short')); b.id = 'job-' + job; b.onclick = () => setJob(job); $('jobs').append(b); }
-    b.disabled = Boolean(pass || c.hurt || (job !== 'camp' && !open(view, job) && !(job === 'tunnel' && site(view, 'shore') >= 0)));
-    b.classList.toggle('unsafe', !b.disabled && danger(view, job));
-    b.setAttribute('aria-label', t(job) + (b.classList.contains('unsafe') ? ', ' + t('unsafe') : ''));
-    pressed(b, o.job === job);
-  });
-  const deal = $('deal');
-  deal.replaceChildren();
-  if (canOffer(pick)) {
-    for (const [id, label, on, flip] of [
-      ['rest', t('askRest'), o.promise === 'rest', () => ({ job: o.job, ...(o.promise !== 'rest' && { promise: 'rest' }) })],
-      ['pay', t('askPay', { n: BONUS }), o.promise === 'pay', () => ({ job: o.job, ...(o.promise !== 'pay' && { promise: 'pay' }) })],
-      ['insist', t('insist'), !!o.insist, () => ({ job: o.job, ...(!o.insist && { insist: true }) })],
-    ]) {
-      const b = el('button', label); b.id = 'deal-' + id; pressed(b, on);
-      b.disabled = Boolean(pass || (!on && id === 'insist' && heard[pick].kind === 'willNot'));
-      b.onclick = () => { orders[pick] = flip(); news = ''; listen(); cue(agrees(heard[pick]) ? 'yes' : 'no', b); record('ask'); render(); };
-      deal.append(b);
-    }
-  }
-  const shop = $('shop');
-  shop.replaceChildren();
-  const hearth = el('button', t(fire === pick ? 'sitting' : 'sit', { name: foremen[pick].name })); hearth.id = 'fire';
-  pressed(hearth, fire === pick); hearth.disabled = Boolean(pass);
-  hearth.onclick = () => {
-    fire = fire === pick ? undefined : pick;
-    listen();
-    news = fire === pick ? `${foremen[pick].name}: “${t('fire' + pick + 'abc'[Math.min(2, Math.max(0, trustTier(trust(view, pick)) - 1))])}”` : '';
-    cue('select', hearth); rec?.event('fire', { night: state.night, who: fire ?? -1 }); render();
-  };
-  deal.prepend(hearth);
-  if (deal.children.length === 1) {
-    deal.append(el('span', t('visitTip', { name: fire === undefined ? t('noneYet') : foremen[fire].name })));
-  }
-  const spent = [...buy].reduce((sum, b) => sum + PRICE[b], 0) + settle.size * PRICE.settle;
-  const stock = [['rails', t('buyRails', { n: RAILS, c: PRICE.rails }), true],
-    ['lamps', t('buyLamps', { c: PRICE.lamps }), !s.lamps && s.works.some(w => w.kind === 'bridge' && !done(w))],
-    ['timber', t('buyTimber', { c: PRICE.timber }), site(s, 'shore') >= 0],
-    ['feast', t('buyFeast', { c: PRICE.feast }), true]];
-  for (const [id, label, offered] of stock) if (offered) {
-    const b = el('button', label); b.id = 'buy-' + id; pressed(b, buy.has(id));
-    b.disabled = Boolean(pass) || (!buy.has(id) && spent + PRICE[id] > s.coin);
-    b.onclick = () => { buy.has(id) ? buy.delete(id) : buy.add(id); news = ''; listen(); cue('coin', b); render(); };
-    shop.append(b);
-  }
-  // Only the selected crew's debt belongs beside the four supplies.
-  if (s.crews[pick].owed === 'pay') {
-    const i = pick, b = el('button', t('settle', { name: foremen[i].name, c: PRICE.settle }));
-    b.id = 'settle-' + i; pressed(b, settle.has(i));
-    b.disabled = Boolean(pass) || (!settle.has(i) && spent + PRICE.settle > s.coin);
-    b.onclick = () => { settle.has(i) ? settle.delete(i) : settle.add(i); news = ''; listen(); cue('coin', b); render(); };
-    shop.append(b);
-  }
-  text('effect', advice(after));
-  $('effect').classList.toggle('warn', after.tally.hurt > s.tally.hurt || after.tally.broken > s.tally.broken);
-  text('send', t(pass ? 'working' : s.night === s.nights - 1 ? 'sendLast' : 'send', { n: left(s) - left(after) }));
-  $('send').disabled = Boolean(pass);
+  // Jobs for the crew in front of you, each with what it would really add tonight.
+  const track = s.works.some(w => w.kind === 'plain' && !done(w));
+  $('jobs').replaceChildren(...(stage < 3 || c.hurt ? [] : JOBS.filter(job => jobOpen(view, job) && (job !== 'haul' || track || o.job === 'haul'))).map(job => {
+    const { adds } = can[pick][job], unsafe = danger(view, job);
+    const b = button('job-' + job, t(job + 'Short'), job === 'camp' ? c.energy < 5 ? t('gainRest', { n: Math.min(5 - c.energy, s.setup.gear === 'cook' ? 3 : 2) }) : '☾ 0' : !adds ? '0' : job === 'shore' ? t('gainBrace') : job === 'haul' ? t('gainRails', { n: adds }) : '+' + adds, o.job === job, () => setJob(job));
+    b.className = (unsafe ? 'unsafe' : '') + (adds || job === 'camp' ? '' : ' none');
+    b.setAttribute('aria-label', [t(job), b.lastChild.textContent, unsafe && t('unsafe')].filter(Boolean).join(', '));
+    return b;
+  }));
+  const deals = { rest: [t('askRest'), t('askRestNote')], pay: [t('askPay', { n: BONUS }), t('askPayNote')], insist: [t('insist'), t('insistNote')] };
+  $('deal').replaceChildren(...offers(pick).map(kind => {
+    const on = kind === 'insist' ? !!o.insist : o.promise === kind;
+    return button('deal-' + kind, ...deals[kind], on, event => {
+      const b = event.currentTarget;
+      attempt(() => { orders[pick] = { job: o.job, ...(!on && (kind === 'insist' ? { insist: true } : { promise: kind })) }; });
+      note = word = ''; cue(agrees(heard[pick]) ? 'yes' : 'no', b); record('ask'); render();
+    });
+  }));
+  if (stage > 3) $('deal').append(button('fire', t(fire === pick ? 'visiting' : 'visit', { name: foremen[pick].name }), t('visitNote'), fire === pick, event => {
+    attempt(() => { fire = fire === pick ? undefined : pick; });
+    note = ''; word = fire === pick ? t('fire' + pick + 'abc'[Math.min(2, Math.max(0, trustTier(trust(view, pick)) - 1))]) : '';
+    cue('select', event.currentTarget); rec?.event('fire', { night: state.night, who: fire ?? -1 }); render();
+  }));
+  // Supplies you can pay for and could use.
+  const need = s.works.reduce((sum, w) => sum + (w.kind === 'plain' ? w.need - w.done : 0), 0);
+  $('shop').replaceChildren(...(stage < 4 ? [] : [['rails', t('buyRails', { n: RAILS }), need > s.rails, 'railsNote'],
+    ['lamps', t('buyLamps'), !s.lamps && s.works.some(w => w.kind === 'bridge' && !done(w)), 'lampsLast'],
+    ['timber', t('buyTimber'), site(s, 'shore') >= 0, 'timberLast'],
+    ['feast', t('buyFeast'), true, 'feastNote']]).filter(([id, , use]) => buy.has(id) || (use && PRICE[id] <= s.coin)).map(([id, label, , lasts]) =>
+    button('buy-' + id, label, t('cost', { n: PRICE[id] }), buy.has(id), event => {
+      const on = buy.has(id), b = event.currentTarget;
+      attempt(() => on ? buy.delete(id) : buy.add(id));
+      word = ''; note = on ? '' : t(lasts); cue('coin', b); render();
+    }, !buy.has(id) && !affordable(s, { ...move(), buy: [...buy, id] }))));
+  const send = sendWord(after), warn = !pass && (after.tally.hurt > s.tally.hurt || broke(after).length > 0);
+  text('effect', pass ? '' : advice(after));
+  $('effect').classList.toggle('warn', warn);
+  $('send').classList.toggle('warn', warn);
+  text('send', send);
+  if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
+}
+// The first evening of a line: who comes tired, and why trust is not where you left it.
+function arrivals() {
+  const s = state, tired = s.crews.flatMap((c, i) => c.streak > 1 ? [i] : []), out = [];
+  if (stage > 1 && tired.length) out.push(['', t(tired.length > 1 ? 'startTiredMany' : 'startTired', { name: names(tired) })]);
+  if (!s.setup.day && !s.setup.puzzle && s.setup.trust.some(v => v !== .5)) out.push(['', t('startTrust')]);
+  return out;
 }
 function setJob(job) {
-  orders[pick] = { job };
-  news = '';
-  listen();
+  attempt(() => { orders[pick] = { job }; });
+  note = word = '';
   cue(agrees(heard[pick]) ? 'yes' : 'no', $('crew' + pick));
   record('ask');
   render();
@@ -408,13 +517,17 @@ function record(kind) {
 }
 
 function dusk(previous) {
-  buy.clear(); settle.clear(); fire = undefined;
-  orders = suggest(previous);
+  buy.clear(); settle.clear(); fire = undefined; note = word = '';
+  stage = lesson() ? Math.min(4, Math.max(data.taught, state.night + 1)) : 4;
+  orders = suggest(state, previous);
   listen();
-  const objector = heard.findIndex((r, i) => !agrees(r) && !state.crews[i].hurt);
-  pick = objector >= 0 ? objector : 0;
+  // The very first shift has no refusals in it: whoever comes tired is already in camp.
+  if (stage === 1) { orders = orders.map((o, i) => agrees(heard[i]) ? o : { job: 'camp' }); listen(); }
+  const objector = heard.findIndex((r, i) => !agrees(r) && !state.crews[i].hurt), willing = orders.findIndex(o => o.job !== 'camp');
+  pick = objector >= 0 ? objector : Math.max(0, willing);
   rec?.event('dusk', { night: state.night, answers: heard.map(r => [r.verdict, r.reason || '', r.action]) });
   render();
+  if (lesson() && data.taught !== stage && state.night > 0) { data.taught = stage < 4 ? stage : 3; persist(); }
 }
 function selectLine(s) {
   state = s;
@@ -424,54 +537,68 @@ function selectLine(s) {
 }
 function begin(s) {
   selectLine(s);
-  pass = run = null; ride = false; award = ''; news = '';
+  pass = run = null; ride = false; award = ''; quiet = 0;
   snd.unlock();
   cue('whistle');
-  rec?.start({ ...options.snapshot(), ...music.snapshot(), mode: puzzle >= 0 ? 'puzzle' : daily ? 'daily' : 'campaign', ...save(s) });
+  rec?.start({ ...options.snapshot(), ...music.snapshot(), mode: puzzle >= 0 ? 'puzzle' : daily ? 'daily' : 'campaign', taught: data.taught, picture: document.body.dataset.picture, ...save(s) });
   show('game');
   data[slot()] = save(s);
   persist();
   dusk(s.moves.at(-1)?.orders);
-}
-function eventsText(last) {
-  if (!last) return '';
-  const tags = [];
-  for (const [kind, i] of last.events) {
-    if (['hurt', 'broke', 'kept', 'settled'].includes(kind)) tags.push(t('event_' + kind, { name: foremen[i].name }));
-  }
-  const built = last.events.filter(([kind]) => kind === 'built').length;
-  if (built) tags.unshift(t('eventBuilt', { n: built * 2 }));
-  return tags[0] || '';
+  keyTip ??= keyLine(() => t('keys'));
 }
 function commit() {
-  if (pass || run || screen !== 'game') return;
+  if (run || screen !== 'game' || performance.now() < quiet) return;
+  if (pass) return settle_(true);
   const m = move(), next = play(state, m);
   rec?.event('night', { night: state.night, move: m, said: next.last.said.map(r => [r.verdict, r.reason || '', r.job, r.out]), events: next.last.events, left: left(next), coin: next.coin });
+  // Night 4 of the first line has shown every tool.
+  if (lesson() && stage === 4) data.taught = 4;
   data[slot()] = save(next);
   persist();
   cue('send');
-  pass = { next, u: 0, previous: orders };
-  if (!motion()) settle_(); else render();
+  pass = { next, u: 0, previous: orders, shift: shift(view, next), told: -1 };
+  quiet = performance.now() + (motion() ? 350 : 0);
+  if (!motion()) settle_(true); else render();
 }
-function settle_() {
+// While the night plays: the line on the picture, each card as its crew is done, and a sound with each event.
+function telling() {
+  const { shift: plan, u } = pass, at = u * plan.length, beats = plan.beats;
+  let now = -1;
+  beats.forEach((b, i) => { if (at >= b.from) now = i; });
+  if (now === pass.told) return;
+  for (let i = pass.told + 1; i <= now; i++) {
+    const b = beats[i], sound = { hurt: 'hurt', built: 'built', broke: 'broke', work: 'send', brace: 'send', haul: 'chuff' }[b.kind] || (b.kind === 'kept' ? b.what === 'pay' ? 'coin' : 'yes' : '');
+    if (sound) cue(sound);
+  }
+  pass.told = now;
+  $('caption').hidden = now < 0;
+  if (now >= 0) text('caption', caption(beats[now]));
+  for (let i = 0; i < 4; i++) $('crew' + i).classList.toggle('told', beats.some((b, j) => j <= now && b.crew === i));
+}
+function settle_(skipped) {
   const { next, previous: before } = pass;
   state = next; pass = null; flash = 1;
+  $('caption').hidden = true;
+  document.body.classList.remove('night');
+  if (motion() && screen === 'game') quiet = performance.now() + 450;
   const kinds = next.last.events.map(e => e[0]);
-  cue(kinds.includes('hurt') ? 'hurt' : kinds.includes('broke') ? 'broke' : kinds.includes('built') ? 'built' : 'chuff');
-  news = '';
+  cue(!skipped ? 'chuff' : kinds.includes('hurt') ? 'hurt' : kinds.includes('broke') ? 'broke' : kinds.includes('built') ? 'built' : 'chuff');
   if (state.outcome) {
-    view = state; orders = state.crews.map(() => ({ job: 'camp' }));
+    view = state; orders = camps();
     run = { u: 0, won: state.outcome === 'won' };
     header(); bars();
     $('pause').hidden = true;
+    $('game').dataset.stage = 0;
     text('title', t(run.won ? 'won' : 'lost'));
     text('send', t('skip'));
-    $('send').disabled = false;
+    $('send').classList.remove('warn');
+    $('dawn').replaceChildren(...dawn(state).map(([tone, line]) => el('span', line, tone)));
     cue(run.won ? 'whistle' : 'lost');
     if (!motion()) finish();
   } else dusk(before);
 }
-$('send').onclick = () => run && screen === 'game' ? finish() : commit();
+$('send').onclick = () => run && screen === 'game' ? performance.now() >= quiet && finish() : commit();
 $('play').onclick = () => begin(fresh());
 $('retry').onclick = () => begin(start(state.setup));
 $('forward').onclick = () => { if (puzzle >= 0) puzzle++; else level++; begin(fresh()); };
@@ -493,11 +620,11 @@ function finish(recovered = false) {
   const s = state;
   run = null;
   if (!recovered) rec?.end(s.outcome, { night: s.night, score: score(s), left: left(s), ...s.tally });
-  const won = s.outcome === 'won', short = puzzle >= 0;
+  const won = s.outcome === 'won', short = puzzle >= 0, line = !s.setup.day && !short;
   data[slot()] = null;
   data.last = save(s);
   if (won) data.won = save(s);
-  if (!s.setup.day && !short) {
+  if (line) {
     data.seed = (data.seed + 1) >>> 0;
     data.trust = carry(s);
     s.crews.forEach((c, i) => {
@@ -507,6 +634,7 @@ function finish(recovered = false) {
         else if (fact === '-0.8') m.hurt++; else if (fact[0] === '+') m.good++;
       }
     });
+    if (won) data.taught = 4;
     if (won && data.unlocked === s.setup.level) {
       data.unlocked++;
       if (data.unlocked === lines.length) award = t('complete');
@@ -516,48 +644,81 @@ function finish(recovered = false) {
     const before = GEAR.filter(gearOpen).length;
     if (stars(s) > (data.stars[keyFor(s)] | 0)) data.stars[keyFor(s)] = stars(s);
     const now = GEAR.filter(gearOpen);
-    if (now.length > before) award = t('award', { gear: t(now.at(-1)) });
+    if (now.length > before) {
+      const empty = data.gear === 'none';
+      if (empty) data.gear = now.at(-1);
+      award = t(empty ? 'awardOn' : 'award', { gear: t(now.at(-1)) });
+    }
   }
   if ((!short || won) && score(s) > best(s)) data.best[keyFor(s)] = score(s);
   persist();
   cue(won ? 'won' : 'lost');
   show('end');
   header(); bars();
-  text('outcome', t(won ? 'won' : 'lost') + (won ? short ? ' ✓' : ' ' + '★'.repeat(stars(s)) : ''));
-  const report = won ? t('wonReport', { n: s.nights - s.night }) : t('lostReport', { n: left(s) });
+  text('title', t('title'));
+  text('outcome', t(won ? 'won' : 'lost') + (won ? short ? ' ✓' : ' ' + '★'.repeat(stars(s)) + '☆'.repeat(3 - stars(s)) : ''));
+  const report = won ? t('wonReport', { n: s.nights - s.night }) : t.count('lostReport', left(s));
   text('report', report + ' ' + t('points', { n: score(s) }) + (best(s) ? ' · ' + t('best', { n: best(s) }) : ''));
   text('lesson', t('tallies', s.tally) + ' ' + (short ? t(won ? 'solved' : s.setup.puzzle + 'Hint') : t('starTip')));
   text('award', award);
+  const drift = line ? foremen.map((f, i) => [f.name, hearts(trust(s, i)), hearts(data.trust[i])]).filter(([, a, b]) => a !== b) : [];
+  text('drift', drift.length ? t('drift', { list: drift.map(([name, a, b]) => `${name} ♥${a} → ${b}`).join(', ') }) : '');
   text('forward', t(short ? 'nextPuzzle' : 'forward'));
   $('forward').hidden = !won || daily || (short ? puzzle === puzzles.length - 1 : level === lines.length - 1);
   $('rideEnd').hidden = !won;
   tomorrow('#tomorrow', { on: Boolean(s.setup.day), zone: 'utc', day: s.setup.day, lang });
 }
 function rideLine(saved) {
-  try { state = replay(saved); } catch (error) { console.error(error); return warning('invalid'); }
-  view = state; orders = state.crews.map(() => ({ job: 'camp' }));
+  try { state = replay(saved); tale = moments(saved); } catch (error) { console.error(error); return warning('invalid'); }
+  view = state; orders = camps();
   show('ride'); header(); bars();
-  ride = true; run = { u: 0, won: true };
+  text('title', t('ride'));
+  $('moments').replaceChildren(...tale.filter(Boolean).map(m => el('li', m.text)));
+  $('rideAgain').hidden = !motion();
+  ride = true; run = { u: motion() ? 0 : 1, won: true, at: -1 };
   snd.unlock(); cue('whistle');
+}
+// Which stretch the engine is on, from the same path both pictures use.
+function passing() {
+  const u = run.u * run.u * (3 - 2 * run.u), x = (u * 13.4 - .6) / 11, total = state.works.reduce((sum, w) => sum + w.need, 0);
+  let at = -1, sum = 0;
+  state.works.forEach((w, i) => { if (x * total > sum) at = i; sum += w.need; });
+  if (at === run.at) return;
+  run.at = at;
+  const m = tale[at], rows = [...$('moments').children];
+  $('caption').hidden = !m;
+  if (m) text('caption', m.text);
+  rows.forEach((row, i) => row.classList.toggle('now', m && tale.filter(Boolean).indexOf(m) === i));
 }
 $('rideEnd').onclick = () => rideLine(data.last);
 $('rideMenu').onclick = () => rideLine(data.won);
-$('rideAgain').onclick = () => { run = { u: 0, won: true }; cue('whistle'); };
+$('rideAgain').onclick = () => { run = { u: 0, won: true, at: -1 }; cue('whistle'); };
 $('rideBack').onclick = menu;
 $('whistle').onclick = () => cue('whistle', $('whistle'));
-$('valley').onclick = () => { if (run && screen === 'game') finish(); };
+$('board').onclick = event => {
+  if (screen !== 'game' || event.target.closest('button') || performance.now() < quiet) return;
+  if (run) finish(); else if (pass) settle_(true);
+};
 
-let last = 0, time = 0, puff = 0;
+let last = 0, time = 0, puff = 0, beat = 0, slow = 0, drawn = 0;
 function animate(now) {
-  const dt = Math.min(.1, (now - last) / 1000);
-  if (screen !== 'options' && screen !== 'roster' && !document.hidden && dt >= 1 / 45) {
+  const dt = Math.min(.1, (now - last) / 1000), lively = pass || run;
+  // A browser that draws 3D in software manages a few frames a second. Two seconds of that and the flat picture takes over.
+  if (document.body.dataset.picture === '3d' && !wanted && motion() && !document.hidden) {
+    const gap = now - beat;
+    if (gap > 1000) slow = drawn = 0; else { slow += gap; drawn++; }
+    if (slow > 2500) { if (drawn < 36) picture('flat'); slow = drawn = 0; }
+  }
+  beat = now;
+  if (!['options', 'help', 'roster'].includes(screen) && !document.hidden && dt >= (lively ? 1 / 70 : 1 / 45)) {
     last = now;
     if (motion()) time += dt;
     flash = Math.max(0, flash - dt * 2);
-    if (pass) { pass.u += dt / .9; if (pass.u >= 1 || !motion()) settle_(); }
+    if (pass) { pass.u = Math.min(1, pass.u + dt / pass.shift.length); telling(); if (pass.u >= 1 || !motion()) settle_(); }
     if (run && run.u < 1) {
-      run.u = Math.min(1, run.u + dt / (ride ? 9 : 4.5));
+      run.u = Math.min(1, run.u + dt / (ride ? 5 + 3.2 * state.works.length : 4.5));
       if ((puff += dt) > .28) { puff = 0; cue('chuff'); }
+      if (ride) passing();
       if (run.u >= 1 && screen === 'game') finish();
     }
     const planning = screen === 'game' && !run;
@@ -568,7 +729,6 @@ function animate(now) {
 }
 menu();
 requestAnimationFrame(animate);
-
 // ?auto=1 plays a whole line through the real buttons with the careful bot.
 if (auto) {
   const { choose } = await import('./bots.js');
@@ -579,19 +739,20 @@ if (auto) {
   $('play').click();
   await wait();
   if (!heard.some(r => !agrees(r))) throw Error('No foreman objected on the first evening');
-  if (!$('voice').textContent.includes('“')) throw Error('No answer is shown');
+  if (!$('said').textContent) throw Error('No answer is shown');
   const stop = +query.get('stop') || Infinity;
   while (screen === 'game' && state.night < stop) {
     const night = state.night, want = choose(state, query.get('bot') || 'careful');
-    if (want.fire !== undefined) { $('crew' + want.fire).click(); $('fire').click(); }
     for (const b of want.buy || []) $('buy-' + b).click();
-    for (const i of want.settle || []) { $('crew' + i).click(); $('settle-' + i).click(); }
+    for (const i of want.settle || []) $('settle-' + i).click();
     for (const [i, o] of want.orders.entries()) {
       $('crew' + i).click();
       if (orders[i].job !== o.job || orders[i].promise || orders[i].insist) $('job-' + o.job).click();
       if (o.promise) $('deal-' + o.promise).click();
       if (o.insist) $('deal-insist').click();
     }
+    // The visit comes last: it can turn a no into a yes, and then no offer is shown.
+    if (want.fire !== undefined) { $('crew' + want.fire).click(); $('fire').click(); }
     if (JSON.stringify(move()) !== JSON.stringify({ orders: want.orders.map(({ job, promise, insist }) => ({ job, ...(promise && { promise }), ...(insist && { insist: true }) })), ...(want.buy?.length && { buy: want.buy }), ...(want.settle?.length && { settle: want.settle }), ...(want.fire !== undefined && { fire: want.fire }) }))
       throw Error('The buttons did not make the order: ' + JSON.stringify([move(), want]));
     $('send').click();
