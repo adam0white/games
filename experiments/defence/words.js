@@ -504,7 +504,7 @@ export const tables = {
     story_note_fun: 'Büyümüş bir Yutucunun bile bir mantarı sindirmesi zaman alır.',
     story_note_cap: 'Mira’nın nefesiyle gelen kapsüllü bakterilerin kaygan bir kılıfı vardı. İşaretçiler kılıfı sıyırınca diğer hücreler bakteriyi yakalayabilir.',
     story_note_clu: 'Mira dizini sıyırdığında bazı bakteriler birbirine yapışmış halde geldi.',
-    tagline: 'Küçük bir beden, uzun bir gün. Derdin girdiği her yeri savun.',
+    tagline: 'Küçük bir beden, uzun bir gün. Dert nereden girerse orayı savun.',
     begin: 'Oyna',
     playSite: 'Oyna · {site}',
     continueWave: 'Devam · {site}, {n}. dalga',

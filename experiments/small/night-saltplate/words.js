@@ -263,7 +263,7 @@ export const { t, lang, setLang, apply, langs } = words({
     'idea-18': 'Halka, ikizi ve az zaman: parmak, sürgü, çabuk.',
     'name-1': 'İkiz Yelpaze',
     'name-2': 'Köşegen',
-    'name-3': 'Haç',
+    'name-3': 'Artı',
     'name-4': 'Çarpı',
     'name-5': 'Sekiz Işın',
     'name-6': 'Kafes',

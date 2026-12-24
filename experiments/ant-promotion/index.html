@@ -460,7 +460,7 @@ function start(fresh) {
 function hud() {
   const F = me(s), need = needFor(level(s));
   const pct = Math.min(100, Math.floor(s.player.xp / need * 100));
-  $('fill').style.width = pct + '%'; $('pct').textContent = pct + '%';
+  $('fill').style.width = pct + '%'; $('pct').textContent = t('hudPct', { n: pct });
   $('who').textContent = practice ? t('practice.hud', { name: animal(F.name) }) : t('hudWho', { n: level(s), name: animal(F.name) }) + (F.again > 1 && F.role === 'runner' ? t('hudSpeed', { n: Math.round((F.speed / FORMS[F.id].speed - 1) * 100) }) : F.again > 1 && F.role === 'sneak' ? t('hudSneak', { n: Math.round((1 - F.stealth / FORMS[F.id].stealth) * 100) }) : '') + (s.wild && F.role === 'brute' ? t(hideReady(s) ? 'hideReady' : 'hideGrowing') : '');
   const m = nemesisMob(s), r = $('rival');
   r.textContent = m && save.nem ? t('hudRival', { name: rivalName(save.nem.persona.name), p: powerOf(m) }) : '';
