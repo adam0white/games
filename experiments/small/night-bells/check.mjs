@@ -1291,7 +1291,7 @@ async function run(name) {
       await assertNotice(recPage, '#play');
       assert.equal(lab.sent.length, 0, 'nothing is sent before Play');
       await touch(recPage, '#endless');
-      await recPage.evaluate(() => { for (let k = 0, n = 0; k < 2400 && n < 3; k++) { const st = window.bellsState(), b = st.bells[0], d = b.phase / Math.PI - Math.round(b.phase / Math.PI); if (st.t >= st.nextTap && (n < 2 ? d >= -.36 && d <= -.3 : d >= .3 && d <= .36)) { dispatchEvent(new KeyboardEvent('keydown', { key: '1' })); n++; } window.bellsAdvance(1 / 120); } });
+      await recPage.evaluate(() => { for (let k = 0, n = 0; k < 2400 && n < 3; k++) { const st = window.bellsState(), b = st.bells[0], d = b.phase / Math.PI - Math.round(b.phase / Math.PI); if (st.t >= st.nextTap && (n < 2 ? d >= -.36 && d <= -.3 : d >= .34 && d <= .39)) { dispatchEvent(new KeyboardEvent('keydown', { key: '1' })); n++; } window.bellsAdvance(1 / 120); } });
       await advance();
       await waitFor(recPage, () => window.bellsState().screen === 'end', 'endless run ended');
       await assertTomorrow(recPage, false);
