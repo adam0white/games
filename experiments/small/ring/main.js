@@ -127,7 +127,7 @@ slowPace(rec); // ?labPace, agent runs only
 // the 2026-11-26 lift rule and its old alternative, until now only ?v=b.
 const set = settings('ring', { still: { values: ['off', 'on'], def: 'off' }, thread: { values: ['normal', 'long'], def: 'normal' }, close: { values: ['lift', 'cross'], def: 'lift' } }, { rec });
 const rules = () => ({ ...BASE, lift: query.get('v') !== 'b' && set.get('close') === 'lift', still: set.get('still') === 'on' ? 3 : 0, threadScale: set.get('thread') === 'long' ? 1.5 : 1 });
-let easy = false, cst = blank(), runGot = [], stillN = 1;
+let byKeys = false, easy = false, cst = blank(), runGot = [], stillN = 1;
 const redrawSet = set.panel($('setPanel'), { label: id => t('set_' + id), name: (id, v) => t(`set_${id}_${v}`) });
 let optsFrom = 'menu', optsOpen = false;
 function openOpts(from) { optsFrom = from; optsOpen = true; $('optsNext').hidden = from !== 'paused'; redrawSet(); show('options'); }
@@ -143,7 +143,7 @@ function begin(k) {
   const seed = k === 'daily' ? dailySeed(today) : (Math.random() * 4294967296) >>> 0;
   // The red orb (t1, 2026-12-18): its own single level, never part of a night, the daily or endless; nothing is saved.
   // Practice: ?level= plays one level, ?night= alone plays that whole night, open or not, without saving a score.
-  const RULES = rules(); easy = (k !== 'still' && !!RULES.still) || RULES.threadScale !== 1 || set.get('close') !== 'lift'; runGot = []; stillN = still.at;
+  const RULES = rules(); easy = (k !== 'still' && !!RULES.still) || RULES.threadScale !== 1 || set.get('close') !== 'lift'; runGot = []; byKeys = false; stillN = still.at;
   if (k === 'orb') s = create(seed, { ...RULES, orb: true, single: true });
   else if (k === 'still') s = create(stillSeed(stillN), { ...RULES, mode: 'still' });
   else if (k === 'practice' && practiceLevel) s = create(seed, { ...RULES, night, start: practiceLevel - 1, single: true });
@@ -285,7 +285,7 @@ addEventListener('keydown', e => {
   if (finger.id === -2 && finger.down) { finger.lift = true; return; }
   if (s.phase === 'done' || finger.down) return;
   reserveDaily(); snd.unlock();
-  finger.id = -2; finger.down = true; finger.lift = false; finger.x = kc.x; finger.y = kc.y;
+  byKeys = true; finger.id = -2; finger.down = true; finger.lift = false; finger.x = kc.x; finger.y = kc.y;
   fx('penDown', () => snd.tone(880, 0.05, 0.015, 'sine'), () => burst(kc.x, kc.y, 4, 4, 35, 0.35));
 });
 function keyStep(dt) {
@@ -532,6 +532,8 @@ function finish() {
     }
     persistNights();
   }
+  // A run drawn by keys that filled no jar: the option that makes the meadow wait is one card away, so name it.
+  if (byKeys && !s.opts?.still && kind !== 'still' && !s.cleared) lines.push(t('keysWait'));
   if (easy) lines.push(t(kind === 'daily' && !save.daily[today] ? 'easedDaily' : 'easedNote'));
   if (s.bestRing > save.bestRing && !easy && kind !== 'still') save.bestRing = s.bestRing;
   persist();
