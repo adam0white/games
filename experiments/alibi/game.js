@@ -1,7 +1,7 @@
 import { sound, musicSwitch } from '../kit/audio.js';
 import * as save from '../kit/save.js';
 import { onLeave, isPauseKey, onControl } from '../kit/pause.js';
-import { keyLine } from '../kit/keys.js';
+import { keyAssist, keyLine } from '../kit/keys.js';
 import { screens } from '../kit/screens.js';
 import { lab } from '../kit/lab.js';
 import { home, homeResult } from '../kit/home.js';
@@ -369,6 +369,7 @@ const BOOK_KEY = 'alibi-book'; // sessionStorage, beside the reload checkpoint: 
 const autoBook = () => options.get('notebook') === 'auto' && !c.practice;
 const bookOpen = () => notebook && autoBook();
 let stampArmed = false;
+let byKeys = keyAssist(); // the last thing used was the keyboard: the guide then names keys, not taps
 let loupe = null;
 let trailBack = false;
 let wrongNotice = false;
@@ -819,6 +820,9 @@ const STEPS = [
   { say: 'learnLie', who: 1, tap: true, done: () => stampArmed || pointer?.type === 'stamp' },
   { say: 'learnStamp' },
 ];
+// What a guide line says instead while the player uses the keyboard.
+const KEY_WORDS = { learnDrag: 'learnDragKeys', learnAsk: 'learnAskKeys', learnJump: 'learnJumpKeys', learnOther: 'learnOtherKeys', learnStamp: 'learnStampKeys',
+  inspectCue: 'inspectKeysCue', jumpCue: 'jumpKeysCue', armedCue: 'armedKeysCue', pinCue: 'pinKeysCue' };
 const STORY_SECONDS = 3.2;
 // How long a lost case's last wrong stamp shows its shake and fall before the result card.
 const LOSS_PAUSE_MS = 750;
@@ -850,7 +854,7 @@ function updateCoach() {
   if (now.done?.()) { nextStep(); updateCoach(); return; }
   // A step names its suspect: choosing another one keeps the step waiting.
   const vars = { time: formatTime(c.incident), end: formatTime(c.beatCount - 1) };
-  const message = wrongNotice ? t('learnWrong', vars) : t(now.say, vars);
+  const message = wrongNotice ? t('learnWrong', vars) : t(byKeys && KEY_WORDS[now.say] || now.say, vars);
   if ($('coachText').textContent !== message) $('coachText').textContent = message;
   $('coachOk').hidden = !now.tap;
   $('coachCount').textContent = `${number(step + 1)}/${number(STEPS.length)}`;
@@ -1713,6 +1717,7 @@ function notebookInput(p) {
 
 function begin(e) {
   if (!playing() || pointer || e.button > 0) return;
+  byKeys = false;
   const p = point(e);
   // A strip that has not been painted yet takes no tap: a quick second tap is a tap on the timeline.
   if (loupe && !loupe.shown) loupe = null;
@@ -1816,6 +1821,14 @@ addEventListener('keydown', e => {
   if (!playing()) return;
   // Tab and screen reader modifiers must leave Accuse armed while moving to a portrait.
   if (!['n', 'N', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(e.key) && !/^[1-8]$/.test(e.key)) return;
+  byKeys = true;
+  // While a practice step waits for OK, Enter is OK and nothing else. It used to take up the stamp instead, or on the
+  // step about the lie both go on and take it up (2026-12-23 playtest).
+  if (e.key === 'Enter' && step !== null && STEPS[step].tap) {
+    e.preventDefault();
+    if (!e.repeat) nextStep();
+    return;
+  }
   const armed = stampArmed;
   stampArmed = false;
   if (e.key.toLowerCase() === 'n') {
@@ -2429,7 +2442,7 @@ const WORDS_UNTIL = 7;
 // Auto also explains the sound badges during a blackout (updateGuide).
 const wordsShown = () => !c.practice && (options.get('hints') === 'always' || options.get('hints') === 'auto' && !daily && !inShift() && WORDS_UNTIL >= c.level);
 function updateGuide(cue) {
-  const key = cue === 'wrong' ? (inShift() ? (shiftRun.lives === 1 ? 'wrongLifeCue' : 'wrongLivesCue') : run.stars === 1 ? 'wrongOneCue' : 'wrongManyCue') : `${cue}Cue`;
+  const key = cue === 'wrong' ? (inShift() ? (shiftRun.lives === 1 ? 'wrongLifeCue' : 'wrongLivesCue') : run.stars === 1 ? 'wrongOneCue' : 'wrongManyCue') : byKeys && KEY_WORDS[`${cue}Cue`] || `${cue}Cue`;
   const vars = cue === 'jump' ? { time: formatTime(jumpMark(cast[selected], beatNow()).beat) }
     : cue === 'bookUnseen' ? { time: formatTime(bookPage) } : cue === 'tracks' ? { room: roomName(tracks.room) } : { n: number(inShift() ? shiftRun.lives : run.stars) };
   // A case opened by a friend's link says so, and the time to beat, until the first alibi is opened.

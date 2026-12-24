@@ -107,6 +107,10 @@ export function create(n, seed = 1, opts = {}) {
   // land (up to SETTLE s) before the verdict, and an empty jug held tipped no longer counts as pouring. The page asks for
   // it on every level and on dailies from RULES_FROM (daily.js); without it a state has no `settle` key and plays as before.
   if (opts.settle) s.settle = 1;
+  // topUp (2026-12-23 playtest: a pour that rested low in the band was counted before it could be topped up): short of
+  // three stars, with liquid in the jug, the glass rests TOP_UP s before the verdict instead of 1. Set as `settle` is;
+  // dailies have it from TOP_UP_FROM (daily.js).
+  if (opts.topUp) s.topUp = 1;
   const phase = rand() * Math.PI * 2;
   for (let i = 0; i < L.glasses; i++)
     s.glasses.push({ x0: SPOUT.x + L.gx + i * GAP, x: 0, w: L.gw, top: L.top ?? 108, bottom: FLOOR - 2, phase, n: 0, foam: 0 });
@@ -371,6 +375,10 @@ export function band(s) { return [s.L.target - s.L.band, s.L.target + s.L.band];
 // Where a glass's liquid surface for `n` drops sits, in world y (for drawing the line and the liquid).
 export function levelY(s, n, g = s.glass) { return g.bottom - n * AREA / (2 * g.w); }
 
+export const TOP_UP = 3;
+// Whether the last glass rests in the band below its three-star part and the jug can still add to it.
+export const canTopUp = s => !!s.topUp && s.inJug > 0 && s.t <= s.L.time && s.inGlass >= s.L.target - s.L.band && s.inGlass < s.L.target - starLimits(s.L.band)[0];
+
 function judge(s) {
   const [lo, hi] = band(s), last = s.glass === s.glasses[s.glasses.length - 1];
   const pouring = s.flow > 0 || (s.angle >= POUR_FROM && (!s.settle || s.inJug > 0));
@@ -378,7 +386,7 @@ function judge(s) {
   s.calm = (s.flying === 0 && !pouring && !frothy && !s.beltMoving) ? s.calm + DT : 0;
   if (s.spilled > s.L.spill) return end(s, false, 'spill');
   if (s.glasses.some(g => g.n > hi) && s.calm > 0.4) return end(s, false, 'over');
-  if (last && s.poured && s.calm > 1.0 && (s.inGlass >= lo || s.inJug === 0)) return verdict(s);
+  if (last && s.poured && s.calm > (canTopUp(s) ? TOP_UP : 1.0) && (s.inGlass >= lo || s.inJug === 0)) return verdict(s);
   if (s.t > s.L.time && (!s.settle || s.flying === 0 || s.t > s.L.time + SETTLE)) { s.timeUp = true; return verdict(s); }
 }
 function verdict(s) {
