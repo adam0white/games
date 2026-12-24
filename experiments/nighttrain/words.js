@@ -13,7 +13,7 @@ const tables = { en: {
   hillInfo: 'Brace the tunnel before you dig. A crew takes one night. Timber works at once.',
   frostInfo: 'Frost costs an extra point of energy outdoors. Watch the next payday.',
   gorgeInfo: 'Two bridges and a tunnel. Use dry nights for the bridges.',
-  coastInfo: 'Eleven nights, two tunnels. Save indoor work for storms.',
+  coastInfo: 'Eleven nights, two tunnels. Storms may come: tunnel work is safe from them.',
   delivery: 'Last delivery', downpour: 'Before the rain', rock: 'Frozen rock', crossing: 'Last crossing',
   deliveryInfo: 'One night. Lay seven yards with four rails and two coin. Who can deliver in time?',
   downpourInfo: 'Two nights. The bridge needs seven yards. Rain starts tomorrow and you can’t afford lamps.',
@@ -89,8 +89,8 @@ const tables = { en: {
   didIdle: '{name}’s crew found nothing to do and went back to camp.', didRest: '{name}’s crew rested.', didNothing: '{name}’s crew went out and found nothing to do.', didNo: '{name}’s crew said no and stayed in camp.', didHeal: '{name}’s crew is healing in camp.',
   didKeptRest: 'You kept your word to {name}.', didKeptPay: 'You paid {name}’s bonus.', didBroke: 'You broke your word to {name}.',
   dawnYards: 'Night {k}: {n} yards done.', 'dawnYards.one': 'Night {k}: 1 yard done.', dawnNone: 'Night {k}: no yards done.', dawnRails: '{n} rails hauled.', dawnBuilt: 'A stretch is finished: +{n} coin.',
-  dawnBrokeRest: '{name} is angry: you promised a night off, then sent them to work.', dawnBrokePay: '{name} is angry: you missed their bonus.', dawnHeard: 'The other crews heard.',
-  dawnForced: '{name} is sore: you forced them out.', dawnHurt: '{name}’s crew is hurt for two nights.',
+  dawnBrokeRest: 'You promised {name} a night off, then sent them to work.', dawnBrokePay: 'You missed the bonus you promised {name}.', dawnHeard: 'The other crews heard.',
+  dawnForced: '{name} went out only because you insisted, and will remember it.', dawnHurt: '{name}’s crew is hurt for two nights.',
   startTired: '{name} came straight from another job and starts tired.', startTiredMany: '{name} came straight from another job and start tired.', startTrust: 'Since the last line, trust has drifted halfway back to fair (50).',
   square0: 'Paid is paid. My crew will be on the bank before you are.', square1: 'You came back and made it right. Few do.',
   square2: 'Huh. I had a bet you wouldn’t.', square3: 'We’re square. The horses never held it against you.',
@@ -99,7 +99,7 @@ const tables = { en: {
   won: 'The night train runs', lost: 'The train waits at the gap',
   wonReport: 'Nights to spare: {n}.', wonWaited: 'One went to the night off you promised.', lostReport: '{n} yards were left.', 'lostReport.one': '1 yard was left.',
   tallies: 'Promises kept {kept}, broken {broken}. Crews forced {pushed}, hurt {hurt}.',
-  points: '{n} points', award: 'New in the wagon: {gear}.', awardOn: 'New in the wagon: {gear}. It is on for your next line.', complete: 'Every line is open. The crews remember you.',
+  points: '{n} points', award: 'New in the wagon: {gear}. Choose it on the menu before a line.', awardOn: 'New in the wagon: {gear}. It is on for your next line.', complete: 'Every line is open. The crews remember you.',
   drift: 'By the next line, trust drifts halfway back to fair (50): {list}.', carried: 'What the crews think of you travels to the next line, halfway back to fair (50).',
   momentKept: ' on a promise you kept.', momentBroke: ' on a promise you broke.', momentForced: ' because you insisted.',
   moment: 'Night {k}: {what}', momentHurt: '{name}’s crew was hurt here.', momentBuilt: '{name}’s crew finished this stretch.',
@@ -109,12 +109,13 @@ const tables = { en: {
   noMemory: 'Nothing yet. You have not worked together.',
 
   rule1: 'Tap a crew, then a job. They answer before you send them, and trying costs nothing.',
-  rule2: 'Crews work in order, 1 to 4. Each yard of track takes a rail. Each job works one stretch a night, and spare work never carries over. A crew with nothing to do rests.',
-  rule3: '♥ is trust. ⚡ is energy. ☾ is nights worked in a row. Camp gives 2 energy and clears ☾.',
+  rule2: 'Crews work in order, 1 to 4. Each yard of track takes a rail. Each kind of work goes to its first unfinished stretch, one stretch a night, and spare work never carries over. A crew with nothing to do rests.',
+  rule3: '♥ is trust: the more they trust you, the more nights in a row they work. ⚡ is energy. ☾ is nights worked in a row. Camp gives 2 energy and clears ☾.',
   rule4: 'You pay bonuses every third night and when the line ends. Until you pay, a second bonus changes nothing. A very tired crew wants rest, not coin. On the last night you can’t promise rest.',
   rule5: 'A promise you keep builds trust. A promise you break starts a strike, and every crew hears about it.',
-  rule6: 'Bridges are dangerous in rain without lamps. Track and bridges are dangerous in storms. Bare rock is dangerous until you brace it.',
+  rule6: 'Bridges are dangerous in rain without lamps. Track and bridges are dangerous in storms. Bare rock is dangerous until you brace it. Frost costs one extra energy outdoors.',
   starTip: '★ Finish. ★ Nobody hurt, no promise broken. ★ Finish early and force nobody.',
+  starLost: 'Finish a line to earn stars.',
   star1: 'Finish.', star2: 'Nobody hurt, no promise broken.', star3: 'Finish early and force nobody.',
   keys: '1 to 4: crew · T track · B bridge · U tunnel · H haul · R brace · C camp · F rest tomorrow · M bonus · I insist · V visit · Enter: send',
 
@@ -141,7 +142,7 @@ export const { t, lang, apply } = words(tables);
 
 // A foreman's answer in their own voice. `r` is HF's resolution for one ask, `why`
 // the fact behind a no (sim.js) and `idle` the reason a yes would add nothing.
-export function speech(r, order, c, why, idle, i = 0) {
+export function speech(r, order, c, why, idle, i = 0, coin = true) {
   if (r.verdict === 'hurt') return `We’re laid up. Ask me in ${c.hurt} night${c.hurt > 1 ? 's' : ''}.`;
   if (order.job === 'camp') return c.owed === 'rest' && !c.rest ? 'About time. Then we’re square.' : c.owed === 'rest' ? 'That’s one night. You owe us another.' : c.rest ? 'As you promised. Thank you.' : 'We’ll take the rest.';
   const yes = r.verdict === 'assented' || r.verdict === 'complied';
@@ -156,5 +157,5 @@ export function speech(r, order, c, why, idle, i = 0) {
   if (why === 'shaken') return 'Not so soon after that accident.';
   if (order.promise === 'pay') return 'Coin won’t carry a tired crew. Not tonight.';
   return c.streak >= 2 ? [`${c.streak} nights straight. We need a rest.`, `That’s ${c.streak} nights in a row. My men sleep tonight.`,
-    `${c.streak} nights running? Not without something for it.`, `${c.streak} nights, and the horses are stumbling. Not tonight.`][i] : 'We’re worn out. Let us sleep.';
+    coin ? `${c.streak} nights running? Not without something for it.` : `${c.streak} nights running? Not tonight.`, `${c.streak} nights, and the horses are stumbling. Not tonight.`][i] : 'We’re worn out. Let us sleep.';
 }

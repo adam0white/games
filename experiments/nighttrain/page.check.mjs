@@ -37,6 +37,9 @@ const browser = await chromium.launch({ args: (process.env.BROWSER_ARGS || '').s
 const OLD = '{"v":1,"unlocked":0,"seed":1,"best":{},"stars":{},"trust":[0.5,0.5,0.5,0.5],"memory":[{"kept":0,"broken":0,"pushed":0,"hurt":0,"good":0},{"kept":0,"broken":0,"pushed":0,"hurt":0,"good":0},{"kept":0,"broken":0,"pushed":0,"hurt":0,"good":0},{"kept":0,"broken":0,"pushed":0,"hurt":0,"good":0}],"look":"moon","sound":"on","motion":"full","gear":"none","current":{"v":1,"setup":{"level":0,"seed":1,"day":"","gear":"none","trust":[0.5,0.5,0.5,0.5]},"moves":[{"orders":[{"job":"track"},{"job":"track","promise":"rest"},{"job":"track"},{"job":"haul"}]}]}}';
 
 // Storm Coast after four careless nights: one crew is owed a night off and another its pay, and there is coin for the pay.
+const forced = ['track', 'bridge', 'haul', 'bridge'].map(job => ({ job, insist: true }));
+const HURT = { v: 1, setup: { level: 1, seed: 1, day: '', gear: 'none', trust: [.5, .5, .5, .5], rules: 2 }, moves: [{ orders: forced }, { orders: forced }] };
+const WET = JSON.parse('{"v":1,"setup":{"level":1,"seed":18,"day":"","gear":"none","trust":[0.5,0.5,0.5,0.5],"rules":2},"moves":[{"orders":[{"job":"track"},{"job":"bridge"},{"job":"bridge","promise":"rest"},{"job":"haul"}],"buy":["rails"],"fire":0},{"orders":[{"job":"track"},{"job":"bridge"},{"job":"camp"},{"job":"bridge","promise":"rest"}],"fire":1},{"orders":[{"job":"track","promise":"rest"},{"job":"track","promise":"rest"},{"job":"haul"},{"job":"camp"}],"buy":["rails"],"fire":3},{"orders":[{"job":"camp"},{"job":"camp"},{"job":"track"},{"job":"track"}],"buy":["rails"],"fire":0},{"orders":[{"job":"track"},{"job":"track"},{"job":"track"},{"job":"haul"}],"buy":["rails"],"fire":2},{"orders":[{"job":"track"},{"job":"track"},{"job":"track","promise":"rest"},{"job":"track"}],"fire":1}]}');
 const OWED = { v: 1, setup: { level: 5, seed: 5, day: '', gear: 'none', trust: [.5, .5, .5, .5], rules: 2 }, moves: [['track', 'bridge pay', 'shore', 'haul'], ['track', 'track', 'shore pay', 'haul'], ['tunnel rest', 'tunnel', 'tunnel rest', 'haul'],
   ['bridge pay', 'bridge', 'track', 'haul pay'], ['track', 'bridge pay', 'tunnel', 'haul'], ['tunnel', 'tunnel', 'tunnel', 'haul'], ['track rest', 'camp', 'tunnel rest', 'camp'], ['track insist', 'track insist', 'track rest', 'camp']]
   .map((night, n) => ({ orders: night.map(o => { const [job, how] = o.split(' '); return { job, ...(how === 'insist' ? { insist: true } : how && { promise: how }) }; }), ...(n === 2 && { buy: ['lamps'], fire: 0 }) })) };
@@ -181,6 +184,20 @@ try {
     assert.equal(await v.page.getAttribute('#settle-' + owed[1][0], 'aria-pressed'), 'true');
     await v.page.waitForTimeout(100); await sound(v, 'debt paid', height > 700); await shot(v, 'paid');
     await v.context.close();
+
+    // Picking a hurt crew moves nothing under the finger.
+    v = await open(kind, width, height, { stored: profile({ taught: 4, unlocked: 5, current: HURT }) });
+    await press(v, 'resume'); await v.page.waitForTimeout(200);
+    const tops = [], hurtOne = replay(HURT).crews.findIndex(c => c.hurt);
+    for (const i of [(hurtOne + 1) % 4, hurtOne]) { await press(v, 'crew' + i); tops.push(await v.page.locator('#crew0').evaluate(b => Math.round(b.getBoundingClientRect().top))); }
+    assert.ok(Math.abs(tops[0] - tops[1]) <= 2, `${v.name}: the crew cards moved from ${tops[0]} to ${tops[1]}`);
+    await shot(v, 'hurt'); await v.context.close();
+
+    // A wet bridge keeps everybody in: the page says what would change that.
+    v = await open(kind, width, height, { stored: profile({ taught: 4, unlocked: 5, current: WET }) });
+    await press(v, 'resume'); await v.page.waitForTimeout(200);
+    assert.match(await v.page.textContent('#effect'), /lamps/i);
+    await shot(v, 'wet'); await v.context.close();
 
     // The ride tells the line as it was.
     v = await open(kind, width, height, { stored: profile({ unlocked: 2, won: save(won), last: save(won) }) });

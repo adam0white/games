@@ -179,3 +179,12 @@ shipped. Its remaining worry, that offering a bonus first wins the early lines, 
 what rules 2 answers.
 
 The third pass (2026-12-23) had three owners in turn: the rules, the picture, the page.
+
+## Second blind player (2026-12-24, 54 evenings)
+
+Finished lines 1, 5 and 6 (two, three and three stars); always promising rest lost line 5 by 2 yards, always insisting
+lost line 6 by 14. Best evenings: planning around a coming storm. Dull: the last two evenings of a line that is already won.
+Fixed: cards that moved when a hurt crew was picked, a last tap that opened "More games", a wet bridge that nobody
+explained, stars shown on a lost line, trust and frost missing from How it works, an injury that hid a broken promise.
+Not built: they rarely weighed a promise, since a night off fits most plans. Their idea is a rule: let a promised night
+fall on a night that crew is badly needed, and show what breaking it would gain. The free nightly visit is a chore.

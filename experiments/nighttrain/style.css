@@ -34,7 +34,7 @@ body[data-screen=ride] #caption{top:auto;bottom:8px}
 #bars span>i{position:absolute;inset:0 auto 0 0;background:#2f6a5c;z-index:0}
 #bars span>i.gain{background:repeating-linear-gradient(-45deg,#825f24 0 4px,#674917 4px 8px)}
 #bars .now{border-color:var(--lamp)}#bars .risk{border-color:var(--red)}
-#bars .done>i{background:#3f8f6c}
+#bars .done{min-width:36px}#bars .done>i{background:#3f8f6c}
 #bars b{position:relative}
 #bars svg{width:15px;height:14px;vertical-align:-2px;margin-right:4px;fill:none;stroke:currentColor;stroke-width:1.6}
 #problem{min-height:2.6em;margin-top:8px;color:#dfe7f7}
@@ -49,6 +49,7 @@ body[data-screen=game] #game{padding-bottom:7px;margin-bottom:-7px}
 #game p:empty,#game div:empty{display:none}
 #status{order:1}#due{order:2}#teach{order:3}#dawn{order:4}#strike{order:5}#voice{order:6}#crew{order:7}#jobs{order:8}#deal{order:9}#shop{order:10}#effect{order:11}#send{order:12;position:sticky;bottom:max(6px,env(safe-area-inset-bottom));z-index:2}
 #status{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:13px;font-weight:720;white-space:nowrap;font-variant-numeric:tabular-nums}
+#stock{display:flex;gap:8px;margin-left:auto}
 #sky{flex:1 0 auto;display:flex;gap:3px}#sky:empty{display:none}
 #sky em,#sky u{font-style:normal;text-decoration:none;border-radius:7px;padding:1px 5px;background:#18223f;border:1px solid #33457a;font-size:12px}
 #sky em:first-child{background:#2a3a6c;border-color:var(--lamp)}#sky u{color:var(--mint);border-color:transparent;background:none;padding:1px 2px}

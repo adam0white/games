@@ -339,8 +339,9 @@ const broke = after => after.last.events.filter(e => e[0] === 'broke');
 function advice(after) {
   const s = state, said = after.last.said, r = said[pick], o = orders[pick], c = view.crews[pick];
   const hurt = said.findIndex(a => a.hurt);
-  if (hurt >= 0) return t('willHurt', { name: foremen[hurt].name });
-  if (broke(after).length) { const [, i, what] = broke(after)[0]; return t(what === 'pay' ? 'willBreakPay' : 'willBreakRest', { name: foremen[i].name }); }
+  // Both can come of one order, and both are said.
+  const [, whose, what] = broke(after)[0] || [];
+  if (hurt >= 0 || what) return [hurt >= 0 && t('willHurt', { name: foremen[hurt].name }), what && t(what === 'pay' ? 'willBreakPay' : 'willBreakRest', { name: foremen[whose].name })].filter(Boolean).join(' ');
   if (after.outcome === 'won') return t(after.waited ? 'readyRest' : 'ready');
   if (note) return note;
   const empty = idle(pick) ? pick : [0, 1, 2, 3].find(i => idle(i));
@@ -359,6 +360,8 @@ function advice(after) {
     return t(c.streak >= 4 || c.energy <= 1 ? 'tipTired' : fact === 'unpaid' || (c.pay && rulesOf(s) > 1) ? 'tipUnpaid' : fact === 'tired' ? 'tipRest' : 'tipNone');
   }
   if (r.verdict === 'complied') return t('pushTip');
+  // Weather keeps everybody in: say so, and what would change it.
+  if (stage > 3 && said.every(a => a.job === 'camp') && site(view, 'bridge') >= 0 && danger(view, 'bridge')) return t(s.sky[s.night] === 'rain' ? 'lampTip' : 'stormTip');
   if (o.promise && agrees(reply(view, pick, { job: o.job }))) return t('needless');
   if (o.promise === 'rest') return t('restDeal');
   if (o.promise === 'pay') return t(s.night === s.nights - 1 ? 'payDealLast' : 'payDeal');
@@ -420,7 +423,7 @@ function render() {
   text('due', stage > 2 || view.crews.some(c => c.pay) || orders.some(o => o.promise === 'pay') ? moneyWord(after) : '');
   $('who').replaceChildren(...[foremen[pick].name, t('whoTrust', { n: hearts(trust(view, pick)) }), t('whoEnergy', { n: c.energy }),
     c.streak ? t.count('whoNights', c.streak) : t('whoRested')].map(x => el('span', x)));
-  text('said', word || speech(heard[pick], o, c, agrees(heard[pick]) ? '' : why(view, pick, o), idle(pick), pick));
+  text('said', word || speech(heard[pick], o, c, agrees(heard[pick]) ? '' : why(view, pick, o), idle(pick), pick, offers(pick).includes('pay')));
   // A broken word and what mends it, for every crew, whoever is picked.
   $('strike').replaceChildren(...s.crews.flatMap((crew, i) => {
     if (!crew.owed) return [];
@@ -459,9 +462,11 @@ function render() {
   });
   // Jobs for the crew in front of you, each with what it would really add tonight.
   const track = s.works.some(w => w.kind === 'plain' && !done(w));
-  $('jobs').replaceChildren(...(stage < 3 || c.hurt ? [] : JOBS.filter(job => jobOpen(view, job) && (job !== 'haul' || track || o.job === 'haul'))).map(job => {
+  $('jobs').replaceChildren(...(stage < 3 ? [] : JOBS.filter(job => jobOpen(view, job) && (job !== 'haul' || track || o.job === 'haul'))).map(job => {
     const { adds } = can[pick][job], unsafe = danger(view, job);
     const b = button('job-' + job, t(job + 'Short'), job === 'camp' ? c.energy < 5 ? t('gainRest', { n: Math.min(5 - c.energy, s.setup.gear === 'cook' ? 3 : 2) }) : '☾ 0' : !adds ? '0' : job === 'shore' ? t('gainBrace') : job === 'haul' ? t('gainRails', { n: adds }) : '+' + adds, o.job === job, () => setJob(job));
+    // A hurt crew keeps the row, greyed, so that nothing on the screen moves under a finger.
+    b.disabled = Boolean(c.hurt);
     b.className = (unsafe ? 'unsafe' : '') + (adds || job === 'camp' ? '' : ' none');
     b.setAttribute('aria-label', [t(job), b.lastChild.textContent, unsafe && t('unsafe')].filter(Boolean).join(', '));
     return b;
@@ -677,13 +682,15 @@ function finish(recovered = false) {
   text('outcome', t(won ? 'won' : 'lost') + (won ? short ? ' ✓' : ' ' + marks(s).map(on => on ? '★' : '☆').join('') : ''));
   const report = won ? t('wonReport', { n: spare(s) }) + (s.waited ? ' ' + t('wonWaited') : '') : t.count('lostReport', left(s));
   text('report', report + ' ' + t('points', { n: score(s) }) + (best(s) ? ' · ' + t('best', { n: best(s) }) : ''));
-  text('lesson', t('tallies', s.tally) + ' ' + (short ? t(won ? 'solved' : s.setup.puzzle + 'Hint') : ['star1', 'star2', 'star3'].map((k, i) => (marks(s)[i] ? '★ ' : '☆ ') + t(k)).join(' ')));
+  text('lesson', t('tallies', s.tally) + ' ' + (short ? t(won ? 'solved' : s.setup.puzzle + 'Hint') : !won ? t('starLost') : ['star1', 'star2', 'star3'].map((k, i) => (marks(s)[i] ? '★ ' : '☆ ') + t(k)).join(' ')));
   text('award', award);
   const drift = line ? foremen.map((f, i) => [f.name, hearts(trust(s, i)), hearts(data.trust[i])]).filter(([, a, b]) => a !== b) : [];
   text('drift', drift.length ? t('drift', { list: drift.map(([name, a, b]) => `${name} ♥${a} → ${b}`).join(', ') }) : '');
   text('forward', t(short ? 'nextPuzzle' : 'forward'));
   $('forward').hidden = !won || daily || (short ? puzzle === puzzles.length - 1 : level === lines.length - 1);
   $('rideEnd').hidden = !won;
+  // The big button was where these links are: a last tap to skip must not leave the game.
+  $('moreEnd').inert = true; setTimeout(() => { $('moreEnd').inert = false; }, 900);
   tomorrow('#tomorrow', { on: Boolean(s.setup.day), zone: 'utc', day: s.setup.day, lang });
 }
 let onward = false;
@@ -720,14 +727,14 @@ $('board').onclick = event => {
   if (run) finish(); else if (pass) settle_(true);
 };
 
-let last = 0, time = 0, puff = 0, beat = 0, slow = 0, drawn = 0;
+let last = 0, time = 0, puff = 0, beat = 0, slow = 0, drawn = 0, spells = 0;
 function animate(now) {
   const dt = Math.min(.1, (now - last) / 1000), lively = pass || run;
-  // A browser that draws 3D in software manages a few frames a second. Two seconds of that and the flat picture takes over.
+  // A browser that draws 3D in software manages a few frames a second. Two spells of that in a row and the flat picture takes over; one is only a busy moment.
   if (document.body.dataset.picture === '3d' && !wanted && !document.hidden) {
     const gap = now - beat;
     if (gap > 1000) slow = drawn = 0; else { slow += gap; drawn++; }
-    if (slow > 2500) { if (drawn < 36) picture('flat'); slow = drawn = 0; }
+    if (slow > 2500) { spells = drawn < 36 ? spells + 1 : 0; if (spells > 1) picture('flat'); slow = drawn = 0; }
   }
   beat = now;
   if (!['options', 'help', 'roster'].includes(screen) && !document.hidden && dt >= (lively ? 1 / 70 : 1 / 45)) {
