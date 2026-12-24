@@ -39,7 +39,7 @@ function check(condition, message) { console.log(`${condition ? 'ok' : 'FAIL'} $
     save, more: { stars: [] }, CLASSIC: 8, storeMore() {}, selected: 1, LEVELS,
     store() {}, rec: { event: (_, data) => events.push(data) },
     recEnd: (_, data) => events.push(data), $: id => elements[id] ??= {},
-    strikes: [], show() {}, t: key => key, chime() {}, playTune() {}, buzz() {}, lights: () => 0, tomorrow() {}, WORDS: { lang: () => 'en' }, slow: false, runCombo: 0, byKey: false, asked: null, // names finish() has needed since 2026-12 (the check threw before its first line)
+    strikes: [], show() {}, t: key => key, chime() {}, playTune() {}, buzz() {}, lights: () => 0, drawTiming() {}, tomorrow() {}, WORDS: { lang: () => 'en' }, slow: false, runCombo: 0, byKey: false, asked: null, // names finish() has needed since 2026-12 (the check threw before its first line)
   }); return save.stars[0]; };
   const kept = run(3), first = run(0);
   check(!!setStar && kept === 3 && first === 1 && elements.endMark.textContent === '✦ ✧ ✧' && /* one star of three slots (2026-12-22) */

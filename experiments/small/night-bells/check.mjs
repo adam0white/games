@@ -394,6 +394,61 @@ async function roundTwo(name, context) {
       await shot(small, `${name}-28-pause-320-${lang}`); await small.context().close();
     }
   });
+  // STEP timing strip: the result card shows which way a night's mistimed taps leaned, and only when there is a lean to show.
+  await step('timing strip', async () => {
+    // Plays a night out: taps `misses` times on the `where` side of the glow and rings nothing, so the night is lost.
+    const lose = (page, where, misses) => page.evaluate(([where, misses]) => {
+      let st = window.bellsState(), n = 0;
+      for (let k = 0; k < 24000 && st.screen === 'play'; k++) {
+        const b = st.bells[0], d = b.phase / Math.PI - Math.round(b.phase / Math.PI), top = Math.round(b.phase / Math.PI);
+        const w = typeof where === 'number' ? where : n % 2 ? 1 : -1;
+        if (n < misses && st.t >= st.nextTap && b.lastApex !== top && d * w >= .3 && d * w <= .38) { dispatchEvent(new KeyboardEvent('keydown', { key: '1' })); n++; }
+        st = window.bellsAdvance(1 / 120);
+      }
+      return { screen: st.screen, won: st.won, taps: st.taps, misses: st.misses };
+    }, [where, misses]);
+    const card = page => page.evaluate(() => { const c = document.querySelector('#end .card').getBoundingClientRect(), e = document.getElementById('end'); return { shown: !!document.getElementById('endTiming').offsetHeight, text: document.getElementById('timingText').textContent, dots: document.querySelectorAll('#timingStrip circle[r="4"]').length,
+      left: [...document.querySelectorAll('#timingStrip circle[r="4"]')].filter(d => +d.getAttribute('cx') < 100).length, top: c.top, bottom: c.bottom, h: innerHeight, wide: document.querySelector('#end .card').scrollWidth - document.querySelector('#end .card').clientWidth, scroll: e.scrollHeight - e.clientHeight }; });
+    const page = await context(save(), '?test=1&seed=7');
+    await night(page, 2); let got = await lose(page, -1, 5); assert.equal(got.screen, 'end'); assert.ok(!got.won);
+    assert.equal(got.taps.filter(p => p.miss && p.x < -1).length, 5, 'five early taps, all outside the glow');
+    let c = await card(page); assert.deepEqual([c.shown, c.dots, c.left, c.text], [true, 5, 5, 'Off the beat: 5 early, 0 late. Wait for the glow.']); await delay(300); await shot(page, `${name}-31-timing-early`);
+    await night(page, 2); await lose(page, 1, 4); c = await card(page); assert.deepEqual([c.shown, c.dots, c.left, c.text], [true, 4, 0, 'Off the beat: 0 early, 4 late. Tap a little sooner.']);
+    await night(page, 2); await lose(page, 'both', 4); assert.equal((await card(page)).text, 'Off the beat: 2 early, 2 late.');
+    await night(page, 2); await lose(page, -1, 2); assert.equal((await card(page)).shown, false, 'two mistimed taps say nothing, and the last night\'s strip is gone');
+    await page.context().close();
+    const tr = await context(save(), '?test=1&seed=7&lang=tr&day=2026-12-26');
+    for (const [width, height] of [[320, 568], [360, 740], [844, 390]]) {
+      await rotate(tr, { width, height }); await night(tr, 5); await lose(tr, 1, 5); c = await card(tr); await delay(300); await shot(tr, `${name}-32-timing-tr-${width}`);
+      assert.ok(c.shown && c.wide <= 0 && (width === 844 || (c.scroll <= 0 && c.top >= 0 && c.bottom <= c.h)), `${width}x${height}: the card holds the strip (${JSON.stringify(c)})`);
+    }
+    // Wins with misses: a daily (its card says it with the stars, so no strip) and slow practice (the tallest card with a strip). The offsets are worked
+    // out again here from the bells, so a wrong scale fails; hits lie in the glow and misses outside it.
+    const missed = page => page.evaluate(() => {
+      const out = []; let st = window.bellsState();
+      for (let k = 0; k < 9600 && out.length < 3; k++) {
+        const i = st.views.findIndex((v, i) => { const b = st.bells[i], top = Math.round(b.phase / Math.PI), d = b.phase / Math.PI - top; return !v.free && !(st.order) && b.side === undefined && b.lastApex !== top && d >= -.36 && d <= -.3; });
+        if (i >= 0 && st.t >= st.nextTap) { const b = st.bells[i], v = st.views[i]; out.push((b.phase / Math.PI - Math.round(b.phase / Math.PI)) * v.period / 2 / v.window); dispatchEvent(new KeyboardEvent('keydown', { key: String(i + 1) })); }
+        else { const r = st.views.findIndex(v => v.ready && v.energy < .8); if (r >= 0 && st.t >= st.nextTap) dispatchEvent(new KeyboardEvent('keydown', { key: String(r + 1) })); }
+        st = window.bellsAdvance(1 / 120);
+      }
+      return out;
+    });
+    for (const [kind, slow] of [['daily', false], ['slow', true]]) for (const [width, height] of [[320, 568], [844, 390]]) {
+      await rotate(tr, { width: 390, height: 844 });
+      await tr.evaluate(() => { if (window.bellsState().screen === 'end') document.getElementById('toMenu').click(); });
+      if ((await snapshot(tr)).setting.bells !== (slow ? 'slow' : 'normal')) await touch(tr, '#bells');
+      if (slow) await night(tr, 5); else await touch(tr, '#daily');
+      const own = await missed(tr); assert.equal(own.length, 3, `${kind}: three early taps`);
+      await acceleratedWin(tr, `timing ${kind}`); const won = await snapshot(tr), miss = won.taps.filter(p => p.miss), hit = won.taps.filter(p => !p.miss);
+      assert.ok(miss.length >= 3 && own.every((x, i) => Math.abs(x - miss[i].x) < 1e-6), `${kind}: the offsets are the ones measured here (${own} / ${miss.map(p => p.x)})`);
+      assert.equal(hit.length, won.hits, `${kind}: every ring is on the strip`); assert.ok(hit.every(p => Math.abs(p.x) <= 1 + 1e-9) && miss.every(p => Math.abs(p.x) > 1), `${kind}: rings lie in the glow, misses outside`);
+      await rotate(tr, { width, height }); await delay(300); await shot(tr, `${name}-33-timing-${kind}-${width}`);
+      const seen = await tr.evaluate(() => { const r = document.getElementById('next').getBoundingClientRect(), c = document.querySelector('#end .card').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight, card: c.top, text: !!document.getElementById('timingText').offsetHeight, strip: !!document.getElementById('timingStrip').getBoundingClientRect().height }; });
+      assert.ok(seen.card >= 0 && seen.top >= 0 && seen.bottom <= seen.h && seen.text === slow && seen.strip === (slow && width !== 844), `${kind} ${width}x${height}: the main button is in view under the strip (${JSON.stringify(seen)})`);
+    }
+    await tr.context().close();
+  });
   // STEP early or late: a mistimed tap says which side of the top it fell on, only when the timing was the fault.
   await step('early or late', async () => {
     // Taps bell i at the first moment its distance from the nearest top, in half swings, is within [from, to] and `also` holds.
@@ -1235,11 +1290,17 @@ async function run(name) {
       const lab = recPage.context().lab, advance = () => recPage.evaluate(() => { for (let n = 0; n < 24000 && window.bellsState().screen === 'play'; n++) window.bellsAdvance(1 / 120); });
       await assertNotice(recPage, '#play');
       assert.equal(lab.sent.length, 0, 'nothing is sent before Play');
-      await touch(recPage, '#endless'); await advance();
+      await touch(recPage, '#endless');
+      await recPage.evaluate(() => { for (let k = 0, n = 0; k < 2400 && n < 3; k++) { const st = window.bellsState(), b = st.bells[0], d = b.phase / Math.PI - Math.round(b.phase / Math.PI); if (st.t >= st.nextTap && (n < 2 ? d >= -.36 && d <= -.3 : d >= .34 && d <= .39)) { dispatchEvent(new KeyboardEvent('keydown', { key: '1' })); n++; } window.bellsAdvance(1 / 120); } });
+      await advance();
       await waitFor(recPage, () => window.bellsState().screen === 'end', 'endless run ended');
       await assertTomorrow(recPage, false);
       await delay(600);
       const run = assertRun(lab, 'night-bells', { outcomes: ['lost', 'won'], summaryKeys: ['level', 'endless', 'hits', 'score'] });
+      // The record carries which way the mistimed taps leaned.
+      const leaned = (await snapshot(recPage)).taps.filter(p => p.miss);
+      assert.deepEqual([leaned.filter(p => p.x < 0).length, leaned.filter(p => p.x > 0).length], [2, 1]);
+      assert.deepEqual([run.data.summary.early, run.data.summary.late], [leaned.filter(p => p.x < 0).length, leaned.filter(p => p.x > 0).length]);
       assert.equal(run.data.summary.endless, true); assert.ok(run.data.events.some(e => e.type === 'endless-finished'));
       await touch(recPage, '#next'); await touch(recPage, '#pause');
       await assertOffSendsNothing(recPage, lab, 'night-bells', { play: async () => { await touch(recPage, '#resume'); await advance(); await waitFor(recPage, () => window.bellsState().screen === 'end', 'second run ended'); } });
