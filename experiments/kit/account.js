@@ -36,7 +36,8 @@ const must = async (path, opts) => { const r = await api(path, opts); if (!r.ok)
 // inside a turn (it would wait for itself) or while holding inTurn's lock (save-export.js); a turn may take that one.
 // A turn writes its id and a step count to TURN, again before every request and every write. A waiter that sees no new
 // step for TURN_SILENCE (a tab the phone suspended while it held the lock, a request that hangs) takes the lock over.
-// The old holder, when it goes on, finds another id there and stops (Superseded): it asks and writes nothing more.
+// The old holder, when it goes on, finds another id there and stops (Superseded): it asks and writes nothing more. The
+// browser also tells it that its lock is gone, which holds when storage is too full to keep an id.
 // Without Web Locks nobody waits, and the last turn to start is the one that goes on.
 const TURN_POLL = 1000, TURN_SILENCE = 30;
 /** Another tab took over this tab's turn: nothing more was asked or written here. */
@@ -45,15 +46,18 @@ const pageLocks = storage => { try { return typeof window !== 'undefined' && sto
 /** work(step): step() throws Superseded when the turn was taken over, else marks a step. Resolves as work does. */
 export function turn(storage, work, { locks = pageLocks(storage), poll = TURN_POLL, silence = TURN_SILENCE } = {}) {
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-  let n = 0, value = null;
+  let n = 0, value = null, lost = false;
   // Full storage must not stop a sign-out: with no id written, an empty TURN is this turn's.
   const mark = () => { const next = `${id} ${++n}`; try { storage.setItem(TURN, next); value = next; } catch { if (n === 1) { storage.removeItem(TURN); value = null; } } };
-  const step = () => { if (n && storage.getItem(TURN) !== value) throw new Superseded(); mark(); };
+  const step = () => { if (lost || (n && storage.getItem(TURN) !== value)) throw new Superseded(); mark(); };
   const run = async () => { step(); try { return await work(step); } finally { if (value !== null && storage.getItem(TURN) === value) storage.removeItem(TURN); } };
   if (typeof locks?.request !== 'function') return run();
   return new Promise((resolve, reject) => {
     const waiting = new AbortController();
     let started = false, seen = storage.getItem(TURN), quiet = 0;
+    // A request of ours ended by itself: a started turn was taken over (its caller hears of it at the next step), or
+    // the turn went to another tab before it began here.
+    const gone = error => { if (started) lost = true; else { clearInterval(timer); reject(error?.name === 'AbortError' ? new Superseded() : error); } };
     const go = () => {
       if (started) return undefined;
       started = true; clearInterval(timer);
@@ -66,10 +70,9 @@ export function turn(storage, work, { locks = pageLocks(storage), poll = TURN_PO
       if (now !== seen) { seen = now; quiet = 0; return; }
       if (++quiet < silence || started) return;
       clearInterval(timer); waiting.abort();
-      locks.request(TURN, { steal: true }, go).catch(error => { if (!started) reject(error); });
+      locks.request(TURN, { steal: true }, go).catch(gone);
     }, poll);
-    // Rejects when the wait is given up (above) and when a started turn is taken over; both are settled elsewhere.
-    locks.request(TURN, { signal: waiting.signal }, go).catch(error => { if (!started && !waiting.signal.aborted) { clearInterval(timer); reject(error); } });
+    locks.request(TURN, { signal: waiting.signal }, go).catch(error => { if (!waiting.signal.aborted) gone(error); }); // aborted: given up just above
   });
 }
 
@@ -138,29 +141,41 @@ export async function addPasskey() {
   });
 }
 /**
+ * One turn that ends this browser's session: `request` asks the server, `forget` drops what this browser keeps of it.
+ * When the turn was taken over while the server answered, the session has ended all the same, so it is not an error.
+ * A new turn then looks: with no session forget(); with one, another tab has signed in since and the record is its own.
+ */
+async function leaving(storage, turns, request, forget, ended = () => true) {
+  let done = null;
+  try {
+    return await turn(storage, async step => { const result = await request(); done = { result }; if (ended(result)) { step(); forget(); } return result; }, turns);
+  } catch (error) { if (!done || !(error instanceof Superseded)) throw error; }
+  try { await turn(storage, async step => { const st = await api('state'); step(); if (st.status === 401) forget(); }, turns); } catch { /* no answer: the next pass gets its 401 */ }
+  return done.result;
+}
+/**
  * Removes one passkey (by the reference GET state lists), and the sessions it opened. The server refuses to remove the
  * last one. When it opened this browser's session, this browser is signed out: { signedOut: true }, and the record goes.
  */
 export async function removePasskey(ref, { storage = localStorage, turns } = {}) {
-  return confirmed(() => turn(storage, async step => {
+  return confirmed(() => leaving(storage, turns, async () => {
     const r = await must('passkey/remove', { method: 'POST', body: { ref } });
-    if (r?.signedOut) { step(); storage.removeItem(RECORD); }
     return { signedOut: !!r?.signedOut };
-  }, turns));
+  }, () => storage.removeItem(RECORD), r => r.signedOut));
 }
 /** Ends the session and forgets the shared nickname on this browser. Game saves stay. */
 export async function signOut({ storage = localStorage, turns } = {}) {
-  return turn(storage, async step => {
+  await leaving(storage, turns, async () => {
     const r = await api('signout', { method: 'POST' });
     if (!r.ok && r.status !== 401) throw new ApiError(r.status, r.data);
-    step();
+  }, () => {
     storage.removeItem(RECORD);
     try { storage.removeItem('kit:name'); storage.removeItem('kit-room:typed-name'); } catch { /* the session has ended; the name stays if storage refuses */ }
-  }, turns);
+  });
 }
 /** Deletes the account and every save the server holds for it, at once. This browser's saves stay. */
 export async function deleteAccount({ storage = localStorage, turns } = {}) {
-  await confirmed(() => turn(storage, async step => { await must('delete', { method: 'POST' }); step(); storage.removeItem(RECORD); }, turns));
+  await confirmed(() => leaving(storage, turns, () => must('delete', { method: 'POST' }), () => storage.removeItem(RECORD)));
 }
 export async function accountState() { return must('state'); }
 /**
@@ -241,11 +256,13 @@ export class NotWritten extends Error { constructor(reason) { super(`The account
  * wait may be seconds, and a game may save meanwhile): if not, a 409 and nothing is written.
  * `ready(want)` is given what will be written and resolves to a function called right before the first write, with no
  * wait between: what must be on record before the save changes goes there. When it throws, nothing is written.
+ * `step()` (turn) is asked before the first write, in each database's transaction and before anything is put back: a tab
+ * that lost its turn half-way stops there, and the record's `pend` leaves the rest to the next pass.
  */
-export function applyGroup(slug, group, storage = localStorage, { replace = true, reset = storage.getItem(resetKey(slug)), same = async () => true, ready = async () => () => {} } = {}) {
-  return inTurn(() => writeGroup(slug, group, storage, { replace, reset, same, ready }));
+export function applyGroup(slug, group, storage = localStorage, { replace = true, reset = storage.getItem(resetKey(slug)), same = async () => true, ready = async () => () => {}, step = () => {} } = {}) {
+  return inTurn(() => writeGroup(slug, group, storage, { replace, reset, same, ready, step }));
 }
-async function writeGroup(slug, group, storage, { replace, reset, same, ready }) {
+async function writeGroup(slug, group, storage, { replace, reset, same, ready, step }) {
   const still = () => storage.getItem(resetKey(slug)) === reset;
   const want = own(slug, group);
   const keysBefore = groupKeys(storage, slug), had = canonicalKeys(storage, slug);
@@ -259,6 +276,7 @@ async function writeGroup(slug, group, storage, { replace, reset, same, ready })
   const commit = await ready(want);
   // had: a key written since keysBefore was read, up to this line, counts too. The first write follows with no wait.
   if (!(await same()) || !still() || canonicalKeys(storage, slug) !== had) throw new ApiError(409, { error: 'conflict' });
+  step();
   commit();
   const written = [];
   let left = null;
@@ -266,8 +284,9 @@ async function writeGroup(slug, group, storage, { replace, reset, same, ready })
     for (const [k, v] of Object.entries(want.localStorage)) if (replace || storage.getItem(k) === null) storage.setItem(k, v);
     if (replace) for (const k of Object.keys(keysBefore)) if (!(k in want.localStorage)) storage.removeItem(k);
     left = canonicalKeys(storage, slug);
-    if (replace) for (const name of new Set([...Object.keys(want.indexedDB), ...names])) { await replaceDatabase(name, want.indexedDB[name] ?? { stores: {} }, still); written.push(name); }
+    if (replace) for (const name of new Set([...Object.keys(want.indexedDB), ...names])) { await replaceDatabase(name, want.indexedDB[name] ?? { stores: {} }, () => { step(); return still(); }); written.push(name); }
   } catch (error) {
+    step();
     // Keys no longer as left here, with a new reset mark: the reset cleared them. A mark alone is a reset still waiting
     // its turn; it compares the save again before it clears anything.
     if (!still() && left !== null && canonicalKeys(storage, slug) !== left) throw error;
@@ -308,9 +327,11 @@ export const keptGroups = (record, emptyHash) => Object.fromEntries(Object.entri
 // was left since, account-sync.js clubsNeedChoice).
 const siteRecord = (slug, group) => (slug === SITE ? { k: keyHashes(group), cc: clubCodes(group?.localStorage?.[CLUB_KEY]) } : {});
 const TAKE_FIELDS = ['p', 'w', 'pk', 'tk', 'pg', 'tp', 'had'];
-// The record of a group while a take is being written: what it was, the take's marker, and `pend`. A pass that stops
-// between the save and the record (the tab closes, the turn is taken over) leaves this, and the next one finishes it.
-const pending = (R, mark, emptyHash) => ({ ...Object.fromEntries(Object.entries(R ?? { v: 0, h: emptyHash }).filter(([f]) => !TAKE_FIELDS.includes(f))), ...mark, pend: true });
+// The record of a group while a take is being written: what will be here once it is, the take's marker, and `pend`. A
+// pass that stops between the save and the record (the tab closes, the turn is taken over) leaves this. The next pass
+// finds that content here and finishes the take, or finds something else and asks the player: with `pend` a game here
+// may be half the account's copy, so it is never sent on the record's word.
+const pending = (slug, v, h, group, mark, now) => ({ v, h, t: now, ...siteRecord(slug, group), ...mark, pend: true });
 // Tells an open page of the game a take just wrote to reload (kit/took.js), so its old state is not written back. Best
 // effort: storage that refuses it changes nothing else.
 const announceTake = (storage, slug, now) => { try { storage.setItem(TOOK, JSON.stringify({ slug, at: now })); } catch { /* storage full or blocked */ } };
@@ -337,10 +358,6 @@ export async function syncAccount({ storage = localStorage, turns, ...options } 
   return turn(storage, step => syncPass(step, { storage, ...options }), turns);
 }
 async function syncPass(step, { storage, fetch, keepalive = false, sendOnly = false, settings = false, cards = false, now: clock = Date.now, databasesOf = groupDatabases }) {
-  const record = readRecord(storage.getItem(RECORD));
-  if (!record) return { signedIn: false };
-  // A malformed group record is no record: its games are compared, never sent or taken on its word.
-  for (const [slug, g] of Object.entries(record.groups)) if (g.bad) delete record.groups[slug];
   const opts = { fetch, keepalive };
   const ask = (path, o = opts) => { step(); return api(path, o); };
   // The record is stored as each group settles, so a pass that stops leaves what it did. False: storage refused it.
@@ -348,6 +365,11 @@ async function syncPass(step, { storage, fetch, keepalive = false, sendOnly = fa
   const st = await ask('state');
   if (st.status === 401) { step(); storage.removeItem(RECORD); return { signedIn: false, ended: true }; }
   if (!st.ok) throw new ApiError(st.status, st.data);
+  // Read after the first answer: another tab's last write may reach this one a moment after its lock does.
+  const record = readRecord(storage.getItem(RECORD));
+  if (!record) return { signedIn: false };
+  // A malformed group record is no record: its games are compared, never sent or taken on its word.
+  for (const [slug, g] of Object.entries(record.groups)) if (g.bad) delete record.groups[slug];
   // Versions from another account mean nothing here.
   if (record.account && record.account !== st.data.account) { record.groups = {}; delete record.checked; delete record.real; }
   record.account = st.data.account;
@@ -444,7 +466,8 @@ async function syncPass(step, { storage, fetch, keepalive = false, sendOnly = fa
   for (const [slug, planned] of Object.entries(actions).sort(([a], [b]) => (a < b ? -1 : 1))) {
     const L = local[slug], R = record.groups[slug], reset = resetOf(slug);
     // A reset asks before this browser's new save replaces the account's. With no copy there, it is a first upload.
-    const action = reset && server[slug] && L?.real && planned !== 'big' ? 'ask' : planned;
+    const action = reset && server[slug] && L?.real && planned !== 'big' ? 'ask'
+      : planned === 'send' && R?.pend && server[slug] && slug !== SITE ? 'compare' : planned;
     const justSend = sendOnly && !(settings && (slug === SITE || slug === WATCH_SCENE_GROUP));
     if (action === 'take' && slug === WATCH_SCENE_GROUP && (justSend || reset)) continue;
     if (action === 'take' && justSend) {
@@ -484,11 +507,11 @@ async function syncPass(step, { storage, fetch, keepalive = false, sendOnly = fa
           taken = await describeGroup(slug, want);
           mark = takeMark(L ?? await describeGroup(slug, EMPTY), taken, now, await hadHere(slug, L));
           return () => {
-            record.groups[slug] = pending(R, mark, emptyHash); begun = true;
+            record.groups[slug] = pending(slug, v, taken.h, want, mark, now); begun = true;
             if (!store()) throw new Error('The account record cannot be stored here.'); // no marker, no take
           };
         };
-        try { applied = await applyGroup(slug, group, storage, { reset, same: () => unchanged(slug, L), ready }); } catch (error) {
+        try { applied = await applyGroup(slug, group, storage, { reset, same: () => unchanged(slug, L), ready, step }); } catch (error) {
           if (error instanceof Superseded) throw error;
           if (begun) { if (R) record.groups[slug] = R; else delete record.groups[slug]; store(); }
           if (!(error instanceof NotWritten)) throw error; (error.reason === 'missing' ? out.openFirst : out.differs).push(slug); continue; }
@@ -504,7 +527,7 @@ async function syncPass(step, { storage, fetch, keepalive = false, sendOnly = fa
         // After a take a change here may be an open tab's old state: never sent without the player.
         else if (action === 'ask') conflict(slug, L, group, v);
         // The server still holds what this device last synced: only this device changed (a 409 for a version bump).
-        else if (R && h === R.h) await send(slug, L.group, v, L.h);
+        else if (R && h === R.h && !(R.pend && slug !== SITE)) await send(slug, L.group, v, L.h);
         // The server holds an upload of this browser whose answer was lost: the same, once that is on record.
         else if (R?.up !== undefined && h === R.up && slug !== SITE) { keep(slug, v, h, group); await send(slug, L.group, v, L.h); }
         else if (slug !== SITE && !realSave(slug, group)) { if (await unchanged(slug, L)) await send(slug, L.group, v, L.h); }
@@ -512,7 +535,7 @@ async function syncPass(step, { storage, fetch, keepalive = false, sendOnly = fa
           if (!(await unchanged(slug, L))) continue;
           const result = mergeSite(L.group, group, R?.k ?? null, { clubsBase: R?.cc ?? null });
           const merged = own(slug, result);
-          await applyGroup(slug, merged, storage, { same: () => unchanged(slug, L), ready: async () => step });
+          await applyGroup(slug, merged, storage, { same: () => unchanged(slug, L), step });
           // Friends' clubs the merge would drop or bring back: the other settings came in, this device's clubs stay, and
           // nothing is sent until the player picks on /you/. The record is not moved on, so each pass asks again.
           if (result.clubChoice) { out.choices.push(slug); out.conflicts.push({ slug, kind: 'clubs', v, here: result.clubChoice.here, account: result.clubChoice.account, at: server[slug].at }); continue; }
@@ -541,13 +564,13 @@ export async function resolveConflict(slug, pick, { storage = localStorage, turn
   return turn(storage, step => settlePick(step, slug, pick, { storage, ...options }), turns);
 }
 async function settlePick(step, slug, pick, { storage, fetch, now: clock = Date.now, version, choice }) {
-  const record = readRecord(storage.getItem(RECORD));
-  if (!record) throw new Error('signed out');
   const opts = { fetch };
   const ask = (path, o = opts) => { step(); return api(path, o); };
   const store = () => { step(); storage.setItem(RECORD, JSON.stringify(record)); };
   const r = await ask(`group/${slug}`);
   if (!r.ok) throw new ApiError(r.status, r.data);
+  const record = readRecord(storage.getItem(RECORD)); // after the first answer, as in syncPass
+  if (!record) throw new Error('signed out');
   if (Number.isInteger(version) && r.data.version !== version) throw new ApiError(409, { error: 'conflict', version: r.data.version });
   const now = clock(), reset = storage.getItem(resetKey(slug));
   const here = splitBundle(await collectSite(storage, { mode: 'another-device' }))[slug] ?? EMPTY;
@@ -561,21 +584,21 @@ async function settlePick(step, slug, pick, { storage, fetch, now: clock = Date.
     if (pick !== 'keep' && pick !== 'use') throw new Error(`unknown pick ${pick}`);
     const R = record.groups[SITE];
     const merged = own(SITE, mergeSite(here, own(SITE, await decodeBody(r.data.body)), R?.k ?? null, { clubsBase: R?.cc ?? null, clubs: pick === 'keep' ? 'here' : 'account' }));
-    await applyGroup(SITE, merged, storage, { same, ready: async () => step });
+    await applyGroup(SITE, merged, storage, { same, step });
     const put = await ask(`group/${SITE}`, { ...opts, method: 'PUT', body: { base: r.data.version, body: await encodeBody(merged) } });
     if (!put.ok) throw new ApiError(put.status, put.data);
     record.groups[SITE] = { v: put.data.version, h: await hashGroup(SITE, merged), t: now, ...site(merged) };
   } else if (pick === 'use') {
     const group = own(slug, await decodeBody(r.data.body));
     if (!realSave(slug, group)) throw new EmptyCopy();
-    const R = record.groups[slug], emptyHash = await hashGroup(SITE, EMPTY);
+    const R = record.groups[slug];
     let applied, mark, begun = false;
     const ready = async want => {
       applied = await describeGroup(slug, want);
       mark = takeMark(await describeGroup(slug, here), applied, now, await hadHere(slug, Object.keys(here.localStorage).length || Object.keys(here.indexedDB).length ? here : null));
-      return () => { record.groups[slug] = pending(R, mark, emptyHash); begun = true; store(); };
+      return () => { record.groups[slug] = pending(slug, r.data.version, applied.h, want, mark, now); begun = true; store(); };
     };
-    try { await applyGroup(slug, group, storage, { reset, same, ready }); } catch (error) {
+    try { await applyGroup(slug, group, storage, { reset, same, ready, step }); } catch (error) {
       if (begun && !(error instanceof Superseded)) { if (R) record.groups[slug] = R; else delete record.groups[slug]; try { store(); } catch { /* the first error says it */ } }
       throw error;
     }

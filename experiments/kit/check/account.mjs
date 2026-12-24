@@ -374,6 +374,17 @@ async function passkeyRun(name, engine, kind, results) {
     held.go(); await second.waitForTimeout(1000);
     step('two tabs: the silent tab changes nothing when it goes on', JSON.stringify(await recordB()) === was);
 
+    // A tab passed over between a game's keys and its database: the transaction stops, whatever was saved since stays.
+    const dbWas = JSON.stringify(await idb(B.page, 'small-works-saves-hf4'));
+    const stopped = await B.page.evaluate(async () => {
+      const { applyGroup, Superseded, groupDatabases } = await import('/kit/account.js');
+      const now = await groupDatabases('smallworks'); let steps = 0;
+      const emptied = Object.fromEntries(Object.entries(now).map(([n, db]) => [n, { ...db, stores: Object.fromEntries(Object.entries(db.stores).map(([s, v]) => [s, { ...v, records: [] }])) }]));
+      try { await applyGroup('smallworks', { localStorage: {}, indexedDB: emptied }, localStorage, { step: () => { if (++steps > 1) throw new Superseded(); } }); return 'written'; }
+      catch (error) { return error.superseded ? 'stopped' : String(error); }
+    });
+    step(`two tabs: a tab that lost its turn does not write a database (${stopped})`, stopped === 'stopped' && dbWas.length > 4 && JSON.stringify(await idb(B.page, 'small-works-saves-hf4')) === dbWas);
+
     // 5. A second passkey on B, then B signs out: saves stay, the cookie and the record go, and no further request.
     // The copied passkey is already on B's authenticator, so adding one there is refused, as a passkey manager does.
     // A stale confirmation: the first press asks for the passkey (a confirm) and stops; the second press adds. Safari

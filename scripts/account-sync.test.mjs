@@ -1610,3 +1610,92 @@ test('full storage does not stop a sign-out', async t => {
 test('the turn and the take marker never leave this browser', () => {
   for (const key of ['hub:acct:turn', TOOK]) { assert.equal(accountGroup(key), null); for (const mode of ['same-browser', 'another-device']) assert.equal(travels(key, mode), false); }
 });
+
+// Ends the tab at a storage write: after `last` is written, nothing more of this pass reaches storage.
+async function dies(store, last, work) {
+  let dead = false; const own = store.setItem.bind(store), take = store.removeItem.bind(store);
+  store.setItem = (k, v) => { if (dead) throw new Error('gone'); own(k, v); if (k === last) dead = true; };
+  store.removeItem = k => { if (!dead) take(k); };
+  await work().catch(() => {});
+  delete store.setItem; delete store.removeItem; store.removeItem('hub:acct:turn');
+  assert.ok(dead, `the tab ended at ${last}`);
+}
+const at = (store, srv, minutes = 0, more = {}) => syncAccount({ storage: store, fetch: srv.fetch, now: () => Date.now() + minutes * 60_000, ...more });
+
+test('a take cut in half is never sent over the account\'s whole save, however late', async () => {
+  const srv = server(), other = signedIn({ 'lantern-night': '5', 'lantern-best': '7', 'lantern-owned': '["red"]' }); await sync(other, srv);
+  const store = signedIn({}); await sync(store, srv);
+  store.removeItem('lantern-night'); store.removeItem('lantern-best'); store.removeItem('lantern-owned'); // gone here, whole there
+  await dies(store, 'lantern-best', () => sync(store, srv));
+  assert.equal(store.getItem('lantern-owned'), null, 'half of it is here');
+  const later = await at(store, srv, 16, { sendOnly: true });
+  assert.deepEqual([later.sent, later.choices], [[], ['lantern']]);
+  assert.equal((await srv.body('lantern')).localStorage['lantern-owned'], '["red"]');
+});
+
+test('a take that was cut off is finished by the next one, though the account moved on', async () => {
+  const { srv, store } = await behind(), other = signedIn({ 'lantern-night': '4' }); await sync(other, srv);
+  await dies(store, 'lantern-night', () => sync(store, srv));
+  other.setItem('lantern-night', '6'); await sync(other, srv);
+  const next = await sync(store, srv);
+  assert.deepEqual([next.taken, next.conflicts, store.getItem('lantern-night')], [['lantern'], [], '6']);
+  // Settings: what a cut-off take wrote is not this device's own change.
+  const s = server(), a = signedIn({ 'kit:lang': 'en' }), b = signedIn({ 'kit:lang': 'en' }); await sync(a, s); await sync(b, s);
+  a.setItem('kit:lang', 'tr'); await sync(a, s);
+  await dies(b, 'kit:lang', () => sync(b, s));
+  a.setItem('kit:lang', 'de'); await sync(a, s); await sync(b, s); await sync(a, s);
+  assert.deepEqual([a.getItem('kit:lang'), b.getItem('kit:lang'), (await s.body('site')).localStorage['kit:lang']], ['de', 'de', 'de']);
+});
+
+test('the window in which old state is asked about counts from when a cut-off take was finished', async () => {
+  const { srv, store } = await behind();
+  await dies(store, 'lantern-night', () => sync(store, srv));
+  const finished = Date.now() + 30 * 60_000;
+  await at(store, srv, 30, { sendOnly: true });
+  const R = JSON.parse(store.getItem(RECORD)).groups.lantern;
+  assert.ok(R.w >= finished && R.pend === undefined);
+});
+
+test('a take that fails leaves the group\'s record as it was', async () => {
+  const { srv, store } = await behind(), before = JSON.parse(store.getItem(RECORD)).groups.lantern;
+  const own = store.setItem.bind(store); let once = true;
+  store.setItem = (k, v) => { if (k === 'lantern-night' && once) { once = false; throw new Error('quota'); } own(k, v); };
+  assert.deepEqual((await sync(store, srv)).failed, ['lantern']);
+  assert.deepEqual(JSON.parse(store.getItem(RECORD)).groups.lantern, before);
+});
+
+test('a tab that lost its turn writes no save, and puts nothing back over what came after', async () => {
+  const group = { localStorage: { 'lantern-night': '9', 'lantern-best': '9' }, indexedDB: {} };
+  const store = new Store({ 'lantern-night': '3' });
+  await assert.rejects(applyGroup('lantern', group, store, { step: () => { throw new Superseded(); } }), Superseded);
+  assert.deepEqual(store.dump(), { 'lantern-night': '3' });
+  let steps = 0; const own = store.setItem.bind(store);
+  store.setItem = (k, v) => { if (k === 'lantern-best') throw new Error('quota'); own(k, v); };
+  await assert.rejects(applyGroup('lantern', group, store, { step: () => { if (++steps > 1) throw new Superseded(); } }), Superseded);
+  assert.equal(store.getItem('lantern-night'), '9');
+});
+
+test('with storage full a tab that was passed over still stops', async () => {
+  const store = new Store({ 'hub:acct:turn': 'left-by-a-closed-tab 4' }), wait = gate(), done = [];
+  store.setItem = () => { throw new Error('quota'); };
+  const old = assert.rejects(turn(store, async step => { await wait.opened; step(); done.push('old'); }, turns), Superseded);
+  await turn(store, async step => { step(); done.push('new'); }, turns);
+  wait.open(); await old;
+  assert.deepEqual(done, ['new']);
+});
+
+test('a sign-out passed over while the server answered is still a sign-out, and spares a sign-in made since', async t => {
+  for (const since of [false, true]) {
+    const store = signedIn({ 'kit:name': 'Fern', 'lantern-night': '3' }), wait = gate(), reached = gate(); let session = true;
+    t.mock.method(globalThis, 'fetch', async url => {
+      if (url.endsWith('/signout')) { session = false; reached.open(); await wait.opened; return Response.json({ ok: true }); }
+      return session ? Response.json({ account: 'abcd0002abcd0002', passkeys: 1, groups: [] }) : Response.json({}, { status: 401 });
+    });
+    const leaving = signOut({ storage: store, turns });
+    await reached.opened;
+    await turn(store, async () => { if (since) { session = true; store.setItem('kit:name', 'Ivy'); } }, turns);
+    wait.open(); await leaving;
+    assert.deepEqual([store.getItem(RECORD) !== null, store.getItem('kit:name')], since ? [true, 'Ivy'] : [false, null]);
+    assert.equal(store.getItem('lantern-night'), '3');
+  }
+});
