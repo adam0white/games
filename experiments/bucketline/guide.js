@@ -37,7 +37,7 @@ const parted={
 };
 // Fire 2 opens with what fire 1 ended with. The wind shows from the start,
 // because the hottest roof can spread at once. Its sentence follows the goat's.
-const refuses=s=>s.favours.find(i=>{ const r=council(s,hottest(s))[i]; return r.action!==r.plan; });
+const refuses=s=>s.favours.find(i=>{ const r=council(s,hottest(s))[i]; return r.action!==r.plan && r.action!=='rescue'; });
 const favourDue=s=>s.favours?.length>0 && (refuses(s)!==undefined || s.turn>=4);
 const second={
   lost:parted.lost,
@@ -155,7 +155,7 @@ export function guide() {
     const who=pair.includes(a)?b:a, out=pair.find(i=>i!==a && i!==b);
     const saved=lost.filter(i=>!falling(s,best.plan).includes(i));
     const change=[['guidePair',{a:names[a],b:names[b]}],
-      ['guideSwap',{who:names[who],out:names[out]}],
+      [who===s.goat && best.freed?'guideSwapGoat':'guideSwap',{who:names[who],out:names[out]}],
       best.call===undefined?['guideKeep',{who:names[call]}]:['guideCall',{who:names[best.call]}]][shared(best)];
     return {text:(saved.length?t('guideFalls',{homes:list(t,saved)})+' ':'')+t(...change),
       falls:saved.length?t('guideFalls',{homes:list(t,saved)}):'', change:t(...change), swap:shared(best)===1?{who,out}:undefined};

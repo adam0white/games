@@ -266,15 +266,22 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
     if (!v.workEligible) add(panel,'p',t('winFirst'));
     else if (v.evenings) add(panel,'p',t('permanent'));
   } else if (tab==='ledger') {
-    add(panel,'p',t('chapterRule'));
-    for (const [id,copy] of Object.entries(goals)) {
-      const won=l.goals.includes(id);
-      // Closeness has not been explained yet.
-      if (id==='high' && !show.watch && !won && !l.pending.includes(id)) continue;
-      const row=add(panel,'p',(won?'★ ':'☆ ')+copy[tr]);
+    const list=(host,ids)=>{ for (const id of ids) {
+      const won=l.goals.includes(id), waits=l.pending.includes(id);
+      const row=add(host,'p',(won?'★ ':'☆ ')+goals[id][tr]+(waits?' · ':''));
       row.className=won?'built':'';
-      const status=add(row,'span',t(won?'known':l.pending.includes(id)?'banked':'pending'));
-      if (!l.pending.includes(id)) status.className='sr';
+      const status=add(row,'span',(waits?'':' · ')+t(won?'known':waits?'banked':'pending'));
+      if (!waits) status.className='sr';
+    } };
+    const has=id=>l.goals.includes(id) || l.pending.includes(id), ids=Object.keys(goals);
+    list(panel,ids.filter(has));
+    // What is still to earn opens on a tap. Closeness has not been explained yet.
+    const rest=ids.filter(id=>!has(id) && (id!=='high' || show.watch));
+    if (rest.length) {
+      const more=add(panel,'details','');
+      add(more,'summary',t('pending')+' · '+rest.length);
+      add(more,'p',t('chapterRule'));
+      list(more,rest);
     }
     // The ledger keeps pages from past seasons even after a new village starts.
     add(panel,'h3',t('collection'));

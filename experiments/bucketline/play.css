@@ -93,7 +93,9 @@
 .plate small{display:block;font-size:12px;line-height:13px;letter-spacing:0;text-transform:none;color:#fff5db}
 .say{position:absolute;left:24px;bottom:calc(var(--person)*.42);max-width:92px;padding:4px 8px;border-radius:12px 12px 12px 3px;background:#fff5db;color:#7d2a1e;font-size:13px;line-height:15px;white-space:nowrap;box-shadow:0 2px 0 #2b162055}
 .say[data-side=edge]{left:auto;right:var(--edge)}
-.say[data-side=top]{left:0;bottom:calc(var(--person) + 1px);transform:translateX(-50%);border-radius:12px}
+.say[data-side=edge][data-owes=true]::after{right:auto;left:-8px}
+.say[data-side=top]{left:0;bottom:calc(var(--person) + 1px);max-width:none;transform:translateX(-50%);border-radius:12px}
+.say[data-news=true]{bottom:calc(var(--person) - 9px);transform:translateX(max(-50%,calc(5px - var(--x))))}
 .say[data-owes=true]{box-shadow:0 0 0 2.5px var(--amber)}
 .say[data-owes=true]::after{content:'♥';position:absolute;right:-8px;top:-10px;width:19px;height:19px;border-radius:50%;background:var(--amber);color:#2b1620;font:900 12px/19px system-ui;text-align:center}
 .say small{letter-spacing:0;text-transform:none;font-size:11px;line-height:13px;color:#3b4a4f;font-weight:700}

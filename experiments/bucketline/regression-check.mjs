@@ -9,6 +9,7 @@ import { available, restore } from './progress.js';
 import { villageState, prepared } from './community.js';
 import { campaign } from './campaign.js';
 import { tables } from './words.js';
+import { goals as ledgerGoals } from './ledger.js';
 
 // Exercise the page handlers, translations and kit JSON storage in Node.
 // With --origin, load the old page and its dependencies directly from Git.
@@ -294,7 +295,9 @@ for (const lang of ['en','tr']) {
     assert.ok(a.get('dowell').disabled);
     a.click('dodrill');
     a.click('tabledger');
-    assert.ok(a.get('panel').children.length>=15);
+    // What is earned shows. The rest opens on a tap, and every goal is somewhere.
+    for (const [id,copy] of Object.entries(ledgerGoals)) if (id!=='high') assert.ok(all(a.get('panel')).includes(copy[Number(lang==='tr')]),id);
+    assert.ok(a.get('panel').children.find(el=>all(el).startsWith(tables[lang].pending)));
     a.click('continue');
     assert.equal(saved().campaignCurrent.fireId,'pasture');
     assert.ok(saved().campaignCurrent.prep.drill);
@@ -1181,7 +1184,21 @@ for (const [lang,t] of Object.entries(tables)) {
     // The promise made in the village holds in the fire.
     assert.ok(a.get('crew2')['aria-label'].includes(t.favour));
     s=replay(saved().campaignCurrent);
-    const post=sites.find(i=>s.heat[i]!==11 && council(s,i)[2].action!=='line');
+    // While Ece frees the goat, no button offers to call Ece away from it.
+    const asks=()=>sites.find(i=>s.heat[i]!==11 && !['line','rescue'].includes(council(s,i)[2].action));
+    let post=asks();
+    for (let k=0;k<8 && (post===undefined || advice(s).goat);k++) {
+      const [roof,...who]=advice(s).good[0]?.move ?? [];
+      if (roof===undefined) a.click('fill');
+      else {
+        a.click('roofs'+roof);
+        if (advice(s).goat) { a.click('crew2'); assert.ok(!all(a.get('guideCalls')).includes('♥')); a.click('crew2'); }
+        for (const i of who.slice(0,2)) a.click('crew'+i);
+        a.click('send');
+      }
+      s=replay(saved().campaignCurrent);
+      post=asks();
+    }
     assert.notEqual(post,undefined);
     a.click('roofs'+post);
     a.click('crew2');
@@ -1819,7 +1836,7 @@ test('the second fire never hides a readout that bears, and tells the goat, the 
       // Trust is there once it has moved and beside a favour.
       if (news==='favour' || s.trust.some((v,i)=>v!==second(n,favours).trust[i])) assert.ok(shown.has('trust'),at+'trust');
       else if (!favours.length) { assert.ok(!shown.has('trust') || k>0,at); if (!k) calm++; }
-      if (s.favours.some(i=>{ const r=council(s,hottest(s))[i]; return r.action!==r.plan; })) assert.ok(shown.has('trust'),at);
+      if (s.favours.some(i=>{ const r=council(s,hottest(s))[i]; return r.action!==r.plan && r.action!=='rescue'; })) assert.ok(shown.has('trust'),at);
       if (play(s,[]).heat.includes(11)) assert.ok(shown.has('lost'),at);
       if (!s.heat.some(h=>h>0 && h<11)) assert.ok(shown.has('falls'),at);
       // The other two goals wait for the result.
@@ -2422,6 +2439,7 @@ test('praise names what the pair does, and every other pair is led to a praised 
           const id=name=>shownNames.indexOf(name);
           if (said.guideFalls) for (const i of falling(s,orderPlan(s,now)).filter(i=>said.guideFalls.homes.includes(shownNames[i]))) assert.ok(i>=0);
           let ids=now.slice(1,3), call=now[5];
+          said.guideSwap??=said.guideSwapGoat;
           if (said.guideSwap) { ids=ids.map(i=>i===id(said.guideSwap.out)?id(said.guideSwap.who):i); call=ids.includes(call)?call:undefined; seen.add('swap'); }
           else if (said.guidePair) { ids=[id(said.guidePair.a),id(said.guidePair.b)]; call=ids.includes(call)?call:undefined; seen.add('pair'); }
           else if (said.guideCall) { call=id(said.guideCall.who); seen.add('call'); }
@@ -2501,6 +2519,7 @@ for (const [lang,t] of Object.entries(tables)) test(lang+' the hearts of fire 2 
     for (const i of favours) {
       tapped(a,i);
       if (asked[i].action===asked[i].plan) continue;
+      if (asked[i].action==='rescue' && advice(s).goat) { assert.ok(a.get('guideCalls').children.every(b=>b.id!=='call'+i)); continue; }
       assert.equal(waits(a)[4],false);
       assert.match(all(a.get('guideCalls')),/−1 ♥/);
       called++;
@@ -2510,7 +2529,7 @@ for (const [lang,t] of Object.entries(tables)) test(lang+' the hearts of fire 2 
 });
 
 test('the fire screen’s own lines are one sentence each, in both languages',()=>{
-  const lines=/^(guide(?!Read|Town)[A-Z]|new(Lost|Spread|Trust|Energy|Embers|Goat|Favour)$|wait[SWR]|(line|goat|shed|promise|river|wind|well|kiln|cape)Tip$|dueNow|owesNext|pickFor|whichRoof|fallsNow|stillFalls|breaksWord|farSparks|helpSpare|say[A-Z]|drySay|goalShort|nightTrack|nightClear)/;
+  const lines=/^(goatFirst|starsHere|guide(?!Read|Town)[A-Z]|new(Lost|Spread|Trust|Energy|Embers|Goat|Favour)$|wait[SWR]|(line|goat|shed|promise|river|wind|well|kiln|cape)Tip$|dueNow|owesNext|pickFor|whichRoof|fallsNow|stillFalls|breaksWord|farSparks|helpSpare|say[A-Z]|drySay|goalShort|nightTrack|nightClear)/;
   for (const [lang,t] of Object.entries(tables)) for (const [key,text] of Object.entries(t)) if (lines.test(key) && typeof text==='string')
     assert.ok(!/[.!?]\s/.test(text.replace(/(\d|\{n\})\. /g,'')),lang+' '+key+': '+text);
 });
@@ -2540,7 +2559,7 @@ for (const [lang,t] of Object.entries(tables)) {
         a.click('roofs'+roof);
         a.click('crew'+i); a.click('crew'+j);
         const text=spoken(a), pairs=sites.flatMap(who=>[i,j].map(out=>({who,out})));
-        const swap=pairs.find(({who,out})=>text===fill(t.guideSwap,{who:shownNames[who],out:shownNames[out]}));
+        const swap=pairs.find(({who,out})=>[t.guideSwap,t.guideSwapGoat].some(line=>text===fill(line,{who:shownNames[who],out:shownNames[out]})));
         if (!swap) continue;
         a.click('crew'+swap.who);
         assert.deepEqual(inLine(a),sites.filter(x=>x===swap.who || [i,j].includes(x) && x!==swap.out),[n,k,m,text].join(' '));
@@ -2675,4 +2694,35 @@ test('a result row names a shed pulled down and scorched eaves',async()=>{
   changes(t,{facts,delta:sites.map(i=>i===2?-1:0)},{moods:sites.map(()=>'calm'),beats:[],fallen:[]},false,false);
   assert.equal(a.get('changes').hidden,false);
   assert.equal(a.get('changes').children.filter(row=>row.children?.length===3).length,2);
+});
+
+// Two newcomers on the fire screen, 2026-12-23: the goat's first turn, a cut-off bubble, a bucket nobody carries.
+for (const [lang,t] of Object.entries(tables)) test(lang+' fire 2 opens on the roof the hand shows and says why',async()=>{
+  let other=0;
+  for (let n=1;n<=12;n++) {
+    seed(learner(n,{favours:[2,4]}));
+    const a=await page(lang);
+    a.click('play');
+    const s=replay(saved().campaignCurrent), {roof,goat}=advice(s);
+    if (!goat) continue;
+    assert.equal(spoken(a),fill(t.goatFirst,{own:t['own'+s.goat],roof:t['own'+roof]}));
+    if (roof!==s.goat) other++;
+    a.click('roofs'+roof);
+    assert.equal(spoken(a),fill(t.guideGoat,{name:shownNames[s.goat],own:t['own'+roof]}));
+  }
+  assert.ok(other>0);
+});
+test('the button does not promise both when one of them will do something else',async()=>{
+  const seen=new Set();
+  for (let n=1;n<=6;n++) for (let s=start({fireId:'orchard',seed:n});!s.outcome && s.turn<6;s=play(s,choose(s,'careful'))) {
+    const post=hottest(s), a=await open(s,'en'), replies=council(s,post);
+    a.click('roofs'+post);
+    for (const pair of [[0,1],[2,3],[4,5]]) {
+      for (const i of inLine(a)) a.click('crew'+i);
+      for (const i of pair) a.click('crew'+i);
+      if (pair.some(i=>['home','watchRoof','pump','screen'].includes(replies[i].action))) { assert.equal(all(a.get('send')),tables.en.sendAs); seen.add('as'); }
+      else if (pair.every(i=>replies[i].action==='rescue' || replies[i].action==='line') && s.water>1) { assert.equal(all(a.get('send')),tables.en.send); seen.add('both'); }
+    }
+  }
+  assert.deepEqual([...seen].sort(),['as','both']);
 });

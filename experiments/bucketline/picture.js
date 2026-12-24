@@ -122,7 +122,8 @@ export function picture(host,{t}) {
       const r=replies[i], d=dolls[i], k=film||open?pair.indexOf(i):-1;
       const [px,py]=L.at(L.stand(i,k,done(i),post,n));
       put(d.el,px,py);
-      d.el.style.setProperty('--z',Math.round(py));
+      // Words last one turn, so they lie over everyone else.
+      d.el.style.setProperty('--z',Math.round(py)+(!open && v.beats[i]?1000:0));
       if (d.mood!==v.moods[i]) {
         d.mood=v.moods[i];
         const head=face(i,d.mood,48);
@@ -131,7 +132,7 @@ export function picture(host,{t}) {
       }
       const yes=r.action===r.plan, drip=plan && k>=0 && done(i)==='dry';
       // A bucket up: will carry. Arms down: will do something else. Folded: nothing.
-      d.el.dataset.pose=!open?'calm':k>=0?(['line','river','pump'].includes(r.action) && !drip?'carry':r.action==='rescue'?'offer':'busy'):yes?'yes':r.action==='rescue'?'offer':does(r)?'else':'no';
+      d.el.dataset.pose=!open?'calm':k>=0?(['line','river'].includes(r.action) && !drip?'carry':r.action==='rescue'?'offer':'busy'):yes?'yes':r.action==='rescue'?'offer':does(r)?'else':'no';
       d.el.dataset.picked=String(k>=0);
       d.el.dataset.spare=String(Boolean(hasSpare(s,i)));
       d.el.dataset.tired=String(s.energy[i]<2);
@@ -139,12 +140,13 @@ export function picture(host,{t}) {
       const beat=!open && v.beats[i], bad=preview && k>=0 && (drip?t('whyDry'):'');
       const words=beat || bad || (open && !yes && !film?why(s,i,r):open && call===i?t('agree'):'');
       // One word for why. What they would do instead comes with a tap.
-      const owes=open && !film && !beat && s.favours?.includes(i) && (!yes || call===i), small=open && !film && !beat && !bad && !yes && does(r);
+      const owes=open && !(v.freeing && r.action==='rescue') && !film && !beat && s.favours?.includes(i) && (!yes || call===i), small=open && !film && !beat && !bad && !yes && does(r);
       const away=k>=0 && L.stand(i,k,done(i),post,n).join()!==L.home(i).join();
       d.say.hidden=!words || k>=0 && (owes || r?.action==='rescue');
       d.say.replaceChildren(words,...(small?[make('small','',t(small))]:[]));
       d.say.dataset.owes=String(Boolean(owes));
-      d.say.dataset.side=away?'top':L.w-px<118?'edge':'';
+      d.say.dataset.side=away || beat?'top':L.w-px<118?'edge':'';
+      d.say.dataset.news=String(Boolean(beat));
       d.say.style.setProperty('--edge',px-L.w+4+'px');
       d.say.dataset.tone=beat?v.tones[i]:bad?'bad':'';
       // Refusers keep to their answer. A tap shows their numbers too.

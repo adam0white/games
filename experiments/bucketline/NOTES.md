@@ -29,7 +29,21 @@ Two players who had never seen the game (agents, still pictures, one English and
 - **Water.** The cups show what the line takes and what the spring brings. Rest names the real gain, not always 4. Embers that will find a wet roof read “+4 blocked”.
 - **The guide chose every roof.** On fire 1 from turn 4, with two roofs in need, it asks “Which roof first?” and judges the pair only once it is picked. Homes about to fall and a lone roof are still named. Fire 2 keeps naming the roof: with the question, a player who obeys only the visible words and takes the hottest roof won 9 of 40 fires. With the roof named and the hand on the first one, 34 of 40. Fire 1 is won 40 of 40 either way. A check plays both fires like that.
 - Ember marks sit above the bar, so the answers under it do not cover them.
-- Not changed: 10 turns at least and four taps a turn, because that is a rule. The result page and the village page between fires, where one newcomer would have quit. No newcomer has played this round.
+- Not changed: 10 turns at least and four taps a turn, because that is a rule. The result page and the village page between fires, where one newcomer would have quit. Two more newcomers played it, see below.
+
+### Two more newcomers, English and Turkish · 2026-12-23
+
+Both are AI agents with only the screen and taps, about 115 taps each. Both won fires 1 and 2, played into fire 3 and said they would play on. Tap a roof, then two people, was clear by tap 4. Both came closest to quitting on fire 2, turn 1.
+
+- The first roof of fire 2 is often not the goat's. One pair can carry there while the owner frees the goat. The hand pointed at that roof while the words told of the goat elsewhere. Now one sentence names both, then who to pick. While that advice stands, no button offers to call the owner away from the goat.
+- The goat owner's bubble says "pick me!". A neighbour with a burning roof cools it unasked, so the two no longer read alike.
+- The button says "Do this" when one of the two will do something else. A tired neighbour at the pump no longer holds a bucket up.
+- Bubbles with news stand over the head, in front of the others. They were cut at the edge and behind the next head.
+- On fire 3 a sentence says what the stars are, once per turn in the first two turns, only for a paced save with two wins.
+- The ledger lists what is earned. The rest and its rule open on a tap.
+- Turkish lines reworded where the player read them wrongly.
+
+Not changed: 1 heat still grows after "cools it 2", three goals on the map, the shed sign showing only at the chosen roof, fire 3's three rules at once. Not checked: a person, a real phone, a screen reader.
 - The check “Daily Play leaves both…” failed on 2026-12-24 because that day’s fire is lost after two rests. It now runs on a fixed day.
 - `farSparks` never came up on 15 fires × 29 seeds, because embers come at least every second turn.
 

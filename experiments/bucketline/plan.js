@@ -28,7 +28,7 @@ export function plan(w,h) {
   }
   // Where someone in the order goes. Their own answer decides it.
   function stand(i,k,act,post,n) {
-    if (k<0 || ['home','watchRoof','shed'].includes(act)) return home(i);
+    if (k<0 || ['home','watchRoof','shed'].includes(act) || act==='screen' && i===post) return home(i);
     // Beside the goat, which lies right of the door.
     if (act==='rescue') { const [x,z]=home(i); return [x+1.15,z]; }
     if (act==='screen') { const [x,z]=home(post); return [x+1.85,z]; }

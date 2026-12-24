@@ -588,7 +588,8 @@ function orders(s) {
     b.id='ask'+key;
     b.disabled=Boolean(pass||film) || !open.includes(key);
     // The well is what everyone does. The rest stand where they happen.
-    b.dataset.away=String(key==='line' || b.disabled || !asked);
+    // An owner who stands there for the goat keeps the shed too.
+    b.dataset.away=String(key==='line' || b.disabled || !asked || key==='shed' && pair.includes(post) && replies[post].action==='rescue');
     const spot=key==='river'?lie.at([lie.dock,lie.river+.75],.3):lie.at(lie.home(key==='shed'?post:Math.max(0,required(s,post,'promise'))));
     b.style.setProperty('--x',spot[0]+'px');
     b.style.setProperty('--y',spot[1]+'px');
@@ -746,16 +747,19 @@ function renderOrder() {
   const calls=$(guiding?'guideCalls':'calls');
   $('calls').replaceChildren();
   $('guideCalls').replaceChildren();
+  // On a guided fire a favour would take the owner away from the goat.
+  const freeing=i=>guiding && replies[i].action==='rescue' && advice(s).goat;
   for (const i of s.favours??[]) {
-    if (film || pass || !pair.includes(i) || (i!==call && replies[i].action===replies[i].plan)) continue;
+    if (freeing(i) || film || pass || !pair.includes(i) || (i!==call && replies[i].action===replies[i].plan)) continue;
     const b=document.createElement('button');
     b.id='call'+i;
     const words=t(i===call?'undoCall':'call',{name:names[i]});
     b.textContent=t(i===call?'undoHere':'callHere');
     // It takes the place of their answer: beside them at home, above them in line.
     const act=replies[i].action, spot=lie.stand(i,pair.indexOf(i),act,post,size());
-    const [x,y]=lie.at(spot), away=spot.join()!==lie.home(i).join();
-    b.style.setProperty('--x',Math.max(4,Math.min(lie.w-96,x+(away?-46:15)))+'px');
+    const [x,y]=lie.at(spot), away=act!=='rescue' && spot.join()!==lie.home(i).join();
+    // Beside a rescuer lies the goat, so it goes on their other side.
+    b.style.setProperty('--x',Math.max(4,Math.min(lie.w-68,x+(act==='rescue'?-92:away?-46:15)))+'px');
     b.style.setProperty('--y',y-lie.person*(away?1.05:.3)-46+'px');
     b.setAttribute('aria-label',words);
     b.onclick=()=>{
@@ -836,7 +840,7 @@ function renderOrder() {
   $('back').disabled=s.turn===0;
   $('advance').disabled=false;
   $('send').disabled=!ready || Boolean(pass);
-  text('send',t(ready?(job==='river'?'sendThree':'send'):['','one','two','three'][size()-pair.length]));
+  text('send',t(ready?(job==='river'?'sendThree':plan.actions.some(a=>['home','watchRoof','screen','pump','dry'].includes(a))?'sendAs':'send'):['','one','two','three'][size()-pair.length]));
   text('fill',restWords(s)+(s.due>=0?' · ♥→0':''));
   $('fill').disabled=Boolean(pass);
   if (screen==='game') scene(plan,preview);
@@ -877,7 +881,7 @@ function scene(plan,preview) {
       if (i>=0) point={person:i};
     }
   }
-  paint(lie,{s,post,open,pair,replies,plan,preview,job,shows,film,point,done,busy:pass,call,beats,tones,moods:moment.moods});
+  paint(lie,{s,post,open,pair,replies,plan,preview,job,shows,film,point,done,busy:pass,freeing:guiding && advice(s).goat,call,beats,tones,moods:moment.moods});
   // A season's fires earn no stars. The first two fires show the goal itself,
   // and the stars once the guide is done.
   const hold=toHold(s);
@@ -961,6 +965,8 @@ function line() {
   if (falling.length) return {text:t('fallsNow',{name:list(falling)})};
   const bad=moment.beats.find(b=>['lostHome','gone','broken'].includes(b.key)) ;
   if (bad) return {who:bad.i,text:bad.text};
+  // The first fire that shows stars instead of the goal says what they are.
+  if (s.turn<2 && s.fireId && !dry && data.paced===true && Object.keys(data.fires).length===2) return {text:t('starsHere')};
   if (!s.heat.some(burning)) return {text:calm(s)};
   const next=s.sparks.findIndex((wave,k)=>k>=s.turn && wave.some(([i])=>i!==s.gap));
   if (next>s.turn+1) return {text:t('farSparks',{n:next+1,name:list(s.sparks[next].map(([i])=>i))})};
@@ -972,14 +978,16 @@ function guided(s,tip,falling) {
   const {kind,roof,goat,call}=advice(s), first=s.fireId==='buckets', part=stage?.news, lit=s.heat.filter(burning).length;
   // Fire 1 leaves out what is not in the picture yet: embers are told by the
   // roof they hit, energy when the numbers show, trust by who refuses for it.
+  // The first roof is often not the goat's. One pair can carry there and free it.
+  if (part==='goat' && goat && s.goat>=0) return t('goatFirst',{own:t('own'+s.goat),roof:t('own'+roof)});
   if (part && !(first && ['trust','energy','embers'].includes(part))) return newsText(t,part,s);
   if (goat || call!==undefined) return tip;
   if (!lit) {
     if (kind==='hold') return t.count('waitSafe',toHold(s));
     if (kind!=='wet') return tip;
-    return s.water<2?t('guideLow',{name:names[roof]}):!first || s.turn<4?t('guideWet',{name:names[roof]}):t('waitChoose');
+    return s.water<2?t('guideLow',{name:names[roof],own:t('own'+roof)}):!first || s.turn<4?t('guideWet',{name:names[roof]}):t('waitChoose');
   }
-  if (first && s.turn===1 && s.heat[roof]>1 && s.heat[roof]<SPREAD) return t('guideNotch',{name:names[roof]});
+  if (first && s.turn===1 && s.heat[roof]>1 && s.heat[roof]<SPREAD) return t('guideNotch',{name:names[roof],own:t('own'+roof)});
   // Three turns with a hand to follow. Then which roof is the player's choice
   // on fire 1, which forgives it. On fire 2 the hottest roof often loses.
   if (first && s.turn>2 && lit+Number(threatened(s)>=0)>1 && ['cool','wet'].includes(kind)) return t('whichRoof');
