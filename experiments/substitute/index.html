@@ -3,88 +3,111 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#101a33">
+  <meta name="theme-color" content="#0d1730">
   <title>The Substitute</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./touch.css">
+  <link rel="stylesheet" href="./coach.css">
   <script type="module" src="../kit/took.js"></script>
-  <script type="module" src="./main.js"></script>
+  <script type="module" src="./coach.js"></script>
 </head>
 <body>
-<main>
-  <div id="warning" role="alert" hidden></div>
-  <header id="head">
-    <div><small id="eyebrow"></small><h1 id="title" tabindex="-1"></h1></div>
-    <button id="language"></button>
-    <button id="pause"></button>
-  </header>
-  <div id="board">
-    <canvas id="pitch" width="900" height="720" aria-hidden="true"></canvas>
-    <div id="tags"></div>
-    <div id="clock" aria-hidden="true" hidden><b id="clockWho"></b><span id="clockDots"></span><em id="clockLast"></em></div>
-  </div>
-  <section id="menu">
-    <div class="row" id="modes"><button id="season" data-i18n="season"></button><button id="pieces" data-i18n="pieces"></button><button id="daily" data-i18n="daily"></button></div>
-    <div class="row" id="lists" hidden><button id="listScore"></button><button id="listWin"></button></div>
-    <div class="row"><button id="prev" data-i18n-aria="prev">‹</button><b id="where"></b><button id="next" data-i18n-aria="next">›</button></div>
-    <p id="problem"></p>
-    <div class="row"><button id="play" class="primary" data-i18n="play"></button><button id="resume" data-i18n="resume"></button></div>
-    <div class="row"><button id="club" data-i18n="squadBtn"></button><button id="how" data-i18n="rules"></button></div>
-    <div id="notice"></div>
-    <footer id="more"></footer>
-  </section>
-  <section id="game">
-    <div id="tip" hidden></div>
-    <div id="say"><div id="voice" aria-live="polite"></div><small id="last" role="status" hidden></small><div id="toast" role="status" hidden></div></div>
-    <p id="scene" class="sr"></p>
-    <div id="gone" hidden><p id="goneText" tabindex="-1" data-i18n="goneText"></p><div class="row"><button id="tryAgain" class="primary" data-i18n="tryAgain"></button><button id="playOn" data-i18n="playOn"></button></div></div>
-    <div id="cards"></div>
-    <div id="calls"></div>
-    <div id="benchrow"><b data-i18n="bench"></b><span id="bench"></span><small id="subs"></small><button id="undo" data-i18n="undo" hidden></button></div>
-    <div id="effect" role="status"></div>
-    <button id="go" class="primary" data-i18n="go"></button>
-  </section>
-  <section id="squad">
-    <div class="row"><h2 id="squadTitle" tabindex="-1" data-i18n="squadBtn"></h2><button id="squadBack" class="primary" data-i18n="close"></button></div>
-    <p id="lineupHint" data-i18n="lineup"></p>
-    <div id="people"></div>
-    <h2 data-i18n="kit"></h2>
-    <div id="kits" class="row"></div>
-    <h2 data-i18n="cabinet"></h2>
-    <div id="cups"></div>
-  </section>
-  <section id="options">
-    <div class="row"><h2 id="optionsTitle" tabindex="-1" data-i18n="options"></h2><button id="return" class="primary"></button></div>
-    <div id="prefs"></div>
-    <button id="music"></button>
-    <div id="record"></div>
-    <button id="leave" data-i18n="leave"></button>
-    <h2 id="rulesTitle" tabindex="-1" data-i18n="rules"></h2>
-    <p data-i18n="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule10"></p><p data-i18n="rule8"></p><p data-i18n="rule4"></p><p data-i18n="rule5"></p><p data-i18n="rule6"></p><p data-i18n="rule7"></p><p data-i18n="rule9"></p>
-  </section>
-  <section id="dressing">
-    <p id="nextUp"></p>
-    <p id="talkHint" aria-live="polite"></p>
-    <div id="talkers"></div>
-    <div class="row dock"><button id="dressingBack" data-i18n="menu"></button><button id="dressingSquad" data-i18n="squadBtn"></button><button id="kickoff" class="primary" data-i18n="kickoff"></button></div>
-  </section>
-  <section id="ending">
-    <div id="team" aria-hidden="true"></div>
-    <p id="endingText"></p>
-    <div id="farewell"></div>
-    <p id="tale"></p>
-    <p id="rematches"></p>
-    <div class="row dock"><button id="endingOn" class="primary" data-i18n="forward"></button></div>
-  </section>
-  <section id="end">
-    <h2 id="outcome" tabindex="-1"></h2>
-    <p id="report"></p>
-    <div class="row"><button id="retry" data-i18n="retry"></button><button id="forward" class="primary" data-i18n="forward"></button></div>
-    <div class="row"><button id="home" data-i18n="menu"></button><button id="practise" data-i18n="practise"></button></div>
-    <b id="award"></b>
-    <p id="trustline"></p>
-    <div id="tomorrow"></div>
-    <footer id="moreEnd"></footer>
-  </section>
+<div id="warning" role="alert" hidden></div>
+<main id="path" class="page">
+  <header><h1 id="title" tabindex="-1" data-i18n="title"></h1><button id="language"></button><button id="howGo" class="icon" data-i18n-aria="how">?</button><button id="options" class="icon" data-i18n-aria="settings">⚙</button></header>
+  <div id="scene"><div id="stand" aria-hidden="true"></div><div id="cast"></div></div>
+  <button id="go" class="primary"><small id="goWhere"></small><b id="goTitle"></b><span id="goWord"></span></button>
+  <div class="row" id="waiting"><button id="giftGo" class="slim moment" hidden></button><button id="momentGo" class="slim moment" hidden></button><button id="dailyOld" class="slim" hidden></button></div>
+  <ol id="chapters"></ol>
+  <nav class="row"><button id="daily"><b data-i18n="daily"></b><small id="dailyFrom"></small></button><button id="momentsGo"><b data-i18n="moments"></b><small id="momentsCount"></small></button><button id="squadGo" data-i18n="squad"></button></nav>
+  <div class="row" id="extra"></div>
+  <p id="dailyNote" role="status"></p>
+  <div id="notice"></div>
+  <footer id="more"></footer>
+</main>
+<main id="chapter" class="page">
+  <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="chapterTitle" tabindex="-1"></h1></header>
+  <div id="chapterCast" class="lineup"></div>
+  <blockquote id="chapterSay"></blockquote>
+  <p id="chapterAbout"></p>
+  <ol id="steps"></ol>
+  <button id="chapterMoments"></button>
+</main>
+<main id="moments" class="page">
+  <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="momentsTitle" tabindex="-1" data-i18n="moments"></h1></header>
+  <div id="findTeams" class="five"></div>
+  <h2 id="findName"></h2>
+  <p id="findNote" role="status"></p>
+  <ol id="findList"></ol>
+  <button id="findGo" class="primary"></button>
+</main>
+<main id="meet" class="page">
+  <header><button class="back icon" data-i18n-aria="back">‹</button><p id="meetWhere"></p></header>
+  <div id="meetScene"><div id="meetCast" class="lineup"></div></div>
+  <blockquote id="meetSay"></blockquote>
+  <h1 id="meetTitle" tabindex="-1"></h1>
+  <p id="meetAbout"></p>
+  <button id="meetGo" class="primary" data-i18n="meetGo"></button>
+</main>
+<main id="talk" class="page">
+  <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="talkTitle" tabindex="-1" data-i18n="talk"></h1></header>
+  <div id="talkFaces" class="five"></div>
+  <p id="talkMust"></p>
+  <div id="talkScene"><div id="talkCast" class="lineup"></div></div>
+  <blockquote id="talkSay"></blockquote>
+  <p id="talkGives" role="status"></p>
+  <div class="stack"><button id="talkGo" class="primary"></button><button id="talkSkip" data-i18n="talkSkip"></button></div>
+</main>
+<main id="before" class="page">
+  <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="beforeTitle" tabindex="-1"></h1></header>
+  <div id="beforeCast" class="lineup"></div>
+  <p id="beforeAbout"></p>
+  <section id="who"><h2><span data-i18n="whoStarts"></span><small id="whoCount"></small></h2><p id="whoHelp" role="status"></p><div id="five"></div></section>
+  <p id="kickFacts"></p>
+  <button id="kick" class="primary" data-i18n="kick"></button>
+</main>
+<main id="play" class="page"><div id="pitch"></div></main>
+<main id="pause" class="page">
+  <header><h1 id="pauseTitle" tabindex="-1"></h1></header>
+  <p id="pauseGoal"></p>
+  <div class="stack"><button id="resume" class="primary" data-i18n="resume"></button><button id="finish" data-i18n="finish"></button><button id="hint" data-i18n="hint"></button><button id="restart"></button><button id="skip" data-i18n="skip"></button><button id="howPause" data-i18n="how"></button><button id="optionsPause" data-i18n="settings"></button><button id="leave" data-i18n="leave"></button></div>
+</main>
+<main id="early" class="page">
+  <div id="earlyScene"><div id="earlyCast" class="lineup"></div></div>
+  <h1 id="earlyTitle" tabindex="-1"></h1>
+  <p id="earlyScore"></p>
+  <p id="earlyText"></p>
+  <div class="stack"><button id="earlyMoment"></button><button id="earlyFinish"></button><button id="earlyAgain"></button><button id="earlyOn" data-i18n="playOn"></button></div>
+</main>
+<main id="end" class="page">
+  <div id="endScene"><div id="endCast" class="lineup"></div></div>
+  <blockquote id="endSay" hidden></blockquote>
+  <h1 id="outcome" tabindex="-1"></h1>
+  <p id="score"></p>
+  <p id="scorers"></p>
+  <div id="endDots" class="dots" aria-hidden="true"></div>
+  <p id="report"></p>
+  <ul id="news"></ul>
+  <section id="moment"><h2 data-i18n="yourMoment"></h2><p id="momentText"></p></section>
+  <section id="gift"><h2 data-i18n="momentHeart"></h2><div id="gifts" class="five"></div></section>
+  <div class="stack" id="endButtons"><button id="next" class="primary"></button><button id="second"></button><button id="third"></button><button id="share"></button><button id="toPath" data-i18n="toPath"></button></div>
+  <div id="tomorrow"></div>
+</main>
+<main id="squad" class="page">
+  <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="squadTitle" tabindex="-1" data-i18n="squad"></h1></header>
+  <div id="people"></div>
+  <h2 data-i18n="trophies"></h2><ul id="cups" class="cups"></ul>
+  <section id="oldRoom"><h2 data-i18n="oldSeason"></h2><p data-i18n="oldAbout"></p><p id="oldBeaten"></p><ul id="oldCups" class="cups"></ul>
+    <a id="classic" class="button" href="./classic.html"></a></section>
+</main>
+<main id="how" class="page">
+  <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="howTitle" tabindex="-1" data-i18n="how"></h1></header>
+  <ol id="rules"></ol>
+  <button id="howMore" class="primary"></button>
+</main>
+<main id="settings" class="page">
+  <header><button class="back icon" data-i18n-aria="back">‹</button><h1 id="settingsTitle" tabindex="-1" data-i18n="settings"></h1></header>
+  <div id="prefs"></div>
+  <div id="record"></div>
 </main>
 </body>
 </html>

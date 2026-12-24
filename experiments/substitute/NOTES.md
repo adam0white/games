@@ -1,11 +1,140 @@
 # The Substitute
 
+Version 3 (2026-12-23) is the game at `/substitute/`: a path of puzzles and matches, coached by touching the pitch. The
+first season (versions 1 and 2) is unchanged at `/substitute/classic.html`; its record is the second half of this file.
+The five players are Human Framework (HF) people in both.
+
+## Version 3: files
+
+| What | Files | Its own check |
+| --- | --- | --- |
+| Rules, people, answers, bots, solver | `v3.js` `v3-people.js` `v3-answers.js` `v3-bots.js` `v3-solve.js`, written up in `V3.md` | `v3.check.mjs`, `v3-play.mjs` |
+| Steps, who joins where, hearts between matches, your moment, the daily | `path.js` (pure) | `path.check.mjs` |
+| The pitch, every touch on it, sound, 3D, and the drawn pitch where there is no WebGL | `touch.js` `touch.css` `touch-words.js` `v3-sound.js` `v3-stage.js` `v3-flat.js` | `joined-check.mjs` (touches, not the 3D picture) |
+| The positions of the moments page | `moments.js` | `moments.check.mjs` |
+| Every other screen, the save, the record | `index.html` `coach.js` `coach.css` `coach-words.js` `coach-figures.js` `save.js` | `coach-check.mjs` (about 14 s, and 32 s for `joined-check.mjs`) |
+
+- `SCENE='F2|moments' node coach-check.mjs` runs the scenes with such a name alone, without `joined-check.mjs`.
+- `coach-check.mjs` runs the real `coach.js`, `save.js`, `path.js` and rules in Node on `page-stub.mjs`, with a stand-in
+  for the pitch (`coach-stub.mjs`). It has no layout and no touches on the pitch. At its end it runs `joined-check.mjs`: the real `touch.js` under the real
+  `coach.js`, orders given by pointer events on the drawn pitch without WebGL (first puzzles, a match with a reload, a change, a
+  refusal, a lost puzzle, your moment in both languages). Neither sees the 3D picture, the film or the layout. `page-check.mjs` does the same for
+  `main.js` and `classic.html`. `check.mjs` (nightly) runs both at its end. `v3.check.mjs`, `path.check.mjs` and `moments.check.mjs` are in the nightly list too, in their short form; `CHECK_ALL=1` is by hand. Run all three after a change of `v3.js`, the first two with `CHECK_ALL=1` on a hosted runner (4 and 16 minutes).
+- `?auto=1` shows a match won by the careful coach, without sound, save or record, and sets `body[data-auto=won]`.
+  It opens the positions one after another. It does not press the pitch.
+
+## Version 3: how the page works
+
+- One button on top of the path always says the next thing. A new player is on the first puzzle after one press.
+- The people on the path are drawings (SVG, `coach-figures.js`), not a second 3D pitch: one 3D picture at a time on a
+  phone, and the path still shows without WebGL. The next person to join stands there with "joins here"; later ones are shapes.
+- The six chapters are always listed. The seventh ("Once more") is listed once it is open.
+- Before a match: the three who start (the last line-up is kept), and who has to start. The figures and the score of the kick-off stand above it. Each player has one line: what he or she can do
+  and the limit that matters now (Umut's changes with his hearts and his gift). The facts of the match stand over the button. A match without a choice (`m1`, `n6`) has the same page without the question, so its plays and score stand there too. What the page says a player can do comes from `met` of the match itself, not from what was learned later.
+- The kick-off of a step is drawn once, when the step opens, and kept until the step is over (`seeds` in the save). A reload before the first play
+  or another choice of who starts does not deal another one. After a loss the kept one is deleted and another is drawn at random: the same opening comes back 1 time in 12. "Start a new match" on the pause card deals another one too, without a failed try.
+- Somebody new gets a card once (`met` in the save): a chapter with its captain, a player with what he or she can do. Who joins after a puzzle stands on the
+  card of that puzzle; everybody else comes before the step opens. A save older than this list counts all it has open as met.
+- When `settled()` of `path.js` proves the result, or standing still to the end wins ("You can finish now"), a page says so once for each match ("This match is decided", "You can no longer be caught"): after the film,
+  not while orders are being given, not with one play left. A lost one has its moment first, as the yellow button (Try again takes its place when there is none), then Try again and Play on; a safe one offers Finish. "Finish the match now" then also stands on the pause card.
+  A won match is finished as if everybody stood still in the plays left (`stillWon`): score, hearts, trophies and marks are those of playing on that way, and the page says the score before. "Your moment" is searched in the plays that were really played:
+  the goals the holds let in would make false "moments". A lost one keeps the position as it is. Standing still can stop being enough after another play, so the pause card asks again each time. That offer does not use up the news that the match is lost (`earlyDone`).
+- Somebody who comes on and shoots in the same play has his own film and sound, up to 0.6 s longer (`v3-stage.js`, `v3-flat.js`). The rule that he may is unchanged.
+- The ghost of their keeper has an explanation of its own (`touch-words.js`): towards the ball, the middle, or our player furthest up without the ball. When all of those are on row 1 it says that he goes towards the ball (`guardBall`).
+- The page of a moment says where it comes from: "play 5, 0 : 1" (`findWas`).
+- The pitch stops drawing on every other page (`stop()` and `go()` of `touch.js`).
+- Squares are named by column K, L, M, N and row 1 to 5. A and B are the two ways of the opponent with the ball, so no column has those letters.
+- A pass that fails as things stand can be ordered. Its button says what is missing ("Efe must stand in line"), the forecast shows it failing, and it counts once the other order is given.
+- An order that somebody refuses holds Play: the strip asks, and Play does nothing until the player takes one of the answers. A drag onto a square where a team-mate stands asks too ("Pass to Efe", "Choose another move"): nobody walks onto a team-mate's square, also not when he is leaving it.
+- A green place after a step means a shot that can and will be taken in the next play. `effect()` of `v3.js` calls it 'open' only with a play left and a shot the player does not refuse; otherwise the place is plain (`v3.check.mjs`, `joined-check.mjs`).
+- Hearts: "♥2" is how many somebody has. One heart won or lost is written "one heart" or ♥+1 and ♥−1, so that "♥1" never means both.
+- The card at the end and the card for a decided match come by themselves where the pitch was. A click of a finger in their first 500 ms is ignored (`LATE` in `coach.js`), otherwise a touch on "Finished" pressed a button of the card. A keyboard counts at once.
+- "Back one play" is hidden once the button says "Finished". It keeps its place.
+- "Back one play": `touch.js` reads the earlier states at every `open()`, from `view.history` or else from `opts.history`, and uses them only when the last of them is one play before the state it opens. So it works after a reload.
+- A moment and any other part of a match counts its own plays: `view.from` is the play it starts at ("Play 1 of 2").
+- Texts for the strip above the pitch fit two lines at 360 wide in both languages (measured 2026-12-23 for every text in `path.js`); a result may need three small lines. The forecast has one line: about 60 letters.
+- When the 3D picture is lost and is not back after two seconds in sight, `toDrawn()` in `touch.js` puts the drawn pitch in its place until the page is loaded again: same position, same orders; a film that runs ends and its play counts once.
+- "Speed of a play": `touch.js` reads the setting at every film and gives `play(list, pace)` 1.7 for Quick. Sounds hang on the film's steps, so they keep in step. What is written stays as long as in Calm.
+- A key or a second finger during a touch ends that touch (`deaf()`): its release gives no order.
+- The sentence of a moment (`win`) names people. It is shown only for the plays of `line`; another solution gets a general sentence (`foundWord()` in `coach.js`).
+- Without WebGL `stage()` gives null and `flatStage()` of `v3-flat.js` draws the same view from above in SVG: the same marks, arrows, ghosts, films and sounds, behind the same
+  functions. A new kind of mark, arrow or film in `v3-stage.js` needs its drawing there too; two scenes of `joined-check.mjs` list them. To see it, start Chromium with `--disable-webgl --disable-webgl2`; with `--disable-gpu` as well, the headless one draws no frames.
+- After a win, one talk, on a page of its own before the next match. Players speak (`talks()` in `path.js`); the answer is the talk, and the rest of what
+  the player says comes after it, with what is different now (rows 3 and higher, passes again, or runs also after one lost ball). No answer differs between ♥1, ♥2 and ♥3 but Umut's row: a heart is one more lost ball before the player refuses to run. "No talk now" keeps the talk for later.
+- A match not won names one play (`turning()`): where the ball was lost before the last goal against. With no goal against: the last open shot not taken (only one the player would have taken), else how
+  often we had the ball after our last goal, or in the whole match when we have none. It uses the words the pitch uses. A daily adds where to read this before pressing Play.
+- A match won names the play that put us ahead for good and what opened the way (`beaten()`): who passed, where the scorer had gone, whose ball it had been.
+- Two kinds of marks on the pitch: opponents are 1, 2, 3 (over the head), the ways of the one with the ball are A and B. The
+  number of an opponent about to take the ball turns red and shows the direction.
+- A lost puzzle says what the last play brought. It offers "Back one play" first ("Back 2 plays" when `backBy()` of `touch.js` says that only the earlier position can still be solved). A hint comes after two failed tries, "Go on without it" after three.
+- A match may offer "Your moment", also a won one (then its button stands above "Next", and its place stays empty when nothing is found, so no button moves). On the path it is coral while the match is still to be won, and a quiet button under the others, as an extra, once it is won. The page promises a heart only when one can still be given. It waits on the path until it is solved, passed over or the match is won. Solving it gives one
+  heart to a player you choose, once for each match. The heart of a solved moment waits in `owed` of the save, with a button of its own on the path (`giftGo`), and never blocks the next match's moment. Nobody with three hearts can be picked; when all have three the page says so.
+  A match that ended before the search was over is kept in `look`, and the search goes on after a reload. `path.js` offers none when no position is hard enough.
+  The search runs in slices of 8 ms a frame. The card shows at once; its first button is shut until the search is over, and no other button moves. It goes on when the card is left.
+  An unfinished try at it belongs to that moment (`of` on the run) and goes when the moment goes. Before this, it opened in place of the next match's moment.
+- Moments (page `moments`, positions in `moments.js`, six for each opponent): an opponent's six open when that match is won (a match cannot be passed over). One that needs a change opens after drill 4.3, which teaches changes (`needsChange`, `findReady` in `coach.js`); its row says so.
+  Reached from the path, from the opponent's chapter page and from the card after one. "Next" is the first not solved, of the same opponent if there is one. They give no heart. Slot `find:<id>`, kind `find`.
+  `moments.js` is loaded with a guarded `import()`: without it the page works and does not mention them. Hints as for a puzzle: from the third try on, or from the button on the card after two that failed.
+- "How it works" is two pages, a play and then passes and players: as one it was 780 px high on a phone of 640.
+- The daily opens after chapter 4, for anybody with a save of the first season, and for anybody who comes by `?daily`. The last two get one line that offers the drills, and a button to them on the card of the daily.
+  Version 3's days start 2026-12-30 (2026-12-27 until 2026-12-24: rules may still change before anybody has played one; the table moved with the date). Until then the button is shut, says that date and does nothing (it once opened the first
+  season, and a player took that for lost progress). The date comes from `path.daily()`.
+- A daily keeps its day: played again it is the same day, the shared link carries it (`?daily=2026-12-30`), and yesterday's unfinished match has its own button. A day that has not come, or is before the first, counts as today. The link opens its day for everybody, played before or not; the first result stays.
+- `?daily` shows the path with today's match marked. It does not start it: the recording notice has to be seen first.
+- A daily's first result stays. `won` on the day says that it was won at some try. The trophy for three days reads its own list `won` (three days at most), so it does not depend on days that are dropped. `days` keeps marks for the last 60 days and only goals and outcome for 2000.
+- Trophies: one for each opponent, one for all six again, and eight more (`CUPS` in `save.js`; earned in `earned()` in `coach.js`). "Nobody refuses": the pitch never plays an order somebody refuses, so the moves cannot tell. The refusals shown in a match are kept on the run (`no`, 'player.cause') at once, and one is enough to lose the trophy. One shown before the first play is kept in `no` of the save, by slot, until the run is stored. Trophies are counted inside the change that ends the run, with the refusals of both tabs.
+
+## Version 3: the save (`substitute:path`)
+
+- `{ v:1, p, open, over, moment, days, cups, found, lineup, seeds, met, owed, look, won, no, by }`. `clean()` rebuilds the save from a fixed list, so a new field goes into `fresh()` and `clean()`. `found`: ids of solved moments, only ever added to; ids this version does not know stay. `p` is `path.js` progress. `open` holds matches and puzzles in
+  progress by slot (`step:<id>`, `daily:<day>`, `moment`, `find:<id>`): the whole first state `from`, every play since, and `now`, the state after them. A reload computes
+  the state again and compares it with `now`. If today's rules lead elsewhere, or the run was begun by another rules version (`RULES` of `v3.js`), the page says so and the step starts again without a failed try.
+- Saved when Play is pressed, before the film. Orders given but not played are lost on a reload. The last play, the end of the run and what it brings are one write (`close`).
+- Every change is a function of the whole save (`update`). The tab keeps its changes for 10 s, numbered in `by`, looks again 60 and 700 ms after each write (under `navigator.locks` where there is one), and makes again
+  what another tab wrote over. A change must therefore take no time and no chance and must do nothing the second time. Gap: a tab closed within those 60 ms after being written over cannot repair it.
+- `send` on a run: every play was made with recording on. One play without it, and nothing of that run is sent, also after a reload.
+- Two tabs: every change reads the key again first. A tab that is behind in the same match writes nothing and takes over
+  what the other tab played (`rev`). A second kick-off of the same step takes over the first one. A match finished in one tab does not come back in another (`over`).
+- When the device cannot write, the page says so, plays on, and makes its changes on the stored save at the next write, so both tabs' changes stay.
+- Two tabs that solve different moments both count. Two devices do not: account sync (`../kit/account-sync.js`) takes one device's whole save and has no merge for a game, so `merge()` of `path.js` has no caller.
+- A change to `v3.js` that changes results changes matches in progress. Raise `RULES` in `v3.js` then.
+- `substitute:club` (first season) is read and never written: opponents beaten, trophies and the way to `classic.html` show under Squad, with
+  a line that it is the earlier version with its own progress. Without such a save nothing on the page mentions it; opening `classic.html` by its address starts one.
+
+## Version 3: the record (lab slug `substitute`, version `5`)
+
+- Same privacy rules as before: nothing before the notice has been in view (it sticks to the lower edge of a small screen, and is invisible to `lab.js` until 95% of it is in view), nothing with recording off or in `?auto=1`, no
+  names or text typed by a player.
+- Start: `mode` (puzzle, match, moment, find, daily), `step` (or the id of the moment, or the day), `try`, `rules` (`RULES`), the first state. Events: `play`
+  (`calls` asked, `acts` done, events, goals, ms), `refused` (order and reason code), `read` (an explanation held open),
+  `order`, `change`, `back`, `skip`, `hint`, `skipped`, `talk`, `settled` (value, turn), `early` (played on or not), `moment` (offered, solved, given; offered comes
+  after the end of its match, with that match's `step` and `try`, because the search may end later), `find` (id, solved). End: outcome, or `left`, `restart`.
+
+## Version 3: not verified
+
+- No person has played it yet. The checks and the careful bot say nothing about fun.
+- The Turkish has not been read by a native speaker.
+- Two tabs, a full device and the locks were tried in Node with stand-ins (`coach-check.mjs`), never with two real browser tabs. The stand-in for the locks shows that the look asks for one, not that it keeps another tab out.
+- In Chromium the search for a moment made no task over 50 ms. With the pitch open there were tasks of 52 to 98 ms; whether they come from the 3D start or from `settled()` was not measured (its slowest slice in Node: 2.8 ms, `path.check.mjs`).
+- Pictures were looked at in desktop Chromium at 360x640 and 390x780, and the path and the page before a match at 360x480. In round 3 the path (new, by a link, with a moment and a daily waiting, finished), moments, how, early and end pages were measured at the two larger sizes in both languages: only Squad scrolls. No real phone, no Safari, no screen reader. On 2026-12-24 again, at both sizes in both languages: path, talk, page before a match, pitch, early, end, moments, Squad.
+- Names of players side by side stand in two lines (`tight`), passes side by side too (`two`), so they do not cover each other. Play is yellow while it works and grey (`wait`) while an order is missing or somebody refuses; a white edge (`ready`) says that an order was given. The checks see the classes, not the picture.
+- At the end of round 3 the joined page was played with touches in desktop Chromium: English at 360x640 (chapter 1 from an empty save, m1, m2, m4, m5, four moments, talks, refusals, Back), Turkish at 390x780 (m1, a talk, a moment, How it works), and m4 on the drawn pitch without WebGL. Most orders came from the careful bot, pressed on the page. The sounds were not listened to.
+- At 360x640 the card at the end fits with up to five lines of news, also with the button for the moment (measured with lines put in by hand).
+- The record was decoded in Node. It was not followed to the live recorder.
+
+---
+
+# The first season (versions 1 and 2, `classic.html`)
+
+The record as it was. "The page" and `index.html` below mean `classic.html` with `main.js`. Its files stay as they are:
+`sim.js` `people.js` `bots.js` `answers.js` `pieces.js` `main.js` `pitch.js` `club.js` `words.js` `style.css` `sound.js` `build.mjs`.
+
 Coach three-a-side footballers who sometimes ignore your drawn play. The five players are Human Framework (HF) people
 who decide for themselves. Big-leap lane.
 
 ## Run
 
-- Page: `experiments/substitute/` (three.js from `../kitchen/vendor/r187`).
+- Page: `experiments/substitute/classic.html` (three.js from `../kitchen/vendor/r187`).
 - Gate: `node experiments/substitute/check.mjs` (30 s on a quiet desktop, 60 s on a busy one). It runs
   `pieces-check.mjs`, `season-check.mjs` and `page-check.mjs` (the real `main.js` on a stand-in browser: no layout, no picture); each also runs alone.
   `CHECK_ALL=1` checks every stored answer, all the other line-ups, blind scripts on all six sides and every
@@ -14,7 +143,7 @@ who decide for themselves. Big-leap lane.
   `answers.js` (HF's answers for every moment the check meets, asked live). A stale file fails the check.
 - `build.mjs win` lists candidates for "Win it back"; `win write` appended them once and now refuses. Rows in `pieces.js`
   never move or change: saves keep solved puzzles by number. All 24 are pinned by hashes.
-- `?auto=1` plays the first match through real clicks with the careful coach and sets `body[data-auto=won]`. It skips
+- `classic.html?auto=1` plays the first match through real clicks with the careful coach and sets `body[data-auto=won]`. It skips
   sound, saves and recording.
 - `club.js` (pure): the save, merging two tabs, the two puzzle lists, crediting a match, `carry()` (the one rule for
   hearts, grudges and traits between matches), the talk, the orders chosen for you, small timing rules.
