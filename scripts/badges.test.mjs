@@ -191,7 +191,7 @@ test('the tour, ant combination and complete set need no Crumbwar evidence', () 
   const progress = [...stories, ...small];
   const all = byId(data, { progress });
   assert.ok(all.colony.earned && all.picnic.earned && all['stickers-all'].earned);
-  assert.equal(all['stickers-all'].goal, 37);
+  assert.equal(all['stickers-all'].goal, 38);
   delete data['cinderhill:war:taught'];
   data['hub:results'].crumbwar = { runs: 50, wins: 50 };
   const short = byId(data, { progress: [...progress, 'crumbwar'] });

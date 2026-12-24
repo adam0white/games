@@ -31,7 +31,7 @@ export const JOINED = {
   pitch: '2026-11-24', 'night-saltplate': '2026-11-24', 'night-rubbing': '2026-11-24', thankful: '2026-11-24',
   fixit: '2026-11-29', ducklings: '2026-11-29', harvest: '2026-11-29', duel: '2026-11-29', alibi: '2026-11-29',
   grapevine: '2026-11-29', borrowed: '2026-11-29', flock: '2026-11-29', sling: '2026-11-29', vine: '2026-11-29',
-  advisors: '2026-12-02', pair: '2026-12-03',
+  advisors: '2026-12-02', pair: '2026-12-03', bucketline: '2026-12-25',
 };
 const g = (slug, href, name, line, time, kind, extra = {}) => ({ slug, href, name, line, time, kind, joined: JOINED[slug], ...extra });
 export const SMALL = [
@@ -58,6 +58,8 @@ export const SMALL = [
   // Know Each Other has no levels. Body Defense and Intern to CEO moved to the main page on 2026-12-04 UTC.
   g('sling', '/sling/', { en: 'Seed Sling', tr: 'Tohum Sapanı' }, { en: 'Sling seeds from flower to flower until every patch is in bloom.', tr: 'Çiçekten çiçeğe tohum fırlat ve bütün tarhların çiçek açmasını sağla.' }, ['minLevel', 1], 'calm', { keys: true, tr: true, of: 24, players: 'solo' }),
   g('vine', '/vine/', { en: 'Night Vine', tr: 'Gece Asması' }, { en: 'Guide a vine with your lamp and cut weeds to reach the window.', tr: 'Asmayı fenerle pencereye yönlendir, önündeki yabani otları kes.' }, ['minLevel', 1], 'think', { keys: true, tr: true, of: 15, players: 'solo' }),
+  // Joined 2026-12-25 from the experiments page; its address did not move.
+  g('bucketline', '/bucketline/', { en: 'Bucket Line', tr: 'Kova Zinciri' }, { en: 'Pick two neighbours to carry water and save the village from fire.', tr: 'Su taşıyacak iki komşunu seç ve köyü yangından birlikte kurtarın.' }, ['minLevel', 3], 'think', { keys: true, tr: true, of: 15, players: 'solo' }),
 ];
 
 // Games that left Pocket, each with the first UTC day it is no longer drawn. Until then it can still be today's pick or one

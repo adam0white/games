@@ -11,8 +11,7 @@ import { screens } from '../kit/screens.js';
 import { settings } from '../kit/settings.js';
 import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
 import { playZoom } from '../kit/zoom.js';
-import { hubLink } from '../kit/home.js';
-import { siteMark } from '../kit/mark.js';
+import { home } from '../kit/home.js';
 import { utcDay } from '../kit/daily.js';
 import { tomorrow } from '../kit/tomorrow.js';
 import { start, save, replay, play, council, dispatch, hottest, losses, score, capacity,
@@ -36,13 +35,9 @@ const pressed = (b,on) => b.setAttribute('aria-pressed',String(on));
 const auto = new URLSearchParams(location.search).get('auto')==='1';
 const {t,lang,setLang,apply} = words(tables);
 playZoom({surface:null});
-const rec = auto ? null : lab('bucketline',{lang,version:'3',notice:'a'});
+const rec = auto ? null : home(lab('bucketline',{lang,version:'3',notice:'a'}),{back:['#more','#moreEnd'],lang});
 rec?.notice($('notice'));
 rec?.toggle($('record'));
-for(const card of ['#more','#moreEnd']){
-  hubLink(card,{lang});
-  siteMark(card,{lang});
-}
 
 const prefs = {
   look:['dawn','dusk'], sound:['on','off'], motion:['full','still'], tool:gear,

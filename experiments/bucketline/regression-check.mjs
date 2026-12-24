@@ -21,7 +21,7 @@ else if (roundOne) originModules('eed9ea0b');
 const doubles = {
   '../kit/lab.js':'export const lab=()=>null',
   '../kit/zoom.js':'export function playZoom(){}',
-  '../kit/home.js':'export function hubLink(){}',
+  '../kit/home.js':'export const home=rec=>rec;',
   '../kit/tomorrow.js':'export function tomorrow(){}',
   './village.js':'export function village(){} export const colors=[]',
   './sound.js':'export const audio=()=>({cue(){},snd:{hold(){},release(){},unlock(){}},music:{draw(){}}})',
