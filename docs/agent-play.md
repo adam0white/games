@@ -1,7 +1,7 @@
 # Driving the games by keyboard (for agents and keyboard players)
 
 Every game named here can be played without a pointer. This page lists the URL switches and each game's keys, read from
-the code on 2026-12-15. A game's own key line wins if it differs: keyboard boards carry it as `aria-description`.
+the code on 2026-12-15, and for the last fourteen games in the table on 2026-12-24. A game's own key line wins if it differs: keyboard boards carry it as `aria-description`.
 
 ## URL switches (any page)
 
@@ -11,9 +11,25 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 | `?labNoAutoPause=1` | The game does not pause when the window loses focus or the tab is hidden (`kit/pause.js`), for playtests that share one browser. Leaving the page still pauses. The browser still slows a hidden tab's frames, so keep the page in front when timing matters. |
 | `?labPace=0.5` | The game's clock runs at that share of real time, from 0.1 to 1 (`slowPace` in `kit/pause.js`). Works only together with `?labRunSource=agent`, and only in Ant Promotion, Night Vine, Harvest Morning, Follow Me, Fix-It Stall, Night Bells, Firefly Ring, Face Shift, Saltplate, Pour and The Glance. At 0.1 a 55 second night lasts about nine minutes. Each slowed run's start record says `labPace`, so leave those runs out of difficulty numbers. Ant Promotion keeps slowed progress in the open page only. A slowed run sets no best in Pour's daily or in Follow Me's Today and Endless. Sound and timers set with `setTimeout` keep real time. The Glance slows only the night's clock (holding a button, menus and pages keep real time), marks its run with the milestone `labPace 0.1` and a `labPace` field, and needs the whole address again after a reload, because the lab client takes `labRunSource` out of it. |
 | `?labPlate=12` | Splitlight opens that plate (1 to 18). Works only together with `?labRunSource=agent`. |
-| `?labRunSource=agent` | Marks the lab record as an agent run. A browser driven by automation is marked without it. |
+| `?labRunSource=agent` | Marks the lab record as an agent run, and the page is not counted as a visit. Put it on every address you open: a link inside a game or to a club table can drop it. A browser that reports automation (`navigator.webdriver`) is marked without it; a cloud browser may not report it. |
 | `?hint=0` | No moving-hand lesson overlay. |
 | `?lang=en` or `?lang=tr` | Language. |
+
+## Two players in one browser
+
+`https://pocketpicnic.party/kit/two-up/?game=duel` opens the real game pages for two separate players, side by side in one tab.
+
+| Part of the address | What it does |
+|---|---|
+| `game=` | `duel`, `pitch`, `pair`, `lantern-race` or `clubs` |
+| `room=ABCD` | The room both players open. Without it, a new code. |
+| `lang=tr` | Turkish. |
+
+- Player 1 arrives as the one who set the table, player 2 by its link. Each has its own name, saves and seat, kept only in the page's memory: "Reload" keeps them, closing or reloading the whole tab forgets both. The browser's own player is never read or changed.
+- `keys=1`, `labNoAutoPause=1`, `hint=0` and `labRunSource=agent` are always on, and nothing is recorded. Keys go to the side that was clicked last, or press "Send keys here".
+- "Cut the line" drops that player's connection and refuses new ones until "Mend the line". "Duplicate player 1's tab" makes player 2 a copy of player 1's tab. A link a game shares is shown above its side, with a button that opens it as the other player.
+- **Tables and rooms run inside the tab**, from the server's own room code of the same commit (`scripts/room-bundle.mjs`). So this page works in a browser whose WebSocket connections are blocked, and it says nothing about the live server or the network, nor about a room that slept and woke (these never sleep). Clubs use the live server: a club made here is real, and three new clubs a day are allowed per address.
+- Only the pages of these games and `/party/` open here.
 
 ## Which build is live
 
@@ -50,7 +66,22 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 | Fix-It Stall | `/fixit/` | Hold Space to work on the item. |
 | The Fox Ate the Moon | `/fox/` | Space or Enter takes hold and stays held; press again to lift. Arrows slide (Shift: fine). Press Space twice to confirm a Bow, Tour or School. Escape or P pauses. For tap-only play and later stages: `?labRunSource=agent&labAssist=1&labStage=first-bow` (or `bird`, `tour`, `school`, `street`, `night`); add `&labShow=street` for a scored show in any named part. With the agent flag, `window.__foxCue.hand` gives the held hand in screen pixels or null. `latched` reports the keyboard hold. See `experiments/fox/NOTES.md`. |
 | Two Advisors | `/advisors/` | Left and Right choose a side; either arrow, Enter or Space reads on a card with no choice. A third course is a button (Tab, Enter). In the garden the arrows walk and Enter talks to whoever is near (again for what came later). Escape or P pauses. Menus, the recap, the book and the ledgers are buttons. |
-| Know Each Other | `/pair/` | Buttons only: Tab and Enter. |
+| Know Each Other | `/pair/` | Tab goes to the answers, arrows move between them, Enter picks, then Tab to the button. |
+| Lantern | `/lantern/` | Hold Left or Right, or A and D, to steer. Escape or P pauses; Space or Enter goes on. W or Up strikes with the Spark change; J and L steer the second boat with Duet. |
+| Night Flock | `/flock/` | Arrows move the dog. H holds. Q and E whistle the outrun left and right. |
+| Night Channels | `/small/night-channels/` | Arrows move the ring, and dig while the spade is down. Space or Enter lowers or lifts the spade. |
+| Thankful Garden | `/small/thankful/` | Buttons (Tab, Enter) for today's thanks. With the garden focused, arrows go from flower to flower and Enter shows its words. |
+| Firefly Ring | `/small/ring/` | Hold the arrows to move the ring. Space or Enter puts the thread down and lifts it. |
+| Thumb Duel | `/duel/` | Space taps, holds or flicks. Arrows move the paddle. 1 to 4 press the circles. Enter continues. |
+| Body Defense | `/defence/` | Buttons for the story and the map. In a level, number keys pick a spot (the same number lets go), and arrows or WASD move where the collector rests, 30 units a press. |
+| Sky Kitchen | `/kitchen/` | Needs 3D graphics. Arrows move the tray; Space or Enter chops, cooks and serves. Q swaps, 1 to 3 pick a guest. |
+| The Night Train | `/nighttrain/` | Buttons only: Tab and Enter. |
+| My Shadow Has Plans | `/shadow/` | Arrows or WASD walk. Space waits. G says "Shade goes". Z undoes, H gives a hint, R restarts. |
+| The Substitute | `/substitute/` | Buttons only: Tab and Enter. |
+| Three Crowns | `/threecrowns/` | Arrows draw the line. Backspace shortens it. Enter goes to the choices. |
+| Bucket Line | `/bucketline/` | Buttons only: Tab and Enter. |
+| Cinderhill | `/cinderhill/` | Needs 3D graphics. A ring on the map and one in the nest: arrows move it (Shift: four cells), Enter or Space acts there as a tap does. The tutorial and the first mission are checked by keys from start to end; later missions are not. |
+| Exile | `/exile/` | Needs 3D graphics. Made for keyboard and mouse together; play by keys alone is not checked. |
 
 ## Not yet keyboard-playable or not checked
 

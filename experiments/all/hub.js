@@ -292,7 +292,7 @@ function heat(card) {
 }
 
 // ---------- the two looks ----------
-const NEEDS_3D = new Set(['kitchen', 'cinderhill']);
+const NEEDS_3D = new Set(['kitchen', 'cinderhill', 'exile']);
 let graphics3D;
 function canDraw3D() {
   try {
@@ -517,6 +517,7 @@ const smallOnly = new Set(SMALL.filter(s => !games.some(g => g.slug === s.slug))
 const known = [...games.map(g => ({ slug: g.slug })), ...SMALL.filter(s => smallOnly.has(s.slug)).map(s => ({ slug: s.slug }))];
 const knownSlugs = known.map(g => g.slug);
 let visit = {}; // this visit's hub:seen record: { at, prev? }
+let storiesPlayed = []; // story games with a save only IndexedDB holds, told by the badge reader a moment after the page draws
 let everPlayed = []; // every game this browser has played, most recent first (played.js playedAll)
 let run = 0; // days in a row this browser opened the page (hub:streak), 0 when unknown
 function noteVisit() {
@@ -533,7 +534,7 @@ function noteVisit() {
 function drawCont() {
   const list = $('contList'), row = $('cont');
   if (!list || !row) return;
-  try { everPlayed = playedAll(store, known); } catch { everPlayed = []; }
+  try { everPlayed = playedAll(store, known, Date.now(), storiesPlayed); } catch { everPlayed = []; }
   playedSlugs = new Set(everPlayed.map(g => g.slug)); markPlayed();
   list.replaceChildren();
   for (const { slug } of everPlayed.slice(0, ROW)) {
@@ -547,8 +548,17 @@ function drawCont() {
     list.append(a);
   }
   row.hidden = !list.children.length;
+  contMore();
   const day = $('contDay'); if (day) { day.textContent = run >= 2 ? t('inARow', { n: run }) : ''; day.hidden = run < 2; }
 }
+// More games to the side: the row's end fades instead of cutting a name.
+function contMore() {
+  const list = $('contList'); if (!list) return;
+  list.classList.toggle('more', list.scrollWidth - list.clientWidth - list.scrollLeft > 4);
+}
+$('contList')?.addEventListener('scroll', contMore, { passive: true });
+addEventListener('resize', contMore);
+document.addEventListener('hub:stories', e => { storiesPlayed = e.detail; drawCont(); });
 // A press on a game link (a card, a Trailer slide, the Continue row) keeps when it was pressed in hub:opened: the only
 // evidence for the games served from another origin (Haul, Crumbwar) and for Exile. A swipe's cancelled click is not a press.
 document.addEventListener('click', e => {

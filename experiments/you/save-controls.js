@@ -1,6 +1,6 @@
 import { PREVIEWS } from '/all/facts.js';
-import { MAIN, slugOf } from '/experiments/catalog.js';
-import { SMALL } from '/small/catalog.js';
+import { MAIN, UNLISTED, slugOf } from '/experiments/catalog.js';
+import { SMALL, LEFT } from '/small/catalog.js';
 import { artFrame, fillArt } from '/today/art.js';
 import { downloadSave } from '/kit/save-export.js';
 import { WATCH_SCENE_KEYS } from '/kit/move.js';
@@ -24,7 +24,9 @@ export function saveGameHref(slug, lang) {
 export function saveControls({ t, lang, names, signedIn, onChange }) {
   const list = $('local-games'), dialog = $('reset-saves'), file = $('save-file');
   let groups = new Map(), selected = null, busy = false, refreshId = 0;
-  const name = slug => names()[slug] ?? ({ commonstead: t('localCommonstead'), valley: t('localValley'), unity: t('localUnity') })[slug] ?? slug;
+  // A page off the lists still has its name here: it can hold a save.
+  const off = slug => LEFT.find(g => g.slug === slug)?.name[lang()] ?? UNLISTED.find(([href]) => slugOf(href) === slug)?.[1];
+  const name = slug => names()[slug] ?? off(slug) ?? ({ commonstead: t('localCommonstead'), valley: t('localValley'), unity: t('localUnity') })[slug] ?? slug;
   const labels = slugs => [...slugs].map(name).join(', ');
   const say = message => { $(dialog.open ? 'reset-saves-status' : 'local-status').textContent = message; };
   const only = (saves, slug) => slug === ALL ? saves : new Map([...saves].filter(([game]) => game === slug));
@@ -34,8 +36,9 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     return b;
   };
 
+  let drawn = false;
   function draw() {
-    list.replaceChildren();
+    drawn = true; list.replaceChildren();
     for (const slug of [...new Set([...links.keys(), ...groups.keys()])].filter(slug => groups.has(slug))) {
       const li = document.createElement('li'), path = saveGameHref(slug, lang());
       li.dataset.slug = slug;
@@ -63,7 +66,10 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     const id = ++refreshId;
     try {
       const current = await savedGames();
-      if (id === refreshId) { groups = current; draw(); }
+      if (id !== refreshId) return;
+      // The rows say which games have a save. The same games: leave the rows, and the focus on their buttons, alone.
+      const same = drawn && [...current.keys()].sort().join('|') === [...groups.keys()].sort().join('|');
+      groups = current; if (!same) draw();
     } catch { if (id === refreshId) say(t('localFailed')); }
   }
 

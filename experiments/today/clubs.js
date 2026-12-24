@@ -34,7 +34,8 @@ export function renderClub(doc, club, info, { t, num }) {
     else if (!rows.length) line = g === 'sling-daily' ? 'clubGardenNobody' : 'clubNobody';
     else if (rows.length >= info.members) line = 'clubEveryone';
     else line = g === 'sling-daily' ? 'clubGardenSome' : 'clubSome';
-    box.append(el(doc, 'p', 'club-line', t(line)));
+    // A club of one gets its invitation once, not under every board.
+    if (line !== 'clubAlone' || g === CLUB_GAMES.at(-1)) box.append(el(doc, 'p', 'club-line', t(line)));
   }
   return box;
 }

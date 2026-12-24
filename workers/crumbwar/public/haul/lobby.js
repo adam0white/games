@@ -95,11 +95,22 @@ function challenge(bot) {
 }
 const terms = ({ id, version, elo, rated, k, day }) => ({ id, version, elo, rated, k, day });
 
+// AbortSignal.any would do this, but Safari has it only since 17.4.
+function within(ms, signal) {
+  const timeout = AbortSignal.timeout(ms);
+  if (!signal) return timeout;
+  const either = new AbortController();
+  for (const source of [signal, timeout]) {
+    if (source.aborted) either.abort(source.reason);
+    source.addEventListener('abort', () => either.abort(source.reason), { once: true });
+  }
+  return either.signal;
+}
 async function api(action, body, humanCheck, signal) {
   const response = await fetch(apiBase + action, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'same-origin',
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
+    signal: within(8000, signal),
     headers: { 'X-Haul-Bot-Terms': '1', ...(body !== undefined && { 'Content-Type': 'application/json' }),
       ...(humanCheck && { 'X-Turnstile-Token': humanCheck }) },
     ...(body !== undefined && { body: JSON.stringify(body) }),
@@ -132,7 +143,9 @@ function drawBots() {
     row.className = bot.id === next?.id ? 'next' : bot.unlocked ? '' : 'locked';
     title.textContent = [botLabel(bot.id, bot.elo), bot.won && t('passed'), bot.id === next?.id && t('next')].filter(Boolean).join(' · ');
     const line = document.createElement('p');
-    line.textContent = t(bot.id === 'practice' || bot.beaten ? 'line-' + bot.id : 'hiddenHabit');
+    // Without a guest this row opens the Coach match inside the page, which moves on after a win.
+    const second = bot.id === 'practice' && !lobby && read('haul:coach-beaten') === '1' ? '-2' : '';
+    line.textContent = t(bot.id === 'practice' || bot.beaten ? 'line-' + bot.id + second : 'hiddenHabit');
     const availability = document.createElement('small');
     availability.textContent = bot.unlocked ? t(bot.reason)
       : t('unlockBy', { previous: botName(rows[i - 1].id), elo: bot.unlockElo });
