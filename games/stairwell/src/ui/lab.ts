@@ -1,5 +1,6 @@
 import { createLab, FEEDBACK_LABELS, type FeedbackLabel } from '@adam0white/lab-client';
 import { feedbackPersonaControl, feedbackSharePlay } from '@adam0white/lab-kit';
+import { homePlay } from '../../../../experiments/kit/home.js';
 import { siteMark } from '../../../../experiments/kit/mark.js';
 import './lab.css';
 
@@ -471,6 +472,9 @@ export function gameMenu(options: MenuOptions): HTMLButtonElement {
 
 export function labScreen(screen: 'title' | 'play' | 'ending'): void {
   lab.screen(screen);
-  if (screen === 'play') lab.milestone('run started');
+  if (screen === 'play') {
+    lab.milestone('run started');
+    homePlay('stairwell', Date.now());
+  }
   if (screen === 'ending') lab.milestone('ending reached');
 }

@@ -126,6 +126,20 @@ export function writeLocalCopy(storage, before, copy, { replace = false } = {}) 
   return restore;
 }
 
+// How long a reset or a copy from the account waits for another tab's turn before it gives up with nothing changed.
+const TURN_WAIT = 10_000;
+/**
+ * One tab at a time for a reset and for writing the account's copy (Web Locks). The browser frees the lock of a tab that
+ * dies. Never hold it over a request. Without Web Locks the work runs at once: the reset mark, read inside each
+ * database transaction, still orders the two (kit/account.js replaceDatabase, emptyDatabase below).
+ */
+export function inTurn(work) {
+  const locks = globalThis.navigator?.locks;
+  if (typeof locks?.request !== 'function') return Promise.resolve().then(work);
+  const waiting = new AbortController(), timer = setTimeout(() => waiting.abort(), TURN_WAIT);
+  return locks.request('hub:acct:saves', { signal: waiting.signal }, () => { clearTimeout(timer); return work(); });
+}
+
 // Opens a database only if it exists: indexedDB.open() on a missing name would create an empty one.
 async function openExisting(name) {
   if (typeof indexedDB.databases === 'function') {

@@ -1,3 +1,4 @@
+import { FACTS } from './facts.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { test } from 'node:test';
@@ -183,7 +184,7 @@ test('the original filters keep their exact game order and count text in both lo
 });
 
 test('the Story address shows only the six story games in both looks', async () => {
-  for (const [lang, label, count, tag] of [['en', 'Story', '6 of 18 games', 'People can say no'], ['tr', 'Hikâye', '18 oyundan 6 tanesi', 'İnsanlar hayır diyebilir']]) {
+  for (const [lang, label, count, tag] of [['en', 'Story', '6 of 18 games', 'A voice in a head'], ['tr', 'Hikâye', '18 oyundan 6 tanesi', 'Zihindeki ses']]) {
     const p = await page(lang === 'en' ? '?who=story' : '?who=story&lang=tr');
     const buttons = p.get('who').children;
     assert.deepEqual(buttons.map(b => b.dataset.who), ['all', 'solo', 'friend', 'online', 'story']);
@@ -201,6 +202,7 @@ test('the Story address shows only the six story games in both looks', async () 
     p.fire(p.get('view'), 'click');
     const cards = p.get('main').querySelectorAll('.game');
     assert.deepEqual(cards.map(card => [card.dataset.slug, card.querySelector('.name').textContent]), storyGames);
+    assert.equal(new Set(storyGames.map(([slug]) => FACTS[slug].facts[0])).size, storyGames.length, 'each story game has a tag of its own');
     for (const card of cards) {
       assert.equal(card.href, `/${card.dataset.slug}/${lang === 'tr' ? '?lang=tr' : ''}`);
       assert.ok(card.querySelector('.line').textContent);

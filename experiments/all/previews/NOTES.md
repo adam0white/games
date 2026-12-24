@@ -6,6 +6,12 @@ and a loop (`<slug>-loop.webp`, animated WebP, 4:5). `../capture.mjs` makes the 
 file) and frames a second. A loop and its stills use the same source frames, so a card does not jump when its loop
 fades in.
 
+## 2026-12-24: three drawn previews
+
+Two Advisors, Know Each Other and Thankful Garden are drawn by `../drawn.mjs`, not captured: a playtest found their screens
+too full of small words to read as games beside the others. Each shows one big shape (two lights over a village, two
+friends with a tick and a cross, one flower under the moon). The live captures are still in `../recipes-promoted.mjs`.
+
 ## 2026-12-16: Picnic capture recipes, round two
 
 Use `OUT` with `SHEET=1` to review the new candidates before replacing the card files. The former default recipe for

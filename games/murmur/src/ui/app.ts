@@ -7,6 +7,7 @@ import { is016Text, requireCurrentEdition, START_FRESH, trustBand } from '../sim
  */
 
 import { PEOPLE_ACROSS_GAMES, telemetryNotice, telemetryToggle } from '@adam0white/lab-kit';
+import { homePlay } from '../../../../experiments/kit/home.js';
 import { MIDDLING } from '../campaign/call/rules.ts';
 import { bothFinished, hasPlayedCall, keepFinished, loadCall } from '../campaign/call/save.ts';
 import { castIntroduction } from '../sim/canonical-cast.ts';
@@ -684,6 +685,7 @@ function playHalil(disclosure?: HTMLElement) {
       screen: (name) => lab.screen(name),
       track: (run) => {
         month = run;
+        if (run) homePlay('murmur', Date.now());
       },
     }),
   );
@@ -1115,6 +1117,7 @@ function day() {
   destroyScene();
   screen = 'day';
   lab.screen(playScreenName(s.day));
+  homePlay('murmur', Date.now());
   requestWake();
   drawn = { log: '', sheet: '' };
   renderedCard = '';

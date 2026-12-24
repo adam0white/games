@@ -1,6 +1,6 @@
 // Ways to play a room, for the gate in check.mjs and the generator.
 import { mulberry32 } from '../kit/seed.js';
-import { ACTS, GO, WAIT, lit, start, step, blindStep, solve, code } from './sim.js';
+import { ACTS, GO, WAIT, lit, parse, start, step, blindStep, solve, code } from './sim.js';
 import { newWalk, offer, enter, burn, settle, way, canUndo, canHint, choices, sit, RULES } from './walk.js';
 import { cleanSave } from './play.js';
 
@@ -164,5 +164,11 @@ export function walker(seed, { slip = 0, moths = true, doors: choose = true, hin
     }
   }
   return tell('cap');
+}
+// How hard a room of the house is, for the order inside a chapter: the moves of the best way, a quarter of its squares, the ideas its door
+// needs, and up to ten for the plays of a careful newcomer that lose the way twice or more.
+export function difficulty(text) {
+  const room = parse(text); let slips = 0; for (let seed = 1; seed <= 100; seed++) slips += newcomer(room, seed) > 1;
+  return room.par - 1 + room.g.length / 4 + Object.keys(IDEAS).filter(x => !without(room, x)).length + slips / 10;
 }
 export { GO };

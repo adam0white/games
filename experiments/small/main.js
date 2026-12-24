@@ -14,6 +14,7 @@ import { WORDS } from './words.js';
 import { artOf, svgOf, liveOf, groundOf } from './art.js';
 import { today, dayAsked, pickFor, tonightFor, keepTonight, KINDS, mark, markOpened, openStop, status, SIGN, signs, streak, night, batch, pocketProgress } from './marks.js';
 import { rooms } from '/all/rooms.js';
+import { withLang } from '/today/dailies.js';
 import { stickerGames } from '/all/played.js';
 import { siteName, visitRead, visitWrite } from '/all/site.js';
 import { iconUrl } from '/all/icons.js';
@@ -30,7 +31,7 @@ const together = game => playersOf(game).some(p => p !== 'solo');
 const englishOnly = game => W.lang() !== 'en' && !game.tr;
 // " · Keyboard" for a game that plays without a pointer (catalog.js `keys`).
 const keysText = game => (game.keys && !matchMedia('(pointer: coarse)').matches ? ' · ' + t('keys') : ''); // a phone has none to press
-const hrefOf = game => `${game.href}?from=small`;
+const hrefOf = game => withLang(`${game.href}?from=small`, W.lang()); // a game without its own saved language opens in the page's
 const dayLabel = day => new Date(day + 'T12:00:00Z').toLocaleDateString(W.lang(), { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const LABEL = { quick: 'warm', think: 'think', calm: 'calm' };
 const DOTS = 12;

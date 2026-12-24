@@ -37,8 +37,8 @@
     <div id="lost" hidden><button id="takeBack" class="primary"></button><button id="lostEnd"></button></div>
     <div id="pad">
       <button id="undo"><span data-i18n="undo"></span><small id="undoCost"></small></button><button data-act="0">▲<i></i><small></small></button><button id="hint"><span id="hintName"></span><small id="hintCost"></small></button>
-      <button data-act="3">◀<i></i><small></small></button><button data-act="4"><span data-i18n="wait"></span><i></i><small></small></button><button data-act="1">▶<i></i><small></small></button>
-      <button id="restart"></button><button data-act="2">▼<i></i><small></small></button><button data-act="5"><span data-i18n="go"></span><i></i><small></small></button>
+      <button data-act="3">◀<i></i><small></small></button><button data-act="4"><span data-i18n="wait"></span><kbd data-i18n="keySpace" aria-hidden="true"></kbd><i></i><small></small></button><button data-act="1">▶<i></i><small></small></button>
+      <button id="restart"></button><button data-act="2">▼<i></i><small></small></button><button data-act="5"><span data-i18n="go"></span><kbd aria-hidden="true">G</kbd><i></i><small></small></button>
     </div>
   </section>
   <section id="landing">
@@ -97,7 +97,7 @@
     <button id="quit" hidden></button>
     <button id="keepWalk" class="keepWalk" hidden><span data-i18n="menu"></span><small data-i18n="walkKept"></small></button>
     <h3 data-i18n="rules"></h3>
-    <p data-i18n="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p>
+    <p data-i18n="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p><p class="keys" data-i18n="keys"></p>
   </section>
 </main>
 </body>

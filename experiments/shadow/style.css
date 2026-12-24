@@ -123,3 +123,9 @@ body[data-board] #game { display: flex; flex: 1 1 180px; } body[data-board] #gam
 body[data-still] *, body[data-still] { animation: none !important; transition: none !important; } body[data-still] button:active { transform: none; }
 @media (prefers-reduced-motion: reduce) { button:active { transform: none; } * { transition: none !important; } #pad button.offer, #plot button.glow { animation: none; } }
 #language { display: flex; align-items: center; justify-content: center; gap: 6px; }
+/* Keys are named only where there is a keyboard to press them on. */
+#pad kbd, .keys { display: none; }
+@media (hover: hover) and (pointer: fine) { .keys { display: block; } #pad kbd { display: inline-block; margin-left: 6px; padding: 1px 5px; border: 1px solid #ffffff55; border-radius: 5px; font: 600 11px/1.3 inherit; font-family: inherit; opacity: .8; } #pad [data-act="4"] kbd { display: block; width: max-content; margin: 1px auto 0; padding: 0 3px; font-size: 10px; } }
+#pad button.swap { border-color: var(--gold); } #pad .swap i { font-size: 11px; letter-spacing: -1px; right: 3px; color: var(--gold); }
+em.news { display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 9px; background: var(--gold); color: #2a1650; font: 700 11px/1.4 inherit; font-family: inherit; font-style: normal; }
+em.fresh { position: absolute; top: 5px; left: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--rose); box-shadow: 0 0 0 2px #141033; }
