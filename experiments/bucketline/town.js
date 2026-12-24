@@ -33,6 +33,11 @@ export function dailyRecord(t,d) {
   const today=utcDay(), {current,best}=streak(d.ledger,today);
   return t('dailyStats',{n:current,best,points:d.best[today]??'—'});
 }
+// The menu says it only once there is a run to keep.
+export function dailyShort(t,d) {
+  const today=utcDay(), {current}=streak(d.ledger,today), points=d.best[today];
+  return [current>1?t('dailyRun',{n:current}):'',points?t('dailyBest',{n:points}):''].filter(Boolean).join(' ');
+}
 export function bonuses(t,s) {
   if (!s.prep) return '';
   return [s.tool!=='plain'?t(s.tool):'',...s.prep.works.map(w=>builtName(t,w)),...(s.favours??[]).map(i=>names[i]+': '+t('favour')),
@@ -81,32 +86,31 @@ export function changes(t,result,{moods,beats,fallen},away=false,close=true) {
   el.replaceChildren();
   el.hidden=!result;
   if (!result) return;
-  if (!away) add(el,'b',t('villageChanges'));
-  // Beats cover the last turn. Name every home that fell in the fire.
-  if (fallen.length) add(el,'p',fallen.length>1
+  // A daily names its homes and last turn in lines. The campaign gives each
+  // neighbour one row, and only someone whose home, trust or closeness changed.
+  if (away && fallen.length) add(el,'p',fallen.length>1
     ? t('lostHomes',{names:fallen.map(i=>names[i]).join(', ')})
     : t('lostHome',{name:names[fallen[0]]})).className='dispatch';
-  for (const beat of beats) if (!['lostHome','spareGone'].includes(beat.key)) add(el,'p',beat.text).className='dispatch';
+  if (away) for (const beat of beats) if (!['lostHome','spareGone'].includes(beat.key)) add(el,'p',beat.text).className='dispatch';
   if (away) {
     el.hidden=!el.children.length;
     return;
   }
   for (const [i,events] of result.facts.entries()) {
     const lines=[];
-    for (const key of ['home','goat','scorch','shed','kept','broken','override','rescue','collapse']) {
+    for (const key of ['home','goat','kept','broken','override','rescue','collapse']) {
       if (events[key]) lines.push(tally(t,key,events[key]));
     }
     if (close && result.delta[i]) lines.push(t('closer',{n:signed(result.delta[i])}));
-    // A win starts each row with what they did, not with what it cost.
-    if (!lines.length || result.won) {
-      const key=['spare','barrel','river','watchRoof','screen','pump','line','safe'].find(k=>events[k]);
-      if (key) lines.unshift(fact(t,key));
-    }
+    // Tiredness is over by the next fire. Alone it is no news.
+    if (!lines.length || lines.length===1 && events.collapse) continue;
     const row=add(el,'div','');
     row.append(face(i,moods[i]));
     add(row,'b',names[i]);
     add(row,'span',lines.join(' · '));
   }
+  el.hidden=!el.children.length;
+  if (!el.hidden) el.prepend(Object.assign(document.createElement('b'),{textContent:t('villageChanges')}));
 }
 
 const icons={
@@ -124,33 +128,28 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
   const tr=lang==='tr'?1:0, l=d.ledger;
   document.title=t('title');
   text('title',dry?t('season'):t('town'));
-  text('eyebrow',show.ledger?rank(l)[1+tr]+' · '+l.goals.length+'/'+Object.keys(goals).length:t('subtitle'));
+  text('eyebrow',tab==='ledger'?rank(l)[1+tr]+' · '+l.goals.length+'/'+Object.keys(goals).length:'');
   text('budget',over?t('seasonEnd'):t('nights',{n:v.evenings}));
+  $('budget').hidden=!over && !v.evenings;
+  if (!over) for (let i=0;i<v.evenings;i++) add($('budget'),'i','').setAttribute('aria-hidden','true');
   text('switchMode',t(dry?'town':'season'));
   $('switchMode').hidden=!show.dry;
   $('seasonInfo').hidden=!dry;
   if (dry) text('seasonInfo',t('survived',{n:survived,best:l.dryBest})+' · '+t('dryRule'));
   text('dailyRecord',tab==='ledger'?dailyRecord(t,d):'');
   const legacy=dry && d.dry && d.dry.v!==2;
-  const lead=firstWatch(board.seed);
-  const help=bonuses(t,board), notes=[];
-  // Works and the Ledger say their own.
-  if (!over && !['works','ledger'].includes(tab)) {
-    if (help) notes.push(t(pending?'helpSaved':'helpNext')+': '+help);
-    if (pending && (v.evenings || v.drill || v.favours.length || v.covers.length)) notes.push(t('queued'));
-    // Closeness moves only this person's starting trust. A debt or a thank-you
-    // comes after it, and their row explains that one.
-    const pull=v.people[lead].standing-NEUTRAL;
-    if (show.watch && !pending && pull && !v.debt.includes(lead) && !v.restored.includes(lead))
-      notes.push(t(pull>0?'watchClose':'watchFar',{name:names[lead]}));
-  }
-  $('nextWatch').replaceChildren();
-  for (const note of notes) add($('nextWatch'),'span',note);
+  const lead=firstWatch(board.seed), person=sites.includes(tab);
+  // Closeness moves only the starting trust of whoever has first watch. A debt
+  // or a thank-you comes after it, and their page explains that one.
+  const pull=v.people[lead].standing-NEUTRAL;
+  const watchNote=show.watch && !over && !pending && pull && !v.debt.includes(lead) && !v.restored.includes(lead)
+    ? t(pull>0?'watchClose':'watchFar',{name:names[lead]}) : '';
+  const later1=pending && (v.evenings || v.drill || v.favours.length || v.covers.length);
   const panel=$('panel');
   panel.setAttribute('aria-label',sites.includes(tab)?names[tab]:t(tab));
   panel.replaceChildren();
   $('tabs').replaceChildren();
-  $('tabs').hidden=!show.works && !show.ledger;
+  $('tabs').hidden=person || !show.works && !show.ledger;
   for (const id of ['people','works','ledger']) {
     if (id!=='people' && !show[id]) continue;
     const b=button($('tabs'),'tab'+id,t(id),()=>select(id));
@@ -184,6 +183,8 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
   function action(id,i,parent=panel) {
     const b=button(parent,'do'+id,t(id),()=>buy(id,i));
     b.disabled=over || !allowed(v,id,i,legacy);
+    // What a neighbour cannot be offered now is left out. Works stay, with their price.
+    b.hidden=b.disabled && (i!==undefined || id==='drill' && !v.drill);
     if (i!==undefined) {
       b.textContent=id==='thanks'?t(id):t(id+'Title')+' · '+t('once');
       const lines=[];
@@ -208,15 +209,15 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
   const tagsOf=(p,i)=>[p.damage.length && 'repairs',v.debt.includes(i) && 'hurt',show.watch && i===lead && !over && !pending && 'watchName',
     v.favours.includes(i) && 'favour',v.covers.includes(i) && 'cover',v.restored.includes(i) && 'restored'].filter(Boolean).map(key=>t(key));
   if (tab==='people') {
-    const hints=[];
-    if (!over) {
-      if (show.fresh && !dry) hints.push(t(show.fresh));
-      else if (!show.trust && v.evenings) hints.push(t('guideTown'));
-      else if (!show.trust && !v.people.some(p=>p.last)) hints.push(t('noEvenings'));
-      if (show.trust) hints.push(t(pending?'trustSaved':'trustNext'));
-      if (show.trust && v.helpers.length) hints.push(t('freeThanks'));
-    }
-    if (hints.length) add(panel,'p',hints.join(' '));
+    // One hint a visit, the one that matters most now.
+    const hint=over?'':show.fresh && !dry?show.fresh
+      : later1?'queued'
+      : !show.trust && v.evenings?'guideTown'
+      : !show.trust && !v.people.some(p=>p.last)?'noEvenings'
+      : show.trust && v.helpers.length?'freeThanks'
+      : show.trust && pending?'trustSaved'
+      : show.trust && Object.keys(d.fires).length<6?'trustNext':'';
+    if (hint) add(panel,'p',t(hint));
     for (const [i,p] of v.people.entries()) {
       const b=button(panel,'neighbour'+i,'',()=>select(i));
       b.className='neighbour';
@@ -225,11 +226,11 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
       const line=memory(p,i);
       add(detail,'span',line);
       const tags=tagsOf(p,i);
-      if (tags.length) add(title,'small',tags.join(' · '));
+      if (tags.length) add(title,'small',tags[0]);
       const said=[names[i],line];
       if (show.trust) {
         // Closeness only matters on first watch, so it arrives with it.
-        const word=show.watch?t('standing'+p.standing):'', level=add(b,'em',word);
+        const word=show.watch?t('standing'+p.standing):'', level=add(b,'em','');
         if (!over) add(level,'b','♥ '+board.trust[i]);
         if (word) said.push(word,t('standing',{n:p.standing}));
         if (!over) said.push(t(pending?'savedTrust':'startTrust',{n:board.trust[i]}));
@@ -256,13 +257,12 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
       b.textContent='';
       b.append(workIcon(id));
       add(b,'b',done?builtName(t,id):t(id));
-      add(b,'small',!done?t('cost',{n:price(id)}):active?'✓ '+t('activeWork'):t(pending || over?'builtWork':'waitingWork'));
+      add(b,'small',!done?t('cost',{n:price(id)}):active?'✓ '+t('activeWork'):t('builtWork'));
       add(b,'span',t(id+'Effect'));
       if (active) b.className='built';
     }
     if (!v.workEligible) add(panel,'p',t('winFirst'));
-    add(panel,'p',t('permanent'));
-    if (!dry && d.tool!=='plain') add(panel,'p',t('gearRule'));
+    else if (v.evenings) add(panel,'p',t('permanent'));
   } else if (tab==='ledger') {
     add(panel,'p',t('chapterRule'));
     for (const [id,copy] of Object.entries(goals)) {
@@ -300,6 +300,7 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
     add(detail,'p',memory(p,tab));
     if (show.trust && !over) add(detail,'p',[t(pending?'savedTrust':'startTrust',{n:board.trust[tab]}),
       !pending && v.debt.includes(tab)?hurtWhy(tab):''].filter(Boolean).join(' '));
+    if (tab===lead && watchNote) add(panel,'p',watchNote);
     if (v.favours.includes(tab)) add(panel,'p',[t('favourHow',{name:names[tab]}),favourGoal(tab)].filter(Boolean).join(' '));
     if (!over && building()) add(panel,'p',t('bothNeeded'));
     action('sit',tab);
@@ -307,7 +308,7 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
     // On the first visits thanks shows only where it does something.
     const opens=stories[tab].some(([key])=>key==='thanks') && !p.events.thanks;
     if (v.helpers.includes(tab) && (show.trust || v.debt.includes(tab) || opens)) action('thanks',tab);
-    if (show.watch) add(panel,'p',t('closeRule'));
+    if (!over && !v.evenings && !v.favours.includes(tab)) add(panel,'p',t('noEvenings'));
     const pages=chapters(p,tab);
     add(panel,'h3',t('stories')+' · '+pages.length+'/4');
     // A page opened just now is already at the top of the screen.
@@ -323,8 +324,9 @@ export function showTown({t,lang,d,v,tab,dry,board,show,select,buy,settled,pendi
     }
     const past=Object.entries(p.events).filter(([k])=>Object.hasOwn(memories,k)).map(([k,n])=>tally(t,k,n));
     if (past.length) {
-      add(panel,'h3',t('history'));
-      add(panel,'p',past.join(' · '));
+      const details=add(panel,'details','');
+      add(details,'summary',t('history'));
+      add(details,'p',past.join(' · '));
     }
   }
 }

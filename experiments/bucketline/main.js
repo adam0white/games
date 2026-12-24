@@ -6,7 +6,7 @@ import { openSave } from './storage.js';
 import { setup, tonight, launch, launchDry, visit, advance, stamp } from './brigade.js';
 import { dryBoard } from './season.js';
 import { villageState } from './community.js';
-import { showTown, dailyRecord, bonuses, changes, achievements, snapshot, wasted } from './town.js';
+import { showTown, dailyRecord, dailyShort, bonuses, changes, achievements, snapshot, wasted } from './town.js';
 import { screens } from '../kit/screens.js';
 import { settings } from '../kit/settings.js';
 import { onLeave, onControl, isPauseKey } from '../kit/pause.js';
@@ -185,7 +185,6 @@ function map() {
   $('map').setAttribute('aria-label',t('map'));
   // Before the first win one chapter is enough to see.
   const calm=!Object.keys(data.fires).length;
-  $('next').disabled=selected.index===(calm?2:campaign.length-1);
   for(const m of calm?campaign.slice(0,3):campaign) {
     if(m.index%3===0) {
       const name=document.createElement('b');
@@ -195,10 +194,13 @@ function map() {
     const b=document.createElement('button'), got=data.fires[m.id];
     const status=got?'cleared':available(data,m)?'open':'shut';
     b.dataset.status=status;
-    b.textContent=(m.index+1)+(got?' ✓':status==='shut'?' 🔒':'');
-    const stars=document.createElement('span');
-    stars.textContent=m.goals.map(g=>got?.includes(g)?'★':'☆').join('');
-    b.append(stars);
+    // Stars only where a win has earned or missed them. A dim number is locked.
+    b.textContent=m.index+1;
+    if (got) {
+      const stars=document.createElement('span');
+      stars.textContent=m.goals.map(g=>got.includes(g)?'★':'☆').join('');
+      b.append(stars);
+    }
     b.id='fire'+m.index;
     b.setAttribute('aria-label',[m.index+1,t(m.id),t(status),(got?.length??0)+'/3'].join(' · '));
     pressed(b,selected===m);
@@ -227,7 +229,7 @@ function savedButtons(id,...records) {
     if (!record) return;
     const title=record.fireId?t(record.fireId):record.day||locationName(record);
     text(key,t(id)+' · '+title);
-    button.onclick=()=>load(record,id==='watch');
+    button.onclick=()=>{ snd.release(); load(record,id==='watch'); };
   });
 }
 // Where the player is: an unfinished fire, else the next one to win.
@@ -259,15 +261,12 @@ function menu() {
   recap();
   map();
   text('title',t('title'));
-  text('eyebrow',t('subtitle'));
-  $('prev').hidden=$('next').hidden=daily;
-  $('prev').disabled=selected.index===0;
-  text('where',daily?state.day+' UTC · '+locationName(state):missionNo(state)+t(selected.id));
+  text('eyebrow','');
+  text('where',daily?new Date(state.day+'T00:00Z').toLocaleDateString(lang()==='tr'?'tr':'en-GB',{day:'numeric',month:'short',timeZone:'UTC'})+' · '+locationName(state):missionNo(state)+t(selected.id));
   const intro=(!daily && lessons(selected)) || t(villages[state.level]+'Info');
   const old=!daily && selected.index%3===0 && data.fires[selected.id] && data.best[state.level];
   const mark=best(state)?t('best',{n:best(state)}):old?t('credit',{n:old}):'';
-  const help=!daily && bonuses(t,state);
-  text('problem',[locked?t('locked'):'',intro,mark,daily?t('dailyRule')+' '+dailyRecord(t,data):help && t('helpNext')+': '+help].filter(Boolean).join(' '));
+  text('problem',[locked?t('locked'):'',intro,mark,daily?t('dailyRule')+' '+dailyShort(t,data):''].filter(Boolean).join(' '));
   goalList('goals',state,data.fires[selected.id]??[]);
   // One slot holds the unfinished fire, so a new one deletes it. Resume leads.
   // The other button says what it deletes.
@@ -276,7 +275,7 @@ function menu() {
   captioned('play',t(again?'startOver':'play'),
     kept && t('drops',{name:kept.fireId?t(kept.fireId):kept.day,n:kept.moves.length+1}),
     !daily && !locked && unspent(data.town,data.tool));
-  $('play').className=kept?'':'primary';
+  $('play').className=kept?'quiet':'primary';
   $('resume').className=kept?'primary':'';
   $('play').disabled=locked;
   const revision=data.revision;
@@ -284,9 +283,7 @@ function menu() {
   if (daily) savedButtons('resume',data.dailyCurrent,data.campaignCurrent,data.current);
   else savedButtons('resume',data.campaignCurrent,data.current,data.dailyCurrent);
   savedButtons('watch',data.campaignLast,data.last);
-  $('legacy').hidden=$('resumeOld').hidden && $('watchOld').hidden;
-  text('tool',t('kit')+' · '+t(state.tool));
-  $('tool').disabled=daily;
+  $('legacy').hidden=$('resumeOld').hidden && $('resumeDaily').hidden;
   $('roofs').replaceChildren();
   if (daily) roofs();
 }
@@ -342,7 +339,8 @@ function town(view='people',before) {
   achievements('milestones',t,lang(),before,data.ledger);
   showTown({t,lang:lang(),d:data,v,tab,dry,board,select,buy,settled:s?.outcome && s,show:unlocked,later,before,
     pending:Boolean(pending),over:run?.over,survived:run?.survived??0});
-  goalList('townGoals',board,data.fires[board.fireId]??[]);
+  // With evenings to spend the neighbours come first.
+  $('continue').className=v.evenings && !pending && !run?.over?'':'primary';
   $('continue').onclick=()=>{
     if (!dry && pending) load(pending,false);
     else begin(board,false,revision);
@@ -351,8 +349,6 @@ function town(view='people',before) {
   $('seasonReplay').onclick=()=>load(save(s),true);
   $(view==='people' && !before?'continue':'panel').focus?.({preventScroll:true});
 }
-$('prev').onclick=()=>{selected=campaign[selected.index-1];menu();};
-$('next').onclick=()=>{selected=campaign[selected.index+1];menu();};
 $('daily').onclick=()=>{daily=true;menu();};
 $('campaign').onclick=()=>{daily=false;menu();};
 
@@ -370,7 +366,9 @@ function preferences() {
     const row=document.createElement('p');
     row.setAttribute('role','group');
     row.setAttribute('aria-label',t(id==='tool'?'kit':id));
-    row.append(t(id==='tool'?'kit':id),document.createElement('br'));
+    const name=document.createElement('b'), choices=document.createElement('span');
+    name.textContent=t(id==='tool'?'kit':id);
+    row.append(name,choices);
     for (const [i,value] of values.entries()) {
       const b=document.createElement('button');
       b.id='pref-'+id+'-'+value;
@@ -383,9 +381,13 @@ function preferences() {
       }
       pressed(b,data[id]===value);
       b.onclick=()=>change(id,value);
-      row.append(b);
+      choices.append(b);
     }
-    if (id==='tool') row.append(document.createElement('br'),t('gearRule'));
+    if (id==='tool') {
+      const rule=document.createElement('small');
+      rule.textContent=t('gearRule');
+      row.append(rule);
+    }
     $('prefs').append(row);
   }
 }
@@ -396,7 +398,10 @@ function pause() {
   const m=mission(state.fireId);
   text('rule1',t('rule1',{n:state.sparks[7].length}));
   goalList('progress',state,data.fires[m?.id]??[]);
-  if(m && !dry && screen==='game' && !$('progress').hidden) $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
+  // The map already lists the goals of the fire it shows.
+  if (screen!=='game') $('progress').hidden=true;
+  // Where a goal counts heat or spares, say how much there is so far.
+  if(m && !dry && screen==='game' && !$('progress').hidden && m.goals.some(goal=>/^(heat|spare)/.test(goal))) $('progress').prepend(t('totals',{n:state.damage,used:state.used})+' · ');
   // What the fire screen leaves out: where this is, what wins it and what helps.
   const fire=screen==='game', helping=fire?bonuses(t,state):'';
   $('thisFire').hidden=$('barKey').hidden=!fire;
@@ -413,6 +418,7 @@ function pause() {
   $('return').focus?.({preventScroll:true});
   preferences();
   $('leave').hidden=previous!=='game';
+  $('replays').hidden=previous!=='menu' || $('watch').hidden && $('watchOld').hidden;
   text('leave',t(film?'menu':'leave'));
   text('return',t(previous==='game'?'resume':'close'));
 }
@@ -423,7 +429,7 @@ function resume() {
   else show('game');
   $('pause').focus?.({preventScroll:true});
 }
-$('pause').onclick=$('tool').onclick=pause;
+$('pause').onclick=pause;
 $('return').onclick=resume;
 $('leave').onclick=()=>{
   if (!film && !dry) rec?.end('left',{turn:pass?.next.turn??state.turn});
@@ -1114,6 +1120,8 @@ function finish() {
   achievements('honours',t,lang(),result?.before,data.ledger);
   text('dailyStreak',s.day?dailyRecord(t,data):'');
   $('lesson').hidden=dry;
+  // The village and its map are one tap away. A daily and a replay have no village to go to.
+  $('home').hidden=!s.day && !replaying;
   $('retry').hidden=dry;
   const revision=data.revision;
   // After the very first win nothing here should read as a warning.
@@ -1130,7 +1138,7 @@ function finish() {
     }
     begin(s.fireId?setup(data,mission(s.fireId),s.seed):start(s),false,revision);
   };
-  const summary=t('result',{n:6-losses(s),turns:s.turn,points:score(s)})+' · '+t('best',{n:best(s)});
+  const summary=t('result',{points:score(s)})+' · '+t('best',{n:best(s)});
   text('report',dry ? t('survived',{n:result?.survived??tonight(data,true).survived,best:data.ledger.dryBest})
     : summary);
   text('lesson',t('damage',{n:s.damage,trust:s.trust.reduce((a,b)=>a+b)*5,water:s.water*3,

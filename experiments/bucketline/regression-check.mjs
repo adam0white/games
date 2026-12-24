@@ -271,7 +271,9 @@ for (const lang of ['en','tr']) {
     let s=replay(saved().campaignCurrent);
     while (!s.outcome) s=send(a,s);
     assert.equal(a.doc.body.dataset.screen,'end');
-    assert.ok(a.get('changes').children.length>=2);
+    // Only a neighbour for whom something changed has a row.
+    const moved=sites.some(i=>saved().town.people[i].standing!==2);
+    assert.ok(!moved || !a.get('changes').hidden);
     a.click('forward');
     assert.equal(a.doc.body.dataset.screen,'town');
     for(let i=0;i<6;i++) assert.ok(a.get('neighbour'+i)['aria-label']);
@@ -472,7 +474,8 @@ test('six compact neighbour rows keep Continue above the list in both languages'
   }
   const rule=css.match(/\.neighbour\{([^}]+)\}/)[1];
   const height=Number(rule.match(/(?:^|;)height:(\d+)px/)?.[1]);
-  assert.ok(height>=43 && 6*height+5*5<=300,'six touch targets and gaps in 300px');
+  // The goals and notes around the rows are gone, so the rows may breathe.
+  assert.ok(height>=44 && 6*height+5*4<=330,'six touch targets and gaps in 330px');
   assert.match(css,/\.neighbour span\{[^}]*white-space:nowrap/);
 });
 
@@ -549,7 +552,7 @@ function winnings() {
   assert.equal(d.town.evenings,2);
   assert.deepEqual(d.town.helpers.toSorted(),[0,1,2,3,4,5]);
 }
-const setting=(p,row)=>p.get('prefs').children[row].children[3];
+const setting=(p,row)=>p.get('prefs').children[row].children[1].children[1];
 
 for (const signal of ['reject','release']) test('takeover stops actions and repairs on '+signal,async()=>{
   const locks=webLocks(signal);
@@ -621,7 +624,8 @@ test('a second page cannot advance a legacy overwrite past a pending win',async(
   const stale=saved();
   send(a,s);
   winnings();
-  a.click('home');
+  a.click('forward');
+  a.click('campaign');
   a.click('pause');
   seed({...stale,best:{pass:2001}});
   assert.equal(saved().best.buckets,undefined);
@@ -873,12 +877,11 @@ for (const [lang,t] of Object.entries(tables)) {
     a.click('resume');
     assert.deepEqual(saved().campaignCurrent,kept);
   });
-  test(lang+' goals show in the village and count live during the fire',async()=>{
+  test(lang+' goals show on the map and count live during the fire',async()=>{
     seed({fires:{buckets:[]}});
     const a=await page(lang);
     a.click('townLink');
-    assert.equal(a.get('townGoals').hidden,false);
-    assert.equal(a.get('townGoals').children.length,3);
+    assert.equal(a.get('goals').children.length,4);
     a.click('continue');
     const s=replay(saved().campaignCurrent), rows=()=>a.get('aims').children.map(el=>el.textContent);
     assert.equal(s.fireId,'pasture');
@@ -888,13 +891,8 @@ for (const [lang,t] of Object.entries(tables)) {
     const next=play(s,[]);
     assert.ok(next.damage>0);
     assert.ok(rows().includes('☆ '+t.aimHeat+': '+fill(t.aimMax,{now:next.damage,max:43})),rows().join());
-    // The village shows the board it will resume, the season has no goals.
-    a.click('pause');
-    a.click('leave');
-    a.click('townLink');
-    assert.equal(a.get('townGoals').hidden,false);
-    a.click('switchMode');
-    assert.equal(a.get('townGoals').hidden,true);
+    // The village leaves them to the map and to Pause.
+    assert.equal(a.get('townGoals'),undefined);
   });
   test(lang+' says how many ember falls remain and that they must run out',async()=>{
     const s=reach('buckets',s=>s.turn>1 && !s.heat.some(h=>h>0 && h<11) && threatened(s)>=0,best);
@@ -983,11 +981,11 @@ for (const [lang,t] of Object.entries(tables)) {
     while (!s.outcome) { a.click('fill'); s=play(s,[]); }
     const lost=sites.filter(i=>s.heat[i]===11);
     assert.ok(lost.length>=2);
-    const said=a.get('changes').children.filter(el=>el.className==='dispatch').map(el=>el.textContent);
-    const line=said.filter(text=>text.startsWith(t.lostHomes.split('{')[0]));
-    assert.equal(line.length,1,said.join());
-    for (const i of lost) assert.ok(line[0].includes(shownNames[i]));
-    assert.ok(!said.some(text=>text.startsWith(t.lostHome.split('{')[0])));
+    // One row for each, and nothing else says it again.
+    const said=a.get('changes').children.map(all).filter(line=>line.includes(t.hitHome));
+    assert.equal(said.length,lost.length,said.join());
+    for (const i of lost) assert.equal(said.filter(line=>line.includes(shownNames[i])).length,1);
+    assert.ok(!a.get('changes').children.some(el=>el.className==='dispatch'));
   });
   test(lang+' the turn stays on one line in a season and a replay',async()=>{
     seed({...veteran});
@@ -1159,11 +1157,9 @@ for (const [lang,t] of Object.entries(tables)) {
     // The ledger comes with the first badge, and only then.
     assert.equal(has(a,'tabledger'),saved().ledger.goals.length>0);
     assert.equal(a.get('switchMode').hidden,true);
-    assert.equal(all(a.get('nextWatch')),'');
     assert.equal(a.get('dailyRecord').textContent,'');
     assert.ok(!all(a.get('panel')).includes(t.watchName));
     assert.ok(!all(a.get('panel')).includes('♥'));
-    assert.equal(a.get('townGoals').children.length,3);
     assert.ok(all(a.get('continue')).includes(t.pasture));
     a.click('neighbour2');
     assert.equal(panel().find(el=>el.className==='choice'),a.get('dosit'),'the visit is the first choice');
@@ -1235,9 +1231,12 @@ for (const [lang,t] of Object.entries(tables)) {
       a.click('neighbour4');
       a.click('dosit');
       a.click('tabpeople');
-      const stated=shownTrust(), note=all(a.get('nextWatch'));
+      const stated=shownTrust();
+      // Whoever has first watch says so on their own page, and nobody else does.
+      const notes=sites.map(i=>{ a.click('neighbour'+i); const said=all(a.get('panel')); a.click('toPeople'); return said; });
       a.click('continue');
-      const s=replay(saved().campaignCurrent), lead=firstWatch(s.seed);
+      const s=replay(saved().campaignCurrent), lead=firstWatch(s.seed), note=notes[lead];
+      for (const i of sites) if (i!==lead) assert.ok(!notes[i].includes(fill(t.watchClose,{name:shownNames[i]})) && !notes[i].includes(fill(t.watchFar,{name:shownNames[i]})));
       assert.deepEqual(stated,s.trust);
       assert.equal(stated[1],2);
       // The first watch note appears only when it moved that person, and is right.
@@ -1328,12 +1327,11 @@ for (const [lang,t] of Object.entries(tables)) {
     const on=prepared(villageState({works:['well','bell']}),10).works[0], off=on==='well'?'bell':'well';
     assert.ok(all(two.get('do'+on)).includes(t.activeWork));
     assert.equal(two.get('do'+on).className,'built');
-    assert.ok(all(two.get('do'+off)).includes(t.waitingWork));
+    assert.ok(all(two.get('do'+off)).includes(t.builtWork));
+    assert.ok(!all(two.get('do'+off)).includes(t.activeWork));
     assert.notEqual(two.get('do'+off).className,'built');
     assert.doesNotMatch(all(two.get('do'+off)),/✓/);
     assert.ok(all(two.get('panel')).includes(fill(t.workTurns,{name:t[on+'Built']})));
-    two.click('tabpeople');
-    assert.ok(all(two.get('nextWatch')).includes(t[on+'Built']));
     const full=await at({works:['well'],favours:[0,1]});
     assert.ok(all(full.get('panel')).includes(t.workFull));
     const gearOn=await at({works:['well']},{tool:'tank'});
@@ -1372,7 +1370,8 @@ for (const [lang,t] of Object.entries(tables)) {
     a.click('play');
     let s=replay(saved().campaignCurrent);
     while (!s.outcome) s=send(a,s);
-    a.click('home');
+    a.click('forward');
+    a.click('campaign');
     assert.equal(a.get('fire1')['aria-pressed'],'true');
     seed({...veteran,campaignCurrent:save(play(start({fireId:'orchard',seed:3}),[]))});
     const b=await page(lang);
@@ -1409,11 +1408,10 @@ for (const [lang,t] of Object.entries(tables)) {
     seed({fires:{buckets:[]},town:{evenings:1,favours:[0]}});
     const a=await page(lang);
     a.click('townLink');
-    assert.ok(all(a.get('nextWatch')).includes(t.helpNext+': Ada: '+t.favour));
+    assert.ok(all(a.get('neighbour0')).includes(t.favour));
     a.click('tabledger');
     assert.ok(all(a.get('panel')).includes(t.noStories));
     a.click('campaign');
-    assert.ok(a.get('problem').textContent.includes(t.helpNext+': '));
     a.click('pause');
     for (const [i,id] of gear.entries()) {
       const b=a.get('pref-tool-'+id);
@@ -1956,12 +1954,10 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.equal(shownFires(a),3);
     assert.ok(all(a.get('map')).includes(t.moreFires));
     assert.equal(a.get('goals').hidden,true);
-    a.click('next'); a.click('next');
-    assert.equal(a.get('next').disabled,true);
+    a.click('fire2');
     assert.equal(a.get('goals').hidden,false);
     a.click('fire0');
     a.click('townLink');
-    assert.equal(a.get('townGoals').hidden,true);
     a.click('continue');
     a.click('pause');
     assert.equal(a.get('progress').hidden,true);
@@ -1986,7 +1982,8 @@ for (const [lang,t] of Object.entries(tables)) {
     assert.ok(missed.includes(stars+'/3'));
     assert.ok(missed.includes(fill(t.missHeat,{now:s.damage,n:23})),missed);
     assert.ok(missed.includes(fill(t.missTrust,{name:'Ada',now:s.trust[0]})),missed);
-    b.click('home');
+    b.click('forward');
+    b.click('campaign');
     assert.equal(shownFires(b),15);
     assert.equal(b.get('goals').hidden,false);
     // Older saves keep the goals on the menu.

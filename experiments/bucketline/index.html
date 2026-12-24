@@ -38,11 +38,10 @@
   </div>
   <section id="menu">
     <div id="map"></div>
-    <div class="row"><button id="prev" data-i18n-aria="prev">‹</button><b id="where"></b><button id="next" data-i18n-aria="next">›</button></div>
+    <h2 id="where"></h2>
     <p id="problem"></p><div id="goals"></div>
-    <div class="row"><button id="resume" data-i18n="resume"></button><button id="play" class="primary"></button></div>
-    <div class="row"><button id="tool"></button><button id="watch" data-i18n="watch"></button></div>
-    <div class="row" id="legacy" hidden><button id="resumeOld"></button><button id="resumeDaily"></button><button id="watchOld"></button></div>
+    <div id="go"><button id="resume" data-i18n="resume"></button><button id="play" class="primary"></button></div>
+    <div class="row" id="legacy"><button id="resumeOld"></button><button id="resumeDaily"></button></div>
     <div id="notice"></div>
     <footer id="more"></footer>
   </section>
@@ -51,10 +50,8 @@
     <div id="milestones" role="status"></div>
     <h2 id="budget" role="status"></h2>
     <button id="continue" class="primary"></button>
-    <div id="townGoals" hidden></div>
     <div class="row" id="tabs"></div>
     <div id="panel" role="region" tabindex="-1"></div>
-    <p id="nextWatch"></p>
     <button id="switchMode"></button>
     <button id="seasonReplay" data-i18n="watch" hidden></button>
     <p id="dailyRecord"></p>
@@ -88,22 +85,24 @@
     <div id="prefs"></div>
     <button id="music"></button>
     <div id="record"></div>
+    <div class="row" id="replays"><button id="watch"></button><button id="watchOld"></button></div>
     <button id="leave" data-i18n="leave"></button>
-    <h2 data-i18n="rules"></h2>
-    <div id="special"></div>
-    <p id="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p>
+    <details id="how">
+      <summary data-i18n="rules"></summary>
+      <div id="special"></div>
+      <p id="rule1"></p><p data-i18n="rule2"></p><p data-i18n="rule3"></p><p data-i18n="rule4"></p><p data-i18n="closeRule"></p>
+    </details>
   </section>
   <section id="end">
     <h2 id="outcome" tabindex="-1"></h2>
-    <p id="report"></p>
     <div id="results"></div>
     <div id="dailyStreak"></div>
-    <div class="row"><button id="retry" data-i18n="retry"></button><button id="forward" class="primary" data-i18n="town"></button></div>
+    <div id="after"><button id="forward" class="primary" data-i18n="town"></button><button id="retry" data-i18n="retry"></button></div>
     <div id="honours"></div>
     <div id="changes"></div>
-    <p id="lesson"></p>
     <b id="award"></b>
-    <div class="row"><button id="review" data-i18n="review"></button><button id="home" data-i18n="menu"></button></div>
+    <details id="points"><summary id="report"></summary><p id="lesson"></p></details>
+    <div class="row" id="last"><button id="review" data-i18n="review"></button><button id="home" data-i18n="menu"></button></div>
     <div id="tomorrow"></div>
     <footer id="moreEnd"></footer>
   </section>

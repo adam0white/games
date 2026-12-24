@@ -33,6 +33,15 @@ Two players who had never seen the game (agents, still pictures, one English and
 - The check “Daily Play leaves both…” failed on 2026-12-24 because that day’s fire is lost after two rests. It now runs on a fixed day.
 - `farSparks` never came up on 15 fires × 29 seeds, because embers come at least every second turn.
 
+### The other screens follow · 2026-12-23
+
+Only what can be pressed has an edge, and one amber button leads each screen. Nothing is said twice.
+
+- **Map.** The three goals are listed here and in Pause during a fire, and no longer in the village. Stars show only on won fires. A dim number is locked. Gear and replays live in Settings.
+- **Village.** A neighbour's row has a name, a line, trust and one tag. Closeness is on their page and in the row's spoken label. One hint a visit, in this order: a new part, trust in a saved fire, evenings to spend, a free thank-you. The first watch explains its trust on its own page. What a neighbour cannot be offered now is left out. The main button is amber when no evening is left.
+- **Result.** "Back in the village" has one row for each neighbour whose home, goat, trust or closeness changed, and is absent when nothing did. Points and the river count fold away.
+- **Settings.** In a fire it opens with the place, what wins and the goals. The rules fold under "How it works".
+
 ## Presentation · round three
 
 The six faces use fixed SVG parts. `moments.js` replays the saved orders for mood and dispatch events. A preview never changes a face. `words.js` pairs each line with HF’s actual offer and reason in English and Turkish.
