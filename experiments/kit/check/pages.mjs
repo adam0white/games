@@ -2063,7 +2063,7 @@ export const pageRuns = {
     })), true, 'the river tile shows its art');
     assert.deepEqual(await page.$$eval('.dailies .daily.done', ds => ds.map(d => [d.querySelector('.status').textContent, !!d.querySelector('.mark')])), [['812 points', true], ['75 wheat', true]], 'a daily done says what was done, with its ✓');
     assert.equal(await page.locator('.dailies .daily:not(.done) .mark').count(), 0, 'no empty check circles'); assert.deepEqual([await page.locator('.dailies .daily:not(.done) .brings').count(), await page.locator('.dailies .daily.done .brings').count()], [6, 0], 'one not played shows the food it brings');
-    assert.match(await page.getAttribute('.dailies [data-slug="vine"]', 'aria-label'), /No result saved today$/, 'and one not done says so to a screen reader');
+    assert.match(await page.getAttribute('.dailies [data-slug="vine"]', 'aria-label'), /Not done yet today$/, 'and one not done says so to a screen reader');
     assert.ok((await page.$$eval('.dailies .daily:not(.locked) a', as => as.map(a => a.getAttribute('href')))).every(href => href.endsWith('?daily=1')), 'each unlocked tile opens its own daily');
     assert.equal(await page.textContent('#dayDone'), '2 of 8 done');
     // The page's day is the UTC day; the games on the phone's own midnight are named once.

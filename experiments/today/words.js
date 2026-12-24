@@ -12,7 +12,7 @@ export const TABLES = {
     // The page's day is the UTC day; the games that follow the phone's own midnight are named once (today.js drawNewAt).
     dayUtc: '{date} (UTC)', invite: 'Everyone gets the same daily games today. Lantern and Seed Sling have a shared board.', boardsLink: "See today's scores",
     newLocal: '{names} follows your phone’s midnight instead.', newLocalMany: '{names} follow your phone’s midnight instead.',
-    done: 'Done today', notYet: 'No result saved today', best: 'Your best today: {v}',
+    done: 'Done today', notYet: 'Not done yet today', best: 'Your best today: {v}',
     locked_grapevine: 'Clear village {n}', locked_harvest: 'Clear day 1 first',
     riverBest: 'Top shared: {s}', riverPar: 'Bot par: {s}',
     // A table with no person on it yet: an open table, said plainly (no count of nobody).
@@ -66,7 +66,7 @@ export const TABLES = {
     visitor_ant: 'Bir karınca. Selam ver', visitor_duck: 'Bir ördek. Selam ver', visitor_hedgehog: 'Bir kirpi. Selam ver', visitor_firefly: 'Bir ateş böceği. Selam ver', visitor_magpie: 'Bir saksağan. Selam ver',
     dayUtc: '{date} (UTC)', invite: 'Bugün herkes aynı günlük oyunları oynuyor. Fener ve Tohum Sapanı için ortak bir tablo var.', boardsLink: 'Bugünün puanlarına bak',
     newLocal: '{names} ise telefonundaki gece yarısında değişir.', newLocalMany: '{names} ise telefonundaki gece yarısında değişir.',
-    done: 'Bugün oynandı', notYet: 'Bugün sonuç kaydedilmedi', best: 'Bugünkü en iyin: {v}',
+    done: 'Bugün oynandı', notYet: 'Bugün henüz tamamlanmadı', best: 'Bugünkü en iyin: {v}',
     locked_grapevine: '{n}. köyü geç', locked_harvest: 'Önce 1. günü geç',
     riverBest: 'Paylaşılan en iyi: {s}', riverPar: 'Bot hedefi: {s}',
     first: 'Bugün açık: adını buraya yazmak için bir skor paylaş.', firstBoard: 'Açık: adını buraya yazmak için bir skor paylaş.',

@@ -56,7 +56,7 @@ function dailyTile(d) {
   const a = el(document, 'a', 'go'); a.setAttribute('href', hrefOf(d)); a.dataset.slug = d.slug;
   const text = el(document, 'span', 'text');
   text.append(el(document, 'b', 'what', t('d_' + d.slug)), el(document, 'span', 'game', gameName(d.slug, lang())));
-  // On the picture: what was done, or when a locked one opens. "No result saved" needs no words on a picture to press.
+  // On the picture: what was done, or when a locked one opens. "Not done yet" needs no words on a picture to press.
   const said = d.locked ? statusOf(d) : d.done ? (d.best ? t(d.best[0], { n: num(d.best[1]) }) : t('done')) : '';
   if (said) text.append(el(document, 'span', 'status', said));
   if (d.slug === 'lantern' && !d.done) text.append(el(document, 'span', 'river-stat'));

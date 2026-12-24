@@ -85,8 +85,8 @@ export function badges(store, now, { progress = [], endings = [], lang = 'en', e
   add('library', begun, stories.length, ['Bookshelf', 'Begin every story game.'], ['Kitaplık', 'Tüm hikâye oyunlarına başla.']);
 
   add('dish', best, 1, ['First bite', 'Play a daily.'], ['İlk lokma', 'Bir günlük oyun oyna.']);
-  add('dishes', best, 3, ['Three courses', 'Play 3 dailies in one day.'], ['Üç çeşit', 'Aynı gün 3 günlük oyun oyna.']);
-  add('feast', dishes, open, ['Full feast', 'Play all open dailies in one day.'], ['Ziyafet', 'Aynı gün açık olan tüm günlük oyunları oyna.']);
+  add('dishes', best, 3, ['Three courses', 'Fill 3 daily plates in one day: a win or a score above zero.'], ['Üç çeşit', 'Aynı gün 3 günlük tabağı doldur: kazan ya da sıfırdan fazla puan al.']);
+  add('feast', dishes, open, ['Full feast', 'Fill the plate of every open daily in one day.'], ['Ziyafet', 'Aynı gün açık olan tüm günlük oyunların tabağını doldur.']);
   add('visit-3', visit, 3, ['Little flame', 'Visit Picnic 3 days in a row.'], ['Küçük alev', '3 gün üst üste Piknik’e uğra.']);
   add('visit-7', visit, 7, ['Campfire', 'Visit Picnic 7 days in a row.'], ['Kamp ateşi', '7 gün üst üste Piknik’e uğra.']);
   add('visit-30', visit, 30, ['Beacon', 'Visit Picnic 30 days in a row.'], ['Deniz feneri', '30 gün üst üste Piknik’e uğra.']);

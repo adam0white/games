@@ -130,8 +130,8 @@ test('every word is in English and Turkish', () => {
 });
 
 test('the daily status describes a missing result even when the player has played', () => {
-  assert.equal(TABLES.en.notYet, 'No result saved today');
-  assert.equal(TABLES.tr.notYet, 'Bugün sonuç kaydedilmedi');
+  assert.equal(TABLES.en.notYet, 'Not done yet today');
+  assert.equal(TABLES.tr.notYet, 'Bugün henüz tamamlanmadı');
 });
 
 test('each daily reads its game’s own save format', () => {

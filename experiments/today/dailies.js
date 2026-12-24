@@ -7,7 +7,7 @@
 // A save in a format a reader does not know reads as not played; a reader never throws (today() catches).
 //
 // One rule for a filled plate (playtest, 2026-12-23): the daily gave a result, which is a win or a score above zero. A run left
-// untouched fills none. `done` says that; `days` still lists every day with a run, because a sticker is given for playing.
+// untouched fills none, except in Lantern, where the boat drifts and scores by itself. `done` says that; `days` still lists every day with a run, because a sticker is given for playing.
 // Read, and what is written there:
 //   lantern     lantern-daily { d, s }: this phone's best on Today's river, written at the end of any daily run (index.html 1112)
 //   grapevine   grapevine-save .daily { <local day>: stars }: villages solved on their own day; locked until village 25 (DAILY_AT)

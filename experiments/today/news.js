@@ -96,7 +96,7 @@ export const NEWS = [
     text: { en: 'One garden for everyone each day, with three labelled bots to beat.', tr: 'Her gün herkese aynı bahçe, geçmen için etiketli üç bot.' } },
   { id: 'clubs', at: '2026-12-01T02:48:22Z', pr: 564, href: '/party/#clubs',
     title: { en: "Friends' clubs", tr: 'Arkadaş kulüpleri' },
-    text: { en: 'Make a small board for your friends on the Today page and send them the link.', tr: 'Bugün sayfasında arkadaşların için küçük bir tablo aç, bağlantıyı gönder.' } },
+    text: { en: 'Make a small board for your friends on the Party page and send them the link.', tr: 'Parti sayfasında arkadaşların için küçük bir tablo aç, bağlantıyı gönder.' } },
   { id: 'share-cards', at: '2026-12-01T02:37:36Z', pr: 571, href: '/party/#tables',
     title: { en: 'Share your day', tr: 'Gününü paylaş' },
     text: { en: 'A finished daily now makes a spoiler-free card you can share.', tr: 'Biten bir günlük oyun artık sürprizi bozmayan, paylaşılabilir bir kart veriyor.' } },
