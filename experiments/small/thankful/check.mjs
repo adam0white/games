@@ -118,6 +118,7 @@ async function recording(name,engine,device,base){
  // The notice says that typed words are not recorded, and so does the card they are typed on, in the page's language.
  for(const [l,notice,card] of [['en',/words you type are not recorded\./,/does not record them/],['tr',/Yazdığın kelimeler bu kayda girmez\./,/kaydına girmez/]]){
   await page.locator('#settings').tap();if(await page.evaluate(()=>document.documentElement.lang)!==l)await page.locator('#lang').tap();await page.locator('#settingsCard .close').tap();
+  if(await page.locator('.lab-notice-more').first().getAttribute('aria-expanded')!=='true')await page.locator('.lab-notice-more').first().tap(); // one line until it is opened
   await page.waitForFunction(s=>new RegExp(s).test(document.querySelector('.lab-notice').innerText),notice.source);
   await page.locator('[data-kind="spark"]').tap();assert.match(await page.locator('#wordsKept').innerText(),card);
   assert.ok(await page.evaluate(()=>{const r=document.querySelector('#wordForm').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}),`${l}: the words card fits the screen`);

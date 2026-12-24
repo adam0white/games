@@ -652,7 +652,9 @@ export function lab(game, options = {}) {
       s.className = 'lab-notice-more'; s.style.textDecoration = 'none'; s.setAttribute('aria-expanded', String(open));
       s.textContent = say(off ? 'stuck' : on ? (quiet ? 'mini' : 'chip') : 'isOff') + (open ? ' ▾' : ' ▸');
       s.onclick = () => { p.dataset.open = open ? '0' : '1'; drawStyled(p); };
-      more.textContent = off ? ' ' : ' ' + say('more') + ' '; more.hidden = !open;
+      // The page's own sentence (Thankful Garden: typed words are not recorded) belongs to the full words in every style.
+      const also = typeof options.also === 'function' ? options.also() + ' ' : '';
+      more.textContent = (off ? ' ' : ' ' + say('more') + ' ') + also; more.hidden = !open;
       const b = linkButton(); b.textContent = say(on ? 'off' : 'on'); b.onclick = () => turn(!allowed());
       if (quiet) p.style.opacity = open ? (style === 'b' ? '1' : '.8') : '.6';
       p.replaceChildren(s, more, ...(open ? [privacyLink(), dot, b] : quiet ? [] : [dot, b]));
