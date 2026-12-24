@@ -1267,7 +1267,8 @@ async function checkPractice(page, url) {
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press('Enter');
   await at(1);
-  assert.match(await page.textContent('#coachText'), /right arrow/, 'the coach names keys to a keyboard player');
+  // The coach keeps the step's text one frame behind the step itself.
+  await page.waitForFunction(() => /right arrow/.test(document.querySelector('#coachText').textContent), null, { timeout: 8000 }); // the coach names keys to a keyboard player
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
   await at(2);
   await page.keyboard.press('1');
@@ -1278,7 +1279,10 @@ async function checkPractice(page, url) {
   assert.equal((await at(5)).book.armed, false, 'Enter on OK does not take up the stamp');
   await page.keyboard.press('2');
   await at(6);
-  await page.keyboard.press('Enter');
+  // Held down: the second press is a key repeat.
+  await page.keyboard.down('Enter');
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
   assert.equal((await at(7)).book.armed, false, 'one Enter goes on or takes up the stamp, never both');
   await page.keyboard.press('Enter');
   assert.equal((await state(page)).book.armed, true);
