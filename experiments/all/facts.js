@@ -25,7 +25,7 @@ export const FACTS = {
   fox: { focus: 45, facts: ['idle', 'paperTheatre'], keys: true, enOnly: true, tr: 'Kâğıt bir ayla masal anlat, alkış kazandıkça kendi tiyatronu büyüt.' },
   // The story games: what sets them apart is the people, who are simulated and can refuse.
   murmur: { focus: 58, facts: ['sayNo'], enOnly: true, tr: 'Dilan’ın ya da Halil’in zihnindeki ses ol. Sen öner, o karar versin.' },
-  stairwell: { focus: 42, facts: ['sayNo'], enOnly: true, tr: 'Siparişleri kapılara bırak, sakinlerin oylarını kazan ve kapıcı ikramiyesini al.' },
+  stairwell: { focus: 42, facts: ['sayNo'], enOnly: true, tr: 'Siparişleri kapılara bırak, oyları topla, kapıcı ikramiyesini al.' },
   watch: { focus: 40, facts: ['sayNo'], enOnly: true, tr: 'Sur içindeki köyü korumak için akşam nöbetçi seç, gece feneri taşı.' },
   pass: { focus: 34, facts: ['sayNo'], enOnly: true, tr: 'Teyzenin mutfağında işleri dağıt ve banka borcunu ödeyecek para kazan.' },
   glance: { focus: 25, facts: ['sayNo'], enOnly: true, tr: 'Görevlilerin raporlarını oku ve barajdan ne kadar su bırakacağına karar ver.' },

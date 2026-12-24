@@ -105,6 +105,8 @@ test('2: no step reads as a name and a multiplier, at any stretch, Finer steps o
   const ice = c => Sh.stepName(M, 'ice', c, 'en', tr('en'));
   assert.deepEqual(['sure', 'sure2', 'sure3', 'sure4'].map(ice), ['Sure', 'Sure+', 'Sure++', 'Sure+++']);
   assert.deepEqual(['tame', 'tame2'].map(c => Sh.stepName(M, 'skittish', c, 'tr', tr('tr'))), ['Uysal', 'Uysal+']);
+  assert.deepEqual(['tr', 'en'].map(l => Sh.stepName(M, 'restless', '40', l, tr(l))), ['%40', '40%'], 'a percent step in each language');
+  assert.equal(Sh.sayPct('−6%', 'tr'), '−%6');
   assert.notEqual(Sh.stepName(M, 'skittish', 'x1', 'en', tr('en')), Sh.stepName(M, 'skittish', 'd0.3', 'en', tr('en')), 'Ember nerve: the default and d0.3 read differently');
   assert.equal(Sh.chipName(M, 'drought', 'x5.7~x5.4', 'en', tr('en')), '×5.7–5.4');
   assert.doesNotMatch(Sh.stepName.toString() + page, /realLabel/, 'no struck "listed" label');
