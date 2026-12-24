@@ -161,7 +161,10 @@ test('other games keep every entry byte for byte from the pre-Ant builder', asyn
       assert.deepEqual(entries(current), files, `${slug} ${portal}`);
       for (const file of files) {
         if (statSync(join(old, file)).isDirectory()) continue;
-        assert.ok(readFileSync(join(old, file)).equals(readFileSync(join(current, file))), `${slug} ${portal} ${file}`);
+        let now = readFileSync(join(current, file));
+        // The one change since: a game's other pages set PORTAL too (2026-12-24; the test for Cinderhill's pages is below).
+        if (file.endsWith('.html') && file !== 'index.html') now = Buffer.from(now.toString('utf8').replace(`<script>window.PORTAL = "${portal}";</script>\n`, ''));
+        assert.ok(readFileSync(join(old, file)).equals(now), `${slug} ${portal} ${file}`);
       }
     }
   }
@@ -211,6 +214,22 @@ test('cinderhill: the copy has no friends\' rooms, which need this site', () => 
     const main = readFileSync(join(made.out, 'war', 'main.js'), 'utf8');
     assert.match(main, /if \(PORTAL\) \$\('friends'\)\?\.remove\(\);\nconst NET = PORTAL \? '' :/, 'no room block and no room from the address');
     assert.match(main, /\} else if \(!PORTAL\) \{\n  \$\('roomVs'\)/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('cinderhill: every page with a script knows it runs on a portal before the script starts', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'portal-'));
+  try {
+    const made = build({ slug: 'cinderhill', portal: 'strict', out: join(dir, 'cinderhill') });
+    const pages = readdirSync(made.out, { recursive: true }).filter(f => f.endsWith('.html'));
+    assert.ok(pages.includes('painter.html') && pages.includes(join('game', 'index.html')), pages.join());
+    for (const f of pages) {
+      const page = readFileSync(join(made.out, f), 'utf8'), first = page.search(/<script[\s>]/);
+      if (first < 0) continue;
+      const set = page.indexOf('<script>window.PORTAL = "strict";</script>'), module = page.search(/<script type="module"/);
+      assert.ok(set >= 0 && (module < 0 || set < module), `${f} sets PORTAL before its modules, so nothing is recorded`);
+      assert.doesNotMatch(page, /\/notes\/button\.js/, f);
+    }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

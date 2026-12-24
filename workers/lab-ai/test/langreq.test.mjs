@@ -24,7 +24,7 @@ const read = env => call(env, req(null, { method: 'GET', origin: null }));
 const ok = (lang, extra = {}) => ({ lang, page: 'ant-promotion', cur: 'en', ...extra });
 
 test('a typed name maps to a language code in English, Turkish or the language itself, else other', () => {
-  for (const [name, code] of [['Spanish', 'es'], ['español', 'es'], ['İspanyolca', 'es'], ['ispanyolca', 'es'], ['  GERMAN ', 'de'], ['Almanca', 'de'], ['Deutsch', 'de'], ['fr', 'other'], ['no', 'other'], ['Kürtçe', 'ku'], ['日本語', 'ja'], ['Farsça', 'fa'], ['Klingon', 'other'], ['<script>', 'other']]) assert.equal(langCode(name), code, name);
+  for (const [name, code] of [['Spanish', 'es'], ['español', 'es'], ['İspanyolca', 'es'], ['ispanyolca', 'es'], ['  GERMAN ', 'de'], ['Almanca', 'de'], ['Deutsch', 'de'], ['fr', 'other'], ['no', 'other'], ['Kürtçe', 'ku'], ['日本語', 'ja'], ['Farsça', 'fa'], ['Tamil', 'ta'], ['தமிழ்', 'ta'], ['Malayalam', 'ml'], ['മലയാളം', 'ml'], ['Klingon', 'other'], ['<script>', 'other']]) assert.equal(langCode(name), code, name);
 });
 
 test('only lang, page and cur are accepted, each checked', () => {
@@ -37,9 +37,9 @@ test('only lang, page and cur are accepted, each checked', () => {
 
 test('a request is counted by code; the typed text is stored nowhere', async () => {
   const env = fakeEnv();
-  assert.deepEqual(await call(env, req(ok('Español'))), { status: 200, body: { ok: true } });
+  assert.deepEqual(await call(env, req(ok('Español'))), { status: 200, body: { ok: true, known: true } });
   assert.equal((await call(env, req(ok('spanish', { cur: 'tr', page: '' })), DAY)).status, 200);
-  assert.equal((await call(env, req(ok('My secret name 123'), { ip: '198.51.100.7' }))).status, 200);
+  assert.deepEqual(await call(env, req(ok('My secret name 123'), { ip: '198.51.100.7' })), { status: 200, body: { ok: true, known: false } }, 'the form can ask for another spelling');
   const { status, body } = await read(env);
   assert.equal(status, 200);
   assert.deepEqual(body.langs, { es: 2, other: 1 });

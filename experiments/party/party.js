@@ -8,7 +8,7 @@ import { read, readJson, writeJson } from '/kit/save.js';
 import { TABLES } from '/today/words.js';
 import { PARTY, tablesWords } from './words.js';
 import { utcDay, myBests, withLang } from '/today/dailies.js';
-import { model, fetchPulse, renderBoard, renderFeed, el } from '/today/pulse.js';
+import { model, fetchPulse, scoreRefresh, onScoreReturn, renderBoard, renderFeed, el } from '/today/pulse.js';
 import { NEWS } from '/today/news.js';
 import { startClubs } from '/today/clubs.js';
 import { artFrame, fillArt } from '/today/art.js';
@@ -190,8 +190,9 @@ const room = rooms({ room: 'party', lang, pick: code => {
   const url = new URL(location.href); if (url.searchParams.has('lang')) { url.searchParams.delete('lang'); history.replaceState(history.state, '', url); }
   draw();
 } });
-const loadPulse = () => fetchPulse().then(p => {
-  pulse = p ? model(p) : null; pulseState = pulse ? 'on' : 'off';
+const loadPulse = scoreRefresh(() => fetchPulse(), p => {
+  // A failed read keeps the tables already shown, if they are today's.
+  pulse = p ? model(p) : pulse?.day === utcDay() ? pulse : null; pulseState = pulse ? 'on' : 'off';
   drawPulse(); tablesLine(); clubs?.setPulse?.(pulse);
 });
 const readDevice = () => {
@@ -200,14 +201,15 @@ const readDevice = () => {
     if (saves.join() !== storySaves.join()) { storySaves = saves; drawBook(); }
   });
 };
-// Back from a game, or the page shown again: the saves may have changed, and past midnight UTC the tables are a new day's.
+// Back from a game, the page shown again or the connection back: the saves and today's tables may have changed, and past
+// midnight UTC the tables are a new day's.
 function refresh() {
   readDevice(); draw();
-  if (pulse?.day && pulse.day !== utcDay()) { pulse = null; pulseState = 'waiting'; drawPulse(); tablesLine(); loadPulse(); }
+  if (pulse?.day && pulse.day !== utcDay()) { pulse = null; pulseState = 'waiting'; drawPulse(); tablesLine(); }
+  loadPulse();
 }
-addEventListener('pageshow', e => { if (e.persisted) refresh(); });
+onScoreReturn(document, refresh);
 document.addEventListener('hub:played', () => refresh());
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 // Left open past midnight UTC, the page moves to the new day by itself, as Today does.
 let shownDay = utcDay();
 setInterval(() => { if (utcDay() !== shownDay) { shownDay = utcDay(); refresh(); } }, 30e3);

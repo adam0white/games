@@ -413,7 +413,8 @@ bots on the river), no new paid service (one more instance of an existing Durabl
 The language button's "+" (`experiments/kit/lang.js`) opens a small form: a language name and Send. The page posts
 `POST /lab-api/lang-request` with JSON `{ "lang": "<typed name, 1-40 characters>", "page": "<first path segment, '' for the root>", "cur": "en" | "tr" }`
 and nothing else. `src/langreq.mjs` maps the name to a language code (English, Turkish and native names, case and accents ignored;
-anything else is `other`) and adds one to a count per (code, page, cur). **The typed text is not stored, logged or returned.**
+anything else is `other`) and adds one to a count per (code, page, cur). The answer is
+`{ ok: true, known }`; `known: false` (the name is `other`) makes the form ask for another spelling. **The typed text is not stored, logged or returned.**
 `GET /lab-api/lang-request` answers `{ total, langs: { "<code>": n }, rows: [{ code, page, cur, n }] }`, most asked first,
 cached 60 seconds. Storage: the `DailyCounter` class, instance `lang-requests`, tables `lang_counts` and `lang_day` (for the
 current UTC day only, a hash of day and address with its count). Limits: `PER_IP` under `lang:`; 5 counted requests per

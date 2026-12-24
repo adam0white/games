@@ -40,6 +40,12 @@ export const LANGUAGES = {
   th: ['thai', 'tayca', 'ไทย'], tk: ['turkmen', 'türkmence', 'türkmençe'], tl: ['tagalog', 'filipino', 'tagalogca'],
   tr: ['turkish', 'türkçe'], uk: ['ukrainian', 'ukraynaca', 'українська'], ur: ['urdu', 'urduca', 'اردو'],
   uz: ['uzbek', 'özbekçe', 'oʻzbekcha', 'ozbekcha'], vi: ['vietnamese', 'vietnamca', 'tiếng việt'],
+  gu: ['gujarati', 'guceratça', 'ગુજરાતી'], kn: ['kannada', 'kannadaca', 'ಕನ್ನಡ'], ml: ['malayalam', 'malayalamca', 'മലയാളം'],
+  mr: ['marathi', 'marathice', 'मराठी'], ne: ['nepali', 'nepalce', 'नेपाली'], pa: ['punjabi', 'panjabi', 'pencapça', 'ਪੰਜਾਬੀ', 'پنجابی'],
+  si: ['sinhala', 'sinhalese', 'seylanca', 'සිංහල'], ta: ['tamil', 'tamilce', 'தமிழ்'], te: ['telugu', 'teluguca', 'తెలుగు'],
+  ps: ['pashto', 'peştuca', 'پښتو'], so: ['somali', 'somalice', 'soomaali'], am: ['amharic', 'amharca', 'አማርኛ'],
+  sk: ['slovak', 'slovakça', 'slovenčina'], sl: ['slovenian', 'slovene', 'slovence', 'slovenščina'], mk: ['macedonian', 'makedonca', 'македонски'],
+  lt: ['lithuanian', 'litvanca', 'lietuvių'], lv: ['latvian', 'letonca', 'latviešu'], et: ['estonian', 'estonca', 'eesti'], is: ['icelandic', 'izlandaca', 'İzlandaca', 'íslenska'],
   zh: ['chinese', 'mandarin', 'çince', 'Çince', '中文', '汉语', '漢語', '普通话'],
 };
 const fold = s => String(s).normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en').replace(/ı/g, 'i').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -131,5 +137,6 @@ export async function handleLangRequest(request, env, ctx = { waitUntil() {} }, 
   let out;
   try { out = await store().langAdd(q, day, await addressTag('lang', day, request)); } catch (error) { console.error(error); return json(503, { error: 'store' }, origin); }
   if (out.counted && cache) ctx.waitUntil(cache.delete(cacheKey()));
-  return json(200, { ok: true }, origin);
+  // known: false lets the form ask for another spelling instead of thanking for a name nobody can read back.
+  return json(200, { ok: true, known: q.code !== 'other' }, origin);
 }

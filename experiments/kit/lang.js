@@ -30,8 +30,8 @@ export function langLabel(button, cur, { globe = true } = {}) {
 }
 
 const WORDS = {
-  en: { ask: 'Request another language', title: 'Which language should we add?', field: 'Language', send: 'Send', cancel: 'Close', thanks: 'Thanks, noted.', fail: 'Could not send. Try again later.', hint: 'Only the language is counted, with this page and the language it is in now. To limit repeats, a scrambled form of your address is kept until midnight UTC.', discord: 'Tell us more about the language on Discord' },
-  tr: { ask: 'Başka bir dil iste', title: 'Hangi dili ekleyelim?', field: 'Dil', send: 'Gönder', cancel: 'Kapat', thanks: 'Teşekkürler, not edildi.', fail: 'Gönderilemedi. Sonra yeniden dene.', hint: 'Yalnızca dil, bu sayfa ve sayfanın şu anki diliyle birlikte sayılır. Tekrarları sınırlamak için adresinin karıştırılmış bir biçimi UTC gece yarısına kadar tutulur.', discord: "Discord'da bu dil hakkında daha çok şey anlat" },
+  en: { ask: 'Request another language', title: 'Which language should we add?', field: 'Language', send: 'Send', cancel: 'Close', thanks: 'Thanks, noted.', unknown: 'We do not know that name. Check the spelling, or try its English name.', fail: 'Could not send. Try again later.', hint: 'Only the language is counted, with this page and the language it is in now. To limit repeats, a scrambled form of your address is kept until midnight UTC.', discord: 'Tell us more about the language on Discord' },
+  tr: { ask: 'Başka bir dil iste', title: 'Hangi dili ekleyelim?', field: 'Dil', send: 'Gönder', cancel: 'Kapat', thanks: 'Teşekkürler, not edildi.', unknown: 'Bu adı tanıyamadık. Yazımını denetle ya da Türkçe adını dene.', fail: 'Gönderilemedi. Sonra yeniden dene.', hint: 'Yalnızca dil, bu sayfa ve sayfanın şu anki diliyle birlikte sayılır. Tekrarları sınırlamak için adresinin karıştırılmış bir biçimi UTC gece yarısına kadar tutulur.', discord: "Discord'da bu dil hakkında daha çok şey anlat" },
 };
 // Suggestions for the field, in the page's language. Any other name may be typed.
 const COMMON = {
@@ -91,13 +91,15 @@ export function langAsk(button, { lang = () => document.documentElement.lang, se
       const name = input.value.trim().slice(0, 40);
       if (!name) { input.focus(); return; }
       submit.disabled = true; status.textContent = '';
-      let ok = false;
+      let ok = false, known = true;
       try {
         const res = await send(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: name, page: pageOf(), cur }) });
         ok = res.ok;
+        if (ok) known = (await res.json().catch(() => null))?.known !== false;
       } catch { /* shown below */ }
       if (!dialog) return;
-      if (ok) { status.textContent = w.thanks; input.value = ''; input.disabled = true; submit.hidden = true; $('.close').focus(); }
+      if (ok && !known) { status.textContent = w.unknown; submit.disabled = false; input.focus(); input.select(); }
+      else if (ok) { status.textContent = w.thanks; input.value = ''; input.disabled = true; submit.hidden = true; $('.close').focus(); }
       else { status.textContent = w.fail; submit.disabled = false; }
     });
     document.body.append(dialog);
