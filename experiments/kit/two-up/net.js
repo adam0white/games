@@ -53,7 +53,7 @@ export async function rooms() {
       if (res.status !== 101) { end(1006, false); return; }
       server = res.webSocket.server; object = (isTable ? env.TABLE : env.ROOM).kept.get(new URL(request.url).pathname.split('/').slice(-2).join('/'));
       page.open();
-      server.attach({ message: text => later(() => { if (!over) page.message(text); }), close: code => later(() => end(code, true)) });
+      server.attach({ message: text => later(() => { if (!over) page.message(text); }), close: code => later(() => { end(code, true); object.run(() => object.webSocketClose(server, code, '')); }) }); // the browser's answer to a close reaches the room too
     });
     return {
       send: text => later(() => { if (server?.readyState === 1) object.run(() => object.webSocketMessage(server, text)); }),

@@ -38,6 +38,10 @@
     put(navigator, 'locks', { request: (name, ...rest) => locks.request(own(name), ...rest), query: () => locks.query() });
   }
 
+  // The browser's own service worker and offline copies are the first player's too (kit/offline.js would remove them).
+  put(navigator, 'serviceWorker', undefined);
+  put(window, 'caches', undefined);
+
   // ---- the network: no cookies, no passkeys, no visit count, and rooms inside this tab
   const send = window.fetch.bind(window);
   put(window, 'fetch', (input, init) => send(input, { ...init, credentials: 'omit' }));
@@ -78,7 +82,14 @@
     addEventListener('click', e => { const a = e.target.closest?.('a[href][target]'); if (a && a.target !== '_self' && !e.defaultPrevented) { e.preventDefault(); leave(a.href); } });
     // The real browser's own storage events are the first player's: this player never sees them.
     addEventListener('storage', e => { if (e.isTrusted) e.stopImmediatePropagation(); }, true);
-    addEventListener('pagehide', () => api.left(seat, window));
+    // While the page is away its history entry names this file, not the game: a browser that brings the frame back from its
+    // history then comes through here again, never to the game page on the first player's saves.
+    let game = '';
+    addEventListener('pagehide', () => {
+      api.left(seat, window);
+      game = location.pathname + location.search + location.hash; history.replaceState(history.state, '', `${here}#${game}`);
+    });
+    addEventListener('pageshow', e => { if (e.persisted && game) history.replaceState(history.state, '', game); });
   };
 
   // ---- the game page. document.open() keeps this window (and all of the above) and drops its listeners, so those come after.

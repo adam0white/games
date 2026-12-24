@@ -16,8 +16,8 @@ const OPTIONS = { keys: '1', labNoAutoPause: '1', hint: '0', labRunSource: 'agen
 
 const allowed = url => { const u = new URL(url); return u.origin === location.origin && PATHS.includes(u.pathname); };
 const withOptions = url => { const u = new URL(url, location.origin); for (const [k, v] of Object.entries(OPTIONS)) if (!u.searchParams.has(k)) u.searchParams.set(k, v); return u.pathname + u.search + u.hash; };
-// Recording off and no offline copies: both are saved choices the kit already reads (kit/lab.js, kit/offline.js).
-const newPlayer = () => ({ id: newCode() + newCode(), local: new Map([['hf-lab-recording-off', '1'], ['kit:offline', '0']]), session: new Map() });
+// Recording off: a saved choice the kit already reads (kit/lab.js). No offline copies: seat.js takes the service worker away.
+const newPlayer = () => ({ id: newCode() + newCode(), local: new Map([['hf-lab-recording-off', '1']]), session: new Map() });
 const starts = () => game === 'clubs' ? ['/party/#clubs', '/party/#clubs'] : [true, false].map(mine => ROOM_GAMES.find(g => g.g === game).href(code, mine));
 
 const connect = await rooms();

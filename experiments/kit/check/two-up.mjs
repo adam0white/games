@@ -40,7 +40,7 @@ for (const game of games) {
   await context.route(url => url.origin !== base, route => { outside.push(route.request().url()); return route.abort(); });
   page.on('pageerror', e => errors.push(String(e)));
   const seat = async n => { const h = await page.locator(`.seat:nth-child(${n}) iframe`).elementHandle(); return h.contentFrame(); };
-  const own = () => page.evaluate(() => JSON.stringify([Object.entries(localStorage).sort(), Object.entries(sessionStorage).sort()]));
+  const own = () => page.evaluate(async () => JSON.stringify([Object.entries(localStorage).sort(), Object.entries(sessionStorage).sort(), await caches.keys()]));
   const until = async (fn, what) => { const end = Date.now() + slow; for (;;) { try { if (await fn()) return; } catch {} if (Date.now() > end) throw new Error(`timed out: ${what}`); await page.waitForTimeout(150); } };
   const enter = async n => {
     for (const s of WAYS[game].press) { const b = page.frameLocator(`.seat:nth-child(${n}) iframe`).locator(s); try { await b.waitFor({ state: 'visible', timeout: 15000 }); await b.click({ timeout: 15000 }); } catch (e) { if (process.env.LOUD) console.log(game, n, s, String(e).split('\n')[0]); } }
@@ -49,6 +49,7 @@ for (const game of games) {
     // The browser's first player: a name, a club and a save that must come out untouched.
     await page.goto(`${base}/kit/two-up/seat.html`); assert.match(await page.locator('body').innerText(), /only works inside/);
     await page.evaluate(() => { localStorage.setItem('duel-save', '{"matches":7}'); localStorage.setItem('pitch:v1', 'mine'); localStorage.setItem('hf-lab-player', 'a'.repeat(32)); sessionStorage.setItem('mine', '1'); });
+    await page.evaluate(() => caches.open('pp-offline-check')); // the first player's offline copies
     const before = await own();
     await page.goto(`${base}/kit/two-up/?game=${game}&room=QRST`);
     await Promise.all([1, 2].map(enter));
@@ -67,6 +68,9 @@ for (const game of games) {
       await (await seat(2)).evaluate(() => { location.reload(); }); await page.waitForTimeout(800);
       await until(async () => (await seat(2)).evaluate(() => location.pathname === '/party/' && localStorage.getItem('hf-lab-recording-off') === '1'), 'a reload keeps the player');
     }
+    // Away and back: whatever the browser restores, no frame may hold a game on the first player's saves.
+    await page.goto(`${base}/kit/two-up/seat.html`); await page.goBack(); await page.waitForTimeout(1500);
+    for (const f of page.frames().slice(1)) assert.ok(await f.evaluate(() => localStorage.getItem('hf-lab-recording-off') === '1' && !navigator.serviceWorker), 'a restored frame has its own player');
     assert.equal(await own(), before, 'the first player\'s storage changed');
     assert.deepEqual(errors, []); console.log('ok', game);
   } catch (e) { failed++; console.log('FAIL', game, String(e.stack).split('\n').slice(0, 3).join(' | '), errors.slice(0, 5)); if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, `two-up-${game}-fail.png`) }).catch(() => {}); }

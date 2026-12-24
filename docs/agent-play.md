@@ -28,7 +28,7 @@ the code on 2026-12-15. A game's own key line wins if it differs: keyboard board
 - Player 1 arrives as the one who set the table, player 2 by its link. Each has its own name, saves and seat, kept only in the page's memory: "Reload" keeps them, closing or reloading the whole tab forgets both. The browser's own player is never read or changed.
 - `keys=1`, `labNoAutoPause=1`, `hint=0` and `labRunSource=agent` are always on, and nothing is recorded. Keys go to the side that was clicked last, or press "Send keys here".
 - "Cut the line" drops that player's connection and refuses new ones until "Mend the line". "Duplicate player 1's tab" makes player 2 a copy of player 1's tab. A link a game shares is shown above its side, with a button that opens it as the other player.
-- **Tables and rooms run inside the tab**, from the server's own room code of the same commit (`scripts/room-bundle.mjs`). So this page works in a browser whose WebSocket connections are blocked, and it says nothing about the live server or the network. Clubs use the live server: a club made here is real, and three new clubs a day are allowed per address.
+- **Tables and rooms run inside the tab**, from the server's own room code of the same commit (`scripts/room-bundle.mjs`). So this page works in a browser whose WebSocket connections are blocked, and it says nothing about the live server or the network, nor about a room that slept and woke (these never sleep). Clubs use the live server: a club made here is real, and three new clubs a day are allowed per address.
 - Only the pages of these games and `/party/` open here.
 
 ## Which build is live
