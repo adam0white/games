@@ -27,7 +27,7 @@ export function resumed(run) {
   if (rulesOf(run.from) !== RULES) return null;      // the plays that come would go by other rules than the ones that are over
   return !run.now || JSON.stringify(core(s)) === JSON.stringify(core(run.now)) ? s : null;
 }
-const isRun = r => word(r?.uid) && word(r.slot) && ['step','daily','moment','find'].includes(r.kind) && Array.isArray(r.moves) && Array.isArray(r.from?.pos);
+const isRun = r => word(r?.uid) && word(r.slot) && ['step','daily','moment','find'].includes(r.kind) && (r.kind !== 'daily' || isDay(r.day)) && Array.isArray(r.moves) && Array.isArray(r.from?.pos);      // a day becomes a key of `days`, so it has to be one
 function runs(x) {
   const out = {};
   for (const r of Object.values(obj(x)).filter(isRun)) if (!out[r.slot] || (r.at ?? 0) > (out[r.slot].at ?? 0)) out[r.slot] = r;

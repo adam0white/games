@@ -1019,6 +1019,19 @@ await scene('R7 B2: a link to a day that is not in the calendar opens nothing, a
   }
   const r = { goals:[1,0], outcome:'won' }, p = await coach({ storage:store({ met:MET, days:{ '2027-02-29':r, '2027-03-01':r } }, { done:STEPS.map(s => s.id) }), day:'2027-03-02T10:00:00Z' }); p.click('daily'); p.pitch().play(p.pitch().state.on.map(() => 'hold')); assert.deepEqual(Object.keys(p.save().days), ['2027-03-01'], 'a win on a day that never was does not count');
 });
+await scene('a daily in progress whose day is no day is dropped, and its win reaches no prototype; one with a day goes on', async () => {
+  const day = '2027-01-02', open = storage => coach({ storage, day:day + 'T10:00:00Z' }), begun = async () => { const storage = at(CHAPTERS[4].steps[0], { met:MET }), p = await open(storage); p.click('daily'); p.pitch().move(choose(p.pitch().state)); return [storage, p]; };
+  const good = await begun(), was = plain(good[1].pitch().state), q = await open(good[0]); q.click('daily'); assert.equal(plain(q.pitch().state), was, 'the match goes on where it was');
+  for (const bad of ['__proto__','constructor','2027-02-31','x',7,null,undefined]) {
+    const [storage] = await begun(), d = JSON.parse(storage.get(KEY)); d.open['daily:' + day].day = bad; storage.set(KEY, JSON.stringify(d));
+    try {
+      const p = await open(storage); p.click('daily'); const turn = p.pitch().state.turn;
+      for (let i = 0; i < 25 && win(p).outcome !== 'won'; i++) p.click('next');
+      assert.equal(p.pitch().state.outcome, 'won'); for (const o of [Object.prototype, Object]) assert.ok(!Object.hasOwn(o, 'won'), `${bad}: written on ${o === Object ? 'Object' : 'Object.prototype'}`);
+      assert.equal(turn, 0, `${bad}: a new match`); assert.deepEqual(Object.keys(p.save().days), [day]); assert.deepEqual(p.save().won, [day]);
+    } finally { delete Object.prototype.won; delete Object.won; }
+  }
+});
 await scene('the notice of the new rules calls no lesson new that the old rules had, and says why fewer moments count as solved', async () => {
   for (const l of ['en','tr']) { const p = await coach({ query:'?lang=' + l, storage:at('n4', { met:MET, found:['bus-a','bus-b','foxes-a'] }) }), said = p.text('changedText'), new_ = { en:/lessons are new|some moments are new/i, tr:/ders yeni:|anlar yeni/i }[l];
     assert.ok(!new_.test(said), said); assert.match(said, { en:/Ten moments were replaced.*trophies stay/, tr:/On an değişti.*Kupaların duruyor/ }[l]); }
