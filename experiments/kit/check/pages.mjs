@@ -1677,6 +1677,9 @@ export const pageRuns = {
       if (key === 'thankful:v1' || key === K) { // forms and kinds are the game's own: change what it wrote, not a guess at it
         await newer.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [key, saved]);
       } else await newer.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), ...v })), [key, saved]);
+      // WebKit hands a write to the other tabs a moment later (Thankful Garden failed about one run in four, 2026-12-25). Click once the old tab can read it.
+      const wrote = await newer.evaluate(k => localStorage.getItem(k), key);
+      await page.waitForFunction(([k, v]) => localStorage.getItem(k) === v, [key, wrote], { timeout: 8000 }).catch(() => { throw new Error(`${path}: the old tab never sees the newer save`); });
       await page.evaluate(() => { (document.getElementById('sound1') ?? document.getElementById('sound')).click(); });
       await page.waitForLoadState('networkidle'); // WebKit reports a model load cut short as a page error
       await page.goto(`${base}/notes/button.js`); // the old tab closes: pagehide runs
