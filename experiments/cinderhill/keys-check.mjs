@@ -8,6 +8,9 @@ import { keyShown, tabTo } from '../kit/check/keys.mjs';
 export const watch = () => {
   window.pointed = 0; window.ringAt = {};
   for (const type of ['pointerdown', 'mousedown', 'touchstart']) addEventListener(type, e => { if (e.isTrusted) window.pointed++; }, true);
+  // The 3D picture is not drawn. Nothing here reads it (the rings are on 2D canvases, and the other Cinderhill checks draw it), and each
+  // of the 430 key presses waits for its frames: on CI's software 3D the check passed 400 s (2026-12-25).
+  for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[k] = () => {};
   const proto = CanvasRenderingContext2D.prototype;
   for (const [name, width] of [['stroke', 3], ['strokeRect', 2.5]]) {
     const draw = proto[name];
@@ -133,6 +136,8 @@ export async function playByKeys(page, ok = assert.ok) {
   await use('#again'); await until(() => window.game.state().screen === 'play' && document.activeElement?.id === 'c', 'the mission again');
   await atDoor('again');
   await use('#nestBtn'); await go('#nest', { back: true });
+  // The nest view slides open for about 0.2 s: look once it has been still for ten frames.
+  await page.evaluate(async () => { let was, still = 0; while (still < 10) { const { nest } = window.game.keys(), y = window.game.nestXY(nest.x, nest.y)[1]; still = y === was ? still + 1 : 0; was = y; await new Promise(requestAnimationFrame); } });
   const ringIn = await page.evaluate(() => { const { nest } = window.game.keys(), [x, y] = window.game.nestXY(nest.x, nest.y), r = document.getElementById('nest').getBoundingClientRect(); return { x, y, in: x > r.left && x < r.right && y > r.top && y < document.getElementById('diet').getBoundingClientRect().top }; });
   ok(ringIn.in, `again: the nest ring is in view before the first arrow: ${JSON.stringify(ringIn)}`);
   assert.equal(await page.evaluate(() => window.pointed), 0, 'no pointer was used');

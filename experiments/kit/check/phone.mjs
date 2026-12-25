@@ -434,12 +434,16 @@ async function playToPause(page) {
 
 const GAMES = {
   // Thumb Duel, playing a friend by link. The match between two phones is experiments/duel/link-check.mjs; here, one
-  // phone: the menu choice, a four-letter code, and with the room unreachable (the relay not deployed, or no network)
-  // "could not reach your friend" and the bot, in English and Turkish. The saves are untouched.
+  // phone: the menu choice, a four-letter code, and with the room unreachable while the site answers, "could not open the
+  // room", why, and the bot, in English and Turkish. The saves are untouched.
   async 'duel friend'(page) {
     const save = { v: 1, sound: true, matches: 4, friend: { side: 1, run: 2, best: 3 }, solo: { easy: { won: 2, run: 1, best: 2 }, medium: { won: 1, run: 0, best: 1 }, hard: { won: 0, run: 0, best: 0 } } };
     let tries = 0;
     await page.routeWebSocket(/\/lab-api\/room\/duel\/[A-Z]{4}\?k=[a-z0-9]{16,40}$/, ws => { tries++; ws.close({ code: 1011 }); });
+    // The site itself answers (this server has no built kit/build.json), so the reason is the live connection: kit/room-trouble.js.
+    await page.route('**/kit/build.json', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+    const says = (text, what) => page.waitForFunction(t => document.getElementById('fStatus').textContent === t, text, { timeout: 8000 })
+      .catch(async () => assert.equal(await page.locator('#fStatus').textContent(), text, what));
     await page.goto(`${base}/duel/?lang=en`);
     await page.evaluate(v => localStorage.setItem('duel-save', v), JSON.stringify(save)); await page.reload();
     await until(page, () => window.duelState?.().screen === 'menu', 'duel menu');
@@ -450,13 +454,13 @@ const GAMES = {
     assert.match(code, /^[A-Z]{4}$/, 'a four-letter code'); assert.equal((await page.evaluate(() => window.duelState().link.code)), code);
     await until(page, () => window.duelState().link.state === 'failed', 'the unreachable room gives up', 15000);
     assert.equal(tries, 4, 'the first try and three more before giving up');
-    assert.equal(await page.locator('#fStatus').textContent(), 'Could not reach your friend.');
+    await says('Could not open the room. The page loads, but the live connection does not. This network or browser may be blocking it.', 'the host reads why');
     await page.click('#fBot'); await until(page, () => window.duelState().screen === 'solo' && window.duelState().link === null, 'the bot is offered');
     await page.goto(`${base}/duel/?room=${code}&lang=tr`);
     await until(page, () => window.duelState?.().link?.role === 'guest', 'the link joins as the guest');
     assert.equal(await page.locator('#fJoin').inputValue(), code);
     await until(page, () => window.duelState().link.state === 'failed', 'the guest gives up too', 15000);
-    assert.equal(await page.locator('#fStatus').textContent(), 'Arkadaşına ulaşılamadı.');
+    await says('Oda açılamadı. Sayfa açılıyor ama canlı bağlantı kurulamıyor. Bu ağ veya tarayıcı engelliyor olabilir.', 'the guest reads why, in Turkish');
     assert.equal(await page.locator('#fBot').textContent(), 'Bota karşı oyna');
     await page.click('#fBack'); await until(page, () => window.duelState().screen === 'menu', 'back on the menu');
     await page.click('#toFriend'); await page.locator('#fJoin').pressSequentially('wx-yz'); assert.equal(await page.locator('#fJoin').inputValue(), 'WXYZ', 'a typed code is cleaned');

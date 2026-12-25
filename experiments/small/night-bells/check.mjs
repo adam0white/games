@@ -437,8 +437,11 @@ async function roundTwo(name, context) {
     for (const [kind, slow] of [['daily', false], ['slow', true]]) for (const [width, height] of [[320, 568], [844, 390]]) {
       await rotate(tr, { width: 390, height: 844 });
       await tr.evaluate(() => { if (window.bellsState().screen === 'end') document.getElementById('toMenu').click(); });
+      // The kit adds its name line 60 ms after the menu opens, if it fits, and the buttons move 29 px. A tap before that lands on Sound.
+      await tr.evaluate(() => new Promise(done => { let was, since; const look = now => { const y = document.getElementById('daily').getBoundingClientRect().y; if (y !== was) { was = y; since = now; } if (now - since >= 200) done(); else requestAnimationFrame(look); }; requestAnimationFrame(look); }));
       if ((await snapshot(tr)).setting.bells !== (slow ? 'slow' : 'normal')) await touch(tr, '#bells');
       if (slow) await night(tr, 5); else await touch(tr, '#daily');
+      await waitFor(tr, () => window.bellsState().screen === 'play', `${kind} ${width}x${height}: the peal starts`);
       const own = await missed(tr); assert.equal(own.length, 3, `${kind}: three early taps`);
       await acceleratedWin(tr, `timing ${kind}`); const won = await snapshot(tr), miss = won.taps.filter(p => p.miss), hit = won.taps.filter(p => !p.miss);
       assert.ok(miss.length >= 3 && own.every((x, i) => Math.abs(x - miss[i].x) < 1e-6), `${kind}: the offsets are the ones measured here (${own} / ${miss.map(p => p.x)})`);

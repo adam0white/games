@@ -33,9 +33,9 @@ export function phoneCheckNeeded(paths) {
   return paths.some(path => PHONE_PATHS.some(prefix => prefix.endsWith('/') ? path.startsWith(prefix) : path === prefix));
 }
 // Paths the lab-ai Worker's tests (workers/lab-ai/test) load: its own code, and the pages' modules the tests import or
-// read to prove page and server agree (kit, Lantern, Sling, Thumb Duel, Ant Promotion, Paper Pitch). The CI step
+// read to prove page and server agree (kit, Lantern, Sling, Thumb Duel, Ant Promotion, Paper Pitch, Know Each Other). The CI step
 // "lab-ai Worker" runs when one changes. Widen this list when a lab-ai test starts reading another experiment.
-const LAB_AI_PATHS = ['workers/lab-ai/', 'experiments/kit/', 'experiments/lantern/', 'experiments/sling/', 'experiments/duel/', 'experiments/ant-promotion/', 'experiments/small/pitch/', '.node-version', '.github/workflows/ci.yml', 'scripts/affected.mjs', 'scripts/lib.mjs'];
+const LAB_AI_PATHS = ['workers/lab-ai/', 'experiments/kit/', 'experiments/lantern/', 'experiments/sling/', 'experiments/duel/', 'experiments/ant-promotion/', 'experiments/small/pitch/', 'experiments/pair/', '.node-version', '.github/workflows/ci.yml', 'scripts/affected.mjs', 'scripts/lib.mjs'];
 export function labAiTestsNeeded(paths) {
   return paths.some(path => LAB_AI_PATHS.some(prefix => prefix.endsWith('/') ? path.startsWith(prefix) : path === prefix));
 }
