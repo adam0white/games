@@ -212,7 +212,7 @@ async function run(hostEngine, guestEngine) {
   }
 }
 
-// The relay is not deployed yet: the room's address answers 404. The page says it could not reach the friend and offers the bot.
+// The relay is not deployed yet: the room's address answers 404. The page says it could not open the room and why, and offers the bot.
 async function notDeployed(engine) {
   const browser = await PHONES[engine][0].launch();
   const P = await phone(browser, 'alone', PHONES[engine][1], null, { route: false, expectedErrors: /lab-api\/room|WebSocket/ });
@@ -220,7 +220,7 @@ async function notDeployed(engine) {
     await P.page.goto(`${base}/duel/?room=QWER&lang=en`);
     await P.page.click('#fJoinGo'); // a first visit stops on the friend card with the code filled in, until Join (lab-7rr)
     await until(P.page, () => window.duelState?.().link?.state === 'failed', 'the room cannot be reached', 15000);
-    assert.equal(await P.page.locator('#fStatus').textContent(), 'Could not reach your friend.');
+    await until(P.page, () => document.getElementById('fStatus').textContent.startsWith('Could not open the room. '), 'the page says the room did not open, and why', 8000);
     assert.equal(await P.page.locator('#fFallback').isVisible(), true);
     await shot(P.page, `${engine}-not-deployed`);
     await P.page.click('#fBot');
