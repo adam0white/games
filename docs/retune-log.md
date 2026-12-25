@@ -9,8 +9,9 @@ Started from the cloud report. `games-retune` `status.json`: ok, started 09:23 U
 rows since 2026-11-15, 247 records downloaded, 39 games, 0 with enough sample. No local rebuild. The Mac had 60 GB free at
 the start. No earlier retune worktree was left to remove.
 
-**Result: no change in any game.** No game meets the rule. Since 2026-12-23, lantern and fox gained one fresh first
-session each. Nothing changed, so the phone check, the browser check and `bots.mjs` did not run, and there is no live
+**Result: no change in any game.** No game meets the rule. Since 2026-12-23, lantern, fox and the small games'
+home (`small`) gained one fresh first session each. cinderhill is back in the table because it had a run in this window;
+its 2 fresh first sessions are from the week starting 2026-11-23. Nothing changed, so the phone check, the browser check and `bots.mjs` did not run, and there is no live
 page to confirm.
 
 **Five counts fell by one: kitchen, alibi, duel, exile and crumbwar.** No records were lost. In each game one session moved
@@ -23,7 +24,7 @@ was first marked after 2026-12-23. Whether it is the same browser in all five wa
   runs are by a known visitor.
 - 19 fresh first sessions from 12 devices in the whole sample; one device holds 32%, over the 30% limit. The most common
   end is endless night 0 on the bank (4 of 19); 12 of 19 played one run and left, and 12 of 19 lasted under 30 s.
-- 16 of the 19 are from before builds were recorded; 2 are on pt1.3 and 1 on pt1.6. When the freeze lifts, compare the
+- 16 of the 19 carry no build label; 2 are on pt1.3 and 1 on pt1.6. When the freeze lifts, compare the
   opening of the current build with those before tuning on them.
 - Confusion: 9 piled-up taps (113 in the previous window); 1 of 6 sessions was over within 10 s.
 - Pacing: first press after 1.5 s, first play event after 7.3 s (fresh first sessions).
