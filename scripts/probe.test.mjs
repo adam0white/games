@@ -13,7 +13,7 @@ const call = async (path, topLevel) => {
   return { status: response.status, passed };
 };
 // Paths from the scans Cloudflare reported on 2026-11-24 and 2026-11-25, one or more per issue.
-const anywhere = ['/.env', '/rope/.env', '/%2eenv', '/%2f%2eaws%2fcredentials', '/%252eenv', '/.git/config', '/.git-credentials', '/.gitlab-ci.yml', '/.svn/wc.db', '/.DS_Store', '/.vscode/sftp.json', '/@fs/root/.aws/credentials', '/wp-login.php', '/admin/phpinfo.php', '/elmah.axd', '/dump.sql.gz', '/config.php.bak', '/secrets.yml', '/web.config', '/log/production.log', '/sendgrid.env'];
+const anywhere = ['/.env', '/rope/.env', '/%2eenv', '/%2f%2eaws%2fcredentials', '/%252eenv', '/.git/config', '/.git-credentials', '/.gitlab-ci.yml', '/.svn/wc.db', '/.DS_Store', '/.vscode/sftp.json', '/@fs/root/.aws/credentials', '/wp-login.php', '/admin/phpinfo.php', '/elmah.axd', '/dump.sql.gz', '/config.php.bak', '/secrets.yml', '/web.config', '/log/production.log', '/sendgrid.env', '/WEB-INF/web%2exml', '/phpinfo%2ephp3', '/index.jspx', '/cgi-bin/test.pl', '/data.sqlite3', '/backup.tar', '/site.7z'];
 const unknownTop = ['/actuator/env', '/actuator/heapdump', '/telescope/requests', '/_ignition/health-check', '/_profiler/phpinfo', '/symfony/_profiler/phpinfo', '/credentials.json', '/debug/vars', '/api/actuator/env'];
 test('scanner probes get a 404 from the Worker and never reach the assets', async () => {
   for (const path of anywhere) for (const list of [null, top]) assert.deepEqual(await call(path, list), { status: 404, passed: false }, path);
