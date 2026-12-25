@@ -5947,11 +5947,9 @@ for (const [phone, [engine, device]] of Object.entries(PHONES)) {
     // 'lantern' took 231 s on CI chromium in the nightly run of 2026-12-16, and passed 240 s on the PR after it.
     // 'lantern controls' took about 65 s locally and passed 240 s on CI chromium's software WebGL in full runs (PR 516,
     // twice on 2026-11-29), so it gets 400 s; the others keep theirs.
-    // 'cinderhill keys' plays a whole 1280x800 game in 3D: 91 s locally, and past 240 s on CI chromium in its first nightly
-    // run (2026-12-24), so it gets 400 s too.
     let failure = null;
     try {
-      await within(run(page), ['lantern', 'lantern controls', 'cinderhill keys'].includes(game) ? 400000 : ['cinderhill', 'ant-promotion', 'rooms'].includes(game) ? 240000 : 150000, 'the whole check');
+      await within(run(page), ['lantern', 'lantern controls'].includes(game) ? 400000 : ['cinderhill', 'cinderhill keys', 'ant-promotion', 'rooms'].includes(game) ? 240000 : 150000, 'the whole check');
     } catch (e) { failure = e instanceof Error ? e : new Error(String(e)); }
     const message = phoneFailure(errors, failure?.message);
     if (failure || message !== null) {
