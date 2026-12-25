@@ -3,6 +3,80 @@
 One entry per pass, newest first. The procedure and the minimum-sample rule are in [retune.md](retune.md). Counts only:
 no player ids, screen sizes or anything a player typed.
 
+## 2026-12-25 (window 2026-12-12 to 2026-12-25, previous 2026-11-28 to 2026-12-11)
+
+Started from the cloud report. `games-retune` `status.json`: ok, started 09:23 UTC on its schedule, 46 s, 18,098 index
+rows since 2026-11-15, 247 records downloaded, 39 games, 0 with enough sample. No local rebuild. The Mac had 60 GB free at
+the start. No earlier retune worktree was left to remove.
+
+**Result: no change in any game.** No game meets the rule. Since 2026-12-23, lantern, fox and the small games'
+home (`small`) gained one fresh first session each. cinderhill is back in the table because it had a run in this window;
+its 2 fresh first sessions are from the week starting 2026-11-23. Nothing changed, so the phone check, the browser check and `bots.mjs` did not run, and there is no live
+page to confirm.
+
+**Five counts fell by one: kitchen, alibi, duel, exile and crumbwar.** No records were lost. In each game one session moved
+from "fresh" to "left out as a known visitor". One mark covers all of a browser's earlier play, so this fits a browser that
+was first marked after 2026-12-23. Whether it is the same browser in all five was not checked.
+
+### lantern: frozen, no change
+
+- 11 runs in 6 sessions (215 in 20 in the previous window); 5 browsers (top 45% of runs), 5 device signatures. 7 of 11
+  runs are by a known visitor.
+- 19 fresh first sessions from 12 devices in the whole sample; one device holds 32%, over the 30% limit. The most common
+  end is endless night 0 on the bank (4 of 19); 12 of 19 played one run and left, and 12 of 19 lasted under 30 s.
+- 16 of the 19 carry no build label; 2 are on pt1.3 and 1 on pt1.6. When the freeze lifts, compare the
+  opening of the current build with those before tuning on them.
+- Confusion: 9 piled-up taps (113 in the previous window); 1 of 6 sessions was over within 10 s.
+- Pacing: first press after 1.5 s, first play event after 7.3 s (fresh first sessions).
+- Change: none. Frozen for the stranger playtest. The sample also fails the rule, on the device share only.
+
+### ant-promotion: no change, sample too small
+
+- 12 runs in 2 sessions (31 in 9 in the previous window); 2 browsers (top 75%), 2 device signatures. 9 of 12 runs are by
+  a known visitor.
+- 6 fresh first sessions from 5 devices in the whole sample (top 33%); 1 more by a known visitor or on a known team device
+  left out. None started in this window. The most common end is level 1, unfinished (2 of 6); 4 of 6 played one run and
+  left, and 3 of 6 lasted under 30 s.
+- All six are from before the menu changed (PRs 764 and 939), so they do not describe today's opening. The 2026-12-22
+  entry says what to do about that when the count reaches 10.
+- Confusion: 12 piled-up taps (78 in the previous window); both sessions opened help, the rules or a lesson.
+- Pacing: median gap between play events 22.8 s (37.5 s in the previous window).
+- Change: none. Enough sample would be 10 fresh first sessions on the current opening from 5 or more devices, with no
+  device over 30%. Balance is outside this procedure.
+
+### fox: no change, sample too small
+
+- 216 runs in 18 sessions; 5 browsers (top 54% and 44%), 4 device signatures. 116 of 216 runs are by a known visitor.
+- 3 fresh first sessions from 3 devices (top 33%), on three different builds. 2 of 3 played one run and left.
+- Confusion: 265 piled-up taps and 494 presses with no click after; 9 of 18 sessions opened help. Two browsers hold 98%
+  of runs, so these describe two players at most.
+- Settings: `windows` was set to hard, off its default, in both browsers that changed it. Too few to move a default.
+- Pacing: first play event after 30.3 s.
+- Change: none. Enough sample would be 7 more fresh first sessions and 2 more devices, with no device over 30%.
+
+### Other games (all below the rule; not changed)
+
+- **kitchen**: 2 runs, both by known visitors; 5 fresh first sessions from 4 devices (top 40%), all with no final record.
+- **ducklings** and **borrowed**: 4 fresh first sessions each, from 2 devices.
+- **alibi**, **fixit**, **grapevine**, **harvest**, **duel** and **exile**: 3 each, from 2 or 3 devices.
+- **vine**, **sling**, **cinderhill**, **crumbwar** and **night-rubbing**: 2 each, from 2 devices. **night-splitlight**:
+  2 from 1 device.
+- 13 more games: 1 each. The most played are **night-saltplate** (26 runs) and **wild-pour** (20).
+- **substitute** (26 runs), **bucketline** (11), **shadow** (8), **threecrowns**, **holdstill**, **hillfall**,
+  **nighttrain** and **otterbend**: no fresh first session. All **substitute**, **bucketline** and **shadow** runs are
+  by a known visitor.
+
+Each of these needs 10 fresh first sessions from 5 or more devices, with no device over 30%.
+
+The story games table shows 117 sessions in 9 games, almost one browser per session, and 1 known visitor (95 sessions on
+2026-12-23). The caution in the 2026-12-17 entry still applies: it says nothing about outside players.
+
+The stranger playtest (Route A) is still what would make a game readable. No bead filed: nothing in this report needs a
+new owner decision.
+
+Cache prune: "would delete 0 raw record file(s) dated before 2026-06-28 (0.0 MB) of 16728 under ~/lab-mine; oldest
+record day 2026-10-19". Nothing to apply.
+
 ## 2026-12-23 (window 2026-12-10 to 2026-12-23, previous 2026-11-26 to 2026-12-09)
 
 Started from the cloud report. `games-retune` `status.json`: ok, started 09:23 UTC on its schedule, 18 s, 17,039 index
