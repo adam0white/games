@@ -1022,13 +1022,14 @@ await scene('R7 B2: a link to a day that is not in the calendar opens nothing, a
 await scene('a daily in progress whose day is no day is dropped, and its win reaches no prototype; one with a day goes on', async () => {
   const day = '2027-01-02', open = storage => coach({ storage, day:day + 'T10:00:00Z' }), begun = async () => { const storage = at(CHAPTERS[4].steps[0], { met:MET }), p = await open(storage); p.click('daily'); p.pitch().move(choose(p.pitch().state)); return [storage, p]; };
   const good = await begun(), was = plain(good[1].pitch().state), q = await open(good[0]); q.click('daily'); assert.equal(plain(q.pitch().state), was, 'the match goes on where it was');
-  for (const bad of ['__proto__','constructor','2027-02-31','x',7,null,undefined]) {
+  for (const bad of ['__proto__','constructor','2027-02-31','2027-01-01','x',7,null,undefined,{ toString:null }]) {      // 2027-01-01 is a day, but not the one this run was begun for
+    const what = JSON.stringify(bad);
     const [storage] = await begun(), d = JSON.parse(storage.get(KEY)); d.open['daily:' + day].day = bad; storage.set(KEY, JSON.stringify(d));
     try {
       const p = await open(storage); p.click('daily'); const turn = p.pitch().state.turn;
       for (let i = 0; i < 25 && win(p).outcome !== 'won'; i++) p.click('next');
-      assert.equal(p.pitch().state.outcome, 'won'); for (const o of [Object.prototype, Object]) assert.ok(!Object.hasOwn(o, 'won'), `${bad}: written on ${o === Object ? 'Object' : 'Object.prototype'}`);
-      assert.equal(turn, 0, `${bad}: a new match`); assert.deepEqual(Object.keys(p.save().days), [day]); assert.deepEqual(p.save().won, [day]);
+      assert.equal(p.pitch().state.outcome, 'won'); for (const o of [Object.prototype, Object]) assert.ok(!Object.hasOwn(o, 'won'), `${what}: written on ${o === Object ? 'Object' : 'Object.prototype'}`);
+      assert.equal(turn, 0, `${what}: a new match`); assert.deepEqual(Object.keys(p.save().days), [day]); assert.deepEqual(p.save().won, [day]);
     } finally { delete Object.prototype.won; delete Object.won; }
   }
 });
