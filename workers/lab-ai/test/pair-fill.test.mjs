@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import * as net from '../../../experiments/pair/net.js';
 
 // Review 2026-12-07 F1: the details one Know Each Other player filled in for a partner must never go to the next partner.
-// Phone A pairs with B at one table and fills in B's details, then, without a reload, pairs with C at another table. The
+// Since 2026-12-24 (PR 1253) they go to no partner: they stay on the phone, and move kind 8, which carried them, is retired.
+// Phone A pairs with B at one table, then, without a reload, pairs with C at another table. The
 // real experiments/pair/link.js and kit/room.js talk to the real Table class through in-memory sockets (as table.test.mjs).
 let source = await readFile(new URL('../src/index.mjs', import.meta.url), 'utf8');
 source = source.replace("import { DurableObject } from 'cloudflare:workers';", 'class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }')
@@ -57,21 +58,27 @@ function phone(name, salt) {
   return { d, act, keys, pairs, get state() { return state; } };
 }
 const settle = async (n = 40) => { for (let i = 0; i < n; i++) await new Promise(r => setTimeout(r, 0)); };
-const fills = path => moves.filter(x => x.path === path && x.m[0] === net.FILL);
+const RETIRED = 8, sent = path => moves.filter(x => x.path === path);
 
-test('Know Each Other: details filled in for one partner never reach the next partner', async () => {
+test('Know Each Other: details filled in for a partner are sent to nobody, across a change of partner', async () => {
   const a = phone('Ada', 1), b = phone('Ben', 2), c = phone('Cem', 3);
   a.act(d => d.make()); await settle();
   const first = a.state.code; b.act(d => d.join(first)); await settle();
   assert.ok(a.state.key && b.state.key, 'A and B are paired');
-  a.act(d => d.fill({ age: 30, gender: 1, tags: 2 })); await settle();
-  assert.equal(fills(`/lab-api/table/pair/${first}`).length, 1, 'B gets the details A filled in for B');
+  a.act(d => d.start()); b.act(d => d.start()); await settle();
+  assert.equal(a.d.fill, undefined, 'the link has no way to send details filled in for the partner');
+  assert.ok(!Object.values(net).includes(RETIRED), 'no move takes the retired number');
   // Back to the menu without a reload: A makes a new pairing and C joins it.
   a.act(d => d.leave()); a.act(d => d.make()); await settle();
   const second = a.state.code; assert.notEqual(second, first);
   c.act(d => d.join(second)); await settle();
   assert.ok(a.state.key && c.state.key, 'A and C are paired');
-  assert.deepEqual(fills(`/lab-api/table/pair/${second}`), [], 'C receives no FILL until A fills in details for C');
+  a.act(d => d.start()); c.act(d => d.start()); await settle();
+  for (const code of [first, second]) {
+    const seen = sent(`/lab-api/table/pair/${code}`);
+    assert.ok(seen.some(x => x.m[0] === net.PROFILE), `${code}: the phones did send their moves`);
+    assert.deepEqual(seen.filter(x => x.m[0] === RETIRED), [], `${code}: no details move`);
+  }
 });
 
 // Review 2026-12-07 F11: a key exchange still running when the phone switches tables must not finish against the new table.
