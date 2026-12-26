@@ -50,7 +50,7 @@ export const CHECKS = [
   ['experiments/bucketline/check.mjs', []], // no browser
   ['experiments/nighttrain/check.mjs', []], // no browser
   ['experiments/nighttrain/page.check.mjs', ['chromium'], [], 1200], // software WebGL draws a few frames a second
-  ['experiments/threecrowns/check.mjs', []], // no browser
+  ['experiments/threecrowns/check.mjs', ['8301', '8400']], // no browser; the 100 seeds in its NOTES.md (30 are too few for its pass lines)
   ['experiments/threecrowns/puzzles.check.mjs', []], // no browser
   ['experiments/threecrowns/page.check.mjs', []], // no browser
   ['experiments/shadow/check.mjs', []], // no browser
