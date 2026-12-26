@@ -253,6 +253,6 @@ They moved from `SMALL` to `LEFT` in `catalog.js`, each with `left: '2026-12-26'
 | January 1 | Quick | Know Each Other | Thumb Duel |
 | January 2 | Quick | Know Each Other | Harvest Morning |
 
-Fix-It Stall leaves on the same day (owner, 2026-12-23: "Delete fix it stall"). It was December 23's pick, and December 24 and 25 draw it too, so `/fixit/` stays up through December 25. From December 26 it moves to `archive/` and the address redirects to `/small/`. The deck has 20 games. Later days that would have drawn it (January 2, 4, 5 and 7 first) take the next-ranked game.
+Fix-It Stall leaves on the same day (owner, 2026-12-23: "Delete fix it stall"). It was December 23's pick, and December 24 and 25 draw it too, so `/fixit/` stays up through December 25. On December 26 it moved to `archive/experiments/fixit/` and the address redirects to `/small/`; its hook, still, preview, icon and `P` reader stay, since past days still draw it and badges still count its save. The deck has 20 games. Later days that would have drawn it (January 2, 4, 5 and 7 first) take the next-ranked game.
 
 "Full pockets" counts a game that left Pocket, so nobody's count goes down. The phone grid takes even rows (`--cols` in `main.js`): 20 games are rows of seven, 22 to 24 are rows of eight.

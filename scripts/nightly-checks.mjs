@@ -1,7 +1,7 @@
 // The per-game checks (experiments/**/check.mjs), run nightly on one browser each (Chromium) by
 // .github/workflows/game-checks.yml, outside the required `ci` check: a failure turns that run red and blocks nothing.
 // Before 2026-12-02 no workflow ran them; four were found broken on main that day (lab-6v5m).
-//   node scripts/nightly-checks.mjs [--shard=1/2] [--only=fixit,borrowed] [--list] [--timeout=600]
+//   node scripts/nightly-checks.mjs [--shard=1/2] [--only=alibi,borrowed] [--list] [--timeout=600]
 // PLAYWRIGHT must name a node_modules folder that holds playwright (grapevine joins 'playwright' onto it).
 // A line is [path, arguments, node flags, seconds allowed (default --timeout)]. Each check takes its browser its own way, so every line names the arguments that pick Chromium only. A check that
 // cannot pick a browser runs both (says so below). A check with no browser runs as is.
@@ -22,7 +22,6 @@ export const CHECKS = [
   ['experiments/defence/check.mjs', []], // no browser
   ['experiments/ducklings/check.mjs', ['chromium-360x640'], [], 1500], // one of its three phone sizes: all three took 19.5 minutes on a busy Mac (2026-12-22)
   ['experiments/duel/check.mjs', ['chromium'], [], 1500], // plays whole endless runs in real time: 588 and 681 s on the Mac, past 600 s hosted (2026-12-22)
-  ['experiments/fixit/check.mjs', ['chromium'], [], 1200], // 526 s on a busy machine (2026-12-02)
   ['experiments/grapevine/check.mjs', ['chromium']],
   ['experiments/harvest/check.mjs', ['chromium']],
   ['experiments/fox/check.mjs', [], [], 2400], // no browser; the whole suite took 23 minutes on the Mac mini (2026-12-21)
@@ -108,7 +107,7 @@ export async function runChecks(list, { timeoutMs = 600_000, cwd = root, log = c
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const arg = k => process.argv.find(a => a.startsWith(`--${k}=`))?.split('=')[1];
   const [k, n] = (arg('shard') ?? '1/1').split('/').map(Number);
-  // --only=fixit,small/night-splitlight runs the lines whose path contains any of those (a by-hand rerun of a few).
+  // --only=alibi,small/night-splitlight runs the lines whose path contains any of those (a by-hand rerun of a few).
   const only = (arg('only') ?? '').split(',').map(s => s.trim()).filter(Boolean);
   const list = shard(only.length ? CHECKS.filter(([p]) => only.some(o => p.includes(o))) : CHECKS, k, n);
   if (process.argv.includes('--list')) { for (const [p, a] of list) console.log(p, ...a); process.exit(0); }

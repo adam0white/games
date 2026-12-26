@@ -1,4 +1,4 @@
-// Console hooks that hand out a game's live state (window.fixitSim and the like) let a player win from the console and
+// Console hooks that hand out a game's live state (window.harvestSim and the like) let a player win from the console and
 // send a normal-looking record. Each page sets them only in an agent run (kit/lab.js agentRun), the same test that marks
 // the record runSource 'agent', so a run with the hooks open is never taken for a person's (lab-ny6, 2026-12-01).
 import assert from 'node:assert/strict';
@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs';
 import { agentRun } from '../experiments/kit/lab.js';
 
 const HOOKS = {
-  'experiments/fixit/main.js': 'window.fixitSim',
   'experiments/harvest/main.js': 'window.harvestSim',
   'experiments/borrowed/index.html': 'window.borrowedSim',
   'experiments/grapevine/index.html': 'window.grapevineLevel',

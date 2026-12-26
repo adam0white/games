@@ -1521,41 +1521,6 @@ const GAMES = {
     await page.evaluate(() => { localStorage.removeItem('grapevine-save'); localStorage.removeItem('grapevine-more'); });
   },
   ducklings: page => started(page, 'ducklings', 'ducklingsState', '#pauseMenu', '#c, #quack'),
-  async fixit(page) {
-    await started(page, 'fixit', 'fixitState', '#quit');
-    // A friend's link: the race is offered, won and lost, offers a link of its own, and saves nothing for a level not opened yet.
-    const link = await page.evaluate(async () => { const L = await import('./levels.js'), n = L.levelDef(8).goal.fix; return L.raceText(8, Array.from({ length: n }, (_, i) => (i + 1) * 4)); });
-    const race = async lang => {
-      await page.goto(`${base}/fixit/?labRunSource=agent&lang=${lang}&race=${link}`); await until(page, () => window.fixitState && document.querySelector('#raceFriend') && !document.querySelector('#raceFriend').hidden, 'the race is on the menu');
-      if (lang === 'en') await zoomable(page, '#c'); // menus zoom, the play surface does not (kit/zoom.js playZoom)
-      await page.evaluate(() => { window.copied = ''; Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
-      await page.click('#raceFriend'); await until(page, () => window.fixitState().level === 8 && window.fixitState().card, 'the goal card of the race'); await page.click('#startLevel');
-    };
-    const levels = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.startsWith('fixit')).map(([, v]) => { try { return JSON.parse(v).levels; } catch { return null; } })));
-    await race('en'); const before = await levels();
-    await page.evaluate(() => { const s = window.fixitSim(); s.served = s.lv.goal.fix - 1; s.times = Array.from({ length: s.served }, (_, i) => (i + 1) * 2); s.clock = 34; /* above the race floor (levels.js RACE_FLOOR), or the page offers no link */ Object.defineProperty(s.rep, 'p', { get: () => 1, set() {} }); });
-    await until(page, () => window.fixitState().screen === 'end', 'the race is won'); assert.equal(await page.textContent('#endTitle'), 'You beat your friend!'); assert.equal(await levels(), before, 'a race on a level not opened yet saves no stars');
-    await page.click('#challenge'); await until(page, () => window.copied, 'the challenge is copied');
-    const mine = await page.evaluate(async () => { const L = await import('./levels.js'); return [window.copied, L.raceFrom(new URL(window.copied).searchParams.get('race'))]; }); assert.equal(mine[1].n, 8); assert.ok(Math.abs(mine[1].times.at(-1) - 34) < 0.3, 'the link carries this run');
-    await race('tr'); await page.evaluate(() => { window.fixitSim().clock = window.fixitSim().rival.ghost.at(-1); });
-    await until(page, () => window.fixitState().screen === 'end', 'the race is lost'); assert.equal(await page.textContent('#endTitle'), 'Arkadaşın daha hızlıydı'); assert.ok(await page.isHidden('#raceRow'), 'a lost race offers no link');
-    await page.goto(`${base}/fixit/?labRunSource=agent&lang=en&race=8.nonsense`); await until(page, () => window.fixitState, 'a broken link'); assert.ok(await page.isHidden('#raceFriend'), 'a broken link is ignored');
-    // the rival of a race level: it hurries when the player leads, makes mistakes, and stands on the bar
-    await page.goto(`${base}/fixit/?labRunSource=agent&lang=en&level=8`); await page.click('#play'); await page.click('#startLevel'); await page.evaluate(() => { window.fixitSim().served = 5; });
-    await until(page, () => window.fixitSim().rival.hurry, 'the rival speeds up'); await page.evaluate(() => { const s = window.fixitSim(); s.rival.next = s.clock; }); await until(page, () => window.fixitSim().rival.gag, 'it makes a mistake');
-    // The daily stall is one stall for everyone: ?golden= and a longer ?day= (open-stall check parameters) do not change it,
-    // and a daily they left alone is recorded as ordinary play (a run a parameter did change carries `hooks`).
-    await page.goto(`${base}/fixit/?labRunSource=agent&lang=en&golden=1&day=600`); await until(page, () => window.fixitState, 'game script');
-    await page.evaluate(() => { localStorage.setItem('fixit-save', JSON.stringify({ ...JSON.parse(localStorage.getItem('fixit-save') || '{}'), shifts: 1 })); localStorage.setItem('hf-lab-send-localhost', '1'); });
-    await page.reload(); await until(page, () => window.fixitState?.().dailyOpen, 'the daily stall is open');
-    await page.click('#daily'); await until(page, () => window.fixitState().screen === 'play', 'the daily runs');
-    const daily = await page.evaluate(() => { const s = window.fixitSim(); return { day: s.day, golden: [s.cust, ...s.queue].filter(c => c?.golden).length }; });
-    assert.deepEqual(daily, { day: 90, golden: 0 }, 'the daily stall takes no golden or longer-day parameter');
-    await page.click('#pause'); await page.click('#quit');
-    const dailyRun = () => labRuns(page, 'fixit').filter(r => r.data?.start?.mode === 'daily').at(-1);
-    for (let i = 0; i < 80 && !dailyRun(); i++) await sleep(100);
-    assert.ok(dailyRun(), 'the daily run is recorded'); assert.equal(dailyRun().data.start.hooks, undefined, 'a daily the parameters left alone is recorded as ordinary play');
-  },
   borrowed: page => started(page, 'borrowed', 'borrowedState', '#toMenu', '#c'),
   advisors: page => started(page, 'advisors', 'advisorsState', '#toMenu'),
   // Human Framework round prototypes (unlisted): the game's own scripted play runs from the first screen to the end.
@@ -1789,32 +1754,6 @@ const GAMES = {
     assert.equal(await page.evaluate(() => localStorage.getItem('pitch:hint')), '1', 'hint: the player is remembered');
     await page.goto(`${base}/notes/button.js`); await page.evaluate(() => { localStorage.clear(); localStorage.setItem('pitch:v1', '{"played":1,"level":1,"lossStreak":0,"wins":1,"sound":true,"daily":{}}'); });
     await page.goto(`${base}/small/pitch/`); await page.click('#play'); await sleep(4500); assert.equal(await on(), false, 'hint: never shown to a returning player');
-  },
-  // Fix-It Stall (lab-7rm): its help is a hold-and-move on the first job. A bare tap before the help has shown is not that move,
-  // so it neither ends the help nor writes its key (the hint used to retire on it, before the player had seen it); two bare
-  // taps bring the help at once; the move itself ends it for good.
-  async 'hint fixit'(page) {
-    const KEY = 'fixit:hint', on = () => page.evaluate(() => !!document.querySelector('.kit-hint.on'));
-    const open = async () => {
-      await page.goto(`${base}/notes/button.js`); await page.evaluate(() => localStorage.clear());
-      await page.goto(`${base}/fixit/?labRunSource=agent&lang=en`); await until(page, () => window.fixitState?.().screen === 'menu', 'menu');
-      await page.click('#play'); if (await page.isVisible('#startLevel')) await page.click('#startLevel');
-      await until(page, () => { const s = window.fixitState(); return s.playing && !s.paused && s.phase === 'work' && s.job === 0; }, 'the first job on the bench');
-    };
-    const tap = () => page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(), x = r.x + r.width * 0.15, y = r.y + r.height * 0.3, el = document.getElementById('c');
-      for (const type of ['pointerdown', 'pointerup']) el.dispatchEvent(new PointerEvent(type, { pointerId: 11, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true })); });
-    await open(); await sleep(400); assert.equal(await on(), false, 'hint: not before the delay');
-    await tap(); await sleep(300);
-    assert.equal(await page.evaluate(() => document.querySelectorAll('.kit-hint').length), 1, 'hint: a bare tap before it shows does not end it');
-    assert.equal(await page.evaluate(k => localStorage.getItem(k), KEY), null, 'hint: a bare tap does not mark the player as taught');
-    await until(page, () => !!document.querySelector('.kit-hint.on'), 'hint: shown after the delay all the same', 3500 + 8000);
-    await open(); const t0 = Date.now(); await tap(); await sleep(150); await tap();
-    await until(page, () => !!document.querySelector('.kit-hint.on'), 'hint: two bare taps bring it at once', 3000);
-    assert.ok(Date.now() - t0 < 3500, 'hint: brought before its delay');
-    const { x, y } = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 40, y, { steps: 4 }); await page.mouse.up();
-    assert.equal(await page.evaluate(() => document.querySelectorAll('.kit-hint').length), 0, 'hint: the move ends it');
-    assert.equal(await page.evaluate(k => localStorage.getItem(k), KEY), '1', 'hint: the player is remembered');
   },
   'hint small/ring': page => hinted(page, { path: '/small/ring/', play: '#play', resume: '#resume', key: 'ring:hint', delay: 3000, before: () => window.__ring.threadPoints, moved: n => window.__ring.threadPoints > n || window.__ring.fingerDown, legacy: { 'ring:v1': '{"v":1,"sound":true,"nights":2,"dawns":1,"best":412,"bestRing":16,"endless":false,"endlessBest":0,"daily":{}}' } }),
   // Old /proto/ links move to the top level with their query; the new URL plays to its first frame.
@@ -5802,7 +5741,7 @@ GAMES['small music'] = async page => {
 // switch's own text and key: the bed starts after the first tap, Music off makes no new notes while a cue (kitAudio[0].tone)
 // still sounds, Music on brings the bed back, off survives a reload, and a choice made in one game shows in the next.
 // The switch is pressed through its click handler (some sit on a pause card); 320-wide layout is checked by hand (PR).
-const MUSIC_BEDS = { small: ['/small/', 'music'], fixit: ['/fixit/', 'music1'], ducklings: ['/ducklings/', 'music'], duel: ['/duel/', 'music1'],
+const MUSIC_BEDS = { small: ['/small/', 'music'], ducklings: ['/ducklings/', 'music'], duel: ['/duel/', 'music1'],
   alibi: ['/alibi/', 'menuMusic'], grapevine: ['/grapevine/', 'music'], borrowed: ['/borrowed/', 'music'], sling: ['/sling/', 'music'],
   'night-channels': [smallPath('night-channels'), 'music'], 'night-podwire': [smallPath('night-podwire'), 'music'], 'night-splitlight': [smallPath('night-splitlight'), 'music'],
   pitch: [smallPath('pitch'), 'musicMenu'], 'wild2-face-shift': [smallPath('wild2-face-shift'), 'music'] };
@@ -5837,7 +5776,7 @@ for (const [slug, [path, id]] of Object.entries(MUSIC_BEDS)) GAMES[`music ${slug
 GAMES['music carries'] = async page => {
   const { press, text, open } = await musicPrep(page);
   // One setting for the device: off in the last game is off on the home, and on there is on in a game.
-  await open('/fixit/'); await press('music1');
+  await open('/duel/'); await press('music1');
   await open('/small/'); assert.equal(await text('music'), '♪ Music: off', 'the home shows the choice made in a game');
   await press('music'); await open('/sling/'); assert.equal(await text('music'), 'Music on', 'a game shows the choice made on the home');
 };

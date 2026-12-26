@@ -102,7 +102,7 @@ test('the kit link builders tag their links and still read their own parameters 
 
 // visit.js reads src from the page's own address, so every page a shared link lands on must load it.
 test('pages that shared links land on load the visit beacon', () => {
-  for (const page of ['lantern', 'cinderhill', 'today', 'small', 'small/pitch', 'small/ring', 'small/night-channels', 'small/night-podwire', 'small/night-splitlight', 'fixit', 'duel']) {
+  for (const page of ['lantern', 'cinderhill', 'today', 'small', 'small/pitch', 'small/ring', 'small/night-channels', 'small/night-podwire', 'small/night-splitlight', 'duel']) {
     const html = readFileSync(new URL(`../experiments/${page}/index.html`, import.meta.url), 'utf8');
     assert.match(html, /<script type="module" src="(\.\.\/)+kit\/visit\.js"><\/script>/, `${page} loads kit/visit.js`);
   }

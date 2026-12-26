@@ -143,6 +143,8 @@ export const pageMoved = {
   'holdstill': '/watch/',
   // Otterbend was archived on 2026-12-22 (archive/experiments/otterbend/).
   'otterbend': '/',
+  // Fix-It Stall was archived on 2026-12-26 (archive/experiments/fixit/). Old race links land on the small games.
+  'fixit': '/small/',
   // The Fox replaced Intern and its five trials on 2026-12-13 (archive/README.md).
   // Hillfall was a test build, live for a few hours on 2026-12-15 (archive/experiments/hillfall/).
   'hillfall': '/cinderhill/',
