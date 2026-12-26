@@ -65,7 +65,7 @@ The owner asked for one or two new games, or a rebuild of a good idea that was w
 | Experiment | Served at | Idea it rebuilds | From |
 | --- | --- | --- | --- |
 | Grapevine | `/grapevine/` | News changes as each person repeats it | Hearsay |
-| Fix-It Stall | `/fixit/` | Hands on the object, one clear repair at a time | Copper Afternoon |
+| Fix-It Stall (archived 2026-12-26) | was `/fixit/` | Hands on the object, one clear repair at a time | Copper Afternoon |
 | Follow Me | `/ducklings/` | The little one does what it watched you do | What the Child Saw |
 
 Each directory has `sim.js` (rules, runs in Node), `bots.mjs` (proves the rules and measures difficulty), `check.mjs` (its own phone-browser check) and `NOTES.md`. The shared phone check has a short section for each. None has been played by a person or on a real phone. Which of the three gets more work is the owners' call after playing.

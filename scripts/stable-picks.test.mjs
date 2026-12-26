@@ -131,7 +131,8 @@ for (const kind of ['quick', 'think', 'calm']) for (const joined of ['2026-12-04
 // Every entry must be here, in order. A new entry goes at the end here too. Body Defense and Intern to CEO moved from
 // the small list to the main list on 2026-12-04 UTC. Their old catalogue positions still contribute to the legacy draw.
 // Two Advisors, Know Each Other and Thankful Garden moved the same way on 2026-12-23 (catalog.js LEFT).
-// Fix-It Stall left on 2026-12-23 (owner: delete it), drawn through 2026-12-25.
+// Fix-It Stall left on 2026-12-23 (owner: delete it), drawn through 2026-12-25. Its code is in archive/, so its own daily
+// is not checked here any more.
 // On 2026-12-13 The Fox took Intern’s main slot. The historical small-game draw stays unchanged.
 const KNOWN_SMALL = ['night-bells', 'wild-pour', 'night-podwire', 'wild2-face-shift', 'night-channels', 'night-sand', 'night-splitlight', 'ring', 'pitch', 'night-saltplate', 'night-rubbing', 'ducklings', 'harvest', 'duel', 'alibi', 'grapevine', 'borrowed', 'flock', 'sling', 'vine', 'bucketline'];
 const KNOWN_MAIN = ['/lantern/', '/ant-promotion/', '/kitchen/', '/haul/', '/cinderhill/', '/exile/', '/crumbwar/', '/defence/', '/fox/', '/murmur/', '/stairwell/', '/watch/', '/pass/', '/glance/', '/rope/', '/advisors/', '/pair/', '/small/thankful/'];
@@ -194,7 +195,6 @@ const salt = await import('../experiments/small/night-saltplate/sim.js');
 const rubbing = await import('../experiments/small/night-rubbing/plates.js');
 const podwire = await import('../experiments/small/night-podwire/sim.js');
 const split = await import('../experiments/small/night-splitlight/daily.js');
-const fixit = await import('../experiments/fixit/sim.js');
 const sling = await import('../experiments/sling/sim.js');
 const shadowRooms = await import('../experiments/shadow/rooms.js'), shadowDaily = await import('../experiments/shadow/daily.js');
 const bots = await import('../workers/lab-ai/src/bots.mjs');
@@ -209,12 +209,8 @@ const channels = await import('../experiments/small/night-channels/sim.js');
 const thankful = await import('../experiments/small/thankful/sim.js');
 const sandBeds = await import('../experiments/small/night-sand/beds.js'), sandSim = await import('../experiments/small/night-sand/sim.js');
 
-// The day's draw, as each page makes it (the page's own seed where the page holds it: fixit/main.js, flock/main.js,
+// The day's draw, as each page makes it (the page's own seed where the page holds it: flock/main.js,
 // ducklings/index.html, ring/main.js RULES, borrowed/index.html). Each falls back to main's old code where a helper is new.
-const fixitSeed = fixit.dailySeed ?? (d => { let h = 2166136261; for (const ch of 'fixit-daily-' + d) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; });
-const fixitJobs = fixit.dailyJobs ?? (() => fixit.KINDS);
-// The page deals the daily through dailyOptions, which carries the dated rule switches (DAILY_STEADY_FROM, lab-2de).
-const fixitDaily = fixit.dailyOptions ?? (d => ({ seed: fixitSeed(d), unlocked: fixitJobs(d), two: true }));
 const flockLevel = d => (flock.dailyEvening ? flock.dailyEvening(d).level : 2 + Math.floor(Date.parse(d) / 864e5) % (flock.LIMIT_LEVEL - 1));
 const duckSeed = day => { let h = 2166136261; for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const ymd = d => d.split('-').map(Number);
@@ -229,7 +225,6 @@ const FP = {
   rubbing: d => { const s = rubbing.dailySpec(d); return s.plate + '/' + s.kind + ' ' + hashOf(s); },
   podwire: d => { const x = podwire.daily(d); return x.level + ' ' + x.seed + ' ' + hashOf(podwire.create(x.level, x.seed, { spread: x.spread })); },
   split: d => { const L = split.dailyLevel(d); return L.family + ' ' + hashOf(L); },
-  fixit: d => { const s = fixit.create({ ...fixitDaily(d), hearts: 3, day: fixit.DAY }); for (let i = 0; i < 600; i++) fixit.step(s, fixit.DT ?? 1 / 60); return hashOf({ q: s.queue, c: s.cust, reps: s.reps, rep: s.rep, served: s.served, lost: s.lost, r: s.r }); },
   sling: d => { freshSling(); return hashOf(sling.daily(d)); },
   lantern: d => JSON.stringify(bots.lanternBots(d).map(r => r.s)),
   grape: d => { const [y, m, dd] = ymd(d), seed = grape.dailySeed(y, m, dd); return [0, 1, 2, 3].map(t => hashOf(grape.daily(seed, null, t))).join(' '); },
@@ -246,7 +241,7 @@ const FP = {
 };
 // Vine: from main on 2026-12-03 only, not checked against older code (its daily's seed moved into gardener.js that day,
 // PR 732, which says it kept these days);
-// flock and fixit: today's run only, as their sims changed on 2026-12-02; Flock's evening numbers back to 2026-11-25.
+// flock: today's run only, as its sim changed on 2026-12-02; Flock's evening numbers back to 2026-11-25.
 const PINS = {
   bells: { '2026-11-25': '10ecbd32 handstroke', '2026-11-27': 'f6e273b0 chain', '2026-11-30': '39949943 muffled', '2026-12-02': '5c9b05e handstroke', '2026-12-03': '9ed19421 chain' },
   pour: { '2026-11-25': 'fc35d951 undefined 69850808', '2026-11-27': '8d870552 undefined 49e77d3f', '2026-11-30': 'af94ca12 undefined 31ec1c2e', '2026-12-02': 'f40dc6b4 undefined e55b488b', '2026-12-03': 'e6fe6751 41 fa525524' },
@@ -257,7 +252,6 @@ const PINS = {
   rubbing: { '2026-11-25': 'juvenile/glaze 45ca1834', '2026-11-27': 'scallop/lead 985bb21f', '2026-11-30': 'brittle/lead 41fc054d', '2026-12-02': 'trilobite/glaze b4f59fdb', '2026-12-03': 'fern/lead 81e7bd01' },
   podwire: { '2026-11-25': '17 3051244979 c277c759', '2026-11-27': '18 579542012 2d8a5b37', '2026-11-30': '17 3475491073 e824044f', '2026-12-02': '9 2780094083 e548d7a4', '2026-12-03': '9 667818773 e35de193' },
   split: { '2026-11-25': 'slide deb223fa', '2026-11-27': 'grating 536cbb45', '2026-11-30': 'slide ab8ec2c8', '2026-12-02': 'lamps b36dac8d' },
-  fixit: { '2026-12-03': '89ff46a9' },
   sling: { '2026-11-30': 'd162d648', '2026-12-01': '89d4126d', '2026-12-02': '736c4c42' },
   lantern: { '2026-12-01': '[287,613,263]', '2026-12-02': '[259,412,806]' },
   grape: { '2026-11-24': '42b4598c 397b0094 95718d52 3e63be0c', '2026-11-27': 'f1df25be e3d31d66 6b66b7dc d0ce73b6', '2026-11-29': '4dedfe49 4d00b0a3 2a92a5ca d3bc449f', '2026-12-02': '4a330635 d8be5bea cf3f71a5 86da8636' },
@@ -299,8 +293,6 @@ const LISTS = [
   { name: 'Podwire plates', list: podwire.plates, steps: podwire.DAILY_PLATES, less: 1, fake: podwire.plates.at(-1), draw: d => JSON.stringify(podwire.daily(d)), won: d => podwire.daily(d).level === podwire.plates.length },
   { name: 'Splitlight FAMILIES', list: split.FAMILIES, steps: split.FAMILY_STEPS, fake: r => ({ ...split.FAMILIES[1](r), family: 'zz-fake' }), draw: FP.split, won: d => split.dailyLevel(d).family === 'zz-fake', days: every(9) },
   { name: 'Splitlight CUTS', list: split.CUTS, steps: split.CUT_STEPS, fake: [3, 118, 236], draw: FP.split, won: d => JSON.stringify(split.dailyLevel(d)).includes('[3,118,236]'), days: every(9) },
-  // A job the sim can make, listed twice: drawn twice as often from its day.
-  { name: 'Fix-It KINDS', list: fixit.KINDS, steps: fixit.DAILY_JOBS, fake: 'screw', draw: d => fixitJobs(d).join() + ' ' + hashOf(fixit.create({ ...fixitDaily(d), hearts: 3, day: fixit.DAY })), won: d => fixitJobs(d).length > fixit.KINDS.length - 1 },
   { name: 'Shadow DAILY', list: shadowRooms.DAILY, steps: shadowRooms.DAILY_STEPS, fake: 'K.D/S.d;b2l5r3', draw: shadowDaily.dailyText, won: d => shadowDaily.dailyText(d) === 'K.D/S.d;b2l5r3' },
   { name: 'Sling grade', steps: sling.DAILY_PROGRESS, step: 21, draw: FP.sling, won: () => true, days: ['2026-11-30', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2027-05-31', '2027-06-01', '2027-06-02'] },
 ];
@@ -318,7 +310,7 @@ test('every daily list is counted whole by its last step, and the counted part k
   assert.deepEqual(seen, {
     'Night Bells DAILY_IDEAS': '79ce5dd4', 'Pour TARGETS': 'cc5d90e4', 'Harvest SHAPES': '6bbdea51', 'Harvest DIRS': 'e20f0073', 'Face Shift DAILY_MODS': '71c4f173',
     'Face Shift DAILY_NAMES': 'b994fb45', 'Saltplate DAILY_POOL': '4118bc90', 'Carbon Cabinet PLATES': '29e1afc1', 'Carbon Cabinet DAILY_KINDS': '95104328',
-    'Podwire plates': '829f4f05', 'Splitlight FAMILIES': '96de0c87', 'Splitlight CUTS': '810f89f5', 'Fix-It KINDS': '15e5b256', 'Shadow DAILY': '690f87fd',
+    'Podwire plates': '829f4f05', 'Splitlight FAMILIES': '96de0c87', 'Splitlight CUTS': '810f89f5', 'Shadow DAILY': '690f87fd',
   });
 });
 

@@ -32,7 +32,6 @@ const COUNTS = {
   'wild-pour': async () => (await lab('wild-pour/sim.js')).LEVELS,
   'night-rubbing': async () => (await lab('night-rubbing/plates.js')).PLATES.length,
   // The ten that joined on 2026-11-29 live at experiments/<slug>/, not under small/.
-  fixit: async () => (await top('fixit/levels.js')).COUNT,
   ducklings: async () => { const { LEVELS, LAST_STAGE } = await top('ducklings/levels.js'); assert.equal(LEVELS[0], null, 'Follow Me: stage 0 is no stage'); return LAST_STAGE; },
   alibi: async () => (await top('alibi/sim.js')).CASES.length,
   borrowed: async () => (await top('borrowed/cases.js')).CASES,
@@ -71,7 +70,6 @@ const finished = {
   'night-splitlight': { 'night-splitlight:plate': 18, 'night-splitlight:done': '1' },
   'wild-pour': { 'wild-pour:save': { v: 1, stars: ones(8) } },
   'night-rubbing': { 'night-rubbing:save': { level: 6, unlocked: 6 }, 'night-rubbing:more': { v: 1, level: 12, unlocked: 12 }, ...Object.fromEntries(ones(12).map((_, i) => [`night-rubbing:proof:${i + 1}`, {}])) },
-  fixit: { 'fixit-save': { v: 1, bank: 900, unlocked: ['dent'], levels: byLevel(44, n => 1 + (n % 3)), times: {} } },
   ducklings: { 'ducklings-save': { v: 1, opened: 40, stars: byLevel(40, () => 3), best: {} } },
   alibi: { 'alibi-save': { level: 36, campaignVersion: 2, stars: byLevel(36, () => 2), retries: {} } },
   borrowed: { 'borrowed-save': { v: 1, runs: 20, best: 0, book: { stars: byLevel(12, () => 1), tries: {} } } },

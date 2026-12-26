@@ -1172,11 +1172,11 @@ test('kit/took.js reloads a page only when the game\'s group is in its path: eve
       try { if (/<script type="module" src="[./]*kit\/took\.js"><\/script>/.test(readFileSync(file, 'utf8'))) pages.push(dir); } catch { /* not a page */ }
     }
   }
-  assert.equal(pages.length, 35);
+  assert.equal(pages.length, 34);
   assert.ok(pages.includes('bucketline'));
   assert.ok(pages.includes('nighttrain') && pages.includes('threecrowns'));
   assert.ok(pages.includes('shadow') && pages.includes('substitute'));
-  assert.ok(!pages.includes('holdstill'));
+  assert.ok(!pages.includes('holdstill') && !pages.includes('fixit'));
   assert.ok(pages.includes('fox'));
   assert.ok(!pages.includes('lantern'));
   const misses = [];

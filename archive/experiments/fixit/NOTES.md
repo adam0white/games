@@ -2,6 +2,8 @@
 
 ## Status
 
+Archived on 2026-12-26. Owner, 2026-12-23: "Delete fix it stall". `/fixit/` redirects to `/small/`. Open when archived: holding Space completes every repair (lab-ivgu).
+
 Hub refresh, 2026-11-29: the queue choice (hurried customers who can be called to the counter), the tea urn tool, options, the small-games link and `won` outcomes. See "2026-11-29: hub refresh" at the end.
 
 Round 4, 2026-11-24: Night market adds levels 33–44 and raises the job count to 18. A slower-clock retry is available after two failures on a level. See “Round 4: Night market and assist” for the current rules and checks.

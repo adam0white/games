@@ -71,6 +71,7 @@ export const LEFT = [
   left('2026-12-26', g('advisors', '/advisors/', { en: 'Two Advisors', tr: 'İki Danışman' }, { en: 'Hear two advisers and make choices as your village faces winter.', tr: 'İki danışmanı dinle ve köyün kışı karşılarken ne yapacağına karar ver.' }, ['minRound', 8], 'think', { keys: true, tr: true, players: 'solo' })),
   left('2026-12-26', g('pair', '/pair/', { en: 'Know Each Other', tr: 'Birbirimizi Tanıyor muyuz?' }, { en: 'Answer questions about yourself and guess how your friend answers.', tr: 'Soruları kendin için cevapla ve arkadaşının ne dediğini tahmin et.' }, ['minRound', 8], 'quick', { keys: true, tr: true, players: ['same-phone', 'friend-link'] })),
   left('2026-12-26', g('thankful', '/small/thankful/', { en: 'Thankful Garden', tr: 'Teşekkür Bahçesi' }, { en: 'Take a moment for thanks and grow a flower for each one you give.', tr: 'Şükretmek için bir an ayır. Her teşekkürle bahçende bir çiçek açsın.' }, ['minDay', 1], 'calm', { keys: true, tr: true, players: 'solo' })),
-  // 2026-12-23: the owner deleted Fix-It Stall. It was that day's pick, so its page stays up until `left`.
+  // 2026-12-23: the owner deleted Fix-It Stall. It was that day's pick, so its page stayed up until `left`.
+  // Since 2026-12-26 its code is in archive/experiments/fixit/ and /fixit/ goes to /small/.
   left('2026-12-26', g('fixit', '/fixit/', { en: 'Fix-It Stall', tr: 'Tamir Tezgâhı' }, { en: 'Repair broken things by hand and serve customers before they leave.', tr: 'Bozuk eşyaları elinle onar ve müşteriler gitmeden işlerini bitir.' }, ['minLevel', 2], 'quick', { keys: true, tr: true, of: 44, players: ['solo', 'friend-link'] })),
 ];

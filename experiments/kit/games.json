@@ -18,7 +18,6 @@
     { "slug": "defence", "name": "Body Defense", "fresh": true },
     { "slug": "pair", "name": "Know Each Other", "fresh": true },
     { "slug": "grapevine", "name": "Grapevine", "fresh": true },
-    { "slug": "fixit", "name": "Fix-It Stall", "fresh": true },
     { "slug": "ducklings", "name": "Follow Me", "fresh": true },
     { "slug": "vine", "name": "Night Vine", "fresh": true },
     { "slug": "exile", "name": "Exile", "fresh": true },

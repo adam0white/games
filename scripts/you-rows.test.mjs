@@ -23,7 +23,7 @@ test('names come from the three lists, in the page language where a game has its
 test('every game group move.js can make that is a page on this site has a name', () => {
   const names = gameNames(lists, 'en');
   // Archived games fold into the other row. The story games have names since they joined MAIN (2026-12-15).
-  const archived = ['child', 'commonstead', 'days', 'goodhands', 'hearsay', 'island', 'lefthand', 'neighbours', 'smallworks', 'smoke', 'valley', 'warren', 'word'];
+  const archived = ['child', 'commonstead', 'days', 'fixit', 'goodhands', 'hearsay', 'island', 'lefthand', 'neighbours', 'smallworks', 'smoke', 'valley', 'warren', 'word'];
   const groups = new Set([...SLUGS.filter(s => !Object.keys(ALIASES).includes(s)), ...Object.values(ALIASES)]);
   const missing = [...groups].filter(s => !names[s] && !archived.includes(s) && s !== 'today');
   assert.deepEqual(missing, []);
