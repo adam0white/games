@@ -115,3 +115,4 @@ gate(flagged === 0, 'the "lost" notice never fired in a game that was then won')
 let mut = 0; for (let seed = A; seed <= Z; seed++) mut += run({ level: 1, seed }, 'map: mend', { over, judge: () => ({ verdict: 'assented', action: 'sit' }) }).out === 'won';
 gate(pc(mut) >= 60, `if everybody said yes, the map-only bot would win ${pc(mut)}% of L2`);
 console.log(report.sort((a, b) => a[6] < b[6] ? -1 : a[6] > b[6] ? 1 : 0).join('\n')); console.log(bad ? bad + ' lines fail' : 'all lines pass');
+if (bad) process.exitCode = 1; // the nightly reads the exit code, not the text
