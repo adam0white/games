@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import {
   anchorPersonaLife,
   initialPersonaLife,
+  matchesLifePreparation,
   preparePersonaLife,
   validatePersonaLife,
 } from '../src/life.ts';
@@ -18,7 +19,10 @@ it('reproduces published client 0.5.18 coarse-life captures and retained arrival
   const cases = capture.lifeCases;
   const parent = cases[0].result.parent;
   expect(initialPersonaLife(parent.castId, parent.branchId, 0)).toEqual(parent.transfer.life);
-  for (const sample of cases) expect(preparePersonaLife(parent, sample.now)).toEqual(sample.result);
+  for (const sample of cases) {
+    expect(matchesLifePreparation(sample.result)).toBe(true);
+    expect(preparePersonaLife(parent, sample.now)).toEqual({ ...sample.result, peerOrder: 'cast-id/2' });
+  }
   const life = cases[3].result.life;
   expect(anchorPersonaLife(life, parent.castId, 101 * 3_600_000)).toEqual(capture.anchored);
   const retained = { ...parent, transfer: { ...parent.transfer, life } };
@@ -45,7 +49,11 @@ it('matches captured HF3 boundaries, split returns and invalid clock errors', ()
     if (sample.error) {
       expect(() => preparePersonaLife(sample.parent, sample.now), sample.label).toThrow(sample.error);
     } else {
-      expect(preparePersonaLife(sample.parent, sample.now), sample.label).toEqual(sample.result);
+      expect(matchesLifePreparation(sample.result), sample.label).toBe(true);
+      expect(preparePersonaLife(sample.parent, sample.now), sample.label).toEqual({
+        ...sample.result,
+        peerOrder: 'cast-id/2',
+      });
       expect(validatePersonaLife(sample.parent.transfer.life, sample.parent.castId), sample.label).toEqual(
         sample.parent.transfer.life,
       );

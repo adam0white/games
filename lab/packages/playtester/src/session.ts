@@ -48,12 +48,14 @@ import {
   finish,
   lifeModifiers,
   type NeedId,
+  onFinished,
   type Percept,
   type Person,
   perceive,
   readPerson,
+  releaseCommitment,
   scoreAll,
-  skip,
+  snapshot,
   tendencyEmotions,
 } from '@adam0white/human-framework';
 import {
@@ -66,7 +68,7 @@ import {
   type PlayEvent,
   type ShownEvent,
 } from './adapter.ts';
-import { bookSession, makePlayer, type Persona } from './persona.ts';
+import { type Persona, preparePlayer } from './persona.ts';
 import { STYLE_DEFAULTS, StyleMind } from './style.ts';
 
 export const SESSION_DEFAULTS = {
@@ -137,6 +139,8 @@ export interface Beat {
   /** The minute's stance ('play', 'look-away') and this beat's input ('wait' or a game action id). */
   stance: string;
   choice: string;
+  /** Every applied action gets a unique request ID. Inaction has none, even on a menu with a wait button. */
+  requestId?: string;
   why: string;
   engagement: number;
   boredom: number;
@@ -146,6 +150,8 @@ export interface Beat {
   sleepiness: number;
   /** Events seen this beat, and how many shown but missed. */
   noticed: string[];
+  /** Positions in shown. Old traces lack the evidence to distinguish identical summaries. */
+  noticedIndices?: number[];
   missed: number;
   /** Where in the game (the observation's `chapter`, else its phase). */
   chapter: string;
@@ -153,7 +159,7 @@ export interface Beat {
   kind: string;
   edge?: true;
   mischief?: true;
-  /** Inputs on offer this beat (besides waiting). */
+  /** Enabled inputs on the screen, sampled even while looking away. */
   offered: number;
   /** Every event shown this beat (seen or not): kind, valence, and what it answered (1 = any input). */
   shown: ShownEvent[];
@@ -194,6 +200,7 @@ export interface SessionTrace {
   };
   /** Final visible events, retained separately so the existing final-screen report stays unchanged. */
   closingShown?: ShownEvent[];
+  closingNoticedIndices?: number[];
   /** HF minute the session started. */
   startedAt: number;
   /** The HF person after the session (for inspection). */
@@ -203,6 +210,14 @@ export interface SessionTrace {
 const round = (x: number) => Math.round(x * 1000) / 1000;
 const STYLE = STYLE_DEFAULTS;
 const clampU = (x: number) => Math.max(0, Math.min(1, x));
+
+export function checkMinuteCap(minutes: number | undefined): void {
+  if (
+    minutes !== undefined &&
+    (!Number.isFinite(minutes) || minutes <= 0 || minutes * 60 > Number.MAX_SAFE_INTEGER)
+  )
+    throw new Error('minutes must be a finite positive session cap');
+}
 
 /** Play one session of `adapter` as `persona`. Deterministic for a given game state, persona and seed. */
 export function playSession(
@@ -224,17 +239,12 @@ export function playSession(
   } = {},
 ): SessionTrace {
   const S = SESSION_DEFAULTS;
-  let p: Person;
-  if (opts.player) {
-    p = opts.player;
-    const at = opts.at ?? p.now;
-    if (at > p.now) skip(p, at);
-    bookSession(p, persona, p.now);
-  } else p = makePlayer(persona, seed);
-  const start = opts.player ? p.now : persona.startsAt;
+  checkMinuteCap(opts.maxMinutes);
+  const { player: p, bookingId } = preparePlayer(persona, seed, opts.player, opts.at);
+  const start = p.now;
   const mind = new StyleMind(persona.style);
   const beatS = persona.beatSeconds;
-  const perMinute = Math.max(1, Math.round(60 / beatS));
+  let nextMinute = 0;
   const halfLife = S.engagementHalfLifeBase + S.engagementHalfLifeSpan * p.traits.agreeableness;
   const habit = (S.habituationBase + S.habituationSpan * p.traits.openness) * mind.habituation;
   const boredGain = S.boredGainBase + S.boredGainSpan * (1 - p.traits.agreeableness);
@@ -280,20 +290,25 @@ export function playSession(
   for (;;) {
     const now = start + Math.floor(t / 60);
     // 1. What reaches the player: HF attention over what is visible.
-    const visible =
-      stance === 'look-away' ? obs.events.filter((e) => e.salience >= S.lookAwaySalience) : obs.events;
-    const attended = perceive(
-      p,
-      visible.map((e) => toPercept(p, e, now, S.appraisalScale * mind.appraisal)),
+    // HF returns the original Percept references. Distinct events can share display text.
+    const candidates: { event: PlayEvent; index: number; percept: Percept }[] = [];
+    for (const [index, event] of obs.events.entries()) {
+      if (stance === 'look-away' && event.salience < S.lookAwaySalience) continue;
+      candidates.push({ event, index, percept: toPercept(p, event, now, S.appraisalScale * mind.appraisal) });
+    }
+    const attended = new Set(
+      perceive(
+        p,
+        candidates.map((item) => item.percept),
+      ),
     );
-    // Match attended percepts back to events one for one (two events may share a summary).
-    const left = attended.map((a) => a.summary);
-    const noticed = obs.events.filter((e) => {
-      const i = left.indexOf(e.summary);
-      if (i < 0) return false;
-      left.splice(i, 1);
-      return true;
-    });
+    const noticed: PlayEvent[] = [];
+    const noticedIndices: number[] = [];
+    for (const item of candidates) {
+      if (!attended.has(item.percept)) continue;
+      noticed.push(item.event);
+      noticedIndices.push(item.index);
+    }
     let stim = S.pressureHold * (obs.features.pressure ?? 0);
     for (const e of noticed) {
       const prior = seen.get(e.kind);
@@ -314,7 +329,7 @@ export function playSession(
       if (v <= S.setbackAt) moment('setback', e.summary);
     }
     // The style's record: answers and payoffs credited to recent inputs (see style.ts).
-    const styled = mind.credit(beat, obs.events);
+    const styled = mind.credit(beat, noticed);
     if (mind.style === 'mischief') {
       for (const a of styled.answered) {
         stim += STYLE.mischiefRelish * a.by.salience;
@@ -345,15 +360,16 @@ export function playSession(
       if (p.activity) endActivity(now, 'completed');
       if (obs.over) {
         moment('finished', 'the game ended');
-        return close('game-over', 'the game ended');
+        return close('game-over', 'the game ended', noticedIndices);
       }
       moment('time-limit', 'session cap reached');
-      return close('time-limit', 'session cap');
+      return close('time-limit', 'session cap', noticedIndices);
     }
 
     // 2. Once a minute, the player's own choice: play on, look away, or stop. HF lives on minutes. Playing on is
     // a stretch of `stretchMinutes`, so while it runs HF's inertia keeps it unless something pulls harder.
-    if (beat % perMinute === 0) {
+    if (t >= nextMinute) {
+      nextMinute += 60;
       const mean = acc.beats ? acc.e / acc.beats : engagement;
       const c = S.competenceRate;
       if (stance === 'play') {
@@ -410,7 +426,7 @@ export function playSession(
         if (p.activity) endActivity(now, 'interrupted');
         const reason = why.startsWith('commitment') || why.startsWith('agenda') ? 'agenda' : 'quit';
         moment('stopped', `${reason === 'agenda' ? 'had to stop' : 'put it down'} (${why})`);
-        return close(reason, why);
+        return close(reason, why, noticedIndices);
       }
       if (p.activity?.affordanceId !== chosen.id) {
         if (p.activity) endActivity(now, 'interrupted');
@@ -428,15 +444,15 @@ export function playSession(
     let choiceEdge = false;
     let why = stanceWhy;
     let picked: PlayAction | undefined;
-    let offered = 0;
-    let menu: PlayAction[] | undefined;
+    // Availability is evidence about the screen. Looking away changes the player's input only.
+    const plain = adapter.actions();
+    const edges = mind.style && adapter.edgeActions ? adapter.edgeActions() : [];
+    const edgeIds = new Set(edges.map((a) => a.id));
+    const menu = [...plain, ...edges.filter((a) => !plain.some((x) => x.id === a.id))];
+    const enabled = menu.filter((a) => !a.disabled);
+    const offered = enabled.length;
     if (stance === 'play') {
-      const plain = adapter.actions();
-      const edges = mind.style && adapter.edgeActions ? adapter.edgeActions() : [];
-      const edgeIds = new Set(edges.map((a) => a.id));
-      menu = [...plain, ...edges.filter((a) => !plain.some((x) => x.id === a.id))];
-      const game = mind.shape(menu.filter((a) => !a.disabled));
-      offered = game.length;
+      const game = mind.shape(enabled);
       if (game.length > 0) {
         const offers: Affordance[] = game.map((a) => {
           const aff: Affordance = {
@@ -451,8 +467,10 @@ export function playSession(
           if (a.tags) aff.tags = [...a.tags];
           return aff;
         });
+        let idleId = 'wait';
+        while (game.some((a) => a.id === idleId)) idleId += '_';
         offers.push({
-          id: 'wait',
+          id: idleId,
           action: 'play:wait',
           label: 'wait',
           duration: 1,
@@ -462,10 +480,10 @@ export function playSession(
         const scored = scoreInputs(p, offers);
         opts.onDecide?.('input', t, scored);
         const pick = pickSoftmax(scored, persona.temperature, rng);
-        choice = pick?.affordanceId ?? 'wait';
         why = dominantTerm(pick);
-        picked = game.find((a) => a.id === choice);
+        if (pick && pick.affordanceId !== idleId) picked = game.find((a) => a.id === pick.affordanceId);
         if (picked) {
+          choice = picked.id;
           choiceKind = picked.kind;
           choiceEdge = edgeIds.has(picked.id);
         }
@@ -474,12 +492,14 @@ export function playSession(
 
     const boredom = emotionLevel(p, 'boredom');
     const frustration = Math.min(1, emotionLevel(p, 'anger') + emotionLevel(p, 'distress'));
+    const requestId = picked ? `${start}/${beat}` : undefined;
     beats.push({
       t,
       clock: obs.clock,
       phase: obs.phase,
       stance,
       choice,
+      ...(requestId ? { requestId } : {}),
       why,
       engagement: round(engagement),
       boredom: round(boredom),
@@ -488,6 +508,7 @@ export function playSession(
       leisure: round(p.needs.leisure),
       sleepiness: round(readPerson(p).body.perceived.sleepiness),
       noticed: noticed.map((e) => e.summary),
+      noticedIndices,
       missed: obs.events.length - noticed.length,
       chapter: obs.chapter ?? obs.phase,
       offered,
@@ -512,15 +533,38 @@ export function playSession(
     frustratedNow(noticed.filter((e) => e.valence < 0).map((e) => e.summary));
     last.bored = bored;
 
-    if (picked) mind.applied(beat, picked);
-    if (choice !== 'wait') adapter.apply(choice);
-    adapter.advance(beatS);
-    t += beatS;
+    if (picked) {
+      mind.applied(beat, picked, requestId);
+      adapter.apply(picked.id, requestId);
+    }
     beat += 1;
+    const end = Math.min(maxS, beat * beatS);
+    adapter.advance(end - t);
+    t = end;
     obs = adapter.observe();
   }
 
-  function close(reason: SessionTrace['ended']['reason'], why: string): SessionTrace {
+  function close(
+    reason: SessionTrace['ended']['reason'],
+    why: string,
+    closingNoticedIndices: number[],
+  ): SessionTrace {
+    const stop = bookingId && p.agenda.commitments.find((c) => c.id === bookingId && c.status === 'pending');
+    if (stop) {
+      const at = start + Math.floor(t / 60);
+      if (at < stop.from) releaseCommitment(p, stop.id);
+      else if (at <= stop.until) {
+        // Name this booking explicitly. A generic stop-playing action can accidentally settle
+        // somebody else's earlier promise when windows overlap.
+        onFinished(p, {
+          affordanceId: 'stop-playing',
+          action: 'session-ended',
+          at,
+          status: 'completed',
+          fulfills: [stop.id],
+        });
+      }
+    }
     return {
       game: adapter.name,
       persona: persona.id,
@@ -539,8 +583,9 @@ export function playSession(
         v: round(e.valence),
         ...(answerOf(e) ? { a: answerOf(e) } : {}),
       })),
+      closingNoticedIndices,
       startedAt: start,
-      player: p,
+      player: snapshot(p),
     };
   }
 }

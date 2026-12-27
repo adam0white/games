@@ -7,6 +7,7 @@
  */
 import type { CohortSummary } from './cohort.ts';
 import type { Edge } from './edges.ts';
+import { type PairedComparison, pairedChanges, pairedLines } from './paired.ts';
 
 export const COMPARE_DEFAULTS = {
   /** Smallest change reported: minutes, engagement, rewards per session. */
@@ -25,6 +26,7 @@ export interface PersonaDelta {
   rewards: [number, number];
   quit: [number, number];
   wins: [number, number];
+  losses: [number, number];
   /** Chapters where the player put it down by choice, before and after. */
   quitAt: [Record<string, number>, Record<string, number>];
   returned?: [string, string];
@@ -35,6 +37,7 @@ export interface CohortComparison {
   from: string;
   to: string;
   personas: PersonaDelta[];
+  paired: PairedComparison | null;
   boredAt: [Record<string, number>, Record<string, number>];
   edges: { added: Edge[]; removed: Edge[]; relabelled: { edge: Edge; was: Edge['label'] }[] };
   /** Plain lines, worst news first. */
@@ -44,10 +47,21 @@ export interface CohortComparison {
 const keyOf = (e: Edge) => `${e.kind}|${e.subject}`;
 const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
 
-export function compareCohorts(a: CohortSummary, b: CohortSummary): CohortComparison {
+/** Read earlier summaries that included a release in the name. Preserve an explicit build label. */
+export function normalizeSummary(summary: CohortSummary): CohortSummary {
+  const legacy = /^the-warren-(.+)$/u.exec(summary.game);
+  const game = legacy ? 'the-warren' : (summary.game.split('@')[0] ?? summary.game);
+  const edition = legacy?.[1] ?? summary.game.split('@')[1];
+  const build = edition && (!summary.build || summary.build === summary.game) ? edition : summary.build;
+  return { ...summary, game, build };
+}
+
+export function compareCohorts(before: CohortSummary, after: CohortSummary): CohortComparison {
   const C = COMPARE_DEFAULTS;
-  if (a.game.split('@')[0] !== b.game.split('@')[0])
-    throw new Error(`different games: ${a.game} vs ${b.game}`);
+  const a = normalizeSummary(before),
+    b = normalizeSummary(after);
+  if (a.game !== b.game) throw new Error(`different games: ${a.game} vs ${b.game}`);
+  const paired = a.sessions && b.sessions ? pairedChanges(a.sessions, b.sessions) : null;
   const personas: PersonaDelta[] = [];
   const worse: string[] = [];
   const better: string[] = [];
@@ -71,6 +85,7 @@ export function compareCohorts(a: CohortSummary, b: CohortSummary): CohortCompar
       rewards: [x.rewardsPerSession, y.rewardsPerSession],
       quit: [x.ended.quit, y.ended.quit],
       wins: [x.outcomes.win ?? 0, y.outcomes.win ?? 0],
+      losses: [x.outcomes.loss ?? 0, y.outcomes.loss ?? 0],
       quitAt: [x.quitAt, y.quitAt],
     };
     if (x.returned && y.returned)
@@ -80,6 +95,10 @@ export function compareCohorts(a: CohortSummary, b: CohortSummary): CohortCompar
       ];
     personas.push(d);
     const n = `${id} (${x.sessions}→${y.sessions} sessions)`;
+    if (d.wins[0] !== d.wins[1] || d.losses[0] !== d.losses[1] || x.sessions !== y.sessions)
+      changed.push(
+        `${n}: wins ${d.wins[0]}/${x.sessions} → ${d.wins[1]}/${y.sessions}, losses ${d.losses[0]}/${x.sessions} → ${d.losses[1]}/${y.sessions}`,
+      );
     const rate = (k: number, s: number) => k / Math.max(1, s);
     const boredUp = rate(y.boredSessions, y.sessions) - rate(x.boredSessions, x.sessions);
     if (boredUp > 0) worse.push(`${n}: bored in ${x.boredSessions} → ${y.boredSessions} sessions`);
@@ -140,13 +159,15 @@ export function compareCohorts(a: CohortSummary, b: CohortSummary): CohortCompar
     ...edgeLines,
     ...same,
   ];
-  if (worse.length + better.length + changed.length + edgeLines.length === 0)
-    lines.push('no change past the noise lines');
+  if (worse.length + better.length + changed.length + edgeLines.length + same.length === 0)
+    lines.push('no aggregate change past the noise lines');
+  lines.push(...pairedLines(paired));
   return {
     game: a.game,
     from: a.build,
     to: b.build,
     personas,
+    paired,
     boredAt: [a.boredAt, b.boredAt],
     edges: { added, removed, relabelled },
     lines,

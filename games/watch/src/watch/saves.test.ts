@@ -9,6 +9,7 @@ import {
   listPages,
   loadPage,
   PAGE_FORMAT,
+  type PageCursor,
   type PageInfo,
   pack,
   pruneIds,
@@ -53,7 +54,7 @@ describe('Game 3 saves (G3-4)', () => {
     const text = JSON.stringify({ a: 'x'.repeat(5000), b: [1, 2, 3] });
     const packed = await pack(text);
     expect(typeof packed).not.toBe('string');
-    // Kept as a Blob, as every released version reads it; the bare bytes are for tabs that refuse a Blob.
+    // Previously saved Blobs and the current raw bytes must both remain readable.
     expect(packed).toBeInstanceOf(Blob);
     expect(await unpack(packed)).toBe(text);
     expect(await unpack(await (packed as Blob).arrayBuffer())).toBe(text);
@@ -76,6 +77,88 @@ describe('Game 3 saves (G3-4)', () => {
     } finally {
       IDBObjectStore.prototype.put = put;
     }
+  });
+
+  it('rolls back both metadata and bytes if the browser refuses part of a grouped write', async () => {
+    const auto = page('refuse:auto', 'refuse', 'auto', 1);
+    const night = page('refuse:night', 'refuse', 'night', 1);
+    const original = new WatchRun(4).snapshotText();
+    expect(await savePage([auto, night], original)).toBe(true);
+    const before = (await listPages()).filter((p) => p.chronicle === 'refuse');
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      if (key === night.id) throw new DOMException('refused', 'DataCloneError');
+      return put.call(this, value, key);
+    };
+    try {
+      expect(
+        await savePage(
+          [
+            { ...auto, savedAt: 2 },
+            { ...night, savedAt: 2 },
+          ],
+          new WatchRun(8).snapshotText(),
+        ),
+      ).toBe(false);
+    } finally {
+      IDBObjectStore.prototype.put = put;
+    }
+    expect((await listPages()).filter((p) => p.chronicle === 'refuse')).toEqual(before);
+    for (const { id } of before) expect((await loadPage(id))?.seed).toBe(4);
+  });
+  it('lets one tab advance its queue and refuses the stale tab even at an identical wall time', async () => {
+    const auto = page('tabs:auto', 'tabs', 'auto', 1000);
+    const first: PageCursor = { stamp: null },
+      other: PageCursor = { stamp: null };
+    const run = new WatchRun(8);
+    expect(await savePage([auto], run.snapshotText(), first)).toBe(true);
+    await loadPage(auto.id, other);
+    expect(other.stamp).toEqual(first.stamp);
+    const initial = run.snapshotText();
+    run.input({ k: 'start' });
+    const dusk = run.snapshotText();
+    run.input({ k: 'begin' });
+    const night = run.snapshotText();
+    expect(await Promise.all([savePage([auto], dusk, first), savePage([auto], night, first)])).toEqual([
+      true,
+      true,
+    ]);
+    expect(await savePage([auto], initial, other)).toBe(false);
+    expect(other.conflict).toBe(true);
+    const recovered: PageCursor = { stamp: null };
+    expect((await loadPage(auto.id, recovered))?.state.phase).toBe('night');
+    expect(recovered.stamp).toEqual(first.stamp);
+    expect(await savePage([auto], night, recovered)).toBe(true);
+  });
+  it('prefers the last readable dusk to a newer season and skips old-format backups', async () => {
+    const auto = page('backup:auto', 'backup', 'auto', 4);
+    const night = page('backup:night', 'backup', 'night', 2);
+    const season = page('backup:1:spring', 'backup', 'season', 3);
+    const run = new WatchRun(12);
+    run.input({ k: 'start' });
+    expect(await savePage([night], run.snapshotText())).toBe(true);
+    run.input({ k: 'begin' });
+    expect(await savePage([season], run.snapshotText())).toBe(true);
+    expect(await savePage([auto], 'broken')).toBe(true);
+    expect((await loadPage(auto.id))?.state.phase).toBe('dusk');
+    expect(await savePage([{ ...night, format: 0 }], '{}')).toBe(true);
+    const cursor: PageCursor = { stamp: null };
+    expect((await loadPage(auto.id, cursor))?.state.phase).toBe('night');
+    expect(await savePage([auto], run.snapshotText(), cursor)).toBe(true);
+  });
+  it('keeps an older edition intact when current chronicles need pruning', async () => {
+    const old = { ...page('old:auto', 'old', 'auto', -1), scenario: 31 };
+    const text = JSON.stringify({ ...new WatchRun(32).snapshot(), scenario: 31 });
+    expect(await savePage([old], text)).toBe(true);
+    const current = Array.from({ length: 6 }, (_, i) => page('fresh' + i + ':auto', 'fresh' + i, 'auto', i));
+    const all = await listPages();
+    const kept = all.find((p) => p.id === old.id);
+    expect(kept?.old).toBe(true);
+    expect(pruneIds([...current, ...all], 'fresh5')).not.toContain(old.id);
+    expect(
+      await savePage([page('fresh5:1:summer', 'fresh5', 'season', 8)], new WatchRun(32).snapshotText()),
+    ).toBe(true);
+    expect((await loadPage(old.id))?.scenario).toBe(31);
   });
 
   it('the shelf keeps closed volumes and two season backups, and drops the oldest chronicles whole', () => {

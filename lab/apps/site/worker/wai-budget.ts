@@ -35,6 +35,25 @@ export async function admitDaily(
   }
   return false;
 }
+/**
+ * Cron Worker only, after an overrun: raise its `cron` high-water mark to usage already incurred, even past
+ * the cap, so the translator sees the true total. Writes the same field `admitDaily` writes; no new fields.
+ */
+export async function recordCronUsage(bucket: Env['LAB'], day: string, neurons: number): Promise<boolean> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(neurons) || neurons < 0) return false;
+  for (let i = 0; i < 8; i++) {
+    const old = await bucket.get(dailyKey(day));
+    const state: Daily = old ? await old.json<Daily>() : { local: 0, translator: 0 };
+    if ((state.cron ?? 0) >= neurons) return true;
+    if (
+      await bucket.put(dailyKey(day), JSON.stringify({ ...state, cron: neurons }), {
+        onlyIf: old ? { etagMatches: old.etag } : { etagDoesNotMatch: '*' },
+      })
+    )
+      return true;
+  }
+  return false;
+}
 /** A private machine credential authorizes only cumulative local reservations, never refunds. */
 export async function dailyAdmission(
   req: Request,

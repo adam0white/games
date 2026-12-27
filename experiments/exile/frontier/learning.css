@@ -1,0 +1,106 @@
+/* Paths share their data with the command interpreter. Lines join each
+   prerequisite to its children, including both paths out of the garden. */
+#panel:has(.planning){width:min(64rem,100% - var(--left) - var(--right));max-height:min(91vh,100% - var(--top) - var(--bottom))}
+#panel:has(.planning) .scroll{padding-block:.9rem 1.42rem}
+.planHead,.switchPlan,.planActions,.already,.pathName,.degree,.studySeal,.supplyPlan,.planHead>span{display:flex;align-items:center}
+.planHead{justify-content:space-between;gap:.65rem;line-height:1.28}
+.planHead>span{gap:.36rem;flex-wrap:wrap;color:var(--muted)}
+.planHead b{color:var(--ivory)}
+.switchPlan{flex:none}
+.switchPlan button{background:none;color:var(--muted);min-width:4.5rem;border-radius:0}
+.switchPlan button:first-child{border-radius:4px 0 0 4px}
+.switchPlan button:last-child{border-radius:0 4px 4px 0;margin-left:-1px}
+.switchPlan [aria-pressed=true]{color:var(--gold);border-color:var(--brass);background:#d4ac6717;z-index:1}
+.planning{display:grid;grid-template-columns:minmax(0,1fr) minmax(16.5rem,31%);gap:1.62rem;align-items:start}
+.treeMap{container-type:inline-size;--badge:4.5rem;--join:1.3rem;--line:#877c63;--count:3;display:flex;flex-direction:column;gap:.6rem}
+.shared .treeMap{gap:1.16rem}
+.studyTotal{align-self:end;border-top:1px solid var(--rule);padding-top:1.2rem}
+.studyTotal .supplyPlan{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));font-size:.98rem}
+.studyTotal .supplyPlan span{display:flex;justify-content:space-between;align-items:center;background:#172f39;padding:.47rem .65rem;border-radius:3px}
+.shared .studyCard{grid-row:1 / 3;grid-column:2;position:static}
+.shared .studySeal{float:left;margin:0 .78rem .7rem 0;width:3.25rem;height:3.25rem}
+.shared .studySeal svg{width:1.86rem}
+.shared .studyCard p{clear:both}
+.studyRow{display:flex;align-items:center;--cell:calc((100cqi - var(--badge) - (var(--count) - 1) * var(--join)) / var(--count))}
+.pathName{width:var(--badge);flex:none;flex-direction:column;justify-content:center;gap:.2rem;color:#bdc9c2;padding-right:.46rem}
+.pathName small{font-size:.72rem;line-height:1.22}
+.current .pathName{color:var(--gold)}
+.studyFork{position:relative;display:flex;align-items:center}
+.studyKids{display:flex;flex-direction:column;position:relative;padding-left:var(--join);gap:.86rem}
+.studyKids::before,.studyKids>.studyFork::before,.studyKids>.studyFork::after{content:"";position:absolute;top:50%;height:1px;background:var(--line)}
+.studyKids::before{left:0;width:calc(var(--join) / 2)}
+.studyKids>.studyFork::before{left:calc(-.5 * var(--join));width:calc(var(--join) / 2 + 1px)}
+.studyKids>.studyFork:only-child::after{display:none}
+.studyKids>.studyFork::after{height:calc(50% + .46rem);width:1px;left:calc(-.5 * var(--join))}
+.studyKids>.studyFork:last-child::after{top:auto;bottom:50%}
+.studyNode{flex:none;width:var(--cell);height:auto;min-height:3.36rem;font-size:.9rem;line-height:1.16;text-align:left;padding:.46rem;justify-content:flex-start;gap:.45rem}
+.studyNode>span:last-child{overflow-wrap:anywhere;hyphens:manual}
+.studyNode.later{background:#162831;color:#bcc8c8;border-color:#43535a}
+.studyNode.known,.already{color:#afe1c7}
+.studyNode.known{background:#203e3e;border-color:#5a8d79}
+.studyNode.ready{color:var(--gold);border-color:#b29457;background:#383933}
+.studyNode.planned{border-color:#b49c6d}
+.studyNode[aria-pressed=true],.studyNode[aria-pressed=true]:hover{background:linear-gradient(100deg,#f8e4b4,#dbb575);color:#131c20;border-color:#ffe8b6}
+.studyNode:hover{border-color:#fbe6bb}
+.degree{border:1px solid currentColor;border-radius:50%;font:600 .86rem var(--display);width:1.7rem;height:1.7rem;justify-content:center;flex:none}
+.studyCard{border:1px solid var(--rule);padding:1.18rem;position:sticky;top:0;min-width:0;border-radius:5px;
+  background:radial-gradient(ellipse 94% 13rem at 80% 0,#46615e47,transparent),#182c37}
+.studySeal{width:4.45rem;height:4.45rem;justify-content:center;color:var(--gold);border:1px solid #b9aa7a99;
+  outline:1px solid #b9aa7a7a;outline-offset:-5px;background:#152b34;transform:rotate(-5deg);border-radius:50%;margin:0 0 .9rem}
+.studyCard h3{font-size:.8rem}
+.studyCard h2{font-size:1.63rem;margin:.34rem 0 .62rem;line-height:1.08}
+.studyCard p{font-size:1rem;line-height:1.47}
+.studyCard .planCost,.already,.precedes{margin-top:1rem;padding-top:.76rem;border-top:1px solid var(--rule);color:var(--gold)}
+.studyCard .planCost{font-size:.98rem}
+.already,.planActions{gap:.48rem}
+.planActions{margin-top:.89rem;flex-direction:column}
+.planActions>*{width:100%}
+.precedes{color:var(--muted);line-height:2.2rem}
+.stepLink{color:var(--gold);padding:.22rem;background:none;border-color:transparent;text-decoration:underline;text-underline-offset:4px}
+.supplyPlan{flex-wrap:wrap;gap:.4rem .86rem;font-size:.88rem;margin:.5rem 0 .8rem}
+.supplyPlan b{white-space:nowrap}
+.lacking b{color:#f5b09a}
+.stocked b{color:#ace1bf}
+@container (max-width:590px){
+  .studyRow{--badge:2.24rem;--join:.96rem}
+  .pathName small{display:none}
+  .shared .degree{display:none}
+  .shared .studyNode{text-align:center;justify-content:center}
+}
+@container (max-width:450px){
+  .studyRow{--badge:1.82rem;--join:.72rem}
+  .studyNode{font-size:.85rem;padding:.32rem .22rem;text-align:center;justify-content:center;min-height:max(44px,3.14rem)}
+  .degree{display:none}
+  .current .pathName{color:var(--gold)}
+  .studyNode.known{border-bottom:3px solid #8dd8b6}
+  .studyNode.known>span:last-child::after{content:" ✓"}
+}
+@container (max-width:350px){
+  .shared .pathName{padding-right:.3rem}
+  .shared .studyRow{--badge:1.65rem}
+}
+@media(max-width:760px) and (orientation:portrait){
+  .planning{grid-template-columns:100%;gap:1rem}
+  .shared .studyCard{grid-row:auto;grid-column:auto}
+  .studyCard{position:static;padding:1rem}
+  .planHead>span{display:block;font-size:.92rem}
+  .switchPlan button{min-width:3.6rem;padding-inline:.54rem}
+  .studySeal{float:left;margin:0 .95rem .38rem 0;width:3.36rem;height:3.36rem}
+  .studySeal svg{width:1.68rem}
+  .studyCard h2{font-size:1.48rem;margin-bottom:.88rem}
+  .studyCard p{clear:both}
+  .planActions{flex-direction:row;flex-wrap:wrap}
+  .planActions button{flex:1 1 8.5rem;font-size:.91rem}
+  .treeMap{gap:.42rem}
+}
+@media(max-height:600px){
+  #panel:has(.planning) .scroll{padding-top:.58rem;gap:.64rem}
+  .planning{grid-template-columns:minmax(0,1fr) minmax(13rem,33%);gap:1rem}
+  .studyCard{position:static;padding:.9rem}
+  .studySeal{display:none}
+}
+@media(max-width:540px){
+  .planning{grid-template-columns:100%}
+  .shared .studyCard{grid-row:auto;grid-column:auto}
+  .studyCard{position:static}
+}

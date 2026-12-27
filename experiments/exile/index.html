@@ -2,53 +2,68 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Exile</title>
-<meta name="description" content="Build a forest camp, fend off a raid, then march on your brother’s keep.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10191b">
+<title>Exile · The Medieval Hunt</title>
+<meta name="description" content="Ride the Alder Valley alone or with up to five friends. Save a harvest, rebuild a river crossing and decide who should rule.">
+<meta property="og:title" content="Exile · The Medieval Hunt">
+<meta property="og:description" content="A 3D role-playing game in the Alder Valley. Found a home, raise a company or ride alone.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Pocket Picnic Party">
-<meta property="og:title" content="Exile">
-<meta property="og:description" content="Build a forest camp, fend off a raid, then march on your brother’s keep.">
 <meta property="og:url" content="https://pocketpicnic.party/exile/">
 <meta property="og:image" content="https://pocketpicnic.party/exile/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Exile: a forest camp with a stone tower and a campfire">
+<meta property="og:image:alt" content="A rider in blue approaches the broken bridge at Bell Ferry. Barley Mill stands across the river.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://pocketpicnic.party/exile/">
-<link rel="icon" href="/all/mark.svg" type="image/svg+xml">
+<link rel="icon" href="./frontier/mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
-<style>
-  html, body { margin: 0; height: 100%; background: #0e1418; color: #e8e4d8; font: 16px/1.4 system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; outline: none; background: #0e1418; }
-  #card { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; }
-  #card h1 { margin: 0 0 6px; font-size: 40px; letter-spacing: 0.04em; }
-  #card p { margin: 6px 0; max-width: 34em; opacity: 0.85; }
-  #bar { width: 260px; height: 8px; margin: 18px auto 0; background: #26323a; border-radius: 4px; overflow: hidden; }
-  #fill { width: 0; height: 100%; background: #d9b24a; }
-  #turn { display: none; position: fixed; inset: 0; z-index: 5; background: #0e1418; place-content: center; text-align: center; padding: 24px; font-size: 20px; }
-  #turn h1 { margin: 0 0 8px; font-size: 36px; letter-spacing: 0.04em; }
-  #turn p { margin: 6px auto; max-width: 22em; font-size: 15px; opacity: 0.85; }
-  #turn p.go { font-size: 20px; opacity: 1; margin-top: 18px; }
-  #rec { position: fixed; left: 10px; bottom: 8px; z-index: 4; max-width: 30em; padding: 6px 10px; border-radius: 8px; background: rgba(14, 20, 24, 0.72); text-align: left; font-size: 12px; -webkit-user-select: none; user-select: none; }
-  #rec .lab-notice { margin: 0; }
-  @media (pointer: coarse) and (orientation: portrait) { #turn { display: grid; } }
-</style>
-</head>
-<body>
-<canvas id="game" tabindex="-1"></canvas>
-<div id="card">
-  <h1>Exile</h1>
-  <p>Framed for your father's death. Found your own kingdom in the forest, then go back for your brother.</p>
-  <p id="status">Loading</p>
-  <div id="bar"><div id="fill"></div></div>
-</div>
-<div id="rec"></div>
-<!-- A phone held upright: say what the game is and what it costs to load, not only "turn". The "More games" link sits above this. -->
-<div id="turn"><div><h1>Exile</h1><p>Framed for your father's death. Found your own kingdom in the forest, then go back for your brother.</p><p class="go">Turn your phone sideways to play.</p><p>A 3D game: about 16 MB loads while you turn.</p></div></div>
-<script src="Build/webgl.loader.js"></script>
-<script type="module" src="./page.js"></script>
-<script type="module" src="../kit/visit.js"></script>
+<link rel="stylesheet" href="./frontier/style.css">
+<link rel="stylesheet" href="./frontier/learning.css">
 <script type="module" src="../kit/took.js"></script>
+<script type="module" src="./frontier/main.js"></script>
+</head>
+<body class="opening">
+<canvas id="scene" tabindex="0" aria-label="Alder Valley, third-person game. Move with WASD, drag to look and press E to interact. Press Escape for controls."></canvas>
+<div id="shade"></div>
+<div id="loading">
+  <img src="./frontier/mark.svg" alt="">
+  <div class="kicker">Exile</div>
+  <div id="loadText" role="status">Opening the Alder Valley…</div>
+  <noscript>Enable JavaScript to play Exile.</noscript>
+</div>
+<main id="opening" hidden>
+  <div id="openingBody">
+    <div id="homeLink"></div>
+    <div id="startPanel"></div>
+    <div id="privacy"></div>
+  </div>
+  <div id="outlook"></div>
+  <div id="fitting" role="group" aria-label="Traveller preview">
+    <div id="spin" title="Drag to turn your traveller"></div>
+    <div id="turns"></div>
+  </div>
+</main>
+<div id="hud" hidden>
+  <div id="compass" aria-hidden="true"></div>
+  <div id="location"></div>
+  <div id="objective"></div>
+  <div id="instrument"></div>
+  <div id="pinOverlay" aria-hidden="true"></div>
+  <div id="popup" hidden aria-live="polite"></div>
+  <div id="toast" hidden role="status"></div>
+  <div id="status"></div>
+  <div id="quick"></div>
+  <div id="actions"></div>
+  <div id="touchArea"><div id="stick"><i></i></div></div>
+  <div id="touchButtons"></div>
+  <div id="cursor" hidden aria-hidden="true"></div>
+  <div id="hurt" aria-hidden="true"></div>
+</div>
+<div id="veil" hidden></div>
+<section id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="heading"></section>
+<div id="alert" role="status" hidden></div>
+<div id="reconnect" role="alert" hidden></div>
 </body>
 </html>

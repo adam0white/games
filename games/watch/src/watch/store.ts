@@ -30,6 +30,8 @@ export interface PageInfo {
   /** Which chronicle (one per new game, and one per volume taken up again). */
   chronicle: string;
   kind: 'auto' | 'night' | 'season' | 'volume';
+  /** Unique per committed write. Earlier pages have only savedAt. */
+  stamp?: string;
   /** Computed from the actual local snapshot when listing, never an ownership grant. */
   castRecovery?: true;
   seed: number;
@@ -50,6 +52,10 @@ export interface PageInfo {
   /** A closed volume's book: its numeral, title and how its question ended. */
   volume?: { numeral: string; title: string; end: string | null };
 }
+
+/** Each live chronicle owns one cursor. A second tab with an earlier cursor must reopen. */
+export type PageCursor = { stamp: string | null; conflict?: boolean };
+const stampOf = (info: PageInfo | undefined) => (info ? (info.stamp ?? `old/${info.savedAt}`) : null);
 
 const DB = 'night-watch-pages';
 export const PAGE_FORMAT = 1;
@@ -89,7 +95,6 @@ function open(): Promise<IDBDatabase | null> {
 function done(tx: IDBTransaction): Promise<boolean> {
   return new Promise((resolve) => {
     tx.oncomplete = () => resolve(true);
-    tx.onerror = () => resolve(false);
     tx.onabort = () => resolve(false);
   });
 }
@@ -101,7 +106,7 @@ function request<T>(req: IDBRequest<T>): Promise<T | null> {
   });
 }
 
-/** A kept page: a gzipped Blob, or text. Where the browser refuses a Blob, the same gzipped bytes. */
+/** Historical gzip Blobs, the same gzip bytes, or plain text. */
 type Packed = ArrayBuffer | Blob | string;
 
 export async function digest(text: string): Promise<string> {
@@ -124,7 +129,7 @@ async function unseal(page: string): Promise<Snapshot | null> {
 /** Gzips a page's text where the browser can (else keeps the text). */
 export async function pack(text: string): Promise<Blob | string> {
   try {
-    if (typeof CompressionStream === 'undefined') return text;
+    if (typeof CompressionStream === 'undefined' || typeof DecompressionStream === 'undefined') return text;
     const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
     return await new Response(stream).blob();
   } catch {
@@ -162,13 +167,20 @@ export async function listPages(): Promise<PageInfo[]> {
   }
 }
 
-async function readPage(id: string): Promise<Snapshot | null> {
+async function readPage(id: string, cursor?: PageCursor): Promise<Snapshot | null> {
   try {
     const db = await open();
     if (!db) return null;
-    const data = await request(
-      db.transaction(DATA, 'readonly').objectStore(DATA).get(id) as IDBRequest<Packed>,
-    );
+    const tx = db.transaction([INFO, DATA], 'readonly');
+    const dataRequest = request(tx.objectStore(DATA).get(id) as IDBRequest<Packed>);
+    if (cursor) {
+      const current = await request(
+        tx.objectStore(INFO).get(`${id.split(':')[0]}:auto`) as IDBRequest<PageInfo | undefined>,
+      );
+      if (current === null) return null;
+      cursor.stamp = stampOf(current);
+    }
+    const data = await dataRequest;
     if (data === null || data === undefined) return null;
     const text = await unpack(data);
     return text === null ? null : await unseal(text);
@@ -181,15 +193,18 @@ async function readPage(id: string): Promise<Snapshot | null> {
  * A saved page's snapshot, or null if it is gone, damaged or storage is unavailable. A chronicle's running page that
  * cannot be read falls back to its last dusk, and then to its newest season backup.
  */
-export async function loadPage(id: string): Promise<Snapshot | null> {
+export async function loadPage(id: string, cursor?: PageCursor): Promise<Snapshot | null> {
   await queue.catch(() => {});
-  const page = await readPage(id);
+  const page = await readPage(id, cursor);
   if (page || !id.endsWith(':auto')) return page;
   const chronicle = id.slice(0, -':auto'.length);
-  for (const p of await listPages()) {
-    if (p.chronicle !== chronicle || (p.kind !== 'season' && p.kind !== 'night')) continue;
-    const backup = await readPage(p.id);
-    if (backup) return backup;
+  const pages = (await listPages()).filter((p) => !p.old && p.chronicle === chronicle);
+  for (const kind of ['night', 'season']) {
+    for (const p of pages) {
+      if (p.kind !== kind) continue;
+      const backup = await readPage(p.id);
+      if (backup) return backup;
+    }
   }
   return null;
 }
@@ -197,9 +212,12 @@ export async function loadPage(id: string): Promise<Snapshot | null> {
 /** Whether this browser still holds a chronicle of an earlier version. Looking never creates the storage. */
 export async function hasOldChronicle(): Promise<boolean> {
   if ((await listPages()).some((p) => p.old && p.kind === 'auto')) return true;
+  return (await Promise.all(OLD_DBS.map(hasLegacyPage))).some(Boolean);
+}
+function hasLegacyPage(database: string): Promise<boolean> {
   return new Promise((resolve) => {
     try {
-      const req = indexedDB.open(OLD_DBS[0] ?? '');
+      const req = indexedDB.open(database);
       req.onupgradeneeded = () => req.transaction?.abort();
       req.onerror = (e) => {
         e.preventDefault();
@@ -222,49 +240,67 @@ export async function hasOldChronicle(): Promise<boolean> {
   });
 }
 
-/** Lets go of what earlier versions kept. Called once a page of the new village is safely written. */
-function dropOldDatabases(): void {
-  for (const name of OLD_DBS)
+async function write(
+  db: IDBDatabase,
+  infos: PageInfo[],
+  data: Packed,
+  cursor?: PageCursor,
+): Promise<boolean> {
+  const first = infos[0];
+  if (!first || cursor?.conflict || infos.some((p) => p.chronicle !== first.chronicle)) return false;
+  const tx = db.transaction([INFO, DATA], 'readwrite');
+  const complete = done(tx);
+  const stamp = crypto.randomUUID();
+  const refuse = () => {
     try {
-      indexedDB.deleteDatabase(name);
+      tx.abort();
     } catch {
-      // It stays, and costs only room.
+      /* A failed request already ended the transaction. */
     }
+  };
+  const put = () => {
+    try {
+      for (const info of infos) {
+        tx.objectStore(INFO).put({ ...info, stamp });
+        tx.objectStore(DATA).put(data, info.id);
+      }
+    } catch {
+      // A synchronous clone failure does not automatically roll back its info writes.
+      refuse();
+    }
+  };
+  if (cursor) {
+    // Compare and publish in the same transaction. Clock equality says nothing about ownership.
+    const current = tx.objectStore(INFO).get(`${first.chronicle}:auto`);
+    current.onsuccess = () => {
+      if (stampOf(current.result) !== cursor.stamp) {
+        cursor.conflict = true;
+        refuse();
+      } else put();
+    };
+  } else put();
+  const ok = await complete;
+  if (ok && cursor && infos.some((p) => p.kind === 'auto')) cursor.stamp = stamp;
+  return ok;
 }
 
-async function write(db: IDBDatabase, infos: PageInfo[], data: Packed): Promise<boolean> {
-  try {
-    const tx = db.transaction([INFO, DATA], 'readwrite');
-    for (const info of infos) {
-      tx.objectStore(INFO).put(info);
-      tx.objectStore(DATA).put(data, info.id);
-    }
-    return await done(tx);
-  } catch {
-    return false;
-  }
-}
-
-let droppedOld = false;
 /**
  * Queues a page to be written, under each of these names (the text is the snapshot as JSON, taken now). A write that
  * fails leaves the page that was there. Older season backups and chronicles
  * beyond the kept number are dropped after the write (`pruneIds`). Resolves false if nothing was kept.
  */
-export function savePage(infos: PageInfo[], text: string): Promise<boolean> {
+export function savePage(infos: PageInfo[], text: string, cursor?: PageCursor): Promise<boolean> {
   const job = queue.then(async () => {
     try {
       const db = await open();
       if (!db) return false;
       const data = await pack(await seal(text));
-      if (!(await write(db, infos, data))) {
-        // WebKit refuses a Blob in IndexedDB in a private tab.
-        if (typeof data === 'string' || !(await write(db, infos, await data.arrayBuffer()))) return false;
-      }
+      // A rejected Blob can strand the transaction in private WebKit and block every
+      // subsequent save, including a retry. Start with the supported gzip bytes.
+      const bytes = typeof data === 'string' ? data : await data.arrayBuffer();
+      if (!(await write(db, infos, bytes, cursor))) return false;
       const kept = infos.find((info) => info.kind === 'season' || info.kind === 'volume');
       if (kept) await prune(db, kept.chronicle);
-      if (!droppedOld) dropOldDatabases();
-      droppedOld = true;
       return true;
     } catch {
       return false;
@@ -280,6 +316,8 @@ export function savePage(infos: PageInfo[], text: string): Promise<boolean> {
  * Closed volumes of a kept chronicle are never dropped.
  */
 export function pruneIds(all: PageInfo[], current: string): string[] {
+  // Other editions remain readable by their originating builds.
+  all = all.filter((p) => !p.old);
   const drop: string[] = [];
   const seasons = all.filter((p) => p.chronicle === current && p.kind === 'season');
   for (const p of seasons.slice(KEEP_SEASONS)) drop.push(p.id);

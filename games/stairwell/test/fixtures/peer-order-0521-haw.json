@@ -1,0 +1,122 @@
+{
+  "life": {
+    "version": "hf-coarse-life/1",
+    "clock": {
+      "version": "hf-chapter-clock/1",
+      "watermark": 24,
+      "seed": 2379915387
+    },
+    "assignment": 0,
+    "work": "own-routine",
+    "place": "local-workplace",
+    "notices": [
+      "hf.cast.hacer.voice",
+      "hf.cast.nora.smallworks",
+      "hf.cast.dilek.pass"
+    ],
+    "events": [
+      {
+        "slot": 1,
+        "kind": "place",
+        "detail": "public-garden"
+      },
+      {
+        "slot": 2,
+        "kind": "contact",
+        "detail": "hf.cast.nora.smallworks"
+      },
+      {
+        "slot": 3,
+        "kind": "work",
+        "detail": "volunteer reading tutor"
+      },
+      {
+        "slot": 4,
+        "kind": "place",
+        "detail": "public-garden"
+      },
+      {
+        "slot": 6,
+        "kind": "work",
+        "detail": "volunteer reading tutor"
+      },
+      {
+        "slot": 7,
+        "kind": "place",
+        "detail": "home"
+      },
+      {
+        "slot": 8,
+        "kind": "contact",
+        "detail": "hf.cast.hacer.voice"
+      },
+      {
+        "slot": 9,
+        "kind": "work",
+        "detail": "volunteer reading tutor"
+      },
+      {
+        "slot": 10,
+        "kind": "place",
+        "detail": "public-garden"
+      },
+      {
+        "slot": 11,
+        "kind": "contact",
+        "detail": "hf.cast.nora.smallworks"
+      },
+      {
+        "slot": 12,
+        "kind": "work",
+        "detail": "volunteer practical-writing tutor"
+      },
+      {
+        "slot": 13,
+        "kind": "place",
+        "detail": "home"
+      },
+      {
+        "slot": 15,
+        "kind": "work",
+        "detail": "volunteer practical-writing tutor"
+      },
+      {
+        "slot": 16,
+        "kind": "place",
+        "detail": "public-garden"
+      },
+      {
+        "slot": 18,
+        "kind": "work",
+        "detail": "volunteer reading tutor"
+      },
+      {
+        "slot": 19,
+        "kind": "place",
+        "detail": "local-workplace"
+      },
+      {
+        "slot": 21,
+        "kind": "work",
+        "detail": "volunteer reading tutor"
+      },
+      {
+        "slot": 22,
+        "kind": "place",
+        "detail": "local-workplace"
+      },
+      {
+        "slot": 23,
+        "kind": "contact",
+        "detail": "hf.cast.dilek.pass"
+      },
+      {
+        "slot": 24,
+        "kind": "work",
+        "detail": "volunteer reading tutor"
+      }
+    ],
+    "skipped": 0
+  },
+  "clockMs": 86400000
+}

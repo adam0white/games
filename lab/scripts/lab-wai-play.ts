@@ -72,6 +72,12 @@ export function normalizeTapName(op: PlayOp, controls: string): PlayOp {
 function option(name: string): string | undefined {
   return process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 }
+// Label synthetic sessions before the game loads. The external control URL stays untouched.
+function agentGameUrl(href: string): string {
+  const url = new URL(href, 'https://human.adamwhite.work');
+  url.searchParams.set('labRunSource', 'agent');
+  return url.href;
+}
 export function dailyPlan(date: Date) {
   const day = Math.floor(date.getTime() / 86_400_000);
   const game = GAMES[day % GAMES.length];
@@ -82,7 +88,7 @@ export function dailyPlan(date: Date) {
     {
       model,
       game: game.id,
-      url: new URL(game.href, 'https://human.adamwhite.work').href,
+      url: agentGameUrl(game.href),
       persona,
       floor: 0,
       ceiling: 25,
@@ -157,20 +163,33 @@ async function startDriver(args: string[]): Promise<{ child: ChildProcess; port:
     });
   });
 }
+export function checkPlaytesterPrompt(text: string): void {
+  // Avoid logging the matched value. No attributed play records belong in a model prompt.
+  if (/\br-[a-z0-9]{10}\b/iu.test(text))
+    throw new Error('Remove play record references from the tester prompt before running.');
+}
 interface ModelAnswer {
-  op: unknown;
+  op: PlayOp;
   report?: string;
 }
-function answer(text: string): ModelAnswer {
-  const parsed = JSON.parse(text.replace(/^```(?:json)?\s*/u, '').replace(/\s*```$/u, '')) as ModelAnswer;
+export function answer(text: string): ModelAnswer {
+  const parsed = JSON.parse(text.replace(/^```(?:json)?\s*/u, '').replace(/\s*```$/u, '')) as {
+    op?: unknown;
+    report?: unknown;
+  };
   const op = validatePlayOp(parsed.op);
   if (['open', 'resize'].includes(op.op)) throw new Error('Player may not reset the session');
   if (op.op === 'shot' && !/^[a-zA-Z0-9_-]+\.png$/u.test(op.file)) throw new Error('Invalid screenshot name');
   if (op.op === 'wait' && (op.s < 1 || op.s > 30)) throw new Error('Wait must be 1–30 seconds');
-  return {
-    op,
-    report: typeof parsed.report === 'string' ? parsed.report : undefined,
-  };
+  const stopping = op.op === 'log' && op.kind === 'stop';
+  // An empty string, object or array is no report.
+  const report =
+    typeof parsed.report === 'string'
+      ? parsed.report.trim() || undefined
+      : parsed.report && typeof parsed.report === 'object' && Object.keys(parsed.report).length
+        ? JSON.stringify(parsed.report)
+        : undefined;
+  return { op, report: stopping ? report : undefined };
 }
 // Adapter is injected by the shared budget module. No direct inference fetch is permitted here.
 export interface PlayerBudget {
@@ -207,9 +226,6 @@ async function writeDailySummary(budget: PlayerBudget, directory: string, now: D
   await writeFile(join(directory, 'summary.md'), summary);
   console.log(summary);
 }
-export function continueSweep(start: Date, now: Date, successfulCalls: number, probe: boolean): boolean {
-  return !probe && successfulCalls > 0 && start.toISOString().slice(0, 10) === now.toISOString().slice(0, 10);
-}
 export async function runDaily(budget: PlayerBudget, now = new Date()) {
   await mkdir(BASE, { recursive: true });
   await diskGuard();
@@ -219,6 +235,10 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
     ? scheduledDirectory(now)
     : attemptDirectory(now, option('attempt'));
   const expectedDay = now.toISOString().slice(0, 10);
+  const sameDay = () => new Date().toISOString().slice(0, 10) === expectedDay;
+  const checkDay = () => {
+    if (!sameDay()) throw new Error('STOP: UTC day ended');
+  };
   const lockPath = join(BASE, 'runner.lock');
   const lock = await open(lockPath, 'wx').catch(() => {
     throw new Error('Runner lock exists; verify no runner is active before removing it');
@@ -235,7 +255,7 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
           {
             model: MODELS[0] ?? '',
             game: game.id,
-            url: new URL(game.href, 'https://human.adamwhite.work').href,
+            url: agentGameUrl(game.href),
             persona: 'Maya Chen',
             floor: 0,
             ceiling: 25,
@@ -259,11 +279,12 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
     const available = await budget.models();
     await writeFile(join(directory, 'catalogue.json'), JSON.stringify(available));
     const protocol = await readFile(join(ROOT, 'docs/lab/playtester-prompt.md'), 'utf8');
+    checkPlaytesterPrompt(protocol);
     const panel = await readFile(join(ROOT, 'docs/lab/lab-personas.md'), 'utf8');
     const round = 0;
     for (const [offset, session] of plan.entries()) {
       const index = round * plan.length + offset;
-      if (new Date().toISOString().slice(0, 10) !== now.toISOString().slice(0, 10)) {
+      if (!sameDay()) {
         halted = true;
         break;
       }
@@ -284,6 +305,7 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
       let invalidReplies = 0;
       const start = Date.now();
       let stop: ModelAnswer | undefined;
+      let closing = false;
       try {
         ({ child, port } = await startDriver([
           `url=${session.url}`,
@@ -299,24 +321,29 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
         if (!brief) throw new Error('Persona brief missing');
         const system = `${protocol}\nYour own persona brief: ${brief}\nYou have set aside time to explore.\nAssignment: ${JSON.stringify(session)}\nDevice: desktop driver. You receive visible text and accessible controls only; ${session.model.includes('vision') ? 'A current viewport screenshot is supplied with each decision; only report visual checks you actually observe.' : 'Screenshots are NOT supplied, so visual-only checks are NOT TESTED.'} Output JSON only: {"op": <one valid lab:play operation>, "report": <optional final report>}. Ops: tap(name or text or x,y), select(name or label,option), type(name,text), key(key), scroll(dy), wait(s=1..30), shot(file), log(kind,reaction,reason,engagement). Include reaction metadata on actions. Never invent a control. Log first_minute after 60 seconds and pulses every three minutes. Stop via log(kind=stop,reason,reaction) and provide report. Do not send feedback or change consent settings. When you stop, include your final report in the same JSON response; it is saved locally.`;
         let history: { role: string; content: string }[] = [];
-        let closing = false;
-        let closingDeadline = 0;
-        for (let turn = 0; turn < 500; turn++) {
-          if (new Date().toISOString().slice(0, 10) !== now.toISOString().slice(0, 10))
-            throw new Error('STOP: UTC day ended');
-          await diskGuard();
-          const elapsed = (Date.now() - start) / 60_000;
-          if (!closing && elapsed >= session.ceiling) {
+        const ceiling = start + session.ceiling * 60_000;
+        let closingAttempts = 0;
+        // Include driver startup and slow inference in the same time allowance.
+        // After the ceiling, record one driver stop. Only the final report remains.
+        const checkClock = async () => {
+          checkDay();
+          if (!closing && Date.now() >= ceiling) {
+            closing = true;
             await driver(port, {
               op: 'log',
               kind: 'stop',
               reason: 'BUDGET',
               reaction: 'Coordinator ceiling reached; no player verdict inferred.',
             });
-            closing = true;
-            closingDeadline = Date.now() + 120_000;
+            checkDay();
           }
-          if (closing && Date.now() > closingDeadline) break;
+          return Date.now() < ceiling + 120_000;
+        };
+        for (let turn = 0; turn < 500; turn++) {
+          await diskGuard();
+          if (!(await checkClock())) break;
+          if (closing && ++closingAttempts > 2) break;
+          const elapsed = (Date.now() - start) / 60_000;
           const user = JSON.stringify({
             elapsed_minutes: elapsed,
             floor: session.floor,
@@ -329,26 +356,29 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
             instruction:
               'Return exactly one JSON object for the next operation, not a diary or report. For named taps use only the exact inner name from actionableNames: if controls show button "Begin", send name: "Begin", never name: "button \\"Begin\\"". Do not include the role in name. Example: {"op":{"op":"tap","name":"EXACT CURRENT CONTROL"},"report":null}. Replace the example name with an actual current control, or choose another documented operation. Do not claim a future input, result or elapsed checkpoint. A final report is allowed only with a stop operation. First-minute notes require actual elapsed_minutes >= 1; pulses require actual elapsed time, never invented future times.',
           });
-          if (!probe && !session.control && reply.visible?.trim()) {
+          if (!closing && !probe && !session.control && reply.visible?.trim()) {
             await appendFile(
               join(attemptDirectory(now, option('attempt')), 'live-text.jsonl'),
               `${JSON.stringify({ game: session.game, url: session.url, text: reply.visible, timestamp: new Date().toISOString() })}\n`,
             );
           }
-          const image = session.model.includes('vision')
-            ? Array.from(
-                await readFile(
-                  String(
-                    (
-                      await driver(port, {
-                        op: 'shot',
-                        file: `turn-${turn}.png`,
-                      })
-                    ).screenshot,
+          if (!(await checkClock())) break;
+          const image =
+            !closing && session.model.includes('vision')
+              ? Array.from(
+                  await readFile(
+                    String(
+                      (
+                        await driver(port, {
+                          op: 'shot',
+                          file: `turn-${turn}.png`,
+                        })
+                      ).screenshot,
+                    ),
                   ),
-                ),
-              )
-            : undefined;
+                )
+              : undefined;
+          if (!(await checkClock())) break;
           const raw = await budget.infer(
             session.model,
             [{ role: 'system', content: system }, ...history, { role: 'user', content: user }],
@@ -361,6 +391,7 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
             join(out, 'model.jsonl'),
             `${JSON.stringify({ t: new Date().toISOString(), snapshot: reply, response: raw })}\n`,
           );
+          if (!(await checkClock())) break;
           let parsed: ModelAnswer;
           try {
             parsed = answer(raw);
@@ -376,7 +407,18 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
             };
             continue;
           }
-          const op = normalizeTapName(parsed.op as PlayOp, reply.controls ?? '');
+          const op = normalizeTapName(parsed.op, reply.controls ?? '');
+          if (closing) {
+            if (op.op === 'log' && op.kind === 'stop' && parsed.report) {
+              stop = parsed;
+              break;
+            }
+            reply = {
+              ...reply,
+              coordinator: 'Play is over. Include a nonempty final report with your stop log.',
+            };
+            continue;
+          }
           if ((op.kind === 'first_minute' && elapsed < 1) || (op.kind === 'pulse' && elapsed < 3)) {
             reply = {
               ...reply,
@@ -386,7 +428,7 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
             continue;
           }
           if (op.op === 'log' && op.kind === 'stop') {
-            if (!closing && elapsed < session.floor && !['TOOL', 'FINISHED'].includes(op.reason ?? '')) {
+            if (elapsed < session.floor && !['TOOL', 'FINISHED'].includes(op.reason ?? '')) {
               reply = {
                 ...reply,
                 coordinator:
@@ -405,6 +447,7 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
           );
           await sleep(1500);
         }
+        checkDay();
         if (process.argv.includes('--suggest') && stop?.report) {
           const request = buildNoteRequest(`playtester ${session.persona}`, stop.report);
           if (request) {
@@ -426,7 +469,7 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
         budgetStop = /STOP:|USAGE LIMIT|reservation retained|Budget |budget |authentication|HTTP 429/iu.test(
           failure,
         );
-        if (port)
+        if (port && !closing)
           await driver(port, {
             op: 'log',
             kind: 'stop',
@@ -440,9 +483,9 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
             {
               session,
               stop: stop ?? null,
-              status: failure ? 'incomplete' : stop ? 'model-report' : 'incomplete',
+              status: !failure && stop?.report ? 'model-report' : 'incomplete',
               failure: failure ?? null,
-              feedback: 'Not submitted; report retained locally',
+              feedback: stop?.report ? 'Not submitted. Report retained locally.' : 'No report supplied.',
               timing: {
                 started: new Date(start).toISOString(),
                 ended: new Date().toISOString(),
@@ -484,6 +527,7 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
       }
       await writeFile(join(directory, 'usage.json'), JSON.stringify(await budget.summary(), null, 2));
     }
+    if (!sameDay()) halted = true;
     if (!halted && !probe && process.argv.includes('--scheduled')) {
       try {
         const { runReadingAndVariants } = await import('./lab-wai-reading.ts');
@@ -497,6 +541,7 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
           directory: attemptDirectory(now, option('attempt')),
           root: ROOT,
         });
+        checkDay();
         if (process.argv.includes('--suggest')) {
           await new Promise<void>((done, reject) => {
             const inbox = spawn(
@@ -532,6 +577,7 @@ export async function runDaily(budget: PlayerBudget, now = new Date()) {
         }
       }
     }
+    if (!sameDay()) halted = true;
     if (!halted && !probe && process.argv.includes('--scheduled')) {
       try {
         const { refillReading } = await import('./lab-wai-reading.ts');

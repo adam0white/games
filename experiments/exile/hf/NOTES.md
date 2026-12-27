@@ -1,4 +1,32 @@
-# Exile HF experiment
+# Alder Valley · Human Framework 5
+
+The [valley](../index.html) and the [party Worker](../../../workers/exile/README.md)
+use the same [ES module](residents.js) built from
+`@adam0white/human-framework/experience`. No framework download occurs at runtime.
+The people, market and road state live on the authority for the current game. Each
+resident keeps a private reading of each encounter. Travellers can inspect only
+their own relationships.
+
+Run from the games root after publication. `--check` compares the generated
+bytes with the checked-in asset without touching it. Omit `--check` to rebuild.
+
+```sh
+(
+  set -eu
+  scratch=$(mktemp -d)
+  trap 'rm -rf "$scratch"' EXIT
+  npm install --prefix "$scratch" --no-audit --no-fund esbuild@0.28.2 @adam0white/human-framework@5.0.0
+  EXILE_HF_BUILD="$scratch" node experiments/exile/hf/build-residents.mjs --check
+)
+```
+
+The game supplies the available actions, stakes, observations, travel times,
+weather, materials and results. HF compares plans, matches collections, evaluates
+workload and relationships, tracks learned expectations and handles negotiations.
+See [what we measured](../TRADE.md). The projection does not advance a full HF
+run on each rendering frame. The resident state is part of the world checkpoint.
+
+# Original campaign · HF 4 experiment
 
 ## Run it
 
@@ -12,7 +40,7 @@ node experiments/exile/hf/check-hf.mjs --mutate-determinism
 
 The last command intentionally exits nonzero after changing one action in an otherwise identical trace. The committed bundle is the browser artifact and includes the upstream MIT and Sun fdlibm notices.
 
-Open `/exile/?hf=1` to load the bridge before Unity starts. The shipped Unity build still needs the separate C# and `.jslib` integration to call it. TODO for the play-record integration. `experiments/kit/lab.js:38–44` accepts `version` and writes it to `build.a`. It has no field for a boolean HF arm. Play records lack the arm tag.
+Open `/exile/convoy.html?hf=1` to load the bridge before Unity starts. The shipped Unity build still needs the separate C# and `.jslib` integration to call it. TODO for the play-record integration. `experiments/kit/lab.js:38–44` accepts `version` and writes it to `build.a`. It has no field for a boolean HF arm. Play records lack the arm tag.
 
 ## Host choices
 

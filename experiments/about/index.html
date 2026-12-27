@@ -110,12 +110,17 @@ The games are made by one person in spare time, with help from AI tools.</p>
   time, the path, the status, the IP address and other request headers such as the user agent. Cloudflare keeps these
   logs for at most seven days.</li>
   <li>For the shared boards, friends' clubs, Lantern's shared river, "Request another language" and Haul's limit on seats per address, the server keeps a scrambled form of your IP address (a keyed hash), only to limit abuse, and deletes it within a day. For the boards, clubs, river and language requests the key is stored beside the scrambled forms until midnight UTC, so until then someone holding that stored data could check whether a given address made one. Accounts work the same way for the limit of three new accounts per address a day: the account server keeps a day-scoped scrambled form of your address (a keyed hash, with its key beside it) for one day, until just after midnight UTC.</li>
+  <li><b>Exile parties.</b> Anyone with an invitation can join a free seat. The party server keeps the valley,
+  each traveller’s story, equipment, progress and a random key for each seat for 30 days after the last visit.
+  Other players can see your character, movement, visible equipment, trades and shared projects.
+  The <code>exile_party</code> cookie lets this browser return to the six most recent parties for up to 30 days.
+  A party is separate from your site account.</li>
   <li id="accounts"><b>Accounts (optional).</b> On pocketpicnic.party you can make an account with a passkey on the
   <a href="/you/">Account page</a>. You never need one to play. An account keeps each game's saves and settings from your
   browser as the browser stores them (a game's save can hold a name you typed in that game), the copy each one replaced
   (to undo one bad overwrite), the site's own settings, and when each was saved. The site's settings include which games
   you opened, your results list on the Pocket page, and your friends' club memberships (each club's code and your
-  member key). Unity games' saved files (Exile) are not kept. For each passkey it keeps the public key,
+  member key). Exile’s field album and original Unity campaign stay on this device. For each passkey it keeps the public key,
   the passkey's id, its use counter, the ways the browser said it connects (such as "internal" or "usb"), and when it
   was added. The account itself is an id the server makes. No email,
   no password and no name. A
@@ -160,13 +165,18 @@ The games are made by one person in spare time, with help from AI tools.</p>
   gönderilmez.</li>
   <li>Fener’in ortak tablosuna veya bir meydan okuma bağlantısına yazdığın ad diğer oyunculara görünür. Gerçek adını
   kullanma. Haul’da takma adın ve puanın yalnızca ilgili kutuyu işaretlersen başkalarına gösterilir.</li>
+  <li><b>Exile grupları.</b> Davet kodunu bilen herkes boş bir yere katılabilir. Grup sunucusu vadiyi, her
+  yolcunun hikâyesini, eşyalarını ve ilerlemesini, ayrıca her yer için rastgele bir anahtarı son ziyaretten sonra
+  30 gün saklar. Diğer oyuncular karakterini, hareketlerini, görünen eşyalarını, takaslarını ve ortak projeleri
+  görebilir. <code>exile_party</code> çerezi, bu tarayıcıdan son altı gruba 30 güne kadar geri dönmeni sağlar.
+  Gruplar site hesabından ayrıdır.</li>
   <!-- The accounts item (2026-12-09): this Turkish has not been read by a native speaker. -->
   <li><b>Hesap (isteğe bağlı).</b> pocketpicnic.party adresindeki <a href="/you/">Hesap sayfasında</a> geçiş anahtarıyla
   bir hesap açabilirsin; oynamak için hiç gerekmez. Hesap, tarayıcındaki her oyunun kayıtlarını ve ayarlarını (bir oyunun
   kaydı o oyunda yazdığın bir adı tutabilir), her birinin yerini aldığı önceki kopyayı (kötü bir üzerine yazmayı geri almak
   için), sitenin ayarlarını ve her birinin ne zaman kaydedildiğini tutar. Sitenin ayarlarına hangi oyunları açtığın, küçük
-  oyunlar sayfasındaki sonuç listen ve arkadaş kulübü üyeliklerin (her kulübün kodu ve üye anahtarın) da dahildir. Unity
-  oyunlarının kayıtlı dosyaları (Exile) tutulmaz. Her geçiş anahtarı için açık anahtarını, kimliğini,
+  oyunlar sayfasındaki sonuç listen ve arkadaş kulübü üyeliklerin (her kulübün kodu ve üye anahtarın) da dahildir. Exile’ın
+  fotoğraf albümü ve eski Unity oyunu bu cihazda kalır. Her geçiş anahtarı için açık anahtarını, kimliğini,
   kullanım sayacını, tarayıcının bildirdiği bağlantı yollarını (“internal” ya da “usb” gibi) ve ne zaman eklendiğini tutar. Hesabın kendisi sunucunun verdiği bir kimliktir. E-posta, şifre ve ad
   yoktur. Giriş yapan tarayıcı tek bir çerez
   alır, <code>__Host-acct</code>: 90 gün ya da çıkış yapana kadar geçerli rastgele bir giriş anahtarı (sunucu yalnızca

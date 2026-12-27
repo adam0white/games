@@ -10,6 +10,7 @@ export function validateRegistry(registry, archived = archivedHosts) {
     if (!/^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(game.source?.repository ?? '') || !sha.test(game.source?.commit ?? '')) throw new Error('Invalid source lineage');
     if (game.source.history !== undefined) throw new Error('Registered games require full source history');
     if (!game.saveSchema || typeof game.saveSchema !== 'string') throw new Error('Missing save schema');
+    if (game.hf !== undefined && typeof game.hf !== 'boolean') throw new Error('Invalid HF flag');
     if (game.kind !== undefined && !['game', 'recorded-viewer'].includes(game.kind)) throw new Error('Invalid game kind');
     if (game.redirectMode !== undefined && !['worker', 'zone'].includes(game.redirectMode)) throw new Error('Invalid redirect mode');
     if (game.redirectEnabled !== undefined && typeof game.redirectEnabled !== 'boolean') throw new Error('Invalid redirect flag');
@@ -103,6 +104,19 @@ export function checkResults(results, count, total = count) {
   }
   if (results.build !== (total === 0 ? 'skipped' : 'success')) throw new Error(`build ${results.build}`);
 }
+// A game may omit the actor engine. The recording client still has its own
+// qualified dependency graph. Historical builds use the same declaration rule.
+export function checkDirectEngine(game, registry, pkg) {
+  const name = '@adam0white/human-framework';
+  if (game.hf === false) {
+    for (const section of ['dependencies','devDependencies','optionalDependencies','peerDependencies']) {
+      for (const [key, spec] of Object.entries(pkg[section] ?? {})) {
+        if (key === name || key === '@adam0white/hf-legacy' || key.startsWith(name+'-') || String(spec).includes('npm:'+name+'@'))
+          throw new Error(`${game.slug}: hf:false conflicts with a framework dependency`);
+      }
+    }
+  } else if (pkg.dependencies?.[name] !== registry.hfVersion) throw new Error(`${game.slug}: incorrect HF pin`);
+}
 export function assertFrameworkGraph(packages, version) {
   const matches = packages.filter(p => /^@adam0white\/human-framework(?:$|-)/.test(p.name));
   if (!matches.some(p => p.name === '@adam0white/human-framework' && p.version === version) || matches.some(p => p.name !== '@adam0white/human-framework' || p.version !== version)) throw new Error('Installed HF graph has an incompatible version or alias');
@@ -126,11 +140,17 @@ export function manifest(registry, game, commit, dirty, labVersion, app, metadat
   validateRegistry(registry, []);
   const validLab = game.kind === 'recorded-viewer' ? labVersion === null : typeof labVersion === 'string' && /^\d+\.\d+\.\d+$/.test(labVersion);
   if (!sha.test(commit) || dirty || !registry.games.some(g => g.slug === game.slug) || !validLab || !app) throw new Error('Refusing unclean or invalid release');
-  const release = { game: game.slug, commit, dirty: false, source: game.source, hfVersion: registry.hfVersion, framework: registry.hfVersion, app, frameworkLibrary: registry.hfVersion, labVersion, saveSchema: game.saveSchema };
+  const entry = registry.games.find(g => g.slug === game.slug);
+  const usesHF = entry.hf !== false;
+  if (usesHF !== (game.hf !== false)) throw new Error('Game differs from registry HF flag');
+  // Existing releases are checked byte for byte, including field order.
+  const release = { game: game.slug, commit, dirty: false, source: game.source,
+    ...(usesHF ? { hfVersion: registry.hfVersion, framework: registry.hfVersion, app, frameworkLibrary: registry.hfVersion } : { app }),
+    labVersion, saveSchema: game.saveSchema };
   if (metadata !== undefined) {
     const checked = packageReleaseMetadata({ releaseMetadata: 'release-metadata.json' }, () => metadata);
-    if (checked.engine !== undefined && checked.engine !== registry.hfVersion) throw new Error('Release metadata engine differs from registry HF');
-    return { ...release, ...checked, ...(checked.concordiaUpstream !== undefined ? { hf: registry.hfVersion } : {}) };
+    if (checked.engine !== undefined && (!usesHF || checked.engine !== registry.hfVersion)) throw new Error('Release metadata engine differs from registry HF');
+    return { ...release, ...checked, ...(usesHF && checked.concordiaUpstream !== undefined ? { hf: registry.hfVersion } : {}) };
   }
   return release;
 }

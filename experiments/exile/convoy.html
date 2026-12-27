@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Exile</title>
+<meta name="description" content="Build a forest camp, fend off a raid, then march on your brother’s keep.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pocket Picnic Party">
+<meta property="og:title" content="Exile">
+<meta property="og:description" content="Build a forest camp, fend off a raid, then march on your brother’s keep.">
+<meta property="og:url" content="https://pocketpicnic.party/exile/convoy.html">
+<meta property="og:image" content="https://pocketpicnic.party/exile/convoy-share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Exile. A forest camp with a stone tower and a campfire.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://pocketpicnic.party/exile/convoy.html">
+<link rel="icon" href="/all/mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #0e1418; color: #e8e4d8; font: 16px/1.4 system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; outline: none; background: #0e1418; }
+  #card { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; }
+  #card h1 { margin: 0 0 6px; font-size: 40px; letter-spacing: 0.04em; }
+  #card p { margin: 6px 0; max-width: 34em; opacity: 0.85; }
+  #bar { width: 260px; height: 8px; margin: 18px auto 0; background: #26323a; border-radius: 4px; overflow: hidden; }
+  #fill { width: 0; height: 100%; background: #d9b24a; }
+  #turn { display: none; position: fixed; inset: 0; z-index: 5; background: #0e1418; place-content: center; text-align: center; padding: 24px; font-size: 20px; }
+  #turn h1 { margin: 0 0 8px; font-size: 36px; letter-spacing: 0.04em; }
+  #turn p { margin: 6px auto; max-width: 22em; font-size: 15px; opacity: 0.85; }
+  #turn p.go { font-size: 20px; opacity: 1; margin-top: 18px; }
+  #rec { position: fixed; left: 10px; bottom: 8px; z-index: 4; max-width: 30em; padding: 6px 10px; border-radius: 8px; background: rgba(14, 20, 24, 0.72); text-align: left; font-size: 12px; -webkit-user-select: none; user-select: none; }
+  #rec .lab-notice { margin: 0; }
+  @media (pointer: coarse) and (orientation: portrait) { #turn { display: grid; } }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="-1"></canvas>
+<div id="card">
+  <h1>Exile</h1>
+  <p>Framed for your father's death. Found your own kingdom in the forest, then go back for your brother.</p>
+  <p id="status">Loading</p>
+  <div id="bar"><div id="fill"></div></div>
+</div>
+<div id="rec"></div>
+<!-- A phone held upright: say what the game is and what it costs to load, not only "turn". The "More games" link sits above this. -->
+<div id="turn"><div><h1>Exile</h1><p>Framed for your father's death. Found your own kingdom in the forest, then go back for your brother.</p><p class="go">Turn your phone sideways to play.</p><p>A 3D game: about 16 MB loads while you turn.</p></div></div>
+<script src="Build/webgl.loader.js"></script>
+<script type="module" src="./page.js"></script>
+<script type="module" src="../kit/visit.js"></script>
+<script type="module" src="../kit/took.js"></script>
+</body>
+</html>

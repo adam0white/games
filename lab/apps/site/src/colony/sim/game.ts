@@ -273,6 +273,9 @@ export type LogEntry =
   | { minute: Minute; kind: 'continue' }
   | { minute: 0; kind: 'village'; village: 'early-warning'; preparationAt: number };
 
+/** A change in the Human village's stores, kept only in worker memory for the dawn report. */
+export type ResourcePoint = Resources & { minute: Minute };
+
 export interface CharacterOutcome {
   prayersKept: number;
   prayersDue: number;
@@ -460,6 +463,9 @@ export class ColonyGame {
   readonly moments: MomentRecord[] = [];
   /** Player actions in the order applied (see `LogEntry`). */
   readonly log: LogEntry[] = [];
+  // Private fields stay out of colonyState, hashes, save files and recorded runs. A sparse
+  // record lets the report compare a new run without simulating the original a second time.
+  readonly #resources: ResourcePoint[] = [];
   /** What the last stepped minute produced (auto-pause input). */
   lastStep: StepEvents = { minute: -1, verdicts: [], moments: [] };
   /** Suggestion ids the last `issue` settled (the playback resumes when one of them caused the pause). */
@@ -563,6 +569,7 @@ export class ColonyGame {
   issue(input: OrderInput, nudgeId?: string): Order | null {
     this.lastSettled = [];
     if (this.ended) return null;
+    if (!this.#resources.length) this.observeStores();
     this.log.push({
       minute: this.minute,
       kind: 'order',
@@ -600,6 +607,25 @@ export class ColonyGame {
     this.dismissed.add(id);
   }
 
+  private observeStores() {
+    const r = this.humanWorld.resources;
+    const prior = this.#resources.at(-1);
+    if (
+      prior &&
+      prior.grain === r.grain &&
+      prior.timber === r.timber &&
+      prior.water === r.water &&
+      prior.meals === r.meals
+    )
+      return;
+    this.#resources.push({ minute: this.minute, ...r });
+  }
+
+  /** The first order opens the observation window. The no-order control pays no recording cost. */
+  storesThrough(until: Minute): ResourcePoint[] {
+    return this.#resources.filter((p) => p.minute <= until).map((p) => ({ ...p }));
+  }
+
   /** Re-run a seed and a player log from the start (determinism check and shareable runs). */
   static replay(
     seed: number,
@@ -608,6 +634,7 @@ export class ColonyGame {
     until?: Minute,
     rules: ColonyRules = CURRENT_RULES,
     castChapter?: CastChapter,
+    progress?: (minute: Minute) => void,
   ): ColonyGame {
     const config = log[0]?.kind === 'village' ? log[0] : null;
     if (
@@ -638,6 +665,7 @@ export class ColonyGame {
       }
       if (g.ended || g.minute >= (until ?? g.endMinute)) break;
       g.advance(1);
+      if (progress && g.minute % 120 === 0) progress(g.minute);
     }
     return g;
   }
@@ -775,6 +803,7 @@ export class ColonyGame {
     for (const id of this.book.lapse(this.minute, (c) => this.human.working(c.order.id)))
       this.human.cancel(id);
     this.record();
+    if (this.#resources.length) this.observeStores();
     this.lastStep = step;
     const news = (side: HurtNews['side']) => (x: (typeof ce.injuries)[number]) => ({
       side,
@@ -1117,6 +1146,17 @@ export class ColonyGame {
     return this.human.predict(rest);
   }
 
+  private control(): ColonyGame {
+    this.soloGame ??= new ColonyGame(
+      this.seed,
+      this.factory,
+      this.rules,
+      this.village,
+      structuredClone(this.castChapter),
+    );
+    return this.soloGame;
+  }
+
   /**
    * Bring the Solo control up to this game's minute (at most `max` minutes), by the same steps `solo()` takes: to
    * the Day-2 end, "Another day" only once this game has taken it, then on. The worker calls it each tick so the
@@ -1124,8 +1164,7 @@ export class ColonyGame {
    * stepping a minute at a time is stepping all at once, so the report is the same either way.
    */
   advanceSolo(max = Number.POSITIVE_INFINITY): void {
-    if (!this.soloGame) this.soloGame = new ColonyGame(this.seed, this.factory, this.rules, this.village);
-    const s = this.soloGame;
+    const s = this.control();
     let left = Math.min(max, this.minute - s.minute);
     while (left > 0) {
       if (s.ended && !(this.endMinute > END_MINUTE && s.endMinute === END_MINUTE && s.continueDay())) return;
@@ -1138,8 +1177,7 @@ export class ColonyGame {
 
   /** The Solo control (same seed, no orders), advanced to this game's end and continued with it. */
   solo(): ColonyGame {
-    if (!this.soloGame) this.soloGame = new ColonyGame(this.seed, this.factory, this.rules, this.village);
-    const s = this.soloGame;
+    const s = this.control();
     s.advance(END_MINUTE - s.minute);
     if (this.endMinute > END_MINUTE && s.endMinute === END_MINUTE) s.continueDay();
     s.advance(this.endMinute - s.minute);

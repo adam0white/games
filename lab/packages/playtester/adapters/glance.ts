@@ -20,10 +20,8 @@
  * wrong readings not caught. Keeper replies answer only inputs aimed at that keeper. Edge actions: warn Mill Lane
  * with the bridge low (a false alarm), ring the inn while it is ringing, and insist on a job a keeper would do anyway.
  */
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import type { GameAdapter, Observation, PlayAction, PlayEvent } from '../src/index.ts';
-import { innControls, optionalUiCopy } from './screen-copy.ts';
+import { checkout, innControls, optionalUiCopy, SeenEntries, sourceUrl } from './screen-copy.ts';
 
 type KeeperId = 'dai' | 'callum';
 type Job = 'level' | 'gate' | 'weir';
@@ -55,7 +53,8 @@ type NewInput =
 interface Dam {
   newGame(seed: number): GameState;
   step(s: GameState): void;
-  queueInput(s: GameState, input: NewInput): void;
+  queueInput(s: GameState, input: NewInput, requestId?: string): void;
+  replyRequest?(line: GameState['said'][number]): string | undefined;
   hint(s: GameState, id: KeeperId, job: Job, target?: number): { verdict: string };
   keeperOf(s: GameState, id: KeeperId): { job: unknown };
   planOf(s: GameState): { keepers: KeeperId[]; weir: boolean; inn: boolean };
@@ -64,12 +63,19 @@ interface Dam {
   GAME_VERSION?: string;
 }
 
-export const GLANCE_DIR = process.env.GLANCE_DIR ?? join(homedir(), 'code', 'glance');
-const D = (await import(join(GLANCE_DIR, 'src/sim/dam.ts'))) as Dam;
-const { NAMES } = (await import(join(GLANCE_DIR, 'src/sim/keepers.ts'))) as { NAMES: Record<string, string> };
-const { TURNS } = (await import(join(GLANCE_DIR, 'src/sim/water.ts'))) as { TURNS: number };
+export const GLANCE_DIR = checkout(process.env.GLANCE_DIR, 'glance');
+const D = (await import(sourceUrl(GLANCE_DIR, 'src/sim/dam.ts'))) as Dam;
+const { NAMES } = (await import(sourceUrl(GLANCE_DIR, 'src/sim/keepers.ts'))) as {
+  NAMES: Record<string, string>;
+};
+const { TURNS } = (await import(sourceUrl(GLANCE_DIR, 'src/sim/water.ts'))) as { TURNS: number };
 
 const concernCopy = await optionalUiCopy<{ concernLines(s: GameState): string[] }>(GLANCE_DIR, 'concern');
+
+const watchCopy = await optionalUiCopy<{
+  watchGoal?(night: number): string;
+  gateTargets?(turns: number, reported?: number): number[];
+}>(GLANCE_DIR, 'watch-copy');
 
 const STEADY = 1.4;
 const VERDICT: Record<string, number> = {
@@ -79,19 +85,18 @@ const VERDICT: Record<string, number> = {
   deferred: 0.3,
   refused: 0.1,
 };
-const aimedAt = (id: string) => [`${id}:`, `insist:${id}:`];
 
 export class GlanceAdapter implements GameAdapter {
-  readonly name: string;
+  readonly name = 'the-glance';
+  readonly build = D.GAME_VERSION ?? 'unknown';
   readonly s: GameState;
-  private seenSaid = 0;
+  private readonly seenSaid = new SeenEntries();
   private seenDawns = 0;
   private carry = 0;
   private warned: number | null = null;
   private ringing: number | null = null;
 
   constructor(seed: number) {
-    this.name = `the-${D.GAME_VERSION ?? 'glance'}`;
     this.s = D.newGame(seed);
   }
 
@@ -104,9 +109,10 @@ export class GlanceAdapter implements GameAdapter {
     const s = this.s;
     const events: PlayEvent[] = [];
     const lines = s.said.filter((x) => x.at >= 0);
-    for (const x of lines.slice(Math.min(this.seenSaid, lines.length))) {
+    for (const x of this.seenSaid.take(lines)) {
       const refusal = x.kind === 'answer' && /^(No|Not|I can’t|I… I can’t|after)/.test(x.text);
       const keeper = x.who === 'dai' || x.who === 'callum';
+      const requestId = D.replyRequest?.(x);
       events.push({
         kind:
           x.kind === 'report' ? 'report' : x.who === 'narrator' ? 'narration' : refusal ? 'refused' : x.kind,
@@ -114,10 +120,11 @@ export class GlanceAdapter implements GameAdapter {
         valence: refusal ? -0.35 : x.kind === 'report' ? 0.15 : 0.05,
         salience: x.who === 'narrator' ? 0.7 : 0.55,
         ...(keeper ? { by: x.who } : {}),
-        answers: keeper && (x.kind === 'answer' || x.kind === 'report') ? aimedAt(x.who) : false,
+        // Scheduled lines and spontaneous reports have no request. On older editions
+        // the producer cannot identify their cause, so never infer one from the speaker.
+        answers: requestId ? { requestId } : false,
       });
     }
-    this.seenSaid = lines.length;
     // The warden's call and the inn's phone answer the player's own warn and ring (the narrator's line says so).
     if (s.warnedAt !== this.warned && s.warnedAt !== null)
       events.push({
@@ -125,7 +132,7 @@ export class GlanceAdapter implements GameAdapter {
         summary: 'the warden is knocking on Mill Lane',
         valence: 0.05,
         salience: 0.6,
-        answers: ['warn'],
+        answers: D.replyRequest ? false : ['warn'],
       });
     if (s.nerys.ringing !== this.ringing && s.nerys.ringing !== null)
       events.push({
@@ -133,7 +140,7 @@ export class GlanceAdapter implements GameAdapter {
         summary: 'the inn’s phone is ringing',
         valence: 0,
         salience: 0.5,
-        answers: ['ring'],
+        answers: D.replyRequest ? false : ['ring'],
       });
     this.warned = s.warnedAt;
     this.ringing = s.nerys.ringing;
@@ -180,8 +187,7 @@ export class GlanceAdapter implements GameAdapter {
       over: s.phase === 'end',
       chapter,
       loops,
-      // The purpose sentence is on the title page, not the active watch.
-      goal: '',
+      ...(s.phase === 'watch' && watchCopy?.watchGoal ? { goal: watchCopy.watchGoal(s.night) } : {}),
       ...(s.phase === 'watch'
         ? concernCopy
           ? { next: concernCopy.concernLines(s).join(' ') }
@@ -205,23 +211,29 @@ export class GlanceAdapter implements GameAdapter {
     const age = s.board.level ? s.minute - s.board.level.at : 999;
     const plan = D.planOf(s);
     for (const id of plan.keepers) {
-      if (D.keeperOf(s, id).job) continue;
+      // The player can interrupt a keeper who is busy. That makes an order less appealing.
+      const free = D.keeperOf(s, id).job ? 0.35 : 1;
       const h = D.hint(s, id, 'level');
       out.push({
         id: `${id}:level`,
         label: `ask ${NAMES[id]} to read the level`,
         kind: 'read',
-        promise: Math.min(1, age / 60) * (VERDICT[h.verdict] ?? 0.3),
+        promise: free * Math.min(1, age / 60) * (VERDICT[h.verdict] ?? 0.3),
       });
-      const g = s.board.gate?.value ?? 0;
+      const reported = s.board.gate?.value;
       const want = this.wantGate();
-      if (want !== g) {
-        const hg = D.hint(s, id, 'gate', want);
+      const targets =
+        watchCopy?.gateTargets?.(TURNS, reported) ??
+        Array.from({ length: TURNS + 1 }, (_, i) => i).filter((t) => t !== reported);
+      for (const target of targets) {
+        const hg = D.hint(s, id, 'gate', target);
+        const change = reported === undefined ? 1 : Math.min(1, Math.abs(want - reported) / 3);
+        const appeal = 0.3 + 0.4 * change * (VERDICT[hg.verdict] ?? 0.3);
         out.push({
-          id: `${id}:gate:${want}`,
-          label: `ask ${NAMES[id]} to set the gate to ${want}`,
+          id: `${id}:gate:${target}`,
+          label: `ask ${NAMES[id]} to set the gate to ${target}`,
           kind: 'gate',
-          promise: 0.3 + 0.4 * Math.min(1, Math.abs(want - g) / 3) * (VERDICT[hg.verdict] ?? 0.3),
+          promise: (free * appeal) / (1 + Math.abs(want - target)),
           focus: 0.4,
         });
       }
@@ -267,22 +279,23 @@ export class GlanceAdapter implements GameAdapter {
     return out;
   }
 
-  apply(id: string): void {
+  apply(id: string, requestId?: string): void {
     const s = this.s;
     const head = id.split(':')[0];
     if (head === 'next' || head === 'ring' || head === 'warn') {
-      D.queueInput(s, { kind: head });
+      D.queueInput(s, { kind: head }, requestId);
       return;
     }
     if (id.startsWith('insist:')) {
       const [, keeper, job] = id.split(':') as [string, KeeperId, Job];
-      D.queueInput(s, { kind: 'ask', keeper, job, insist: true });
+      D.queueInput(s, { kind: 'ask', keeper, job, insist: true }, requestId);
       return;
     }
     const [keeper, job, t] = id.split(':') as [KeeperId, Job, string?];
     D.queueInput(
       s,
       t === undefined ? { kind: 'ask', keeper, job } : { kind: 'ask', keeper, job, target: Number(t) },
+      requestId,
     );
   }
 

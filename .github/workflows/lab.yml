@@ -51,6 +51,14 @@ jobs:
       # The deploy bundle: the lab Worker plus the built site as its assets, as `npm run deploy` builds it.
       - name: Deploy bundle (Worker and site assets)
         run: pnpm exec vite build
+      # The six test shards skip the optional browser fixtures. Exercise both
+      # once here with the workspace's pinned Chromium and loopback-only pages.
+      - name: Phone gestures and changing controls in Chromium
+        env:
+          PLAYWRIGHT_MODULE: playwright
+        run: |
+          pnpm exec playwright install chromium
+          pnpm exec vitest run scripts/lab-play.integration.test.ts scripts/lab-phone.integration.test.ts
 
   test:
     name: lab test (shard ${{ matrix.shard }}/6)

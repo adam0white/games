@@ -12,13 +12,13 @@ import {
   initialPersonaLife,
   type LifeBatchPreparation,
   type LifePreparation,
+  matchesLifePreparation,
   type PersonaEnvelope,
   type PersonaLife,
   type PersonaRequest,
   personaChannel,
   portablePassport,
   portablePersonOwner,
-  preparePersonaLife,
   validatePersona,
   watchPersonaCheckpoint,
 } from '@adam0white/lab-client';
@@ -463,7 +463,8 @@ export function createNativeContinuity(options: NativeContinuityOptions) {
         if (
           typeof input.clockMs !== 'number' ||
           !Number.isFinite(input.clockMs) ||
-          canonicalPersona(preparePersonaLife(parent, input.clockMs)) !== canonicalPersona(input)
+          canonicalPersona(parent) !== canonicalPersona(input.parent) ||
+          !matchesLifePreparation(input)
         )
           throw Error('The prepared time away does not match its parent. Keep the source chapter.');
         preparedIds.add(parent.castId);

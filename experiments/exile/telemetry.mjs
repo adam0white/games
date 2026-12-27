@@ -6,9 +6,9 @@
 // --fetch=DAYS downloads only Exile's records for the last DAYS days from the lab's private bucket (hf-lab) into the
 // folder, with Wrangler and your own Cloudflare login, and keeps them, so a later run downloads only what is new.
 // Without --fetch the folder is read as it is; a human-framework `.lab-inbox` (from `npm run lab:inbox`) works too.
-// Options: --agents includes bot and agent runs (left out otherwise); --csv=FILE writes one row per run;
-// --html=FILE writes a page with the same tables and a map of where players walked and fell.
-// What the build sends is listed in NOTES.md under "Play records".
+// --agents includes bot and agent runs. --csv=FILE writes one row per run or between-run event.
+// --html=FILE writes the same tables and a map of Convoy paths and falls.
+// See CONVOY.md under "Play records".
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -42,29 +42,123 @@ if (days > 0) {
   console.error(`Fetched ${fresh} new records${failed ? `, ${failed} failed` : ''}.`);
 }
 
-// A run can arrive as several records: an older copy sent when the page was put away, or, since 2026-11-26, numbered
-// parts. scripts/lab-join.mjs joins them into one record per run.
-const runs = new Map(), between = [], parts = [];
+// Keep all copies and numbered parts together before asking the kit to join.
+// A hidden part may carry the only start or the only indication of autoplay.
+const runs = [], between = [], groups = new Map();
+const isAgent = r => r.runSource === 'agent' || r.data.start?.bot === true || r.data.sofar?.start?.bot === true;
 let files = []; try { files = readdirSync(join(dir, 'linked')).filter(f => f.includes('-exile-') && f.endsWith('.json')); } catch {}
 for (const f of files) {
-  let records = []; try { records = JSON.parse(readFileSync(join(dir, 'linked', f), 'utf8')); } catch { continue; }
-  for (const r of records) {
-    if (r.game !== 'exile' || r.kind !== 'run' || r.data?.format !== 'kit-lab/1') continue;
-    if (r.runSource === 'agent' && !agents) continue;
-    if (r.data.outcome === 'between-runs') { between.push(r); continue; }
-    parts.push(r);
+  let records; try { records = JSON.parse(readFileSync(join(dir, 'linked', f), 'utf8')); } catch { continue; }
+  for (const r of Array.isArray(records) ? records : [records]) {
+    if (r?.game !== 'exile' || r.kind !== 'run' || r.data?.format !== 'kit-lab/1') continue;
+    if (r.data.outcome === 'between-runs') {
+      if (agents || !isAgent(r)) between.push(r);
+      continue;
+    }
+    const key = JSON.stringify([r.player, r.runId]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
   }
 }
-for (const r of joinRuns(parts)) runs.set(r.runId, r);
+for (const parts of groups.values()) {
+  const agent = parts.some(isAgent);
+  if (agent && !agents) continue;
+  const [r] = joinRuns(parts);
+  if (agent) r.runSource = 'agent';
+  if (!r.build?.a) r.build = parts.find(p => p.build?.a)?.build;
+  runs.push(r);
+}
+runs.sort((a, b) => a.data.started - b.data.started);
+
+const ALDER = 'Alder Valley', CONVOY = 'Convoy';
+const counters = ['level', 'days', 'places', 'generation', 'charters', 'trades', 'wins', 'works', 'crafts'];
+function edition(r) {
+  // kit/lab.js puts its version on every envelope. Some older exports have
+  // only the start snapshot, or the events retained when the tab was hidden.
+  const { start, summary } = r.data, events = r.data.events ?? [];
+  const version = r.build?.a ?? start?.build;
+  if (typeof version === 'string' && /^1\./.test(version)) return ALDER;
+  if (typeof version === 'string' && /^0\./.test(version)) return CONVOY;
+  if (start?.mode === 'party' || start?.mode === 'solo' || start?.learning || start?.talkFrame ||
+      options.look.includes(start?.look) || options.touch.includes(start?.touch) ||
+      summary?.places != null || summary?.charters != null || summary?.generation != null) return ALDER;
+  if (summary?.phase != null || events.some(e => e?.type === 'snap')) return CONVOY;
+  return events.some(e => ['action', 'milestone', 'setting'].includes(e?.type)) ? ALDER : CONVOY;
+}
+function common(r) {
+  const { started, ended } = r.data;
+  const valid = Number.isFinite(started) && Math.abs(started) <= 8.64e15;
+  return {
+    edition: edition(r), record: 'run', who: isAgent(r) ? 'agent' : 'unattributed', _started: valid ? started : 0,
+    when: valid ? new Date(started).toISOString().slice(0, 16).replace('T', ' ') : '',
+    minutes: valid && Number.isFinite(ended) && ended >= started ? +((ended - started) / 60000).toFixed(1) : '',
+  };
+}
+
+// The Alder report is an allow-list. Even a damaged record must never copy
+// a room code, account, player name, message or private choice into an export.
+const toggle = ['0', '1'];
+const options = {
+  talkFrame: ['close', 'medium'], learning: ['tree', 'list'], camera: ['follow', 'high', 'eyes'], look: ['river', 'north', 'ember'],
+  mapScale: ['follow', 'high', 'eyes'], quality: ['auto', 'full', 'light'], motion: ['full', 'reduced'], scale: ['1', '1.18'], touch: ['auto', 'on', 'off'],
+  sound: toggle, stereo: toggle, music: toggle, gain: ['.65', '1', '1.55'], invert: toggle, follow: toggle, hints: toggle, warnings: toggle,
+};
+const convoyOptions = { ...options, camera: ['follow', 'mouse', 'fixed'], look: ['a', 'b', 'c', 'd'] };
+const allowed = (values, value) => values.includes(value) ? value : '';
+const option = (key, value, choices = options) => allowed(choices[key], typeof value === 'number' ? String(value) : value);
+function change(data, edition) {
+  const key = data?.name;
+  const choices = edition === CONVOY ? convoyOptions : options;
+  if (typeof key !== 'string' || !Object.hasOwn(choices, key)) return { setting: 'unknown', from: '', to: '' };
+  return { setting: key, from: option(key, data.from, choices), to: option(key, data.to, choices) };
+}
+function runSettings(events, edition) {
+  const list = events.filter(e => e?.type === 'setting').map(e => change(e.data, edition));
+  return { settings: list.map(c => [c.setting, c.from, '→', c.to].join(' ')).join(' | '), _changes: list };
+}
+const versionOf = r => {
+  const v = r.build?.a ?? r.data.start?.build;
+  return typeof v === 'string' && /^[01]\.\d{1,3}(?:\.\d{1,3})?(?:-hf2?)?$/.test(v) ? v : '';
+};
+function alderRun(r) {
+  const d = r.data, start = d.start ?? {}, events = d.events ?? [];
+  const markers = events.filter(e => e?.type === 'milestone');
+  const last = d.summary ?? markers.at(-1)?.data ?? {};
+  return {
+    ...common(r), build: versionOf(r), mode: allowed(['solo', 'party'], start.mode),
+    difficulty: allowed(['hearth', 'winter', 'road', 'iron'], start.difficulty),
+    outcome: d.outcome == null ? 'unfinished' : allowed(['left', 'charter', 'challenge'], d.outcome) || 'other',
+    complete: d.joined.complete, truncated: !!d.truncated,
+    ...Object.fromEntries(counters.map(k => [k, Number.isSafeInteger(last[k]) && last[k] >= 0 ? last[k] : ''])),
+    actions: events.filter(e => e?.type === 'action').length,
+    charterEvents: markers.filter(e => e.data?.outcome === 'charter').length,
+    challengeEvents: markers.filter(e => e.data?.outcome === 'challenge').length,
+    errors: events.filter(e => e?.type === 'error' || e?.type === 'pageError').length,
+    ...Object.fromEntries(Object.keys(options).map(k => [k, option(k, start[k])])),
+    ...runSettings(events, ALDER),
+  };
+}
+
+const outside = between.flatMap(r => {
+  const { edition, when, who, _started } = common(r);
+  return (r.data.events ?? []).map(e => {
+    const event = allowed(['setting', 'loaded', 'loadFailed', 'pageError', 'error', 'between-dropped'], e?.type) ||
+      (edition === CONVOY && typeof e?.type === 'string' ? e.type : 'other');
+    return { edition, record: 'between-runs', when, who, _started, build: versionOf(r), outcome: 'between-runs', event,
+      _detail: edition === CONVOY ? e?.data?.page ?? e?.data?.what : '',
+      ...(event === 'setting' ? change(e.data, edition) : {}) };
+  });
+});
+const journeys = runs.filter(r => edition(r) === ALDER).map(alderRun);
 
 const PHASES = ['Camp', 'Raid', 'Free', 'Judge', 'Won', 'Lost'];
-const rows = [...runs.values()].sort((a, b) => a.at - b.at).map(r => {
+const rows = runs.filter(r => edition(r) === CONVOY).map(r => {
   const d = r.data, ev = d.events ?? [], of = t => ev.filter(e => e.type === t).map(e => e.data ?? {});
-  const snaps = of('snap'), last = d.summary ?? snaps.at(-1) ?? {}, bot = d.start?.bot === true || r.runSource === 'agent';
+  const snaps = of('snap'), last = d.summary ?? snaps.at(-1) ?? {};
   const path = snaps.flatMap(s => s.path ?? []).concat(d.summary?.path ?? []);
   return {
-    when: new Date(d.started).toISOString().slice(0, 16).replace('T', ' '), player: r.player.slice(0, 6), who: bot ? 'agent' : 'person',
-    build: d.start?.build ?? '', touch: d.start?.touch ? 'touch' : 'keys', outcome: d.outcome ?? 'left', minutes: +((d.ended - d.started) / 60000).toFixed(1),
+    ...common(r), ...runSettings(ev, CONVOY), player: typeof r.player === 'string' ? r.player.slice(0, 6) : '', complete: d.joined.complete,
+    build: d.start?.build ?? versionOf(r), touch: d.start?.touch ? 'touch' : 'keys', outcome: d.outcome ?? 'left',
     gameT: last.t ?? 0, phase: last.phase ?? 'Camp', level: last.level ?? 1, falls: last.falls ?? 0, buildings: last.buildings ?? 0,
     followers: last.followers ?? 0, soldiers: last.soldiers ?? 0, founded: !!last.founded, raid: of('raid').length > 0, raidWon: of('raidWon').length > 0,
     witness: !!last.witness, brotherDown: of('brotherDown').length > 0, crowned: of('crowned').length > 0, season: last.season ?? 0, difficulty: d.start?.difficulty ?? '',
@@ -82,16 +176,59 @@ const rows = [...runs.values()].sort((a, b) => a.at - b.at).map(r => {
 
 const of2 = (r, t) => r._ev.filter(e => e.type === t).map(e => e.data ?? {});
 const count = (list, key) => { const m = new Map(); for (const x of list) { const k = key(x); m.set(k, (m.get(k) ?? 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]); };
-const table = (head, lines) => { const w = head.map((h, i) => Math.max(h.length, ...lines.map(l => String(l[i]).length))); return [head, ...lines].map(l => l.map((c, i) => String(c).padEnd(w[i])).join('  ')).join('\n'); };
+const table = (head, lines) => {
+  const widths = head.map(h => h.length);
+  for (const line of lines) line.forEach((cell, i) => { widths[i] = Math.max(widths[i], String(cell).length); });
+  return [head, ...lines].map(row => row.map((cell, i) => String(cell).padEnd(widths[i])).join('  ').trimEnd()).join('\n');
+};
 const pct = (n, of) => of ? `${n} (${Math.round(100 * n / of)}%)` : '0';
 const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
 
 const n = rows.length, out = [];
-const loads = between.flatMap(b => b.data.events ?? []), loaded = loads.filter(e => e.type === 'loaded').length, loadFailed = loads.filter(e => e.type === 'loadFailed').length;
-out.push(`Exile play records: ${n} runs from ${new Set(rows.map(r => r.player)).size} players${agents ? ' (agent runs included)' : ''}, ${between.length} events outside a run.`);
-if (!n) out.push('No runs yet. Use --fetch=7 to download records; agent runs need --agents.');
-else {
-  out.push(`\nPage loads that finished: ${loaded}; that failed: ${loadFailed}; runs started: ${n}`);
+const loaded = outside.filter(e => e.event === 'loaded').length, loadFailed = outside.filter(e => e.event === 'loadFailed').length;
+const players = new Set(runs.map(r => r.player).filter(Boolean));
+const total = (n, label) => n + ' ' + label + (n === 1 ? '' : 's');
+out.push(['Exile play records', total(runs.length, 'run'), total(players.size, 'distinct player ID'), total(outside.length, 'event') + ' outside a run'].join(' · '));
+out.push('Missing source labels mean unattributed activity. ' + (agents ? 'Agent runs included.' : 'Agent runs excluded.'));
+if (loaded || loadFailed) out.push('Recorded page loads · ' + loaded + ' finished · ' + loadFailed + ' failed');
+if (!runs.length) out.push('No runs yet. Use --fetch=7 to download records. Agent runs need --agents.');
+
+function changes(title, events) {
+  if (!events.length) return;
+  out.push('\n' + title);
+  out.push(table(['setting', 'from', 'to', 'changes'], count(events, e => [e.setting, e.from, e.to].join('|'))
+    .map(([key, times]) => [...key.split('|'), times])));
+}
+
+if (journeys.length) {
+  out.push('\nAlder Valley · ' + total(journeys.length, 'run'));
+  out.push('Times are UTC. Complete means every part arrived. Blanks mean unavailable.');
+  const columns = [
+    ['when', 'who', 'build', 'mode', 'difficulty', 'camera', 'look', 'learning', 'touch', 'outcome', 'complete', 'minutes'],
+    [...counters, 'actions', 'charterEvents', 'challengeEvents', 'errors', 'truncated'],
+  ];
+  const journeyTable = cols => table(['run', ...cols], journeys.map((r, i) => [i + 1, ...cols.map(k => r[k])]));
+  out.push(journeyTable(columns[0]));
+  out.push('\nHousehold totals come from the last snapshot. Action and milestone counts cover only this run.');
+  out.push(journeyTable(columns[1]));
+  const starts = journeys.flatMap(r => Object.keys(options).filter(k => r[k]).map(k => k + '|' + r[k]));
+  if (starts.length) {
+    out.push('\nAlder Valley settings at start');
+    out.push(table(['setting', 'value', 'runs'], count(starts, s => s).map(([key, times]) => [...key.split('|'), times])));
+  }
+  changes('Alder Valley settings during play', journeys.flatMap(r => r._changes));
+}
+for (const game of [ALDER, CONVOY]) {
+  const events = outside.filter(e => e.edition === game);
+  if (!events.length) continue;
+  out.push('\n' + game + ' · outside a run');
+  out.push(table(['event', 'times'], count(events, e => e.event + (e._detail ? ' ' + e._detail : ''))));
+  changes(game + ' settings between runs', events.filter(e => e.event === 'setting'));
+}
+
+if (n) {
+  out.push('\nConvoy · ' + total(n, 'run'));
+  changes('Convoy settings during play', rows.flatMap(r => r._changes));
   out.push('\nHow far runs got');
   const steps = [['started', () => true], ['placed a building', r => r.buildings > 0], ['founded the kingdom', r => r.founded], ['raid began', r => r.raid], ['raid won', r => r.raidWon],
     ['freed the witness', r => r.witness], ['brother beaten', r => r.brotherDown], ['took the crown', r => r.crowned || r.outcome.startsWith('won')], ['reign: season 4', r => r.season >= 4 || r.outcome.startsWith('reign-held')], ['held the kingdom', r => r.outcome.startsWith('reign-held')]];
@@ -117,24 +254,35 @@ else {
   out.push(`Frame rate: median ${median(rows.map(r => r.fps))}, lowest ${Math.min(...rows.map(r => r.fpsMin))}`);
   const errs = rows.flatMap(r => r._errors);
   if (errs.length) { out.push('\nErrors'); out.push(table(['message', 'times'], count(errs, e => String(e.msg).slice(0, 90)))); }
-  if (between.length) { out.push('\nOutside a run (title screen, shop)'); out.push(table(['event', 'times'], count(between.flatMap(b => b.data.events ?? []), e => e.type + (e.data?.page ? ` ${e.data.page}` : e.data?.what ? ` ${e.data.what}` : '')))); }
+
   out.push('\nRuns');
   const cols = ['when', 'player', 'who', 'build', 'difficulty', 'touch', 'outcome', 'season', 'minutes', 'phase', 'level', 'falls', 'buildings', 'followers', 'kills', 'fps', 'strangers'];
   out.push(table(cols, rows.map(r => cols.map(c => r[c]))));
 }
 console.log(out.join('\n'));
 
-const pub = Object.keys(rows[0] ?? {}).filter(k => !k.startsWith('_'));
-const csv = opt('csv'); if (csv) { writeFileSync(csv, [pub.join(','), ...rows.map(r => pub.map(k => JSON.stringify(r[k] ?? '')).join(','))].join('\n') + '\n'); console.log(`\nWrote ${csv}`); }
+const csv = opt('csv');
+if (csv) {
+  // Convoy and Alder have different metrics. Include every public column,
+  // even when the first record belongs to the other game or has no run.
+  const all = [...rows, ...journeys, ...outside].sort((a, b) => a._started - b._started);
+  const fields = new Set(['edition', 'record', 'when', 'who', 'build', 'outcome']);
+  for (const row of all) for (const key of Object.keys(row)) if (!key.startsWith('_')) fields.add(key);
+  const pub = [...fields];
+  const cell = value => typeof value === 'number' || typeof value === 'boolean' ? String(value) : '"' + String(value ?? '').replaceAll('"', '""') + '"';
+  writeFileSync(csv, [pub.join(','), ...all.map(r => pub.map(k => cell(r[k])).join(','))].join('\n') + '\n');
+  console.log('\nWrote ' + csv);
+}
 const html = opt('html');
 if (html) {
   // The map: x across, z up the page from the camp (z 0) to the keep (z about 150).
   const X = x => 200 + x * 2.2, Z = z => 520 - z * 2.6, esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   const lines = rows.map(r => { const p = []; for (let i = 0; i + 1 < r._path.length; i += 2) p.push(`${X(r._path[i]).toFixed(0)},${Z(r._path[i + 1]).toFixed(0)}`); return p.length > 1 ? `<polyline points="${p.join(' ')}" fill="none" stroke="${r.who === 'agent' ? '#6aa0d8' : '#d9b24a'}" stroke-opacity=".55" stroke-width="1.5"/>` : ''; }).join('');
-  const dots = rows.flatMap(r => r._falls).map(f => `<circle cx="${X(f.x)}" cy="${Z(f.z)}" r="5" fill="#d8504a"><title>fall at ${f.t} s, ${esc(f.phase)}, near ${esc(f.near)}</title></circle>`).join('');
+  const dots = rows.flatMap(r => r._falls).map(f => `<circle cx="${X(f.x)}" cy="${Z(f.z)}" r="5" fill="#d8504a"><title>fall at ${esc(f.t)} s, ${esc(f.phase)}, near ${esc(f.near)}</title></circle>`).join('');
+  const map = rows.length ? `<h2>Convoy paths</h2><p>Each point marks five seconds. Gold marks unattributed runs. Blue marks agents. Red dots mark falls.</p>
+<svg width="400" height="600" viewBox="0 0 400 600"><text x="200" y="${Z(0) + 28}" fill="#8a9" text-anchor="middle" font-size="12">camp</text><text x="200" y="${Z(150) - 14}" fill="#8a9" text-anchor="middle" font-size="12">keep</text>${lines}${dots}</svg>` : '';
   writeFileSync(html, `<!doctype html><meta charset="utf-8"><title>Exile play records</title><style>body{font:14px/1.45 system-ui,sans-serif;background:#0e1418;color:#e8e4d8;margin:24px}pre{overflow:auto}svg{background:#172026;border-radius:8px}</style>
-<h1>Exile play records</h1><p>Lines are where each run walked (a point every 5 s; gold a person, blue an agent). Red dots are falls. The camp is at the bottom, the keep at the top.</p>
-<svg width="400" height="600" viewBox="0 0 400 600"><text x="200" y="${Z(0) + 28}" fill="#8a9" text-anchor="middle" font-size="12">camp</text><text x="200" y="${Z(150) - 14}" fill="#8a9" text-anchor="middle" font-size="12">keep</text>${lines}${dots}</svg>
+<h1>Exile play records</h1>${map}
 <pre>${esc(out.join('\n'))}</pre>`);
   console.log(`Wrote ${html}`);
 }

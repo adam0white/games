@@ -1,5 +1,5 @@
 import { PEOPLE_ACROSS_GAMES } from '@adam0white/lab-kit';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { STORY_GAMES_URL } from '../../games.ts';
 import { DebugMenu } from '../../shared/DebugMenu.tsx';
 import { Decoration } from '../../shared/Decoration.tsx';
@@ -86,6 +86,52 @@ export function InfoPanel({ phase, onClose }: { phase: string; onClose: () => vo
   );
 }
 
+export function MenuSheet({
+  label,
+  onClose,
+  children,
+}: {
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    panel.current?.querySelector<HTMLButtonElement>('button[data-menu-start]')?.focus();
+  }, []);
+  return (
+    <div className="v-shell-backdrop">
+      <button type="button" className="v-backdrop-close" aria-label="Close panel" onClick={onClose} />
+      <section
+        ref={panel}
+        className="v-menu-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Game menu"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+          }
+        }}
+      >
+        <header>
+          <h2>Game menu · {settingWords(label)}</h2>
+          <button type="button" onClick={onClose} aria-label="Close menu">
+            ×
+          </button>
+        </header>
+        <p className="v-hint">The day waits while this is open.</p>
+        <aside className="game-release">
+          <GameVersion id="voice" />
+        </aside>
+        {children}
+      </section>
+    </div>
+  );
+}
+
 export function MenuPanel({
   freeText,
   onFreeText,
@@ -109,125 +155,96 @@ export function MenuPanel({
   onFreeText: (enabled: boolean) => void;
 }) {
   const [confirmNew, setConfirmNew] = useState(false);
-  const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    first.current?.focus();
-  }, []);
   return (
-    <div className="v-shell-backdrop">
-      <button type="button" className="v-backdrop-close" aria-label="Close panel" onClick={onClose} />
-      <section
-        className="v-menu-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Game menu"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            onClose();
-          }
-        }}
-      >
-        <header>
-          <h2>Game menu · {settingWords(label)}</h2>
-          <button type="button" onClick={onClose} aria-label="Close menu">
-            ×
-          </button>
-        </header>
-        <p className="v-hint">The day waits while this is open.</p>
-        <aside className="game-release">
-          <GameVersion id="voice" />
-        </aside>
-        {
-          <fieldset className="v-menu-pace">
-            <legend>How the day passes</legend>
-            {(
-              [
-                { id: 'automatic', label: 'Automatic' },
-                { id: 'slow', label: 'Slow' },
-                { id: 'normal', label: 'Steady' },
-                { id: 'fast', label: 'Fast' },
-              ] as const
-            ).map((item) => (
-              <button
-                type="button"
-                key={item.id}
-                aria-pressed={pace === item.id}
-                onClick={() => actions.setAutomaticPace(item.id)}
-              >
-                {settingWords(item.label)}
-              </button>
+    <MenuSheet label={label} onClose={onClose}>
+      {
+        <fieldset className="v-menu-pace">
+          <legend>How the day passes</legend>
+          {(
+            [
+              { id: 'automatic', label: 'Automatic' },
+              { id: 'slow', label: 'Slow' },
+              { id: 'normal', label: 'Steady' },
+              { id: 'fast', label: 'Fast' },
+            ] as const
+          ).map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              aria-pressed={pace === item.id}
+              onClick={() => actions.setAutomaticPace(item.id)}
+            >
+              {settingWords(item.label)}
+            </button>
+          ))}
+        </fieldset>
+      }
+      <button data-menu-start type="button" onClick={onSendWord}>
+        Feedback <Decoration kind="chevron" />
+      </button>
+      {
+        <label>
+          <input type="checkbox" checked={freeText} onChange={(e) => onFreeText(e.target.checked)} />
+          Experimental free-text suggestions (Cloudflare AI)
+        </label>
+      }
+      {onGuide && (
+        <button type="button" onClick={onGuide}>
+          Replay first suggestion guide
+        </button>
+      )}
+      <FullscreenButton variant="item" />
+      <button type="button" onClick={() => (confirmNew ? onTitle() : setConfirmNew(true))}>
+        {confirmNew ? 'Replace this game and start again' : 'New game'}
+      </button>
+      {confirmNew && (
+        <button type="button" onClick={() => setConfirmNew(false)}>
+          Keep this game
+        </button>
+      )}
+      <a href={STORY_GAMES_URL}>All games</a>
+      <footer>
+        <RecordingPreference privacy={false} />
+        <a href="/lab/people/">{PEOPLE_ACROSS_GAMES}</a>
+      </footer>
+      <button type="button" className="v-btn v-btn-primary" onClick={onClose}>
+        Resume
+      </button>
+      <DebugMenu>
+        <details>
+          <summary>Model notes</summary>
+          <ul>
+            {MODEL_NOTES.map((note) => (
+              <li key={note}>{settingWords(note)}</li>
             ))}
-          </fieldset>
-        }
-        <button ref={first} type="button" onClick={onSendWord}>
-          Feedback <Decoration kind="chevron" />
+          </ul>
+        </details>
+        <button type="button" onClick={actions.exportPlaytest}>
+          Download this run
         </button>
-        {
-          <label>
-            <input type="checkbox" checked={freeText} onChange={(e) => onFreeText(e.target.checked)} />
-            Experimental free-text suggestions (Cloudflare AI)
-          </label>
-        }
-        {onGuide && (
-          <button type="button" onClick={onGuide}>
-            Replay first suggestion guide
-          </button>
-        )}
-        <FullscreenButton variant="item" />
-        <button type="button" onClick={() => (confirmNew ? onTitle() : setConfirmNew(true))}>
-          {confirmNew ? 'Replace this game and start again' : 'New game'}
-        </button>
-        {confirmNew && (
-          <button type="button" onClick={() => setConfirmNew(false)}>
-            Keep this game
-          </button>
-        )}
-        <a href={STORY_GAMES_URL}>All games</a>
-        <footer>
-          <RecordingPreference privacy={false} />
-          <a href="/lab/people/">{PEOPLE_ACROSS_GAMES}</a>
-        </footer>
-        <button type="button" className="v-btn v-btn-primary" onClick={onClose}>
-          Resume
-        </button>
-        <DebugMenu>
-          <details>
-            <summary>Model notes</summary>
-            <ul>
-              {MODEL_NOTES.map((note) => (
-                <li key={note}>{settingWords(note)}</li>
-              ))}
-            </ul>
-          </details>
-          <button type="button" onClick={actions.exportPlaytest}>
-            Download this run
-          </button>
-          <label>
-            Import run
-            <input
-              type="file"
-              accept="application/json,.json"
-              onChange={async (event) => {
-                const file = event.target.files?.[0];
-                if (!file) return;
-                if (file.size > 32 * 1024 * 1024) {
-                  actions.playtestError('This file is too large to load.');
-                  return;
-                }
-                try {
-                  actions.loadPlaytest(await file.text());
-                  onClose();
-                } catch {
-                  actions.playtestError('This file could not be read.');
-                }
-              }}
-            />
-          </label>
-        </DebugMenu>
-      </section>
-    </div>
+        <label>
+          Import run
+          <input
+            type="file"
+            accept="application/json,.json"
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              if (file.size > 32 * 1024 * 1024) {
+                actions.playtestError('This file is too large to load.');
+                return;
+              }
+              try {
+                actions.loadPlaytest(await file.text());
+                onClose();
+              } catch {
+                actions.playtestError('This file could not be read.');
+              }
+            }}
+          />
+        </label>
+      </DebugMenu>
+    </MenuSheet>
   );
 }
 

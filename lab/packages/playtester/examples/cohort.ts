@@ -6,7 +6,7 @@
  *        [build=<label>] [minutes=<cap>] [out=<file.json>]
  *   node packages/playtester/examples/cohort.ts compare <before.json> <after.json>
  *   node packages/playtester/examples/cohort.ts design <summary.json> [designer=keeper|tightener]
- *   node packages/playtester/examples/cohort.ts session game=glance [persona=commuter] [seed=1]
+ *   node packages/playtester/examples/cohort.ts session game=ferry [persona=commuter] [seed=1] [timeline=<new.html>]
  *
  * `game` is an adapter in ../adapters (pass, glance, voices); each reads its checkout from an env var (PASS_DIR,
  * GLANCE_DIR, MURMUR_DIR). `run` prints a short report and writes the `CohortSummary` JSON to `out`; `compare`
@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import {
   BASE_PERSONAS,
   type CohortSummary,
+  checkMinuteCap,
   compareCohorts,
   DESIGNERS,
   type Designer,
@@ -23,11 +24,13 @@ import {
   EDGE_PERSONAS,
   formatClarityReport,
   type GameAdapter,
+  normalizeSummary,
   PERSONAS,
   type Persona,
   playSession,
   readSession,
   runCohort,
+  timelineHtml,
 } from '../src/index.ts';
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -50,26 +53,37 @@ function personasOf(spec: string): Persona[] {
           : spec.split(',');
   return ids.map((id) => {
     const p = all[id];
-    if (!p) throw new Error(`no persona ${id}`);
+    if (!p || !Object.hasOwn(all, id)) throw new Error(`no persona ${id}`);
     return p;
   });
 }
 
-const load = (f: string) => JSON.parse(readFileSync(f, 'utf8')) as CohortSummary;
+const load = (f: string) => normalizeSummary(JSON.parse(readFileSync(f, 'utf8')) as CohortSummary);
+function sessionOptions() {
+  const cap = arg('minutes');
+  if (cap === undefined) return {};
+  const maxMinutes = Number(cap);
+  checkMinuteCap(maxMinutes);
+  return { maxMinutes };
+}
 
 if (cmd === 'run') {
   const game = arg('game', 'pass') as string;
+  const count = Number(arg('seeds', '3'));
+  if (!Number.isSafeInteger(count) || count <= 0 || count > 0xffffffff)
+    throw new Error('seeds must be a positive safe integer within the array length limit');
+  const options = sessionOptions();
+  const personas = personasOf(arg('personas', 'all') as string);
   const { make } = await adapter(game);
-  const seeds = Array.from({ length: Number(arg('seeds', '3')) }, (_, i) => i + 1);
-  const name = make(0).name;
-  const minutes = arg('minutes');
+  const seeds = Array.from({ length: count }, (_, i) => i + 1);
+  const sample = make(0);
   const { summary } = runCohort({
-    game: name,
-    build: arg('build', name) as string,
+    game: sample.name,
+    build: arg('build', sample.build ?? sample.name) as string,
     make,
-    personas: personasOf(arg('personas', 'all') as string),
+    personas,
     seeds,
-    ...(minutes ? { maxMinutes: Number(minutes) } : {}),
+    ...options,
   });
   console.log(`${summary.game} ${summary.build}, seeds ${seeds.join(',')}`);
   for (const p of summary.personas) {
@@ -101,10 +115,13 @@ if (cmd === 'run') {
     console.log(`${designReview(load(f), d).text}\n`);
   }
 } else if (cmd === 'session') {
+  const options = sessionOptions();
   const { make } = await adapter(arg('game', 'pass') as string);
   const persona = personasOf(arg('persona', 'commuter') as string)[0] as Persona;
-  const trace = playSession(make(Number(arg('seed', '1'))), persona, Number(arg('seed', '1')));
+  const trace = playSession(make(Number(arg('seed', '1'))), persona, Number(arg('seed', '1')), options);
   const r = readSession(trace);
+  const timeline = arg('timeline');
+  if (timeline) writeFileSync(timeline, timelineHtml(trace), { flag: 'wx', mode: 0o600 });
   console.log(`${persona.id}: ${r.ended.reason} after ${r.minutes} min at ${r.ended.clock} (${r.ended.why})`);
   for (const m of trace.moments.filter((x) => x.kind !== 'rewarded').slice(0, 12))
     console.log(

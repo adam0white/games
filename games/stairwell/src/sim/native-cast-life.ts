@@ -10,9 +10,9 @@ import {
   createPersona,
   type LifePreparation,
   lifeAdmission,
+  matchesLifePreparation,
   type PersonaEnvelope,
   portablePersonRole,
-  preparePersonaLife,
   validatePersona,
 } from '@adam0white/lab-client';
 import { RESIDENTS, type Rid } from './building-cast.ts';
@@ -136,7 +136,7 @@ export function validateNativeLifeInputs(value: unknown): LifePreparation[] {
     const parent = input.parent;
     if (ids.has(parent.castId)) throw new Error('Two histories occupy the same role. Keep the file.');
     ids.add(parent.castId);
-    if (canonicalPersona(preparePersonaLife(parent, input.clockMs)) !== canonicalPersona(input))
+    if (!matchesLifePreparation(input))
       throw new Error('The pinned time away does not match this source history. Keep the file.');
     lifeAdmission(input, 'stairwell');
     if (parent.transfer.castPassport !== 'hf-portable-person/2')

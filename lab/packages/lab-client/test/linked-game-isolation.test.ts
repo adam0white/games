@@ -217,7 +217,11 @@ it('delivers valid records beside a row it cannot use, and leaves that row in pl
   const { connection, ids } = await queueWith([
     row('1'.repeat(32)),
     row('2'.repeat(32), { player: undefined }),
-    row('3'.repeat(32), { kind: 'clip' }),
+    row('3'.repeat(32), {
+      kind: 'clip',
+      next: Number.MAX_SAFE_INTEGER,
+      retryAfterUntil: Number.MAX_SAFE_INTEGER,
+    }),
     row('4'.repeat(32)),
   ]);
   const sent: string[] = [];
@@ -234,6 +238,8 @@ it('delivers valid records beside a row it cannot use, and leaves that row in pl
     await vi.waitFor(() => expect([...sent].sort()).toEqual(['1'.repeat(32), '4'.repeat(32)]));
     await transport.send('note', { note: 'still accepted' }, undefined, undefined, true);
     expect(sent).toHaveLength(3);
+    await transport.send('events', ['automatic'], undefined, undefined, 'due');
+    expect(sent).toHaveLength(4);
     await vi.waitFor(async () => expect(await ids()).toEqual(['2'.repeat(32), '3'.repeat(32)]));
   } finally {
     transport.dispose();
@@ -257,6 +263,27 @@ it('accepts new records once another tab has emptied the full queue it read at s
     expect(await ids()).toHaveLength(1);
   } finally {
     transport.dispose();
+    connection.close();
+  }
+});
+
+it('checks a second tab for server deadlines only for the same game and player', async () => {
+  const { connection } = await queueWith([]);
+  const attempts: string[] = [];
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    const record = JSON.parse(gunzipSync(new Uint8Array(await (init.body as Blob).arrayBuffer())).toString());
+    attempts.push(record.game);
+    return new Response(null, { status: 429, headers: { 'Retry-After': '7200' } });
+  });
+  const [first, second, other] = [tab('pass', 'b'), tab('pass', 'e'), tab('murmur', 'd')];
+  try {
+    await Promise.all([first.drain(), second.drain(), other.drain()]);
+    await expect(first.send('events', [1], undefined, undefined, 'due')).rejects.toThrow('saved');
+    await expect(second.send('events', [2], undefined, undefined, 'due')).rejects.toThrow('saved');
+    await expect(other.send('events', [3], undefined, undefined, 'due')).rejects.toThrow('saved');
+    expect(attempts).toEqual(['pass', 'murmur']);
+  } finally {
+    for (const transport of [first, second, other]) transport.dispose();
     connection.close();
   }
 });

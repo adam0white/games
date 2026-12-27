@@ -47,6 +47,7 @@ import type {
 } from '../sim/types.ts';
 import type { CallOptions } from './call.ts';
 import { callAtAddress } from './call-address.ts';
+import { CARD_SECONDS, cardRate, cardWindow, gapRate, READ_SECONDS, readHold } from './card-timing.ts';
 import { freshCanonicalWeek } from './cast-chapter.ts';
 import { castNotices } from './cast-notices.ts';
 import { aboutYouWords, choicesThatLedHere, weekReflection } from './choices.ts';
@@ -116,16 +117,6 @@ declare const __HUMAN_FRAMEWORK_VERSION__: string;
 let diagnosticError = '';
 
 const SAVE = WEEK_KEY;
-/** Real seconds an open card lasts (its whole window). */
-const CARD_SECONDS = 64;
-/** Real seconds after an answer when the clock runs slowly, so her words can be read. */
-const READ_SECONDS = 3;
-/** The next moment waits until what came of a choice can be read: two seconds, and a third of one for each word. */
-const readHold = (words: number) => clamp(2 + words / 3, READ_SECONDS, 12);
-/** Between cards: the remaining gap shrinks with this time constant (s), never slower than GAP_FLOOR min/s. */
-const GAP_TAU = 1.8;
-const GAP_FLOOR = 15;
-const STEADY_MINUTES_PER_SECOND = 50;
 /** How long the day's last answer stays before the evening page turns (ms). */
 const TURN_MS = 3000;
 const HOLD_MS = 600;
@@ -1180,15 +1171,11 @@ function showResult() {
 /** Sim minutes per real second, now. */
 function rate(nowMs: number): number {
   if (!s) return 0;
-  if (s.card) {
-    const win = s.card.closesAt - s.card.openedAt;
-    // The card closes on the window's last step: `win` steps after the one that opened it.
-    return win / CARD_SECONDS;
-  }
+  if (s.card) return cardRate(s.card);
   if (reading(nowMs)) return 0;
   const next = nextCardAt(s);
   const remaining = next === null ? 1 : Math.max(1, next - s.minute);
-  return pacing === 'steady' ? STEADY_MINUTES_PER_SECOND : Math.max(GAP_FLOOR, remaining / GAP_TAU);
+  return gapRate(remaining, pacing === 'steady');
 }
 
 function frame(t: number) {
@@ -1673,7 +1660,7 @@ function drawStatus() {
   const paused = menuPausedAt !== null || failedAdmissions.has(s);
   let left = 0;
   if (s.card && clockStarted) {
-    const win = Math.max(1, s.card.closesAt - s.card.openedAt);
+    const win = Math.max(1, cardWindow(s.card));
     left = clamp((s.card.closesAt - s.minute + 1 - (fast ? 0 : carry)) / win, 0, 1);
   }
   el.setAttribute('stroke-dasharray', `${(left * 100).toFixed(1)} 100`);

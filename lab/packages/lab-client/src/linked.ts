@@ -16,15 +16,15 @@ export const LINKED_LIMITS = {
   queueBytes: 16 * 1024 * 1024,
   /** Automatic deliveries in flight at once. An explicit note is not counted. */
   inFlight: 2,
-  /** Longest whole-queue wait after a failed delivery, including Retry-After. */
+  /** Cap on locally chosen backoff. A server may ask us to wait longer. */
   pauseMs: 15 * 60 * 1000,
 } as const;
 /** Retry-After as milliseconds from now: delta seconds or an HTTP date. */
 export function retryAfterMs(value: string | null, now = Date.now()): number {
   if (!value) return 0;
-  const seconds = Number(value.trim());
-  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - now;
-  return Number.isFinite(ms) ? Math.max(0, Math.min(LINKED_LIMITS.pauseMs, ms)) : 0;
+  const field = value.trim();
+  const ms = /^\d+$/.test(field) ? Number(field) * 1000 : Date.parse(field) - now;
+  return Number.isNaN(ms) ? 0 : Math.max(0, Math.min(Number.MAX_SAFE_INTEGER - now, ms));
 }
 export type LinkedKind = 'events' | 'run' | 'save' | 'logs' | 'note';
 export type Link = { player: string; session: string; runId: string };
@@ -34,10 +34,32 @@ type Pending = {
   id: string;
   body: Blob;
   next: number;
+  /** Only a server deadline pauses the rest of the queue after a reload. */
+  retryAfterUntil?: number;
   attempts: number;
   player: string;
   at: number;
 };
+function readable(record: Partial<Pending> | null): record is Pending {
+  return (
+    !!record &&
+    typeof record.game === 'string' &&
+    !!record.game &&
+    typeof record.id === 'string' &&
+    record.body instanceof Blob &&
+    typeof record.player === 'string' &&
+    Number.isFinite(record.at) &&
+    Number.isFinite(record.next) &&
+    (record.next ?? -1) >= 0 &&
+    Number.isSafeInteger(record.attempts) &&
+    (record.attempts ?? -1) >= 0 &&
+    ['events', 'run', 'save', 'logs', 'note'].includes(record.kind ?? '')
+  );
+}
+function serverDeadline(record: Pending): number {
+  const until = record.retryAfterUntil ?? 0;
+  return Number.isSafeInteger(until) && until >= 0 && until <= record.next ? until : 0;
+}
 export const randomId = () =>
   [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const hash = async (text: string) =>
@@ -113,11 +135,17 @@ export function linkedTransport(options: {
   const pause = (retryAfter = 0) => {
     queueFailures++;
     const backoff = Math.min(LINKED_LIMITS.pauseMs, 2000 * 2 ** Math.min(10, queueFailures - 1));
-    const wait = Math.max(retryAfter, backoff);
-    pausedUntil = Math.max(
-      pausedUntil,
-      Date.now() + Math.min(LINKED_LIMITS.pauseMs, wait + Math.random() * wait * 0.25),
-    );
+    const jittered = Math.min(LINKED_LIMITS.pauseMs, backoff + Math.random() * backoff * 0.25);
+    pausedUntil = Math.max(pausedUntil, Date.now() + Math.max(retryAfter, jittered));
+  };
+  const restorePause = (record: Partial<Pending> | null) => {
+    if (
+      record?.game === options.game &&
+      record.retryAfterUntil !== undefined &&
+      readable(record) &&
+      record.player === options.link()?.player
+    )
+      pausedUntil = Math.max(pausedUntil, serverDeadline(record));
   };
   const db = database();
   const persist = async (record: Pending | string) => {
@@ -157,6 +185,8 @@ export function linkedTransport(options: {
         request.onsuccess = () => {
           // Rows this client cannot use still take room.
           const rows = request.result as (Partial<Pending> | null)[];
+          // A second tab may have received a deadline since we opened this page.
+          for (const row of rows) restorePause(row);
           const known = new Set(rows.map((row) => row?.id));
           const added = additions.filter((record) => !known.has(record.id));
           const size = [...rows, ...added].reduce(
@@ -207,25 +237,11 @@ export function linkedTransport(options: {
                     /* Keep unreadable pieces without guessing their contents or deleting them. */
                   }
                 }
-                if (
-                  !record ||
-                  typeof record.game !== 'string' ||
-                  !record.game ||
-                  typeof record.id !== 'string' ||
-                  !(record.body instanceof Blob) ||
-                  typeof record.player !== 'string' ||
-                  !Number.isFinite(record.at) ||
-                  !Number.isFinite(record.next) ||
-                  !Number.isSafeInteger(record.attempts) ||
-                  record.attempts < 0 ||
-                  record.next < 0 ||
-                  !['events', 'run', 'save', 'logs', 'note'].includes(record.kind ?? '')
-                ) {
-                  // Leave it as it is; it does not hold back the records beside it.
-                  continue;
-                }
+                // Leave unusable pieces untouched. They cannot hold back valid neighbors.
+                if (!readable(record)) continue;
                 // Count the shared journal toward admission limits, but eligible()
                 // permits delivery only under the original game's preference.
+                restorePause(record);
                 pending.set(record.id, record);
                 durable.add(record.id);
                 bytes += record.body.size;
@@ -299,9 +315,17 @@ export function linkedTransport(options: {
       // An overlapping explicit Send may already have stored and removed it.
       if (!pending.has(record.id)) return false;
       record.attempts++;
-      record.next =
-        Date.now() + Math.min(3600000, 60000 * 2 ** Math.min(6, record.attempts - 1)) + Math.random() * 5000;
+      const until = serverDeadline(record);
+      const deadline = throttle
+        ? Math.max(until, Math.min(Number.MAX_SAFE_INTEGER, Date.now() + throttle))
+        : until;
+      if (deadline) record.retryAfterUntil = deadline;
+      record.next = Math.max(
+        deadline,
+        Date.now() + Math.min(3600000, 60000 * 2 ** Math.min(6, record.attempts - 1)) + Math.random() * 5000,
+      );
       await persist(record);
+      if (!busy) schedule();
       return false;
     })();
     const entry = { task, explicit };

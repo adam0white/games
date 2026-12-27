@@ -19,6 +19,9 @@ export type GameId = 'colony' | 'voice';
 export interface PlaytestFile<L = unknown> {
   castEdition?: 'one-cast-1';
   castOwnership?: import('./cast-runtime.ts').CastHeads;
+  castSources?: Record<string, unknown>;
+  castLocalOnly?: boolean;
+  castSkipped?: string[];
   castAuthority?: import('./cast-authority.ts').CastAuthority;
   castChapter?: import('./cast-chapter.ts').CastChapter;
   /** Export identity, independent of the lab client's private recording identity. Older files may lack it. */
@@ -27,7 +30,7 @@ export interface PlaytestFile<L = unknown> {
   kind: 'human-playtest';
   format: 1;
   game: GameId;
-  /** Commit of the deployed build (`/release.json`), or 'dev'. */
+  /** Commit of the deployed build (`/lab/release.json`), or 'dev'. */
   build: string;
   /** `@adam0white/human-framework` package version. */
   framework: string;
@@ -223,6 +226,21 @@ export async function decodeSnapshot(
   return f.snapshot;
 }
 
+/**
+ * Full downloads normalize Sets and Maps through stableStringify. Older downloads and
+ * compact browser saves used encodeSnapshot's ordinary JSON projection. Accept either
+ * exact producer representation only after the complete replay hash has matched.
+ */
+export async function matchesSnapshot(
+  file: Pick<PlaytestFile, 'snapshot' | 'snapshotEncoding'>,
+  full: unknown,
+  compact: () => unknown,
+): Promise<boolean> {
+  const got = stableStringify(await decodeSnapshot(file));
+  if (got === stableStringify(full)) return true;
+  return got === stableStringify(JSON.parse(JSON.stringify(compact())));
+}
+
 /** Largest playtest file accepted, checked before parsing. */
 export const MAX_PLAYTEST_BYTES = 5 * 1024 * 1024;
 
@@ -341,7 +359,7 @@ export const check = {
   },
 };
 
-/** Build a file (worker side); the page fills in `build` from `/release.json` before download. */
+/** Build a file (worker side); the page fills in `build` from `/lab/release.json` before download. */
 export async function makePlaytestFile<L>(o: {
   game: GameId;
   seed: number;
@@ -394,10 +412,10 @@ export function replayResult(
 
 // --- browser side -------------------------------------------------------------------------------------
 
-/** The deployed commit from `/release.json`, or 'dev' when it is absent (Vite dev, tests). */
+/** The deployed commit from `/lab/release.json`, or 'dev' when it is absent (Vite dev, tests). */
 export async function fetchBuild(): Promise<string> {
   try {
-    const r = await fetch('/release.json', { cache: 'no-store' });
+    const r = await fetch('/lab/release.json', { cache: 'no-store', credentials: 'omit' });
     if (!r.ok) return 'dev';
     const j = (await r.json()) as { commit?: unknown };
     return typeof j.commit === 'string' ? j.commit : 'dev';

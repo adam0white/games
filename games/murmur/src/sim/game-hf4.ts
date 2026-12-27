@@ -518,11 +518,21 @@ function canWhisper(s: GameState, option: Opt): boolean {
 
 // ---------- inputs ----------
 
+// The journal is capped, and every admission replaces its entries with clones.
+// Readers can use this offset to follow new lines without adding fields to saved weeks.
+const logOffsets = new WeakMap<GameState['log'], number>();
+export function logOffset(s: GameState): number {
+  return logOffsets.get(s.log) ?? 0;
+}
+
 /** A second live game at the same point. It shares no mutable state with the first and replays nothing. */
 export function forkState(s: GameState): GameState {
   const { hf, ...host } = s;
   const { run, ...bridge } = hf;
-  return { ...structuredClone(host), hf: { ...structuredClone(bridge), run: forkRun(run) } };
+  const fork = { ...structuredClone(host), hf: { ...structuredClone(bridge), run: forkRun(run) } };
+  const offset = logOffset(s);
+  if (offset) logOffsets.set(fork.log, offset);
+  return fork;
 }
 
 /** A decision can reach several HF boundaries. Publish its input and world changes together. */
@@ -863,7 +873,11 @@ function recordFact(s: GameState, id: string, how: string, minute: number) {
 
 function say(s: GameState, who: GameState['log'][number]['who'], line: string) {
   s.log.push({ at: hfMinute(s), who, text: line });
-  if (s.log.length > 400) s.log.splice(0, s.log.length - 400);
+  if (s.log.length > 400) {
+    const dropped = s.log.length - 400;
+    logOffsets.set(s.log, logOffset(s) + dropped);
+    s.log.splice(0, dropped);
+  }
 }
 
 // ---------- the hours between moments ----------

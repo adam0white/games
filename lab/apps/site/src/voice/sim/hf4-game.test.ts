@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { deriveScene, sceneChoices } from '../ui/scenes.ts';
 import { VoiceGame } from './game.ts';
+import { voiceNapAudit } from './hf4-naps.ts';
 import { profile } from './hf4-run.ts';
 
 test('mounted Voice opens with five public people and advances actual town outcomes', () => {
@@ -27,18 +28,21 @@ test('mounted Voice opens with five public people and advances actual town outco
 });
 
 import { writeFileSync } from 'node:fs';
+import { localCastAuthority } from '../../shared/cast-authority.ts';
+import { checkGameFile } from '../../shared/file-sources.ts';
 import {
   decodeSnapshot,
   MAX_PLAYTEST_BYTES,
   MAX_SNAPSHOT_BYTES,
-  makePlaytestFile,
   stableStringify,
 } from '../../shared/playtest.ts';
+import { voiceFile } from '../download.ts';
 import { play } from './headless.ts';
 import { parseVoicePlaytest, RecordedGame, replayVoice, voiceHash, voiceState } from './record.ts';
 
 type WholeProof = {
   text: string;
+  napAudit?: string;
   engine: string;
   hash: string;
   fullHash: string;
@@ -52,7 +56,9 @@ type WholeProof = {
 // Each phase has a 15-minute functional timeout. Printed elapsed times remain separate
 // evidence; completing replay does not establish a product-performance budget.
 // The two phases take about 20 minutes on a CI runner, more than every other test in the repository together.
-// They run nightly and by hand (the whole-proof job in .github/workflows/ci.yml), and locally with HF_WHOLE_PROOF=1.
+// The whole-month proof requires HF_WHOLE_PROOF=1.
+// VOICE_NAP_AUDIT=1 also reads accepted starts in this one-suggestion run.
+// No silent counterfactual is computed. Only the aggregate survives capture.
 const whole = describe.skipIf(!process.env.HF_WHOLE_PROOF);
 whole('whole mounted HF4 file proof', { concurrent: false, shuffle: false }, () => {
   let captured: WholeProof | undefined;
@@ -137,31 +143,35 @@ whole('whole mounted HF4 file proof', { concurrent: false, shuffle: false }, () 
       state = voiceState(rec.game);
     const snapshotBytes = new TextEncoder().encode(JSON.stringify(state)).byteLength;
     expect(snapshotBytes).toBeLessThan(MAX_SNAPSHOT_BYTES);
+    // Match a local native download. The page adds a full commit label and
+    // explicit non-owning metadata after the worker replies.
     const file = {
-      ...(await makePlaytestFile({
-        game: 'voice',
-        seed: 7,
-        scenario: 'voice-4',
-        minute: rec.game.t,
-        log: rec.log,
-        hash,
-        engine: rec.game.run.c.runtime!.save().archive.engine.package,
-        snapshot: state,
-      })),
-      voiceEdition: 'voice-hf4/1',
+      ...(await voiceFile(rec, true)),
+      build: '0'.repeat(40),
+      castAuthority: localCastAuthority(),
+      castOwnership: {},
+      castSources: {},
+      castLocalOnly: true,
+      castSkipped: [],
     };
+    expect(file.snapshotEncoding).toBe('json');
     const text = JSON.stringify(file),
       fileBytes = new TextEncoder().encode(text).byteLength;
     expect(fileBytes).toBeLessThan(MAX_PLAYTEST_BYTES);
+    await checkGameFile(text);
     expect(stableStringify(await decodeSnapshot(JSON.parse(text))) === stableStringify(state)).toBe(true);
     console.log('whole-recorded', performance.now() - started, hash, rec.log.length, {
       snapshotBytes,
       fileBytes,
     });
-    const native = rec.game.run.c.runtime!.save().archive;
+    const runtime = rec.game.run.c.runtime!;
+    const napAudit =
+      process.env.VOICE_NAP_AUDIT === '1' ? JSON.stringify(voiceNapAudit(runtime.events)) : undefined;
+    if (napAudit) console.log('whole-naps', file.scenario, file.seed, file.voiceEdition, napAudit);
+    const native = runtime.save().archive;
     const fullHash = native.hashes.full,
       town = stableStringify(rec.game.run.town.state);
-    const at = rec.game.run.c.runtime!.at;
+    const at = runtime.at;
     rec.apply({ type: 'keepListening' });
     if (rec.game.intro) rec.apply({ type: 'dismissIntro' });
     rec.apply({ type: 'setAutoPause', on: false });
@@ -174,6 +184,7 @@ whole('whole mounted HF4 file proof', { concurrent: false, shuffle: false }, () 
     expect(performance.now() - started).toBeLessThan(900000);
     captured = {
       text,
+      ...(napAudit ? { napAudit } : {}),
       engine: stableStringify(native.engine),
       hash,
       fullHash,
@@ -195,11 +206,13 @@ whole('whole mounted HF4 file proof', { concurrent: false, shuffle: false }, () 
     const g = replayed.rec.game;
     expect(replayed.driftAt).toBe(-1);
     expect(voiceHash(g)).toBe(proof.hash);
-    const native = g.run.c.runtime!.save().archive;
+    const runtime = g.run.c.runtime!;
+    const native = runtime.save().archive;
     expect(stableStringify(native.engine)).toBe(proof.engine);
     expect(native.hashes.full).toBe(proof.fullHash);
+    if (proof.napAudit) expect(JSON.stringify(voiceNapAudit(runtime.events))).toBe(proof.napAudit);
     expect(stableStringify(g.run.town.state) === proof.town).toBe(true);
-    const at = g.run.c.runtime!.at;
+    const at = runtime.at;
     replayed.rec.apply({ type: 'keepListening' });
     if (g.intro) replayed.rec.apply({ type: 'dismissIntro' });
     replayed.rec.apply({ type: 'setAutoPause', on: false });

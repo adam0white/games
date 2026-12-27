@@ -2,7 +2,7 @@ import { lab } from '../kit/lab.js';
 import { homePlay, homeResult, hubLink } from '../kit/home.js';
 import { siteMark } from '../kit/mark.js';
 
-// A Unity WebGL build (source outside this repo; see NOTES.md). The files are gzip with Unity's own
+// A Unity WebGL build (source outside this repo; see CONVOY.md). The files are gzip with Unity's own
 // unpacking, so they need no content-encoding header from the server.
 const canvas = document.getElementById('game'), card = document.getElementById('card'), status = document.getElementById('status');
 const q = new URLSearchParams(location.search), box = document.getElementById('rec');
@@ -16,7 +16,13 @@ const startUnity = () => createUnityInstance(canvas, {
   showBanner: (msg, type) => { if (type === 'error') { card.style.display = 'grid'; status.textContent = msg; } }
 }, p => { document.getElementById('fill').style.width = Math.round(p * 100) + '%'; })
   .then(() => { card.style.display = 'none'; canvas.focus(); window.exileEvent?.('loaded', JSON.stringify({ s: Math.round(performance.now() / 1000) })); })
-  .catch(err => { status.textContent = 'Could not start: ' + err; window.exileEvent?.('loadFailed', JSON.stringify({ msg: String(err).slice(0, 200) })); });
+  .catch(err => {
+    status.textContent = 'Could not start: ' + err;
+    const map = document.createElement('a');
+    map.href = './?atlas=1'; map.textContent = 'Play Alder Valley on the map'; map.style.color = '#fff1be';
+    status.append(document.createElement('br'), map);
+    window.exileEvent?.('loadFailed', JSON.stringify({ msg: String(err).slice(0, 200) }));
+  });
 // ?hf=1: villagers decide with Human Framework, in a worker. The game posts requests through exileHFAsync.send
 // and collects answers with exileHFAsync.poll, a frame or more later; it never waits on HF.
 if (hf === '1' || hf === '2') {
@@ -57,6 +63,8 @@ else {
     let data = null; try { data = JSON.parse(json); } catch { data = { bad: String(json).slice(0, 200) }; }
     if (name === 'loaded') ready = true;
     if (name === 'start') {
+      // A resumed or direct start can bypass the first title input.
+      more.hidden = true;
       if (!autoplay) homePlay('exile');
       rec.start(data);
       box.style.display = 'none';

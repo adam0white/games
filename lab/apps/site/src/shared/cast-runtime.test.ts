@@ -534,10 +534,24 @@ describe('browser continuity transport with test admission', () => {
       expect(control.batches).toBe(0);
       expect(worker.requests('castPreflight')).toHaveLength(0);
       expect(control.requests).toEqual([]);
+      if (game === 'well') {
+        postCastMessage(worker as unknown as Worker, game, {
+          type: 'setAutoPause',
+          on: false,
+          castRunGeneration: 1,
+        });
+        postCastMessage(worker as unknown as Worker, game, {
+          type: 'setAutoPause',
+          on: true,
+          castRunGeneration: 0,
+        });
+        expect(control.batches).toBe(0);
+      }
       postCastMessage(worker as unknown as Worker, game, { ...start, gen: 1 });
       await vi.waitFor(() => expect(castState(game).busy).toBe(false));
       expect(control.batches).toBe(1);
       expect(worker.requests('init')).toHaveLength(2);
+      if (game === 'well') expect(worker.requests('init').at(-1)?.autoPause).toBe(false);
       expect(worker.requests(start.type)).toHaveLength(1);
     },
   );
@@ -926,6 +940,73 @@ describe('browser continuity transport with test admission', () => {
     await checkpoint(worker);
     expect(control.state).toEqual(before);
     expect(castState('voice').status).toMatch(/Another chapter owns/);
+  });
+  it('keeps a refused source out of the journal and the native export, then accepts a real retry', async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    const id = 'hf.cast.riza.voice';
+    const worker = new FakeWorker();
+    await begin(worker);
+    const rival = await head();
+    control.beforeCreate = async () => {
+      control.state = acceptPersona(control.state, rival);
+    };
+    await checkpoint(worker);
+    expect(control.puts).toHaveLength(0);
+    const exportNow = () => {
+      const file: Record<string, unknown> = { game: 'voice', kind: 'human-playtest' };
+      worker.reply({ type: 'playtest', gen: 1, file });
+      return file;
+    };
+    const refused = exportNow();
+    expect(refused.castSources).toEqual({});
+    expect(refused.castOwnership).toEqual({});
+    expect(storage.has('hf-cast-source:voice')).toBe(false);
+    control.state = { heads: {}, revisions: [] };
+    control.beforeCreate = undefined;
+    await checkpoint(worker);
+    const saved = control.puts.at(-1);
+    expect(saved?.castId).toBe(id);
+    expect(exportNow()).toMatchObject({
+      castSources: { [id]: expect.anything() },
+      castOwnership: { [id]: saved },
+    });
+    expect(storage.has('hf-cast-source:voice')).toBe(true);
+  });
+  it('does not recreate a person deleted in another tab from an older loaded chapter', async () => {
+    const original = await head();
+    control.state = acceptPersona(control.state, original);
+    const worker = new FakeWorker();
+    await begin(worker);
+    const puts = control.puts.length;
+    expect(puts).toBeGreaterThan(0);
+    control.state = { heads: {}, revisions: [] };
+    await checkpoint(worker);
+    expect(control.state).toEqual({ heads: {}, revisions: [] });
+    expect(control.puts).toHaveLength(puts);
+    expect(castState('voice').status).toMatch(/deleted in another tab/);
+  });
+  it('retains the accepted receipt and export if the browser refuses the journal write', async () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => {
+        throw Error('storage full');
+      },
+    });
+    const worker = new FakeWorker();
+    await begin(worker);
+    await checkpoint(worker);
+    const file: Record<string, unknown> = { game: 'voice', kind: 'human-playtest' };
+    worker.reply({ type: 'playtest', gen: 1, file });
+    const head = requireValue(control.puts.at(-1));
+    expect(file.castSources).toMatchObject({ [head.castId]: expect.anything() });
+    expect(file.castOwnership).toEqual({ [head.castId]: head });
+    expect(castState('voice').status).toContain('Export this chapter now');
+    await checkpoint(worker);
+    expect(control.puts.at(-1)?.parentRevision).toBe(head.revision);
   });
   it('a worker terminal receipt closes the owned branch and a stale source cannot reopen it', async () => {
     const p = await head('hf.cast.tamar.watch');

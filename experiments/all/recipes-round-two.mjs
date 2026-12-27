@@ -42,10 +42,10 @@ const dragonPage = source => edit(source, [
   ['x1 = cx + W / 2 / zoom', 'x1 = cx + 32 + W / 2 / zoom'],
   ['(x - p.x + sx) * zoom + W / 2', '(x - p.x - 32 + sx) * zoom + W / 2'],
   ['R.begin(W, H, dpr, p.x + (calm ? 0 : jolt)', 'R.begin(W, H, dpr, p.x + 32 + (calm ? 0 : jolt)'],
-  ["const joy = pad.touch; if (joy && mode === 'play')", "const joy = null; if (joy && mode === 'play')"],
+  ["const joy = pad.touch; if (joy && !pointerIsMouse && mode === 'play')", "const joy = null; if (joy && !pointerIsMouse && mode === 'play')"],
   ['  practiceStage(s, F);', `  practiceStage(s, F);
   if (F.name === 'Dragon') (${stageDragonPrey})(s, FORMS);`],
-  ["  if (food) edgeArrow(Math.atan2(food.y - p.y, food.x - p.x), '#3fd14a', 1.1);", ''],
+  ["  if (food) edgeArrow(food.angle, '#3fd14a', 1.1);", ''],
   ['  if (!s.dead) label(p.x, p.y - F.r', '  if (!s.dead && F.name !== "Dragon") label(p.x, p.y - F.r'],
   ['  if (!s.dead) { const [x, y] = R.project(p.x, high(F), p.y); label', '  if (!s.dead && F.name !== "Dragon") { const [x, y] = R.project(p.x, high(F), p.y); label'],
 ]);

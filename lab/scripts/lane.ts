@@ -44,7 +44,7 @@ function fileLane(path: string): Lane {
   return 'gated';
 }
 
-/** Paths are repository-relative. Higher-risk lanes win across files. */
+/** Paths are Lab-relative, except for the root Lab workflow. Higher-risk lanes win across files. */
 export function classify(paths: readonly string[]): { lane: Lane; byFile: Record<string, Lane> } {
   let lane: Lane = 'prose';
   const byFile: Record<string, Lane> = Object.create(null);
@@ -60,13 +60,22 @@ export function classify(paths: readonly string[]): { lane: Lane; byFile: Record
 export function changedPaths(root: string, baseRef: string): string[] {
   const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   const base = git('merge-base', 'HEAD', baseRef).trim();
+  // Git diff normally reports repository paths, but ls-files uses
+  // the current directory. Ask both for the same root before stripping
+  // the nested workspace prefix. Keep the workflow that ships this tree.
+  const prefix = git('rev-parse', '--show-prefix').trimEnd();
+  const scope = ['--', '.', ':(top).github/workflows/lab.yml'];
+  const diff = ['--name-only', '--no-relative', '--no-renames', '-z'];
   const paths = [
-    git('diff', '--name-only', '--no-renames', '-z', base, 'HEAD', '--'),
-    git('diff', '--cached', '--name-only', '--no-renames', '-z', '--'),
-    git('diff', '--name-only', '--no-renames', '-z', '--'),
-    git('ls-files', '--others', '--exclude-standard', '-z'),
+    git('diff', ...diff, base, 'HEAD', ...scope),
+    git('diff', '--cached', ...diff, ...scope),
+    git('diff', ...diff, ...scope),
+    git('ls-files', '--full-name', '--others', '--exclude-standard', '-z', ...scope),
   ];
-  return [...new Set(paths.flatMap((output) => output.split('\0').filter(Boolean)))].sort();
+  const names = paths.flatMap((output) => output.split('\0').filter(Boolean));
+  return [
+    ...new Set(names.map((name) => (name.startsWith(prefix) ? name.slice(prefix.length) : name))),
+  ].sort();
 }
 
 export function laneCommands(changed: readonly string[], lane: Lane): string[][] {

@@ -21,7 +21,13 @@ import { type Colony, useColony } from './useColony.ts';
 vi.mock('../../shared/lab.tsx', () => ({
   useLabScreen: () => {},
   gameLabs: {
-    well: { setPersonaRecording: vi.fn(), allowPersonaRecording: vi.fn(), personaRecordingAllowed: false },
+    well: {
+      setPersonaRecording: vi.fn(),
+      allowPersonaRecording: vi.fn(),
+      personaRecordingAllowed: false,
+      telemetryOn: false,
+      setTelemetryOff: vi.fn(),
+    },
   },
 }));
 vi.mock('../../shared/tick-loop.ts', () => ({ startTickLoop: () => () => {} }));
@@ -143,11 +149,12 @@ it.each([false, true])(
   },
 );
 
-it('offers one suggestion slowdown setting and restores it on the next native visit', async () => {
+it('restores Well slowdown independently of the recording consent switch', async () => {
   vi.resetModules();
   window.history.replaceState(null, '', '/colony/');
   window.localStorage.removeItem('colony.autoPause');
   const { App } = await import('./App.tsx');
+  const { gameLabs } = await import('../../shared/lab.tsx');
   const post = vi.fn();
   vi.stubGlobal(
     'Worker',
@@ -162,6 +169,8 @@ it('offers one suggestion slowdown setting and restores it on the next native vi
   const node = document.createElement('div');
   document.body.append(node);
   const visit = async (on: boolean) => {
+    // Exercise both recording states. Only the slowdown checkbox is clicked.
+    Object.assign(gameLabs.well, { telemetryOn: !on });
     const root = createRoot(node);
     try {
       flushSync(() => root.render(createElement(App)));
@@ -178,9 +187,22 @@ it('offers one suggestion slowdown setting and restores it on the next native vi
       );
       expect(controls).toHaveLength(1);
       const checkbox = requireValue(controls[0]?.querySelector<HTMLInputElement>('input[type=checkbox]'));
+      const recording = requireValue(
+        [...node.querySelectorAll('label')]
+          .find((label) => label.textContent?.trim() === 'Recording')
+          ?.querySelector<HTMLInputElement>('input[type=checkbox]'),
+      );
+      expect(recording.checked).toBe(!on);
       expect(checkbox.checked).toBe(on);
+      // Worker admission sets its recording key during mount. Isolate the later click.
+      vi.mocked(gameLabs.well.setPersonaRecording).mockClear();
+      vi.mocked(gameLabs.well.allowPersonaRecording).mockClear();
       flushSync(() => checkbox.click());
       expect(checkbox.checked).toBe(!on);
+      expect(recording.checked).toBe(!on);
+      expect(gameLabs.well.setTelemetryOff).not.toHaveBeenCalled();
+      expect(gameLabs.well.setPersonaRecording).not.toHaveBeenCalled();
+      expect(gameLabs.well.allowPersonaRecording).not.toHaveBeenCalled();
       expect(post.mock.calls.some(([message]) => message.type === 'setAutoPause' && message.on === !on)).toBe(
         true,
       );
@@ -287,7 +309,10 @@ it('file-mode Well App renders a chooser before any native save read or authored
       failure = error;
     }
     if (!(failure instanceof Error)) throw new Error('Old edition was not refused');
-    flushSync(() => receive!({ data: { type: 'playtestError', gen: load.gen, message: failure.message } }));
+    const receiveError = receive;
+    flushSync(() =>
+      receiveError({ data: { type: 'playtestError', gen: load.gen, message: failure.message } }),
+    );
     expect(node.querySelector('[role=alert]')?.textContent).toBe(
       'That village is from before the well was dug again; begin the first morning.',
     );

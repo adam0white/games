@@ -315,11 +315,14 @@ export interface HumanSide {
  * 5: stated conditional deferrals remain until begun, refused, cancelled, replaced or night sleep.
  * 6: opt-in early preparation warning, keeping the default village identical to 5.
  * 7: fresh orders gain a small, fading suggestion-strength boost for one hour.
- * 8 (current): Home requests shelter until the next dawn, retaining independent HF decisions.
+ * 8: Home requests shelter until the next dawn, retaining independent HF decisions.
+ * 9: HF4 owns advice strength and decay.
+ * 10: a single cedar yield, shelter to the weather boundary and matched cast in the control.
+ * Only the current edition admits new runs or restores files.
  */
-export type ColonyRules = 3 | 4 | 5 | 6 | 7 | 8 | 9;
-export const CURRENT_RULES: ColonyRules = 9;
-export const RULES: readonly ColonyRules[] = [9];
+export type ColonyRules = 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+export const CURRENT_RULES: ColonyRules = 10;
+export const RULES: readonly ColonyRules[] = [CURRENT_RULES];
 export const scenarioOf = (rules: ColonyRules): string => `colony-scenario@${rules}`;
 /** The rules a scenario string names, if this build still plays them. */
 export function rulesOf(scenario: unknown): ColonyRules | null {

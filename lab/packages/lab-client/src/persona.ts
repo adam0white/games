@@ -64,7 +64,10 @@ export type PersonaAction =
   | 'prepareBatch'
   | 'putBatch'
   | 'recordingBatch';
+export const LIFE_PEER_ORDER = 'cast-id/2' as const;
 export type PersonaRequest = {
+  /** Omitted by clients through 0.5.21, which expect device-ordered, unmarked preparations. */
+  peerOrder?: typeof LIFE_PEER_ORDER;
   action: PersonaAction;
   castId?: string;
   castIds?: string[];
@@ -383,7 +386,14 @@ export function personaChannel(options: { preservation?: 'preserve' } = {}): {
       };
       requireEnabled();
       const value = await exchange<T>(
-        { type: 'hf-persona-request', optedIn: true, ...request },
+        {
+          type: 'hf-persona-request',
+          optedIn: true,
+          ...request,
+          ...(request.action === 'prepare' || request.action === 'prepareBatch'
+            ? { peerOrder: LIFE_PEER_ORDER }
+            : {}),
+        },
         'hf-persona-reply',
         requireEnabled,
       );
@@ -433,6 +443,9 @@ export function isPersonaMessage(origin: string, source: unknown, parent: unknow
       'putBatch',
       'recordingBatch',
     ].includes(String(message.action)) &&
+    (message.peerOrder === undefined ||
+      (message.peerOrder === LIFE_PEER_ORDER &&
+        (message.action === 'prepare' || message.action === 'prepareBatch'))) &&
     (message.expectedHeads === undefined ||
       (typeof message.expectedHeads === 'object' &&
         message.expectedHeads !== null &&

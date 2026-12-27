@@ -124,6 +124,29 @@ describe('title and first call', () => {
     await click('cont');
     expect(fingerprint(state(debug))).toBe(fingerprint(expected));
   });
+  it('reopens the first watch instructions after the first call without repeating it', async () => {
+    const debug = await boot();
+    await click('new');
+    const cue = document.querySelector('.first-call p')?.textContent;
+    await tap(required(document.querySelector<HTMLButtonElement>('.first-call [data-job="level"]')));
+    expect(document.querySelector('.first-call')).toBeNull();
+    const before = fingerprint(state(debug));
+    await click('menu');
+    const save = localStorage.getItem('glance-cast-local-v3');
+    const guide = required(document.querySelector<HTMLDetailsElement>('#game-menu .first-watch-guide'));
+    const toggle = required(guide.querySelector('summary'));
+    expect(guide.open).toBe(false);
+    toggle.click();
+    expect(guide.open).toBe(true);
+    expect(guide.textContent).toContain(cue);
+    expect(guide.textContent).toContain('Opening the gate');
+    toggle.click();
+    expect(guide.open).toBe(false);
+    expect(localStorage.getItem('glance-cast-local-v3')).toBe(save);
+    await click('dialog-back');
+    expect(fingerprint(state(debug))).toBe(before);
+    expect(state(debug).inputs).toHaveLength(1);
+  });
   it('offers file play without an in-place diagnostic importer or native-save mutation', async () => {
     const saved = JSON.stringify(localFixture(newGame(7)));
     localStorage.setItem('glance-cast-local-v3', saved);

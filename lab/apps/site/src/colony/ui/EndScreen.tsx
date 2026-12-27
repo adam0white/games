@@ -3,104 +3,27 @@ import { CastOffer } from '../../shared/CastOffer.tsx';
 import { wellWords as settingWords } from './words.ts';
 import './feedback.css';
 import { EndTally } from '../../shared/EndTally.tsx';
-import type { HindsightReply, HindsightRequest } from '../hindsight-worker.ts';
-import type { Hindsight } from '../sim/hindsight.ts';
+import type { OpenComparison } from '../hindsight-port.ts';
 import { formatClock } from '../sim/world-types.ts';
 import { dayClock, type EndSummary, NO_CONCEPT } from './contract.ts';
 import { moodDescription, progressDescription, trustDescription } from './descriptions.ts';
-import {
-  cardEnd,
-  classicOutcome,
-  hindsightLine,
-  humanOutcome,
-  humanQuotes,
-  nearMisses,
-  ordersChanged,
-} from './end-report.ts';
+import { cardEnd, classicOutcome, humanOutcome, humanQuotes, ordersChanged } from './end-report.ts';
 import { wellTally } from './end-tally.ts';
 import { Icon, NoConcept } from './Icon.tsx';
+import { OrderTrial } from './OrderTrial.tsx';
 import { OrderWorkEvents } from './OrderWorkEvents.tsx';
 import { GoalChip, jobPhrase, PLACE_LABEL, shortName } from './parts.tsx';
 
-type HindsightState =
-  | { kind: 'idle' }
-  | { kind: 'working' }
-  | { kind: 'done'; result: Hindsight | null }
-  | { kind: 'error' };
-
-/**
- * The hindsight replay for a Day-2 report with a missed Human goal, in its own worker (started on first show,
- * stopped when the report goes). Deterministic: the worker replays the seed and the log; nothing else enters it.
- */
-function useHindsight(summary: EndSummary): HindsightState {
-  const missed = summary.day === 2 && summary.goals.some((g) => g.human.status !== 'met');
-  const [state, setState] = useState<HindsightState>({ kind: 'idle' });
-  useEffect(() => {
-    if (!missed) {
-      setState({ kind: 'idle' });
-      return undefined;
-    }
-    setState({ kind: 'working' });
-    let w: Worker;
-    try {
-      w = new Worker(new URL('../hindsight-worker.ts', import.meta.url), { type: 'module' });
-    } catch {
-      setState({ kind: 'error' });
-      return undefined;
-    }
-    w.addEventListener('message', (e: MessageEvent<HindsightReply>) => {
-      setState(e.data.ok ? { kind: 'done', result: e.data.result } : { kind: 'error' });
-      w.terminate();
-    });
-    w.addEventListener('error', () => setState({ kind: 'error' }));
-    w.postMessage({ seed: summary.seed, log: summary.log } satisfies HindsightRequest);
-    return () => w.terminate();
-  }, [missed, summary]);
-  return state;
-}
-
-function HindsightBlock({ summary }: { summary: EndSummary }) {
-  const h = useHindsight(summary);
-  const misses = nearMisses(summary);
-  if (h.kind === 'idle' && misses.length === 0) return null;
-  return (
-    <section className="end-hindsight" aria-label="One plan replayed">
-      {misses.length > 0 && (
-        <ul className="end-misses">
-          {misses.map((m) => (
-            <li key={`${m.side}-${m.text}`}>
-              <b>{settingWords(m.side)}</b> {settingWords(m.text)}
-            </li>
-          ))}
-        </ul>
-      )}
-      {h.kind !== 'idle' && (
-        <details className="end-fold">
-          <summary>One plan replayed</summary>
-          <p>
-            We try one plan that repeatedly sends Rush orders, from four possible starting times. This does
-            not compare every plan or score care for prayer and rest.
-          </p>
-          <p className="end-won" aria-live="polite">
-            <b>One plan replayed (Human):</b>{' '}
-            {settingWords(
-              h.kind === 'working'
-                ? 'Trying a simple plan from the same starting conditions…'
-                : h.kind === 'error'
-                  ? 'This browser could not try the plan.'
-                  : h.result
-                    ? hindsightLine(h.result)
-                    : 'Sending everyone except Maryam to the house with Rush did not win from any point we tried.',
-            )}
-          </p>
-        </details>
-      )}
-    </section>
-  );
-}
-
 /** One day's report: goals for Classic, Human and the Solo control, then character outcomes and moments. */
-function Report({ summary, humanKind }: { summary: EndSummary; humanKind: string }) {
+function Report({
+  summary,
+  humanKind,
+  openComparison,
+}: {
+  summary: EndSummary;
+  humanKind: string;
+  openComparison?: OpenComparison;
+}) {
   const { scoreboard: sb, solo, character: ch } = summary;
   // These rows are read at the end of the run, after the storm; the goal rows above them are judged at their
   // deadline (the roof at 19:00, before the storm). A roof can be unfinished at the deadline and finished at dawn.
@@ -179,7 +102,7 @@ function Report({ summary, humanKind }: { summary: EndSummary; humanKind: string
             can change the time.
           </p>
         )}
-      <HindsightBlock summary={summary} />
+      <OrderTrial key={`${summary.seed}-${summary.day}`} summary={summary} open={openComparison} />
       {summary.cards.length > 0 && (
         <details className="end-fold">
           <summary>Your orders{summary.day === 3 ? ' on this day' : ''}</summary>
@@ -255,6 +178,7 @@ function Report({ summary, humanKind }: { summary: EndSummary; humanKind: string
 
 export function EndScreen(props: {
   summaries: Partial<Record<2 | 3, EndSummary>>;
+  openComparison?: OpenComparison;
   tally?: boolean;
   humanKind: string;
   canContinue: boolean;
@@ -301,7 +225,7 @@ export function EndScreen(props: {
               ))}
             </div>
           )}
-          <Report summary={summary} humanKind={props.humanKind} />
+          <Report summary={summary} humanKind={props.humanKind} openComparison={props.openComparison} />
           {props.tally ? <EndTally title="The village scores" lines={wellTally(summary)} /> : null}
           <div className="colony-report-body-footer">
             <button type="button" className="btn btn-ghost" onClick={props.onClose}>

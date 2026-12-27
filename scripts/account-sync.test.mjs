@@ -856,6 +856,14 @@ test('a malformed or empty account copy never wipes a save here', async () => {
 // L4: Unity's shared file database is not kept, and the page can say so.
 test('Unity\'s /idbfs is not kept in the account', async () => {
   assert.equal(databaseGroup('/idbfs'), null);
+  // The household travels. Its album and the invitation reminder stay here.
+  assert.equal(accountGroup('exile:alder:slot-1'), 'exile');
+  assert.equal(databaseGroup('exile:field-album:v1'), null);
+  assert.equal(accountGroup('exile:alder:lastParty'), null);
+  for (const mode of ['same-browser', 'another-device']) {
+    assert.equal(travels('exile:field-album:v1', mode), false);
+    assert.equal(travels('exile:alder:lastParty', mode), false);
+  }
   assert.deepEqual(Object.keys(splitBundle({ localStorage: {}, indexedDB: { '/idbfs': { version: 21, stores: {} }, UnityCache: { version: 1, stores: {} } } })), ['db-unitycache']);
 });
 
@@ -1173,6 +1181,7 @@ test('kit/took.js reloads a page only when the game\'s group is in its path: eve
     }
   }
   assert.equal(pages.length, 34);
+  assert.ok(pages.includes('exile'));
   assert.ok(pages.includes('bucketline'));
   assert.ok(pages.includes('nighttrain') && pages.includes('threecrowns'));
   assert.ok(pages.includes('shadow') && pages.includes('substitute'));

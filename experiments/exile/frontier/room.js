@@ -1,0 +1,188 @@
+// A reconnect asks the authority for current state. It never resends a purchase,
+// speech choice or strike whose acknowledgement might have been lost.
+import { newLabel } from './routing.js';
+import { receiver } from './stream.js';
+import { ROOM_PATTERN, wireVersion } from './protocol.js';
+import { intent, moveHero, HZ } from './mechanics.js';
+import { distance } from './valley.js';
+
+export function cleanCode(code){return String(code||'').replace(/[-–\s]/g,'').toUpperCase();}
+export function inviteCode(href){
+  try{
+    const value=cleanCode(new URLSearchParams(new URL(href).hash.slice(1)).get('party'));
+    return ROOM_PATTERN.test(value)?value:'';
+  }catch{return '';}
+}
+export const displayCode=value=>value.slice(0,5)+'–'+value.slice(5);
+export const shareUrl=code=>new URL('#party='+code,location.origin+'/exile/').href;
+const endpoint='/exile-api/';
+const uncertain=()=>({ok:false,message:'We couldn’t confirm the outcome. Check your pack and journal before retrying.'});
+export async function enterRoom(op,options={}){
+  const result=await fetch(endpoint+op,{method:'POST',credentials:'same-origin',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({...options,revision:wireVersion}),
+    cache:'no-store',signal:AbortSignal.timeout(11000)});
+  const record=await result.json().catch(()=>({error:'The party service is unavailable.'}));
+  if(!result.ok||record.error)throw Error(record.error||'Could not join that party.');
+  if(!ROOM_PATTERN.test(record.code)||record.revision!==wireVersion)throw Error('Reload the game for the latest version.');
+  return record;
+}
+
+export class RoomClient {
+  constructor(joined,handlers){
+    this.id=joined.id;this.code=joined.code;this.selector=joined.selector;this.handlers=handlers;
+    this.n=0;this.acks=new Map();this.held=[];this.online=false;this.done=false;
+    this.retry=0;this.nextPulse=0;this.last=0;this.active=true;this.motion=null;
+    this.input=intent();this.prediction=null;this.space=null;
+  }
+  waitForWorld(ws){
+    clearTimeout(this.handshake);
+    this.handshake=setTimeout(()=>{
+      if(this.socket===ws&&!this.done&&this.active&&!this.online)ws.close(4000,'Retry');
+    },9000);
+  }
+  async connect(){
+    if(this.done||this.connecting||!this.active||this.socket)return;
+    this.connecting=true;
+    const url=new URL(endpoint+'play',location.href);
+    url.protocol=url.protocol==='https:'?'wss:':'ws:';
+    const receive=receiver();
+    let ws;
+    try{
+      const label=await newLabel(this.selector);
+      if(this.done||!this.active)return;
+      ws=this.socket=new WebSocket(url,label);
+    }catch{
+      this.close();this.handlers.broken('Open the party in a secure browser window.');return;
+    }finally{this.connecting=false;}
+    this.waitForWorld(ws);
+    ws.onopen=()=>{this.last=performance.now();};
+    ws.onmessage=event=>{
+      if(this.socket!==ws||this.done)return;
+      let msg;
+      try{msg=JSON.parse(event.data);}catch{return;}
+      this.last=performance.now();
+      if(msg.type==='world'){
+        if(msg.id!==this.id||msg.revision!==wireVersion){
+          this.close();this.handlers.broken('This party changed. Return to the title.');return;
+        }
+        // A wake snapshot may precede the very action that woke the room.
+        // Keep later requests in flight without ever resending them.
+        clearTimeout(this.handshake);this.retry=0;this.online=this.active;this.nextPulse=0;
+        this.n=Math.max(msg.seq,...this.acks.keys());
+        this.previous=null;this.prediction=null;this.space=receive(msg);
+        this.handlers.ready(msg.world,this.id);
+        for(const {result,resolve} of this.held.splice(0))resolve(result);
+        this.receipts(msg.seq);
+        // An earlier wake can reach the page before the reply. Allow the
+        // outstanding request its usual timeout after the world returns.
+        for(const entry of this.acks.values())entry.at=this.last;
+        if(!this.active)this.send({type:'pause'});
+      }else if(msg.type==='ack'){
+        const answer=this.acks.get(msg.seq);
+        if(answer)answer.result=msg.result;
+      }else if(msg.type==='frame'||msg.type==='state'){
+        if(!this.space)return;
+        const received=receive(msg);
+        if(!received){ws.close(4000,'New snapshot');return;}
+        this.space=received;
+        const current=this.space.players[this.id],old=this.prediction;
+        if(!old||current.health<=0||distance(old,current)>2.8)this.prediction=null;
+        this.handlers.update(this.space);
+        if(msg.type==='state')this.receipts();
+      }else if(msg.type==='sequence')ws.close(4000,'Refresh');
+    };
+    ws.onerror=()=>{};
+    ws.onclose=({code})=>{
+      if(this.socket!==ws||this.done)return;
+      clearTimeout(this.handshake);this.online=false;this.socket=null;
+      if([1008,4001,4003].includes(code)||this.retry>=6){
+        this.close();this.handlers.broken(code===4001?'You opened this traveller in another tab.':'The party went away. Rejoin from the title.');return;
+      }
+      this.endRequests(true);
+      this.handlers.lost();
+      if(!this.active)return;
+      const delay=Math.min(8000,420*2**this.retry++)+Math.random()*490;
+      this.timer=setTimeout(()=>this.connect(),delay);
+    };
+  }
+  send(value){
+    if(this.socket?.readyState!==WebSocket.OPEN)return false;
+    this.socket.send(JSON.stringify(value));return true;
+  }
+  act(action){
+    if(!this.online||!this.active)return Promise.resolve({ok:false,message:'Waiting for the party.'});
+    return new Promise(resolve=>{
+      this.acks.set(++this.n,{resolve,at:performance.now()});
+      if(!this.send({type:'act',seq:this.n,action}))this.endRequests();
+    });
+  }
+  pause(value){
+    const active=!value;
+    if(this.done||this.active===active)return;
+    this.active=active;this.online=false;
+    this.input=intent();this.prediction=null;
+    clearTimeout(this.timer);clearTimeout(this.handshake);
+    if(!active){this.send({type:'pause'});return;}
+    // Paused sockets have no heartbeat. Wait for the replacement snapshot
+    // before accepting movement or purchases against the old world.
+    if(!this.socket)return this.connect();
+    this.waitForWorld(this.socket);
+    this.send({type:'pulse'});
+  }
+  step(input,now){
+    if(!this.active||!this.online)return;
+    this.input=intent(input);
+    const stuck=[...this.acks.values()].some(a=>now-a.at>4200);
+    if(now-this.last>7200||stuck){this.socket.close(4000,'Refresh');return;}
+    if(now>=this.nextPulse){this.nextPulse=now+4200;this.send({type:'pulse'});}
+    const move=this.input.x||this.input.z||this.input.block||this.input.aim;
+    const encoded=move?JSON.stringify(this.input):'';
+    if((encoded!==this.previous&&now>=(this.nextMove||0))||(move&&now>=this.renew)){
+      this.send({type:'move',input:this.input});
+      this.previous=encoded;this.nextMove=now+50;this.renew=now+180;
+    }
+  }
+  // Camera-only prediction. Inventory, health and the result of every action
+  // come from the server. Corrections converge smoothly near a collision.
+  local(dt){
+    const w=this.space,p=w?.players[this.id];
+    if(!p||!this.online||!this.active)return p;
+    if(p.aboard||this.prediction&&distance(this.prediction,p)>10){
+      this.prediction=null;this.lag=0;return p;
+    }
+    const q=this.prediction||{x:p.x,z:p.z,yaw:p.yaw,speed:p.speed};
+    const state={...p,...q,horse:{...p.horse}};
+    this.lag=(this.lag||0)+Math.min(dt,.14);
+    while(this.lag>=1/HZ){
+      this.lag-=1/HZ;
+      moveHero(w,state,this.input);
+      const drift=distance(p,state),factor=(this.input.x||this.input.z)&&drift<1.25?.17:.42;
+      state.x+=(p.x-state.x)*factor;state.z+=(p.z-state.z)*factor;
+    }
+    this.prediction={x:state.x,z:state.z,yaw:state.yaw,speed:state.speed};
+    return state;
+  }
+  receipts(through){
+    for(const [id,entry] of this.acks){
+      // A full world confirms processing through a sequence. Only an
+      // actual receipt can report success to the caller.
+      if(through===undefined?!entry.result:id>through)continue;
+      this.acks.delete(id);entry.resolve(entry.result||uncertain());
+    }
+  }
+  endRequests(rejoining=false){
+    // A replacement connection starts a new sequence. Keep known replies
+    // separate until its world arrives. Never send the actions a second time.
+    if(!rejoining)for(const {resolve} of this.held.splice(0))resolve(uncertain());
+    for(const entry of this.acks.values()){
+      if(rejoining&&entry.result)this.held.push(entry);
+      else entry.resolve(uncertain());
+    }
+    this.acks.clear();
+  }
+  close(){
+    this.done=true;this.online=false;clearTimeout(this.timer);clearTimeout(this.handshake);
+    this.endRequests();
+    this.socket?.close();
+  }
+}

@@ -106,6 +106,7 @@ window.addEventListener('message', (event: MessageEvent) => {
   const {
     id,
     action,
+    peerOrder,
     castId,
     castIds,
     envelope,
@@ -119,6 +120,7 @@ window.addEventListener('message', (event: MessageEvent) => {
   } = event.data;
   void shelfRequest({
     action,
+    peerOrder,
     castId,
     castIds,
     envelope,

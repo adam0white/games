@@ -45,11 +45,13 @@ Work on a branch. Run the checks for the games you changed and the root lane. Pu
 
 A pull request runs the checks for every registered game it changes, even if it also changes shared scripts or the lockfile. A shared-only pull request skips the game matrix. Phone checks run on Chromium and WebKit for selected experiments, with a smoke set for shared phone-related changes. CI validates selected names with `--list` before launching browsers. An unknown name fails, and a page explicitly listed as having no phone check is skipped.
 
+[The workflow](../.github/workflows/ci.yml) selects the games and checks once. The build, Cinderhill simulation, games and phone jobs can start together. In [the December 27 run](https://github.com/adam0white/games/actions/runs/52183271928) Cinderhill took 8 minutes 57 seconds before the root tests even started. Keep the simulation and the 20-seed pace comparison together in their own job when selected. The [aggregate](../scripts/aggregate.mjs) rejects a missing selection, a missing result or a skipped required check. [Its controls](../scripts/infrastructure.test.mjs) also exercise cancellation and failure.
+
 Nightly CI (09:17 UTC) and manual CI dispatch run all game and phone checks. The per-game `experiments/**/check.mjs` files run on Chromium in their own nightly workflow, Game checks (10:17 UTC, or `gh workflow run "Game checks"`), outside the required `ci` check: a failure there turns that run red and blocks no pull request. The list and the checks left out, each with its tracker item, are in `scripts/nightly-checks.mjs`; a new `check.mjs` goes on one of its two lists or `npm test` fails. Push CI on `main` skips those matrices and runs the root tests, the applicable Worker and Cinderhill checks, the full deployment build, and the aggregate CI gate. A running push CI continues when another merge lands. A newer push can replace a pending run. Pull request, nightly and manual CI also build the whole bundle.
 
 ## Workers
 
-`workers/<name>` holds standalone Workers deployed separately from the root `pnpm deploy`. CI runs the daily playtester, Crumbwar, Feedback (`node --test workers/feedback/test/`) and Cinderhill suites in the `Standalone Workers` step of the `changes` job. That step runs nightly, on manual CI dispatch and when paths selected by `scripts/affected.mjs` change, including files under `workers/`. The lab-ai Worker has a separate step. A change confined to `workers/` skips the game matrix. The [daily playtester README](../workers/wai-daily/README.md) records that Worker's deployment and status. [Cloudflare settings](cloudflare-settings.md) lists settings kept outside repository configuration.
+`workers/<name>` holds standalone Workers deployed separately from the root `pnpm deploy`. CI runs the daily playtester, Crumbwar, Feedback (`node --test workers/feedback/test/`) and the account, Cinderhill and Exile suites in the `Standalone Workers` step of the `build` job. That step runs nightly, on manual CI dispatch and when paths selected by `scripts/affected.mjs` change, including files under `workers/`. The lab-ai Worker has a separate step. A change confined to `workers/` skips the game matrix. The [daily playtester README](../workers/wai-daily/README.md) records that Worker's deployment and status. [Cloudflare settings](cloudflare-settings.md) lists settings kept outside repository configuration.
 
 ## Production deployment
 
@@ -69,7 +71,7 @@ After a successful deploy step, Actions keeps the assembled `dist` and the recei
 
 If Deploy reports a missing repository Actions secret, the owner supplies it:
 
-1. Create a Cloudflare API token for the account in `cloudflare.config.ts`. Give it Workers Scripts Edit and Account Settings Read. For the custom domain and routes, give it Zone Read and Workers Routes Edit on `adamwhite.work`. [Cloudflare deployment](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) and [route permissions](https://developers.cloudflare.com/workers/authorization/workers/) describe the token scope.
+1. Create a Cloudflare API token for the account in `cloudflare.config.ts`. Give it Workers Scripts Edit and Account Settings Read. For the custom domain and routes, give it Zone Read and Workers Routes Edit on `adamwhite.work`. The separate [Exile Worker](../workers/exile/README.md) uses a route on `pocketpicnic.party`. Verify that zone when setting up its deployment. [Cloudflare deployment](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) and [route permissions](https://developers.cloudflare.com/workers/authorization/workers/) describe the token scope.
 2. Open [games Actions secrets](https://github.com/adam0white/games/settings/secrets/actions). Choose **New repository secret**. Name it `CLOUDFLARE_API_TOKEN` and paste the token there. Never paste the token in chat, in source or in `HANDOFF.md`.
 
 ### Manual redeploy and Wrangler rollback
@@ -83,3 +85,12 @@ The account ID is non-secret configuration and is committed. GitHub supplies the
 Saves from an old origin do not move to the new origin automatically. The new origin starts empty, so keep the original data and exports. All games share the play origin, and a URL path does not isolate one game from another. Each game's storage keys and service-worker scope must therefore stay distinct. Before you enable a redirect from an old host, check native export and replay, recording and privacy behaviour. Keep old hosts and source until the owner decides to retire them. Archiving or deleting a source directory is the owner's decision.
 
 Code is MIT licensed. Imported games keep their attribution and third-party notices. [AGENTS.md](../AGENTS.md) sets the working rules. Open work is in the beads list ([docs/todo.md](todo.md)); a Worker's status is in its own README; what is live is the exact successful Deploy run and its `games-static-<commit>` receipt. [HANDOFF.md](../HANDOFF.md) is the historical record of the migration.
+
+## Registering a game without the actor engine
+
+By default every registered game declares the exact `hfVersion` from `games.json`.
+For a game that runs no HF actors, set `"hf": false` on that game's record and omit its
+direct HF dependencies. The shared Lab client retains its separately verified dependencies.
+Release records for these games omit `hfVersion`, `framework`, `frameworkLibrary` and `hf`.
+Earlier records still use the registry and manifest at their own commit. See the fixtures in
+`scripts/game.test.mjs` and `scripts/redirect-preflight.test.mjs` (lab-unx).

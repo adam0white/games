@@ -5,7 +5,7 @@
  * - `observe()` reports what is on screen now: events since the last call (each judged from the player's side),
  *   a few features, and whether the session can go on.
  * - `actions()` lists what the player could do now, with how useful each looks from what is shown.
- * - `apply(id)` does one action.
+ * - `apply(id, requestId)` does one action. Echo the request ID on its visible reply.
  * - `advance(seconds)` lets real play time pass at the game's current speed.
  * - `edgeActions()` (optional) lists what the screen allows but a sensible player would not try: sending the only
  *   cook home in a rush, agreeing with the wrong voice, a warning nobody needs. Only edge-pushing personas see them.
@@ -15,6 +15,8 @@
  * is unfinished when the player puts it down: a bill due Sunday, a phrase half learned), and `answers` on events
  * (the game's answer to the player's last input, which is how ignored mischief is detected).
  */
+
+export type ReplyTarget = { requestId: string } | { batch: string[] };
 
 /** Something the player could notice, judged from the player's side. */
 export interface PlayEvent {
@@ -28,12 +30,11 @@ export interface PlayEvent {
   /** A game character who did it (a refusal by a cook): appraisal can aim anger at them. */
   by?: string;
   /**
-   * The game answering the player's own input (a cook's reply, "she did what I said"): `true` for any recent input,
-   * or the id prefixes of the inputs it answers (`['ask:selim', 'insist:selim']`), which keeps an answer to one
-   * input from counting for another. Default: true when `by` is set. Ambient events (a ticket arriving, the clock)
-   * are not answers.
+   * Name the request that produced this reply. For a single visible acknowledgement of multiple
+   * requests, supply { batch: [...] }. A legacy prefix list or true consumes one matching input,
+   * oldest first. With no explicit link, `by` implies a reply. Mark ambient dialogue false.
    */
-  answers?: boolean | string[];
+  answers?: boolean | string[] | ReplyTarget;
 }
 
 export interface Observation {
@@ -82,10 +83,12 @@ export interface PlayAction {
 }
 
 export interface GameAdapter {
+  /** A stable game identifier across builds. */
   name: string;
+  build?: string;
   observe(): Observation;
   actions(): PlayAction[];
-  apply(id: string): void;
+  apply(id: string, requestId?: string): void;
   /** Let `seconds` of real play time pass. */
   advance(seconds: number): void;
   /** Inputs the screen allows but a sensible player would not try (see above). Ids must be accepted by `apply`. */
@@ -96,20 +99,26 @@ export interface GameAdapter {
 export interface ShownEvent {
   k: string;
   v: number;
-  a?: 1 | string[];
+  a?: 1 | string[] | ReplyTarget;
 }
 
 /** What an event answers, from `answers` (default: any input when it has a `by`). */
-export function answerOf(e: PlayEvent): 1 | string[] | undefined {
+export function answerOf(e: PlayEvent): ShownEvent['a'] {
   const a = e.answers ?? e.by !== undefined;
   if (a === true) return 1;
-  if (Array.isArray(a) && a.length > 0) return [...a];
-  return undefined;
+  if (Array.isArray(a)) return a.length ? [...a] : undefined;
+  if (!a) return undefined;
+  if ('requestId' in a) return { requestId: a.requestId };
+  return a.batch.length ? { batch: [...a.batch] } : undefined;
 }
 
 /** Whether a recorded answer answers the input `id`. */
-export function answers(a: ShownEvent['a'], id: string): boolean {
-  return a === 1 || (Array.isArray(a) && a.some((x) => id.startsWith(x)));
+export function answers(a: ShownEvent['a'], id: string, requestId?: string): boolean {
+  if (!a || a === 1) return a === 1;
+  if (Array.isArray(a)) return a.some((x) => id.startsWith(x));
+  return (
+    requestId !== undefined && ('requestId' in a ? a.requestId === requestId : a.batch.includes(requestId))
+  );
 }
 
 /** Screen-only evidence saved before an input. Undefined fields were not exposed by the adapter. */
@@ -119,7 +128,7 @@ export interface ClarityScreen {
   text?: Observation['text'];
   loops?: string[];
   openLoop?: number;
-  /** Raw visible menu, before a persona changes promises; omitted while looking away. */
+  /** Raw visible menu before the player scores it. Older traces may omit it while looking away. */
   menu?: Pick<PlayAction, 'id' | 'label' | 'promise' | 'disabled'>[];
 }
 

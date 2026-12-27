@@ -1,4 +1,5 @@
 import { gunzipSync } from 'node:zlib';
+import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, expect, it, vi } from 'vitest';
 import { linkedTransport, retryAfterMs } from '../src/linked.ts';
 
@@ -76,10 +77,52 @@ it('pauses the whole queue after a 429, honours Retry-After and stops each pass 
   transport.dispose();
 });
 
-it('reads Retry-After as seconds or an HTTP date, capped', () => {
+it('reads the full Retry-After interval as seconds or an HTTP date', () => {
   expect(retryAfterMs('30')).toBe(30000);
   expect(retryAfterMs(new Date(Date.now() + 60000).toUTCString())).toBeGreaterThan(58000);
-  expect(retryAfterMs('999999')).toBe(15 * 60 * 1000);
+  expect(retryAfterMs('999999')).toBe(999999000);
+  expect(retryAfterMs('Sat, 03 Jan 1970 00:00:00 GMT', 0)).toBe(2 * 86400000);
+  expect(retryAfterMs('Sat, 03 Jan 1970 00:00:00 GMT')).toBe(0);
   expect(retryAfterMs('soon')).toBe(0);
   expect(retryAfterMs(null)).toBe(0);
+});
+
+it('keeps the server pause across reload, while an explicit Send can still go through', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  const now = Date.UTC(2026, 11, 27, 18);
+  vi.setSystemTime(now);
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    const record = JSON.parse(gunzipSync(new Uint8Array(await (init.body as Blob).arrayBuffer())).toString());
+    calls.push(record.kind);
+    if (calls.length === 1)
+      return new Response(null, { status: 429, headers: { 'Retry-After': String(6 * 3600) } });
+    return Response.json({ ok: true, id: record.id });
+  });
+  const start = () =>
+    linkedTransport({
+      game: 'valley',
+      endpoint: '/lab/api',
+      link: () => ({ player: 'a'.repeat(32), session: 'b'.repeat(32), runId: 'c'.repeat(32) }),
+      build: () => ({}),
+      enabled: () => true,
+      override: () => false,
+    });
+  const first = start();
+  await expect(first.send('events', { n: 1 }, undefined, undefined, 'due')).rejects.toThrow('saved');
+  first.dispose();
+  await pass(16 * 60_000);
+  const reopened = start();
+  try {
+    await reopened.send('events', { n: 2 });
+    await reopened.send('note', { note: 'Explicit' }, undefined, undefined, true);
+    await pass(now + 6 * 3600_000 - Date.now() - 1000);
+    expect(calls).toEqual(['events', 'note']);
+    await pass(2000);
+    expect(calls).toEqual(['events', 'note', 'events', 'events']);
+  } finally {
+    reopened.dispose();
+  }
 });

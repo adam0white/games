@@ -237,3 +237,19 @@ test('a release manifest is built from a live registry that lists a host archive
   const release = manifest(live, game, 'a'.repeat(40), false, '0.5.21', '1.0.0');
   assert.equal(release.game, game.slug);
 });
+
+test('engine-free records omit HF claims and earlier builds retain their own direct pin',t=>{
+  const f=fixture(t),read=repositoryEvidence(f.cwd);
+  f.game.hf=false;
+  writeFileSync(join(f.cwd,'games/rope/package.json'),JSON.stringify({version:'1.1.0',dependencies:{'@adam0white/lab-client':'file:vendor/client.tgz'}}));
+  const commit=f.commit();
+  const release=read.release(commit,f.registry,f.game);
+  for(const key of ['hfVersion','framework','frameworkLibrary','hf'])assert(!Object.hasOwn(release,key));
+  assert.equal(release.labVersion,'0.5.16');
+  const prior=read.registry(f.liveCommit);
+  assert.deepEqual(read.release(f.liveCommit,prior,prior.games[0]),f.live);
+  assert.throws(()=>read.release(f.liveCommit,f.registry,f.game),/conflicts/);
+  assert.throws(()=>manifest(f.registry,{...f.game,hf:true},commit,false,'0.5.16','1.1.0'),/flag/);
+  f.game.hf='false';
+  assert.throws(()=>manifest(f.registry,f.game,commit,false,'0.5.16','1.1.0'),/flag/);
+});

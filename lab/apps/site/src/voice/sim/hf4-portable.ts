@@ -5,6 +5,7 @@ import {
   canonicalCast,
   canonicalPersona,
   lifeAdmission,
+  matchesLifePreparation,
   portablePassport,
   portableWriteBlockers,
 } from '@adam0white/lab-client';
@@ -41,6 +42,9 @@ export function admitVoicePerson(opening: PersonAuthoring, single: VoicePersonCh
       `${parent.castId}: this older source has no supported HF4 portable history. Keep or export its source chapter.`,
     );
   const admitted = admitPortablePerson(parent, 'voice', opening, single.portable?.mapping ?? single.mapping);
+  // Older editions admitted the recorded projection directly. Keep their saves readable.
+  if (single.input.peerOrder !== undefined && !matchesLifePreparation(single.input))
+    throw new Error('The recorded time away does not match this source. Keep the original chapter.');
   const life = lifeAdmission(single.input, 'voice');
   const task = ASSIGNMENTS[opening.id]?.[single.input.life.assignment];
   if (task)

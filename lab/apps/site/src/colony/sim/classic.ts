@@ -24,6 +24,7 @@ import {
   type Role,
   SHUTTER_AVAILABLE,
   type SideWorld,
+  SQUALL_END,
   STAGE_COST,
   STOREROOM_STAGES,
   STORM_END,
@@ -572,11 +573,17 @@ export class ClassicSim {
     orderId?: string,
   ): ClassicTask {
     let place = placeId;
-    if (
-      action === 'sleep' ||
-      action === 'rest' ||
-      (this.#rules >= 8 && action === 'shelter' && placeId.startsWith('home-'))
-    )
+    const homeShelter = this.#rules >= 8 && action === 'shelter' && placeId.startsWith('home-');
+    const weather = weatherAt(this.world.minute);
+    // Shelter ends on the clock. Rush and work speed cannot change a weather boundary.
+    const shelterUntil = homeShelter
+      ? (Math.floor(this.world.minute / 1440) + 1) * 1440
+      : this.#rules >= 10 && action === 'shelter' && weather.risky
+        ? weather.kind === 'squall'
+          ? SQUALL_END
+          : STORM_END
+        : undefined;
+    if (action === 'sleep' || action === 'rest' || homeShelter)
       place = homeOf(u.id, this.world, this.world.minute);
     const target = spotFor(place, u.index);
     return {
@@ -588,9 +595,7 @@ export class ClassicSim {
       target,
       phase: 'walk',
       remaining: JOBS[action].work,
-      ...(this.#rules >= 8 && action === 'shelter' && placeId.startsWith('home-')
-        ? { shelterUntil: (Math.floor(this.world.minute / 1440) + 1) * 1440 }
-        : {}),
+      ...(shelterUntil !== undefined ? { shelterUntil } : {}),
       started: false,
       rollKey,
     };
@@ -791,7 +796,9 @@ export class ClassicSim {
         }
         break;
       case 'shelter':
-        t.remaining = weatherAt(m).risky ? Math.max(1, STORM_END - m) : JOBS.shelter.work;
+        if (this.#rules >= 10)
+          t.remaining = t.shelterUntil === undefined ? JOBS.shelter.work : Math.max(1, t.shelterUntil - m);
+        else t.remaining = weatherAt(m).risky ? Math.max(1, STORM_END - m) : JOBS.shelter.work;
         break;
       default:
         break;
@@ -808,6 +815,10 @@ export class ClassicSim {
         this.feed(u);
         break;
       case 'fell-cedar': {
+        if (this.#rules >= 10 && w.cedarFelled) {
+          this.finishTask(u, t, false, 'cedar already felled');
+          return;
+        }
         w.cedarFelled = true;
         addResources(w.resources, JOBS['fell-cedar'].yields);
         if (scenarioRoll(this.seed, 'cedar', t.rollKey, 0) < CLASSIC.cedarInjuryChance) {

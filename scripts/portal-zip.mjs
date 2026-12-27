@@ -105,7 +105,8 @@ export function build({ slug, portal = 'itch', root = resolve(dirname(fileURLToP
   // Ant Promotion shares Kitchen's Three.js on the site. Keep Garden's modules together in the copy.
   const ant = slug === 'ant-promotion';
   const paths = new Map();
-  if (ant) {
+  const sharedThree = ant || slug === 'exile';
+  if (sharedThree) {
     mkdirSync(join(out, gardenVendor), { recursive: true });
     for (const name of ['three.module.js', 'three.core.js', 'BufferGeometryUtils.js', 'three-LICENSE.txt']) {
       const file = join(gardenVendor, name);
@@ -122,6 +123,7 @@ export function build({ slug, portal = 'itch', root = resolve(dirname(fileURLToP
       let text = body.toString('utf8');
       const up = '../'.repeat(depth + 1), local = '../'.repeat(depth) || './';
       if (!ant) text = text.replaceAll(up + 'kit/', local + 'kit/');
+      if (slug === 'exile') text = text.replaceAll(up + 'kitchen/' + gardenVendor + '/', local + gardenVendor + '/');
       if (f === 'index.html') {
         // The live URL and share.jpg are outside the archive.
         if (ant) text = text.replace(/^<meta property="og:(?:url|image\b)[^>]*>\n?/gm, '');

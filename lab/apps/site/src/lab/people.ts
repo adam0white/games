@@ -2,6 +2,7 @@ import { downloadJson, PEOPLE_ACROSS_GAMES } from '@adam0white/lab-kit';
 import { canonicalCast } from '../../../../packages/lab-client/src/cast.ts';
 import {
   createPersona,
+  PERSONA_CONSENT_KEY,
   PERSONA_LIMITS,
   type PersonaEnvelope,
   type PersonaSummary,
@@ -12,6 +13,45 @@ import { shelfRequest } from './persona-store.ts';
 document.title = `${PEOPLE_ACROSS_GAMES} · HF lab`;
 const heading = document.querySelector('h1');
 if (heading) heading.textContent = PEOPLE_ACROSS_GAMES;
+
+// The shelf shares the identity bridge's origin. Reading preferences never writes
+// a default, and changing continuity must not touch recording or the shelf itself.
+const continuity = document.querySelector<HTMLInputElement>('#continuity');
+const consentStatus = document.querySelector<HTMLElement>('#continuity-status');
+if (continuity && consentStatus) {
+  const refresh = () => {
+    try {
+      const value = localStorage.getItem(PERSONA_CONSENT_KEY);
+      continuity.checked = value === null || value === '1';
+      continuity.disabled = false;
+      consentStatus.textContent = '';
+      return value;
+    } catch {
+      continuity.checked = false;
+      continuity.disabled = true;
+      consentStatus.textContent = 'Browser storage is unavailable. Continuity is off.';
+      return undefined;
+    }
+  };
+  refresh();
+  continuity.addEventListener('change', () => {
+    const value = continuity.checked ? '1' : '0';
+    try {
+      localStorage.setItem(PERSONA_CONSENT_KEY, value);
+    } catch {
+      // Read back the effective choice before announcing any change.
+    }
+    const current = refresh();
+    if (current !== undefined)
+      consentStatus.textContent =
+        current === value
+          ? `Continuity is ${continuity.checked ? 'on' : 'off'}. Reopen your game to apply it.`
+          : 'The browser could not save that choice.';
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key === PERSONA_CONSENT_KEY || event.key === null) refresh();
+  });
+}
 
 const status = document.querySelector<HTMLElement>('#status');
 const people = document.querySelector<HTMLElement>('#people');

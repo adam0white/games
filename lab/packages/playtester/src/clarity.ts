@@ -5,7 +5,7 @@
  * game source or hidden state is inspected. Missing optional evidence is unmeasured, never an automatic pass.
  * All thresholds below are engineering defaults for this rubric, not estimates of human behaviour.
  */
-import { answers } from './adapter.ts';
+import { acted, answeredInputs } from './replies.ts';
 import type { SessionTrace } from './session.ts';
 
 export const CLARITY_DEFAULTS = {
@@ -103,7 +103,7 @@ function reportSession(tr: SessionTrace): ClarityFinding[] {
     });
   };
   const beats = tr.beats;
-  const first = beats.findIndex((b) => b.choice !== 'wait');
+  const first = beats.findIndex(acted);
   const elapsed = first < 0 ? tr.ended.t : (beats[first]?.t ?? 0);
   add(
     'DL-6',
@@ -121,7 +121,7 @@ function reportSession(tr: SessionTrace): ClarityFinding[] {
   );
   const idle = beats
     .slice(0, first < 0 ? beats.length : first)
-    .filter((b) => b.choice === 'wait' && b.offered > 0).length;
+    .filter((b) => !acted(b) && b.stance === 'play' && b.offered > 0).length;
   add(
     'DL-6',
     'idle-before-input',
@@ -133,18 +133,26 @@ function reportSession(tr: SessionTrace): ClarityFinding[] {
 
   const available = beats.findIndex((b) => b.offered > 0);
   const availableAt = available < 0 ? tr.ended.t : (beats[available]?.t ?? 0);
+  // Old traces omitted controls while the persona looked away.
+  const blind = beats
+    .slice(0, available < 0 ? beats.length : available)
+    .some((b) => b.stance === 'look-away' && b.screen?.menu === undefined);
   add(
     'DL-6',
     'first-choice-available',
     availableAt,
-    available < 0
-      ? `No enabled action recorded in ${availableAt}s.`
-      : `First enabled action recorded at ${availableAt}s, independently of the first input.`,
-    availableAt > D.firstInputSeconds || (available < 0 && availableAt >= D.firstInputSeconds)
-      ? 'warning'
+    blind
+      ? 'The trace omits part of the menu while the player looked away.'
       : available < 0
-        ? 'unmeasured'
-        : 'measurement',
+        ? `No enabled action recorded in ${availableAt}s.`
+        : `First enabled action recorded at ${availableAt}s, independently of the first input.`,
+    blind
+      ? 'unmeasured'
+      : availableAt > D.firstInputSeconds || (available < 0 && availableAt >= D.firstInputSeconds)
+        ? 'warning'
+        : available < 0
+          ? 'unmeasured'
+          : 'measurement',
     available < 0 ? beats.length : available,
   );
 
@@ -276,19 +284,9 @@ function reportSession(tr: SessionTrace): ClarityFinding[] {
   }
 
   const unanswered = new Map<string, number[]>();
+  const replies = answeredInputs(tr, D.answerWindowSeconds);
   for (const [i, b] of beats.entries()) {
-    if (b.choice === 'wait' || tr.ended.t - b.t < D.answerWindowSeconds) continue;
-    let answered = false;
-    for (let j = i + 1; j < beats.length; j++) {
-      const later = beats[j];
-      if (!later || later.t > b.t + D.answerWindowSeconds) break;
-      if (later.shown.some((e) => answers(e.a, b.choice))) {
-        answered = true;
-        break;
-      }
-    }
-    const finalInWindow = tr.ended.t > b.t && tr.ended.t <= b.t + D.answerWindowSeconds;
-    if (answered || (finalInWindow && tr.closingShown?.some((e) => answers(e.a, b.choice)))) continue;
+    if (!acted(b) || tr.ended.t - b.t < D.answerWindowSeconds || replies.has(i)) continue;
     const ts = unanswered.get(b.choice) ?? [];
     ts.push(b.t);
     unanswered.set(b.choice, ts);

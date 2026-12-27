@@ -1,0 +1,252 @@
+// Exercise the shipped UI and its real room service. Two independent browser
+// contexts. The main test uses only rendered controls. The optional local walk
+// also reads the test map and steers the camera, never setting a position.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import {gunzipSync} from 'node:zlib';
+import { pathToQuay } from './path-to-quay.mjs';
+const {chromium}=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
+const origin=new URL(process.argv[2]||'http://127.0.0.1:4564').origin;
+const sail=process.argv.includes('--sail'),mixed=process.argv.includes('--mixed');
+if(sail)assert(['127.0.0.1','localhost'].includes(new URL(origin).hostname),'Use loopback for the steered crossing.');
+const host=origin+'/exile/?labRunSource=agent'+(sail?'&debug=1':'');
+const browser=await chromium.launch({channel:'chromium',args:['--enable-gpu','--enable-webgl','--ignore-gpu-blocklist']});
+const errors=[],reports=[];
+async function visit(){
+  const page=await browser.newPage({viewport:{width:930,height:614},deviceScaleFactor:1});
+  page.setDefaultTimeout(32000);
+  page.on('pageerror',e=>errors.push(e.name));
+  page.on('response',r=>{if(r.url().startsWith(origin+'/exile-api/')&&!r.ok())errors.push(r.status());});
+  await page.route('**/*',route=>{
+    const req=route.request();
+    if(req.url().startsWith(origin+'/'))return route.continue();
+    if(new URL(req.url()).pathname==='/lab/api/linked'){
+      if(req.method()==='POST'){
+        try{
+          const record=JSON.parse(gunzipSync(req.postDataBuffer()));
+          if(record.game==='exile')reports.push({page,record});
+        }catch{errors.push('Undecodable play record');}
+      }
+      return route.fulfill({status:200,headers:{'access-control-allow-origin':origin,
+        'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'content-type'},body:'{}'});
+    }
+    return route.fulfill({status:204});
+  });
+  // Let the kit exercise its recorder on loopback. Every off-site
+  // request is intercepted above in this isolated, disposable context.
+  if(!sail&&['127.0.0.1','localhost'].includes(new URL(origin).hostname))
+    await page.addInitScript(()=>localStorage.setItem('hf-lab-send-localhost','1'));
+  return page;
+}
+const press=(page,id,value)=>page.locator('button[data-do="'+id+'"]'+(value?'[data-value="'+value+'"]':'')).filter({visible:true}).first().click();
+const crowns=(page,value)=>page.locator('.ribbon').getByText(String(value),{exact:true}).waitFor();
+const modal=(page,id)=>page.locator('#panel[data-page="'+id+'"]:visible').waitFor();
+// Read the geometry the renderer actually received. The avatar changes
+// pose between frames, so compare positions in the mesh's bind pose.
+async function facialSurface(page,id){
+  await page.waitForFunction(id=>{
+    const {p,view}=window.__exile;
+    return view.actors.get(id||p.id)?.children[0]?.isSkinnedMesh;
+  },id);
+  return page.evaluate(async id=>{
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
+    const {p,view}=window.__exile,part=view.actors.get(id||p.id).children[0];
+    const {position:v,skinIndex:j}=part.geometry.attributes;
+    const face=[];
+    for(let i=0;i<v.count;i++){
+      if(v.getZ(i)<.086||v.getY(i)<1.563||Math.abs(v.getX(i))>.062)continue;
+      if(!['head','jaw','eyes','lids','smile'].includes(part.skeleton.bones[j.getX(i)].name))continue;
+      face.push(v.getX(i),v.getY(i),v.getZ(i));
+    }
+    return face;
+  },id);
+}
+async function play(p){
+  await p.locator('#hud:visible').waitFor();
+  await p.locator('#reconnect').waitFor({state:'hidden'});
+}
+try{
+  const a=await visit(),b=await visit();
+  if(mixed)await b.addInitScript(()=>{
+    const get=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(kind,...args){
+      return kind.startsWith('webgl')?null:get.call(this,kind,...args);
+    };
+  });
+  await a.goto(host);
+  await press(a,'title','party');
+  await press(a,'host');await press(a,'title','world');
+  await a.locator('#seed').fill('87201');await press(a,'begin');await modal(a,'party');
+  const code=(await a.locator('.partyCode strong').innerText()).replace('–','');
+  assert.match(code,/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
+  assert.ok(!await a.evaluate(()=>document.cookie.includes('exile_party')));
+  let fitting;
+  await b.goto(host+'#party='+code);
+  await press(b,'style','name|1');
+  if(sail){
+    await press(b,'turn','focus');
+    await press(b,'style','pattern|1');
+    await press(b,'style','detailMark|5');
+    await press(b,'style','eyeShade|2');
+    if(!mixed){
+      fitting=await facialSurface(b);
+      assert.ok(fitting.length>900,'fitted head has a facial surface');
+    }
+  }
+  await press(b,'title','join');
+  assert.equal(await b.locator('#code').inputValue(),code);
+  assert.equal(new URL(b.url()).hash,'');
+  await press(b,'begin');await play(b);
+  if(sail){
+    const guest=await b.evaluate(()=>({id:__exile.p.id,look:__exile.p.look}));
+    assert.equal(guest.look.pattern,1);
+    assert.equal(guest.look.detailMark,5);
+    assert.equal(guest.look.eyeShade,2);
+    await a.waitForFunction(id=>__exile.w.players[id]?.online,guest.id);
+    assert.deepEqual(await a.evaluate(id=>__exile.w.players[id].look,guest.id),guest.look);
+    if(fitting){
+      assert.deepEqual(await facialSurface(b),fitting,'guest kept the fitted face');
+      assert.deepEqual(await facialSurface(a,guest.id),fitting,'host sees the guest’s fitted face');
+    }
+  }
+  await press(a,'close');await a.keyboard.press('p');await modal(a,'party');
+  await a.locator('#panel .row').filter({hasText:'Merryn'}).waitFor();
+  await press(a,'close');
+  await press(a,'use');await modal(a,'talk');
+  await a.locator('.choices button').first().click();
+  await a.locator('[data-do=reply]').waitFor();await press(a,'close');
+  await a.locator('#objective button').filter({hasText:'The last sowing'}).waitFor();
+  assert.match(await b.locator('#objective').innerText(),/Seven sacks/);
+  await a.keyboard.press('p');await press(a,'panel','offers');await modal(a,'offers');
+  await a.locator('#wantCount').fill('3');await press(a,'offer');
+  await a.locator('#panel button').filter({hasText:'Withdraw'}).waitFor();
+  await b.keyboard.press('p');await press(b,'panel','offers');await modal(b,'offers');
+  await b.getByRole('button',{name:'Trade',exact:true}).click();
+  await b.getByText('No offers yet.',{exact:true}).waitFor();
+  await crowns(b,12);
+  await press(a,'close');await a.keyboard.press('b');await modal(a,'pack');
+  await crowns(a,18);
+  await press(a,'close');await press(b,'close');
+  await b.keyboard.down('d');await b.waitForTimeout(320);await b.keyboard.up('d');
+  await a.locator('#pinOverlay .ally').filter({hasText:'Merryn'}).waitFor();
+  await a.reload();await press(a,'title','party');await press(a,'resume');await play(a);
+  await a.locator('#objective button').filter({hasText:'The last sowing'}).waitFor();
+  await a.keyboard.press('b');await modal(a,'pack');
+  await crowns(a,18);
+  for(const page of [a,b]){
+    assert.equal(await page.evaluate(c=>Object.values(localStorage).some(s=>s.includes(c)),code),false,'No invitation in local saves.');
+  }
+  // The other seat has an unfinished exchange. A new listing must arrive
+  // without refreshing the page or discarding the price it was editing.
+  await b.keyboard.press('p');await press(b,'panel','offers');
+  await b.locator('#wantCount').fill('27');
+  await press(a,'close');await a.keyboard.press('p');await press(a,'panel','offers');
+  const id=await a.locator('#pieceId').inputValue();
+  await a.locator('#price').fill('7');
+  a.once('dialog',dialog=>dialog.accept());
+  await press(a,'list');
+  await a.locator('#panel button').filter({hasText:'Withdraw'}).waitFor();
+  const buy=b.getByRole('button',{name:'Buy · 7',exact:true});
+  await buy.waitFor();
+  assert.equal(await b.locator('#wantCount').inputValue(),'27');
+  await buy.click();
+  await a.getByText('No offers yet.',{exact:true}).waitFor();
+  await crowns(a,25);
+  await press(b,'close');await b.keyboard.press('b');
+  await crowns(b,5);
+  const gear=b.locator('article').filter({hasText:id});
+  await gear.getByText(/Rowan to Merryn for 7 crowns/).waitFor();
+  assert.equal(await gear.count(),1);
+  if(sail){
+    await press(a,'close');await press(b,'close');
+    const button=(page,name)=>page.locator('#panel').getByRole('button',{name,exact:true});
+    const current=await b.evaluate(()=>window.__exile.w.day);
+    await b.keyboard.press('t');await modal(b,'camp');
+    await a.keyboard.press('t');await button(a,'Rest until dawn').click();
+    await button(b,'Agree to rest').waitFor();
+    await a.locator('#hud').getByRole('button',{name:/Rest.*1.*2/}).click();
+    await button(a,'Withdraw').click();
+    await button(b,'Agree to rest').waitFor({state:'hidden'});
+    assert.equal(await b.evaluate(()=>window.__exile.w.day),current);
+    await a.keyboard.press('t');await button(a,'Rest until dawn').click();
+    await button(b,'Agree to rest').click();
+    for(const page of [a,b])await page.waitForFunction(d=>window.__exile.w.day===d+1,current);
+    console.log('PASS a withdrawal kept both clocks still, a new request and vote advanced to the next dawn.');
+    await Promise.all([quay(a),quay(b)]);
+    // B already has the pier and crew sheets open for all three changes.
+    await button(a,'Take the helm').click();
+    await button(b,'Board').click();
+    for(const page of [a,b]){
+      await page.locator('#instrument button').click();
+      await modal(page,'crew');
+    }
+    await button(a,'Offer helm').click();
+    await button(b,'Take the helm').waitFor();
+    await button(a,'Withdraw offer').click();
+    await button(b,'Take the helm').waitFor({state:'hidden'});
+    await button(a,'Offer helm').click();
+    await button(b,'Take the helm').click();
+    await a.locator('#panel').getByText('Merryn at the helm',{exact:true}).waitFor();
+    assert.equal(await button(a,'Offer helm').count(),0);
+    console.log('PASS two walks to Long Quay, live boarding, helm offer, withdrawal, reoffer and transfer');
+  }
+  if(mixed)assert(await b.evaluate(()=>!!document.querySelector('#scene').getContext('2d')));
+  if(!sail){
+    // Real play mode records on leaving. The steered developer mode does not.
+    for(const page of [a,b]){
+      await press(page,'close');await page.keyboard.press('Escape');
+      const ended=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/lab/api/linked');
+      await press(page,'exit');await ended;
+      await page.locator('#startPanel [data-do=new]').first().waitFor();
+      const seen=reports.filter(r=>r.page===page&&r.record.data?.summary);
+      assert.ok(seen.some(({record})=>record.runSource==='agent'&&record.data.start?.mode==='party'),
+        'expected a compressed party summary from each visitor');
+    }
+    console.log('PASS read the actual compressed summaries locally for both party members');
+  }
+  assert.ok(!reports.some(({record})=>JSON.stringify(record).includes(code)),'invitation entered the play report');
+  assert.deepEqual(errors,[]);
+  console.log('PASS two rendered players, private link, independent choices, goods and equipment, live offers, movement and reload');
+}finally{await browser.close();}
+
+async function quay(page){
+  const {w,here}=await page.evaluate(()=>{
+    const {w,p}=window.__exile;
+    return {w:{seed:w.seed,tick:w.tick,regrow:w.regrow,built:w.built,treaty:w.treaty},here:{x:p.x,z:p.z}};
+  });
+  const path=pathToQuay(w,here).map(({x,z})=>({x,z}));
+  await page.evaluate(first=>window.__exile.control.focus(first,window.__exile.p),path[0]);
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('w');
+  try{
+    await page.evaluate(async points=>{
+      const start=performance.now(),game=window.__exile;
+      let last=0,mark=[game.p.x,game.p.z];
+      const d=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
+      while(performance.now()-start<85000){
+        const p=game.p;
+        if(!p.swimming&&game.choices.some(q=>q.kind==='passage'))return;
+        while(points.length>1&&d(p,points[0])<1.33)points.shift();
+        if(performance.now()-start>last+6000){
+          if(d(p,{x:mark[0],z:mark[1]})<.08){
+            throw Error('Stopped before pier '+JSON.stringify({here:[p.x,p.z],next:points.slice(0,3),
+              remaining:points.length,choices:game.choices.map(q=>q.kind),swim:p.swimming,ready:game.ready,panel:game.panel}));
+          }
+          last=performance.now()-start;mark=[p.x,p.z];
+        }
+        game.control.focus(points[0],p);
+        await new Promise(resolve=>setTimeout(resolve,65));
+      }
+      throw Error('Could not reach the quay from '+game.p.x+' '+game.p.z);
+    },path);
+  }finally{
+    await page.keyboard.up('w');await page.keyboard.up('Shift');
+  }
+  const use=page.locator('button[data-do="use"]:visible').first();
+  for(let i=0;i<12&&!/Catch the packet/.test(await use.innerText());i++)await page.keyboard.press('q');
+  assert.match(await use.innerText(),/Catch the packet/);
+  await use.click();
+  await use.filter({hasText:'Boats and freight'}).click();
+  await modal(page,'quay');
+}

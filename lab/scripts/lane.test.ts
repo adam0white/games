@@ -1,7 +1,9 @@
-import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { classify, type Lane, laneCommands } from './lane.ts';
+import { changedPaths, classify, type Lane, laneCommands } from './lane.ts';
 
 const cases: [string, Lane][] = [
   ['packages/human/src/person.ts', 'gated'],
@@ -76,6 +78,48 @@ const cases: [string, Lane][] = [
   ['unexpected/file.bin', 'gated'],
   ['packages/new/src/index.ts', 'gated'],
 ];
+
+it('limits a nested Lab workspace to Lab files and its top-level workflow', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lab-scope-'));
+  const lab = join(root, 'lab');
+  const git = (...args: string[]) =>
+    execFileSync('git', args, {
+      cwd: root,
+      env: {
+        ...process.env,
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_AUTHOR_NAME: 'Fixture',
+        GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+        GIT_COMMITTER_NAME: 'Fixture',
+        GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+      },
+    });
+  try {
+    git('init', '-q', '-b', 'main');
+    git('commit', '-q', '--no-gpg-sign', '--allow-empty', '-m', 'base');
+    mkdirSync(join(lab, 'docs'), { recursive: true });
+    writeFileSync(join(lab, 'docs', 'a.md'), 'prose');
+    writeFileSync(join(root, 'outside.js'), 'unrelated');
+    git('add', '.');
+    expect(changedPaths(lab, 'HEAD')).toEqual(['docs/a.md']);
+    expect(classify(changedPaths(lab, 'HEAD')).lane).toBe('prose');
+    git('commit', '-q', '--no-gpg-sign', '-m', 'documentation');
+    mkdirSync(join(root, '.github', 'workflows'), { recursive: true });
+    writeFileSync(join(root, '.github', 'workflows', 'lab.yml'), 'workflow');
+    expect(changedPaths(lab, 'HEAD')).toEqual(['.github/workflows/lab.yml']);
+    expect(classify(changedPaths(lab, 'HEAD')).lane).toBe('gated');
+    mkdirSync(join(lab, 'apps', 'site', 'worker'), { recursive: true });
+    writeFileSync(join(lab, 'apps', 'site', 'worker', 'a.ts'), 'worker');
+    expect(changedPaths(lab, 'HEAD~1')).toEqual([
+      '.github/workflows/lab.yml',
+      'apps/site/worker/a.ts',
+      'docs/a.md',
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 describe('classify', () => {
   it.each(cases)('%s selects %s', (path, lane) => {

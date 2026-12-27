@@ -27,10 +27,11 @@ import {
   MINUTES_PER_DAY,
   satisfy,
   skip,
+  snapshot,
 } from '@adam0white/human-framework';
 import type { GameAdapter } from './adapter.ts';
 import type { Persona } from './persona.ts';
-import { playSession, SESSION_DEFAULTS, type SessionTrace } from './session.ts';
+import { checkMinuteCap, playSession, SESSION_DEFAULTS, type SessionTrace } from './session.ts';
 
 export const RETURN_DEFAULTS = {
   /**
@@ -67,17 +68,23 @@ export interface DaysTrace {
 
 /** Peak-end engagement of a session: the mean of its best real minute and its last one. */
 export function rememberedQuality(tr: SessionTrace): number {
-  const per = Math.max(
-    1,
-    Math.round(60 / Math.max(1, tr.beats[1] ? tr.beats[1].t - (tr.beats[0]?.t ?? 0) : 3)),
-  );
-  const minutes: number[] = [];
-  for (let i = 0; i < tr.beats.length; i += per) {
-    const slice = tr.beats.slice(i, i + per);
-    minutes.push(slice.reduce((s, b) => s + b.engagement, 0) / (slice.length || 1));
+  let minute = 0,
+    sum = 0,
+    count = 0,
+    peak = 0;
+  for (const b of tr.beats) {
+    const elapsed = Math.floor(b.t / 60);
+    if (elapsed !== minute) {
+      if (count) peak = Math.max(peak, sum / count);
+      sum = 0;
+      count = 0;
+      minute = elapsed;
+    }
+    sum += b.engagement;
+    count++;
   }
-  if (minutes.length === 0) return 0;
-  return (Math.max(...minutes) + (minutes[minutes.length - 1] ?? 0)) / 2;
+  const last = count ? sum / count : 0;
+  return (Math.max(peak, last) + last) / 2;
 }
 
 /**
@@ -90,6 +97,7 @@ export function playDays(
   seed: number,
   opts: { maxMinutes?: number; days?: number } = {},
 ): DaysTrace {
+  checkMinuteCap(opts.maxMinutes);
   const R = RETURN_DEFAULTS;
   const S = SESSION_DEFAULTS;
   const days = opts.days ?? persona.returnDays ?? 0;
@@ -101,7 +109,7 @@ export function playDays(
     sessions: [first],
     decisions: [],
   };
-  const p = first.player;
+  const p = snapshot(first.player);
   let last = first;
   const appetite = persona.spec.needs?.leisure;
   let loopGoal: string | undefined;

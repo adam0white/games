@@ -12,6 +12,7 @@ it('refreshes current receipts before a bounded backlog and resumes without losi
     mkdirSync(join(root, '.lab-inbox/linked'), { recursive: true });
     for (const file of [
       'lab-inbox.ts',
+      'lab-inbox-cache.ts',
       'lab-inbox-linked.ts',
       'lab-inbox-persona.ts',
       'lab-inbox-suggest.ts',

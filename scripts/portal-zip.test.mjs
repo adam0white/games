@@ -260,6 +260,9 @@ test('files of a kind it does not copy are reported, not hidden (Exile: Unity .u
   const dir = mkdtempSync(join(tmpdir(), 'portal-'));
   try {
     assert.ok(build({ slug: 'exile', out: join(dir, 'exile') }).dropped.some(f => f.endsWith('.unityweb')));
+    for (const f of ['three.module.js','three.core.js','three-LICENSE.txt']) {
+      assert.ok(existsSync(join(dir, 'exile', 'vendor', 'r187', f)), 'Exile portal needs ' + f);
+    }
     assert.deepEqual(build({ slug: 'lantern', out: join(dir, 'lantern') }).dropped, []);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

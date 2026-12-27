@@ -13,24 +13,19 @@
  */
 
 import { canonicalPersona, validatePersona } from '@adam0white/lab-client';
+import { localCastAuthority } from '../shared/cast-authority.ts';
 import { castRole, chapterPeople } from '../shared/cast-chapter.ts';
-import { type FileImport, importedFileRecord, recordFile } from '../shared/file-record.ts';
+import { type FileImport, importedFileRecord } from '../shared/file-record.ts';
 import { checkGameFile } from '../shared/file-sources.ts';
-import {
-  decodeSnapshot,
-  makePlaytestFile,
-  PlaytestError,
-  replayResult,
-  stableStringify,
-} from '../shared/playtest.ts';
+import { matchesSnapshot, PlaytestError, replayResult } from '../shared/playtest.ts';
 import { requireValue } from '../shared/require-value.ts';
 import { hostWorker } from '../shared/worker-host.ts';
+import { voiceFile } from './download.ts';
 import {
   type Frame,
   type MainToWorker,
   PACE_MINUTES_PER_SECOND,
   type ReportView,
-  scenarioOf,
   VOICE_SCENARIO_VERSION,
   type VoiceRules,
   type WorkerReply,
@@ -44,7 +39,7 @@ import {
 } from './sim/counterfactual.ts';
 import { VoiceGame } from './sim/game.ts';
 import { captureVoicePerson, voiceTerminal } from './sim/hf4-portable.ts';
-import { OLD_VOICE_SAVE, VOICE_HF4_EDITION } from './sim/hf4-run.ts';
+import { OLD_VOICE_SAVE } from './sim/hf4-run.ts';
 import { returnedSelin, type SelinReturn } from './sim/persona.ts';
 import {
   parseVoicePlaytest,
@@ -116,37 +111,10 @@ function flush(force = false): void {
   host.post({ type: 'frame', frame: changed as Partial<Frame>, ...(same.length > 0 ? { same } : {}) });
 }
 
-async function voiceFile(r: RecordedGame, full = false) {
-  const g = r.game;
-  const source = fileImport;
-  const file = await makePlaytestFile({
-    game: 'voice',
-    seed: g.seed,
-    scenario: scenarioOf(g.rules),
-    minute: g.t,
-    log: structuredClone(r.log),
-    hash: voiceHash(g),
-    engine: requireValue(g.run.c.runtime).save().archive.engine.package,
-    snapshot: full ? voiceState(g) : voiceSnapshot(g),
-    ...(full ? { plainSnapshot: true } : {}),
-  });
-  return recordFile(
-    r,
-    {
-      ...file,
-      voiceEdition: VOICE_HF4_EDITION,
-      ...(g.castChapter ? { castChapter: structuredClone(g.castChapter) } : {}),
-      ...(r.chapter ? { voicePersona: structuredClone(r.chapter) } : {}),
-      ...(r.personaHead ? { voicePersonaHead: structuredClone(r.personaHead) } : {}),
-      ...(r.oneCast.length ? { oneCast: structuredClone(r.oneCast) } : {}),
-    },
-    source,
-  );
-}
 async function exportPlaytest(r: RecordedGame, full = false, requestId?: number): Promise<void> {
   const gen = host.gen;
   const provenance = imported;
-  const file = await voiceFile(r, full || fileMode);
+  const file = await voiceFile(r, full || fileMode, fileImport);
   host.post(
     {
       type: 'playtest',
@@ -155,6 +123,11 @@ async function exportPlaytest(r: RecordedGame, full = false, requestId?: number)
         ? {
             ...provenance,
             ...file,
+            castAuthority: localCastAuthority(),
+            castOwnership: {},
+            castSources: {},
+            castLocalOnly: true,
+            castSkipped: [],
             build: typeof provenance.build === 'string' ? provenance.build : file.build,
           }
         : file,
@@ -211,17 +184,16 @@ async function loadPlaytest(text: string, nextGen: number, local = false): Promi
     g.t,
     driftAt,
   );
-  if (
-    fileMode &&
-    (!result.matches ||
-      driftAt !== -1 ||
-      stableStringify(await decodeSnapshot(raw as never)) !== stableStringify(voiceState(g)))
-  )
-    throw new Error('The complete Voice state does not replay. Keep the original file.');
-  // A continued save that no longer replays is refused here, so the game never shows a run it cannot own.
-  if (local && !result.matches) throw new Error(OLD_VOICE_SAVE);
+  if (!result.matches || driftAt !== -1 || f.minute !== g.t) {
+    if (local) throw new Error(OLD_VOICE_SAVE);
+    throw new PlaytestError(
+      'The Voice recording does not replay to its saved state. Keep the original file.',
+    );
+  }
+  if (fileMode && !(await matchesSnapshot(f, voiceState(g), () => voiceSnapshot(g))))
+    throw new PlaytestError('The complete Voice state does not replay. Keep the original file.');
   const source = raw ? await importedFileRecord(raw, text) : undefined;
-  if (fileMode && operation !== loadOperation) return;
+  if (operation !== loadOperation) return;
   if (raw) imported = structuredClone(raw);
   fileImport = source;
   rec = replayed;
@@ -269,6 +241,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg) => {
   )
     throw new Error('Native continuity is unavailable in a file session.');
   if (msg.type === 'init') {
+    loadOperation++;
     host.gen = msg.gen;
     lastFields = new Map();
     if (msg.scenarioVersion !== VOICE_SCENARIO_VERSION) {
@@ -376,7 +349,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg) => {
     initializing = true;
     void loadPlaytest(msg.text, msg.gen, msg.local === true)
       .catch((err) => {
-        if (fileMode && operation !== loadOperation) return;
+        if (operation !== loadOperation) return;
         const message =
           err instanceof Error && err.message.includes(OLD_VOICE_SAVE)
             ? OLD_VOICE_SAVE
@@ -386,7 +359,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg) => {
         host.post({ type: 'playtestError', message }, msg.gen);
       })
       .finally(() => {
-        if (!fileMode || operation === loadOperation) initializing = false;
+        if (operation === loadOperation) initializing = false;
       });
     return;
   }
@@ -431,7 +404,7 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg) => {
     case 'telemetry': {
       const gen = host.gen;
       const logs = structuredClone(game.log);
-      voiceFile(rec, true)
+      voiceFile(rec, true, fileImport)
         .then((run) => host.post({ type: 'telemetry', requestId: msg.requestId, run, logs }, gen))
         .catch(() =>
           host.post({ type: 'telemetry', requestId: msg.requestId, error: 'Run snapshot failed' }, gen),

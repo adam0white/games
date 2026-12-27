@@ -44,7 +44,14 @@ function advanceChapterClock(clock: ChapterClock, nowMs: number) {
 }
 
 import { CANONICAL_CAST, canonicalCast } from './cast.ts';
-import { boundedPersonaJson, createPersona, type PersonaEnvelope, type PersonaRequest } from './persona.ts';
+import {
+  boundedPersonaJson,
+  canonicalPersona,
+  createPersona,
+  LIFE_PEER_ORDER,
+  type PersonaEnvelope,
+  type PersonaRequest,
+} from './persona.ts';
 import { claimPortablePerson, portablePassport, portablePersonOwner } from './persona-portable.ts';
 
 export interface PersonaLife {
@@ -58,6 +65,8 @@ export interface PersonaLife {
   skipped: number;
 }
 export interface LifePreparation {
+  /** Absent from unversioned device-order pins through 0.5.21. Never rewrite those pins. */
+  peerOrder?: typeof LIFE_PEER_ORDER;
   parent: PersonaEnvelope;
   life: PersonaLife;
   /** The exact quantized clock admitted to the new chapter. Never re-read it during replay. */
@@ -122,8 +131,61 @@ export function validatePersonaLife(value: unknown, castId: string): PersonaLife
   advanceChapterClock(life.clock, life.clock.watermark * 3_600_000);
   return structuredClone(life);
 }
-/** New-return calculation. Stable roster order and absolute-slot draws make storage order irrelevant. */
-export function preparePersonaLife(parent: PersonaEnvelope, nowMs: number): LifePreparation {
+// The one-cast-1 roster produced four different peer orders with device collation.
+// After sorting by ID, stable grouping by these initials recovers the three non-ordinal
+// orders. Never consult the current device language to admit a saved chapter.
+const LEGACY_INITIALS = [
+  'abcdefghijklmnopqrsztuvwxy', // et
+  'abcdefghiyjklmnopqrstuvwxz', // fy, lt, lv
+  'aeioubcdfghjklmnpqrstvwxyz', // haw
+] as const;
+type PeerOrder = typeof LIFE_PEER_ORDER | 'legacy-device/1';
+/** New returns always use ordinal cast IDs. Only an old shelf request needs device ordering. */
+export function preparePersonaLife(
+  parent: PersonaEnvelope,
+  nowMs: number,
+  order: PeerOrder = LIFE_PEER_ORDER,
+): LifePreparation {
+  if (order !== LIFE_PEER_ORDER && order !== 'legacy-device/1') throw new Error('Unknown peer order.');
+  const life = projectLife(parent, nowMs, order);
+  return {
+    parent: structuredClone(parent),
+    life,
+    clockMs: life.clock.watermark * HOUR,
+    ...(order === LIFE_PEER_ORDER ? { peerOrder: order } : {}),
+  };
+}
+
+/** Compare all fields against a host-validated parent. Never accept a legacy ordering on a marked pin. */
+export function matchesLifePreparation(input: LifePreparation): boolean {
+  try {
+    const { parent, life, clockMs, peerOrder } = input;
+    const legacy = peerOrder === undefined;
+    if (!legacy && peerOrder !== LIFE_PEER_ORDER) return false;
+    if (
+      Object.keys(input).sort().join(',') !==
+      (legacy ? 'clockMs,life,parent' : 'clockMs,life,parent,peerOrder')
+    )
+      return false;
+    boundedPersonaJson(life);
+    const expected = projectLife(parent, clockMs, LIFE_PEER_ORDER);
+    if (clockMs !== expected.clock.watermark * HOUR) return false;
+    const pinned = canonicalPersona(life);
+    if (pinned === canonicalPersona(expected)) return true;
+    return (
+      legacy &&
+      LEGACY_INITIALS.some((order) => pinned === canonicalPersona(projectLife(parent, clockMs, order)))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function projectLife(
+  parent: PersonaEnvelope,
+  nowMs: number,
+  order: PeerOrder | (typeof LEGACY_INITIALS)[number],
+): PersonaLife {
   if (parent.terminal)
     throw new Error('This branch is closed by an actual death. Choose an explicit alternate fresh branch.');
   const p = canonicalCast(parent.castId);
@@ -136,7 +198,14 @@ export function preparePersonaLife(parent: PersonaEnvelope, nowMs: number): Life
   const advance = advanceChapterClock(life.clock, nowMs);
   const peers = CANONICAL_CAST.filter(
     (q) => q.castId !== p.castId && q.cohort === p.cohort && q.games.some((g) => p.games.includes(g)),
-  ).sort((a, b) => a.castId.localeCompare(b.castId));
+  )
+    .map((q) => q.castId)
+    .sort();
+  if (order === 'legacy-device/1') peers.sort((a, b) => a.localeCompare(b));
+  else if (order !== LIFE_PEER_ORDER) {
+    const rank = (id: string) => order.indexOf(id.charAt('hf.cast.'.length));
+    peers.sort((a, b) => rank(a) - rank(b));
+  }
   for (const slot of advance.slots) {
     const index = Math.min(2, Math.floor(slot.draw * 3));
     if (slot.at % 3 === 0) {
@@ -155,8 +224,8 @@ export function preparePersonaLife(parent: PersonaEnvelope, nowMs: number): Life
     } else {
       const peer = peers[seedOf(`${life.clock.seed}/${slot.at}/peer`) % peers.length];
       if (peer && slot.draw < 0.2 + p.traits.extraversion * 0.5) {
-        life.notices = [...life.notices.filter((id) => id !== peer.castId), peer.castId].slice(-8);
-        life.events.push({ slot: slot.at, kind: 'contact', detail: peer.castId });
+        life.notices = [...life.notices.filter((id) => id !== peer), peer].slice(-8);
+        life.events.push({ slot: slot.at, kind: 'contact', detail: peer });
       }
     }
   }
@@ -165,7 +234,7 @@ export function preparePersonaLife(parent: PersonaEnvelope, nowMs: number): Life
   if (!Number.isSafeInteger(life.skipped))
     throw new Error('Coarse life omitted count exceeds supported bounds.');
   life.events = life.events.slice(-24);
-  return { parent: structuredClone(parent), life, clockMs: life.clock.watermark * 3_600_000 };
+  return life;
 }
 /** Checkpoints move only the monotone absence anchor. They cannot replay a prior coarse interval. */
 export function anchorPersonaLife(life: PersonaLife, castId: string, nowMs: number): PersonaLife {
@@ -212,7 +281,11 @@ export async function claimCastChapter<T>(
       throw new Error('The run or identity changed. Choose again.');
   };
   requireCurrent();
-  const input = await shelf.request<LifePreparation | null>({ action: 'prepare', castId });
+  const input = await shelf.request<LifePreparation | null>({
+    action: 'prepare',
+    castId,
+    peerOrder: LIFE_PEER_ORDER,
+  });
   if (!input) return null;
   requireCurrent();
   lifeAdmission(input, source.game);
@@ -284,7 +357,11 @@ export async function claimCastChapterBatch<T>(
       throw new Error('The run or identity changed. Choose again.');
   };
   current();
-  const batch = await shelf.request<LifeBatchPreparation>({ action: 'prepareBatch', castIds });
+  const batch = await shelf.request<LifeBatchPreparation>({
+    action: 'prepareBatch',
+    castIds,
+    peerOrder: LIFE_PEER_ORDER,
+  });
   current();
   if (!batch.expectedHeads || castIds.some((id) => !Object.hasOwn(batch.expectedHeads, id)))
     throw new Error('The batch omitted expected cast parents.');

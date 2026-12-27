@@ -21,6 +21,26 @@
       .map((frame) => frame.me);
   }
 
+  // A bad or missing recording does not disqualify other runs in the same comparison.
+  async function readRecordings(entries, read) {
+    const results = await Promise.allSettled(
+      entries.map(async (entry) => validateRecording(await read(entry))),
+    );
+    const loaded = [];
+    const failures = [];
+    for (const [index, result] of results.entries()) {
+      if (result.status === 'fulfilled') loaded.push(result.value);
+      else {
+        const entry = entries[index];
+        const name = typeof entry === 'string' ? entry : entry.name;
+        failures.push(`${name}: ${result.reason?.message ?? 'the recording could not be read.'}`);
+      }
+    }
+    if (!loaded.length && failures.length) throw new Error(failures[0]);
+    const skipped = failures.length ? ` Skipped ${failures.length}. ${failures[0]}` : '';
+    return { loaded, skipped };
+  }
+
   function indexPaths(value) {
     const entries = Array.isArray(value) ? value : value?.recordings;
     if (!Array.isArray(entries)) throw new Error('The index needs an array of recording filenames.');
@@ -777,18 +797,12 @@
       if (!files.length) return;
       status.textContent = 'Reading local recording files…';
       try {
-        const loaded = await Promise.all(
-          files.map(async (file) => {
-            try {
-              return validateRecording(JSON.parse(await file.text()));
-            } catch (error) {
-              throw new Error(`${file.name}: ${error.message}`);
-            }
-          }),
+        const { loaded, skipped } = await readRecordings(files, async (file) =>
+          JSON.parse(await file.text()),
         );
         if (version !== importVersion) return;
         setRecordings(loaded);
-        status.textContent = `${loaded.length} local recording files loaded (${loaded.filter(isFixture).length} synthetic fixtures). They stay on this device.`;
+        status.textContent = `${loaded.length} local recording files loaded (${loaded.filter(isFixture).length} synthetic fixtures). They stay on this device.${skipped}`;
       } catch (error) {
         if (version === importVersion)
           status.textContent = `Could not open recordings. ${error.message} The previous recordings are still shown.`;
@@ -813,21 +827,15 @@
       }
       if (!response.ok) throw new Error(`runs/index.json returned HTTP ${response.status}.`);
       const paths = indexPaths(await response.json());
-      const loaded = await Promise.all(
-        paths.map(async (path) => {
-          const result = await fetch(new URL(`./runs/${path}`, location.href));
-          if (!result.ok) throw new Error(`${path} returned HTTP ${result.status}.`);
-          try {
-            return validateRecording(await result.json());
-          } catch (error) {
-            throw new Error(`${path}: ${error.message}`);
-          }
-        }),
-      );
+      const { loaded, skipped } = await readRecordings(paths, async (path) => {
+        const result = await fetch(new URL(`./runs/${path}`, location.href));
+        if (!result.ok) throw new Error(`HTTP ${result.status}.`);
+        return result.json();
+      });
       if (version !== importVersion) return;
       setRecordings(loaded);
       status.textContent = loaded.length
-        ? `${loaded.length} recordings loaded from runs/index.json (${loaded.filter(isFixture).length} synthetic fixtures).`
+        ? `${loaded.length} recordings loaded from runs/index.json (${loaded.filter(isFixture).length} synthetic fixtures).${skipped}`
         : 'runs/index.json contains no recordings. Choose local recording files above.';
     } catch (error) {
       if (version !== importVersion) return;
@@ -838,6 +846,7 @@
 
   globalThis.IslandReplay = Object.freeze({
     buildTimeline,
+    readRecordings,
     frameAt,
     trailAt,
     indexPaths,

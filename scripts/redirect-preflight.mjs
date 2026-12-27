@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
-import { validateRegistry, manifest, assertNoLabDependencies, packageReleaseMetadata } from './lib.mjs';
+import { validateRegistry, checkDirectEngine, manifest, assertNoLabDependencies, packageReleaseMetadata } from './lib.mjs';
 import { siteHosts } from '../worker-settings.mjs';
 
 const PLAY = 'https://play.adamwhite.work';
@@ -27,7 +27,7 @@ export function repositoryEvidence(cwd = process.cwd()) {
     release(commit, registry, game) {
       const path = `games/${game.slug}`;
       const pkg = read(commit, `${path}/package.json`);
-      if (pkg.dependencies?.['@adam0white/human-framework'] !== registry.hfVersion) throw new Error('Historical game HF pin mismatch');
+      checkDirectEngine(game, registry, pkg);
       const metadata = packageReleaseMetadata(pkg, file => read(commit, `${path}/${file}`));
       if (game.kind === 'recorded-viewer') {
         assertNoLabDependencies(pkg);

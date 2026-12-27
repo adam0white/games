@@ -1,25 +1,42 @@
-/**
- * Runs the end screen's hindsight replay (`sim/hindsight.ts`) off the main thread and off the game worker, so
- * neither the page nor the villages stall while it plays the branches. One request, one reply; the page starts
- * it lazily when a Day-2 report with a missed Human goal is shown, and terminates it when the report closes.
- */
-import type { LogEntry } from './sim/game.ts';
-import { type Hindsight, hindsight } from './sim/hindsight.ts';
+/** Replay only on an explicit request. The UI owns this worker and can terminate it at any time. */
+import type { HindsightReply, HindsightRequest, SourceReply } from './hindsight-port.ts';
+import { hindsight } from './sim/hindsight.ts';
 import { createFrameworkHumanSide } from './sim/human.ts';
+import { compareOrder } from './sim/order-comparison.ts';
 
-export interface HindsightRequest {
-  seed: number;
-  log: LogEntry[];
-}
+const reply = (msg: HindsightReply) => postMessage(msg);
 
-export type HindsightReply = { ok: true; result: Hindsight | null } | { ok: false; message: string };
-
-addEventListener('message', (e: MessageEvent<HindsightRequest>) => {
-  let reply: HindsightReply;
-  try {
-    reply = { ok: true, result: hindsight(e.data.seed, createFrameworkHumanSide, e.data.log) };
-  } catch (err) {
-    reply = { ok: false, message: err instanceof Error ? err.message : String(err) };
-  }
-  postMessage(reply);
-});
+addEventListener(
+  'message',
+  (event: MessageEvent<HindsightRequest>) => {
+    const { port, choice } = event.data;
+    port.onmessageerror = () => {
+      port.close();
+      reply({ kind: 'error' });
+    };
+    port.onmessage = (e: MessageEvent<SourceReply>) => {
+      port.close();
+      try {
+        if (!e.data.ok) throw Error('Source unavailable.');
+        const source = e.data.source;
+        const progress = (minute: number) => reply({ kind: 'progress', minute });
+        reply({ kind: 'started' });
+        if (choice.kind === 'order')
+          reply({
+            kind: 'order',
+            result: compareOrder(source, choice.change, createFrameworkHumanSide, progress),
+          });
+        else if (choice.kind === 'policy' && source.day === 2)
+          reply({
+            kind: 'policy',
+            result: hindsight(source.seed, createFrameworkHumanSide, source.log, source.cast, progress),
+          });
+        else throw Error('Comparison unavailable.');
+      } catch {
+        // Keep simulation details and source material out of the message.
+        reply({ kind: 'error' });
+      }
+    };
+  },
+  { once: true },
+);

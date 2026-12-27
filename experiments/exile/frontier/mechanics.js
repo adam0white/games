@@ -1,0 +1,196 @@
+// All gameplay times are ticks. Only clients read performance.now().
+import { approachHorse, saddleDistance } from './horse-path.js';
+import { atSea, seaAt } from './tidewater.js';
+import { grade, toward } from '../../kit/curve.js';
+import { hallAt, OFFSETS, clamp, floorAt, depth, blocked, distance, deltaAngle, SPAWN, PLACES, findSpace } from './valley.js';
+import { gain, armorOf, skill } from './progress.js';
+import { benefits } from './story/index.js';
+export const HZ=20;
+export const DAY_LENGTH=HZ*300;
+export const DIFFICULTIES={
+  hearth:{name:'Hearth',peace:true,needs:.28,damage:0,days:'Long days. No combat. Warmth and food recover by a fire.'},
+  winter:{name:'Long winter',peace:true,needs:1.42,damage:1,days:'No combat. Winter opens the year. Food, shelter and floods matter.'},
+  road:{name:'The road',peace:false,needs:.75,damage:1,days:'Wildlife, outlaws and changing seasons. Towns remain safe.'},
+  iron:{name:'Iron oath',peace:false,needs:1.25,damage:1.38,days:'Fast attacks, lean supplies, more expensive decisions.'},
+};
+export const difficulty=w=>DIFFICULTIES[w.difficulty];
+export const peaceful=w=>difficulty(w).peace;
+export const players=w=>Object.values(w.players).filter(p=>p.online);
+export const playing=w=>players(w).filter(p=>p.health>0);
+export const hour=w=>(8+24*w.dayTime/w.dayLength)%24;
+export const clockText=w=>String(Math.floor(hour(w))).padStart(2,'0')+':'+String(Math.floor(hour(w)%1*60)).padStart(2,'0');
+export const light=w=>clamp(.5+.68*Math.sin((hour(w)-6)*Math.PI/12),.03,1);
+export const RUN_LIGHT=.37;
+export const nightRun=w=>w.season!=='winter'&&w.weather!=='storm'&&w.weather!=='snow'&&light(w)<RUN_LIGHT;
+export const busy=(w,p)=>p.until>w.tick;
+export function event(w,kind,point,text='',actor='',extra={}){
+  const item={seq:++w.seq,t:w.tick,kind,x:point.x,z:point.z,text,actor,...extra};
+  w.events.push(item);
+  if(w.events.length>28)w.events.shift();
+  return item;
+}
+export const pass=(message='',fields={})=>({ok:true,message,...fields});
+export const fail=message=>({ok:false,message});
+export function perform(w,p,name,seconds){
+  p.motion=name;p.since=w.tick;p.until=w.tick+Math.ceil(seconds*HZ);
+}
+export function move(w,body,dx,dz,r=.34){
+  if(!dx&&!dz)return false;
+  const x=body.x,z=body.z;
+  if(!blocked(w,x+dx,z+dz,r)){body.x+=dx;body.z+=dz;}
+  else if(dx&&!blocked(w,x+dx,z,r))body.x+=dx;
+  else if(dz&&!blocked(w,x,z+dz,r))body.z+=dz;
+  return x!==body.x||z!==body.z;
+}
+// Normalize intent once on admission. A client supplies no position, time delta,
+// hit result or currency. The same normalized intent drives prediction and authority.
+export function intent(input={}){
+  const finite=x=>Number.isFinite(x)?clamp(x,-1,1):0;
+  const x=finite(input?.x),z=finite(input?.z),n=Math.max(1,Math.hypot(x,z));
+  return {x:x/n,z:z/n,yaw:Number.isFinite(input?.yaw)?clamp(input.yaw,-Math.PI*2,Math.PI*2):0,
+    sprint:input?.sprint===true,block:input?.block===true,aim:input?.aim===true};
+}
+export function moveHero(w,p,input){
+  const m=input||intent({yaw:p.yaw});
+  const inAction=busy(w,p);
+  const rolling=inAction&&p.motion==='roll';
+  const fighting=inAction&&['strike','bow','hit','parry'].includes(p.motion);
+  const dir=Math.hypot(m.x,m.z);
+  const water=depth(w,p.x,p.z);
+  const swimming=water>.84;
+  p.swimming=swimming;p.sailing=swimming&&!!w.built.boat;
+  if(swimming&&!p.sailing)p.wetness=1;
+  if(swimming&&p.mounted){p.mounted=false;p.horse=findSpace(w,p.x,p.z);}
+  if(m.block&&!inAction&&!swimming&&!p.mounted&&p.stamina>3){
+    if(!p.block)p.guardSince=w.tick;
+    p.block=true;
+  } else p.block=false;
+  if(inAction&&!fighting&&!rolling){p.speed=0;return;}
+  const wantingRun=m.sprint&&!p.block&&!swimming&&!m.aim&&dir>0&&p.stamina>4;
+  const rider=p.mounted;
+  const base=rider?(skill(p,'rider')?12.5:10):4.75;
+  const speed=rolling?9.6:(swimming?(p.sailing?7.4:2.65):
+    base*(p.block?.46:m.aim?.54:wantingRun?1.59:1)*(fighting?.26:1)*(p.hunger<15||p.warmth<12?.75:1));
+  const dx=(rolling?p.dodgeX:m.x)*speed/HZ,dz=(rolling?p.dodgeZ:m.z)*speed/HZ;
+  const x=p.x,z=p.z;
+  let climb=0;
+  if(dx||dz){
+    const up=floorAt(w,x+dx,z+dz)-floorAt(w,x,z);
+    const slope=up/Math.max(.001,Math.hypot(dx,dz));
+    climb=slope>.7&&!swimming&&up<.8&&!rider?1:0;
+    const factor=climb&&p.stamina<2&&!skill(p,'guide')?.16:clamp(1-.4*Math.max(0,slope),.42,1);
+    move(w,p,dx*factor,dz*factor,rider?.57:.34);
+  }
+  p.speed=Math.hypot(p.x-x,p.z-z)*HZ;
+  p.climb=!!climb;
+  if(!inAction){
+    const target=(m.aim||m.block||!dir)?m.yaw:Math.atan2(m.x,-m.z);
+    if(dir||m.aim||m.block)p.yaw+=deltaAngle(p.yaw,target)*.48;
+    if(!Number.isFinite(p.yaw))p.yaw=0;
+    if(Math.abs(p.yaw)>Math.PI*2)p.yaw=deltaAngle(0,p.yaw);
+  }
+  if(rider){p.horse.x=p.x;p.horse.z=p.z;}
+  const wind=skill(p,'wind')?.65:1;
+  const effort=(wantingRun?(rider?3:8)*wind:0)+(swimming&&!p.sailing?6*wind:0)+(climb&&!skill(p,'guide')?4:0);
+  if(!inAction)p.stamina=clamp(p.stamina+(effort?-effort:p.block?2:14)/HZ,0,100);
+}
+export function whistle(w,p){
+  if(p.mounted||p.swimming||p.block||hallAt(p.x)||atSea(p.x))return fail('Call your horse from open ground.');
+  if(p.horseDue)return fail('Your horse is already on the way.');
+  const d=distance(p,p.horse);
+  if(d<=saddleDistance)return fail('Your horse is beside you. Mount when ready.');
+  p.horseDue=w.tick+Math.ceil(HZ*(10+d*.36));p.horsePath=[];
+  event(w,'whistle',p,'',p.id);
+  return pass('Your horse is coming. Watch for the marker.');
+}
+export function mount(w,p){
+  if(hallAt(p.x))return fail('Your horse waits outside.');
+  if(busy(w,p)||p.block||p.swimming)return fail('Find dry ground and finish your action first.');
+  if(p.mounted){
+    p.mounted=false;
+    p.horse=findSpace(w,p.x+Math.cos(p.yaw)*1.5,p.z+Math.sin(p.yaw)*1.5,.65);
+    event(w,'dismount',p,'',p.id);
+    return pass('Dismounted.');
+  }
+  if(distance(p,p.horse)>saddleDistance)return fail(p.horseDue?'Your horse is on the way.':'Press H to call your horse.');
+  if(blocked(w,p.x,p.z,.58))return fail('Step clear to mount.');
+  p.mounted=true;p.horseDue=0;p.horsePath=[];p.horse={x:p.x,z:p.z};
+  event(w,'mount',p,'',p.id);return pass('In the saddle.');
+}
+export function suffer(w,p,amount,cause){
+  if(p.health<=0||w.tick<p.protectedUntil||amount<=0)return;
+  if(p.duel){
+    const opponent=w.players[p.duel];
+    if(p.health<=amount){
+      if(opponent) {
+        opponent.duel='';opponent.stats.duels++;
+        opponent.health=Math.max(opponent.health,50);
+        if(!opponent.duelled.includes(p.id)){opponent.duelled.push(p.id);gain(opponent,9,'duel');}
+      }
+      p.health=50;p.duel='';p.protectedUntil=w.tick+HZ*5;
+      event(w,'victory',p,(opponent?.title||'Your opponent')+' won the bout.');
+      return;
+    }
+  }
+  p.health=Math.max(w.difficulty==='hearth'?1:0,p.health-amount);
+  p.hitAt=w.tick;
+  event(w,'hit',p,'',p.id,{amount:Math.round(amount)});
+  if(p.health>0)return;
+  p.stats.falls++;
+  p.downUntil=w.tick+HZ*9;p.mounted=false;p.block=false;p.work=null;p.attack=null;p.speed=0;
+  perform(w,p,'fall',9);
+  event(w,'fall',p,p.title+' fell to '+cause+'. Give aid or return to camp.',p.id);
+}
+export function rise(w,p,rescuer=null){
+  if(p.health>0)return;
+  if(!rescuer){
+    Object.assign(p,findSpace(w,SPAWN.x,SPAWN.z));
+    const lost=Math.min(p.bag.coin,Math.floor(p.bag.coin*(w.difficulty==='iron'?.18:.06)));
+    p.bag.coin-=lost;w.market.camp.coin+=lost;
+    p.hunger=Math.max(44,p.hunger);p.warmth=Math.max(55,p.warmth);
+    event(w,'recover',p,'Back at camp. The carter took '+lost+' crowns for the trip.',p.id);
+  }else{
+    rescuer.stats.rescue++;gain(rescuer,7,'care');
+    event(w,'recover',p,rescuer.title+' helped '+p.title+' back up.');
+  }
+  p.health=rescuer?70:63;p.stamina=80;p.downUntil=0;p.until=w.tick;p.protectedUntil=w.tick+HZ*5;
+}
+export function maintain(w,p){
+  if(p.health<=0){if(p.downUntil<=w.tick)rise(w,p);return;}
+  if(p.horseDue){
+    const progress=approachHorse(w,p,HZ,skill(p,'rider'));
+    if(progress!=='coming'){
+      p.horseDue=0;p.horsePath=[];p.horse.speed=0;
+      event(w,'mount',p,progress==='arrived'?'Your horse is here.':'Your horse stopped. Call again from open ground.',p.id);
+    }
+  }
+  if(w.tick%HZ)return;
+  const needs=difficulty(w).needs*(skill(p,'hearth')?.7:1);
+  const site=hallAt(p.x);
+  const y=floorAt(w,p.x,p.z),cold=site?(site==='inn'?0:.51):(w.season==='winter'?1.2:.1)+(w.weather==='storm'?.76:0)+(light(w)<.14?.48:0)+Math.max(0,y-12)*.025;
+  const warm=armorOf(p).warmth;
+  const island=atSea(p.x)&&!p.aboard&&seaAt(p.x,p.z);
+  const byFire=island?distance(p,island.goal)<5:site?site==='inn'||(Math.abs(p.x-OFFSETS[site])<5.9&&Math.abs(p.z)<4):['camp','woods','hollow','summit'].some(id=>distance(p,PLACES[id])<=5.6);
+  // Wet clothes retain the cost of a crossing after leaving the river.
+  // A cloak sheds rain. Fire and shelter dry faster than open air.
+  const rain=site?0:w.weather==='rain'?.035:w.weather==='storm'?.062:0;
+  const dry=byFire?.17:site?.065:w.season==='summer'?.04:.022;
+  const wet=p.wetness;
+  p.wetness=p.swimming&&!p.sailing?1:clamp(wet+(rain&&!byFire?rain*(p.worn.back?.32:1):-dry),0,1);
+  if(wet<.65&&p.wetness>=.65)event(w,'rain',p,'Wet clothes draw heat. Find shelter or sit near a fire.',p.id);
+  const rest=byFire&&!p.speed&&w.tick-p.hitAt>HZ*5;
+  p.warmth=clamp(p.warmth+(byFire?4:((.72+warm*.027)*(1-.46*p.wetness)-cold-(p.swimming&&!p.sailing?3:0))*needs),0,100);
+  p.hunger=clamp(p.hunger-needs*(.135+Math.min(p.speed,8)*.011)+(rest&&w.difficulty==='hearth'?2:0),0,100);
+  if(w.difficulty!=='hearth'&&(!p.warmth||!p.hunger)){
+    suffer(w,p,(!p.hunger?1:0)+(!p.warmth?1.6:0),p.hunger?'the cold':'hunger');
+  } else if(rest&&p.health<100)p.health=Math.min(100,p.health+2+benefits(p.story).rest);
+  if(p.swimming&&!p.sailing&&p.stamina<=1&&w.difficulty!=='hearth')suffer(w,p,3,'the current');
+  if(p.duel){
+    const rival=w.players[p.duel];
+    if(!rival?.online||distance(p,rival)>34||w.tick>=p.duelUntil){
+      p.duel='';if(rival)rival.duel='';
+      event(w,'duel',p,'The bout ended without a winner.');
+    }
+  }
+}
+export const difficultyScale=(w,p)=>toward(1,1.5,grade(p.stats.kills,16))*(w.difficulty==='iron'?1.18:1);

@@ -18,6 +18,7 @@ import {
   type Person,
   type PersonSpec,
   promise,
+  skip,
 } from '@adam0white/human-framework';
 
 export interface Persona {
@@ -196,30 +197,38 @@ export const EDGE_PERSONAS: readonly PersonaId[] = ['mischief', 'exploiter', 'ru
 
 /** The HF person behind the persona, on day 0 at `startsAt`, booked for that session. */
 export function makePlayer(persona: Persona, seed: number): Person {
+  return preparePlayer(persona, seed).player;
+}
+
+/** A returning player keeps commitments from other activities. Remember only this booking. */
+export function preparePlayer(persona: Persona, seed: number, previous?: Person, at?: number) {
   if (!(persona.beatSeconds >= 1 && persona.beatSeconds <= 60)) throw new Error('beatSeconds must be 1..60');
   const now = persona.startsAt;
-  const p = createPerson({
-    sex: 'female',
-    ...persona.spec,
-    id: 'player',
-    name: persona.label,
-    seed,
-    now,
-    bornAt: now - persona.age * MINUTES_PER_YEAR,
-  });
-  p.will.temperature = persona.temperature;
-  bookSession(p, persona, now);
-  return p;
+  const player =
+    previous ??
+    createPerson({
+      sex: 'female',
+      ...persona.spec,
+      id: 'player',
+      name: persona.label,
+      seed,
+      now,
+      bornAt: now - persona.age * MINUTES_PER_YEAR,
+    });
+  if (!previous) player.will.temperature = persona.temperature;
+  else if (at !== undefined && at > player.now) skip(player, at);
+  return { player, bookingId: bookSession(player, persona, player.now) };
 }
 
 /**
  * The real life around one session starting at `now`: the stop it must end by (a promise to self), and, for a
  * persistent player, the wish to see the game through (adopted once, kept across sessions).
  */
-export function bookSession(p: Person, persona: Persona, now: number): void {
+export function bookSession(p: Person, persona: Persona, now: number): string | undefined {
+  let bookingId: string | undefined;
   if (persona.mustStopAfter) {
     const at = now + persona.mustStopAfter.minutes;
-    promise(p, {
+    bookingId = promise(p, {
       kind: 'promise',
       toId: 'self',
       label: persona.mustStopAfter.label,
@@ -227,7 +236,7 @@ export function bookSession(p: Person, persona: Persona, now: number): void {
       from: at - 2,
       until: at + 3,
       importance: persona.mustStopAfter.importance,
-    });
+    }).id;
   }
   if (persona.persistent && !p.agenda.goals.some((g) => g.label === 'see the game through'))
     adoptGoal(
@@ -240,4 +249,5 @@ export function bookSession(p: Person, persona: Persona, now: number): void {
       },
       now,
     );
+  return bookingId;
 }

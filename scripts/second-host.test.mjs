@@ -182,3 +182,11 @@ test('/account-api/ is the account Worker\'s route on the second host only, a re
     assert.equal(response.headers.get('Location'), null, `${host}${path}`);
   }
 });
+
+test('the private valley has its own API without taking the static Exile game route', async () => {
+  assert.deepEqual(workerRoutes().filter(([worker]) => worker === 'exile'), [['exile', 'pocketpicnic.party/exile-api/*']]);
+  assert.ok(reservedPaths.includes('exile-api'));
+  assert.ok(!reservedPaths.includes('exile'));
+  const response = await get(SECOND + '/exile/', page);
+  assert.equal(response.status, 200);
+});

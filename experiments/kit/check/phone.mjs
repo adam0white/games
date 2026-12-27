@@ -5780,6 +5780,46 @@ GAMES['music carries'] = async page => {
   await open('/small/'); assert.equal(await text('music'), '♪ Music: off', 'the home shows the choice made in a game');
   await press('music'); await open('/sling/'); assert.equal(await text('music'), 'Music on', 'a game shows the choice made on the home');
 };
+// Exile runs its own fixed step and can draw slowly on CI software WebGL.
+// Read what a player sees, and prove a household survived an actual reload.
+GAMES.exile = async page => {
+  const open = async () => {
+    await page.goto(base + '/exile/?labRunSource=agent');
+    await until(page, () => document.querySelector('#loading')?.hidden, 'valley renderer', 45000);
+  };
+  const touch = async selector => page.locator(selector).filter({ visible: true }).first().tap({ timeout: 20000 });
+  await open();
+  assert.equal(await page.evaluate(() => localStorage.getItem('hub:results')), null, 'a title visit earns nothing');
+  await touch('button[data-do=new]');
+  const preview=page.locator('#turns [data-value=focus]');
+  const framing=await preview.innerText();
+  await touch('#turns [data-value=right]');
+  await preview.tap();
+  assert.notEqual(await preview.innerText(),framing,'the traveller can be viewed up close or in their outfit');
+  await touch('button[data-do=title][data-value=world]');
+  await touch('button[data-do=difficulty][data-value=hearth]');
+  await page.locator('#seed').fill('87201');
+  await touch('button[data-do=begin]');
+  await until(page, () => document.querySelector('#hud [data-do=use]')?.innerText.includes('Mara'), 'first conversation', 25000);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results')).exile.last), 'started');
+  assert.equal(await page.locator('#stick').isVisible(), true);
+  assert.equal(await page.locator('[data-hold=strike]').count(), 0, 'combat stays out of Hearth');
+  await touch('#actions [data-do=use]');
+  assert.match(await page.locator('#panel .speech').innerText(), /father’s seal/);
+  await touch('#panel .choices button:first-child');
+  await touch('#panel [data-do=close]');
+  assert.match(await page.locator('#objective').innerText(), /The last sowing/);
+  await touch('#quick [data-value=map]');
+  assert.equal(await page.locator('#destination').inputValue(), 'mill');
+  await touch('#panel [data-do=pin][data-value=mill]');
+  await touch('#quick [data-value=pause]');
+  await touch('#panel [data-do=exit]');
+  await open();
+  await touch('button[data-do=continue]');
+  await until(page, () => document.querySelector('#objective')?.innerText.includes('The last sowing'), 'restored campaign', 25000);
+  await touch('#quick [data-value=pack]');
+  assert.match(await page.locator('#panel').innerText(), /[Bb]arley × 7/);
+};
 const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' reads it: its check must then fail
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
 // The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
@@ -5803,7 +5843,7 @@ WITH.small = ['small live', 'small tried', 'small music', 'music carries', ...Ob
 // case and exit green (small/night-sand, 2026-12-01).
 {
   // Pages with no check here, each named with why. A name on neither list fails.
-  const NONE = { about: 'a static text page', exile: 'a Unity build, checked in its own repository', saves: 'check/save-export.mjs checks all five pages at phone widths', 'small/night-sand': 'only its own check.mjs, not run in CI yet', 'small/night-saltplate': 'only its own check.mjs, not run in CI yet' };
+  const NONE = { about: 'a static text page', saves: 'check/save-export.mjs checks all five pages at phone widths', 'small/night-sand': 'only its own check.mjs, not run in CI yet', 'small/night-saltplate': 'only its own check.mjs, not run in CI yet' };
   const named = onlyGame && onlyGame !== 'all' ? onlyGame.split(',') : [];
   for (const only of named.filter(only => Object.hasOwn(NONE, only))) console.log(`skip ${only}: no phone check (${NONE[only]})`);
   const unknown = named.filter(only => !Object.hasOwn(GAMES, only) && !Object.hasOwn(NONE, only));

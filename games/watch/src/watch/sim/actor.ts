@@ -37,7 +37,8 @@ export interface ActorState {
   orders: Record<string, string>;
   kinRevision: number;
   kinFacts: Record<string, true>;
-  acceptedProposal: Record<string, string>;
+  /** Directed pair of villager IDs to their own HF decisions. A proposal can span a save. */
+  proposalDecisions?: Record<string, { asked: string; accepted?: string }>;
 }
 export interface ActorHost {
   minute: number;
@@ -72,7 +73,6 @@ export function actorState(runtime: WatchActors, people: readonly PersonAuthorin
     orders: {},
     kinRevision: 0,
     kinFacts: {},
-    acceptedProposal: {},
   };
   live.set(state, runtime);
   return state;

@@ -8,8 +8,9 @@
  * Covers: the Day-2 goals, one policy, four branch minutes. Does not cover: Day 3, other policies, or a search for
  * the smallest change that would have won. Deterministic: a fresh game per branch from the seed and the log.
  */
+import type { CastChapter } from '../../shared/cast-chapter.ts';
 import { ColonyGame, type LogEntry } from './game.ts';
-import type { HumanSideFactory } from './human-side.ts';
+import { CURRENT_RULES, type HumanSideFactory } from './human-side.ts';
 import { GOOD2, standing } from './policies.ts';
 import { at, END_MINUTE, type Minute, type VillagerId } from './world-types.ts';
 
@@ -39,9 +40,12 @@ export function branch(
   factory: HumanSideFactory,
   log: readonly LogEntry[],
   from: Minute,
+  cast?: CastChapter,
 ): Hindsight {
   const before = log.filter((e) => (e.minute < from || e.kind === 'village') && e.kind !== 'continue');
-  const g = ColonyGame.replay(seed, factory, before, from);
+  const g = cast
+    ? ColonyGame.replay(seed, factory, before, from, CURRENT_RULES, structuredClone(cast))
+    : ColonyGame.replay(seed, factory, before, from);
   const issuedBefore = g.book.cards.length;
   const policy = standing(GOOD2, 75, { rush: true });
   for (let m = g.minute; m < END_MINUTE && !g.ended; m++) {
@@ -68,9 +72,12 @@ export function hindsight(
   seed: number,
   factory: HumanSideFactory,
   log: readonly LogEntry[],
+  cast?: CastChapter,
+  progress?: (from: Minute) => void,
 ): Hindsight | null {
   for (const from of HINDSIGHT_BRANCHES) {
-    const h = branch(seed, factory, log, from);
+    progress?.(from);
+    const h = branch(seed, factory, log, from, cast);
     if (h.wins) return h;
   }
   return null;

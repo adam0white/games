@@ -127,6 +127,33 @@ it('starts on the shelf with one primary, default village and folded import', as
   expect(container.querySelector('input[type=file]')).toBeNull();
   expect(container.textContent).not.toContain('Lab tools');
 });
+it('starts a new edition without overwriting an older native village', async () => {
+  const old = JSON.stringify({
+    kind: 'human-playtest',
+    game: 'colony',
+    scenario: 'colony-scenario@9',
+    log: [],
+  });
+  localStorage.setItem('colony.run', old);
+  await act(() => root.render(createElement(App)));
+  expect(container.textContent).toContain('It needs its original edition to open');
+  await click('Begin the first morning');
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  try {
+    await act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(colony.actions.getRun).toHaveBeenCalled();
+    expect(localStorage.getItem('colony.run')).toBe(old);
+    expect(
+      Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).some((key) =>
+        key?.startsWith('colony.run:colony-scenario@10:'),
+      ),
+    ).toBe(true);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
 it('copies the current run directly from the game menu without opening feedback', async () => {
   history.replaceState(null, '', '/');
   await begin();
@@ -556,4 +583,9 @@ it('explains both opening preparation choices without changing their actual star
   expect(labels[1]?.textContent).toContain('Day 2 19:00');
   await act(() => labels[1]?.querySelector<HTMLInputElement>('input')?.click());
   expect(colony.actions.restart).toHaveBeenCalledWith('early-warning');
+  // The worker still shows the previous world until it prepares the new frame.
+  expect(labels[1]?.querySelector<HTMLInputElement>('input')?.checked).toBe(true);
+  await act(() => labels[0]?.querySelector<HTMLInputElement>('input')?.click());
+  expect(colony.actions.restart).toHaveBeenLastCalledWith('default');
+  expect(labels[0]?.querySelector<HTMLInputElement>('input')?.checked).toBe(true);
 });

@@ -1,3 +1,155 @@
+# Game Lab in adam0white/games · 2026-12-27
+
+For the current workflow see [AGENTS.md](AGENTS.md) and [README.md](README.md).
+Work from `lab/` with its own pnpm installation. Its release path is `/lab/release.json`.
+[The Lab workflow](../.github/workflows/lab.yml) supplies `lab-ci`. Root games CI, the
+framework home and HF package release each have separate checks. The Lab Worker still owns
+the `human-framework` name, routing, `hf-lab` bucket and `LinkedLedger`. Keep these bindings.
+
+After a wait of over 30 minutes on December 27, [the shared launcher](scripts/suite-lock.ts)
+now queues requests in arrival order. The [wake-order test](scripts/suite-lock.test.ts)
+reproduced a later request taking a newly available lock first. A ticket only orders waiters.
+The owner directory, verified PID and child process group continue to control access. Keep
+this file synchronized with Glance and HF. Already running versions will finish under the
+old protocol. The regression tests cover failed transfers, replacement owners, wrapper exits,
+dead tickets, cancellation and reaping before the next acquisition.
+
+Use client 0.5.22 and kit 0.5.39 from the signed source in games at `80a7e2f6`. Their
+[release run](https://github.com/adam0white/games/actions/runs/52115950797) and
+[six-game pin check](../scripts/site-address.test.mjs) cover the archives. Release packaging
+uses [pack-lab.py](scripts/pack-lab.py). Preserve GitHub release URLs and lockfile integrity
+so the same client works in the six games, the Lab and the external HF home. A workspace link
+would only resolve inside games. The client still reads its retained HF 4.17 coarse-life clock.
+
+Use `lab/.lab-inbox` for the private local backlog. Keep it outside git. The December 27 move
+from the old HF checkout preserved the original directory. The [tracker](../docs/todo.md) holds
+outstanding work across repositories. The framework's current `HANDOFF.md` and `docs/roadmap.md`
+own the engine source, release decision, home deployment and performance numbers.
+
+**Rate limits, lab-yba.** Lab recording uses 4301, 4302 and 4303 for events per address,
+runs per address and events per location. The former 4101 to 4103 overlapped with
+`games-lab-ai`. [Cloudflare’s namespace rules](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+explain when a matching key shares a counter. The overlap alone does not establish lost recordings. The other two Lab namespaces, all keys, limits and 60-second periods stay
+unchanged. Allow for a fresh one-minute counter when these three bindings first switch.
+[The cross-Worker check](../scripts/observability.test.mjs) exercises a copy of the previous
+collision and compares the cf path with Wrangler. Restore these same assignments on rollback.
+
+# Game files and local records · 2026-12-27
+
+**Well edition 10.** The two sides share one cedar per village. Classic shelter ends when the
+squall or storm ends. The no-order comparison admits the same starting cast. Those changes alter
+outcomes, so use one edition (lab-d96y). The start screen reads and writes only
+`colony.run:<scenario>:<HF version>`. An earlier save stays on this device under its original key,
+including `colony.run`. A notice directs the player to its original edition. Reject earlier files before
+replay. See `apps/site/src/colony/sim/edition-ten.test.ts`. The title keeps the selected village until
+Begin. Local Chromium and WebKit checks followed the early warning choice through Begin and the
+slowdown switch through a reload.
+
+**Try a different order.** The Day 2 and Day 3 reports can replay one destination change (lab-n44l).
+The comparison worker receives the starting cast and instructions on a private channel. It preserves
+the village, seed, minutes, appeals, cancellations and later orders. The original worker keeps a sparse
+history of the four stores. Neither worker writes the alternative to saves, the shelf or Lab records.
+Stopping the comparison terminates only the comparison worker. The repeated Rush plan also runs on request.
+
+`apps/site/src/colony/sim/order-comparison-hf.test.ts` uses a synthetic retained person with HF 4.17.
+After Yusuf’s building order, Maryam’s kitchen and well suggestions first changed the stores at minute 55.
+The independent runs showed four meals versus none. `order-comparison.test.ts` covers the full deadlines,
+including the earlier report after continuing, with the small control simulation.
+
+**Voice and Well.** Native debug downloads include the snapshot. Autosaves retain the compact form.
+A reader checks minute, native hash and provided snapshot before installing the run. A failed attempt
+leaves the worker ready to retry. `apps/site/src/shared/worker-download.test.ts` uses both producers and
+workers. See `apps/site/src/voice/README.md` for the separate whole-month proof. The Island viewer
+keeps good files in selection order and reports failures (`scripts/island-viewer.test.ts`).
+
+**People.** A shelf write must succeed before advancing a source. A checkpoint after another tab
+removes the head cannot recreate it. See `apps/site/src/shared/cast-source-checkpoint.test.ts`. The
+People page has an independent switch for character continuity. Changing it leaves Recording and
+saved people alone (`apps/site/src/lab/people.test.ts`). Watch keeps its local decisions and checks in
+`../games/watch/HANDOFF.md`.
+
+**Local game checks.** Run `node scripts/prepare-game.mjs <slug>` and
+`node scripts/check-game.mjs <slug>` from the games root. All six preparations passed.
+A dash means the game requests no browser installation. The six games and Lab site
+used client 0.5.22, kit 0.5.39 and HF 4.17.0. Counts below cover local runs.
+
+| Game      | Browsers prepared   | Vitest tests passed | Files passed |
+| --------- | ------------------- | ------------------: | -----------: |
+| rope      | —                   |                 407 |           72 |
+| pass      | —                   |                 202 |           45 |
+| stairwell | —                   |                 359 |           58 |
+| glance    | Chromium            |                 248 |           42 |
+| watch     | Chromium            |                 341 |           70 |
+| murmur    | Chromium and WebKit |                 762 |           78 |
+
+Rope also passed five Node checks. The Glance game run preceded the suite launcher
+changes described below. Murmur ran under `MURMUR_SHARD` from `1/4` through `4/4`.
+The four shards passed 390, 136, 129 and 107 tests. Shard 3 also skipped the two
+optional browser tests in `test/hf4-full-browser.test.ts`. They require a complete
+`MURMUR_FULL_NOTEBOOK` artifact. No such artifact was supplied. All six checks reported
+informational Biome schema notices and completed successfully.
+
+**Voice month.** This targeted run covered the four files in
+[the proof command](apps/site/src/voice/README.md) with `HF_WHOLE_PROOF=1`,
+`VOICE_NAP_AUDIT=1` and one worker. It passed 28 tests in 478.50 s. The local file uses the
+test build label of forty zeros, HF 4.17.0, scenario `voice-4`, edition `voice-hf4/1`, seed 7
+and one suggestion. Replay matched capture through the report and Keep Listening. It also
+matched Halil’s daytime sleep counts. Vitest’s minimal reporter hid the values from passing
+tests. Keep the documented `--reporter=default` to see them. This run did not start the
+silent game in the report worker. It cannot establish the current silent rate.
+
+The six Lab CI shards listed 11, 5, 10, 13, 10 and 5 Voice files respectively at the time
+of the check. The local month proof ran only `hf4-boundaries` and `hf4-naps` from shard 1
+and `hf4-game` and `hf4-run` from shard 4. Ordinary CI skips the two month tests.
+
+# Lab checks · 2026-12-27
+
+Use synthetic inputs when testing these commands (lab-kixo, lab-sdbm).
+
+- Run a heavy local command with `node scripts/suite-lock.ts -- <command>` from Lab.
+  The Lab, Glance and framework launchers share the directory, including an explicit
+  `HF_SUITE_LOCK_DIR`. On macOS and Linux the command now owns the lock before it starts.
+  A waiter checks the command and its process group. If a launcher dies, let the surviving
+  workers finish. Leave an unreadable lock in place until its owner can be identified.
+  `scripts/suite-lock.test.ts` reproduces both lost-worker cases from lab-kixo F6 on the
+  prior launcher. It also interrupts publication and races a late release against a new owner.
+  The updated launchers passed 18 Lab checks, 3 Glance checks and 13 framework checks.
+- From `lab/`, `node scripts/lab-inbox.ts --preview` reports the local backlog by UTC receipt day.
+  It does no network or file writes. The normal fetch reserves at least half its window for queued
+  payloads, rotates older receipt days, and can reconstruct a missing replay from its cached envelope.
+  See `scripts/lab-inbox-cache.test.ts` and `scripts/lab-inbox-drain.test.ts`.
+- `node scripts/frozen-forecast.ts preview --metadata cohort.json --review-date YYYY-MM-DD --out new.json`
+  uses the frozen selector and takes no outcome labels. The private output includes the build, times of the
+  latest selected and qualifying receipts, overflow and exclusions. No run data belongs in the checkout.
+- `scripts/fixtures/phone-audit.html` tests actual touchscreen activation in both browser runners,
+  a clipped target, a roving pair and hidden copy. See `scripts/lab-phone.integration.test.ts`
+  and `scripts/lab-play.integration.test.ts`. Lab CI runs these two files in the existing static
+  job with Chromium. Other test shards skip them. For a local run set `PLAYWRIGHT_MODULE=playwright`
+  and install the matching browser with `pnpm exec playwright install chromium`. The loopback
+  fixtures remove their own output directories at the end of each test.
+- Run `python3 scripts/cast-artifact.py` for a dry comparison. Only an explicit new output path
+  writes a candidate. `scripts/cast-artifact.test.ts` checks the registry and admission contract.
+- The manual runner checks the UTC allowance again after model inference. In the closing period it
+  accepts only a final stop report. See `docs/lab/wai-playtesters.md` for the clock test and the
+  source of the narration contract.
+- See `packages/playtester/README.md` for the matched cohort count and the local trace timeline.
+  Players can reopen the instructions from Glance and Voice file menus without replacing the run.
+
+# Well suggestion slowdown stays local · 2026-12-27
+
+Adam chose to keep **Slow down for suggestions** on this device (lab-qxeo). Native play stores
+`colony.autoPause`. File play changes playback for that tab only. The setting leaves Recording unchanged
+and stays out of Lab run records and logs. No privacy-page change is needed.
+
+`apps/site/src/shared/worker-download.test.ts` checks byte-identical run and log output with the setting
+off, on and off again in a paused Well worker. `apps/site/src/colony/ui/run-export.test.ts` checks both
+Recording states, local persistence and file isolation with a simulated client.
+
+# Archive from the framework repository
+
+Entries below this heading predate the 2026-12-15 move. Paths refer to the former
+framework tree. Use the records above for current package pins, workflow names and routes.
+
 # Game lab direction — 2026-11-14
 
 Remaining: the owner sets a spend cap and confirms the bake-off entries; then the bake-off is built in `adam0white/games`. The owner approved the [direction document](https://github.com/adam0white/games/blob/main/docs/game-lab-direction-2026-11-13.md) on 2026-11-14 ([owner directions](docs/owner-directions-2026-10-18.md)). The current goal and the loosened rules are in [AGENTS.md](AGENTS.md) and in games `AGENTS.md`. Nothing has been built or spent under the new direction. Older entries below describe work under the earlier goals.

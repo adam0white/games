@@ -204,6 +204,15 @@ it('accepts a whole cast atomically and requires all pinned histories for record
   };
   expect(prepared.inputs).toHaveLength(2);
   expect(prepared.blocked).toEqual([]);
+  for (const old of prepared.inputs) expect(old).not.toHaveProperty('peerOrder');
+  expect(
+    await rawShelfRequest({ action: 'prepareBatch', castIds: ids, peerOrder: 'cast-id/2' }),
+  ).toMatchObject({ inputs: [{ peerOrder: 'cast-id/2' }, { peerOrder: 'cast-id/2' }], blocked: [] });
+  expect(await rawShelfRequest({ action: 'prepare', castId: ids[0] })).not.toHaveProperty('peerOrder');
+  expect(await rawShelfRequest({ action: 'prepare', castId: ids[0], peerOrder: 'cast-id/2' })).toHaveProperty(
+    'peerOrder',
+    'cast-id/2',
+  );
   await shelfRequest({ action: 'recording', envelope: people[0], allowRecording: true });
   expect(await rawShelfRequest({ action: 'recordingBatch', envelopes: people })).toMatchObject({
     sameEpoch: false,

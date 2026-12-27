@@ -27,33 +27,54 @@ The owner authorized HF 3 lab-panel rounds under the playtest director: twelve s
 After `pnpm install --frozen-lockfile` at the repository root, the persona runs on the published HF 3.2.0 that `package.json` pins (see `vitest.config.ts`), not on the workspace build. Each game's characters run on the HF its own checkout pins.
 
 ```fish
-node packages/playtester/examples/cohort.ts run game=pass seeds=3 out=/tmp/pass.json
+node scripts/suite-lock.ts -- node packages/playtester/examples/cohort.ts run game=pass seeds=3 out=/tmp/pass.json
 node packages/playtester/examples/cohort.ts compare before.json after.json
 node packages/playtester/examples/cohort.ts design /tmp/pass.json
 node packages/playtester/examples/cohort.ts session game=glance persona=mischief seed=2
+node packages/playtester/examples/cohort.ts session game=ferry persona=completionist seed=1 timeline=/tmp/ferry.html
 ```
 
 `personas=` takes `all` (the default), `base`, `edge`, or a list of ids. Each adapter reads its game checkout from an
-environment variable: `PASS_DIR`, `GLANCE_DIR`, `MURMUR_DIR` or `WARREN_DIR`. By default these point to `~/code/pass`,
-`~/code/glance`, `~/code/murmur` and `~/code/warren`.
+environment variable (`PASS_DIR`, `GLANCE_DIR`, `MURMUR_DIR` or `WARREN_DIR`). Relative paths start at the caller’s working
+directory. Without an override, adapters try this workspace’s `games/<slug>`, then `~/code/<slug>`. The seed count
+must be a positive safe integer. A supplied minute limit must be finite and positive.
 
 To compare two builds without touching the game repository, extract the old build and point the variable at it:
 
 ```fish
 mkdir -p /tmp/pass-old; git -C ~/code/pass archive 85e32e9 | tar -x -C /tmp/pass-old
 ln -s ~/code/pass/node_modules /tmp/pass-old/node_modules
-PASS_DIR=/tmp/pass-old node packages/playtester/examples/cohort.ts run game=pass build=85e32e9 out=/tmp/old.json
+PASS_DIR=/tmp/pass-old node scripts/suite-lock.ts -- node packages/playtester/examples/cohort.ts run game=pass build=85e32e9 out=/tmp/old.json
 ```
 
 The old build then runs on the HF in the live checkout's `node_modules`. When the two builds pin different HF
 versions, say so next to the comparison.
+
+## Replay and measurement checks, 2026-12-27
+
+The `lab-urqg` regressions live in [checkout.test.ts](test/checkout.test.ts) and
+[session-evidence.test.ts](test/session-evidence.test.ts). Run `pnpm exec vitest run packages/playtester/test --maxWorkers=1`
+from the Lab root. The reports count final screens exactly once. Structural checks use visible events. A player’s
+policy uses the ones they noticed. Each evening keeps a separate player snapshot and settles only its own booking.
+For cross-build comparisons keep the same game id and vary `build`. Win and loss rates include the count and session total.
+
+The synthetic Pass check used the registered `pass@21` kitchen. Both the opening plan and a revised meal break
+produced the input sequence `board, open`, reached the evening and opened the next plan. A board edit includes
+asking the cooks about that change. An unsupported phase stops the run with the edition in the error.
+[The Glance desk control](../../../games/glance/test/desk-evidence.test.ts) covers legal gate positions,
+first-night copy and a scheduled call next to a real reply. Old checkouts without reply links cannot attribute
+keeper lines to the player. [The Two Voices timer control](../../../games/murmur/test/card-timing.test.ts)
+checks the active 64-second window and a full journal. The adapter reads the game’s own card, reading and gap rates.
+It assumes a visible page, automatic pace and a finished tutorial. With no timing reader, 0.15.0 and 0.16.0 use
+the card’s own span over 64 seconds. 0.2.1 uses five simulated minutes over 32 seconds. These older checkouts
+use 20 simulated minutes per second between cards.
 
 ## Adding a game
 
 Write `adapters/<game>.ts`. It must export `make(seed): GameAdapter`. Copy the pattern of an existing adapter:
 
 1. **Import the game read-only.** Use a dynamic import from a checkout path in an environment variable:
-   `await import(join(DIR, 'src/sim/x.ts'))`. Declare locally only the state and functions you use. Do not import the
+   `await import(sourceUrl(DIR, 'src/sim/x.ts'))`. Declare locally only the state and functions you use. Do not import the
    game's types, and do not edit the game's repository. This keeps the playtester typecheck independent of any game.
 2. **Show only what the screen shows.** `observe()` returns events judged from the player's side (valence −1..1,
    salience 0..1) and `features.pressure`. Never pass hidden numbers such as needs, trust or the true water level.
@@ -64,8 +85,9 @@ Write `adapters/<game>.ts`. It must export `make(seed): GameAdapter`. Copy the p
    - `chapter`: a coarse place in the game, used for quit points.
    - `outcome`: `win`, `loss` or `mixed` once the game is over.
    - `features.openLoop` and `loops`: what is visibly unfinished. The returner reads these.
-   - `answers` on events: the id prefixes of the inputs an event answers. Without it, any event with `by` answers
-     any recent input, and ignored mischief goes undetected.
+   - Give each reply the `requestId` received by `apply` using `answers: { requestId }`. Use `answers: { batch: [id1, id2] }`
+     only when a single visible reply covers several requests. An old prefix list acknowledges the oldest matching
+     press. Use `answers: false` for ambient lines. Otherwise a speaker’s line acknowledges one pending press.
 6. **Add edge actions.** `edgeActions()` lists what the screen allows but a sensible player would not try. Mark the
    ones whose point is to provoke `mischief: true`. Give an edge action an id of its own (the adapters add
    `:sport`), so that it never shares a record with the same plain input.
@@ -177,3 +199,28 @@ Run the synthetic clear/unclear screen controls with:
 ```fish
 npx vitest run --project playtester packages/playtester/test/clarity.test.ts
 ```
+
+## Paired sessions and timelines
+
+`compare` keeps the full-cohort comparison and reports paired changes separately (lab-sdbm).
+Pairing uses the persona and session seed. A returner must also match the original game seed
+and evening. Duplicate keys on either side exclude all affected sessions. The comparison gives
+matched and unmatched counts, including ambiguous matches, overall and by persona.
+Older summaries without `sessions` still support aggregate comparisons.
+
+`compareCohorts(before, after).paired` gives the mean within-pair change (later minus earlier)
+and counts of increases and decreases for each measure. For binary measures, the mean is a
+difference in proportions. The CLI prints net counts for these measures. No matches yields
+a null change. Repeated evenings can be correlated. These comparisons describe simulations only.
+
+`session timeline=<new.html>` writes one self-contained, read-only view of that session.
+The HTML contains elapsed times, input kinds, reply counts, the longest interval below
+0.45 engagement and how play ended. It omits the HF person, displayed text, request IDs
+and game state. A batched reply counts once. The final screen counts even if the session
+ends before another input. Older traces without attention positions show a question mark.
+A commitment, session cap or game ending never counts as a voluntary quit.
+
+The synthetic `ferry` adapter needs no game checkout. The example above shows 11 signals,
+11 replies, 8 notices and a 24-second lull. The crowd repeats the same wording as the
+reply. `test/timeline.test.ts` checks that only the attended event counts.
+`test/paired.test.ts` covers reordered sessions, duplicate seeds and unmatched outliers.

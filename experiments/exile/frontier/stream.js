@@ -1,0 +1,112 @@
+// Each ordered socket has a private reference snapshot. Deltas are computed
+// only AFTER projection, so another traveller's private changes cannot appear
+// even as paths. Movement never edits the reference. A new socket starts whole.
+import { project, motion, applyMotion } from './protocol.js';
+
+const plain=v=>v!==null&&typeof v==='object';
+const copy=value=>JSON.parse(JSON.stringify(value));
+// Undefined means unchanged. A scalar or [replacement] writes a value. An
+// empty array deletes a key. Other arrays contain [trimLeft,append] for the
+// rolling event ledger. An object describes edits to an object or fixed array.
+function diff(a,b,ledger=false){
+  if(a===b)return;
+  if(!plain(b))return b;
+  if(!plain(a)||Array.isArray(a)!==Array.isArray(b))return [b];
+  if(Array.isArray(b)){
+    if(ledger&&a.length&&b.length){
+      const n=a.findIndex(e=>e.seq===b[0].seq);
+      if(n>=0&&b.length>=a.length-n&&b[a.length-n-1].seq===a.at(-1).seq){
+        const suffix=b.slice(a.length-n);
+        return n||suffix.length?[n,suffix]:undefined;
+      }
+    }
+    if(a.length!==b.length)return [b];
+    let edits;
+    for(let i=0;i<b.length;i++){
+      // On the wire array holes are null. Object keys disappear instead.
+      const change=diff(a[i],b[i]??null);
+      if(change!==undefined)(edits??={})[i]=change;
+    }
+    return edits;
+  }
+  let edits;
+  for(const k of Object.keys(b)){
+    if(a[k]===b[k])continue;
+    const change=diff(a[k],b[k],k==='events');
+    if(change!==undefined)(edits??={})[k]=change;
+  }
+  for(const k of Object.keys(a)){
+    if(!Object.hasOwn(b,k)||b[k]===undefined)(edits??={})[k]=[];
+  }
+  return edits;
+}
+function patch(base,change,immutable=false){
+  if(!plain(change))return change;
+  if(Array.isArray(change))return change.length===1?change[0]:base.slice(change[0]).concat(change[1]);
+  if(immutable)base=Array.isArray(base)?base.slice():{...base};
+  for(const [k,v] of Object.entries(change)){
+    if(Array.isArray(v)&&!v.length)delete base[k];
+    else base[k]=patch(base[k],v,immutable);
+  }
+  return base;
+}
+function reducedRow(row,prior){
+  const [id,mask]=row;
+  if(!prior||prior[1]!==mask)return row;
+  const out=[id,0];
+  for(let b=1,i=2;b<=mask;b*=2){
+    if(!(mask&b))continue;
+    const value=row[i],old=prior[i++];
+    if(value===old||plain(value)&&JSON.stringify(value)===JSON.stringify(old))continue;
+    out[1]|=b;out.push(value);
+  }
+  return out[1]?out:null;
+}
+export function downlink(id){
+  let base=null,index=0;
+  const recent=new Map();
+  function state(w,force=false){
+    const next=project(w,id);
+    recent.clear();
+    if(force||!base){
+      base=copy(next);
+      return {type:'state',stamp:++index,world:base};
+    }
+    // Detach just the changed data from the live simulation. Earlier packets
+    // can still be in flight. Never write to any of their unchanged branches.
+    const update=copy(diff(base,next)??{});
+    base=patch(base,update,true);
+    return {type:'state',base:index,stamp:++index,update};
+  }
+  function frame(w){
+    const msg=motion(w,id),fresh=[];
+    for(const row of msg.rows){
+      const small=reducedRow(row,recent.get(row[0]));
+      if(small){
+        fresh.push(small);
+        recent.set(row[0],row.map(value=>plain(value)?copy(value):value));
+      }
+    }
+    msg.rows=fresh;msg.stamp=index;
+    return msg;
+  }
+  return {state,frame};
+}
+export function receiver(){
+  let base=null,index=0,world=null;
+  return packet=>{
+    if(packet.type==='frame'){
+      if(!world||packet.stamp!==index)return null;
+      applyMotion(world,packet);return world;
+    }
+    if(packet.type!=='state'&&packet.type!=='world')return null;
+    if(packet.world){
+      base=copy(packet.world);world=packet.world;
+    }else{
+      if(!packet.update||!base||packet.base!==index||packet.stamp!==index+1)return null;
+      base=patch(base,packet.update);world=copy(base);
+    }
+    index=packet.stamp;
+    return world;
+  };
+}

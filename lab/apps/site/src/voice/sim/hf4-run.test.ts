@@ -7,6 +7,8 @@ import type {
   RunSpec,
 } from '@adam0white/human-framework';
 import { expect, test } from 'vitest';
+import { MINUTES_PER_DAY } from './hf4-model.ts';
+import { voiceNapAudit } from './hf4-naps.ts';
 import {
   OLD_VOICE_SAVE,
   VOICE_HF4_EDITION,
@@ -15,6 +17,7 @@ import {
   VoiceRun,
 } from './hf4-run.ts';
 import { MINUTE, START, voiceContractPerson, voiceContractSpec } from './hf49-contract-fixture.mjs';
+import { TOWN_DEFAULTS } from './town.ts';
 
 function opening() {
   const spec = voiceContractSpec() as RunSpec;
@@ -82,6 +85,46 @@ const host: VoiceHost = {
     };
   },
 };
+
+test('the nap counter waits for the public host receipt, then survives a cold restore', () => {
+  const spec = voiceContractSpec() as RunSpec;
+  spec.host.edition = VOICE_HF4_EDITION;
+  spec.start += TOWN_DEFAULTS.ramadanFirstDay * MINUTES_PER_DAY * MINUTE;
+  const sleep = {
+    id: 'sleep',
+    label: 'sleep',
+    tags: ['sleep'],
+    norms: [],
+    demands: { effort: 0, focus: 0, mode: 'sleep' as const, requires: {} },
+  };
+  spec.definitions.actions = [...spec.definitions.actions, sleep];
+  const person = voiceContractPerson('halil', 'Halil', 'male') as PersonAuthoring;
+  person.state.body.sleepPressure = 0.95;
+  person.state.body.sleepDebtHours = 8;
+  const run = new VoiceRun(spec, [person]);
+  const [base] = offers();
+  if (!base) throw new Error('Missing test offer');
+  const nap: Offer = {
+    ...base,
+    ...sleep,
+    actionId: 'sleep',
+    expected: { ...base.expected, needs: { sleep: 0.8 } },
+  };
+  run.receive(spec.start, run.offerInputs('halil', [nap], spec.start));
+  expect(voiceNapAudit(run.events)).toMatchObject({ starts: 0, pending: 1 });
+  run.advance(spec.start, host);
+  expect(run.active.get('halil')?.offer.id).toBe('sleep');
+  const evidence = voiceNapAudit(run.events);
+  expect(evidence).toMatchObject({
+    starts: 1,
+    pending: 0,
+    matched: 1,
+    decisionDays: 1,
+    scores: { sleepCount: 1 },
+  });
+  const restored = VoiceRun.restore(JSON.parse(JSON.stringify(run.save())));
+  expect(voiceNapAudit(restored.events)).toEqual(evidence);
+});
 
 test('Voice public host keeps unresolved and active saves, conditional preview, and exact continuation', () => {
   const live = opening();

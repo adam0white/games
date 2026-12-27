@@ -4,7 +4,7 @@ import { createFrameworkHumanSide } from './human.ts';
 import { colonyHash, colonyState, replayColony } from './playtest.ts';
 
 it('keeps completion facts on the person and log without changing replay state', () => {
-  const game = new ColonyGame(DEFAULT_SEED, createFrameworkHumanSide, 9);
+  const game = new ColonyGame(DEFAULT_SEED, createFrameworkHumanSide);
   game.issue({ personId: 'yusuf', placeId: 'site' });
   const phases = new Set<string>();
   while (game.minute < 300) {
@@ -19,26 +19,26 @@ it('keeps completion facts on the person and log without changing replay state',
   expect(card?.human.outcome).toMatch(/I did more building work.*House/);
   expect(card?.classic.outcome).toMatch(/House/);
   expect(game.book.cards[0]?.human).not.toHaveProperty('outcome');
-  const replay = replayColony(game.seed, createFrameworkHumanSide, game.log, game.minute, 9);
+  const replay = replayColony(game.seed, createFrameworkHumanSide, game.log, game.minute);
   expect(replay.frame().cards).toEqual(game.frame().cards);
   expect(colonyHash(replay)).toBe(colonyHash(game));
   expect(Object.keys(colonyState(game))).not.toContain('receipts');
 });
 
 it('keeps a Home shelter request open and replays its current state', () => {
-  const game = new ColonyGame(DEFAULT_SEED, createFrameworkHumanSide, 9);
+  const game = new ColonyGame(DEFAULT_SEED, createFrameworkHumanSide);
   game.issue({ personId: 'idris', placeId: 'home-idris' });
   game.advance(180);
   const card = game.frame().cards[0];
   expect(card?.order.action).toBe('shelter');
   expect(card?.status).toBe('active');
   expect(card?.human.outcome).toBeUndefined();
-  const loaded = replayColony(game.seed, createFrameworkHumanSide, game.log, game.minute, 9);
+  const loaded = replayColony(game.seed, createFrameworkHumanSide, game.log, game.minute);
   expect(loaded.frame().cards).toEqual(game.frame().cards);
 });
 
 it('names store-room progress when building work completes', () => {
-  const game = new ColonyGame(DEFAULT_SEED, createFrameworkHumanSide, 9);
+  const game = new ColonyGame(DEFAULT_SEED, createFrameworkHumanSide);
   game.humanWorld.house.stage = 10;
   game.humanWorld.storeroom = 0;
   game.humanWorld.resources.timber = 100;

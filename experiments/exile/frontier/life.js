@@ -1,0 +1,310 @@
+// Chores, conversations, work sites and journeys. Helpers used by the HUD also
+// run on the host before it applies a change. The server never accepts a reward.
+import { carrierSpot, wayfarer } from './wayfarers.js';
+import { odaLamb } from './combat.js';
+import { saddleDistance } from './horse-path.js';
+import { appeal } from './errands.js';
+import { jayPrompt, orchardReport } from './nature-jays.js';
+import { atSea } from './tidewater.js';
+import { seaActions } from './navigation.js';
+import { nearStation, hallActions, nearbyDoors } from './vaults.js';
+import { hallAt, PLACES, WORKERS, BUILDINGS, bearing, blocked, distance, findSpace, geography, homeFor, inFootprint, roll, siteAt, clamp } from './valley.js';
+import { decide, entries, settlement } from './story/treaty.js';
+import { chargeNear, trailActions } from './sounder.js';
+import { CAST, cast, benefits, findClue } from './story/index.js';
+import { GOODS, WORKS, TECH, buildQuote, craft, debit, funds, formatGoods, gain, give, hand, knows, skill, wear, equipped } from './progress.js';
+import { HZ, busy, players, pass, fail, event, perform, rise, nightRun } from './mechanics.js';
+import { caravanAt, freightQuote, TRADE_SITES, encounter, residentSpot, requestHelp } from './economy.js';
+import { surveyActions } from './survey.js';
+import { trialGoal } from './challenges.js';
+
+// The longhouse uses indoor coordinates. Only its chest shares the camp's
+// household choices. Keep outdoor interactions on the physical map.
+const storySite=(w,p)=>hallAt(p.x)==='inn'&&nearStation(w.seed,p,'storage')?'camp':siteAt(p);
+export const context=(w,p)=>({orchard:orchardReport(w),activeContract:!!p.pact,day:w.day,season:w.season,site:storySite(w,p),bag:p.bag,tech:w.tech,
+  stats:p.stats,built:w.built,difficulty:w.difficulty,visited:p.visited,finds:p.finds});
+export const nearby=(w,p,id)=>{
+  if(hallAt(p.x))return id==='home'&&nearStation(w.seed,p,'storage');
+  const spot=id==='home'?homeFor(id):residentSpot(w,id);
+  return !!spot&&siteAt(p)===(spot.site||'camp')&&distance(p,spot)<=5.2;
+};
+const knownSites=new Set(Object.keys(PLACES));
+export function storyChoice(w,p,{npc,choice}){
+  if(!nearby(w,p,npc))return fail('Move closer to the speaker.');
+  const oldGen=p.story.generation,opening=p.story.opening;
+  const result=decide(w,p,npc,choice,context(w,p));
+  if(!result.ok)return result;
+  debit(p.bag,result.cost);give(p.bag,result.reward);
+  if(result.xp)gain(p,result.xp,'story');
+  if(Object.hasOwn(w.residents,npc)&&result.xp)encounter(w,p,npc,.3);
+  if(p.story.generation!==oldGen){
+    p.title=p.story.name;
+    p.look={...p.look,hair:(p.look.hair+3)%7,style:p.look.style==='braid'?'crop':'braid'};
+  }
+  if(!opening){
+    if(p.story.opening==='grain')w.market.camp.grain+=3;
+    if(p.story.opening==='cart')encounter(w,p,'mara',.7);
+  }
+  if(result.signal)event(w,result.signal.kind,p,result.signal.text,p.id);
+  if(result.ending)p.stats.charters++;
+  return result;
+}
+export function askResident(w,p,{npc,method,visit}){
+  if(!nearby(w,p,npc)||!Object.hasOwn(w.residents,npc))return fail('Move closer to the speaker.');
+  if((visit!==undefined||method==='pass')&&(!Number.isSafeInteger(visit)||appeal(w,p,npc)?.at!==visit))
+    return fail('That request has ended.');
+  const result=requestHelp(w,p,npc,method);
+  if(result.error)return fail(result.error);
+  event(w,'talk',p,'',p.id);return pass(result.message);
+}
+export function collectable(w,p,key){
+  const n=Number.isSafeInteger(key)&&geography(w.seed).nodes[key];
+  if(!n||distance(p,n)>(n.kind==='fish'?4.5:3.45)||(w.regrow[key]||0)>w.tick)return null;
+  return n;
+}
+const toolMatches=(p,k)=>k==='wood'&&hand(p).kind==='axe'||['iron','stone'].includes(k)&&hand(p).kind==='pick';
+export function gather(w,p,key){
+  const n=collectable(w,p,key);
+  if(!n)return fail('Move closer or find another patch.');
+  if(players(w).some(q=>q.work?.key===key))return fail('Someone is working here.');
+  const fast=toolMatches(p,n.kind),fish=n.kind==='fish',run=fish&&nightRun(w);
+  if(p.mounted)return fail('Dismount to work.');
+  if(p.stamina<5)return fail('Catch your breath.');
+  if(p.swimming&&!p.sailing)return fail('Stand on the bank or use a boat.');
+  p.stamina-=5;p.yaw=bearing(p,n);p.block=false;
+  let delay=fish?1.2+roll(w.seed,w.tick,n.key)*1.54:fast?.54:n.kind==='iron'?1.55:1.02;
+  // Set both deadlines at the cast. First light cannot shorten a live bite.
+  if(run)delay*=.65;
+  perform(w,p,fish?'fish':fast||['wood','stone','iron'].includes(n.kind)?'work':'gather',delay);
+  p.work={key,nibble:p.until,fast};
+  if(fish)p.until+=Math.round(HZ*(run||skill(p,'angler')||w.difficulty==='hearth'?2.8:1.44));
+  event(w,fish?'cast':'gather',p,'',p.id,{item:n.kind});
+  return pass(fish?'Wait for a tug, then reel in.':'');
+}
+function harvest(w,p,n){
+  const k=n.kind,fish=k==='fish',fast=p.work.fast;
+  const bonus=(skill(p,'glean')&&['grain','herb'].includes(k))||(skill(p,'mason')&&['iron','stone'].includes(k))||fish&&skill(p,'angler');
+  const amount=(GOODS[k].amount+Number(bonus)+benefits(p.story).harvest+(fast?2:0))*(fish&&w.built.boat?2:1);
+  if(fast)wear(p,'hand',1);
+  if(fish)p.stats.fish++;
+  p.stats.harvest++;p.work=null;p.until=w.tick;
+  w.regrow[n.key]=w.tick+Math.round((GOODS[k].days+(w.season==='winter'?1:0))*w.dayLength*.35);
+  give(p.bag,{[k]:amount});gain(p,fish?8:4,k);
+  event(w,'take',n,'+'+amount+' '+GOODS[k].name.toLowerCase(),p.id,{item:k,amount,key:n.key});
+  return pass();
+}
+export function reel(w,p){
+  const n=p.work&&collectable(w,p,p.work.key);
+  if(!n||n.kind!=='fish')return fail('Cast a line first.');
+  if(w.tick<p.work.nibble){p.work=null;p.until=w.tick;return fail('Too soon. Wait for the float to dip.');}
+  return harvest(w,p,n);
+}
+export function workStep(w,p){
+  if(!p.work)return;
+  const n=collectable(w,p,p.work.key);
+  if(!n){p.work=null;p.until=w.tick;return;}
+  if(n.kind==='fish'&&w.tick===p.work.nibble)event(w,'nibble',n,'Reel now!',p.id);
+  if(w.tick<p.until)return;
+  if(n.kind==='fish'){
+    event(w,'miss',n,'The trout slipped away. Cast again.',p.id);p.work=null;
+  }else harvest(w,p,n);
+}
+export function use(w,p,item){
+  if(!['bread','salve','meal','grain','herb'].includes(item)||!(p.bag[item]>0))return fail('None in your pack.');
+  const healing=item==='salve'?(skill(p,'healer')?69:44):item==='herb'?14:0;
+  if(healing?p.health>=100:p.hunger>=100&&p.warmth>=100)return fail(healing?'Already well.':'Already fed and warm.');
+  p.bag[item]--;
+  if(healing)p.health=Math.min(100,p.health+healing);
+  else{
+    p.hunger=Math.min(100,p.hunger+(item==='meal'?75:item==='bread'?40:12));
+    if(item==='meal')p.warmth=Math.min(100,p.warmth+50);
+  }
+  perform(w,p,'gather',.48);event(w,'eat',p,'',p.id);
+  return pass(GOODS[item].name+' used.');
+}
+export function tend(w,p,id){
+  const q=Object.hasOwn(w.players,id)&&w.players[id];
+  if(!q?.online||q===p||q.health>0||distance(p,q)>(skill(p,'healer')?6:3))return fail('Move to a fallen companion.');
+  rise(w,q,p);perform(w,p,'kneel',.88);return pass('Helped '+q.title+' up.');
+}
+export function build(w,p,id,rank){
+  const q=buildQuote(w,p,id),area=BUILDINGS.find(b=>b.build===id);
+  if(!q||siteAt(p)!==q.site)return fail('Visit the work site.');
+  if(q.rank!==rank||q.lock)return fail(q.lock||'The project changed. Check the new cost.');
+  if(!funds(p.bag,q.cost))return fail('Bring '+formatGoods(q.cost)+'.');
+  if(!area.passable&&q.rank===0&&players(w).some(q=>inFootprint(q.x,q.z,area,.6)))return fail('Leave the building site clear.');
+  if(id==='bridge'&&players(w).some(q=>Math.abs(q.x)<10&&Math.abs(q.z)<2))return fail('Clear the span before starting work.');
+  debit(p.bag,q.cost);w.built[id]++;
+  if(!area.passable)for(const b of [...w.herds,...w.enemies,...Object.values(w.players).map(q=>q.horse)]){
+    if(inFootprint(b.x,b.z,area,.65))Object.assign(b,findSpace(w,b.x,b.z,.65));
+  }
+  gain(p,16,'build');p.stats.build++;
+  perform(w,p,'work',1.14);event(w,'build',area,q.name+' · '+w.built[id],p.id);
+  return pass(q.name+' complete.');
+}
+export function research(w,p,id){
+  const tech=Object.hasOwn(TECH,id)&&TECH[id];
+  if(!tech||knows(w,id)||tech.parent&&!knows(w,tech.parent))return fail('Choose an available invention.');
+  if(!funds(p.bag,tech.cost))return fail('Gather '+formatGoods(tech.cost)+'.');
+  debit(p.bag,tech.cost);w.tech.push(id);gain(p,14,'study');p.stats.research++;
+  event(w,'idea',p,'New knowledge · '+tech.name,p.id);
+  return pass(tech.text);
+}
+export function repairCost(w,p,site,item){
+  if(!item||item.wear>=100)return null;
+  return {stone:1,coin:Math.max(1,Math.ceil((100-item.wear)/16)-(site==='camp'?w.built.forge:site==='mine'?2:0))};
+}
+export function repair(w,p,id,site){
+  const item=p.gear.find(g=>g.id===id),cost=repairCost(w,p,site,item);
+  if(!cost||!site||!TRADE_SITES.includes(site))return fail('Visit a workshop or market to repair worn gear.');
+  if(!funds(p.bag,cost))return fail('Bring '+formatGoods(cost)+'.');
+  debit(p.bag,cost);w.market[site].coin+=cost.coin;item.wear=100;
+  event(w,'build',p,'',p.id);return pass(item.name+' repaired.');
+}
+export function salvage(w,p,id){
+  const item=p.gear.find(g=>g.id===id);
+  if(!item||Object.values(p.worn).includes(id))return fail('Unequip the piece first.');
+  if(item.orb)return fail('A piece set with an orb cannot be dismantled.');
+  p.gear.splice(p.gear.indexOf(item),1);p.bag.stone++;
+  return pass(item.name+' dismantled. +1 stone.');
+}
+export function make(w,p,key){
+  const error=craft(w,p,key,nearStation(w.seed,p,'craft')?'camp':siteAt(p));
+  if(error)return fail(error);
+  event(w,'build',p,'',p.id);
+  return pass('Made '+(equipped(p,'hand')?.type===key?equipped(p,'hand').name:GOODS[key]?.name||'new equipment')+'.');
+}
+export function farmState(w){
+  if(!w.built.field)return null;
+  if(!w.crop)return {label:'Sow barley · 1 grain',action:'sow'};
+  if(w.crop.rooted)return {label:'Stand up the barley',action:'lift'};
+  if(w.crop.ready<=w.day)return {label:'Reap the field',action:'reap'};
+  if(!w.crop.tended)return {label:'Tend the field',action:'water'};
+  return {label:'Harvest on day '+w.crop.ready,action:''};
+}
+export function farm(w,p,id){
+  if(!id||siteAt(p)!=='camp'||farmState(w)?.action!==id)return fail('Check the field at camp.');
+  if(id==='sow'){
+    if(!p.bag.grain)return fail('You need seed grain.');
+    p.bag.grain--;
+    w.crop={tended:false,ready:w.day+(w.season==='winter'&&!knows(w,'garden')?3:2)};
+  }else if(id==='lift'){
+    w.crop.rooted=false;
+    w.crop.warded=true;
+    perform(w,p,'work',2.25);
+    event(w,'gather',p,p.title+' stood the barley up and lashed the stems.');
+    return pass('Crop saved. A low brace will hold until harvest.');
+  }else if(id==='water'){
+    w.crop.tended=true;w.crop.ready=Math.max(w.day+1,w.crop.ready-1);
+  }else{
+    const amount=(2+w.built.field*2+Number(w.crop.tended)*2)*(w.crop.tended&&skill(p,'orchard')?2:1);
+    w.crop=null;give(p.bag,{grain:amount});p.stats.harvest++;gain(p,11,'crop');
+    event(w,'take',p,'+'+amount+' barley',p.id,{item:'grain',amount});return pass();
+  }
+  perform(w,p,'work',1.08);event(w,'gather',p,'',p.id);
+  return pass(id==='sow'?'Seed sown.':'Field tended.');
+}
+export function shear(w,p,id){
+  const a=w.herds.find(a=>a.id===id);
+  if(a?.kind!=='sheep'||distance(a,p)>3.5||a.sheared>w.day||p.mounted)return fail('Find a woolly sheep on foot.');
+  a.sheared=w.day+3;p.bag.wool+=2;p.stats.harvest++;gain(p,6,'sheep');
+  perform(w,p,'gather',1);event(w,'shear',a,'+2 wool',p.id);return pass();
+}
+export function findCache(w,p,id){
+  if(!findClue(id)||siteAt(p)!==id||p.finds.includes(id)||distance(p,PLACES[id])>6)return fail('Inspect an unopened cache.');
+  p.finds.push(id);gain(p,13,'relic');
+  const loot={coin:3,glass:1};
+  give(p.bag,loot);event(w,'idea',p,formatGoods(loot),p.id);return pass(findClue(id));
+}
+export function danger(w,p){
+  return p.duel||chargeNear(w,p)||w.enemies.some(e=>e.health>0&&distance(p,e)<14)||w.tick-p.hitAt<3*HZ;
+}
+export function travelCost(w,p,to){
+  if(!knownSites.has(to)||!siteAt(p)||siteAt(p)===to||!p.visited.includes(to))return null;
+  const fare=skill(p,'guide')||p.story.opening==='cart'&&to==='camp'?0:1+Math.floor(distance(p,PLACES[to])/82);
+  return {coin:Math.max(0,fare-Number(equipped(p,'back')?.orb?.key==='almanac'))};
+}
+export function journey(w,p,id){
+  const cost=travelCost(w,p,id);
+  if(!cost)return fail('Travel between two discovered places.');
+  if(w.trial||danger(w,p)||p.swimming)return fail('Get clear of danger and finish the challenge first.');
+  if(!funds(p.bag,cost))return fail('Not enough crowns for the fare.');
+  const to=PLACES[id],target=findSpace(w,to.x-3,to.z+3,.68);
+  if(w.enemies.some(e=>e.health>0&&distance(target,e)<12))return fail('The road is unsafe just now.');
+  debit(p.bag,cost);w.market.camp.coin+=cost.coin;
+  Object.assign(p,target);p.yaw=bearing(p,to);p.speed=0;p.horse={x:target.x-1,z:target.z+1};p.horseDue=0;
+  event(w,'travel',p,'Arrived · '+to.name,p.id);return pass();
+}
+// The next shepherd's first conversation concerns a different flock.
+export function lambName(p,a){
+  if(!odaLamb(a)||p.story.generation!==1)return '';
+  const choice=p.story.ties?.oda?.first;
+  return choice===0?'Magistrate':choice===1?p.title:'';
+}
+export function interactions(w,p){
+  if(p.health<=0)return [{label:'Return to camp',kind:'rise'}];
+  if(p.work){
+    if(geography(w.seed).nodes[p.work.key]?.kind==='fish')return [{kind:'reel',label:w.tick>=p.work.nibble?'Reel in!':'Wait for a tug',ready:w.tick>=p.work.nibble}];
+    return [];
+  }
+  if(busy(w,p))return [];
+  const list=[];
+  const add=(action,point,priority=0)=>list.push({...action,point,rank:distance(p,point)-priority});
+  for(const q of players(w)){
+    if(q===p)continue;
+    if(q.health<=0&&distance(p,q)<=(skill(p,'healer')?6:3))add({kind:'tend',id:q.id,label:'Help '+q.title+' up'},q,24);
+    if(q.invite?.to===p.id&&q.invite.until>w.tick&&distance(p,q)<6)add({kind:'duel',id:q.id,label:'Accept bout · '+q.title},q,7);
+  }
+  if(atSea(p.x)){
+    seaActions(w,p,add);
+    return list.sort((a,b)=>a.rank-b.rank);
+  }
+  if(siteAt(p)==='harbour'&&!p.mounted&&!p.duel&&!w.trial)
+    add({kind:'passage',label:'Catch the packet · South Roads'},PLACES.harbour,3);
+  if(hallAt(p.x)){
+    hallActions(w,p,add);
+    return list.sort((a,b)=>a.rank-b.rank);
+  }
+  if(!p.mounted&&!p.duel&&!w.trial)nearbyDoors(w,p,add);
+  surveyActions(w,p,add);trailActions(w,p,add);
+  for(const c of w.carriers){
+    const pt=carrierSpot(w,c);
+    if(distance(p,pt)<=6)add({kind:'workshop',id:c.trade,label:'Meet '+wayfarer(w.seed,c.trade).name},pt,.4);
+  }
+  const small=jayPrompt(w,p);
+  if(small)add({kind:'orchard',id:small.id,label:small.label},small,9);
+  const offer=freightQuote(w,p);
+  if(offer)add({kind:'freight',...offer},caravanAt(w),1);
+  const trial=trialGoal(w,p);
+  if(trial?.action&&distance(p,PLACES[trial.site])<5.5)add({kind:'aid',action:trial.action,label:trial.label},PLACES[trial.site],17);
+  const site=siteAt(p);
+  if(site){
+    if(findClue(site)&&!p.finds.includes(site)&&distance(p,PLACES[site])<=6)add({kind:'cache',id:site,label:'Inspect the cache'},PLACES[site],5);
+    for(const n of WORKERS.concat(settlement(w).speakers)){
+      if(n.site!==site)continue;
+      const q=residentSpot(w,n.id);
+      if(distance(p,q)<=5.2){
+        const who=cast(p.story).find(a=>a.id===n.id)||n;
+        const mission=entries(w,p,context(w,p)).some(a=>a.npc===n.id&&!a.done);
+        const call=appeal(w,p,n.id);
+        add({kind:'talk',npc:n.id,topic:call?'assistance':null,label:call?who.name+' needs '+call.need.toLowerCase():'Talk to '+who.name},q,call?7:mission?5:1);
+      }
+    }
+    if(nearby(w,p,'home'))add({kind:'talk',npc:'home',label:'Open household chest'},homeFor('home'),.2);
+    if(site==='mill'&&knows(w,'waterwheel'))add({kind:'page',page:'mill',label:p.milling?.bread?'Collect flatbread':'Work the sluice'},PLACES.mill,1);
+    if(TRADE_SITES.includes(site))add({kind:'page',page:'market',label:'Trade at '+PLACES[site].name},PLACES[site],-5);
+    if(site==='camp'&&farmState(w)?.action&&distance(p,{x:-28,z:35})<5)add({kind:'farm',id:farmState(w).action,label:farmState(w).label},{x:-28,z:35},1);
+    if(site==='camp')add({kind:'page',page:'camp',label:'Manage camp'},PLACES.camp,-3);
+  }
+  if(!p.mounted){
+    for(const n of geography(w.seed).near(p.x,p.z,4.5)){
+      if(collectable(w,p,n.key))add({kind:'gather',key:n.key,label:n.kind==='fish'&&nightRun(w)?'Cast into the run':GOODS[n.kind].verb},n,.35);
+    }
+    for(const a of w.herds)if(a.kind==='sheep'&&distance(a,p)<=3.5&&a.sheared<=w.day){
+      const name=lambName(p,a);
+      add({kind:'shear',id:a.id,label:name?'Shear lamb · '+name:'Shear sheep'},a,2);
+    }
+    if(distance(p,p.horse)<=saddleDistance)add({kind:'mount',label:'Mount horse'},p.horse,-.8);
+  }else add({kind:'mount',label:'Dismount'},p,-8);
+  return list.sort((a,b)=>a.rank-b.rank);
+}

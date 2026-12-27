@@ -1,8 +1,8 @@
 /**
  * Release workflow for the lab (adam0white/games, folder lab/; moved from human-framework on 2026-12-15):
  * require HEAD to equal fetched origin/main, regardless of local branch, and a successful `lab-ci` check belonging to
- * the Lab workflow's run on main for that SHA (for the newest commit that touched lab/; a push run or a workflow_dispatch run). Wait up to 15 minutes for pending CI;
- * fail closed on missing/failed/unavailable CI unless --full-check enables local checks.
+ * the Lab workflow's run on main for that SHA (for the newest commit that touched lab/; a push run or a workflow_dispatch run). Wait up to 30 minutes for pending CI;
+ * fail closed on missing/failed/unavailable CI except for a local --dry-run --full-check rehearsal.
  * Build and deploy only from a fresh detached temporary worktree of that exact SHA,
  * installed with pnpm install --frozen-lockfile; always remove it afterwards. Local checkout edits are excluded.
  * --dry-run uses the same guards, install, build and cleanup; --trust-ci is a legacy alias.
@@ -27,6 +27,9 @@ const run = (cmd: string, args: string[], quiet = false, timeout?: number, cwd =
   }) ?? '';
 const git = (...args: string[]) => run('git', args, true).trim();
 
+const pinned = readFileSync(join(root, '.node-version'), 'utf8').trim();
+if (process.versions.node !== pinned)
+  throw new Error(`Delivery needs Node ${pinned}, got ${process.versions.node}`);
 const dryRun = process.argv.includes('--dry-run');
 const fullCheck = process.argv.includes('--full-check');
 const legacyWrangler = process.argv.includes('--wrangler');
@@ -69,7 +72,7 @@ const apiPages = (endpoint: string): Record<string, unknown>[] => {
 const pending = new Set(['queued', 'in_progress', 'waiting', 'requested', 'pending']);
 let trustedCiUrl: string | undefined;
 try {
-  const deadline = Date.now() + 15 * 60_000;
+  const deadline = Date.now() + 30 * 60_000;
   while (!trustedCiUrl) {
     const runs = apiPages(`repos/adam0white/games/actions/runs?head_sha=${checked}&per_page=100`).flatMap(
       (page) => {
@@ -119,15 +122,18 @@ try {
       throw new Error(`Missing or invalid ci check for CI workflow on ${commit}`);
     console.log(`Waiting for CI for ${commit}: ${latestCi?.status ?? workflow.status}`);
     const remaining = deadline - Date.now();
-    if (remaining <= 0) throw new Error(`Timed out after 15 minutes waiting for CI for ${commit}`);
+    if (remaining <= 0) throw new Error(`Timed out after 30 minutes waiting for CI for ${commit}`);
     await new Promise((resolve) => setTimeout(resolve, Math.min(15_000, remaining)));
   }
 } catch (error) {
-  if (!fullCheck) {
+  if (!dryRun || !fullCheck) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Cannot deploy without successful CI: ${reason}. Use --full-check to run local checks.`, {
-      cause: error,
-    });
+    throw new Error(
+      `Cannot deploy without successful CI: ${reason}. Only --dry-run --full-check permits a local rehearsal.`,
+      {
+        cause: error,
+      },
+    );
   }
   console.warn('Could not trust CI; --full-check enabled local checks.', error);
 }
@@ -184,9 +190,25 @@ try {
     let frameOptions: string | null = null;
     for (let attempt = 0; attempt < 10 && live !== commit; attempt++) {
       if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 3000));
-      const response = await fetch('https://human.adamwhite.work/lab/release.json', { cache: 'no-store' });
-      frameOptions = response.headers.get('x-frame-options');
-      live = ((await response.json()) as { commit: string }).commit;
+      try {
+        const response = await fetch('https://human.adamwhite.work/lab/release.json', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8_000),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const manifest: unknown = await response.json();
+        if (
+          !manifest ||
+          typeof manifest !== 'object' ||
+          !('commit' in manifest) ||
+          typeof manifest.commit !== 'string'
+        )
+          throw new Error('Missing release commit');
+        live = manifest.commit;
+        frameOptions = response.headers.get('x-frame-options');
+      } catch (error) {
+        console.warn('Release verification attempt failed', attempt + 1, error);
+      }
     }
     if (live !== commit) throw new Error(`Live commit ${live} != ${commit}`);
     // apps/site/public/_headers sets this on every path. Its absence means the upload dropped the header rules.

@@ -4,9 +4,9 @@ import {
   canonicalPersona,
   type LifePreparation,
   lifeAdmission,
+  matchesLifePreparation,
   type PersonaEnvelope,
   portablePersonRole,
-  preparePersonaLife,
   validatePersona,
 } from '@adam0white/lab-client';
 import { CAST, type CastState, freshCast, roleOf } from './canonical-cast.ts';
@@ -41,7 +41,8 @@ export async function prepareCastChapter(inputs: LifePreparation[], seed: number
       !cast ||
       parent.terminal ||
       parent.castRevision !== cast.revision ||
-      !same(preparePersonaLife(parent, input.clockMs).life, input.life)
+      !same(parent, input.parent) ||
+      !matchesLifePreparation(input)
     )
       throw new Error('The retained person or captured life clock conflicts with this opening.');
     if (

@@ -17,8 +17,24 @@ import {
   STOREROOM_STAGES,
   STORM_END,
   type VillagerId,
+  villagerById,
   weatherAt,
 } from './world-types.ts';
+
+/** Destinations available to this villager in the order menu and in a comparison. */
+export function placesFor(id: VillagerId, rules = 7): PlaceId[] {
+  const home = villagerById(id)?.home ?? 'home-yusuf';
+  return [
+    'site',
+    'forest',
+    'cedar',
+    'field',
+    'well',
+    'kitchen',
+    'masjid',
+    rules >= 8 && home === 'wellhouse' ? 'home-idris' : home,
+  ];
+}
 
 export const PLAYER_VOICE = 'player';
 

@@ -12,6 +12,7 @@ it('drains a bounded concurrent backlog and retries only failed payloads', () =>
     for (const file of [
       'lab-inbox.ts',
       'lab-inbox-linked.ts',
+      'lab-inbox-cache.ts',
       'lab-inbox-persona.ts',
       'lab-inbox-suggest.ts',
       'lab-wai-budget.ts',
@@ -127,6 +128,16 @@ it('drains a bounded concurrent backlog and retries only failed payloads', () =>
     expect(
       JSON.parse(readFileSync(join(root, `.lab-inbox/linked-index-${day}.json`), 'utf8')).records,
     ).toHaveLength(26);
+    const preview = (cached: number, pending: number, failed: number) => {
+      const before = calls();
+      expect(JSON.parse(run('--preview'))).toEqual({
+        days: [{ day, cached, pending, failed }],
+        invalidReceipts: 0,
+      });
+      expect(calls()).toEqual(before);
+      expect(readFileSync(join(root, '.lab-inbox/index.html'), 'utf8')).toContain('Lab inbox');
+    };
+    preview(3, 25, 0);
     writeFileSync(join(root, 'calls'), '');
     const first = run();
     expect(first).toContain('2 legacy runs (1 new)');
@@ -144,6 +155,7 @@ it('drains a bounded concurrent backlog and retries only failed payloads', () =>
       starts.every((call) => call.file.endsWith('.partial') && call.timeout > 0 && call.timeout <= 10000),
     ).toBe(true);
     expect(first).toContain('1 pending');
+    preview(27, 0, 1);
     expect(
       JSON.parse(readFileSync(join(root, `.lab-inbox/linked-index-${day}.json`), 'utf8')).records,
     ).toHaveLength(26);
@@ -153,6 +165,7 @@ it('drains a bounded concurrent backlog and retries only failed payloads', () =>
         JSON.parse(readFileSync(join(root, `.lab-inbox/linked/${player}-${record.id}.json`), 'utf8')).data,
       ).toBe('received');
     expect(run()).toContain('0 pending');
+    preview(28, 0, 0);
     const allStarts = calls().filter((call) => call.type === 'start');
     expect(allStarts.filter((call) => call.key === records[0]?.key)).toHaveLength(2);
     expect(allStarts.filter((call) => call.key === records[1]?.key)).toHaveLength(2);

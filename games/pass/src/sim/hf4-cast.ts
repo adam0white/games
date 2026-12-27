@@ -4,8 +4,8 @@ import {
   canonicalPersona,
   type LifePreparation,
   lifeAdmission,
+  matchesLifePreparation,
   portablePersonRole,
-  preparePersonaLife,
   validatePersona,
 } from '@adam0white/lab-client';
 import { AUTHORITY, CAST, digest, type KitchenChapter, keyOf } from './cast-chapter.ts';
@@ -29,7 +29,8 @@ export async function prepareHF4KitchenChapter(
       !cast ||
       parent.terminal ||
       parent.castRevision !== cast.revision ||
-      !same(preparePersonaLife(parent, input.clockMs).life, input.life)
+      !same(parent, input.parent) ||
+      !matchesLifePreparation(input)
     )
       throw new Error('The saved person does not match this kitchen opening. Keep the source file.');
     if (!cast.games.includes(parent.source.game) || parent.transfer.castPassport !== 'hf-portable-person/2')
