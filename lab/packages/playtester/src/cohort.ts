@@ -9,10 +9,12 @@
 import type { GameAdapter } from './adapter.ts';
 import { type ClarityFinding, clarityReport } from './clarity.ts';
 import { type Edge, findEdges, type PlayedSession } from './edges.ts';
+import { measureSession, type SessionMeasures } from './paired.ts';
 import { PERSONAS, type Persona } from './persona.ts';
 import { readSession } from './reading.ts';
+import { acted, shownScreens } from './replies.ts';
 import { type DaysTrace, playDays } from './returner.ts';
-import { playSession, type SessionTrace } from './session.ts';
+import { checkMinuteCap, playSession, type SessionTrace } from './session.ts';
 
 export interface CohortSpec {
   /** Game name and a build label (a commit, a version) for the summary. */
@@ -63,6 +65,8 @@ export interface CohortSummary {
   build: string;
   seeds: number[];
   personas: PersonaSummary[];
+  /** Absent from older aggregate-only summaries. */
+  sessions?: SessionMeasures[];
   /** Bored moments by chapter, over every session. */
   boredAt: Record<string, number>;
   /** Frustrated moments by what caused them (numbers stripped), top ten. */
@@ -106,7 +110,10 @@ const chapterAt = (tr: SessionTrace, t: number) => {
 
 /** Play the cohort and summarise it. */
 export function runCohort(spec: CohortSpec): Cohort {
+  if (!spec.seeds.length) throw new Error('A cohort needs at least one seed');
+  checkMinuteCap(spec.maxMinutes);
   const personas = spec.personas ?? (Object.values(PERSONAS) as Persona[]);
+  if (!personas.length) throw new Error('A cohort needs at least one persona');
   const played: PlayedSession[] = [];
   const days: DaysTrace[] = [];
   const opts = spec.maxMinutes ? { maxMinutes: spec.maxMinutes } : {};
@@ -129,19 +136,24 @@ export function summarise(
   played: readonly PlayedSession[],
   days: readonly DaysTrace[] = [],
 ): CohortSummary {
-  const boredAt: Record<string, number> = {};
-  const frustratedBy: Record<string, number> = {};
-  const rewardedBy: Record<string, number> = {};
+  const boredAt: Record<string, number> = Object.create(null);
+  const frustratedBy: Record<string, number> = Object.create(null);
+  const rewardedBy: Record<string, number> = Object.create(null);
   const out: PersonaSummary[] = [];
+  const sessions: SessionMeasures[] = [];
+  const returns = new Map<SessionTrace, { gameSeed: number; evening: number }>();
+  for (const series of days)
+    for (const [evening, trace] of series.sessions.entries())
+      returns.set(trace, { gameSeed: series.seed, evening });
   for (const persona of personas) {
     const mine = played.filter((x) => x.persona.id === persona.id).map((x) => x.trace);
     if (mine.length === 0) continue;
     const readings = mine.map((tr) => readSession(tr));
     const ended: PersonaSummary['ended'] = { quit: 0, agenda: 0, 'game-over': 0, 'time-limit': 0 };
-    const outcomes: Record<string, number> = {};
-    const quitAt: Record<string, number> = {};
-    const endedAt: Record<string, number> = {};
-    const inputs: Record<string, number> = {};
+    const outcomes: Record<string, number> = Object.create(null);
+    const quitAt: Record<string, number> = Object.create(null);
+    const endedAt: Record<string, number> = Object.create(null);
+    const inputs: Record<string, number> = Object.create(null);
     let inputBeats = 0;
     let edgeBeats = 0;
     let lullWhere = { s: -1, where: '' };
@@ -151,20 +163,24 @@ export function summarise(
       bump(endedAt, tr.final.chapter);
       if (tr.ended.reason === 'quit') bump(quitAt, tr.final.chapter);
       for (const b of tr.beats) {
-        if (b.choice !== 'wait') {
+        if (acted(b)) {
           inputBeats += 1;
           bump(inputs, b.kind);
           if (b.edge) edgeBeats += 1;
         }
-        for (const e of b.shown) if (e.v >= 0.45) bump(rewardedBy, e.k);
+      }
+      for (const screen of shownScreens(tr)) {
+        for (const e of screen.shown) if (e.v >= 0.45) bump(rewardedBy, e.k);
       }
       for (const m of tr.moments) {
         if (m.kind === 'bored') bump(boredAt, chapterAt(tr, m.t));
         if (m.kind === 'frustrated') bump(frustratedBy, m.text.replace(/\d+/g, '#').slice(0, 90));
       }
       const r = readings[i];
+      const series = returns.get(tr);
+      if (r) sessions.push(measureSession(tr, r, series?.gameSeed, series?.evening));
       if (r && r.longestLull.seconds > lullWhere.s)
-        lullWhere = { s: r.longestLull.seconds, where: chapterAt(tr, lullStart(tr, r.longestLull.from)) };
+        lullWhere = { s: r.longestLull.seconds, where: chapterAt(tr, r.longestLull.startSecond) };
     }
     for (const k of Object.keys(inputs)) inputs[k] = round2((inputs[k] ?? 0) / Math.max(1, inputBeats));
     const mins = readings.map((r) => r.minutes);
@@ -199,7 +215,7 @@ export function summarise(
       );
     const mineDays = days.filter((d) => d.persona === persona.id);
     if (mineDays.length > 0) {
-      const why: Record<string, number> = {};
+      const why: Record<string, number> = Object.create(null);
       let evenings = 0;
       let possible = 0;
       for (const d of mineDays) {
@@ -218,6 +234,7 @@ export function summarise(
     build: spec.build,
     seeds: [...spec.seeds],
     personas: out,
+    sessions,
     boredAt: sortRecord(boredAt),
     frustratedBy: sortRecord(frustratedBy, 10),
     rewardedBy: sortRecord(rewardedBy),
@@ -225,8 +242,4 @@ export function summarise(
     clarity: clarityReport(played.map((x) => x.trace)),
     note: 'Edge labels are rules written down (edges.ts), not judgements; every number is a playtesting premise, not an estimate of real players.',
   };
-}
-
-function lullStart(tr: SessionTrace, clock: string): number {
-  return tr.beats.find((b) => b.clock === clock)?.t ?? 0;
 }

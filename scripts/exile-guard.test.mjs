@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorld, addPlayer, tick, command, restore } from '../experiments/exile/frontier/simulation.js';
+import { bearing, distance, depth, blocked, GRAIN_CART, PLACES } from '../experiments/exile/frontier/valley.js';
+import { spawnFoe } from '../experiments/exile/frontier/combat.js';
+import { canThrow, warning } from '../experiments/exile/frontier/defence.js';
+import { makeGear } from '../experiments/exile/frontier/progress.js';
+import { HZ } from '../experiments/exile/frontier/mechanics.js';
+
+function run(w,n,input={}){
+  for(let i=0;i<n;i++)tick(w,{p1:input});
+}
+function faceOff(){
+  const w=createWorld({seed:42,difficulty:'road'}),p=addPlayer(w,'p1');
+  w.enemies=[];
+  for(let x=-124;x<105;x+=3){
+    const z=63;
+    if(distance({x,z},PLACES.camp)<25||blocked(w,x,z,3)||depth(w,x,z)>.1)continue;
+    Object.assign(p,{x,z,yaw:0});
+    const e=spawnFoe(w,'captain',x,z-1.9);
+    e.cooldown=0;tick(w);
+    assert.equal(e.attack?.paired,true);
+    assert.equal(warning(w,p).title,'Two swings');
+    return {w,p,e};
+  }
+  assert.fail('No open road for the encounter');
+}
+test('A declared pair of swings lands twice, a timed parry interrupts it, wrong bearing fails',()=>{
+  const stand=faceOff(),parry=faceOff(),back=faceOff(),late=faceOff();
+  for(const trial of [stand,parry,back,late]){
+    const {w,p,e}=trial;
+    const impact=e.attack.at;
+    run(w,impact-w.tick-3);
+    if(trial===back)p.yaw=Math.PI;
+    const hold={block:true,yaw:p.yaw};
+    run(w,3,trial===stand||trial===late?{}:hold);
+    if(trial===parry){
+      assert.ok(p.counterUntil>w.tick);
+      assert.equal(e.motion,'hit');
+      assert.ok(!e.attack);
+      assert.equal(p.health,100);
+      assert.equal(command(w,p.id,{kind:'strike',yaw:0}).ok,true);
+      run(w,12);
+      assert.ok(e.max-e.health>18);
+      continue;
+    }
+    assert.equal(e.attack?.returning,true);
+    assert.equal(warning(w,p).title,'Backswing');
+    const hp=p.health;
+    assert.ok(hp<100);
+    const copy=restore(JSON.stringify(w));
+    const extra=e.attack.at-w.tick;
+    run(w,extra,trial===stand?{}:hold);
+    run(copy,extra,trial===stand?{}:hold);
+    assert.equal(JSON.stringify(w),JSON.stringify(copy));
+    if(trial===late)assert.equal(p.health,hp);
+    else assert.ok(p.health<hp);
+  }
+  assert.equal(stand.p.health,back.p.health);
+});
+test('Captains expose their flank while guarding. Axes break guard from the front',()=>{
+  const taken=[];
+  for(const kind of ['sword','flank','axe']){
+    const {w,p,e}=faceOff();
+    run(w,e.attack.at-w.tick);
+    run(w,e.until-w.tick);
+    assert.ok(e.block);
+    // The captain held the bearing at the start of the guard.
+    if(kind==='axe')p.worn.hand=makeGear(w,p,'axe','camp').id;
+    if(kind==='flank'){p.z=e.z-1.9;p.yaw=Math.PI;}
+    assert.ok(command(w,p.id,{kind:'strike',yaw:p.yaw}).ok);
+    run(w,p.attack.at-w.tick);
+    taken.push(e.max-e.health);
+    if(kind==='axe')assert.ok(!e.block);
+  }
+  assert.ok(taken[0]<taken[1],taken.toString());
+  assert.ok(taken[1]<=taken[2],taken.toString());
+});
+function throwLane(seed=7){
+  const w=createWorld({seed,difficulty:'road'}),p=addPlayer(w,'p1');
+  w.enemies=[];
+  assert.ok(command(w,p.id,{kind:'trial',id:'raid'}).ok);
+  w.trial.wave=1;w.trial.next=0;
+  const at=(angle,r)=>({x:GRAIN_CART.x+Math.sin(angle)*r,z:GRAIN_CART.z-Math.cos(angle)*r});
+  for(let i=0;i<32;i++){
+    const a=i*Math.PI/16,post=at(a,2.23),start=at(a,8.1);
+    if(blocked(w,post.x,post.z,.39)||blocked(w,start.x,start.z,.6)||!canThrow(w,start))continue;
+    const e=spawnFoe(w,'raider',start.x,start.z,true);
+    Object.assign(e,{torch:true,cooldown:0});
+    Object.assign(p,post,{yaw:a});
+    tick(w);
+    assert.ok(e.brand&&e.attack?.target==='fire');
+    run(w,e.attack.at-w.tick);
+    const brand=w.shots.find(s=>s.brand);
+    assert.ok(brand);
+    assert.equal(brand.born,w.tick);
+    return {w,p,e,brand};
+  }
+  assert.fail('Could not throw on seed '+seed);
+}
+test('A real cart, a thrown brand and opposing controls survive an in-flight save',()=>{
+  for(const seed of [7,11,74]){
+    for(const action of ['shield','away','hammer','idle']){
+      const {w,p,e,brand}=throwLane(seed);
+      if(action==='hammer')p.worn.hand=makeGear(w,p,'hammer','camp').id;
+      p.yaw=bearing(p,e)+(action==='away'?Math.PI:0);
+      const input={yaw:p.yaw,block:action!=='idle'};
+      run(w,2,input);
+      const saved=restore(JSON.stringify(w));
+      run(w,HZ,input);run(saved,HZ,input);
+      assert.equal(JSON.stringify(w),JSON.stringify(saved));
+      assert.ok(!w.shots.some(s=>s.id===brand.id));
+      assert.equal(w.events.some(e=>e.kind==='catch'),action==='shield');
+      if(action==='shield'){
+        assert.equal(w.trial.integrity,100);
+        assert.equal(p.health,100);assert.equal(w.fires.length,0);
+        assert.ok(w.trial.points.p1>=3);
+      }else assert.ok(w.trial.integrity<100||p.health<100);
+    }
+  }
+});
+test('The last airborne torch still matters even after the bearer falls',()=>{
+  const {w,p,e}=throwLane();
+  e.health=0;p.x=PLACES.camp.x-5;p.z=PLACES.camp.z;
+  w.trial.wave=3;w.trial.integrity=4;
+  tick(w);
+  assert.ok(w.trial,'Do not pay a victory while the brand is still in flight.');
+  run(w,HZ*2);
+  assert.ok(!w.trial);
+  assert.equal(p.lastTrial?.won,false);
+  assert.equal(p.stats.wins,0);
+  assert.equal(w.fires.length,0);
+});

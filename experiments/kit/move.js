@@ -46,6 +46,7 @@ export const isNew = origin => origin === NEW;
 
 /** Keys that never travel, in either mode. */
 export const NEVER = [
+  /^exile:field-album:/, /^exile:alder:lastParty$/, // private photos and this browser's party reminder
   /feedback-name/i, // a name typed for feedback travels only when it lives in a game's own save
   /^notes\.k$/, // the tester link for the notes page, which the new address does not serve
   /^kit:move:/, /^kit:moved-notice:/, // this module's own markers

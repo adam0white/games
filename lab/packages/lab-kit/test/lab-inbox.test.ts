@@ -163,6 +163,7 @@ function inboxFixture(
   mkdirSync(join(root, '.lab-inbox/runs'), { recursive: true });
   for (const file of [
     'lab-inbox.ts',
+    'lab-inbox-cache.ts',
     'lab-inbox-suggest.ts',
     'lab-inbox-linked.ts',
     'lab-inbox-persona.ts',
@@ -199,7 +200,7 @@ function inboxFixture(
   const dispatchFile = join(root, 'dispatch.json');
   const runs = ['one', 'two'].map((id) => ({
     id,
-    key: `runs/${date}/${id}`,
+    key: `runs/${date}/${id}.json.gz`,
     game: 'test',
     hour: `${date}T12`,
   }));
@@ -207,7 +208,7 @@ function inboxFixture(
   for (const run of runs)
     writeFileSync(
       join(root, `.lab-inbox/runs/${run.id}.json`),
-      JSON.stringify({ note, who: 'agent name', run: {} }),
+      JSON.stringify({ v: 1, game: run.game, note, who: 'agent name', run: {} }),
     );
   const preload = `
     import child from 'node:child_process';

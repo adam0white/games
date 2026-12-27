@@ -36,6 +36,7 @@ interface Locator {
   filter(options: { visible: boolean }): Locator;
   count(): Promise<number>;
   click(options: { timeout: number }): Promise<void>;
+  tap(options: { timeout: number }): Promise<void>;
   fill(text: string, options: { timeout: number }): Promise<void>;
   selectOption(option: { label: string } | { value: string }, options: { timeout: number }): Promise<unknown>;
   innerText(options: { timeout: number }): Promise<string>;
@@ -249,7 +250,8 @@ async function main() {
       const target = locator;
       if (!(await target.count()) || !(await target.isEnabled())) return false;
       try {
-        await target.click({ timeout: 1500 });
+        if (phone) await target.tap({ timeout: 1500 });
+        else await target.click({ timeout: 1500 });
         return true;
       } catch {
         // A moving or partly covered control (re-laid-out scene cards, a sticky footer) fails

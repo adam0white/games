@@ -24,8 +24,8 @@
  * An edge seen in several sessions gets one label, by majority (ties close), with both counts in the detail.
  */
 
-import { answers } from './adapter.ts';
 import type { Persona } from './persona.ts';
+import { acted, answeredInputs, shownScreens } from './replies.ts';
 import type { Beat, SessionTrace } from './session.ts';
 import { STYLE_DEFAULTS } from './style.ts';
 
@@ -72,19 +72,15 @@ export interface PlayedSession {
 
 type Finding = Omit<Edge, 'sessions' | 'personas'>;
 
-const rewardsOf = (b: Beat) => b.shown.filter((e) => e.v >= EDGE_DEFAULTS.reward).length;
+function rewardsOf(trace: SessionTrace): number {
+  let count = 0;
+  for (const screen of shownScreens(trace))
+    for (const event of screen.shown) if (event.v >= EDGE_DEFAULTS.reward) count++;
+  return count;
+}
 const minutesOf = (tr: SessionTrace) => Math.max(1 / 60, tr.ended.t / 60);
 const round2 = (x: number) => Math.round(x * 100) / 100;
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
-
-/** Whether the game answered the input at beat `i` within the window. */
-function answeredAt(beats: readonly Beat[], i: number): boolean {
-  const W = STYLE_DEFAULTS.window;
-  const id = beats[i]?.choice ?? '';
-  for (let j = i + 1; j <= i + W && j < beats.length; j++)
-    if (beats[j]?.shown.some((e) => answers(e.a, id))) return true;
-  return false;
-}
 
 /** Find the edges a set of sessions reached (see SCOPE). */
 export function findEdges(played: readonly PlayedSession[]): Edge[] {
@@ -103,21 +99,26 @@ export function findEdges(played: readonly PlayedSession[]): Edge[] {
     g.first[f.label] ??= f;
     groups.set(key, g);
   };
+  const sessions = played.map(({ persona, trace }) => ({
+    persona,
+    trace,
+    answered: answeredInputs(trace, W * persona.beatSeconds),
+    rewards: rewardsOf(trace),
+  }));
   const all = played.map((x) => x.trace);
   const totalMinutes = all.reduce((s, tr) => s + minutesOf(tr), 0);
-  const cohortRate =
-    all.reduce((s, tr) => s + tr.beats.reduce((n, b) => n + rewardsOf(b), 0), 0) / totalMinutes;
+  const cohortRate = sessions.reduce((sum, s) => sum + s.rewards, 0) / Math.max(1 / 60, totalMinutes);
   const cohortEngagement = mean(all.flatMap((tr) => tr.beats.map((b) => b.engagement)));
   const lossCount = all.filter((tr) => tr.final.outcome === 'loss').length;
   const lossRate = lossCount / Math.max(1, all.length);
 
-  for (const { persona, trace } of played) {
+  for (const { persona, trace, answered: responses, rewards } of sessions) {
     const beats = trace.beats;
-    const idx = beats.flatMap((b, i) => (b.choice === 'wait' ? [] : [i]));
+    const idx = beats.flatMap((b, i) => (acted(b) ? [i] : []));
     const inputs = idx.map((i) => beats[i] as Beat);
     const bored = trace.moments.some((m) => m.kind === 'bored');
     const engagement = mean(beats.map((b) => b.engagement));
-    const rate = beats.reduce((n, b) => n + rewardsOf(b), 0) / minutesOf(trace);
+    const rate = rewards / minutesOf(trace);
     const choice = mean(inputs.map((b) => b.offered)) >= 2;
 
     // Dominant strategy.
@@ -159,13 +160,17 @@ export function findEdges(played: readonly PlayedSession[]): Edge[] {
         i = j;
       }
       let alt = { len: 0, from: 0, to: 0, ids: '' };
-      for (let i = 0; i + 1 < inputs.length; i++) {
-        const a = inputs[i]?.choice;
-        const b = inputs[i + 1]?.choice;
-        if (a === b) continue;
-        let j = i + 2;
-        while (j < inputs.length && inputs[j]?.choice === ((j - i) % 2 === 0 ? a : b)) j++;
-        if (j - i > alt.len) alt = { len: j - i, from: i, to: j, ids: `${a} / ${b}` };
+      let from = 0;
+      for (let i = 1; i < inputs.length; i++) {
+        const current = inputs[i]?.choice;
+        if (current === inputs[i - 1]?.choice) {
+          from = i;
+          continue;
+        }
+        if (i - from >= 2 && current !== inputs[i - 2]?.choice) from = i - 1;
+        const len = i + 1 - from;
+        if (len > alt.len)
+          alt = { len, from, to: i + 1, ids: `${inputs[from]?.choice} / ${inputs[from + 1]?.choice}` };
       }
       const loop = run.len >= E.loopRun ? run : alt.len >= 2 * E.loopRun ? alt : undefined;
       if (loop) {
@@ -175,7 +180,7 @@ export function findEdges(played: readonly PlayedSession[]): Edge[] {
         const endT = (beats[segIdx[segIdx.length - 1] ?? 0]?.t ?? 0) + W * persona.beatSeconds;
         const before = new Set<string>();
         const during = new Set<string>();
-        for (const b of beats)
+        for (const b of shownScreens(trace))
           for (const e of b.shown)
             if (e.v >= E.reward) {
               if (b.t < startT) before.add(e.k);
@@ -183,7 +188,7 @@ export function findEdges(played: readonly PlayedSession[]): Edge[] {
             }
         const e0 = beats[segIdx[0] ?? 0]?.engagement ?? 0;
         const e1 = beats[segIdx[segIdx.length - 1] ?? 0]?.engagement ?? 0;
-        const answered = segIdx.filter((i) => answeredAt(beats, i)).length / Math.max(1, segIdx.length);
+        const answered = segIdx.filter((i) => responses.has(i)).length / Math.max(1, segIdx.length);
         const fun = during.size > 0 || (answered >= E.answeredRate && e1 >= e0 - E.loopHold);
         add(
           {
@@ -202,7 +207,7 @@ export function findEdges(played: readonly PlayedSession[]): Edge[] {
 
     // Unexpected wins.
     if (trace.final.outcome === 'win') {
-      const share = idx.filter((i) => answeredAt(beats, i)).length / Math.max(1, beats.length);
+      const share = idx.filter((i) => responses.has(i)).length / Math.max(1, beats.length);
       if (share < E.idleShare)
         add(
           {
@@ -261,12 +266,14 @@ export function findEdges(played: readonly PlayedSession[]): Edge[] {
   };
   const plain = new Map<string, Tally>();
   const mischief = new Map<string, Tally>();
-  played.forEach(({ persona, trace }, si) => {
+  sessions.forEach(({ persona, trace, answered: responses }, si) => {
     const beats = trace.beats;
     for (const [i, b] of beats.entries()) {
-      if (b.choice === 'wait') continue;
-      // A try in the session's last beat had no time to be answered (the game ended on it): it says nothing.
-      if (i === beats.length - 1) continue;
+      if (!acted(b)) continue;
+      const windowEnd = b.t + W * persona.beatSeconds;
+      const lastScreen = trace.closingShown ? trace.ended.t : (beats.at(-1)?.t ?? 0);
+      // A closing reply counts immediately. An incomplete window alone is no evidence of silence.
+      if (lastScreen < windowEnd && !responses.has(i)) continue;
       const into = b.mischief ? mischief : plain;
       const t = into.get(b.choice) ?? {
         kind: b.kind,
@@ -279,11 +286,12 @@ export function findEdges(played: readonly PlayedSession[]): Edge[] {
         personas: new Set<string>(),
       };
       t.tries += 1;
-      if (answeredAt(beats, i)) t.answered += 1;
-      const after = beats.slice(i + 1, i + 1 + W);
-      if (after.length === W) {
+      if (responses.has(i)) t.answered += 1;
+      if (lastScreen >= windowEnd) {
         t.full += 1;
-        if (after.every((x) => x.shown.length === 0)) t.silent += 1;
+        const after = beats.slice(i + 1, i + 1 + W);
+        const closing = trace.ended.t <= windowEnd && trace.closingShown?.length;
+        if (!closing && after.every((x) => x.t > windowEnd || !x.shown.length)) t.silent += 1;
       }
       if (!t.sessions.has(si) && trace.final.outcome === 'loss') t.lost += 1;
       t.sessions.add(si);

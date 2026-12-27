@@ -10,14 +10,16 @@ history; a file's older history is under the same path without the `lab/` prefix
 - `lab/` is its own pnpm workspace with its own lockfile. Run commands inside it: `pnpm install --frozen-lockfile`,
   `npm run check`, `npm run build`. The games matrix in the repository root does not see it.
 - CI: `.github/workflows/lab.yml` (check name `lab-ci`), on changes under `lab/`.
-- Deploy: `npm run deploy` inside `lab/`, from a checkout at `origin/main` whose `lab-ci` run passed. A commit that
-  did not touch `lab/` has no run; start one with `gh workflow run lab.yml --ref main`.
+- Deploy: `npm run deploy` inside `lab/`, from a checkout at `origin/main` whose `lab-ci` run passed. For commits that
+  leave the Lab tree and its workflow unchanged, the script checks the newest first-parent change to either.
+  To rehearse locally without hosted CI use `npm run deploy -- --dry-run --full-check`.
+  A live upload requires a successful Lab workflow and matching aggregate job.
 - The Worker is still named `human-framework` because its ledger (a Durable Object) and bucket belong to that name.
   It answers `human.adamwhite.work/lab*` and the story game paths by route. The bare address and the home page
   belong to the framework's repository.
 - The framework is the published package `@adam0white/human-framework`; none of its source is here.
-- `AGENTS.md` and `HANDOFF.md` in this folder were written for the old repository. Where they name
-  `packages/human`, releases of the framework or the benchmarks, read the human-framework repository instead.
+- [Lab workflow](AGENTS.md) and [current state](HANDOFF.md) describe this workspace. The older
+  HF handoff remains in the archive section of the latter.
 
 ## Releasing the lab client and kit
 
@@ -36,6 +38,15 @@ form. `.github/workflows/publish-lab-client.yml` in this folder does not run her
    deploy. Do not change the package folders after packing in the same pull request, so their trees on main match the
    manifest.
 
-This site and the six story games pin client 0.5.21 and kit 0.5.38. Client 0.5.20 added the second site
+To repeat the packaging step from a clean games checkout, run
+`python3 lab/scripts/pack-lab.py <lab-run-id> <output-dir-outside-repo>`.
+It checks the exact source commit, all six shards and the build. It compares unpacked
+files with the checked-out package, then writes the four release files for each package.
+Publishing remains a separate step.
+
+This site, the framework home page and the six story games pin client 0.5.22 and kit 0.5.39.
+Client 0.5.22 fixes peer ordering and respects Retry-After across reloads.
+The [Lab run](https://github.com/adam0white/games/actions/runs/52115950797)
+covers source `80a7e2f6`. Client 0.5.20 added the second site
 host, the one-minute autosave interval and the known-visitor mark. The games check the installed release in
-`scripts/site-address.test.mjs`. The home page in the framework repository pins client 0.5.20 and kit 0.5.37.
+`scripts/site-address.test.mjs`.

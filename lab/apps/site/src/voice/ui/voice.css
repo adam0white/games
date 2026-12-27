@@ -3645,6 +3645,7 @@ button.v-log-btn {
   font-size: 24px;
 }
 .v-menu-panel > button:not(.v-btn-primary),
+.v-menu-panel .v-file-controls > button,
 .v-menu-panel > a {
   display: flex;
   align-items: center;
@@ -3660,6 +3661,20 @@ button.v-log-btn {
   color: inherit;
   text-decoration: none;
   font: inherit;
+}
+.v-menu-panel .v-file-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  flex: none;
+}
+.v-menu-panel .v-file-controls input[type="file"] {
+  display: block;
+  width: 100%;
+}
+.v-menu-panel .v-file-controls p {
+  margin: 4px 0;
+  font-size: 0.94rem;
 }
 .v-menu-panel .v-hint {
   margin: 0;

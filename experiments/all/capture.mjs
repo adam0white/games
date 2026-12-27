@@ -785,6 +785,7 @@ const GAMES = {
   },
   exile: {
     // Unity WebGL, made for a keyboard and mouse: a wide screen, the preview a 4:5 part of its middle.
+    path: '/exile/convoy.html',
     view: { width: 1280, height: 1000 }, touch: false, args: ['--use-angle=metal', '--ignore-gpu-blocklist'],
     scale: 1.5, clip: { x: 510, y: 137, width: 544, height: 680 },
     fps: 10, seconds: 4.9, warm: 0, readyWait: 135, method: 4, quality: [64, 55, 46],
@@ -1010,14 +1011,19 @@ function jpegSize(b) {
   return { w: 0, h: 0 };
 }
 
-export async function openGame(key, context, my) {
+function gameURL(key) {
   const game = GAMES[key], slug = key.split(':')[0];
-  if (game.route) await game.route(context, my);
-  const page = await context.newPage();
-  const url = new URL(slug === 'haul' ? '/haul/play/' : MAIN.find(([href]) => slugOf(href) === slug)?.[0] ?? `/${slug}/`, SITE);
+  const url = new URL(game.path ?? (slug === 'haul' ? '/haul/play/' : MAIN.find(([href]) => slugOf(href) === slug)?.[0] ?? `/${slug}/`), SITE);
   url.search = new URLSearchParams({ labRunSource: 'agent', lang: 'en', ...game.query });
   if (slug === 'haul') url.searchParams.set('mode', 'practice');
-  await page.goto(url.href, { waitUntil: 'load' });
+  return url;
+}
+
+export async function openGame(key, context, my) {
+  const game = GAMES[key];
+  if (game.route) await game.route(context, my);
+  const page = await context.newPage();
+  await page.goto(gameURL(key).href, { waitUntil: 'load' });
   // Navigation follows host redirects when present. The capture routes match paths on either host.
   if (game.loadWait ?? !['cinderhill', 'ant-promotion'].includes(key)) await sleep(2500);
   // Hide any recording notice from the picture.
@@ -1163,6 +1169,34 @@ export async function locked(fn, lock, waitMs = 120000) {
 
 async function checkCombatPreviews() {
   const { default: assert } = await import('node:assert/strict');
+  const valley = await import('../exile/frontier/simulation.js');
+  for (const key of ['exile:convoy', 'exile:convoy-alt', 'exile:round1']) {
+    assert.equal(gameURL(key).pathname, '/exile/convoy.html');
+    assert.equal(gameURL(key).searchParams.get('labRunSource'), 'agent');
+  }
+  for (const key of ['exile', 'exile:alt']) {
+    assert.equal(gameURL(key).pathname, '/exile/');
+    assert.equal(gameURL(key).searchParams.get('debug'), '1');
+    const w = valley.createWorld({ seed: 87201, difficulty: 'hearth' }), p = valley.addPlayer(w, 'p1');
+    const ride = (yaw, ticks) => {
+      for (let i = 0; i < ticks; i++) valley.tick(w, { p1: { x: Math.sin(yaw), z: -Math.cos(yaw), yaw } });
+    };
+    const read = () => ({ t: w.tick, x: p.x, z: p.z, speed: p.speed, riding: p.mounted, visible: true, yaw: p.yaw });
+    assert.ok(valley.command(w, p.id, { kind: 'mount' }).ok);
+    const across = GAMES[key].bank;
+    if (across) ride(1.13 + Math.PI / 2, 30);
+    else { ride(1.24, 21); ride(.57, 9); }
+    const before = read(), { verify } = GAMES[key];
+    if (across) ride(1.13 + Math.PI / 2, 58);
+    else { ride(.57, 39); valley.tick(w, {}); }
+    const after = read(), my = { samples: 27, stopped: !across };
+    if (!across) after.yaw += .75; // The camera turns while the rider is stopped.
+    assert.ok(verify(before, after, my), key + ' needs a clear route from the camp');
+    assert.ok(!verify(before, { ...before, t: after.t }, my), 'A stationary rider passed');
+    assert.ok(!verify(before, after, { ...my, lost: true }), 'A lost view passed');
+    assert.ok(!verify(before, { ...after, riding: false }, my), 'A dismount passed');
+    if (!across) assert.ok(!verify(before, { ...after, yaw: before.yaw }, my), 'The ferry turn is missing');
+  }
   const rules = await import('../cinderhill/war/sim.js');
   const { Host } = await import('../cinderhill/war/host.js');
   const h = new Host({ seed: 7, mission: 'hunt', ai: { 1: 1 }, antsBy: [30, 30], traits: [[], []], tiers: true });

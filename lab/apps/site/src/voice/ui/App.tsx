@@ -26,7 +26,7 @@ import { Report } from './Report.tsx';
 import { requestAccount } from './request-account.ts';
 import { SceneDay } from './SceneDay.tsx';
 import { RecordingPreference, SendWord } from './SendWord.tsx';
-import { InfoPanel, MenuPanel, OtherWays } from './ShellPanels.tsx';
+import { InfoPanel, MenuPanel, MenuSheet, OtherWays } from './ShellPanels.tsx';
 import { useStableSpeechFrame } from './stable-speech-frame.ts';
 import { TopBar } from './TopBar.tsx';
 import { useVoice } from './useVoice.ts';
@@ -73,16 +73,24 @@ export function App() {
   const cancelFileSelection = useCallback(() => {
     if (!fileSession) return;
     fileRead.current++;
+    setFileError(null);
     actions.cancelFileLoad();
   }, [actions]);
   const closeFileMenu = useCallback(() => {
     cancelFileSelection();
     setMenuOpen(false);
   }, [cancelFileSelection]);
+  const replayGuide = () => {
+    setGuideVisible(true);
+    setGuideReplay(true);
+    setGuideSent(false);
+    closeFileMenu();
+  };
   useEffect(() => {
     if (voice.runId > 0) {
       setTitleOpen(false);
       setPanelOpen(false);
+      if (fileSession) setMenuOpen(false);
     }
   }, [voice.runId]);
 
@@ -214,9 +222,28 @@ export function App() {
     if (overlay) closeWhy();
   }, [overlay, closeWhy]);
 
+  // A rejected file can leave the current game running with no transport error.
+  // Announce the problem once, in the file controls or beside the current game.
+  const issue = fileSession
+    ? fileError || (playtest && 'error' in playtest ? playtest.error : voice.error)
+    : voice.error;
+  const message = !issue
+    ? null
+    : oldSaveError(issue)
+      ? OLD_VOICE_SAVE
+      : fileSession
+        ? gameFileError(issue)
+        : playerError(issue, 'play');
   const fileControls = fileSession ? (
-    <section aria-label="Game file">
-      <button type="button" onClick={() => setFeedbackOpen(true)}>
+    <section aria-label="Game file" className="v-file-controls">
+      <button
+        data-menu-start
+        type="button"
+        onClick={() => {
+          if (frame) closeFileMenu();
+          setFeedbackOpen(true);
+        }}
+      >
         Feedback
       </button>
       <RecordingPreference />
@@ -232,17 +259,12 @@ export function App() {
           accept="application/json,.json"
           ref={(input) => {
             if (!input) return;
-            const cancel = () => {
-              cancelFileSelection();
-              setFileError(null);
-            };
-            input.addEventListener('cancel', cancel);
-            return () => input.removeEventListener('cancel', cancel);
+            input.addEventListener('cancel', cancelFileSelection);
+            return () => input.removeEventListener('cancel', cancelFileSelection);
           }}
           onChange={(event) => {
             cancelFileSelection();
             const request = fileRead.current;
-            setFileError(null);
             const file = event.target.files?.[0];
             if (!file) return;
             void readGameFile(file)
@@ -268,15 +290,7 @@ export function App() {
           Download complete game file
         </button>
       )}
-      {(fileError || (voice.playtest && 'error' in voice.playtest ? voice.playtest.error : voice.error)) && (
-        <p role="alert">
-          {oldSaveError(
-            fileError || (voice.playtest && 'error' in voice.playtest ? voice.playtest.error : voice.error),
-          )
-            ? OLD_VOICE_SAVE
-            : gameFileError(fileError || voice.playtest || voice.error)}
-        </p>
-      )}
+      {message && <p role="alert">{message}</p>}
     </section>
   ) : null;
   if (fileSession && !frame) return <main>{fileControls}</main>;
@@ -311,11 +325,18 @@ export function App() {
       onKeyDownCapture={stable.onKeyDownCapture}
     >
       {!fileSession && <CastStartGate game="voice" />}
-      {fileControls}
-      {fileSession && menuOpen && (
-        <button type="button" onClick={closeFileMenu}>
-          Resume
-        </button>
+      {fileSession && frame && menuOpen && (
+        <MenuSheet label={`${frame.dayLabel} · ${frame.clock}`} onClose={closeFileMenu}>
+          {!overlay && (phase === 'day' || phase === 'free') && (
+            <button type="button" onClick={replayGuide}>
+              Replay first suggestion guide
+            </button>
+          )}
+          {fileControls}
+          <button type="button" className="v-btn v-btn-primary" onClick={closeFileMenu}>
+            Resume
+          </button>
+        </MenuSheet>
       )}
       <TopBar
         frame={liveVoice.frame}
@@ -334,11 +355,13 @@ export function App() {
           setInfoOpen(false);
         }}
       />
-      {!fileSession && (
-        <aside className="v-cast-disclosure">
+      <aside className="v-cast-disclosure">
+        {fileSession ? (
+          <p role="status">This file stays in this tab. Download it from the Game menu before closing.</p>
+        ) : (
           <CastLifeNote game="voice" />
-        </aside>
-      )}
+        )}
+      </aside>
       <LabNotice />
       {frame && !overlay && (
         <main className="v-play-layout">
@@ -565,12 +588,7 @@ export function App() {
           pace={voice.paceSetting}
           actions={actions}
           onClose={closeFileMenu}
-          onGuide={() => {
-            setGuideVisible(true);
-            setGuideReplay(true);
-            setGuideSent(false);
-            closeFileMenu();
-          }}
+          onGuide={replayGuide}
           onTitle={() => {
             closeFileMenu();
             setTitleOpen(false);
@@ -606,15 +624,9 @@ export function App() {
           />
         </div>
       )}
-      {voice.error && !feedbackOpen && (
-        <div className="v-error" role="alert">
-          {settingWords(
-            oldSaveError(voice.error)
-              ? OLD_VOICE_SAVE
-              : fileSession
-                ? gameFileError(voice.error)
-                : playerError(voice.error, 'play'),
-          )}{' '}
+      {message && !feedbackOpen && !(fileSession && menuOpen) && (
+        <div className="v-error">
+          <span role="alert">{settingWords(message)}</span>{' '}
           {!fileSession && (
             <DebugMenu>
               <p>{voice.error}</p>

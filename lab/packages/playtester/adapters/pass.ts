@@ -1,9 +1,8 @@
 /**
  * The canonical `GameAdapter` for The Pass (github.com/adam0white/games/tree/main/games/pass), the kitchen campaign: an HF persona plays
  * the chef. Read-only against The Pass: it imports the game's own headless sim from a checkout (`PASS_DIR`,
- * default ~/code/pass) and never edits it. Written against pass@3 (commit 01601bc); it also runs pass@2 (85e32e9),
- * which has the same sim surface, so two builds can be compared. The game's scratch copy (scratch/hf/adapter.ts)
- * may drift; this one is canonical.
+ * default games/pass) and never edits it. On pass@21 the plan screen comes first. Earlier kitchens that start
+ * in service do not need the plan readers. Each board edit includes sending the new plan to the cooks.
  *
  * Two HF copies run in one process: the cooks use the HF the game pins (its own node_modules), the persona uses
  * this repository's HF. They never share a Person.
@@ -24,10 +23,8 @@
  * move. The bill line is approximate: the UI adds the new hands' wages for the rest of the week; this adds what is
  * already due. Every number here is a playtesting premise, not a measurement of The Pass.
  */
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import type { GameAdapter, Observation, PlayAction, PlayEvent } from '../src/index.ts';
-import { optionalUiCopy } from './screen-copy.ts';
+import { checkout, optionalUiCopy, SeenEntries, sourceUrl } from './screen-copy.ts';
 
 type Verb = 'grill' | 'cold' | 'dish' | 'oven' | 'break' | 'eat' | 'home';
 interface Ticket {
@@ -48,9 +45,22 @@ interface Said {
   text: string;
   kind: 'answer' | 'journal' | 'prompt' | 'call';
 }
+type Station = 'grill' | 'cold' | 'dish' | 'oven';
+interface BoardRow {
+  cook: string;
+  station: Station;
+  breakAt: number;
+  cover: string | null;
+}
+interface BoardCopy {
+  boardReplies(s: GameState): BoardRow[];
+  breakSlots(minute: number): { minute: number; label: string }[];
+}
 interface GameState {
   night: number;
-  phase: 'service' | 'evening' | 'sunday' | 'end';
+  phase: 'board' | 'service' | 'evening' | 'sunday' | 'end';
+  board?: { agreed: boolean; rows: BoardRow[] };
+  previousBoard?: BoardRow[];
   minute: number;
   cooks: CookState[];
   tickets: Ticket[];
@@ -88,6 +98,7 @@ type NewInput =
   | { kind: 'jar'; choice: 'move' | 'talk' | 'leave' }
   | { kind: 'answer'; choice: 'yes' | 'no' }
   | { kind: 'choose'; key: string; value: string }
+  | { kind: 'board'; rows: BoardRow[] }
   | { kind: 'open' };
 interface Kitchen {
   newGame(seed: number): GameState;
@@ -99,6 +110,8 @@ interface Kitchen {
   owed(s: GameState): Record<'grill' | 'cold' | 'oven', number>;
   onShift(s: GameState): string[];
   cookOf(s: GameState, id: string): CookState;
+  stationsTonight(s: GameState): Station[];
+  boardDefaults(s: GameState): BoardRow[];
   OVEN_HOT: number;
   GAME_VERSION?: string;
 }
@@ -108,14 +121,16 @@ interface Campaign {
   isLastOfWeek(n: number): boolean;
 }
 
-export const PASS_DIR = process.env.PASS_DIR ?? join(homedir(), 'code', 'pass');
-const K = (await import(join(PASS_DIR, 'src/sim/kitchen.ts'))) as Kitchen;
-const C = (await import(join(PASS_DIR, 'src/sim/campaign.ts'))) as Campaign;
+export const PASS_DIR = checkout(process.env.PASS_DIR, 'pass');
+const K = (await import(sourceUrl(PASS_DIR, 'src/sim/kitchen.ts'))) as Kitchen;
+const C = (await import(sourceUrl(PASS_DIR, 'src/sim/campaign.ts'))) as Campaign;
 
 const statusCopy = await optionalUiCopy<{ serviceStatus(s: GameState): { text: string } }>(
   PASS_DIR,
   'status',
 );
+
+const boardCopy = await optionalUiCopy<BoardCopy>(PASS_DIR, 'board');
 
 const STEADY = 1.5;
 const SLOWED = 0.5;
@@ -139,10 +154,11 @@ const aimedAt = (id: string) => [`ask:${id}:`, `insist:${id}:`, `take:${id}:`];
 // Edge-action ids end in ':sport' so they never share an id (and so a record) with the same plain input.
 
 export class PassAdapter implements GameAdapter {
-  readonly name: string;
+  readonly name = 'the-pass';
+  readonly build = K.GAME_VERSION ?? 'unknown';
   readonly s: GameState;
   private carry = 0;
-  private said = 0;
+  private readonly said = new SeenEntries();
   private ticketSeen = new Map<number, Ticket['status']>();
   private counters = new Map<string, CookState['night']>();
   private phase: GameState['phase'];
@@ -150,9 +166,68 @@ export class PassAdapter implements GameAdapter {
   private jarDone = false;
 
   constructor(seed: number) {
-    this.name = `the-${K.GAME_VERSION ?? 'pass'}`;
     this.s = K.newGame(seed);
     this.phase = this.s.phase;
+    this.checkPhase();
+  }
+
+  private checkPhase(): void {
+    const phase = this.s.phase;
+    if (phase === 'board') {
+      if (
+        [boardCopy?.boardReplies, boardCopy?.breakSlots, K.stationsTonight, K.boardDefaults].every(
+          (fn) => typeof fn === 'function',
+        )
+      )
+        return;
+    } else if (phase === 'sunday' ? !!this.s.sunday : ['service', 'evening', 'end'].includes(phase)) return;
+    throw new Error(`${this.build}: the Pass adapter cannot play phase "${phase}"`);
+  }
+
+  /** The plan the UI displays, stripped of the cooks' answers before a submission. */
+  private board(): BoardRow[] {
+    if (!boardCopy) throw new Error(`${this.build}: missing plan screen`);
+    return boardCopy
+      .boardReplies(this.s)
+      .map(({ cook, station, breakAt, cover }) => ({ cook, station, breakAt, cover }));
+  }
+
+  private edits(): { action: PlayAction; rows: BoardRow[] }[] {
+    if (!boardCopy) throw new Error(`${this.build}: missing plan screen`);
+    const s = this.s;
+    const rows = this.board();
+    const edits: { action: PlayAction; rows: BoardRow[] }[] = [];
+    if (s.previousBoard?.length)
+      edits.push({
+        action: { id: 'board:repeat', label: 'Same plan as last night', kind: 'board', promise: 0.35 },
+        rows: K.boardDefaults(s),
+      });
+    for (const row of rows) {
+      const name = K.nameOf(s, row.cook);
+      const edit = (id: string, label: string, patch: Partial<BoardRow>) => {
+        edits.push({
+          action: { id: `board:${row.cook}:${id}`, label, kind: 'board', promise: 0.2 },
+          rows: rows.map((other) => (other === row ? { ...row, ...patch } : other)),
+        });
+      };
+      for (const station of K.stationsTonight(s))
+        if (station !== row.station)
+          edit(`station:${station}`, `Ask ${name} to work at ${station}`, { station });
+      for (const slot of boardCopy.breakSlots(row.breakAt))
+        if (slot.minute !== row.breakAt)
+          edit(`break:${slot.minute}`, `Ask ${name} to eat at ${slot.label}`, { breakAt: slot.minute });
+      for (const other of rows)
+        if (
+          other.cook !== row.cook &&
+          other.cook !== row.cover &&
+          Math.abs(other.breakAt - row.breakAt) >= 20
+        )
+          edit(`cover:${other.cook}`, `Ask ${K.nameOf(s, other.cook)} to cover for ${name}`, {
+            cover: other.cook,
+          });
+      if (row.cover) edit('cover:none', `Leave ${name}’s break uncovered`, { cover: null });
+    }
+    return edits;
   }
 
   private chapter(): string {
@@ -172,6 +247,10 @@ export class PassAdapter implements GameAdapter {
     if (s.phase === 'service') {
       loops.push(`${p.title} service under way`);
       open += 0.4;
+    }
+    if (s.phase === 'board') {
+      loops.push('Open the doors');
+      open += 0.2;
     }
     const w = C.weekOf(p.week);
     const bill = w.bill + s.carry + s.wagesDue;
@@ -194,6 +273,7 @@ export class PassAdapter implements GameAdapter {
   }
 
   observe(): Observation {
+    this.checkPhase();
     const s = this.s;
     const events: PlayEvent[] = [];
     for (const c of s.cooks) {
@@ -232,7 +312,7 @@ export class PassAdapter implements GameAdapter {
       }
       this.counters.set(c.id, now);
     }
-    for (const line of s.said.slice(this.said)) {
+    for (const line of this.said.take(s.said)) {
       const urgent = line.kind === 'call' || line.kind === 'prompt';
       const cook = line.who !== 'narrator';
       const e: PlayEvent = {
@@ -248,7 +328,6 @@ export class PassAdapter implements GameAdapter {
           : false;
       events.push(e);
     }
-    this.said = s.said.length;
     for (const t of s.tickets) {
       const was = this.ticketSeen.get(t.id);
       if (was === t.status) continue;
@@ -356,8 +435,14 @@ export class PassAdapter implements GameAdapter {
   }
 
   actions(): PlayAction[] {
+    this.checkPhase();
     const s = this.s;
     if (s.phase === 'end') return [];
+    if (s.phase === 'board')
+      return [
+        { id: 'open', label: 'Open the doors', kind: 'open', promise: 0.8 },
+        ...this.edits().map((e) => e.action),
+      ];
     if (s.phase === 'evening') {
       const out: PlayAction[] = [
         {
@@ -459,6 +544,7 @@ export class PassAdapter implements GameAdapter {
   }
 
   edgeActions(): PlayAction[] {
+    this.checkPhase();
     const s = this.s;
     if (s.phase !== 'service' || s.request?.state === 'asking') return [];
     const need = this.need();
@@ -502,8 +588,23 @@ export class PassAdapter implements GameAdapter {
   }
 
   apply(id: string): void {
+    this.checkPhase();
     const s = this.s;
     const [head, a, b, c] = id.split(':');
+    if (s.phase === 'board') {
+      if (id === 'open') {
+        // The UI sends an untouched preview immediately before it opens the doors.
+        if (!s.board?.agreed) K.queueInput(s, { kind: 'board', rows: this.board() });
+        K.queueInput(s, { kind: 'open' });
+        this.checkPhase();
+        if (s.phase === 'board') throw new Error(`${this.build}: the kitchen refused to open`);
+      } else {
+        const selected = this.edits().find((e) => e.action.id === id);
+        if (!selected) throw new Error(`${this.build}: unknown plan action "${id}"`);
+        K.queueInput(s, { kind: 'board', rows: selected.rows });
+      }
+      return;
+    }
     if (head === 'open') K.queueInput(s, { kind: 'open' });
     else if (head === 'jar') {
       K.queueInput(s, { kind: 'jar', choice: a as 'talk' | 'move' });
@@ -518,6 +619,7 @@ export class PassAdapter implements GameAdapter {
   }
 
   advance(seconds: number): void {
+    this.checkPhase();
     const s = this.s;
     if (s.phase !== 'service') return;
     this.carry += seconds * (s.request?.state === 'asking' ? SLOWED : STEADY);
@@ -525,6 +627,7 @@ export class PassAdapter implements GameAdapter {
       K.step(s);
       this.carry -= 1;
     }
+    this.checkPhase();
     if (s.phase !== 'service') this.carry = 0;
   }
 }

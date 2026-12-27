@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createPersona, initialPersonaLife, lifeAdmission, preparePersonaLife } from '@adam0white/lab-client';
 import { expect, test } from 'vitest';
 import { buildingSpec, OPENING, openingPerson } from '../src/sim/hf-authoring.ts';
@@ -61,6 +62,46 @@ test('retained opening authoring is reconstructed without substituting fresh peo
   expect(checkpoint.arrivals.map((person) => person.id)).toEqual(['hacer']);
   const rebuilt = replayBuilding(JSON.parse(JSON.stringify(checkpoint)));
   expect(buildingEngine(rebuilt).checkpoint()).toEqual(checkpoint);
+});
+
+// Captured with published client 0.5.21 and the Hawaiian collator on Node 26.
+// The synthetic branch and clock match the release's peer-order control.
+test('replays a saved Hawaiian peer order without changing the record or accepting it as a new projection', async () => {
+  const source = BuildingRun.open(buildingSpec(19), [openingPerson('sevim')], {});
+  const departure = currentDeparture(source, 'sevim', []);
+  const { portable } = departure.transfer;
+  const parent = await createPersona({
+    format: 'hf-persona/1',
+    castId: portable.castId,
+    castRevision: portable.castRevision,
+    branchId: 'peer-order',
+    parentRevision: null,
+    source: { game: 'stairwell', engine: portable.source.engine, build: 'public-control', rules: '14' },
+    transfer: { ...departure.transfer, life: initialPersonaLife(portable.castId, 'peer-order', 0) },
+    limitations: [],
+  });
+  const arrival = retainedOpening(parent, OPENING, openingPerson('sevim'));
+  const { life, clockMs } = JSON.parse(
+    readFileSync(new URL('./fixtures/peer-order-0521-haw.json', import.meta.url), 'utf8'),
+  );
+  const saved = { parent, life, clockMs };
+  const current = preparePersonaLife(parent, clockMs);
+  expect(current.peerOrder).toBe('cast-id/2');
+  expect(current.life.notices).not.toEqual(saved.life.notices);
+  expect(() => openBuilding(7, GAME_VERSION, [arrival], [{ ...saved, peerOrder: 'cast-id/2' }])).toThrow(
+    /pinned time/,
+  );
+  for (const input of [saved, current]) {
+    const before = structuredClone(input);
+    const world = openBuilding(7, GAME_VERSION, [arrival], [input]);
+    actBuilding(world, { kind: 'go', to: 'landing:0' });
+    advanceBuildingMinute(world);
+    const archive = buildingEngine(world).checkpoint();
+    const restored = replayBuilding(JSON.parse(JSON.stringify(archive)));
+    expect(restored.nativeLife).toEqual([before]);
+    expect(buildingEngine(restored).checkpoint()).toEqual(archive);
+    expect(input).toEqual(before);
+  }
 });
 
 test('valid HF recovery cannot conceal changed host consequences or a missing outer action', () => {

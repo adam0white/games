@@ -101,7 +101,12 @@ describe('screen-only clarity controls', () => {
 // Scripted traces isolate boundaries the persona cannot guarantee (waiting, withdrawals and early quits).
 const scripted = (): SessionTrace => {
   const tr = play();
-  tr.beats = tr.beats.slice(0, 15).map((b, i) => ({ ...b, t: i * 3, choice: i < 11 ? 'wait' : 'water' }));
+  tr.beats = tr.beats.slice(0, 15).map((b, i) => ({
+    ...b,
+    t: i * 3,
+    choice: i < 11 ? 'wait' : 'water',
+    requestId: i < 11 ? undefined : String(i),
+  }));
   tr.ended = { ...tr.ended, t: 45, reason: 'time-limit' };
   return tr;
 };

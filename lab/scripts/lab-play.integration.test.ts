@@ -1,18 +1,22 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
-import { homedir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
+
+async function outputDirectory(label: string) {
+  const dir = await mkdtemp(join(tmpdir(), `lab-play-${label}-`));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
 
 describe.skipIf(!process.env.PLAYWRIGHT_MODULE)('lab:play with a real browser', () => {
   it.each([['Rest', null]])(
     'refuses stale %s and refreshes controls with %s',
     async (requested, current) => {
-      const root = join(homedir(), 'code/.lab-scratch/labplay-fix');
-      await mkdir(root, { recursive: true });
-      const out = await mkdtemp(join(root, 'integration-'));
+      const out = await outputDirectory('integration');
       let waitingChange: ServerResponse | undefined;
       let waitingConfirmation: ServerResponse | undefined;
       const site = createServer((request, response) => {
@@ -134,6 +138,7 @@ describe.skipIf(!process.env.PLAYWRIGHT_MODULE)('lab:play with a real browser', 
     await withTextFixture('phone', async (post) => {
       await post({ op: 'open' });
       const tab = await post({ op: 'tap', name: 'meter' });
+      expect(tab.body.visible).toContain('Pointer touch');
       expect(tab.status).toBe(200);
       expect(tab.body.visible).toContain('meter selected');
       const summary = await post({ op: 'tap', text: 'Your own work ▸' });
@@ -162,7 +167,7 @@ describe.skipIf(!process.env.PLAYWRIGHT_MODULE)('lab:play with a real browser', 
   });
 
   it.each(['desktop', 'phone'])(
-    'taps a %s control again while its hover tooltip is visible',
+    'taps a %s control again while its tooltip is visible',
     async (device) => {
       await withTextFixture(device, async (post) => {
         expect((await post({ op: 'open' })).status).toBe(200);
@@ -170,6 +175,7 @@ describe.skipIf(!process.env.PLAYWRIGHT_MODULE)('lab:play with a real browser', 
         expect(first.status).toBe(200);
         expect(first.body.visible).toContain('cart clicks 1');
         expect(first.body.visible).toContain('wood 30');
+        expect(first.body.visible).toContain(device === 'phone' ? 'Pointer touch' : 'Pointer mouse');
         const second = await post({ op: 'tap', text: 'cart' });
         expect(second.status).toBe(200);
         expect(second.body.visible).toContain('cart clicks 2');
@@ -202,20 +208,25 @@ async function withTextFixture(
   device: string,
   run: (post: (op: object) => Promise<{ status: number; body: Record<string, unknown> }>) => Promise<void>,
 ) {
-  const root = join(homedir(), 'code/.lab-scratch/labplay-fix');
-  await mkdir(root, { recursive: true });
-  const out = await mkdtemp(join(root, `tooltip-${device}-`));
+  const out = await outputDirectory(`tooltip-${device}`);
   const site = createServer((_request, response) => {
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
     response.end(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
       button, .button { display:block; width:180px; min-height:44px; margin:12px; cursor:pointer; }
       .button { position:relative; border:1px solid; }
       .tooltip { display:none; position:absolute; left:190px; top:0; width:100px; }
-      .button:hover .tooltip { display:block; }
+      .button:hover .tooltip, .button.touched .tooltip { display:block; }
       [hidden] { display:none; }
     </style><body>
       <div id="cart" class="button" onclick="count++;document.querySelector('#count').textContent='cart clicks '+count">cart<div class="tooltip">wood 30</div></div>
       <button role="tab" onclick="this.textContent='meter selected'">meter</button>
+      <p id="pointer">Pointer idle</p>
+      <script>
+        document.addEventListener('pointerdown', event => {
+          document.querySelector('#pointer').textContent = 'Pointer ' + event.pointerType;
+          if (event.target.id === 'cart' && event.pointerType === 'touch') event.target.classList.add('touched');
+        });
+      </script>
       <details><summary>Your own work ▸</summary><p>Disclosure opened</p></details>
       <button onclick="document.querySelector('#ledger').hidden=false">Open ledger</button>
       <button onclick="document.querySelector('#house-count').textContent='house taps 1'">the Dere house</button>

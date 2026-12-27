@@ -1,3 +1,12 @@
+# Replay across device languages — 2026-12-27
+
+The new Lab client marks a preparation with `peerOrder: "cast-id/2"`. The host verifies the projected life against
+the original parent and hour before claiming a person and again on replay. Keep older preparations unmarked.
+The captured 0.5.21 Hawaiian control in [hf-replay.test.ts](test/hf-replay.test.ts) failed on the old comparison
+after the client upgrade. It now survives a complete JSON replay unchanged alongside the 0.5.22 control.
+Relabelling the old contacts as the new order still fails. This resolves the local replay case in `lab-ra23`.
+The control uses a synthetic departure. It does not exercise a live shelf.
+
 # Saves and the one edition — 2026-12-15
 
 Every save from before this date is refused with one plain page. The owner accepted that. Continue opens a save in well under a second, because `state()` in `src/sim/hf-run.ts` stores the building and a recent copy of its HF run together. `test/saved-week.test.ts` shows that a week closed and opened again ends equal to a week played straight through.

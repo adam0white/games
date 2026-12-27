@@ -1,7 +1,9 @@
 /** Watch lifecycle premises and public HF truth queries. No actor faculty is reimplemented here. */
 import type { InspectQuery, PersonAuthoring } from '@adam0white/human-framework';
+import { FRAMEWORK_PACKAGE_VERSION } from '../../shared/playtest.ts';
 import {
   type ActorHost,
+  type ActorPayload,
   type Affordance,
   actorAt,
   actorEvidence,
@@ -97,8 +99,26 @@ export function supportVoice(p: Person, voiceId: string): void {
     },
   });
 }
-export function gestureVoiceTrust(p: Person, voiceId: string, _delta: number, _at?: unknown): void {
-  supportVoice(p, voiceId);
+// The host authors the impact of the event, never a change to trust. HF
+// resolves learning and repeated credit from the evidence for each witness.
+const KEEPER_GESTURES = {
+  visit: { kind: 'act', action: 'birth-visit', felt: 0.03 },
+  grain: { kind: 'act', action: 'birth-grain', felt: 0.06 },
+  bless: { kind: 'request', action: 'sling-lessons', granted: true, felt: 0.03 },
+  refuse: { kind: 'request', action: 'sling-lessons', granted: false, felt: -0.03 },
+  heir: { kind: 'act', action: 'name-heir', felt: 0.1 },
+  passed: { kind: 'act', action: 'name-heir', felt: -0.05 },
+  unconsulted: { kind: 'act', action: 'name-heir', felt: -0.06 },
+} as const;
+export function keeperGesture(p: Person, voiceId: string, choice: keyof typeof KEEPER_GESTURES): void {
+  const s = actorHost(p);
+  const gesture = KEEPER_GESTURES[choice];
+  const receipt = actorEvidence(s, p.id, gesture.action);
+  actorInput(s, 'voice.evidence-received', {
+    ...receipt,
+    voiceId,
+    evidence: { ...gesture, id: receipt.evidenceId, occurredAt: actorAt(s) },
+  });
 }
 export function die(p: Person): void {
   const s = actorHost(p),
@@ -379,12 +399,30 @@ export function decide(
     (s as ActorHost & { actorEvents: import('./actor.ts').WatchEvent[] }).actorEvents.push(...events);
   const record = events.findLast((e) => e.personId === p.id && e.record)?.record;
   if (!record) throw new Error('The Watch decision produced no public choice record.');
-  if (record.chosenAction === 'accept-proposal' && record.chosenAffordanceId)
-    s.actors.acceptedProposal[
-      `${p.id}:${offers.find((o) => o.id === record.chosenAffordanceId)?.targetId ?? ''}`
-    ] = record.id;
+  const chosen = offers.find((o) => o.id === record.chosenAffordanceId && o.action === record.chosenAction);
+  if (chosen?.action === 'propose' && chosen.targetId) {
+    s.actors.proposalDecisions ??= {};
+    s.actors.proposalDecisions[JSON.stringify([p.id, chosen.targetId])] = { asked: record.id };
+  }
+  const askers = new Set(
+    offers
+      .filter((o) => o.action === 'accept-proposal' || o.action === 'decline-proposal')
+      .map((o) => o.targetId),
+  );
+  for (const asker of askers) {
+    if (!asker) continue;
+    const key = JSON.stringify([asker, p.id]);
+    const proposals = s.actors.proposalDecisions;
+    const pending = proposals?.[key];
+    if (!proposals || !pending) continue;
+    // A refusal or no answer ends this proposal. A fresh answer needs a fresh question.
+    if (chosen?.action === 'accept-proposal' && chosen.targetId === asker && !pending.accepted)
+      pending.accepted = record.id;
+    else delete proposals[key];
+  }
   return record;
 }
+type Marriage = Extract<ActorPayload<'lifecycle.received'>, { type: 'marriage' }>;
 export function marry(
   p: Person,
   q: Person,
@@ -392,40 +430,47 @@ export function marry(
   _custom: MarriageCustom,
   _opts?: unknown,
 ): { ok: boolean } {
-  const s = actorHost(p),
-    acceptedProposal =
-      s.actors.acceptedProposal[`${q.id}:${p.id}`] ?? s.actors.acceptedProposal[`${p.id}:${q.id}`];
-  if (!acceptedProposal) return { ok: false };
+  const s = actorHost(p);
+  const key = JSON.stringify([p.id, q.id]);
+  const proposals = s.actors.proposalDecisions;
+  const pair = proposals?.[key];
+  if (!proposals || !pair?.asked || !pair.accepted || pair.asked === pair.accepted || actorHost(q) !== s)
+    return { ok: false };
   const scopeId = kinScope(s, p.id, q.id, true),
     at = s.actors.ingress,
     e = actorEvidence(s, p.id, 'actual-marriage');
+  const partners = [
+    { kind: 'actor', id: p.id },
+    { kind: 'actor', id: q.id },
+  ] as const;
+  const consent = (person: (typeof partners)[number], id: string) =>
+    ({ person, stance: 'consented', basis: { kind: 'evidence', id } }) as const;
+  // The installed 4.17 pin accepts one reference. HF 4.19 and later require
+  // each person's own evidence. Both paths require both decisions above.
+  const evidence =
+    FRAMEWORK_PACKAGE_VERSION === '4.17.0'
+      ? { acceptedProposal: pair.accepted }
+      : { consents: [consent(partners[0], pair.asked), consent(partners[1], pair.accepted)] as const };
   actorInput(
     s,
     'lifecycle.received',
     {
       type: 'marriage',
-      partners: [
-        { kind: 'actor', id: p.id },
-        { kind: 'actor', id: q.id },
-      ],
+      partners,
       customId: 'watch-village',
       guardian: { kind: 'known', stance: 'none', basis: { kind: 'evidence', id: e.evidenceId } },
       kinScopeId: scopeId,
-      acceptedProposal,
+      ...evidence,
       basis: {
         evidence: { kind: 'evidence', id: e.evidenceId },
         worldRevision: actorRuntime(s).worldRevision(),
       },
-    },
+    } as Marriage,
     undefined,
     at,
   );
-  // Scope must certify the ceremony's exact timestamp; refresh it as part of the same batch.
-  const scopeInput = s.actors.queued.find(
-    (i) => i.kind === 'lifecycle.received' && i.payload.type === 'kin-premise',
-  );
-  void scopeInput;
   sync(s);
+  delete proposals[key];
   return { ok: true };
 }
 export type RoutineActivity = {

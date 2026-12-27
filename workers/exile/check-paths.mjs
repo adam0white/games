@@ -1,0 +1,121 @@
+// A local accessibility check. Put the player at each *public* landmark,
+// then use visible buttons for every choice, pin, vote and challenge.
+// Travelling between the sites is measured by bench-exile-trials and check-room.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+
+const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
+const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
+const site=new URL(address);
+assert(['127.0.0.1','localhost'].includes(site.hostname));
+assert(['chromium','webkit'].includes(engine));
+const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium',args:['--enable-gpu','--enable-webgl']}:{});
+try{
+  const touch=engine==='webkit';
+  const page=await browser.newPage({
+    viewport:touch?{width:390,height:844}:{width:1190,height:754},deviceScaleFactor:touch?3:1,hasTouch:touch,isMobile:touch,
+  });
+  const errors=[];
+  page.on('pageerror',e=>errors.push(String(e)));
+  page.setDefaultTimeout(14000);
+  await page.route('**/*',r=>r.request().url().startsWith(site.origin+'/')?r.continue():r.fulfill({status:204}));
+  const visible=s=>page.locator(s).filter({visible:true}).first();
+  const click=async loc=>{await (touch?loc.tap():loc.click());};
+  const button=(id,value)=>click(visible('button[data-do="'+id+'"]'+(value?'[data-value="'+value+'"]':'')));
+  const action=async reg=>click(page.locator('#panel .choices button').filter({hasText:reg}).first());
+  const text=(where,what)=>page.locator(where).filter({hasText:what}).first().waitFor({state:'visible'});
+  async function position(id){
+    await page.evaluate(async id=>{
+      const {w,p,view}=window.__exile;
+      const {residentSpot}=await import('/exile/frontier/economy.js');
+      const {ISLANDS}=await import('/exile/frontier/tidewater.js');
+      const {PLACES}=await import('/exile/frontier/valley.js');
+      const pos=ISLANDS[id]?.goal||PLACES[id]||residentSpot(w,id);
+      p.x=pos.x;p.z=pos.z;view.reset();
+    },id);
+    await page.waitForTimeout(290);
+  }
+  async function speak(title){
+    await button('panel','journal');
+    const row=page.locator('#panel article').filter({has:page.getByRole('heading',{name:title,exact:true})});
+    await click(row.locator('[data-do="mission"]'));
+    await text('#panel h2',title);
+  }
+  await page.goto(site.origin+'/exile/?debug=1&labRunSource=agent');
+  await button('new');
+  if(touch){
+    // Fresh mobile Auto. Hold the high-density canvas only during the
+    // fitting and solo conversations. The moving world keeps its budget.
+    await page.waitForFunction(()=>__exile.view.camera.view?.enabled);
+    const area=await page.locator('#scene').evaluate(c=>c.width*c.height);
+    assert.ok(area>650000&&area<=880000,'fitting pixel budget on a phone '+area);
+  }
+  await button('title','world');await button('difficulty','hearth');
+  await page.locator('#seed').fill('7');await button('begin');
+  await text('#hud button[data-do=use]','Mara');
+  if(touch){
+    await page.waitForFunction(()=>__exile.view.renderer.getPixelRatio()<=1.15);
+    await page.setViewportSize({width:844,height:390});
+  }
+  await button('use');
+  assert.equal(await page.evaluate(()=>__exile.mood),'concern','Mara warns of a murder accusation');
+  await click(page.getByRole('button',{name:'Look closer',exact:true}));
+  await page.waitForFunction(()=>__exile.view.camera.userData.speakerDistance>0);
+  await page.getByRole('button',{name:'Show surroundings',exact:true}).waitFor();
+  if(touch){
+    const cue=page.getByRole('button',{name:'3 choices ↓'});
+    await click(cue);
+    const reachable=await page.locator('#panel .choices button').evaluateAll(buttons=>buttons.map(b=>{
+      const r=b.getBoundingClientRect();
+      return b.contains(document.elementFromPoint(r.left+r.width*.5,r.top+r.height*.5));
+    }));
+    assert.deepEqual(reachable,[true,true,true],'Every opening choice must be in reach after one tap.');
+  }
+  await click(visible('#panel .choices button'));await button('close');
+  if(touch)await page.setViewportSize({width:390,height:844});
+  await button('panel','journal');
+  const firstPortrait=page.locator('#panel canvas[data-person].painted').first();
+  await firstPortrait.waitFor();
+  await button('panel','family');
+  await page.waitForFunction(()=>document.querySelectorAll('#panel .resident canvas.painted').length===8);
+  const portraits=await page.locator('#panel .resident canvas').evaluateAll(nodes=>nodes.map(c=>{
+    const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+    let area=0,red=0;
+    for(let i=3;i<data.length;i+=4)if(data[i]){area++;red+=data[i-3];}
+    return {area:area/c.width/c.height,red};
+  }));
+  assert.ok(portraits.every(x=>x.area>.15&&x.area<.96));
+  assert.equal(new Set(portraits.map(x=>x.red)).size,8,'eight distinct portraits');
+  const mara=page.getByRole('button',{name:'Portrait of Mara',exact:true});
+  const width=(await mara.boundingBox()).width;
+  await click(mara);
+  assert.ok((await mara.boundingBox()).width>width*1.5);
+  await click(mara);await button('close');
+  await position('nell');await speak('The last sowing');
+  await page.getByRole('button',{name:'Look closer',exact:true}).waitFor();
+  await action('Set aside seed');await button('close');
+  await position('oda');await speak('Thirteen Keys');
+  await action(/./);
+  await button('reply');await text('#panel h2','Thirteen Keys');
+  await button('close');
+  await button('panel','journal');
+  await click(page.locator('#panel article').filter({hasText:'The crowded barn'}).locator('[data-do="pin"]'));
+  await text('#objective','The crowded barn');
+  await button('use');
+  await text('#panel h2','The crowded barn');
+  await action('Raise a loft');await button('close');
+  await page.waitForFunction(()=>!document.querySelector('#objective')?.innerText.includes('The crowded barn'));
+  const next=await page.locator('#objective').innerText();
+  assert(!next.includes('Thirteen Keys'));
+  await position('roads');
+  await text('#hud button[data-do=use]','Maud');
+  await button('use');
+  const day=await page.evaluate(()=>window.__exile.w.day);
+  await click(page.getByRole('button',{name:'Rest until dawn'}));
+  await page.waitForFunction(before=>window.__exile.w.day===before+1,day);
+  assert.deepEqual(errors,[]);
+  console.log(engine,'PASS two Oda stories, follow-up, moving objective, Maud and rest at South Roads.',next.split('\n').join(' · '));
+} finally {
+  await browser.close();
+}

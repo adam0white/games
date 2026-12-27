@@ -27,6 +27,7 @@ function harness(
   for (const file of [
     'lab-inbox.ts',
     'lab-inbox-linked.ts',
+    'lab-inbox-cache.ts',
     'lab-inbox-persona.ts',
     'lab-inbox-suggest.ts',
     'lab-wai-budget.ts',

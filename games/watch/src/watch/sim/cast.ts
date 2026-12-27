@@ -12,6 +12,7 @@ import {
   canonicalCast,
   canonicalPersona,
   lifeAdmission,
+  matchesLifePreparation,
   portablePassport,
   portableWriteBlockers,
 } from '@adam0white/lab-client';
@@ -37,6 +38,9 @@ export function admitWatchPerson(opening: PersonAuthoring, single: WatchPersonCh
       `${parent.castId}: Kian and Ada must stay together in their earlier chapter. Their care and return journey cannot continue here yet.`,
     );
   const person = admitPortablePerson(parent, 'watch', opening, single.portable?.mapping ?? single.mapping);
+  // Older editions admitted the recorded projection directly. Keep their saves readable.
+  if (single.input.peerOrder !== undefined && !matchesLifePreparation(single.input))
+    throw new Error('The recorded time away does not match this source. Keep the original chapter.');
   const life = lifeAdmission(single.input, 'watch');
   const task =
     opening.id === 'tamar' || opening.id === 'idris' || opening.id === 'danyal'

@@ -6,6 +6,7 @@
  *   replay/<id>.json      the game's own export, to load with the game's "Replay a run file"
  *   index.html            every run with its note, newest first; open it in a browser
  * Options: --days=N (default 30) limits which runs are downloaded. --suggest opts into Clef suggestions.
+ * --preview counts cached, failed and pending receipts by UTC day without contacting the service or writing files.
  * --game=slug limits downloads and the local report to one game. Cached receipts still cover every game.
  * `npm run lab:inbox -- --drain` reads missing linked payloads with eight readers for up to one hour.
  * Readers share request pacing and a five-minute pause when the account API throttles.
@@ -45,11 +46,25 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 import {
+  type LegacyEntry as Entry,
+  type LegacyEnvelope as Envelope,
+  failed,
+  legacyEntry,
+  linkedEntry,
+  matches,
+  previewInbox,
+  publish,
+  receiptWindow,
+  receiveLegacy,
+  recovered,
+  refreshDays,
+  WindowClosed,
+} from './lab-inbox-cache.ts';
+import {
   type LinkedEntry,
   type LinkedRecord,
   legacyPlayer,
   linkedKey,
-  linkedRecord,
   linkedUploads,
   playerNames,
   sourceSections,
@@ -134,20 +149,27 @@ const game = gameArgs[0]?.slice('--game='.length);
 if (gameArgs.length > 1 || (game !== undefined && !/^[a-z][a-z0-9-]{0,47}$/.test(game)))
   throw new Error('Expected one --game=slug');
 
+const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+if (process.argv.includes('--preview')) {
+  console.log(JSON.stringify(previewInbox(dir, game, since), null, 2));
+  process.exit(0);
+}
+
 // Hourly runs leave time to render within a 90-second heartbeat. An explicit
 // drain gets one hour and eight payload readers; receipts still refresh first.
 const drain = process.argv.includes('--drain');
 const started = Date.now();
 const deadline = started + (drain ? 3_600_000 : 65_000);
+const window = receiptWindow(started, deadline);
 let phaseStarted = started;
 function phase(name: string) {
   const now = Date.now();
   console.log(`Inbox phase ${name}: ${((now - phaseStarted) / 1000).toFixed(1)} s`);
   phaseStarted = now;
 }
-function download(key: string, file: string) {
-  const remaining = deadline - Date.now();
-  if (remaining <= 0) throw new Error('Inbox download budget exhausted');
+function download(key: string, file: string, until = deadline) {
+  const remaining = Math.min(deadline, until) - Date.now();
+  if (remaining <= 0) throw new WindowClosed('Inbox download budget exhausted');
   return {
     temporary: `${file}.partial`,
     args: [
@@ -170,7 +192,7 @@ function download(key: string, file: string) {
 }
 function acceptDownload(key: string, temporary: string, file: string) {
   // Validate before replacing any cached receipt or compressed payload.
-  if (key.startsWith('linked/')) gunzipSync(readFileSync(temporary), { maxOutputLength: 4 * 1024 * 1024 });
+  if (key.endsWith('.json.gz')) gunzipSync(readFileSync(temporary), { maxOutputLength: 4 * 1024 * 1024 });
   else if (key.endsWith('.json')) {
     const value = JSON.parse(readFileSync(temporary, 'utf8'));
     const field =
@@ -179,8 +201,8 @@ function acceptDownload(key: string, temporary: string, file: string) {
   }
   renameSync(temporary, file);
 }
-function get(key: string, file: string) {
-  const { temporary, args, options } = download(key, file);
+function get(key: string, file: string, until = deadline) {
+  const { temporary, args, options } = download(key, file, until);
   try {
     execFileSync(process.execPath, args, { ...options, stdio: ['ignore', 'ignore', 'pipe'] });
     acceptDownload(key, temporary, file);
@@ -206,7 +228,7 @@ async function getPayload(key: string, file: string) {
     for (;;) {
       const now = Date.now();
       const ready = Math.max(nextPayloadAt, payloadCooldownUntil);
-      if (now >= deadline) throw new Error('Inbox download budget exhausted');
+      if (now >= deadline) throw new WindowClosed('Inbox download budget exhausted');
       if (now >= ready) {
         nextPayloadAt = now + 350;
         break;
@@ -237,24 +259,6 @@ async function getPayload(key: string, file: string) {
     }
   }
 }
-
-type Entry = {
-  key: string;
-  id: string;
-  game: string;
-  hour: string;
-  who?: string;
-  note?: string;
-  bytes?: string;
-};
-type Envelope = {
-  game: string;
-  note?: string;
-  who?: string;
-  name?: string;
-  build?: Record<string, string>;
-  run: unknown;
-};
 
 // The cache holds private player records: only the owning account may enter it.
 mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -303,7 +307,7 @@ mkdirSync(join(dir, 'runs'), { recursive: true });
 mkdirSync(join(dir, 'replay'), { recursive: true });
 mkdirSync(join(dir, 'gz'), { recursive: true });
 try {
-  get('private/index.json', join(dir, 'index.json'));
+  get('private/index.json', join(dir, 'index.json'), window.legacy);
 } catch {
   console.warn('Legacy index refresh unavailable; cached receipts are retained.');
 }
@@ -314,9 +318,8 @@ const index = (
 ) as {
   runs: Entry[];
 };
-const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 const entries = index.runs
-  .filter((r) => (game === undefined || r.game === game) && r.key.slice(5, 15) >= since)
+  .filter((r) => legacyEntry(r) && (game === undefined || r.game === game) && r.key.slice(5, 15) >= since)
   .sort((a, b) => b.key.localeCompare(a.key));
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -335,7 +338,7 @@ const receiptEntries = new Map<string, LinkedEntry>();
 phase('legacy index and cache setup');
 const rootIndex = join(dir, 'linked-index.json');
 try {
-  get('private/linked-index.json', rootIndex);
+  get('private/linked-index.json', rootIndex, window.manifest);
 } catch {
   linkedWarning = 'Linked receipt refresh unavailable; cached files are retained.';
 }
@@ -343,7 +346,7 @@ phase('linked manifest');
 const manifest = existsSync(rootIndex)
   ? (JSON.parse(readFileSync(rootIndex, 'utf8')) as { days: string[] })
   : { days: [] };
-// Refresh newest receipts first, before ANY payload. Cached days remain a durable
+// Refresh the newest day and rotate older days. Cached days remain a durable
 // queue even if a later remote manifest no longer includes them. Never prune locally.
 const receiptDays = [
   ...new Set([
@@ -353,36 +356,33 @@ const receiptDays = [
     ),
   ]),
 ]
-  .filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= since)
+  .filter((day) => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= since)
   .sort()
   .reverse();
+const refreshed = refreshDays(dir, receiptDays, window.days, (day, until) => {
+  get(`private/linked-index/${day}.json`, join(dir, `linked-index-${day}.json.download`), until);
+});
+if (refreshed.failures)
+  linkedWarning += ' Some linked receipt days were unavailable. Cached files are retained.';
+if (refreshed.deferred)
+  linkedWarning += ` ${refreshed.deferred} receipt days deferred. Cached payloads remain queued.`;
 for (const day of receiptDays) {
   const dayFile = join(dir, `linked-index-${day}.json`);
   const previous = existsSync(dayFile)
     ? (JSON.parse(readFileSync(dayFile, 'utf8')) as { records: LinkedEntry[] }).records
     : [];
-  try {
-    get(`private/linked-index/${day}.json`, `${dayFile}.download`);
-  } catch {
-    linkedWarning = 'Some linked receipt days were unavailable; cached files are retained.';
-  }
   const received = existsSync(`${dayFile}.download`)
     ? (JSON.parse(readFileSync(`${dayFile}.download`, 'utf8')) as { records: LinkedEntry[] }).records
     : [];
-  const retained = new Map([...previous, ...received].map((entry) => [entry.key, entry]));
-  if (existsSync(dayFile) || existsSync(`${dayFile}.download`)) {
-    writeFileSync(`${dayFile}.partial`, JSON.stringify({ records: [...retained.values()] }));
-    renameSync(`${dayFile}.partial`, dayFile);
+  const retained = new Map([...previous, ...received].filter(linkedEntry).map((entry) => [entry.key, entry]));
+  if (existsSync(`${dayFile}.download`)) {
+    // Preserve older or unknown records for later inspection, but never schedule them.
+    const unknown = previous.filter((entry) => !linkedEntry(entry));
+    publish(dayFile, JSON.stringify({ records: [...retained.values(), ...unknown] }));
     rmSync(`${dayFile}.download`, { force: true });
   }
   for (const entry of retained.values()) {
     if (game !== undefined && entry.game !== game) continue;
-    if (
-      !/^[a-f0-9]{32}$/.test(entry.id) ||
-      !/^[a-f0-9]{32}$/.test(entry.player) ||
-      entry.key !== `linked/${entry.player}/${entry.id}.json.gz`
-    )
-      continue;
     receiptEntries.set(entry.key, entry);
   }
 }
@@ -400,6 +400,7 @@ async function receive(entry: LinkedEntry): Promise<LinkedRecord | undefined> {
       try {
         const record: unknown = JSON.parse(readFileSync(file, 'utf8'));
         if (!matches(record, entry)) throw new Error('Linked cache mismatch');
+        recovered(file);
         return record;
       } catch {
         // Repair atomically below; retain the original until a valid replacement exists.
@@ -414,10 +415,11 @@ async function receive(entry: LinkedEntry): Promise<LinkedRecord | undefined> {
       await getPayload(entry.key, gz);
       received = decodeLinked(gz, entry);
     }
-    writeFileSync(`${file}.partial`, received.text);
-    renameSync(`${file}.partial`, file);
+    publish(file, received.text);
+    recovered(file);
     return received.record;
-  } catch {
+  } catch (error) {
+    failed(file, error);
     pending++;
     return undefined;
   }
@@ -450,35 +452,18 @@ function decodeLinked(file: string, entry: LinkedEntry) {
   if (!matches(record, entry)) throw new Error('Linked index mismatch');
   return { text, record };
 }
-function matches(record: unknown, entry: LinkedEntry): record is LinkedRecord {
-  return (
-    linkedRecord(record) &&
-    record.id === entry.id &&
-    record.player === entry.player &&
-    record.session === entry.session &&
-    record.runId === entry.runId &&
-    record.game === entry.game &&
-    record.kind === entry.kind
-  );
-}
 if (pending)
   linkedWarning += ` ${pending} linked records pending; retry lab:inbox to resume. Cached files are retained.`;
 for (const e of entries) {
-  const envFile = join(dir, 'runs', `${e.id}.json`);
-  if (!existsSync(envFile)) {
-    const gz = join(dir, 'gz', `${e.id}.json.gz`);
-    try {
-      get(e.key, gz);
-    } catch {
-      console.warn('Legacy run pending; retry lab:inbox to resume.');
-      continue;
-    }
-    const text = gunzipSync(readFileSync(gz)).toString('utf8');
-    writeFileSync(envFile, text);
-    writeFileSync(join(dir, 'replay', `${e.id}.json`), JSON.stringify((JSON.parse(text) as Envelope).run));
-    fetched++;
+  let env: Envelope;
+  try {
+    const received = receiveLegacy(dir, e, get);
+    env = received.value;
+    if (received.fresh) fetched++;
+  } catch {
+    console.warn('Legacy run pending. Retry lab:inbox to resume.');
+    continue;
   }
-  const env = JSON.parse(readFileSync(envFile, 'utf8')) as Envelope;
   const suggestion = suggest ? await suggestionLine(e.id, env) : '';
   legacyRuns.push({ entry: e, env, suggestion });
 }

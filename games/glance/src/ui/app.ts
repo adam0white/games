@@ -9,7 +9,7 @@ import { homePlay } from '../../../../experiments/kit/home.js';
 import { siteMark } from '../../../../experiments/kit/mark.js';
 import { required } from '../required.ts';
 import { displayOwner } from '../sim/display.ts';
-import { catchWords, durationWords } from './watch-copy.ts';
+import { catchWords, durationWords, firstWatch, gateTargets, watchGoal } from './watch-copy.ts';
 
 /**
  * The Glance UI: DOM for the board, the radio log and the sheets; one canvas for the dam. The UI reads state and
@@ -359,7 +359,7 @@ function title() {
   app.innerHTML = `<div class="page screen title-screen">${topbar('', true)}
     <div class="page-body"><h1>The Glance</h1><p class="subtitle">You work at a night desk above a valley town.</p>
     <button class="sample-morning" id="sample" aria-label="Read a sample morning"><canvas id="sample-chart" aria-label="A good morning: the water fell and the town stayed dry"></canvas><span>A good morning: the gate opened early, the level fell, the river rose later, and the town stayed dry.</span></button>
-    <p id="goal">Keep the water below the top of the dam. Keep the town dry, or warn people before it floods. ${durationWords()}</p>
+    <p id="goal">${firstWatch.goal} ${durationWords()}</p>
     <div id="prepared-openings" role="status"></div>${helpFooter()}</div>
     <div class="actionbar title-actions">${save ? `<button class="primary" id="cont">Resume</button><p class="save-time">Saved watch</p><p id="resume-status" role="status"></p><button id="cancel-resume" hidden>Cancel opening</button><button id="new">New game</button><div id="restart-confirm" hidden><p>Start a new game? This replaces your saved watch after the new game is ready.</p><button id="confirm-new">Yes, start again</button><button id="cancel-new">No</button></div>` : '<button class="primary" id="new">Start game</button>'}
     </div></div>`;
@@ -681,13 +681,21 @@ function carryNotice() {
   return `<details class="continuity-notice" role="status"><summary>Saved histories could not carry over: ${esc(names.join(', '))}.</summary><p>They start this game new, without their past from other games. Their saved past stays on this device.</p>${diagnostics}</details>`;
 }
 
+function firstWatchGuide() {
+  return `<details class="first-watch-guide"><summary>How to play the first watch</summary>
+    <p>${firstWatch.goal} ${durationWords()}</p>
+    <ol><li>${firstWatch.level}</li>
+    <li>Check the time beside the reading. Dai can be wrong. Tap the level to ask him to read it again.</li>
+    <li>Tap the gate to choose how far to open it. ${firstWatch.gate}</li></ol></details>`;
+}
+
 function gameMenu() {
   if (fileMode) {
     writeSave();
     const d = dialog(
       'file-menu',
       'Game menu',
-      `<p>Progress stays in memory. Download this run before closing the page.</p>${paceSetting()}<button id="file-download">Download this run</button><button id="choose-another">Choose another file</button>${recordSwitch('record-file-menu')}<p>Recording links new play across games on this device. Your browser’s privacy signal keeps recording off unless you choose to turn it on.</p>`,
+      `<p>Progress stays in memory. Download this run before closing the page.</p>${firstWatchGuide()}${paceSetting()}<button id="file-download">Download this run</button><button id="choose-another">Choose another file</button>${recordSwitch('record-file-menu')}<p>Recording links new play across games on this device. Your browser’s privacy signal keeps recording off unless you choose to turn it on.</p>`,
       '<button class="primary" id="dialog-back">Resume current file</button>',
     );
     bindRecord(d, 'record-file-menu');
@@ -704,7 +712,7 @@ function gameMenu() {
   const d = dialog(
     'game-menu',
     `Game menu${s ? ` · ${planOf(s).title} ${clock(s.minute)}` : ''}`,
-    `<p>Time stops while this menu is open.</p>${carryNotice()}
+    `<p>Time stops while this menu is open.</p>${firstWatchGuide()}${carryNotice()}
     ${paceSetting()}${s?.dawns.length ? '<button class="reading-row" id="mornings">This week’s mornings</button>' : ''}<button class="reading-row" id="to-title">To the title page</button>
     <button class="reading-row" id="send-word">Feedback</button><button class="reading-row" id="fullscreen">Full screen</button><a class="reading-row" href="${GAMES}" target="_top">All games</a>${recordSwitch('record-menu')}<button id="menu-new">New game</button><div id="menu-confirm" hidden><p>Start a new game? This replaces your saved watch after the new game is ready.</p><button id="menu-confirm-new">Yes, start again</button><button id="menu-cancel-new">Cancel</button></div>${helpFooter()}`,
     '<button class="primary" id="dialog-back">Resume</button>',
@@ -874,8 +882,9 @@ function watch() {
   readUntil = gameNow() + 6000;
   screen = 'watch';
   skipUntil = 0;
+  const goal = watchGoal(s.night);
   app.innerHTML = `<div class="watch lk-stage">${topbar('<span id="night"></span> · <span class="clock" id="clock"></span>')}
-    ${s.night === 1 ? '<p id="desk-goal">Keep the water in the dam and the town dry.</p>' : ''}
+    ${goal ? `<p id="desk-goal">${esc(goal)}</p>` : ''}
     <div class="desk">
       <div class="desk-picture"><canvas id="scene" class="scene lk-scene" aria-label="The dam, as reported"></canvas>
         <div class="board" id="board"></div></div>
@@ -1104,9 +1113,9 @@ function drawNextStep() {
   const gateNext =
     s.night === 1 && !!s.board.level && !s.inputs.some((i) => i.kind === 'ask' && i.job === 'gate');
   const html = first
-    ? `<div class="first-call"><p>First, find out how high the water is. Tap to ask Dai. Hold the button to insist.</p>${verbButtons([{ h: deskHint(s, 'dai', 'level'), label: 'Ask Dai to read the level' }])}</div>`
+    ? `<div class="first-call"><p>${firstWatch.level}</p>${verbButtons([{ h: deskHint(s, 'dai', 'level'), label: 'Ask Dai to read the level' }])}</div>`
     : gateNext
-      ? '<div class="first-call"><p>Opening the gate lets water out of the dam. Let out too much at once, and the river floods the town.</p><button data-open="gate">Set the gate</button></div>'
+      ? `<div class="first-call"><p>${firstWatch.gate}</p><button data-open="gate">Set the gate</button></div>`
       : treeRow(s);
   const before = el.dataset.h;
   patch(el, html);
@@ -1203,7 +1212,7 @@ function keeperSheet(st: GameState, sh: Exclude<Sheet, null | { kind: 'inn' }>):
   const callNote = calling ? `<p class="soft call-note">${esc(calling)}</p>` : '';
   if (sh.kind === 'gauge' && sh.gauge === 'gate') {
     const report = st.board.gate;
-    const options = Array.from({ length: TURNS + 1 }, (_, t) => t).filter((t) => t !== report?.value);
+    const options = gateTargets(TURNS, report?.value);
     return `${sheetHead('The gate', `${report ? `The gate is ${report.value ? `open by ${turnsIn(report.value)}` : 'shut'}, as ${readerName(report)} told me at ${clock(report.at)}. ` : ''}More turns let out more water. It reaches the town about forty minutes later.`)}${crewRow}
       <div class="verbs turns">${options
         .map((t) => {

@@ -17,6 +17,7 @@ import {
 } from '../../shared/playtest.ts';
 import { startTickLoop } from '../../shared/tick-loop.ts';
 import { trackWorkerRun } from '../../shared/worker-telemetry.ts';
+import type { OpenComparison, SourceRequest } from '../hindsight-port.ts';
 import type { FileSessionRequest, WorkerToMain } from '../protocol.ts';
 import { DEFAULT_SEED, SCENARIO_VERSION } from '../sim/game.ts';
 import type { Prediction, WhyBreakdown } from '../sim/human-side.ts';
@@ -53,6 +54,7 @@ export interface Colony {
 
 /** Stable action functions (same identities for the life of the hook). */
 export interface ColonyActions {
+  openComparison?: OpenComparison;
   cancelFileLoad(): void;
   order(input: OrderInput, nudgeId?: string): void;
   cancel(orderId: string): void;
@@ -168,14 +170,14 @@ export function useColony(seed = DEFAULT_SEED): Colony {
   );
 
   const requestRun = useCallback(
-    () =>
+    (full = fileSession) =>
       new Promise<PlaytestFile>((resolve, reject) => {
         exportRequest.current += 1;
         runWaiters.current.set(exportRequest.current, { resolve, reject });
         send({
           type: 'exportPlaytest',
           requestId: exportRequest.current,
-          ...(fileSession ? { full: true } : {}),
+          ...(full ? { full: true } : {}),
         });
       }),
     [send],
@@ -341,6 +343,13 @@ export function useColony(seed = DEFAULT_SEED): Colony {
 
   const actions = useMemo<ColonyActions>(
     () => ({
+      openComparison: (day, seed, port) => {
+        if (!worker.current) throw Error('The report is closed.');
+        worker.current.postMessage(
+          { type: 'comparisonSource', day, seed, gen: gen.current, port } satisfies SourceRequest,
+          [port],
+        );
+      },
       cancelFileLoad: () => {
         if (!fileSession) throw new Error('File cancellation requires a file session.');
         setPlaytest(null);
@@ -430,7 +439,9 @@ export function useColony(seed = DEFAULT_SEED): Colony {
         whyWant.current = null;
         predictInputs.current.clear();
         store.current = emptyStore();
-        init(worker.current, village);
+        // Both a title setting and a fresh start return to the shelf. Only Begin
+        // may advance a person's history. A preview sends no claim to the shelf.
+        init(worker.current, village, true);
       },
       sendPlaytest: () => {
         void requestRun()
@@ -444,7 +455,7 @@ export function useColony(seed = DEFAULT_SEED): Colony {
       exportPlaytest: () => {
         if (exportPending.current) return;
         exportPending.current = true;
-        void requestRun()
+        void requestRun(true)
           .then((file) =>
             (fileSession ? Promise.resolve(file.build) : fetchBuild()).then((build) => {
               downloadJson(PLAYTEST_FILE_NAME.colony, { ...file, build });

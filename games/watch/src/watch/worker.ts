@@ -37,7 +37,15 @@ import { isSeason } from './sim/season.ts';
 import type { WatchState } from './sim/state.ts';
 import { buildFrame, type Frame, ordinal, villageNeed } from './sim/view.ts';
 import { roman } from './sim/volume.ts';
-import { hasOldChronicle, listPages, loadPage, PAGE_FORMAT, type PageInfo, savePage } from './store.ts';
+import {
+  hasOldChronicle,
+  listPages,
+  loadPage,
+  PAGE_FORMAT,
+  type PageCursor,
+  type PageInfo,
+  savePage,
+} from './store.ts';
 
 let run: WatchRun | null = null;
 /**
@@ -89,6 +97,7 @@ const RUNNING_SAVE_MS = 8000;
 const NIGHT_SAVE_MS = 30000;
 /** This chronicle's id on the shelf, the last season and page phase saved, and what the running page holds. */
 let chronicleId = '';
+let pageCursor: PageCursor = { stamp: null };
 let savedSeason = '';
 let savedPhase = '';
 let savedMinute = -1;
@@ -185,8 +194,15 @@ function save(kind: PageInfo['kind']): void {
     inputs: from.log.length,
   };
   const infos = kind === 'auto' && s.phase === 'dusk' ? [info('auto'), info('night')] : [info(kind)];
-  void savePage(infos, text).then((ok) => {
+  const cursor = pageCursor;
+  void savePage(infos, text, cursor).then((ok) => {
+    if (gen !== host.gen || cursor !== pageCursor) return;
     if (!ok) {
+      if (cursor.conflict && saving)
+        host.post({
+          type: 'returned',
+          text: 'Another tab saved this village. Export your run before opening the newer page.',
+        });
       saving = false;
       postShelf();
       return;
@@ -293,7 +309,12 @@ function flush(force: boolean): void {
   host.post({ type: 'frame', frame: frameUpdate(frame), speed: pacer.speed, inputAck });
 }
 
-function begin(r: WatchRun, id: string): void {
+function begin(
+  r: WatchRun,
+  id: string,
+  cursor: PageCursor = id === chronicleId ? pageCursor : { stamp: null },
+): void {
+  pageCursor = cursor;
   dropAhead();
   if (id !== chronicleId) {
     lastPage = null;
@@ -490,10 +511,11 @@ function workAhead(a: Ahead, until: number): void {
 }
 
 /** Reads and checks a saved page. Null if it is gone or damaged; throws with a reason to tell. */
-async function openPage(id: string): Promise<{ snap: Snapshot; next: WatchRun } | null> {
+async function openPage(id: string): Promise<{ snap: Snapshot; next: WatchRun; cursor: PageCursor } | null> {
   const page = (await listPages()).find((p) => p.id === id);
   if (page?.old) throw new Error(WATCH_OLD_SAVE);
-  const snap = await loadPage(id);
+  const cursor: PageCursor = { stamp: null };
+  const snap = await loadPage(id, cursor);
   if (!snap) return null;
   if (page?.kind === 'season' && !canRestoreSeason(page, snap)) return null;
   // A page kept before its people were chosen owns none of them.
@@ -512,7 +534,7 @@ async function openPage(id: string): Promise<{ snap: Snapshot; next: WatchRun } 
   const next = WatchRun.resume(snap);
   // A page of the wrong shape fails here, before it replaces the running game, not on the next tick.
   buildFrame(next.state, 0, false);
-  return { snap, next };
+  return { snap, next, cursor };
 }
 
 const NIGHT_AGAIN =
@@ -870,7 +892,11 @@ const host = hostWorker<MainToWorker, WorkerReply>((msg, host) => {
         host.gen = gen;
         // A closed volume taken up again is a new chronicle; a running page continues its own.
         const fork = id.includes(':vol:');
-        begin(next, fork ? newChronicleId() : (id.split(':')[0] ?? id));
+        begin(
+          next,
+          fork ? newChronicleId() : (id.split(':')[0] ?? id),
+          fork ? { stamp: null } : opened.cursor,
+        );
         castAuthority = snap.fileOrigin ? localCastAuthority() : structuredClone(snap.castAuthority);
         castOwnership = snap.fileOrigin ? {} : structuredClone(snap.castOwnership ?? {});
         castLocalOnly = snap.fileOrigin ? true : (snap.castLocalOnly ?? false);

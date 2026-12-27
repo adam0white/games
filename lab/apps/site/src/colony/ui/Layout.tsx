@@ -2,8 +2,15 @@ import type { ReactNode } from 'react';
 import type { HurtNews } from '../sim/game.ts';
 import type { Prediction } from '../sim/human-side.ts';
 import type { PlaceId } from '../sim/map.ts';
-import { APPEALS, type AppealChip, isSettled, type OrderCard, type OrderInput } from '../sim/orders.ts';
-import { clockOf, VILLAGERS, type VillagerId, villagerById } from '../sim/world-types.ts';
+import {
+  APPEALS,
+  type AppealChip,
+  isSettled,
+  type OrderCard,
+  type OrderInput,
+  placesFor,
+} from '../sim/orders.ts';
+import { clockOf, VILLAGERS, type VillagerId } from '../sim/world-types.ts';
 import { ConstructionReadout, ConstructionRequirements, RoofRisk } from './Construction.tsx';
 import { dayClock, type Frame, NO_CONCEPT } from './contract.ts';
 import { activityLabel, moodDescription, needDescription, trustDescription } from './descriptions.ts';
@@ -25,6 +32,8 @@ import {
 import { mealContext, VILLAGE_WORDS } from './village-words.ts';
 import { forecastWords, wellWords as settingWords } from './words.ts';
 
+export { placesFor } from '../sim/orders.ts';
+
 export const JOB_SHORT: Record<string, string> = {
   'gather-timber': 'timber',
   'gather-grain': 'grain',
@@ -39,19 +48,6 @@ export const JOB_SHORT: Record<string, string> = {
   pray: 'pray',
   shelter: 'shelter',
 };
-export function placesFor(id: VillagerId, rules = 7): PlaceId[] {
-  const home = villagerById(id)?.home ?? 'home-yusuf';
-  return [
-    'site',
-    'forest',
-    'cedar',
-    'field',
-    'well',
-    'kitchen',
-    'masjid',
-    rules >= 8 && home === 'wellhouse' ? 'home-idris' : home,
-  ];
-}
 export function riskyPlace(frame: Frame, place: PlaceId): string | null {
   const jobs = (['human', 'classic'] as const).map((side) => inferredJob(frame, place, side));
   if (jobs.includes('fell-cedar')) return 'The cedar can injure whoever fells it.';

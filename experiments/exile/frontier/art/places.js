@@ -1,0 +1,65 @@
+import * as THREE from '../../../kitchen/vendor/r187/three.module.js';
+import { random, distanceDetail } from './forms.js';
+import { Joinery, finishSurface, workshop } from './surfaces.js';
+import { chest, sign, banner, boat, levee, well, market, fold, field } from './goods.js';
+import { mill } from './mill.js';
+import { keep, fort, tower, mine } from './defenses.js';
+import { crane, spring, ruins, beacon, fox } from './landmarks.js';
+import { home } from './homes.js';
+import { improvements } from './improvements.js';
+import { evidence } from './evidence.js';
+import { motion } from './rig.js';
+import { breeze } from './wind.js';
+import { freight } from './freight.js';
+import { farmstead, ark, hitch } from './settlers.js';
+import { campfire, cart, sacks, tent, bridge } from './camp.js';
+import { barrel, crate, fence } from './joinery.js';
+
+const clueSite={crane:'harbour',spring:'falls',ruins:'ruins',beacon:'summit',fox:'hollow'};
+const builders = {
+  campfire, cart, sacks, tent, bridge, mill, keep, fort, tower, mine, farmstead, ark, hitch,
+  chest, sign, banner, boat, levee, well, market, fold, field,
+  crane, spring, ruins, beacon, fox,
+  cottage:home.bind(null,'cottage'), house:home.bind(null,'house'), inn:home.bind(null,'inn'),
+  clinic:home.bind(null,'clinic'), forge:home.bind(null,'forge'), granary:home.bind(null,'granary'),
+  barrel: g=>barrel(g), crate: g=>crate(g), fence:(g,o)=>fence(g,o.length,o.gate)
+};
+
+function tickProp(data,state) {
+  const t=state.time??0;
+  if(data.tick)data.tick(t,state);
+  for(const update of data.flags)update(t,state);
+}
+
+export function prop(kind, opts={}) {
+  const build=builders[kind];
+  if(typeof build!=='function') throw new Error('Unknown Exile prop: '+kind);
+  const group = new THREE.Group(),flags=[];
+  group.name='Exile · '+kind;
+  function part(name,g,mat) {
+    const geo=g.geometry(.91);
+    if(!mat)finishSurface(g,geo);
+    const mesh=new THREE.Mesh(geo,mat??workshop());
+    mesh.name=kind+' · '+name;
+    mesh.castShadow=mesh.receiveShadow=true;
+    distanceDetail(mesh,36);
+    const flag=breeze(mesh,g,opts.seed??kind);
+    if(flag)flags.push(flag);
+    group.add(mesh);
+    return mesh;
+  }
+  const body=new Joinery(kind);
+  const settings=opts.site?opts:{...opts,site:String(opts.seed??'').split('-')[0]};
+  if(kind==='cart'&&settings.freight&&settings.site!=='camp')return freight(group,settings,part);
+  const tick=build(body,settings,random(opts.seed??kind),part);
+  improvements(body,kind,settings,random(settings.seed??kind));
+  const site=kind==='tent'&&settings.site==='woods'?'woods':clueSite[kind];
+  if(site)evidence(body,site);
+  part('body',body);
+  if(typeof tick==='function'||flags.length) {
+    const data={tick,flags,update:tickProp};
+    motion(group,data);
+    tickProp(data,{});
+  }
+  return group;
+}

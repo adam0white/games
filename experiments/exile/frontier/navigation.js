@@ -1,0 +1,284 @@
+// The room owns every vessel. At the wheel, x is rudder and -z is desired
+// canvas. Looking around never changes the heading. A passenger can row, but
+// the skipper retains control until a handover, a rescue or a disconnect.
+import { atSea, ISLANDS, seaAt, seaFlow, seaWalkable, seaFloor, seaBlocked, canSail, canFloat, TIDE_X, TIDE_LIMIT } from './tidewater.js';
+import { portId, settlePort, validDocket, validPorts } from './coast.js';
+import { seaChoose, seaGoal, validStraits } from './story/straits.js';
+import { PLACES, clamp, bearing, deltaAngle, distance, findSpace, siteAt } from './valley.js';
+import { give, gain, debit, knows, skill } from './progress.js';
+import { HZ, event, pass, fail, intent } from './mechanics.js';
+
+const piers=Object.values(ISLANDS);
+export const dockAt=p=>piers.find(i=>distance(p,i.dock)<=5.4);
+export const withinLine=p=>piers.find(i=>distance(p,i.launch)<=10.5);
+export const meetingAt=p=>!p.aboard&&piers.find(i=>distance(p,i.goal)<=4);
+export function courseFor(w,p){
+  const id=p.course||p.cargo?.to||seaGoal(w,p).site;
+  return ISLANDS[id]||ISLANDS.roads;
+}
+export function aboard(w,id){
+  // The helm is seat zero. Numbered berths remain in party slot order.
+  return Object.values(w.players).filter(p=>p.aboard===id).sort((a,b)=>
+    a.id===id?-1:b.id===id?1:Number(a.id[1])-Number(b.id[1]));
+}
+export function joinable(w,p){
+  return Object.values(w.ships).filter(ship=>ship.id!==p.aboard&&w.players[ship.id]?.online&&
+    Math.abs(ship.speed)<1.1&&distance(p,ship)<(p.aboard?8:13)&&
+    (p.aboard||dockAt(p)&&dockAt(p).id===withinLine(ship)?.id));
+}
+export function seaActions(w,p,add){
+  if(p.aboard){
+    const i=withinLine(p);
+    if(i)add({kind:'land',id:i.id,label:'Tie up · '+i.name},p,8);
+    add({kind:'crew',label:p.aboard===p.id?'Sailing orders':'On deck'},p,3);
+    return;
+  }
+  const i=dockAt(p),station=meetingAt(p);
+  if(i)add({kind:'quay',id:i.id,label:'Boats and freight · '+i.name},i.dock,6);
+  if(station)add({kind:'sound',id:station.id,label:station.id==='roads'?'Speak to Maud':station.id==='arch'?'Speak to Soren':'Read the account'},station.goal,7);
+}
+function settle(p,point){
+  Object.assign(p,point,{aboard:null,swimming:false,sailing:false,block:false,climb:false,speed:0,
+    attack:null,work:null,ready:null,invite:null,sleepUntil:0,horseDue:0});
+}
+function foot(w,p,i){
+  settle(p,i.landings[Number(p.id[1])-1]);
+  if(!p.coasts.includes(i.id)){
+    p.coasts.push(i.id);p.stats.landings++;gain(p,12,'seamanship');
+    event(w,'discover',p,i.name,p.id);
+  }
+  if(p.course===i.id)p.course=null;
+}
+function stop(ship){
+  ship.speed=ship.turn=ship.sail=0;ship.still=true;
+}
+function onDeck(p,ship){
+  Object.assign(p,{aboard:ship.id,x:ship.x,z:ship.z,yaw:ship.yaw,speed:Math.abs(ship.speed),
+    block:false,swimming:false,sailing:true,climb:false,sleepUntil:0});
+}
+function handover(w,ship,q){
+  const team=aboard(w,ship.id);
+  delete w.ships[ship.id];
+  ship.id=q.id;ship.offer=null;
+  w.ships[q.id]=ship;
+  for(const member of team)onDeck(member,ship);
+}
+export function releaseSeat(w,p){
+  const ship=w.ships[p.aboard];
+  p.aboard=null;p.sailing=false;
+  if(!ship)return;
+  if(ship.offer===p.id)ship.offer=null;
+  if(ship.id!==p.id)return;
+  const team=aboard(w,ship.id);
+  if(!team.length){delete w.ships[ship.id];return;}
+  stop(ship);
+  handover(w,ship,team.find(q=>q.online&&q.health>0)||team[0]);
+}
+// A departing peer keeps a stationary boat at the same position. The others
+// can finish the crossing. Reconnects never force a ride or transfer cargo.
+export function castOff(w,p){
+  if(!p.aboard)return;
+  const tender={...w.ships[p.aboard],id:p.id};
+  releaseSeat(w,p);stop(tender);tender.offer=null;
+  w.ships[p.id]=tender;onDeck(p,tender);
+}
+function launch(w,p,i){
+  const ship=w.ships[p.id]={id:p.id,from:i.id,...i.launch,offer:null,lastBump:-HZ*4};
+  stop(ship);onDeck(p,ship);
+  const next=p.course||p.cargo?.to||seaGoal(w,p).site;
+  p.course=next===i.id?piers[(piers.indexOf(i)+1)%piers.length].id:next;
+  event(w,'travel',p,'',p.id);
+  return pass('Hold forward for sail. Steer left or right. Pull back to brake.');
+}
+export function cross(w,p,unsafe){
+  if(siteAt(p)!=='harbour'||p.mounted||p.swimming||w.trial||unsafe)
+    return fail('Meet the packet at Long Quay on foot, clear of danger.');
+  foot(w,p,ISLANDS.roads);
+  event(w,'travel',p,'South Roads · follow the path to Maud.',p.id);
+  return pass('The packet will take you back from this pier.');
+}
+function home(w,p){
+  const quay=PLACES.harbour;
+  const to=findSpace(w,quay.x,quay.z,.43);
+  settle(p,{...to,yaw:bearing(to,quay)});p.course=null;
+  event(w,'travel',p,'Back at Long Quay.',p.id);return pass('Long Quay');
+}
+export function atStation(w,p,a){
+  const station=meetingAt(p);
+  if(!station||station.id!==a.id)return fail('Reach the station on foot first.');
+  const q=seaChoose(w,p,station.id,a.choice);
+  if(!q.ok)return q;
+  debit(p.bag,q.cost);give(p.bag,q.reward);
+  if(q.xp)gain(p,q.xp,'seamanship');
+  if(q.signal&&!w.signals.includes(q.signal))w.signals.push(q.signal);
+  if(q.ending)p.banner={title:q.title,detail:seaGoal(w,p).text,at:p.xp};
+  p.course=p.cargo?.to||seaGoal(w,p).site;
+  event(w,q.signal?'bell':'talk',p,'',p.id);
+  return pass(q.message,{title:q.title,ending:q.ending||''});
+}
+export function navigate(w,p,a){
+  if(!atSea(p.x))return fail('Sail from Long Quay first.');
+  if(a.kind==='course'){
+    if(!portId(a.id))return fail('Choose an island on the chart.');
+    p.course=a.id;return pass('Course · '+ISLANDS[a.id].name);
+  }
+  const ship=w.ships[p.aboard];
+  if(a.kind==='join'){
+    const together=joinable(w,p).find(b=>b.id===a.id);
+    if(!together||ship&&aboard(w,ship.id).length!==1)return fail('Board from the pier or bring a single boat alongside.');
+    releaseSeat(w,p);onDeck(p,together);
+    return pass('Aboard with '+w.players[a.id].title+'. Hold forward to help row.');
+  }
+  if(ship){
+    const skipper=ship.id===p.id;
+    if(a.kind==='land'||a.kind==='tow'){
+      const i=a.kind==='tow'?ISLANDS[ship.from]:withinLine(ship);
+      if(!i||i.id!==a.id)return fail('Come alongside the pier first.');
+      releaseSeat(w,p);foot(w,p,i);
+      event(w,'travel',p,'',p.id);
+      return pass(i.name+' · '+i.description);
+    }
+    if(a.kind==='hold'&&skipper){
+      stop(ship);
+      for(const q of aboard(w,ship.id))onDeck(q,ship);
+      return pass('Anchored. Hold forward to make way.');
+    }
+    if(a.kind==='offerHelm'&&skipper){
+      if(a.id===p.id){ship.offer=null;return pass('Offer withdrawn.');}
+      const q=w.players[a.id];
+      if(!q?.online||q.aboard!==p.id||q.health<=0)return fail('Choose a companion on deck.');
+      ship.offer=q.id;event(w,'request',p,p.title+' offers the helm to '+q.title+'.');
+      return pass('Waiting for '+q.title+' to take the helm.');
+    }
+    if(a.kind==='helm'&&ship.offer===p.id&&a.id===ship.id){
+      handover(w,ship,p);return pass('You have the helm.');
+    }
+    return fail('Tie up at a pier first.');
+  }
+  if(a.kind==='straits')return atStation(w,p,a);
+  const i=dockAt(p);
+  if(!i||a.id!==i.id)return fail('Meet the boat at its pier.');
+  if(a.kind==='quaytrade')return settlePort(w,p,i.id,a);
+  if(a.kind==='packet'&&i.id==='roads')return home(w,p);
+  if(a.kind==='sail')return launch(w,p,i);
+  return fail('Choose a boat or a cargo.');
+}
+
+// The polar reaches maximum drive on a broad reach. Close-hauled sailing
+// retains only oar speed. Current is added after resolving through-water speed.
+export function windAt(w,ship){
+  const flow=seaFlow(w,ship.x,ship.z),wind=Math.hypot(flow.windX,flow.windZ);
+  const yaw=Math.atan2(flow.windX,-flow.windZ);
+  const alignment=Math.cos(yaw-ship.yaw);
+  const drive=Math.sqrt(clamp((alignment+.82)/1.22,0,1))*(1-.23*Math.max(0,alignment-.4));
+  return {...flow,wind,yaw,drive};
+}
+function steer(w,ship,team,inputs){
+  const helm=team[0],m=intent(inputs[helm.id]);
+  if(!helm.online||helm.health<=0||m.block){
+    if(!ship.still)stop(ship);
+    return;
+  }
+  if(ship.still&&Math.abs(m.z)+Math.abs(m.x)<.05)return;
+  ship.still=false;
+  const flow=windAt(w,ship),forward=Math.max(0,-m.z),reverse=Math.max(0,m.z);
+  let rowing=0;
+  for(const q of team){
+    const oars=q!==helm&&q.online&&q.health>0&&intent(inputs[q.id]).z<-.32&&q.stamina>2;
+    const press=q===helm&&m.sprint&&forward>.2&&q.stamina>2;
+    if(oars)rowing+=.93;
+    if(press)rowing+=1.2;
+    q.stamina=clamp(q.stamina+(oars||press?-(skill(q,'boatman')?2:4):6)/HZ,0,100);
+  }
+  ship.turn+=(m.x-ship.turn)*.31;
+  ship.sail+=(forward-ship.sail)*(forward>ship.sail?.145:.225);
+  const helmSpeed=1.28+Math.min(.42,Math.abs(ship.speed)*.071)+(skill(helm,'tiller')?.32:0);
+  const yaw=deltaAngle(0,ship.yaw+ship.turn*helmSpeed/HZ);
+  const tack=knows(w,'rigging')?1.15:1;
+  const pull=3.7+tack*flow.drive*(3.9+flow.wind*.57)+(skill(helm,'mariner')?1.6:0);
+  const wanted=forward*(pull+Math.min(3.1,rowing))-reverse*3.5;
+  const accel=(reverse&&ship.speed>0?11:wanted<ship.speed?5:3.9)/HZ;
+  ship.speed+=clamp(wanted-ship.speed,-accel,accel);
+  if(!forward&&!reverse&&Math.abs(ship.speed)<.025&&Math.abs(ship.turn)<.02){
+    stop(ship);return;
+  }
+  const drift=Math.min(1,Math.abs(ship.speed)/1.8);
+  const x=ship.x+(Math.sin(yaw)*ship.speed+flow.currentX*drift)/HZ;
+  const z=ship.z+(-Math.cos(yaw)*ship.speed+flow.currentZ*drift)/HZ;
+  if(canSail(w,x,z,1.53,yaw)){
+    ship.x=x;ship.z=z;ship.yaw=yaw;
+    return;
+  }
+  // A turn can sweep the stern into a pier even when the keel is clear.
+  // Allow a stationary pivot or a retreat along the old heading.
+  if(canSail(w,ship.x,ship.z,1.53,yaw))ship.yaw=yaw;
+  else if(canSail(w,x,z,1.53,ship.yaw)){ship.x=x;ship.z=z;return;}
+  ship.speed=0;
+  if(w.tick-ship.lastBump>HZ*3){
+    ship.lastBump=w.tick;
+    const pier=withinLine(ship);
+    event(w,'bell',ship,pier?'Line ready · '+pier.name:'Shallows. Back away or call a tow in Sailing orders.',helm.id);
+  }
+}
+export function fleet(w,inputs){
+  for(const ship of Object.values(w.ships)){
+    const team=aboard(w,ship.id);
+    if(team.length>1)for(const q of team)if(!q.online)castOff(w,q);
+  }
+  for(const ship of Object.values(w.ships)){
+    let team=aboard(w,ship.id);
+    if(!team[0].health){
+      const q=team.find(q=>q.online&&q.health>0);
+      if(q){handover(w,ship,q);team=aboard(w,ship.id);}
+    }
+    steer(w,ship,team,inputs);
+    for(const q of team)onDeck(q,ship);
+  }
+}
+export function keepDry(w,p){
+  if(p.aboard||seaWalkable(w,p.x,p.z,.34))return;
+  // Rising tide over a low beach. Step uphill, preserving a route to the pier.
+  const i=seaAt(p.x,p.z),yaw=i?bearing(p,i):0;
+  for(let n=0;n<24;n++){
+    const angle=yaw+n*2.4,d=.45+.13*n;
+    const x=p.x+Math.sin(angle)*d,z=p.z-Math.cos(angle)*d;
+    if(seaWalkable(w,x,z)){p.x=x;p.z=z;return;}
+  }
+  foot(w,p,i||ISLANDS.roads);
+}
+export function validFleet(w){
+  if(!validPorts(w)||!w.ships||Array.isArray(w.ships)||typeof w.ships!=='object'||!Array.isArray(w.signals)||
+    !w.signals.every(portId)||new Set(w.signals).size!==w.signals.length)return false;
+  for(const [id,s] of Object.entries(w.ships)){
+    if(!s||!Object.hasOwn(w.players,id)||id!==s.id||w.players[id].aboard!==id||!portId(s.from)||
+      ![s.x,s.z,s.yaw,s.turn,s.speed,s.sail].every(Number.isFinite)||Math.abs(s.x-TIDE_X)>TIDE_LIMIT||Math.abs(s.z)>TIDE_LIMIT||
+      Math.abs(s.yaw)>Math.PI||Math.abs(s.turn)>1||s.speed< -3.5||s.speed>19||s.sail<0||s.sail>1||
+      typeof s.still!=='boolean'||!Number.isSafeInteger(s.lastBump)||s.lastBump>w.tick||
+      s.offer!==null&&(typeof s.offer!=='string'||s.offer===id||w.players[s.offer]?.aboard!==id))return false;
+    // A falling tide may strand a legitimate boat. It must float at high tide.
+    if(!canFloat(w.seed,s.x,s.z,1.53,s.yaw))return false;
+  }
+  const installers=new Set();
+  for(const p of Object.values(w.players)){
+    if(!validStraits(w,p)||!validDocket(w,p)||p.course!==null&&!portId(p.course)||
+      !Array.isArray(p.coasts)||!p.coasts.every(portId)||p.stats.landings!==p.coasts.length||
+      new Set(p.coasts).size!==p.coasts.length)return false;
+    for(const id of p.straits?.raised||[]){
+      if(installers.has(id))return false;
+      installers.add(id);
+    }
+    if(!atSea(p.x)){
+      if(p.aboard!==null)return false;
+      continue;
+    }
+    if(p.swimming||p.mounted||p.duel||p.horseDue)return false;
+    if(p.aboard===null){
+      if(seaBlocked(w.seed,p.x,p.z,.34)||seaFloor(w.seed,p.x,p.z)<-.43)return false;
+    }else{
+      if(typeof p.aboard!=='string'||!Object.hasOwn(w.ships,p.aboard))return false;
+      const s=w.ships[p.aboard];
+      if(!p.sailing||p.x!==s.x||p.z!==s.z||p.yaw!==s.yaw)return false;
+    }
+  }
+  return installers.size===w.signals.length;
+}

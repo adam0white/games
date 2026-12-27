@@ -919,8 +919,12 @@ async function checkpointPerson(s: State, selectedCastId: string, fork: boolean)
       castId: cast.castId,
     });
     if (stale()) return;
-    if (existing && !fork && s.heads[cast.castId]?.revision !== existing.revision)
-      throw new Error('Another chapter owns this person. Export or explicitly fork.');
+    if (!fork && s.heads[cast.castId]?.revision !== existing?.revision)
+      throw new Error(
+        existing
+          ? 'Another chapter owns this person. Export or explicitly fork.'
+          : 'This person was deleted in another tab. Export this chapter or explicitly fork.',
+      );
     const branchId = !fork && existing ? existing.branchId : crypto.randomUUID();
     const life =
       !fork && existing?.transfer.life

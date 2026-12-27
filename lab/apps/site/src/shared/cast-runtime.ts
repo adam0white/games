@@ -643,6 +643,8 @@ function dispatchCastMessage(
     return;
   }
   if (!replacement && controlGeneration !== undefined && controlGeneration !== s.runGen) return;
+  if (game === 'well' && s.previewInit && message.type === 'setAutoPause' && typeof message.on === 'boolean')
+    s.previewInit.autoPause = message.on;
   const startsPreview =
     s.previewInit &&
     ((game === 'voice' && message.type === 'begin') ||
@@ -921,13 +923,32 @@ function startLocal(s: State, message: Record<string, unknown>) {
   startWorker(s, message);
 }
 
-async function checkpointPerson(s: State, selectedCastId: string, fork: boolean): Promise<void> {
+function sourceJournal(s: State, id: string, raw: unknown): string {
+  let prior: Record<string, unknown> = {};
+  try {
+    if (typeof localStorage !== 'undefined')
+      prior = JSON.parse(localStorage.getItem(`hf-cast-source:${s.game}`) ?? '{}');
+  } catch {
+    // A damaged or unavailable archive cannot change the live source.
+  }
+  const allocated = new Set(castForGame(s.game).map((p) => p.castId));
+  const journal = JSON.stringify(
+    Object.fromEntries(
+      Object.entries({ ...s.sources, ...prior, [id]: raw }).filter(([key]) => allocated.has(key)),
+    ),
+  );
+  if (new TextEncoder().encode(journal).length > SOURCE_JOURNAL_BYTES)
+    throw new Error('The bounded source receipt archive is full. Export this run first.');
+  return journal;
+}
+
+async function checkpointPerson(s: State, selectedCastId: string, fork: boolean): Promise<boolean> {
   // A blocked run has no authority to write; every await below rechecks before writing.
-  if (s.busy || s.validatingLoad || s.blocked) return;
+  if (s.busy || s.validatingLoad || s.blocked) return false;
   if (!canCheckpoint(s.authority, selectedCastId, s.heads)) {
     s.status = `${castForGame(s.game).find((p) => p.castId === selectedCastId)?.name ?? 'This person'} is local in this game. Their saved history stays unchanged.`;
     changed();
-    return;
+    return false;
   }
   s.busy = true;
   const generation = s.generation;
@@ -938,49 +959,36 @@ async function checkpointPerson(s: State, selectedCastId: string, fork: boolean)
     await requireValue(shelf).ready;
     if (!requireValue(shelf).enabled) throw new Error('Enable fictional-person continuity first.');
     const result = await ask(s, { type: 'castCheckpoint', castId: selectedCastId });
-    if (stale()) return;
+    if (stale()) return false;
     if (result.terminal) {
       await closeOwned(s, result.terminal, generation);
-      return;
+      return false;
     }
     if (result.error || !result.transfer) throw new Error(result.error ?? 'No supported checkpoint.');
     if (result.transfer.sourceRole !== selectedCastId.split('.')[2])
       throw new Error('Checkpoint identity differs.');
     if (!result.transfer.checkpoint) throw new Error('Missing full-source checkpoint receipt.');
-    {
-      const raw = await verifyCastSourceCheckpoint(
-        s.game,
-        selectedCastId,
-        result.transfer,
-        result.sourceSnapshot,
-      );
-      if (stale()) return;
-      s.sources[selectedCastId] = raw;
-      const key = `hf-cast-source:${s.game}`;
-      let prior: Record<string, unknown> = {};
-      if (typeof localStorage !== 'undefined') {
-        try {
-          prior = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, unknown>;
-        } catch {
-          /* Keep the current verified capture. */
-        }
-      }
-      const allocated = new Set(castForGame(s.game).map((p) => p.castId));
-      const journal = JSON.stringify(
-        Object.fromEntries(Object.entries({ ...prior, ...s.sources }).filter(([id]) => allocated.has(id))),
-      );
-      if (new TextEncoder().encode(journal).length > SOURCE_JOURNAL_BYTES)
-        throw new Error('The bounded source receipt archive is full. Export this run first.');
-      if (typeof localStorage !== 'undefined') localStorage.setItem(key, journal);
-    }
+    const raw = await verifyCastSourceCheckpoint(
+      s.game,
+      selectedCastId,
+      result.transfer,
+      result.sourceSnapshot,
+    );
+    if (stale()) return false;
+    // Preflight the size, but do not expose the source until the shelf accepts its receipt.
+    sourceJournal(s, selectedCastId, raw);
     const cast = canonicalCast(selectedCastId);
     const existing = await requireValue(shelf).request<PersonaEnvelope | null>({
       action: 'get',
       castId: cast.castId,
     });
-    if (stale()) return;
-    if (existing && !fork && s.heads[cast.castId]?.revision !== existing.revision)
-      throw new Error('Another chapter owns this person. Export or explicitly fork.');
+    if (stale()) return false;
+    if (!fork && s.heads[cast.castId]?.revision !== existing?.revision)
+      throw new Error(
+        existing
+          ? 'Another chapter owns this person. Export or explicitly fork.'
+          : 'This person was deleted in another tab. Export this chapter or explicitly fork.',
+      );
     const branchId = !fork && existing ? existing.branchId : crypto.randomUUID();
     const life =
       !fork && existing?.transfer.life
@@ -1004,22 +1012,37 @@ async function checkpointPerson(s: State, selectedCastId: string, fork: boolean)
         'Bounded coarse local life; no full days, travel, healing or duty completion is inferred.',
       ],
     });
-    if (stale() || !requireValue(shelf).enabled) return;
+    if (stale() || !requireValue(shelf).enabled) return false;
     await requireValue(shelf).request({
       action: 'put',
       envelope,
       fork,
       authored: !existing && !s.gate,
     });
-    if (stale()) return;
+    if (stale()) return false;
+    s.sources[selectedCastId] = raw;
     s.heads[cast.castId] = envelope;
     s.histories[cast.castId] = envelope;
     gate(s, `cast-group-${crypto.randomUUID()}`);
     pinOwnership(s);
+    let archived = true;
+    try {
+      // Another tab may have checkpointed a different person during the shelf write.
+      if (typeof localStorage !== 'undefined')
+        localStorage.setItem(`hf-cast-source:${s.game}`, sourceJournal(s, selectedCastId, raw));
+    } catch {
+      // The shelf already accepted the new parent. Retain it and the source in the live export.
+      archived = false;
+    }
     await recording(s, generation);
-    s.status = `${cast.name} is saved for another chapter. Loaded play stays pinned.`;
+    if (stale()) return false;
+    s.status = archived
+      ? `${cast.name} is saved for another chapter. Loaded play stays pinned.`
+      : `${cast.name} is saved. The browser could not keep a second copy. Export this chapter now.`;
+    return true;
   } catch (e) {
     if (!stale()) s.status = String(e);
+    return false;
   } finally {
     if (generation === s.generation) s.busy = false;
     changed();
@@ -1031,12 +1054,9 @@ export async function checkpointCast(game: string, fork = false): Promise<boolea
   if (!s || s.busy || s.blocked) return false;
   const id = s.selected;
   const prior = s.heads[id]?.revision;
-  await checkpointPerson(s, id, fork);
+  const accepted = await checkpointPerson(s, id, fork);
   return Boolean(
-    s.heads[id]?.revision &&
-      !s.heads[id]?.terminal &&
-      s.heads[id]?.revision !== prior &&
-      s.status === `${canonicalCast(id).name} is saved for another chapter. Loaded play stays pinned.`,
+    s.heads[id]?.revision && !s.heads[id]?.terminal && s.heads[id]?.revision !== prior && accepted,
   );
 }
 /** Compatibility entry point: the single recording switch covers every history. */

@@ -2047,7 +2047,7 @@ An eighth pair of blind first players. Difficulty and the owner's calls are unch
 
 ## 2026-12-01: double-tap zoom (tester t1, note #296, answering #286)
 
-"Fixed, no more zoom." The tester no longer gets stuck zoomed in after a double tap. The device is not named (see the tester's note #301 in `experiments/exile/NOTES.md`), so this is the tester's report, not a confirmed iPhone result.
+"Fixed, no more zoom." The tester no longer gets stuck zoomed in after a double tap. The device is not named (see the tester's note #301 in `experiments/exile/CONVOY.md`), so this is the tester's report, not a confirmed iPhone result.
 
 ## Round ten: a ninth blind pair (2026-12-01)
 

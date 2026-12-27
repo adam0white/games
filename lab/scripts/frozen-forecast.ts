@@ -9,6 +9,7 @@ import {
   scoreFrozenForecast,
 } from '../packages/lab-kit/src/frozen-forecast.ts';
 import { fail, id, snapshot } from '../packages/lab-kit/src/frozen-forecast-json.ts';
+import { previewFrozenForecast } from './frozen-forecast-preview.ts';
 import { readFrozenStudy } from './frozen-forecast-study.ts';
 
 // One read bound for every input, including a receipt this CLI wrote.
@@ -72,8 +73,11 @@ export async function runFrozenForecastCli(argv: readonly string[]): Promise<num
       if (rest.length) fail('arguments');
       const { runFrozenForecastControl } = await import('./frozen-forecast-control.ts');
       console.log(JSON.stringify(await runFrozenForecastControl()));
-    } else if (command === 'freeze') {
-      const args = options(rest, ['--metadata', '--out', '--expect-build'], ['--metadata', '--out']);
+    } else if (command === 'freeze' || command === 'preview') {
+      const args =
+        command === 'preview'
+          ? options(rest, ['--metadata', '--out', '--review-date'], ['--metadata', '--out', '--review-date'])
+          : options(rest, ['--metadata', '--out', '--expect-build'], ['--metadata', '--out']);
       const binding = await readFrozenStudy();
       const receipt = await freezeForecastCohort(
         (await readJson(args.get('--metadata') ?? fail('arguments'))) as ForecastRunMetadata[],
@@ -84,12 +88,16 @@ export async function runFrozenForecastCli(argv: readonly string[]): Promise<num
         id(build);
         if (receipt.derivedBuild !== build) fail('expected-build-mismatch');
       }
-      await output(args.get('--out') ?? fail('arguments'), receipt);
+      const result =
+        command === 'preview'
+          ? await previewFrozenForecast(receipt, args.get('--review-date') ?? fail('arguments'))
+          : receipt;
+      await output(args.get('--out') ?? fail('arguments'), result);
       console.log(
         JSON.stringify({
           scope: 'metadata-instrument-only',
-          cohortCount: receipt.selectedRunIds.length,
-          overflowCount: receipt.overflowCount,
+          cohortCount: 'cohortCount' in result ? result.cohortCount : result.selectedRunIds.length,
+          overflowCount: result.overflowCount,
         }),
       );
     } else if (command === 'score') {

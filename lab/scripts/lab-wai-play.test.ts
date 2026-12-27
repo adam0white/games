@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   actionableNames,
+  answer,
   attemptDirectory,
-  continueSweep,
+  checkPlaytesterPrompt,
   dailyPlan,
   normalizeTapName,
   responseText,
@@ -85,14 +87,6 @@ it('plans one rotating focused session and one control without repeated rounds',
   expect(first[0]?.game).not.toBe(next[0]?.game);
 });
 
-it('continues a productive daily sweep only within its UTC day', () => {
-  const start = new Date('2026-10-23T22:50:00Z');
-  expect(continueSweep(start, new Date('2026-10-23T23:59:00Z'), 1, false)).toBe(true);
-  expect(continueSweep(start, new Date('2026-10-24T00:00:00Z'), 1, false)).toBe(false);
-  expect(continueSweep(start, start, 0, false)).toBe(false);
-  expect(continueSweep(start, start, 1, true)).toBe(false);
-});
-
 it('continues after only a definite local cap refusal', () => {
   expect(sweepFailure('STOP: daily neuron cap reached')).toBe('next');
   expect(sweepFailure('STOP: shared daily admission unavailable or capped; reservation retained')).toBe(
@@ -104,4 +98,28 @@ it('continues after only a definite local cap refusal', () => {
 it('separates scheduled receipts from manually run receipts', () => {
   const date = new Date('2026-10-23T22:50:00Z');
   expect(scheduledDirectory(date)).toBe(`${attemptDirectory(date)}/scheduled`);
+});
+
+it('does not send attributed play record ids to the model', () => {
+  const protocol = readFileSync(new URL('../docs/lab/playtester-prompt.md', import.meta.url), 'utf8');
+  expect(() => checkPlaytesterPrompt(protocol)).not.toThrow();
+  const sample = `r-${'a'.repeat(10)}`;
+  expect(() => checkPlaytesterPrompt(`Run ${sample}.`)).toThrow('Remove play record references');
+});
+
+it('marks lab games as agent sessions without tagging external controls', () => {
+  for (let day = 1; day <= 24; day++) {
+    for (const entry of dailyPlan(new Date(Date.UTC(2026, 11, day)))) {
+      expect(new URL(entry.url).searchParams.getAll('labRunSource')).toEqual(entry.control ? [] : ['agent']);
+    }
+  }
+});
+
+it('accepts nonempty reports only on a stop operation', () => {
+  const stop = { op: 'log', kind: 'stop', reason: 'FINISHED', reaction: 'I made one choice.' };
+  const report = (value: unknown, op: unknown = stop) => answer(JSON.stringify({ op, report: value })).report;
+  for (const empty of [undefined, null, '', '  ', {}, []]) expect(report(empty)).toBeUndefined();
+  expect(report(' Done ')).toBe('Done');
+  expect(report({ decision: 'Wait' })).toBe('{"decision":"Wait"}');
+  expect(report('Early', { op: 'wait', s: 1 })).toBeUndefined();
 });

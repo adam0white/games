@@ -96,6 +96,8 @@ jobs:
           node --test workers/account/test/
           # Cinderhill hill room: protocol tests in Node, then a restart test in workerd (wrangler dev). About 30 s.
           node --test workers/cinderhill/test/
+          # A real local Durable Object, interrupted immediately after an accepted trade.
+          node --test workers/exile/test/
       - run: node scripts/build.mjs
       - name: Bundle the Worker and validate the exact upload without credentials
         env:

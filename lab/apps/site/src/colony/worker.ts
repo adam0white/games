@@ -9,18 +9,18 @@ import { localCastAuthority } from '../shared/cast-authority.ts';
 import { type FileImport, importedFileRecord, recordFile } from '../shared/file-record.ts';
 import { checkGameFile } from '../shared/file-sources.ts';
 import {
-  decodeSnapshot,
   FRAMEWORK_PACKAGE_VERSION as ENGINE_VERSION,
+  matchesSnapshot,
   PlaytestError,
-  stableStringify,
 } from '../shared/playtest.ts';
 import { requireValue } from '../shared/require-value.ts';
 import { hostWorker } from '../shared/worker-host.ts';
+import { type SourceRequest, sendComparisonSource } from './hindsight-port.ts';
 import type { FileSessionRequest, MainToWorker, WorkerReply } from './protocol.ts';
 import { ColonyGame } from './sim/game.ts';
 import { createFrameworkHumanSide } from './sim/human.ts';
 import { Playback } from './sim/playback.ts';
-import { colonyState } from './sim/playtest.ts';
+import { colonySnapshot, colonyState } from './sim/playtest.ts';
 import { wellChapterPeople as chapterPeople } from './sim/portable.ts';
 
 let playback = new Playback(createFrameworkHumanSide);
@@ -29,7 +29,11 @@ let imported: Record<string, unknown> = {};
 let fileImport: FileImport | undefined;
 let loadOperation = 0;
 
-hostWorker<MainToWorker | FileSessionRequest, WorkerReply>((msg, host) => {
+hostWorker<MainToWorker | FileSessionRequest | SourceRequest, WorkerReply>((msg, host) => {
+  if (msg.type === 'comparisonSource') {
+    sendComparisonSource(msg, playback.game, host.gen);
+    return;
+  }
   if (msg.type === 'cancelFileLoad') {
     if (!fileMode) throw new Error('File cancellation requires a file session.');
     loadOperation++;
@@ -166,7 +170,9 @@ hostWorker<MainToWorker | FileSessionRequest, WorkerReply>((msg, host) => {
           msg.local ||
           !result.matches ||
           !target.game ||
-          stableStringify(await decodeSnapshot(raw as never)) !== stableStringify(colonyState(target.game))
+          !(await matchesSnapshot(raw as never, colonyState(target.game), () =>
+            colonySnapshot(requireValue(target.game)),
+          ))
         )
           throw new Error('The complete game state does not replay. Keep the original file.');
       }

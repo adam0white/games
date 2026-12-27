@@ -1,7 +1,6 @@
 # Exile: store page draft (on hold, no portal copy)
 
-Keep publication on hold until the owner confirms it can proceed. `experiments/exile/NOTES.md` records a hold on
-2026-11-25 and later builds through 0.9.4 on 2026-12-03.
+Keep external store publication on hold until the owner confirms it can proceed. This draft describes [Convoy](../../experiments/exile/CONVOY.md), the Unity campaign. The 2026-12-27 [Alder Valley](../../experiments/exile/NOTES.md) rebuild is the new Pocket Picnic game. Its standalone copy offers solo play. This draft needs replacement before any store submission.
 
 ## Why there is no portal copy now
 

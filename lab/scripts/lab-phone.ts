@@ -10,7 +10,7 @@ import { auditPhone, type PhoneFinding } from '../packages/lab-kit/src/audit-pho
 import { parsePhoneArgs, parsePhoneSteps, phoneStepName } from './lab-phone-helpers.ts';
 
 interface Locator {
-  click(options: { timeout: number }): Promise<void>;
+  tap(options: { timeout: number }): Promise<void>;
   fill(text: string): Promise<void>;
   first(): Locator;
   filter(options: { visible: boolean }): Locator;
@@ -67,12 +67,12 @@ async function main() {
   const options = parsePhoneArgs(process.argv.slice(2));
   const steps = options.steps ? parsePhoneSteps(JSON.parse(await readFile(options.steps, 'utf8'))) : [];
   const playwright = await loadPlaywright();
+  await mkdir(options.out, { recursive: true });
   const browser = await playwright.chromium.launch({ headless: true }).catch(() => {
     throw new Error(
       'Browser unavailable. Run npm exec --package=playwright -- playwright install chromium, then retry lab:phone.',
     );
   });
-  await mkdir(options.out, { recursive: true });
   const results: { step: string; findings: PhoneFinding[] }[] = [];
   try {
     const page = await browser.newPage({
@@ -102,21 +102,21 @@ async function main() {
     for (const [index, step] of steps.entries()) {
       if ('wait' in step) await page.waitForTimeout(step.wait);
       else if ('type' in step) await page.locator(step.selector).fill(step.type);
-      else if (step.selector) await page.locator(step.selector).first().click({ timeout: 5000 });
+      else if (step.selector) await page.locator(step.selector).first().tap({ timeout: 5000 });
       else if (step.click)
         await page
           .getByText(step.click, { exact: true })
           .filter({ visible: true })
           .first()
-          .click({ timeout: 5000 });
+          .tap({ timeout: 5000 });
       await capture(index + 1, step.name ?? `step-${index + 1}`);
     }
   } finally {
+    await browser.close();
     await writeFile(
       resolve(options.out, 'summary.json'),
       `${JSON.stringify({ url: options.url, results }, null, 2)}\n`,
     );
-    await browser.close();
   }
   if (results.some((r) => r.findings.length)) process.exitCode = 1;
 }

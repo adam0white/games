@@ -584,11 +584,15 @@ export function FallenPage({
       <CastOffer game="watch" />
       <RunSecondaries actions={actions} onFeedback={onFeedback} />
 
-      <PageActions>
-        <button type="button" className="w-primary" onClick={() => actions.restart(seed + 1)}>
-          Begin a new village
-        </button>
-      </PageActions>
+      {fileSession ? (
+        <p>To visit another village, open another game file above.</p>
+      ) : (
+        <PageActions>
+          <button type="button" className="w-primary" onClick={() => actions.restart(seed + 1)}>
+            Begin a new village
+          </button>
+        </PageActions>
+      )}
     </div>
   );
 }

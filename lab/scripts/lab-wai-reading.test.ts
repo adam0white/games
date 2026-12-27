@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildReadingPrompt,
   buildVariantPrompt,
   castExcerpt,
   formatLiveReceipt,
+  narrationCatalog,
   readingModel,
   readingSelection,
   selectGameTemplates,
@@ -35,6 +38,11 @@ describe('daily reading jobs', () => {
       readingSelection(new Date('2026-10-28T00:00:00Z'), ['a', 'b', 'c']),
     );
     expect(sourceRepo('watch', '/code', '/hf')).toBe('/hf');
+    const lab = resolve(import.meta.dirname, '..');
+    for (const game of ['watch', 'murmur', 'glance', 'stairwell', 'pass', 'rope']) {
+      expect(sourceRepo(game, '/code', lab)).toBe(resolve(lab, '../games', game));
+    }
+    expect(sourceRepo('well', '/code', lab)).toBe(lab);
     expect(sourceRepo('repair', '/code', '/hf')).toBe('/code/repair-game');
     expect(sourceRepo('neighbours', '/code', '/hf')).toBe('/code/concordia');
   });
@@ -57,6 +65,13 @@ describe('daily reading jobs', () => {
     const prompt = buildVariantPrompt('pass', 'GUIDE', 'REGISTRY', 'FAITH', {
       'decision.act': ['I will {action}.{why}'],
     });
+    const pin = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).devDependencies[
+      '@adam0white/human-framework'
+    ];
+    expect(narrationCatalog.path).toBe('NARRATION_TEMPLATES');
+    expect(prompt).toContain('@adam0white/human-framework export NARRATION_TEMPLATES');
+    expect(narrationCatalog.version).toBe(pin);
+    expect(prompt).toContain(`HF ${pin} migration`);
     expect(prompt).toContain('REGISTRY');
     expect(prompt).toContain('FAITH');
     expect(prompt).toContain('{action}');

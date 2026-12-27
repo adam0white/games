@@ -39,6 +39,7 @@
     "knip": "knip"
   },
   "devDependencies": {
+    "@adam0white/human-framework": "5.0.0",
     "@babel/parser": "8.1.5",
     "@biomejs/biome": "2.6.10",
     "@cloudflare/vite-plugin": "2.0.0-rc.10",

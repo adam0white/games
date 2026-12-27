@@ -9,7 +9,114 @@ export function make(helpers) {
     cinderhill: b['cinderhill:A'], 'cinderhill:alt': b['cinderhill:B'],
     haul: a['haul:B'], 'haul:alt': a['haul:A'], 'haul:round1': a['haul:round1'],
     crumbwar: b['crumbwar:feastA'], 'crumbwar:alt': b['crumbwar:feastB'],
-    exile: c['exile:B'], 'exile:alt': c['exile:A'],
+    exile: rider(true), 'exile:alt': rider(false),
+    'exile:convoy': c['exile:B'], 'exile:convoy-alt': c['exile:A'],
+  };
+}
+
+// Both routes use the ordinary title, character choices, mount and camera.
+// The driver's debug handle is read only. Never set a pose, advance the
+// simulation, change the scene or inject a save to get a picture.
+function rider(bridge) {
+  const view = { width: 768, height: 960 };
+  const sample = page => page.evaluate(() => {
+    const { playing, ready, quality, panel, p, w, view, control } = window.__exile;
+    const hero = view.actors.get(p.id), horse = view.actors.get('horse' + p.id);
+    const framed = (height) => {
+      const v = hero.position;
+      const q = view.project(v.x, v.y + height, v.z);
+      return q.visible && q.x > innerWidth * .27 && q.x < innerWidth * .68 && q.y > 20 && q.y < innerHeight - 20;
+    };
+    const round = x => Math.round(x * 100) / 100;
+    return {
+      riding: playing && ready && !panel && p.mounted && !p.swimming && p.health > 0,
+      visible: quality === 'full' && hero?.visible && horse?.visible && framed(.05) && framed(2.7) &&
+        view.renderer.info.render.calls > 0 && !view.renderer.getContext().isContextLost(),
+      t: w.tick, x: round(p.x), z: round(p.z), speed: round(p.speed), yaw: round(control.yaw),
+    };
+  });
+  async function aim(page, yaw, pitch) {
+    const [x, y] = await page.evaluate(() => [window.__exile.control.yaw, window.__exile.control.pitch]);
+    await page.mouse.move(380, 470);
+    await page.mouse.down();
+    await page.mouse.move(380 + (yaw - x) / .0043, 470 + (pitch - y) / .0043, { steps: 3 });
+    await page.mouse.up();
+  }
+  return {
+    view, clip: { x: 0, y: 0, ...view }, scale: 1.25, touch: false, loadWait: false,
+    bank: !bridge, query: { debug: '1' }, warm: 0, fps: 10, seconds: bridge ? 3.2 : 3,
+    loopWidths: [480, 400, 360], quality: [54, 42, 32], method: 5,
+    async start(page, my) {
+      await page.waitForFunction(() => !!window.__exile);
+      const click = (id, value) => page.locator('#startPanel [data-do="' + id + '"]' +
+        (value ? '[data-value="' + value + '"]' : '')).first().click();
+      await click('title', 'options');
+      await click('setting', 'quality|full');
+      if (bridge) await click('setting', 'look|north');
+      await click('title', 'landing');
+      await click('new');
+      if (!bridge) {
+        await click('style', 'sex|female');
+        await click('style', 'style|braid');
+        await click('style', 'color|#9c4131');
+      }
+      await click('title', 'world');
+      await click('difficulty', 'hearth');
+      await page.fill('#seed', '87201');
+      await click('begin');
+      await page.waitForFunction(() => window.__exile.playing && window.__exile.ready);
+      await page.evaluate(() => {
+        for (const id of ['hud', 'alert']) document.getElementById(id).style.visibility = 'hidden';
+      });
+      await page.keyboard.press('KeyG');
+      await page.waitForFunction(() => window.__exile.p.mounted, null, { timeout: 4000 });
+      await page.mouse.move(380, 470);
+      await page.mouse.wheel(0, bridge ? -250 : -318);
+      if (bridge) {
+        // Go around the campfire. Stop short of the ferryman, then look
+        // across the water to the mill and the two halves of Bell Ferry.
+        await aim(page, 1.24, .19);
+        await page.keyboard.down('KeyW');
+        await page.waitForFunction(() => window.__exile.p.x >= -29.4, null, { timeout: 5000 });
+        await page.keyboard.up('KeyW');
+        const { x, z } = await sample(page);
+        await aim(page, Math.atan2(-14.8 - x, z - 1.5), .19);
+        await page.keyboard.down('KeyW');
+        await page.waitForFunction(() => window.__exile.p.z < 21, null, { timeout: 4000 });
+      } else {
+        // Side view. Ride out of the shade of the tents onto the riverbank.
+        await aim(page, 1.13, .115);
+        await page.keyboard.down('KeyD');
+        await page.waitForFunction(() => window.__exile.p.z > 38, null, { timeout: 5000 });
+      }
+      my.samples = 0;
+    },
+    probe: sample,
+    async step(page, my) {
+      const s = await sample(page);
+      my.samples++;
+      if (!s.visible || !s.riding) my.lost = true;
+      if (!bridge) return;
+      if (s.z < 3.7 && !my.stopped) {
+        await page.keyboard.up('KeyW');
+        await page.mouse.move(280, 470);
+        await page.mouse.down();
+        my.stopped = true;
+        my.pan = 0;
+      }
+      if (my.stopped && my.pan < 10) {
+        my.pan++;
+        await page.mouse.move(280 + my.pan * 18, 470 - my.pan * 1.8, { steps: 2 });
+        if (my.pan === 10) await page.mouse.up();
+      }
+    },
+    verify(a, b, my) {
+      if (!(a.riding && b.riding && a.visible && b.visible && !my.lost && my.samples >= 14 &&
+            a.speed > 6 && b.t - a.t >= 30)) return false;
+      return bridge ? a.z > 15 && b.z < 4 && b.z > -1 && Math.abs(b.x + 15) < 3 &&
+        b.yaw - a.yaw > .37 && my.stopped && b.speed < 1 :
+        b.z - a.z > 18 && b.x - a.x > 7 && b.speed > 6;
+    },
   };
 }
 

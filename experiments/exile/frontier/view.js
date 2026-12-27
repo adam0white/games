@@ -1,0 +1,567 @@
+import * as T from '../../kitchen/vendor/r187/three.module.js';
+import { atlas } from './atlas.js';
+import { millPower } from './millrace.js';
+import { challengeStage } from './challenge-stage.js';
+import { person, animal, setGear, animate, dispose, prop } from './art/index.js';
+import { faceListener } from './art/pose.js';
+import { waters, sloop } from './art/waters.js';
+import { atSea, seaBlocked, seaFloor, ISLANDS, SLOOP_SEATS, tideLevel } from './tidewater.js';
+import { aboard } from './navigation.js';
+import { seaPeople } from './story/straits.js';
+import { habitats } from './art/habitats.js';
+import { fauna } from './art/fauna.js';
+import { effects } from './art/effects.js';
+import { interior } from './art/interior.js';
+import { plan } from './interior.js';
+import { activeStations } from './vaults.js';
+import { carrierSpot, wayfarer } from './wayfarers.js';
+import { localCast } from './residents.js';
+import { landscape } from './land.js';
+import { atmosphere } from './sky.js';
+import { NEEDLE_BEACON, needleView, needleOccludes } from './needle.js';
+import { needle } from './art/needle.js';
+import { jays } from './art/jays.js';
+import { seasons } from './art/seasons.js';
+import { wilderness } from './wild.js';
+import { hallAt, OFFSETS, BUILDINGS, activeBuildings, PLACES, DECK, BRIDGE_LENGTH, bearing, blocked, distance, deltaAngle, floorAt, ground, bank, present, waterLevel, inFootprint, clamp, geography } from './valley.js';
+import { busy, players, HZ } from './mechanics.js';
+import { odaLamb } from './combat.js';
+import { residentSpot, caravanAt } from './economy.js';
+import { hand, carriesShield, armorOf, equipped } from './progress.js';
+
+const ease=(k,dt)=>1-Math.exp(-k*dt);
+const actionOf=(w,p)=>{
+  if(!p.health)return 'fall';
+  if(busy(w,p))return p.motion==='sight'?'gather':p.motion;
+  if(p.sailing)return 'sit';
+  if(p.swimming)return 'swim';
+  if(p.mounted)return 'ride';
+  if(p.block)return 'block';
+  if(p.climb&&p.speed>0)return 'climb';
+  if(w.trial?.carrying[p.id])return 'carry';
+  return p.speed>4?'run':p.speed>.2?'walk':'idle';
+};
+function gear(p){
+  const kit=equipped(p,'hand'),body=armorOf(p),weapon=hand(p).kind;
+  return {...p.look,seed:p.id,age:p.story.age,role:'hero',weapon,variant:kit?.type||'none',
+    handMark:kit?.id||'',bodyMark:equipped(p,'body')?.id||'',cloakMark:equipped(p,'back')?.id||'',
+    handOrb:!!kit?.orb,coatOrb:!!equipped(p,'body')?.orb,capeOrb:!!equipped(p,'back')?.orb,
+    handGrade:kit?.grade||0,generation:p.story.generation,
+    armor:body.kind,shield:carriesShield(weapon),hat:body.kind==='plate'?'helm':'none',
+    cape:!!equipped(p,'back')||body.kind==='cloth'};
+}
+function actorHeight(w,p){
+  const y=floorAt(w,p.x,p.z);
+  if(p.sailing)return waterLevel(w)+.40;
+  if(p.swimming)return waterLevel(w)-.51;
+  return y;
+}
+// Grounded contact even with dynamic shadows disabled.
+function contacts(scene){
+  const n=64,buf=new Uint8Array(n*n*4);
+  for(let i=0;i<n*n;i++){
+    const d=Math.hypot(i%n-31.5,(i/n|0)-31.5)/32;
+    buf[i*4+3]=Math.max(0,(1-d)*198);
+  }
+  const tex=new T.DataTexture(buf,n,n);tex.needsUpdate=true;tex.magFilter=T.LinearFilter;
+  const geo=new T.PlaneGeometry(1,1);geo.rotateX(-Math.PI/2);
+  const mat=new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+  const mesh=new T.InstancedMesh(geo,mat,156),dummy=new T.Object3D();
+  mesh.frustumCulled=false;scene.add(mesh);
+  return {
+    reset(){mesh.count=0;},
+    add(obj,x=1.39,z=1.24){
+      if(mesh.count>=156)return;
+      dummy.position.copy(obj.position);dummy.position.y+=.035;
+      dummy.rotation.y=obj.rotation.y;dummy.scale.set(x,1,z);dummy.updateMatrix();
+      mesh.setMatrixAt(mesh.count++,dummy.matrix);mesh.instanceMatrix.needsUpdate=true;
+    },
+    dispose(){mesh.removeFromParent();mesh.dispose();geo.dispose();tex.dispose();mat.dispose();}
+  };
+}
+// A passable object can still obscure a face. Check its footprint against
+// the segment from the conversation camera to the speaker, never beyond it.
+function inShot(camera,focus,point,radius){
+  const x=focus.x-camera.x,z=focus.z-camera.z;
+  const dx=point.x-camera.x,dz=point.z-camera.z;
+  const t=clamp((dx*x+dz*z)/(x*x+z*z||1),0,1);
+  const h=camera.y+t*(focus.y-camera.y)-point.y;
+  return h>-.24&&h<2.75&&(dx-t*x)**2+(dz-t*z)**2<radius*radius;
+}
+function settlements(scene,seed){
+  const buildings=new Map();
+  const fires=[],banners=[];
+  for(const b of BUILDINGS){
+    const y=b.kind==='bridge'?DECK:ground(b.x,b.z,seed);
+    if(b.kind==='campfire')fires.push(new T.Vector3(b.x,y,b.z));
+    if(b.kind==='banner')banners.push(b.id);
+  }
+  let nearest=null;
+  function update(w,p,time,quality,opening,reduced,dt){
+    nearest=null;let min=11;
+    for(const q of fires){
+      const d=distance(p,q);
+      if(d<min){min=d;nearest=q;}
+    }
+    for(const b of activeBuildings(w)){
+      const d=distance(p,b),far=['keep','mill','fort','tower','ruins'].includes(b.kind)?179:quality==='light'?64:106;
+      let obj=buildings.get(b.id);
+      const rank=b.build?w.built[b.build]:1;
+      const open=present(w,b);
+      if(!open||d>far){
+        if(obj)obj.visible=false;
+        continue;
+      }
+      const evidence=b.site==='camp'&&(b.kind==='cart'||b.kind==='sacks')?opening:'';
+      const stage=b.site==='camp'&&b.kind==='field'?(!w.crop?'bare':w.crop.ready<=w.day?'ripe':w.crop.tended?'tended':'green'):undefined;
+      const crop=b.kind==='field'&&(b.build==='field'?w.crop:
+        b.site==='mill'&&b.x===69?w.herds.find(q=>q.id==='sow1'):null);
+      const rooted=!!crop&&(b.build?!!crop.rooted:crop.motion==='root'&&crop.visited===w.day);
+      const warded=!!crop&&(b.build?!!crop.warded:crop.warded===w.day);
+      const power=b.site==='mill'&&(b.kind==='mill'||b.kind==='field'||b.kind==='levee')?millPower(w):undefined;
+      const variant=[rank,stage,evidence,rooted,warded,b.families,b.split,power?.rank||0].join(':');
+      if(!obj||obj.userData.variant!==variant){
+        if(obj)dispose(obj);
+        obj=prop(b.kind,{seed:b.id,terrainSeed:w.seed,site:b.site,rank,stage,rooted,warded,power,families:b.families,split:b.split,opening:evidence,length:b.kind==='bridge'?BRIDGE_LENGTH:undefined,broken:b.kind==='bridge'&&!rank});
+        obj.userData.variant=variant;
+        const y=b.kind==='bridge'?DECK:ground(b.x,b.z,seed);
+        obj.position.set(b.x,y,b.z);obj.rotation.y=b.angle;
+        buildings.set(b.id,obj);scene.add(obj);
+        obj.traverse(o=>{if(o.isMesh)o.castShadow=d<46;});
+      }
+      if(b.kind==='ark')obj.position.y=waterLevel(w);
+      if(b.kind==='boat'&&bank(b.x,b.z,seed)<.45){
+        obj.position.y=waterLevel(w)+.05+(reduced?0:Math.cos(time*1.3)*.042);
+        obj.rotation.z=reduced?0:Math.sin(time*1.34)*.034;
+      }
+      if((d<46)!==obj.userData.near){
+        obj.userData.near=d<46;
+        obj.traverse(o=>{if(o.isMesh)o.castShadow=d<46;});
+      }
+      obj.visible=true;
+      if(d<90||b.kind==='mill')animate(obj,{time,dt,weather:w.weather,reduced,power});
+    }
+    return nearest;
+  }
+  function clearBanners(camera,focus){
+    for(const id of banners){
+      const flag=buildings.get(id);
+      if(flag?.visible&&inShot(camera,focus,flag.position,.68))flag.visible=false;
+    }
+  }
+  return {update,clearBanners,dispose(){for(const b of buildings.values())dispose(b);}};
+}
+// Pull the lens in along the view ray. Trees stay planted during harvesting.
+function clearance(w,focus,candidate){
+  const dx=candidate.x-focus.x,dy=candidate.y-focus.y,dz=candidate.z-focus.z;
+  const length=Math.hypot(dx,dy,dz);
+  const nearby=activeBuildings(w).filter(b=>present(w,b)&&!b.passable&&distance(b,focus)<length+13);
+  const trees=geography(w.seed).near(focus.x,focus.z,length+3).filter(q=>q.kind==='wood'&&!(w.regrow[q.key]>w.tick));
+  const steps=Math.ceil(length/.29);
+  for(let i=2;i<=steps;i++){
+    const u=i/steps;
+    const x=focus.x+dx*u,y=focus.y+dy*u,z=focus.z+dz*u;
+    if(floorAt(w,x,z)+.26>y||needleOccludes(x,y,z))return Math.max(.08,(i-1)/steps);
+    for(const b of nearby){
+      if(inFootprint(x,z,b,.33)&&y<ground(b.x,b.z,w.seed)+b.height+.18)return Math.max(.08,(i-1)/steps);
+    }
+    for(const tree of trees){
+      const d2=(tree.x-x)**2+(tree.z-z)**2;
+      const localY=(y-tree.y)/tree.scale;
+      const collision=localY>1.87&&localY<7.5?2.67:.39;
+      if(localY<8.3&&d2<(collision*tree.scale+.21)**2)return Math.max(.08,(i-1)/steps);
+    }
+  }
+  return 1;
+}
+function coastClearance(w,a,b){
+  const n=Math.ceil(a.distanceTo(b)/.24);
+  for(let j=3;j<=n;j++){
+    const u=j/n,x=a.x+u*(b.x-a.x),z=a.z+u*(b.z-a.z),y=a.y+u*(b.y-a.y);
+    const floor=seaFloor(w.seed,x,z);
+    if(y<floor+.18||y<floor+6&&seaBlocked(w.seed,x,z,.23))return Math.max(.1,(j-1)/n);
+  }
+  return 1;
+}
+const normalYaw=yaw=>Math.PI-yaw;
+export function makeView(canvas,seed,{quality='full',map=false}={}){
+  const attributes={antialias:quality!=='light',alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false};
+  let graphics;
+  if(!map)try{graphics=canvas.getContext('webgl2',{...attributes,alpha:true});}catch{}
+  if(!graphics)return atlas(canvas,gear);
+  const renderer=new T.WebGLRenderer({canvas,...attributes});
+  renderer.shadowMap.enabled=quality!=='light';renderer.shadowMap.type=T.PCFShadowMap;
+  renderer.outputColorSpace=T.SRGBColorSpace;
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.075,510);
+  camera.rotation.order='YXZ';
+  const sky=atmosphere(scene,seed),land=landscape(scene,seed),wild=wilderness(scene,seed);
+  const sight=needleView(NEEDLE_BEACON,ground(NEEDLE_BEACON.x,NEEDLE_BEACON.z,seed));
+  const year=seasons(scene,seed),birds=jays(scene,seed),pass=needle(scene,seed),trails=habitats(scene,seed);
+  const course=challengeStage(scene);
+  const buildings=settlements(scene,seed),outsideShadows=contacts(scene),fx=effects(scene,seed),visitors=fauna(scene,seed),actors=new Map();
+  let hall='',shell=null,under=null,indoorShadows,indoorFx,stage=scene,shadows=outsideShadows;
+  let sound=null,seaSky=null,seaShadows=null,ports=null;
+  function switchStage(site){
+    if(site===hall)return;
+    snapped=false;lens=1;
+    if(shell){dispose(shell);shell=null;}
+    hall=site;
+    if(!site){stage=scene;shadows=outsideShadows;return;}
+    if(site==='sea'){
+      if(!sound){
+        sound=new T.Scene();seaSky=atmosphere(sound,seed);
+        seaShadows=contacts(sound);ports=waters(sound,seed);
+      }
+      stage=sound;shadows=seaShadows;return;
+    }
+    if(!under){
+      under=new T.Scene();
+      indoorShadows=contacts(under);indoorFx=effects(under,seed);
+    }
+    shadows=indoorShadows;stage=under;
+    stage.background=new T.Color(site==='inn'?0x38281f:site==='mine'?0x142331:0x223439);
+    stage.fog=new T.FogExp2(stage.background,site==='inn'?.018:.045);
+    shell=interior(plan(seed,site));
+    shell.position.x=OFFSETS[site];stage.add(shell);
+  }
+  const temp=new T.Vector3(),focus=new T.Vector3(),candidate=new T.Vector3();
+  const ready=new Set();
+  let width=0,height=0,ratio=0,lens=1,worldTime=0,clock=0,snapped=false;
+  let speaker=null,speechTime=0;
+  const utterance={line:null,start:0,time:0};
+  function resize(quality,scale,portraitDetail){
+    const x=canvas.clientWidth||1,y=canvas.clientHeight||1;
+    // Solo conversations run at 15 fps and the fitting at 24. Spend a
+    // little of the unused pixel budget on eyelids and hair at phone size.
+    // Leave manual settings, live parties and adaptive downscaling alone.
+    const base=quality==='light'?1.15:1.85;
+    const cap=portraitDetail?Math.max(base,Math.min(1.85,Math.sqrt(880000/(x*y)))):base;
+    const dpr=Math.min(devicePixelRatio,cap)*scale;
+    if(x===width&&y===height&&ratio===dpr)return;
+    width=x;height=y;ratio=dpr;
+    renderer.setPixelRatio(dpr);renderer.setSize(width,height,false);
+    camera.aspect=width/height;camera.updateProjectionMatrix();
+  }
+  function subject(key,make,identity=key){
+    let actor=actors.get(key);
+    if(actor&&actor.userData.identity!==identity){
+      dispose(actor);actors.delete(key);actor=null;
+    }
+    if(!actor){
+      actor=make();actor.userData.identity=identity;actor.userData.new=true;actors.set(key,actor);
+    }
+    if(actor.parent!==stage)stage.add(actor);
+    ready.add(key);
+    actor.userData.seen=clock;
+    actor.visible=true;return actor;
+  }
+  function pose(obj,pt,y,yaw,dt,hard=false){
+    const factor=hard||obj.userData.new||distance(obj.position,pt)>4?1:ease(21,dt);
+    temp.set(pt.x,y,pt.z);obj.position.lerp(temp,factor);
+    obj.rotation.y+=deltaAngle(obj.rotation.y,yaw)*factor;
+    obj.userData.new=false;
+  }
+  function vessel(w,ship,dt,opts){
+    const id='sloop-'+ship.id;
+    const boat=subject(id,()=>sloop({seed:w.seed+Number(ship.id[1])}));
+    const fresh=!snapped||boat.userData.new||distance(boat.position,ship)>4;
+    const yaw=fresh?ship.yaw:Math.PI-boat.rotation.y;
+    const turn=deltaAngle(yaw,ship.yaw);
+    pose(boat,ship,tideLevel(w),normalYaw(ship.yaw),dt,fresh);
+    animate(boat,{ground:w,time:worldTime,dt,yaw:yaw+turn*(fresh?1:ease(20,dt)),speed:ship.speed,
+      turn:ship.turn,reefed:ship.sail<.65||w.weather==='storm',deployed:ship.sail>.09,reduced:opts.reduced});
+    boat.userData.crew=aboard(w,ship.id).map(q=>q.id);
+  }
+  function placeHero(w,p,dt,local,opts){
+    const subjectId=p.id+'|'+p.look.face+'|'+p.look.sex+'|'+p.story.generation;
+    const hero=subject(p.id,()=>person(gear(p)),subjectId);
+    const stamp=subjectId+'|'+p.story.age+'|'+p.worn.hand+'|'+p.worn.body+'|'+p.worn.back+'|'+hand(p).kind+'|'+armorOf(p).kind+'|'+p.look.style+'|'+p.look.hair+'|'+p.look.skin+'|'+p.look.beard+'|'+p.look.sex+'|'+p.look.color+
+      '|'+(equipped(p,'hand')?.orb?.key||'')+'|'+(equipped(p,'body')?.orb?.key||'')+'|'+(equipped(p,'back')?.orb?.key||'');
+    if(hero.userData.gear!==stamp){setGear(hero,gear(p));hero.userData.gear=stamp;}
+    const hull=p.aboard&&actors.get('sloop-'+p.aboard);
+    if(hull&&ready.has('sloop-'+p.aboard)){
+      const seat=hull.userData.crew.indexOf(p.id);
+      hull.localToWorld(hero.position.set(...(SLOOP_SEATS[seat]||SLOOP_SEATS[0])));
+      hero.quaternion.copy(hull.quaternion);
+      hero.userData.onDeck=true;
+      animate(hero,{ground:w,time:worldTime,dt,speed:0,action:!p.health?'fall':seat===0?'helm':'deck',
+         turn:w.ships[p.aboard].turn,heel:hull.rotation.z,drawn:false,sailing:true,reduced:opts.reduced,health:p.health,wetness:p.wetness});
+      return hero;
+    }
+    if(hero.userData.onDeck){
+      hero.rotation.set(0,normalYaw(p.yaw),0);hero.userData.onDeck=false;hero.userData.new=true;
+    }
+    const turning=local&&opts.portrait;
+    const orientation=normalYaw(p.yaw)+(turning?opts.angle||0:0);
+    pose(hero,p,actorHeight(w,p),orientation,dt,turning||!snapped);
+    const motion=actionOf(w,p);
+    const phase=clamp((w.tick-p.since)/(p.health>0?p.until-p.since||1:18),0,1);
+    animate(hero,{ground:w,time:worldTime,dt,speed:p.speed,action:motion,phase,mounted:p.mounted,reduced:opts.reduced,
+      drawn:p.block||!!p.attack||!!p.duel||!!(local&&opts.aim),combo:p.combo,contactPhase:p.contactPhase,
+      health:p.health,stamina:p.stamina,warmth:p.warmth,wetness:p.wetness,sailing:p.sailing,nibble:p.work?.nibble<=w.tick,aiming:!!(local&&opts.aim)});
+    if(!p.mounted&&!p.swimming)shadows.add(hero);
+    if(distance(p.horse,opts.origin)<50){
+      const mount=subject('horse'+p.id,()=>animal('horse',{seed:p.id}));
+      if(p.mounted){mount.position.copy(hero.position);mount.rotation.y=hero.rotation.y;}
+      else pose(mount,p.horse,Math.max(floorAt(w,p.horse.x,p.horse.z),waterLevel(w)-.97),
+        p.horse.yaw==null?2.16:normalYaw(p.horse.yaw),dt);
+      animate(mount,{ground:w,time:worldTime,dt,speed:p.mounted?p.speed:p.horseDue?p.horse.speed||0:0,
+        mounted:p.mounted,rider:p.mounted?hero:null,reduced:opts.reduced});
+      if(mount.userData.hooves&&opts.hoof)opts.hoof(w,opts.origin,mount.position,opts.yaw,mount.userData.hooves);
+      shadows.add(mount,2.1,3.66);
+    }
+    if(p.sailing){
+      const boat=subject('boat'+p.id,()=>prop('boat',{seed:p.id,row:true,cargo:false}));
+      boat.position.copy(hero.position);boat.position.y=waterLevel(w)+.08;
+      boat.rotation.set(0,hero.rotation.y,opts.reduced?0:Math.sin(worldTime*2)*.038);
+    }
+    return hero;
+  }
+  function worldActors(w,p,dt,opts){
+    const party=players(w);
+    for(const q of party){
+      if(p.id!==q.id&&distance(p,q)<64)placeHero(w,q,dt,false,opts);
+    }
+    if(hall==='sea'){
+      for(const c of seaPeople){
+        const pt=ISLANDS[c.site].keeper,d=distance(p,pt);
+        if(d>65)continue;
+        const npc=subject(c.id,()=>person({...c}),c.seed);
+        npc.userData.bystander=true;
+        pose(npc,pt,floorAt(w,pt.x,pt.z),normalYaw(d<6?bearing(pt,p):pt.yaw),dt);
+        const dialogue=speaker===c.id;
+        animate(npc,{ground:w,reduced:opts.reduced,time:dialogue?speechTime:worldTime,dt,dialogue,
+          mood:dialogue?opts.mood:null,utterance:dialogue?utterance:null,action:dialogue?'talk':'idle',
+          task:c.site==='roads'?'register':'sound',distance:d,speed:0});
+        shadows.add(npc);
+      }
+      return;
+    }
+    if(!hall)for(const c of w.carriers){
+      const spot=carrierSpot(w,c),d=distance(p,spot);
+      if(d>54)continue;
+      const id='carrier-'+c.trade;
+      const npc=subject(id,()=>person(wayfarer(w.seed,c.trade)),id);
+      npc.userData.bystander=true;
+      pose(npc,spot,floorAt(w,spot.x,spot.z),normalYaw(spot.speed?spot.yaw:d<7?bearing(spot,p):2.5),dt);
+      animate(npc,{ground:w,reduced:opts.reduced,time:worldTime,dt,speed:spot.speed,distance:d,freight:c.key,
+        action:spot.speed?'walk':d<4?'talk':'idle'});
+      shadows.add(npc);
+    }
+    if(!hall)for(const c of localCast(p.story,w)){
+      const spot=residentSpot(w,c.id),d=distance(p,spot);
+      if(d>48)continue;
+      const seed=c.seed??c.id;
+      const npc=subject(c.id,()=>person({...c,seed}),(c.identity??c.id)+'|'+c.role);
+      npc.userData.bystander=true;
+      const role=p.story.generation+'|'+c.role+'|'+c.age; if(npc.userData.gen!==role){
+        setGear(npc,{...c,seed});npc.userData.gen=role;
+      }
+      const dialogue=speaker===c.id;
+      const speed=dialogue&&opts.paused?0:spot.speed||0;
+      pose(npc,spot,floorAt(w,spot.x,spot.z),normalYaw(speed>.01?spot.yaw:d<7?bearing(spot,p):2.5),dt,dialogue&&opts.paused);
+      const task=w.residents[c.id]?.task||c.task;
+      const action=speed>.01?'walk':dialogue||spot.calling?'talk':task==='rest'?'sit':c.action||'idle';
+      animate(npc,{ground:w,reduced:opts.reduced,action,time:dialogue?speechTime:worldTime,dt,dialogue,
+        mood:dialogue?opts.mood:null,utterance:dialogue?utterance:null,speed,task:speed?undefined:task,
+        distance:d,tie:p.story.ties?.[c.id]?.state});shadows.add(npc);
+    }
+    for(const e of w.enemies){
+      if(distance(p,e)>55||!e.health&&w.tick>e.until+HZ*1.6)continue;
+      const obj=subject(e.id,()=>e.kind==='wolf'?animal('wolf',{seed:e.id}):person({seed:e.id,role:e.kind}));
+      pose(obj,e,floorAt(w,e.x,e.z),normalYaw(e.yaw),dt);
+      const action=actionOf(w,e);
+      const phase=clamp((w.tick-e.since)/(e.until-e.since||1),0,1);
+      animate(obj,{action,reduced:opts.reduced,speed:e.speed,drawn:true,phase,contactPhase:e.contactPhase,time:worldTime,dt,
+        returning:!!e.returning,paired:!!e.paired,brand:!!e.brand,block:!!e.block});shadows.add(obj);
+    }
+    if(hall)return;
+    for(const a of w.herds){
+      if(a.kind==='boar'||distance(p,a)>47)continue;
+      const obj=subject(a.id,()=>animal(a.kind,{seed:a.id,horns:a.id==='a0',blueEar:odaLamb(a),antlers:a.id==='a3'}));
+      pose(obj,a,floorAt(w,a.x,a.z),normalYaw(a.yaw),dt);
+      const greet=odaLamb(a)&&!a.speed&&party.some(q=>q.health>0&&!q.mounted&&distance(q,a)<1.15&&Math.abs(deltaAngle(a.yaw,bearing(a,q)))<.6);
+      animate(obj,{time:worldTime,dt,reduced:opts.reduced,speed:a.speed,action:a.speed?(a.speed>4?'run':'walk'):greet?'nuzzle':'graze',sheared:a.sheared>w.day});
+      shadows.add(obj,1.35,2.2);
+    }
+    const caravan=caravanAt(w);
+    if(distance(caravan,p)<75&&!w.caravan.arrived){
+      const cart=subject('caravan',()=>prop('cart',{seed:'auger',freight:true}));
+      const y=floorAt(w,caravan.x,caravan.z);
+      pose(cart,caravan,y,caravan.angle,dt);
+      const x=caravan.x+2.85*Math.sin(cart.rotation.y),z=caravan.z+2.85*Math.cos(cart.rotation.y);
+      const grade=clamp(Math.atan2(floorAt(w,x,z)-y,2.85),-.48,.48);
+      animate(cart,{time:worldTime,dt,reduced:opts.reduced,grade,speed:caravan.speed,travel:caravan.travel});
+      shadows.add(cart,2.8,4.4);
+      shadows.add(cart.userData.hoofprint,1.72,3.16);
+    }
+  }
+  function frame(w,p,options){
+    const dt=clamp(options.dt??.016,0,.105),opts={quality,look:'river',yaw:p.yaw,pitch:.24,zoom:1,mode:'follow',scale:1,...options,origin:p};
+    const sparse=opts.quality==='light';
+    resize(opts.quality,opts.scale,opts.portraitDetail);
+    const sea=atSea(p.x),afloat=!!p.aboard;
+    switchStage(sea?'sea':hallAt(p.x));
+    renderer.shadowMap.enabled=!sparse&&(!hall||sea);
+    clock+=dt;
+    if(!opts.paused||opts.intro)worldTime+=dt;
+    // The solo menu pauses the simulation, including the speaker's
+    // journey. Only their expression and gestures continue while reading.
+    if(!opts.paused||speaker!==opts.speaker||opts.reduced)speechTime=worldTime;
+    // Retain eye contact across replies. Restart the mouth only when the
+    // words change, even if the same conversation panel is redrawn.
+    if(opts.speaker){
+      if(speaker!==opts.speaker)utterance.time=0;
+      else if(!opts.reduced)utterance.time+=dt;
+      if(speaker!==opts.speaker||utterance.line!==opts.line)utterance.start=utterance.time;
+      utterance.line=opts.line;
+    }else if(speaker)utterance.line=null;
+    speaker=opts.speaker;
+    if(speaker&&opts.paused&&!opts.reduced)speechTime+=dt;
+    ready.clear();shadows.reset();
+    if(sea)for(const ship of Object.values(w.ships)){
+      if(w.players[ship.id]?.online&&distance(ship,p)<126)vessel(w,ship,dt,opts);
+    }
+    const hero=placeHero(w,p,dt,true,opts);
+    const hp=hero.position;
+    const byFire=!hall&&buildings.update(w,hp,worldTime,opts.quality,p.story.opening,opts.reduced,opts.paused?0:dt);
+    worldActors(w,p,dt,opts);
+    for(const [key,obj] of actors){
+      if(ready.has(key))continue;
+      obj.visible=false;
+      if(clock-obj.userData.seen>24){dispose(obj);actors.delete(key);}
+    }
+    const portrait=width<height;
+    const selfie=opts.portrait,conversation=opts.speaker&&ready.has(opts.speaker)?actors.get(opts.speaker):null;
+    // Match the reading pane's breakpoints. Narrow portrait phones leave
+    // the top 28% clear. On wider screens the speaker sits beside the text.
+    const close=conversation&&opts.talkFrame==='close';
+    const stacked=width<=height&&width<=680;
+    const mediumPhone=conversation&&stacked&&!close;
+    const inspect=selfie&&opts.detail;
+    // Use an off-axis projection for the traveller as for a speaker. A
+    // zoomed camera stays on the same side of the trees while turning.
+    const portraitDistance=inspect?(stacked?2.29:Math.max(1.36,1.119*height/width)):2.85;
+    const portraitHeight=inspect?(stacked?1.637:1.524):(stacked?1.439:.801);
+    const shift=stacked?0:close||portrait?(width<=840||height<=500?.307:width<=1040||height<=630?.284:.251):width<840?.30:.245;
+    const stature=close||mediumPhone?conversation.children[0]?.scale.y||1:1;
+    const pane=height/(width*(.5-shift));
+    const talkDistance=close?stature*(stacked?2.363:Math.max(1.43,.427*pane)):
+      stacked?2.38:Math.max(2.25,.604*pane);
+    const overhead=!conversation&&opts.mode==='high',eyes=!conversation&&opts.mode==='eyes';
+    let yaw=close?-conversation.rotation.y+.127:conversation?bearing(p,conversation.position)+.12:selfie?p.yaw+Math.PI+.22:opts.yaw;
+    const pitch=close?.031:conversation?.055:overhead?.96:selfie?.07:portrait&&opts.intro?.29:opts.pitch;
+    const targetDist=conversation?talkDistance:overhead?afloat?27:15:eyes?.035:selfie?portraitDistance:afloat?(portrait?15.4:11.8)*opts.zoom:opts.aim?2.77:(hall&&!sea?3.81:p.mounted?6.4:4.82)*(portrait?1.33:1)*opts.zoom;
+    const trail=targetDist*Math.cos(pitch);
+    const body=p.mounted?1.01:p.swimming&&!p.sailing?.52:0;
+    const center=eyes?1.66:selfie?portraitHeight:overhead?.2:afloat?1.64:opts.aim?1.4:1.39;
+    const offset=eyes||overhead&&afloat?0:afloat?(portrait?1.17:1.56):opts.aim?.62:selfie?0:opts.intro?(portrait?-.23:-1.35):portrait?.63:hall&&!sea?1.18:.95;
+    focus.set(hp.x+offset*Math.cos(yaw),hp.y+center+body,hp.z+offset*Math.sin(yaw));
+    if(p.swimming&&!p.sailing)focus.y=waterLevel(w)+.52;
+    if(conversation){
+      focus.copy(conversation.position);
+      const eye=(close||mediumPhone)&&conversation.getObjectByName('socket');
+      // A fixed chest height cut the hair off taller speakers on phones.
+      // Leave headroom for a crown and space below for hands and tools.
+      if(eye)focus.y=eye.getWorldPosition(temp).y-(mediumPhone?.336:stacked?0:.154)*stature;
+      else focus.y+=w.residents[opts.speaker]?.task==='rest'?1.18:1.42;
+    }
+    candidate.set(focus.x-trail*Math.sin(yaw),focus.y+targetDist*Math.sin(pitch),focus.z+trail*Math.cos(yaw));
+    let limit=eyes?1:sea?coastClearance(w,focus,candidate):hall?1:clearance(w,focus,candidate);
+    if(close&&limit<.82){
+      // Try the other shoulder before moving the camera into the face.
+      const initial=yaw;
+      for(const turn of [-.34,.38,-.74,.69]){
+        const angle=initial+turn;
+        temp.set(focus.x-trail*Math.sin(angle),candidate.y,focus.z+trail*Math.cos(angle));
+        const room=sea?coastClearance(w,focus,temp):clearance(w,focus,temp);
+        if(room>limit){yaw=angle;limit=room;candidate.copy(temp);}
+        if(limit>=.82)break;
+      }
+    }
+    lens=limit<lens||!snapped||selfie||conversation?limit:lens+(limit-lens)*ease(5,dt);
+    camera.position.lerpVectors(focus,candidate,lens);
+    camera.position.y=Math.max(camera.position.y,sea?tideLevel(w)+.28:hall?-Infinity:waterLevel(w)+.26,floorAt(w,camera.position.x,camera.position.z)+.23);
+    if(conversation){
+      faceListener(conversation,camera.position);
+      if(!hall)buildings.clearBanners(camera.position,focus);
+    }
+    const usingSight=p.motion==='sight'&&busy(w,p)&&!conversation&&!selfie&&p.health>0&&!hall;
+    const aperture=close?Math.tan(19*Math.PI/180):mediumPhone?Math.tan(32*Math.PI/180)*stature:0;
+    const goalFov=aperture?360/Math.PI*Math.atan(aperture/Math.max(.61,lens)):
+      usingSight?33:opts.aim?42:conversation?42:selfie?38:portrait?63:overhead?49:57;
+    const focal=selfie&&!inspect?(stacked?.59:height<=450?.744:.804):Number.isFinite(opts.focal)?clamp(opts.focal,1,2.8):1;
+    if(Math.abs(camera.fov-goalFov)>.03||camera.zoom!==focal){
+      camera.zoom=focal;
+      camera.fov+=(goalFov-camera.fov)*(snapped&&!opts.reduced&&!conversation&&!usingSight?ease(12,dt):1);
+      camera.updateProjectionMatrix();
+    }
+    // Shift the frustum so the actor stays undistorted beside the words.
+    if(conversation)camera.setViewOffset(width,height,width*shift,stacked?height*(close?.346:.294):0,width,height);
+    else if(selfie)camera.setViewOffset(width,height,stacked?0:-width*.265,stacked?height*.34:0,width,height);
+    else if(camera.view?.enabled)camera.clearViewOffset();
+    camera.rotation.set(-pitch,yaw*-1,0,'YXZ');
+    camera.userData.speakerDistance=close?targetDist*lens:0;
+    hero.visible=!eyes&&!conversation&&targetDist*lens>.69;
+    if(usingSight){
+      camera.position.set(sight.x,sight.y,sight.z);
+      camera.rotation.set(-sight.pitch,-sight.yaw,0,'YXZ');
+      hero.visible=false;
+      for(const key of ready){
+        const obj=actors.get(key);
+        if(distance(obj.position,sight)<4)obj.visible=false;
+      }
+    }
+    // The camera can pass through the shoulder of a bystander. Keep the
+    // speaker in view and restore any hidden bystander on the next frame.
+    for(const key of ready){
+      const npc=actors.get(key);
+      if(conversation&&npc!==conversation){
+        if(key==='caravan'){
+          // Hide the whole rig if the horse, reins or driver cross the face.
+          // Clipping at the near plane left loose reins hanging in mid-air.
+          const horse=npc.userData.hoofprint.position;
+          if(inShot(camera.position,focus,npc.position,1.08)||inShot(camera.position,focus,horse,1.08)||
+            inShot(camera.position,focus,temp.lerpVectors(npc.position,horse,.5),1.08))npc.visible=false;
+        }else if((npc.userData.bystander||w.players[key]||typeof key==='string'&&key.startsWith('horse'))&&
+          inShot(camera.position,focus,npc.position,.59))npc.visible=false;
+      }
+      if(!npc.userData.bystander||npc===conversation)continue;
+      const h=camera.position.y-npc.position.y;
+      if(h>-.12&&h<2.1&&distance(npc.position,camera.position)<.66)npc.visible=false;
+    }
+    camera.updateMatrixWorld();
+    opts.shadows=shadows;opts.actors=actors;
+    if(sea){
+      opts.lit=seaSky.update(w,hp,camera,worldTime,opts.look,opts.quality,null,conversation?'talk':selfie,opts.reduced);
+      opts.signals=w.signals;
+      ports.update(w,p,camera,worldTime,opts.paused?0:dt,opts.quality,opts);
+    }else if(hall){
+      shell.userData.update({time:worldTime,x:hp.x-OFFSETS[hall],z:hp.z,camera,active:activeStations(w,p,hall),reduced:opts.reduced});
+      indoorFx.update(w,p,camera,worldTime,dt,opts.quality,opts);
+    }else{
+      const lit=sky.update(w,hp,camera,worldTime,opts.look,opts.quality,byFire,conversation?'talk':selfie,opts.reduced);
+      land.update(w,worldTime,lit,actors);wild.update(w,p,camera,worldTime,opts.quality,opts.look,opts.reduced);
+      year.update(w,p,camera,worldTime,dt,opts.quality,opts);
+      birds.update(w,p,camera,worldTime,opts.paused?0:dt,opts.quality,opts);
+      pass.update(w,p,camera,worldTime,dt,opts.quality,opts);
+      trails.update(w,p,camera,worldTime,dt,opts.quality,opts);
+      visitors.update(w,p,camera,worldTime,dt,opts.quality,opts);
+      course.update(w,p,actors);
+      fx.update(w,p,camera,worldTime,dt,opts.quality,opts);
+    }
+    renderer.render(stage,camera);snapped=true;
+  }
+  function project(x,y,z){
+    temp.set(x,y,z).project(camera);
+    return {x:(temp.x+1)*width*.5,y:(1-temp.y)*height*.5,visible:temp.z>=-1&&temp.z<=1&&Math.abs(temp.x)<1&&Math.abs(temp.y)<1};
+  }
+  function empty(){
+    for(const actor of actors.values())dispose(actor);
+    actors.clear();
+    if(shell)dispose(shell);
+    for(const system of [ports,seaSky,seaShadows,year,birds,pass,trails,visitors,course,fx,outsideShadows,buildings,wild,land,sky,indoorFx,indoorShadows])system?.dispose();
+    renderer.dispose();
+  }
+  return {frame,project,dispose:empty,renderer,camera,actors,reset(){snapped=false;lens=1;speaker=null;utterance.line=null;}};
+}

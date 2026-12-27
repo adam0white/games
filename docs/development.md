@@ -83,3 +83,12 @@ The account ID is non-secret configuration and is committed. GitHub supplies the
 Saves from an old origin do not move to the new origin automatically. The new origin starts empty, so keep the original data and exports. All games share the play origin, and a URL path does not isolate one game from another. Each game's storage keys and service-worker scope must therefore stay distinct. Before you enable a redirect from an old host, check native export and replay, recording and privacy behaviour. Keep old hosts and source until the owner decides to retire them. Archiving or deleting a source directory is the owner's decision.
 
 Code is MIT licensed. Imported games keep their attribution and third-party notices. [AGENTS.md](../AGENTS.md) sets the working rules. Open work is in the beads list ([docs/todo.md](todo.md)); a Worker's status is in its own README; what is live is the exact successful Deploy run and its `games-static-<commit>` receipt. [HANDOFF.md](../HANDOFF.md) is the historical record of the migration.
+
+## Registering a game without the actor engine
+
+By default every registered game declares the exact `hfVersion` from `games.json`.
+For a game that runs no HF actors, set `"hf": false` on that game's record and omit its
+direct HF dependencies. The shared Lab client retains its separately verified dependencies.
+Release records for these games omit `hfVersion`, `framework`, `frameworkLibrary` and `hf`.
+Earlier records still use the registry and manifest at their own commit. See the fixtures in
+`scripts/game.test.mjs` and `scripts/redirect-preflight.test.mjs` (lab-unx).

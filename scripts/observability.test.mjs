@@ -71,6 +71,35 @@ test('every Worker that runs code has logs, traces and Issues on', () => {
   assert.ok(checked.includes('games-static') && checked.includes('games-crumbwar'), 'the scan found the known Workers');
 });
 
+function firstSharedLimit(configs) {
+  const occupied = new Map();
+  for (const { name, account_id, ratelimits } of configs) {
+    for (const binding of ratelimits ?? []) {
+      const key = account_id + '/' + binding.namespace_id;
+      const owner = name + '.' + binding.name;
+      const previous = occupied.get(key);
+      if (previous && previous !== owner) return [previous, owner, binding.namespace_id];
+      occupied.set(key, owner);
+    }
+  }
+  return null;
+}
+
+test('independent Worker rate limits stay separate across deploy and rollback', () => {
+  const files = configs(root).map(path => parseJsonc(readFileSync(path, 'utf8'))).filter(c => c.main);
+  const recording = files.find(c => c.name === 'human-framework');
+  const game = files.find(c => c.name === 'games-lab-ai');
+  assert.ok(recording && game);
+  assert.equal(firstSharedLimit(files), null);
+  const old = structuredClone(recording);
+  old.ratelimits.find(b => b.name === 'EVENTS_LIMIT').namespace_id = '4101';
+  assert.deepEqual(firstSharedLimit([game, old]), ['games-lab-ai.PER_IP', 'human-framework.EVENTS_LIMIT', '4101']);
+  const source = readFileSync(join(root, 'lab/cloudflare.config.ts'), 'utf8');
+  const cf = [...source.matchAll(/(\w+): rateLimit\('(\d+)', (\d+)\)/g)]
+    .map(([,name,namespace_id,n]) => ({ name, namespace_id, simple: { limit: Number(n), period: 60 } }));
+  assert.deepEqual(cf, recording.ratelimits);
+});
+
 test('the template passes and known bad configs fail', () => {
   const template = parseJsonc(readFileSync(join(root, 'workers/observability/template.wrangler.jsonc'), 'utf8'));
   assert.deepEqual(problems(template), []);

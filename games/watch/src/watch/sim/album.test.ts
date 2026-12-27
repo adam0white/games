@@ -181,8 +181,8 @@ it('keeps the thaw after the next winter begins, without a tally invented for a 
   expect(villageAlbum(s).pictures.find((p) => p.kind === 'thaw')).toEqual(thaw);
 });
 
-it('reopens a scenario 31 dawn with the pre-portrait hashes and no change to the saved page', () => {
-  // Recorded before the UI change at d514d5dd. Recreate the 886 KB snapshot from its inputs.
+it('reopens a scenario 32 dawn with the pre-portrait rules and no change to the saved page', () => {
+  // Recreate the 886 KB snapshot from the inputs recorded at d514d5dd.
   const r = new WatchRun(7);
   r.input({ k: 'start' });
   r.input({ k: 'post', watcher: 'kian', post: 'west-2' });
@@ -190,12 +190,21 @@ it('reopens a scenario 31 dawn with the pre-portrait hashes and no change to the
   while (r.state.phase === 'night') r.step();
   const text = r.snapshotText();
   const page = JSON.parse(text);
-  expect(page.scenario).toBe(31);
+  expect(page.scenario).toBe(32);
+  expect(() => WatchRun.resume({ ...page, scenario: 31 })).toThrow(/earlier version/);
   expect(page.state).not.toHaveProperty('album');
   const restored = WatchRun.resume(page);
   const frame = buildFrame(restored.state, 0, false);
   expect(frame.album.pictures).toHaveLength(3);
   expect(frame.album).toEqual(villageAlbum(r.state));
-  expect(endState(restored.state)).toMatchObject({ ruleHash: 'b2c24a1c', fullHash: 'f4060044' });
+  expect(endState(restored.state)).toMatchObject({ ruleHash: 'b2c24a1c', fullHash: 'af59c3cf' });
   expect(restored.snapshotText()).toBe(text);
+
+  // No proposals have been made on this dawn. Scenario 32 now allocates
+  // the two-decision record only on the first proposal. Put the previous
+  // empty field back on a separate copy to verify the entire old fingerprint.
+  const prior = WatchRun.resume(JSON.parse(text));
+  expect(prior.state.actors).not.toHaveProperty('proposalDecisions');
+  Object.assign(prior.state.actors, { acceptedProposal: {} });
+  expect(endState(prior.state)).toMatchObject({ ruleHash: 'b2c24a1c', fullHash: 'f4060044' });
 });

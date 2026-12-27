@@ -781,9 +781,23 @@ function shortOf(r: SuggestionResolution): string {
 
 // ---------- inputs ----------
 
-export function queueInput(s: GameState, input: NewInput): void {
+// Optional, session-local evidence for a host observing the desk. Scheduled lines, reports
+// from a keeper acting on his own and replayed state carry no input ID. Never save these links.
+const requests = new WeakMap<object, string>();
+export function replyRequest(line: Said): string | undefined {
+  return requests.get(line);
+}
+function linked<T extends object>(value: T, source?: object | null): T {
+  const id = source && requests.get(source);
+  if (id) requests.set(value, id);
+  return value;
+}
+
+export function queueInput(s: GameState, input: NewInput, requestId?: string): void {
   if (displayOwner(s)) throw Error('This watch is held by its source worker.');
-  s.inputs.push({ ...input, at: s.minute } as Input);
+  const queued = { ...input, at: s.minute } as Input;
+  if (requestId) requests.set(queued, requestId);
+  s.inputs.push(queued);
   if (s.phase !== 'watch') applyPending(s);
 }
 
@@ -802,7 +816,7 @@ function apply(s: GameState, inp: Input) {
       if (s.phase !== 'watch' || s.radioOut || !s.standing[inp.keeper] || s.standing[inp.keeper]?.used)
         return;
       delete s.standing[inp.keeper];
-      say(s, 'narrator', `I take back my standing order to ${NAMES[inp.keeper]}.`, 'journal');
+      say(s, 'narrator', `I take back my standing order to ${NAMES[inp.keeper]}.`, 'journal', inp);
       return;
     }
     case 'standing': {
@@ -828,6 +842,7 @@ function apply(s: GameState, inp: Input) {
           ? `If I read ${mark} or more, I’ll open the gate to ${turnsIn(inp.target)}. I’ve got that.`
           : `If I read ${mark} or more, I open the gate to ${turnsIn(inp.target)}. Yes, sir.`,
         'answer',
+        inp,
       );
       return;
     }
@@ -842,11 +857,11 @@ function apply(s: GameState, inp: Input) {
       const k = keeperOf(s, inp.keeper);
       if (!k?.on) return;
       if (s.radioOut) {
-        say(s, 'radio', `The radio has only static. ${NAMES[k.id]} can’t hear me.`, 'radio');
+        say(s, 'radio', `The radio has only static. ${NAMES[k.id]} can’t hear me.`, 'radio', inp);
         return;
       }
       if (s.life[inp.keeper] && !s.life[inp.keeper]?.availableForExtraWork && s.minute < watchFrom(1) + 30) {
-        say(s, inp.keeper, 'I’ve only just got here. Give me half an hour, and ask me again.', 'answer');
+        say(s, inp.keeper, 'I’ve only just got here. Give me half an hour, and ask me again.', 'answer', inp);
         return;
       }
       const p = personOf(s, inp.keeper);
@@ -856,7 +871,7 @@ function apply(s: GameState, inp: Input) {
         !keeperAsleep(s, k.id) &&
         (inp.job !== 'gate' || k.job.target === inp.target)
       ) {
-        say(s, k.id, k.id === 'dai' ? 'I’m doing it now.' : 'I’m doing it now, sir.', 'answer');
+        say(s, k.id, k.id === 'dai' ? 'I’m doing it now.' : 'I’m doing it now, sir.', 'answer', inp);
         return;
       }
       const left = (k.pending ?? k.owed ?? k.deferred)?.job;
@@ -870,11 +885,11 @@ function apply(s: GameState, inp: Input) {
         if (p.activity?.dozedAt !== undefined) endActivity(p, 'interrupted', p.activity.dozedAt);
         k.job = null;
       }
-      if (dozing && readDoze(p)?.asleep) say(s, 'radio', noAnswer(k.id), 'radio');
-      else if (dozing || napping) say(s, k.id, awakeWords(k.id), 'answer');
+      if (dozing && readDoze(p)?.asleep) say(s, 'radio', noAnswer(k.id), 'radio', inp);
+      else if (dozing || napping) say(s, k.id, awakeWords(k.id), 'answer', inp);
       k.night.asked += 1;
       if (inp.insist) k.night.insisted += 1;
-      k.pending = { s: suggestion(inp.job, inp.insist), job: inp.job };
+      k.pending = linked({ s: suggestion(inp.job, inp.insist), job: inp.job }, inp);
       if (inp.target !== undefined) k.pending.target = inp.target;
       if (left && left !== inp.job && left !== 'stove' && left !== 'nap') k.pending.left = left;
       k.deferred = null;
@@ -884,7 +899,7 @@ function apply(s: GameState, inp: Input) {
     }
     case 'ring': {
       if (s.phase !== 'watch' || !planOf(s).inn || s.nerys.ringing !== null) return;
-      ringInn(s);
+      ringInn(s, inp);
       return;
     }
     case 'warn': {
@@ -899,6 +914,7 @@ function apply(s: GameState, inp: Input) {
             ? 'I called the warden. He said Mill Lane had been got up for nothing once already this week. He will knock, but he thinks it will take them an hour.'
             : 'I called the warden. He said he would knock, but nobody in Mill Lane would get out of bed for me again.',
         'journal',
+        inp,
       );
       return;
     }
@@ -914,9 +930,9 @@ function apply(s: GameState, inp: Input) {
 /** Nerys walks to the steps this many times in one night. After that she goes to bed, and says so. */
 export const INN_CALLS = 6;
 
-function ringInn(s: GameState) {
+function ringInn(s: GameState, inp: Input) {
   if (!lifeReady(s, 'nerys')) {
-    say(s, 'nerys', 'I’ve only just got back to the inn. Ring me again after half past ten.', 'answer');
+    say(s, 'nerys', 'I’ve only just got back to the inn. Ring me again after half past ten.', 'answer', inp);
     return;
   }
   s.nerys.calls += 1;
@@ -928,13 +944,20 @@ function ringInn(s: GameState) {
         ? 'The phone at the Bridge Inn is engaged. It stays engaged. Nerys was got out of bed for nothing last night, and she has taken it off the hook.'
         : 'The phone at the Bridge Inn is still off the hook.',
       'radio',
+      inp,
     );
     return;
   }
   if (s.nerys.calls > INN_CALLS) {
     if (s.nerys.calls === INN_CALLS + 1)
-      say(s, 'nerys', 'You’ve had me down those steps all night. I’m going to bed. Good night.', 'answer');
-    else say(s, 'radio', 'Nobody answers at the Bridge Inn. Nerys has gone to bed.', 'radio');
+      say(
+        s,
+        'nerys',
+        'You’ve had me down those steps all night. I’m going to bed. Good night.',
+        'answer',
+        inp,
+      );
+    else say(s, 'radio', 'Nobody answers at the Bridge Inn. Nerys has gone to bed.', 'radio', inp);
     return;
   }
   const p = s.people.find((p) => p.id === 'nerys') as Person;
@@ -950,8 +973,9 @@ function ringInn(s: GameState) {
       label: 'walk to the river steps and report what is seen',
     }),
   );
+  linked(s.nerys, inp);
   s.nerys.ringing = s.minute + minutes;
-  say(s, 'nerys', 'I’ll go down to the steps and look.', 'answer');
+  say(s, 'nerys', 'I’ll go down to the steps and look.', 'answer', inp);
 }
 
 /** The step the river really stands at. She sees at once whether there is water in the lane or in the square. */
@@ -996,7 +1020,8 @@ function innAnswers(s: GameState) {
     'The river is over the top step! There’s water in Mill Lane!',
     'There’s water in the square. It’s at my door.',
   ][value - 1] as string;
-  say(s, 'nerys', words, 'report');
+  say(s, 'nerys', words, 'report', s.nerys);
+  requests.delete(s.nerys);
 }
 
 // ---------- the minute ----------
@@ -1086,12 +1111,12 @@ function weatherAt(s: GameState): number {
 /** He fell asleep before he could answer. The desk says so once, and calls every five minutes until he wakes. */
 function callAgain(s: GameState, k: KeeperState, p: Person, order: Order) {
   if (order.calledAt === undefined && s.said.at(-1)?.text !== noAnswer(k.id))
-    say(s, 'radio', noAnswer(k.id), 'radio');
+    say(s, 'radio', noAnswer(k.id), 'radio', order);
   order.calledAt ??= s.minute;
   const called = s.minute - order.calledAt;
   if (called === 0 || called % 5 !== 0) return;
   wake(p, 'radio-alarm', 'The desk calls urgently on the radio.');
-  if (!readDoze(p)?.asleep) say(s, k.id, awakeWords(k.id), 'answer');
+  if (!readDoze(p)?.asleep) say(s, k.id, awakeWords(k.id), 'answer', order);
 }
 const noAnswer = (id: KeeperId) => `${NAMES[id]} does not answer. I keep calling him.`;
 const awakeWords = (id: KeeperId) => (id === 'dai' ? 'Yes. Yes, I’m here.' : 'I’m sorry, sir! I’m here.');
@@ -1132,7 +1157,7 @@ function keeperMinute(s: GameState, k: KeeperState) {
   }
   // He agreed, and then he fell asleep or was stopped. The order still stands.
   if (!a && !k.job && !k.pending && k.owed) {
-    k.pending = { ...k.owed, manner: 'woke', tries: 0 };
+    k.pending = linked<Order>({ ...k.owed, manner: 'woke', tries: 0 }, k.owed);
     k.owed = null;
   }
   // He has done the thing he wanted to do first.
@@ -1216,6 +1241,7 @@ function takeOrder(s: GameState, k: KeeperState, p: Person, order: Order) {
         k.id,
         k.id === 'dai' ? 'The screen is clear already.' : 'The screen is clear already, sir.',
         'answer',
+        order,
       );
     return;
   }
@@ -1236,6 +1262,7 @@ function takeOrder(s: GameState, k: KeeperState, p: Person, order: Order) {
           k.id,
           `${order.left ? `${leaveWords(order.left)} ` : ''}${acceptWords(k.id, order.job, order.target, s.water.gate, manner)}`,
           'answer',
+          order,
         );
       return;
     }
@@ -1248,8 +1275,8 @@ function takeOrder(s: GameState, k: KeeperState, p: Person, order: Order) {
   }
   k.pending = null;
   if (chosen && chosen.id !== order.job && r?.verdict === 'deferred' && !order.put) {
-    k.deferred = { ...order, put: true, manner: 'later', tries: 0 };
-    say(s, k.id, laterWords(k.id, order.job, order.target, chosen.id as Job), 'answer');
+    k.deferred = linked<Order>({ ...order, put: true, manner: 'later', tries: 0 }, order);
+    say(s, k.id, laterWords(k.id, order.job, order.target, chosen.id as Job), 'answer', order);
   } else {
     k.night.refused += 1;
     say(
@@ -1263,6 +1290,7 @@ function takeOrder(s: GameState, k: KeeperState, p: Person, order: Order) {
         chosen && chosen.id !== order.job ? (chosen.id as Job) : undefined,
       ),
       'answer',
+      order,
     );
   }
   if (
@@ -1343,7 +1371,7 @@ function completeJob(s: GameState, k: KeeperState, p: Person) {
   const dai = k.id === 'dai';
   if (j.job === 'level' || j.job === 'weir') {
     const r = readGauge(s, k.id, j.job, j.skip);
-    deliver(s, r, reportWords(s, r));
+    deliver(s, r, reportWords(s, r), order);
     if (!j.skip) notice(s, k, p);
     if (j.job === 'level') afterLevel(s, k, r);
   } else if (j.job === 'gate') {
@@ -1359,10 +1387,12 @@ function completeJob(s: GameState, k: KeeperState, p: Person) {
         : dai
           ? `The gate is ${turnWords(r.value)}.`
           : `I’ve finished, sir. The gate is ${turnWords(r.value)}.`,
+      order,
     );
     strain(s, k, p);
     notice(s, k, p);
-    if (unfinished && order && !k.pending) k.pending = { ...order, manner: 'later', tries: 0 };
+    if (unfinished && order && !k.pending)
+      k.pending = linked<Order>({ ...order, manner: 'later', tries: 0 }, order);
   } else if (j.job === 'clear') {
     s.water.blocked = false;
     say(
@@ -1372,6 +1402,7 @@ function completeJob(s: GameState, k: KeeperState, p: Person) {
         ? 'The debris screen is clear. I scraped the skin off my hands.'
         : 'I got the tree off, sir! The debris screen is clear.',
       'report',
+      order,
     );
     strain(s, k, p);
   }
@@ -1480,10 +1511,10 @@ function readGauge(s: GameState, who: KeeperId, gauge: Gauge, skipped: boolean):
 }
 
 /** The figure reaches the board when the desk hears it. */
-function deliver(s: GameState, r: Report, words: string) {
+function deliver(s: GameState, r: Report, words: string, order?: Order | null) {
   if (s.radioOut) s.held.push(r);
   else s.board[r.gauge] = r;
-  say(s, r.who, words, 'report');
+  say(s, r.who, words, 'report', order);
 }
 
 /** The radio is back: the desk hears what it missed, in the order it was said, each with its own time. */
@@ -1495,7 +1526,7 @@ function deliverHeld(s: GameState) {
   s.held = [];
   const missed = s.unheard;
   s.unheard = [];
-  for (const x of missed) say(s, x.who, `This is from ${clock(x.at)}. ${x.text}`, x.kind);
+  for (const x of missed) say(s, x.who, `This is from ${clock(x.at)}. ${x.text}`, x.kind, x);
 }
 
 export function reportWords(_s: GameState, r: Report): string {
@@ -1526,8 +1557,8 @@ function hostAct(p: Person, aff: Affordance) {
   if (rec.chosenAffordanceId === aff.id) begin(p, aff, rec);
 }
 
-function say(s: GameState, who: Said['who'], text: string, kind: Said['kind']) {
-  const line: Said = { at: s.minute, who, text, kind };
+function say(s: GameState, who: Said['who'], text: string, kind: Said['kind'], source?: object | null) {
+  const line: Said = linked({ at: s.minute, who, text, kind }, source);
   if (s.radioOut && (who === 'dai' || who === 'callum')) {
     s.unheard.push(line);
     return;

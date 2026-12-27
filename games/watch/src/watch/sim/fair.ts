@@ -6,7 +6,7 @@
  *
  * Not covered: trade prices, bargaining, selling grain, a choice between buyers.
  */
-import { expectFamily, gestureVoiceTrust } from './actor-life.ts';
+import { expectFamily, keeperGesture } from './actor-life.ts';
 import { type PostId, SECTION_IDS, type SectionId } from './config.ts';
 import { ageOf, chronicle, living, newcomer, RETIRE_AGE } from './life.ts';
 import { presentIds } from './night.ts';
@@ -176,22 +176,11 @@ export function takeOffer(s: WatchState, id: FairOffer['id']): boolean {
       const keeper = s.gateKeeper ? personOf(s, s.gateKeeper) : undefined;
       if (!heir) break;
       s.heir = heir.id;
-      gestureVoiceTrust(heir, KEEPER_ID, 0.1, {
-        reason: 'The Keeper named me heir to the Gate.',
-        at: s.minute,
-      });
-      if (keeper)
-        gestureVoiceTrust(keeper, KEEPER_ID, -0.06, {
-          reason: 'The Keeper named a Gate heir before I spoke.',
-          at: s.minute,
-        });
+      keeperGesture(heir, KEEPER_ID, 'heir');
+      if (keeper) keeperGesture(keeper, KEEPER_ID, 'unconsulted');
       const passed = f.offers.find((x) => (x.id === 'heir' || x.id === 'heir2') && x.target !== heir.id);
       const other = passed?.target ? personOf(s, passed.target) : undefined;
-      if (other)
-        gestureVoiceTrust(other, KEEPER_ID, -0.05, {
-          reason: 'The Keeper chose another Gate heir.',
-          at: s.minute,
-        });
+      if (other) keeperGesture(other, KEEPER_ID, 'passed');
       chronicle(
         s,
         'fair',

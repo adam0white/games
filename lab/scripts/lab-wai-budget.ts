@@ -307,7 +307,13 @@ export function reservation(model: string, body: Record<string, unknown>): numbe
     return Math.ceil((wavSeconds(body.audio) * rate[0]) / 60);
   }
   const raw = JSON.stringify(body);
-  const image = raw.includes('image_url') || raw.includes('"image"');
+  // Images are typed content parts (or an image field), never words inside a text message.
+  const parts = Array.isArray(body.messages)
+    ? (body.messages as { content?: unknown }[]).flatMap((m) => (Array.isArray(m?.content) ? m.content : []))
+    : [];
+  const image =
+    body.image !== undefined ||
+    parts.some((part) => ['image_url', 'image'].includes((part as { type?: unknown })?.type as string));
   const input = image ? 128_000 : Buffer.byteLength(raw) + 1024;
   const output = model.includes('/clef') || model.includes('/clairic') ? 0 : Number(body.max_tokens);
   if (!Number.isInteger(output) || output < 0 || output > 1024)

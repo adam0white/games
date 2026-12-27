@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { assertFrameworkGraph, assertNoLabDependencies } from './lib.mjs';
+import { assertFrameworkGraph, assertNoLabDependencies, checkDirectEngine } from './lib.mjs';
 
 const HF = '@adam0white/human-framework';
 const CLIENT = '@adam0white/lab-client';
@@ -47,10 +47,12 @@ function checkRuntimeGraph(entry, hfVersion, seen = new Set()) {
 export function validateGame(game, registry) {
   const path = `games/${game.slug}`;
   const pkg = JSON.parse(readFileSync(`${path}/package.json`, 'utf8'));
-  if (pkg.dependencies?.[HF] !== registry.hfVersion) throw new Error(`${game.slug}: incorrect HF pin`);
+  checkDirectEngine(game, registry, pkg);
   for (const section of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) rejectAliases(pkg[section]);
-  const engine = readPackage(`${path}/node_modules/${HF}/package.json`);
-  assertFrameworkGraph([engine.pkg], registry.hfVersion);
+  if (game.hf !== false) {
+    const engine = readPackage(`${path}/node_modules/${HF}/package.json`);
+    assertFrameworkGraph([engine.pkg], registry.hfVersion);
+  }
   if (game.kind === 'recorded-viewer') {
     assertNoLabDependencies(pkg);
     return null;

@@ -19,10 +19,8 @@
  * left): everyone dead is a loss, a year with no deaths a win, otherwise mixed. `openLoop`: smoke on the horizon, an
  * unfinished goal in the margin, chalk not yet dug.
  */
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import type { GameAdapter, Observation, PlayAction, PlayEvent } from '../src/index.ts';
-import { optionalUiCopy } from './screen-copy.ts';
+import { checkout, optionalUiCopy, SeenEntries, sourceUrl } from './screen-copy.ts';
 
 interface Note {
   at: number;
@@ -51,28 +49,28 @@ type Order =
   | { verb: 'lamp'; cell: number }
   | { verb: 'bell' };
 
-export const WARREN_DIR = process.env.WARREN_DIR ?? join(homedir(), 'code', 'warren');
-const G = (await import(join(WARREN_DIR, 'src/sim/game.ts'))) as {
+export const WARREN_DIR = checkout(process.env.WARREN_DIR, 'warren');
+const G = (await import(sourceUrl(WARREN_DIR, 'src/sim/game.ts'))) as {
   newGame(seed: number): Game;
   act(g: Game, o: Order): boolean;
   advance(g: Game, to: number): void;
   GAME_VERSION: string;
 };
-const Wm = (await import(join(WARREN_DIR, 'src/sim/warren.ts'))) as {
+const Wm = (await import(sourceUrl(WARREN_DIR, 'src/sim/warren.ts'))) as {
   activeRaid(s: State): { stage: string } | undefined;
   airAndLight(s: State): { air: Int16Array; lit: Uint8Array };
   faceState(s: State, face: number, stand: number, lit: Uint8Array, air: Int16Array): string;
   currentGoal(s: State): { text: string } | undefined;
   storesWords(s: State): string;
 };
-const Gr = (await import(join(WARREN_DIR, 'src/sim/grid.ts'))) as {
+const Gr = (await import(sourceUrl(WARREN_DIR, 'src/sim/grid.ts'))) as {
   K: Record<string, number>;
   W: number;
   SURF: number;
   RIDGE: number;
   THEIR_X: number;
 };
-const { seasonOf, doyOf, yearOf, DAY } = (await import(join(WARREN_DIR, 'src/sim/calendar.ts'))) as {
+const { seasonOf, doyOf, yearOf, DAY } = (await import(sourceUrl(WARREN_DIR, 'src/sim/calendar.ts'))) as {
   seasonOf(doy: number): string;
   doyOf(day: number): number;
   yearOf(day: number): number;
@@ -102,18 +100,18 @@ const VAL: Record<string, number> = {
 };
 
 export class WarrenAdapter implements GameAdapter {
-  readonly name: string;
+  readonly name = 'the-warren';
+  readonly build = G.GAME_VERSION ?? 'unknown';
   readonly g: Game;
-  private seen = 0;
+  private readonly seen = new SeenEntries();
   private t = 0;
   private sawSmoke = -1;
   /** The mark the screen draws at once for an accepted input (chalk X, lamp ghost, room glyphs, bell arcs). */
   private marks: PlayEvent[] = [];
 
   constructor(seed: number) {
-    this.name = `the-warren-${G.GAME_VERSION}`;
     this.g = G.newGame(seed);
-    this.seen = this.g.s.notes.length;
+    this.seen.take(this.g.s.notes);
   }
 
   private alive() {
@@ -127,7 +125,7 @@ export class WarrenAdapter implements GameAdapter {
   observe(): Observation {
     const s = this.g.s;
     const events: PlayEvent[] = this.marks.splice(0);
-    for (const n of s.notes.slice(Math.min(this.seen, s.notes.length))) {
+    for (const n of this.seen.take(s.notes)) {
       let v = VAL[n.kind] ?? 0;
       if (/died|dead/.test(n.text)) v = -0.9;
       if (/went on\.$/.test(n.text)) v = -0.15;
@@ -147,7 +145,6 @@ export class WarrenAdapter implements GameAdapter {
               : false,
       });
     }
-    this.seen = s.notes.length;
     const raid = Wm.activeRaid(s);
     if (raid && raid.stage === 'smoke' && this.sawSmoke !== s.raids.indexOf(raid as never)) {
       this.sawSmoke = s.raids.indexOf(raid as never);

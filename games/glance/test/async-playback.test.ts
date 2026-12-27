@@ -173,6 +173,12 @@ it.each([
     click('#help');
   } else {
     click('#menu');
+    if (action === 'menu') {
+      click('#file-menu .first-watch-guide summary');
+      expect(document.querySelector('#file-menu .first-watch-guide[open]')?.textContent).toContain(
+        'how high the water is',
+      );
+    }
     if (action === 'replacement') {
       click('#choose-another');
       await acceptedAction(() => load(replacementText));

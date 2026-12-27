@@ -10,8 +10,8 @@ import { GameVersion } from '../../shared/GameVersion.tsx';
 import { LabNotice } from '../../shared/LabNotice.tsx';
 import { gameLabs, useLabScreen } from '../../shared/lab.tsx';
 import { fileError as gameFileError, playerError } from '../../shared/player-error.ts';
-import type { PlaytestFile } from '../../shared/playtest.ts';
-import type { HurtNews, MomentRecord } from '../sim/game.ts';
+import { FRAMEWORK_PACKAGE_VERSION, type PlaytestFile } from '../../shared/playtest.ts';
+import { type HurtNews, type MomentRecord, SCENARIO_VERSION } from '../sim/game.ts';
 import { WELL_OLD_SAVE } from '../sim/human-side.ts';
 import type { PlaceId } from '../sim/map.ts';
 import { APPEALS, type AppealChip, type OrderInput } from '../sim/orders.ts';
@@ -64,10 +64,25 @@ type ReviewedDraft = {
   dispatch(input: OrderInput, id?: string): void;
 };
 type Sheet = 'people' | 'person' | 'orders' | 'stand' | 'suggestion';
+// An update cannot replace a run made under different rules or an earlier HF build.
+const SAVE_KEY = `colony.run:${SCENARIO_VERSION}:${FRAMEWORK_PACKAGE_VERSION}`;
+function hasEarlierSave(): boolean {
+  if (fileSession) return false;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key === 'colony.run' || (key !== SAVE_KEY && key?.startsWith('colony.run:'))) return true;
+    }
+  } catch {
+    // A blocked store has no available village.
+  }
+  return false;
+}
+
 function savedRun(): PlaytestFile | null {
   if (fileSession) return null;
   try {
-    const s = JSON.parse(localStorage.getItem('colony.run') ?? 'null') as PlaytestFile | null;
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as PlaytestFile | null;
     return s?.kind === 'human-playtest' && s.game === 'colony' ? s : null;
   } catch {
     return null;
@@ -105,6 +120,8 @@ export function App() {
   const { frame, actions, playback } = colony;
   const [shelf, setShelf] = useState(!fileSession),
     [save, setSave] = useState(savedRun),
+    [earlierSave] = useState(hasEarlierSave),
+    [titleVillage, setTitleVillage] = useState<Village>('default'),
     [newConfirm, setNewConfirm] = useState(false),
     [other, setOther] = useState(false);
   const [menu, setMenu] = useState(false),
@@ -224,7 +241,7 @@ export function App() {
       .then((run) => {
         if (fileSession || saveSequence.current !== sequence) return;
         try {
-          localStorage.setItem('colony.run', JSON.stringify(run));
+          localStorage.setItem(SAVE_KEY, JSON.stringify(run));
           setSave(run);
         } catch {
           setFlash('This device could not save the run. Keep a copy in Feedback.');
@@ -499,7 +516,9 @@ export function App() {
   const restart = (village?: Village) => {
     if (fileSession) throw new Error('A file session cannot replace native play.');
     saveSequence.current += 1;
-    actions.restart(village ?? frame?.village);
+    const next = village ?? frame?.village ?? 'default';
+    setTitleVillage(next);
+    actions.restart(next);
     setShelf(true);
     setLoadPage(false);
     setNewConfirm(false);
@@ -514,7 +533,7 @@ export function App() {
     momentCount.current = 0;
     setMoment(null);
     try {
-      localStorage.removeItem('colony.run');
+      localStorage.removeItem(SAVE_KEY);
     } catch {}
     setSave(null);
   };
@@ -811,6 +830,12 @@ export function App() {
                 <h2 className="well-desktop-title">Twice at the Well</h2>
                 <p>Two villages hear every order you give. One obeys. One decides.</p>
                 <p>Build a roof and store 12 meals before the storm. Keep all six villagers alive.</p>
+                {!save && earlierSave && (
+                  <p role="status">
+                    Your earlier village stays saved on this device. It needs its original edition to open.
+                    Begin a new village here.
+                  </p>
+                )}
                 <fieldset className="well-village-choice" disabled={Boolean(save)}>
                   <legend>Words by the well</legend>
                   {(['default', 'early-warning'] as const).map((v) => (
@@ -831,9 +856,12 @@ export function App() {
                               )
                               ? 'early-warning'
                               : 'default'
-                            : (frame?.village ?? 'default')) === v
+                            : titleVillage) === v
                         }
-                        onChange={() => actions.restart(v)}
+                        onChange={() => {
+                          setTitleVillage(v);
+                          actions.restart(v);
+                        }}
                       />
                       <span>
                         {VILLAGE_WORDS[v].choice}
@@ -1381,6 +1409,7 @@ export function App() {
       {showEnd && (
         <EndScreen
           summaries={colony.summaries}
+          openComparison={actions.openComparison}
           tally={true}
           humanKind={frame?.humanKind ?? 'placeholder'}
           canContinue={frame?.canContinue ?? false}

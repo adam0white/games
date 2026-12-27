@@ -1,0 +1,177 @@
+// Every trial takes place in the current world. Its results survive it.
+// Progress and awards are per contributor. All online companions must opt in.
+import { distance, PLACES, roll, clamp } from './valley.js';
+import { HZ, players, peaceful, pass, fail, event } from './mechanics.js';
+import { gain, give, skill } from './progress.js';
+import { encounter, response } from './economy.js';
+import { spawnFoe } from './combat.js';
+
+export const CIRCUIT=['hill','mine','summit','falls','fort','mill','camp'];
+export const TRIALS={
+  ferry:{name:'Salvage at Bell Ferry',duration:54,mark:22,colour:'Blue',summary:'The river is rising. Move the landing’s seed grain to camp. Carry two sacks, or three with Horse whisperer or the bridge. Mara and Ivo can help. Only the best load each day goes to market.'},
+  relay:{name:'The signal fires',duration:90,mark:55,colour:'Gold',summary:'Mount before the horn. Follow the red flags from the hill to Greyspine. Cross the north ford along the shallows, then return by the mill. A companion can ride ahead.'},
+  raid:{name:'Hold the road',duration:155,colour:'Red',summary:'Hold the cart for three waves. Face a torch and block with a shield to catch it. Repair with timber. Build a watchtower first or keep the wood for repairs.'},
+};
+export const secondsLeft=(w,t)=>Math.max(0,Math.ceil((t-w.tick)/HZ));
+const willing=(w,p,id)=> {
+  const r=response(w,p,id);
+  return r.favoured&&(r.agrees||r.met)&&w.residents[id].task!=='rest';
+};
+export const trialDuration=(w,id)=>Math.ceil(TRIALS[id].duration*
+  (w.difficulty==='hearth'?1.6:w.difficulty==='iron'?.74:w.difficulty==='winter'?.88:1));
+export function trialQuote(w,p,id){
+  if(!Object.hasOwn(TRIALS,id))return null;
+  const seconds=trialDuration(w,id);
+  const help=['mara','ivo'].filter(n=>willing(w,p,n));
+  return {...TRIALS[id],seconds,help,need:7+3*(players(w).length-1)};
+}
+export function propose(w,p,id){
+  if(!Object.hasOwn(TRIALS,id)||peaceful(w)&&id==='raid')return fail('That challenge is unavailable.');
+  if(w.trial)return fail('One challenge at a time.');
+  if(distance(p,PLACES.camp)>18)return fail('Gather at Greywood to begin.');
+  const team=players(w);
+  if(team.some(q=>q.duel||q.health<=0))return fail('Finish the bout and tend to your companions.');
+  p.ready={id,until:w.tick+HZ*45};
+  if(team.some(q=>q.ready?.id!==id||q.ready.until<=w.tick||distance(q,PLACES.camp)>18)){
+    event(w,'request',p,p.title+' is ready for '+TRIALS[id].name+'. Join at Greywood within 45 seconds.');
+    return pass('Waiting at camp for everyone to opt in.');
+  }
+  const quote=trialQuote(w,p,id);
+  const crew=[...new Set(team.flatMap(q=>trialQuote(w,q,id).help))];
+  const t=w.trial={
+    id,start:w.tick,until:w.tick+quote.seconds*HZ,crew,integrity:100,wave:0,next:w.tick+3*HZ,
+    route:[...CIRCUIT],step:0,scarred:false,
+    need:quote.need,saved:0,carrying:{},carts:[],members:team.map(q=>q.id),points:{},
+  };
+  for(const q of team){t.points[q.id]=0;t.carrying[q.id]=0;q.ready=null;}
+  if(id==='ferry')for(const [i,who] of crew.entries())t.carts.push({who,at:w.tick+(20+i*7)*HZ});
+  event(w,'horn',p,TRIALS[id].name+' has begun.');
+  return pass(TRIALS[id].summary);
+}
+export function trialGoal(w,p){
+  const t=w.trial;
+  if(!t||!t.members.includes(p.id))return null;
+  const time=secondsLeft(w,t.until);
+  if(t.id==='ferry'){
+    const carry=t.carrying[p.id];
+    const waiting=t.need-t.saved-Object.values(t.carrying).reduce((a,b)=>a+b,0);
+    const toCamp=carry>0||waiting<=0;
+    return {id:t.id,time,site:toCamp?'camp':'crossing',text:t.saved+' / '+t.need+' dry · '+(carry?carry+' aboard':t.carts.length?t.carts.length+' on the road':'Carry the seed'),
+      label:carry?'Unload '+carry+' sacks':waiting>0?'Take grain':'Meet the carts',action:carry?'unload':waiting>0?'load':null};
+  }
+  if(t.id==='relay'){
+    if(t.step>=t.route.length)return null;
+    return {id:t.id,time,site:t.route[t.step],text:t.step+' / '+t.route.length+' signal fires',label:'Light the beacon',action:'beacon'};
+  }
+  return {id:t.id,time,site:'camp',text:'Wave '+t.wave+' / 3 · Cart '+Math.ceil(t.integrity)+'%',
+    label:'Repair cart · 1 timber',action:t.integrity<100?'patch':null};
+}
+export function aidTrial(w,p,action){
+  const t=w.trial,g=trialGoal(w,p);
+  if(!g||!g.action||g.action!==action||distance(p,PLACES[g.site])>5.5)return fail('Move to the marked place.');
+  if(action==='patch'){
+    if(!p.bag.wood)return fail('Find one timber.');
+    p.bag.wood--;t.integrity=Math.min(100,t.integrity+18);
+    w.fires=w.fires.filter(f=>distance(p,f)>6);
+  }else if(action==='unload'){
+    t.saved+=t.carrying[p.id];t.carrying[p.id]=0;
+  }else if(action==='load'){
+    const room=t.need-t.saved-Object.values(t.carrying).reduce((a,b)=>a+b,0);
+    t.carrying[p.id]=Math.min(room,2+Number(!!w.built.bridge||skill(p,'rider')));
+  }else if(action==='beacon')t.step++;
+  else return fail('No task here.');
+  if(action!=='load')t.points[p.id]++;
+  event(w,action==='beacon'?'smoke':'cargo',p,g.label,p.id);
+  return pass(g.label);
+}
+function settle(w,won,reason){
+  const t=w.trial;
+  const elapsed=(w.tick-t.start)/HZ;
+  const {name,mark,colour}=TRIALS[t.id];
+  const pennant=won&&(mark?elapsed<=mark:!t.scarred&&t.integrity===100);
+  for(const id of t.members){
+    const p=w.players[id];
+    if(!p)continue;
+    const contributed=t.points[id]>0;
+    const earned=pennant&&contributed&&!p.records[t.id]?.pennant;
+    if(won&&contributed){
+      const record=p.records[t.id];
+      const first=!record||record.day<w.day;
+      p.records[t.id]={best:Math.min(record?.best??Infinity,elapsed),day:w.day,wins:(record?.wins||0)+1,pennant:pennant||!!record?.pennant};
+      p.stats.wins++;
+      if(t.id==='ferry')p.stats.rescue++;
+      if(first){gain(p,25,t.id);give(p.bag,{coin:14,glass:1});}
+      if(first&&t.id==='ferry')for(const whom of t.crew)encounter(w,p,whom,.7);
+      if(t.id==='relay')p.stamina=100;
+    }
+    const result=won?(contributed?elapsed.toFixed(1)+' s · '+(earned?colour+' pennant earned.':reason):'Your party finished. Join in next time to earn a share.'):reason;
+    p.lastTrial={id:t.id,at:w.tick,won,elapsed,reason:result,contributed};
+  }
+  if(t.id==='raid'){
+    w.enemies=w.enemies.filter(e=>!e.raid);w.fires=[];
+    w.shots=w.shots.filter(s=>!s.hostile||w.enemies.some(e=>e.id===s.owner));
+  }
+  if(t.id!=='relay'){
+    // A retry can rescue the rest of a shipment. It cannot deliver the same
+    // sacks twice or burn through a settlement's whole stock by repeating.
+    if(w.relief?.day!==w.day)w.relief={day:w.day,saved:0,ferry:false,raid:false};
+    if(t.id==='ferry'&&t.saved>w.relief.saved){
+      w.market.camp.grain+=t.saved-w.relief.saved;w.relief.saved=t.saved;
+    }
+    if(!won&&!w.relief[t.id]){
+      w.market.camp.grain=Math.max(0,w.market.camp.grain-3);w.relief[t.id]=true;
+    }
+  }
+  w.trial=null;event(w,won?'victory':'bell',PLACES.camp,name+' · '+reason);
+}
+function nextWave(w){
+  const t=w.trial;
+  t.wave++;
+  const list=[['raider','raider'],['raider','archer','raider'],['captain','archer','raider']][t.wave-1].slice();
+  for(let i=1;i<t.members.length;i++)list.push(i%2?'raider':'archer');
+  if(w.difficulty==='iron')list.push(t.wave===3?'captain':'wolf');
+  for(const [i,kind] of list.entries()){
+    const a=(i+t.wave*.6)*2.39+roll(w.seed,t.start,t.wave,i)*.48;
+    const d=20+roll(w.seed,w.serial,i)*5;
+    const e=spawnFoe(w,kind,PLACES.camp.x+d*Math.sin(a),PLACES.camp.z+d*Math.cos(a),true,1+.1*(t.wave-1));
+    // Always include a bearer. The first wave teaches interception before
+    // the player has to watch a bow and a captain at the same time.
+    e.torch=kind==='raider'&&i===list.indexOf('raider');
+  }
+  t.next=0;
+  event(w,'horn',PLACES.camp,'Wave '+t.wave+' · '+list.length+' on the road.');
+}
+export function stepTrials(w){
+  const t=w.trial;
+  if(!t)return;
+  if(t.id==='ferry'){
+    for(const id of t.members){
+      const p=w.players[id];
+      if(!p?.online||p.health<=0)t.carrying[id]=0;
+    }
+    for(const c of t.carts)if(c.at===w.tick){
+      const left=t.need-t.saved-Object.values(t.carrying).reduce((sum,n)=>sum+n,0);
+      const n=Math.min(2,Math.max(0,left));
+      t.saved+=n;
+      if(n)event(w,'cargo',PLACES.camp,n===2?'The crew saved two more sacks.':'The crew saved the last sack.');
+    }
+    t.carts=t.carts.filter(c=>c.at>w.tick);
+    if(t.saved>=t.need)return settle(w,true,'Grain for the winter.');
+  }
+  if(t.id==='relay'&&t.step===t.route.length)return settle(w,true,'All seven fires answer.');
+  if(t.id==='raid'){
+    if(!t.integrity)return settle(w,false,'The cart burned.');
+    if(t.next&&w.tick>=t.next)nextWave(w);
+    if(t.integrity<100)t.scarred=true;
+    if(!t.next&&!w.enemies.some(e=>e.raid&&e.health>0)&&!w.shots.some(s=>s.brand)){
+      if(t.wave===3)return settle(w,true,'The road is clear.');
+      t.next=w.tick+6*HZ;
+      event(w,'bell',PLACES.camp,'Six seconds to regroup.');
+    }
+  }
+  if(w.tick>=t.until)return settle(w,false,'Time ran out. You can try again at camp.');
+}
+export function trialFlood(w){
+  const t=w.trial;
+  return t?.id==='ferry'?clamp((w.tick-t.start)/(t.until-t.start),0,1):0;
+}

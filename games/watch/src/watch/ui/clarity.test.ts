@@ -1165,8 +1165,12 @@ it('file entry renders the ordinary chooser with no authored worker or native sh
   const { useWatch: useCurrent } = await vi.importActual<typeof import('./useWatch.ts')>('./useWatch.ts');
   let current: ReturnType<typeof useCurrent> | undefined;
   usePolicyWatch = useCurrent;
-  const reads = vi.spyOn(Storage.prototype, 'getItem'),
-    writes = vi.spyOn(Storage.prototype, 'setItem');
+  // Happy DOM binds Storage methods on first use. Earlier preference reads
+  // can bypass a prototype spy. Observe both storage areas directly.
+  const reads = vi.spyOn(localStorage, 'getItem'),
+    writes = vi.spyOn(localStorage, 'setItem'),
+    sessionReads = vi.spyOn(sessionStorage, 'getItem'),
+    sessionWrites = vi.spyOn(sessionStorage, 'setItem');
   const node = document.createElement('div'),
     root = createRoot(node);
   try {
@@ -1344,8 +1348,20 @@ it('file entry renders the ordinary chooser with no authored worker or native sh
     expect(node.textContent).toContain('If Recording is on, the game sends a copy of the run to the lab.');
     expect(node.querySelector('input[type=file]')).not.toBeNull();
     expect(node.textContent).not.toContain('Lighting the lantern');
-    expect(reads).not.toHaveBeenCalled();
+    // File play respects explicit recording and display preferences. It must
+    // never look up the native chronicle, shelf, account, or hub results.
+    const preferences = new Set([
+      'kit:lang',
+      'hf-watch-scene-look',
+      'hf-watch-scene-sound',
+      'hf-lab-recording-off',
+      'hf-lab-events-off:watch',
+    ]);
+    expect(reads.mock.calls.map(([key]) => key).filter((key) => !preferences.has(key))).toEqual([]);
+    expect(reads).toHaveBeenCalledWith('hf-lab-recording-off');
+    expect(sessionReads).not.toHaveBeenCalled();
     expect(writes).not.toHaveBeenCalled();
+    expect(sessionWrites).not.toHaveBeenCalled();
     const picker = requireValue(node.querySelector<HTMLInputElement>('input[type=file]'));
     let resolveOld: (bytes: ArrayBuffer) => void = () => {};
     const oldRead = new Promise<ArrayBuffer>((resolve) => {
@@ -1379,6 +1395,8 @@ it('file entry renders the ordinary chooser with no authored worker or native sh
     await act(() => root.unmount());
     reads.mockRestore();
     writes.mockRestore();
+    sessionReads.mockRestore();
+    sessionWrites.mockRestore();
     vi.unstubAllGlobals();
     window.history.replaceState(null, '', '/');
   }
@@ -1963,5 +1981,31 @@ it('opens the Turkish album directly, filters by villager and returns to the sam
     await act(() => root.unmount());
     el.remove();
     history.replaceState(null, '', url);
+  }
+});
+
+it('offers a new village only outside a file session after the last page', async () => {
+  const endingFor = async (path: string) => {
+    vi.resetModules();
+    window.history.replaceState(null, '', path);
+    const { FallenPage } = await import('./pages.tsx');
+    const ending = render(
+      createElement(FallenPage, {
+        frame: { ...dusk, phase: 'fallen' },
+        actions,
+        seed: 1,
+      }),
+    );
+
+    return ending.textContent;
+  };
+  try {
+    expect(await endingFor('/watch/')).toContain('Begin a new village');
+    const ending = await endingFor('/watch/?file=1');
+    expect(ending).not.toContain('Begin a new village');
+    expect(ending).toContain('open another game file');
+  } finally {
+    vi.resetModules();
+    window.history.replaceState(null, '', '/');
   }
 });

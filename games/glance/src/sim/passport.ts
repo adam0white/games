@@ -9,6 +9,7 @@ import {
   claimPortablePerson,
   createPersona,
   lifeAdmission,
+  matchesLifePreparation,
   portablePersonRole,
   validatePersona,
   validatePortablePerson,
@@ -25,6 +26,9 @@ export type Chapter = {
   blocked?: { castId: string; reason: string }[];
 };
 export function admitResident(input: LifePreparation, opening: PersonAuthoring): PersonAuthoring {
+  // Older editions admitted the recorded projection directly. Keep their saves readable.
+  if (input.peerOrder !== undefined && !matchesLifePreparation(input))
+    throw new Error('The recorded time away does not match this source. Keep the original chapter.');
   lifeAdmission(input, 'glance');
   portablePersonRole(input.parent, 'glance');
   const portable = validatePortablePerson(input.parent.transfer.portable);

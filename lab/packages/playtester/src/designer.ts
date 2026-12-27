@@ -170,7 +170,7 @@ export function candidates(s: CohortSummary): Proposal[] {
         evidence: lulls.length / Math.max(1, s.personas.length),
       });
   }
-  const quits: Record<string, number> = {};
+  const quits: Record<string, number> = Object.create(null);
   for (const p of s.personas) for (const [c, n] of Object.entries(p.quitAt)) quits[c] = (quits[c] ?? 0) + n;
   for (const [chapter, n] of Object.entries(quits)
     .sort((a, b) => b[1] - a[1])

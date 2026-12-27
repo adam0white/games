@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone control audit</title>
+<style>
+  body { margin: 16px; font: 16px/1.4 system-ui; }
+  button { padding: 8px; width: 220px; height: 52px; font: inherit; }
+  .cut { margin: 16px 0; width: 36px; overflow: hidden; }
+  [role=tablist] { display: flex; gap: 16px; }
+  [role=tab] { width: 32px; height: 32px; text-align: center; background: #eee; }
+  [aria-selected=true] { outline: 3px solid #087; }
+  #mouse { width: 30px; }
+</style>
+<main>
+  <h1>Phone audit</h1>
+  <button type="button" id="good">Hide clipped example</button>
+  <div class="cut" id="cut"><button type="button" id="clipped">A clipped label</button></div>
+  <div role="tablist" aria-label="Sections">
+    <div role="tab" aria-selected="true" tabindex="0" id="first">A</div>
+    <div role="tab" aria-selected="false" tabindex="-1" id="next">B</div>
+  </div>
+  <button type="button" id="hidden" hidden>HIDDEN_SENTINEL</button>
+  <button type="button" id="mouse" hidden>Mouse only</button>
+  <p id="status" role="status">Touch a control.</p>
+</main>
+<script>
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  document.addEventListener('pointerdown', event => {
+    document.querySelector('#status').textContent = event.pointerType;
+    if (event.pointerType !== 'touch') document.querySelector('#mouse').hidden = false;
+  });
+  document.querySelector('#good').addEventListener('click', () => {
+    document.querySelector('.cut').hidden = true;
+  });
+  function select(tab) {
+    for (const candidate of tabs) {
+      candidate.tabIndex = candidate === tab ? 0 : -1;
+      candidate.setAttribute('aria-selected', String(candidate === tab));
+    }
+    tab.focus();
+  }
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', event => {
+      if (!['ArrowRight', 'ArrowLeft'].includes(event.key)) return;
+      event.preventDefault();
+      select(tabs.find(candidate => candidate !== tab));
+    });
+  }
+</script>
+</html>

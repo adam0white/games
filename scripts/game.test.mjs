@@ -16,7 +16,7 @@ function fixture(t) {
   write(join(nm,'human-framework/package.json'),{name:'@adam0white/human-framework',version:'4.17.0'});
   write(join(nm,'lab-client/package.json'),{name:'@adam0white/lab-client',version:'0.5.21',dependencies:{'@adam0white/human-framework':'4.17.0'}});
   write(join(nm,'lab-kit/package.json'),{name:'@adam0white/lab-kit',version:'0.5.38',peerDependencies:{'@adam0white/lab-client':'0.5.18 || 0.5.21'}});
-  function run(){return execFileSync(process.execPath,['--input-type=module','-e',`import {validateGame} from ${JSON.stringify(moduleUrl)}; console.log(validateGame({slug:'sample'},{hfVersion:'4.17.0'}));`],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();}
+  function run(hf){return execFileSync(process.execPath,['--input-type=module','-e',`import {validateGame} from ${JSON.stringify(moduleUrl)}; console.log(validateGame({slug:'sample',hf:${JSON.stringify(hf)}},{hfVersion:'4.17.0'}));`],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();}
   return {root,game,nm,pkg,write,run};
 }
 test('accepts exact declared client kit and HF runtime graph',t=>{const f=fixture(t);assert.equal(f.run(),'0.5.21');});
@@ -43,4 +43,20 @@ test('rejects mutable or inconsistent release URLs', t => {
   for (const spec of ['https://example.com/lab-client-0.5.21.tgz', url('lab-client','0.5.21').replace('lab-client-v0.5.21','lab-client-v0.5.18')]) {
     const f=fixture(t); f.pkg.dependencies['@adam0white/lab-client']=spec; f.write(join(f.game,'package.json'),f.pkg); assert.throws(()=>f.run());
   }
+});
+
+test('a registered game can omit its own engine while using a separately qualified recording client', t=>{
+  const f=fixture(t);
+  const name='@adam0white/human-framework';
+  delete f.pkg.dependencies[name];
+  f.write(join(f.game,'package.json'),f.pkg);
+  // Give the client its own exact engine, outside the game's direct resolution path.
+  rmSync(join(f.nm,'human-framework/package.json'));
+  f.write(join(f.nm,'lab-client/node_modules/@adam0white/human-framework/package.json'),{name,version:'4.17.0'});
+  assert.equal(f.run(false),'0.5.21');
+  assert.throws(()=>f.run(),/incorrect HF pin/);
+  f.pkg.dependencies[name]='4.18.0';
+  f.write(join(f.game,'package.json'),f.pkg);
+  assert.throws(()=>f.run(false),/conflicts/);
+  assert.throws(()=>f.run(true),/incorrect HF pin/);
 });

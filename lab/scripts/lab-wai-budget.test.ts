@@ -118,7 +118,7 @@ describe('Workers AI admission and response accounting', () => {
 });
 
 // Exercise the same R2 admission used by scripts and the public translator.
-const { admitDaily, dailyKey } = await import('../apps/site/worker/wai-budget.ts');
+const { admitDaily, dailyKey, recordCronUsage } = await import('../apps/site/worker/wai-budget.ts');
 function dailyBucket() {
   const values = new Map<string, { raw: string; etag: string }>();
   let revision = 0;
@@ -181,4 +181,34 @@ it('combines script high-water accounting and concurrent translator reservations
     local: 11_000,
     translator: 1_000,
   });
+});
+
+it('charges text by length even if the player describes an image field', () => {
+  const model = '@cf/meta/llama-3.2-11b-vision-instruct';
+  const price = (content: unknown) =>
+    reservation(model, { messages: [{ role: 'user', content }], max_tokens: 768 });
+  for (const size of [100, 250_000]) {
+    const prefix = 'a'.repeat(size);
+    expect(price(`${prefix}image_url`)).toBe(price(`${prefix}ordinary!`));
+  }
+  expect(price([{ type: 'text', text: 'image' }])).toBe(price([{ type: 'text', text: 'other' }]));
+  for (const type of ['image', 'image_url']) {
+    expect(price([{ type }])).toBe(reservation(model, { image: [1, 2], max_tokens: 768 }));
+  }
+});
+
+it('records incurred cron overruns without approving new reservations or refunding the ledger', async () => {
+  const b = dailyBucket();
+  const day = '2026-12-27';
+  expect(await admitDaily(b, day, 'local', 1_500)).toBe(true);
+  expect(await admitDaily(b, day, 'cron', 10_501)).toBe(false);
+  expect(await Promise.all([11_000, 11_500, 9_000].map((n) => recordCronUsage(b, day, n)))).toEqual([
+    true,
+    true,
+    true,
+  ]);
+  expect(await admitDaily(b, day, 'translator', 1)).toBe(false);
+  expect(await recordCronUsage(b, day, Number.NaN)).toBe(false);
+  expect(await recordCronUsage(b, 'invalid', 100)).toBe(false);
+  expect(await (await b.get(dailyKey(day)))?.json()).toEqual({ local: 1_500, translator: 0, cron: 11_500 });
 });

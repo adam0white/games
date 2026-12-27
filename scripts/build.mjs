@@ -1,5 +1,6 @@
 import { assertSourceHistory } from './history.mjs';
 import { roomBundle } from './room-bundle.mjs';
+import { exileBundle } from './exile-bundle.mjs';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { registry, run, head, clean } from './context.mjs';
@@ -56,7 +57,8 @@ for (const game of registry.games) {
   if (metadata) {
     const built = JSON.parse(readFileSync(`${target}/release.json`, 'utf8'));
     for (const [key, value] of Object.entries(metadata)) if (built[key] !== value) throw new Error(`${game.slug}: built release metadata mismatch: ${key}`);
-    if (built.commit !== commit || built.dirty !== false || built.framework !== registry.hfVersion || (metadata.concordiaUpstream !== undefined && built.hf !== registry.hfVersion) || (metadata.engine !== undefined && built.engine !== registry.hfVersion)) throw new Error(`${game.slug}: built release identity mismatch`);
+    const expectedHF = game.hf === false ? undefined : registry.hfVersion;
+    if (built.commit !== commit || built.dirty !== false || built.framework !== expectedHF || (metadata.concordiaUpstream !== undefined && built.hf !== expectedHF) || (metadata.engine !== undefined && built.engine !== expectedHF)) throw new Error(`${game.slug}: built release identity mismatch`);
   }
   writeFileSync(`${target}/release.json`, JSON.stringify(manifest(registry, game, commit, false, labVersion, pkg.version, metadata)) + '\n');
 }
@@ -70,6 +72,11 @@ for (const { slug, from } of experiments) {
   // test programs: check.mjs and *-check.mjs, *.test.mjs, and test/, walks/ and check/ folders. They stay in the checkout, unpublished.
   const authoring = /(?:^|\/)(?:NOTES\.md|HANDOFF\.md|(?:[^/]+-)?check\.mjs|[^/]+\.test\.m?js|test|walks|check)$/;
   cpSync(from, `dist/${slug}`, { recursive: true, filter: source => source !== own && !/[/\\]\.[^/\\]+$/.test(source) && !authoring.test(relative(from, source).replaceAll('\\', '/')) });
+  if (slug === 'exile') {
+    const { code, modules } = await exileBundle();
+    writeFileSync('dist/exile/frontier/main.js', code);
+    console.log(`Exile: ${modules.length} modules in one entry, ${Buffer.byteLength(code)} bytes`);
+  }
   // A page that met two releases at once reloads itself, once (experiments/kit/fresh.js).
   for (const entry of readdirSync(`dist/${slug}`, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith('.html')) continue;

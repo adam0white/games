@@ -1,8 +1,7 @@
 // Pinch zoom on the game pages (WCAG 1.4.4, kit/zoom.js; 2026-11-30 for four games, 2026-12-02 for the rest).
 // Menus, instructions and end cards zoom; a game's play surface does not (playZoom({ surface })). This test fails when a
 // page under experiments/ calls noZoom(), caps the viewport (maximum-scale or user-scalable=no), or sets touch-action:
-// none on html, body or every element, which stops a pinch anywhere on the page. Exile (a Unity build owned by another
-// thread) still caps its viewport in its HTML and is the one listed exception.
+// none on html, body or every element, which stops a pinch anywhere on the page. Only the original Unity campaign retains its own viewport cap.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -10,13 +9,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../experiments/', import.meta.url));
-const EXCEPT = ['exile/'];
+const EXCEPT = ['exile/convoy.html'];
 const files = [];
 (function walk(dir) {
   for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
     const rel = dir + e.name + (e.isDirectory() ? '/' : '');
-    if (e.isDirectory()) { if (e.name !== 'node_modules' && !EXCEPT.includes(rel)) walk(rel); }
-    else if (/\.(html|css|js)$/.test(e.name) && rel !== 'kit/zoom.js') files.push(rel);
+    if (e.isDirectory()) { if (e.name !== 'node_modules') walk(rel); }
+    else if (/\.(html|css|js)$/.test(e.name) && rel !== 'kit/zoom.js' && !EXCEPT.includes(rel)) files.push(rel);
   }
 })('');
 

@@ -1,104 +1,140 @@
-# Exile
+# Exile · The Medieval Hunt
 
-A third-person prototype made in Unity, to decide whether the idea is worth more work. The heir is framed by his brother for their father's death. He does not take the old throne back. He founds his own kingdom in a forest camp, holds it against one raid, then marches on his brother's keep.
+## Alder Valley, 1.0 · 2026-12-27
 
-- Made for a computer first: keyboard and mouse. A phone or tablet held sideways gets touch controls drawn by the game: a stick under the left thumb, Strike, Roll and Rally under the right, drag elsewhere to look round. `?touch=1` shows them on a computer.
-- `Build/` is a Unity WebGL player build (Unity 6000.6.10f1, built-in render pipeline). It is build output, not source. The source is a Unity project kept outside this repo, on the owner's machine at `~/code/lab/exile-unity` and in the private repo `adam0white/exile-unity`. To change the game, change that project, run `Build.WebGL` and copy `Builds/webgl/Build/` here.
-- Figures, buildings, walls, trees and rocks are free CC0 models by Kay Lousberg (KayKit Adventurers and Medieval Hexagon packs, from github.com/KayKit-Game-Assets). Cost: $0. Sounds, effects and the rest are made in code at run time.
-- Controls: WASD move, Shift sprint, Space roll, left button or J strike (three in a row ends in a heavy blow), K or Alt block (raise it just before a blow lands to parry), Tab lock on, C changes the camera (follow, mouse look, fixed), F rally, 1 to 5 build.
-- The loop: found the kingdom with the Great Hall, hold the fire against the raid, arm followers at a barracks (5), free the witness at the toll fort on the north road, beat the brother, then choose to kill or banish him.
-- No play recording, no saves, no outside requests.
-- Test switches in the address: `?autoplay=1` (a bot plays). From 0.9 the gameplay switches below work only with `autoplay=1` or `debug=1`: `speed=3`, `raid=60` (seconds until the raid), `god=1`, `debug=1`, `wood=40` (start with stores), `touch=1`, `cam=follow|mouse|fixed`.
+The main page opens in Greywood Camp. Mara hauled a cart, seven sacks of seed and a sealed case out of the flood. The guild allows one claim. The player can leave the camp, raise a household or follow the three campaigns in any order. The last sowing concerns seed and winter food. Bell Ferry decides whose land floods. The king’s mark returns to the dispute between the exile and Varric. Each charter changes what the household can do. An adult successor can take charge of the next generation. A player can finish without courting anybody.
 
-Not checked by `kit/check/phone.mjs`. Touch play was checked by hand-written Playwright runs with a phone profile, not on a real phone.
+Adam chose River light on 2026-12-27 after the three lighting passes. North wind and Copper sky remain in Options. Third person is the default. Press C to cycle views, M to survey the valley, N for the journal and E to interact. Q cycles nearby actions. Drag to look, use the wheel to zoom and press Y for mouse look. On touch screens, use the left stick, drag on the open right side and tap the current action. The Field guide has the full controls.
 
-## 0.9.4: harvest camera, edges, quality of life (2026-12-03)
+Hearth and Long winter both remove fighting. In Hearth you can recover by the fire. In Long winter you need to carry food and watch the temperature. The road and Iron oath add hostile encounters. Duels require both players to accept and either can withdraw. All current party members have to agree to a timed challenge or to sleep until morning.
 
-Fixes from the owner's play: trees no longer vanish as you harvest them. The camera moves in past a neighbouring tree instead, and the tree you are cutting stays solid. A fallen lancer's horse lies on the ground. The map edges are faceted rock, and the camera stays out of it. The menu pages no longer repeat. Look sensitivity and the camera mode are in Options. Rendering uses about 35% fewer draw calls. Opening, rank and campaign outcomes match 0.9.3 on the tested seeds. Wild animals and outlaws close by now block healing and fast travel, the barracks cap counts barracks trainees, and sword hits need the target within reach in height. Not yet tested on a real phone.
+Adam chose **Broken bridge** for the Pocket Picnic card on 2026-12-27. The blue rider turns toward the mill. The [alternate capture](../all/recipes.mjs) keeps River ride available. He chose **Tree** as the first view of skills and inventions so players can see the prerequisites and the full cost.
 
-## 0.9.3: characters, motion and effects (2026-12-01)
+If the browser cannot start WebGL 2, the same household opens on a moving map. Drag to turn and press C to change scale. The map uses the simulation’s terrain, roads and water heights. It draws the traveller and the person speaking from the same meshes on the CPU. Both views use the same controls and save format. One visitor can use the map while another travels in third person in the same party. To choose the map on a device that supports 3D, open `/exile/?atlas=1`.
 
-Skinned characters with walk, ride, swing, block, hit and death motion; riders sit an animated saddle and bodies come to rest on clear ground. Blade trails, contact sparks, embers, hearth smoke and hoof dust. Damage numbers ride on the struck character. A stationary fight frames over a shoulder and fades props that block it. Menu > Options > Picture: Classic (default) or Painted, Effects Full or Light (for phones), and an experimental Woodcut look, off by default; the choices are kept and recorded. On phones Block and Roll share the bottom row. No balance or rule changes. Download grew by about 0.4 MB. Built from exile-unity PR 26.
+### Beyond the three charters
 
-## 0.9.2 (2026-12-01)
+In *The split tally*, Mara keeps two halves of a disputed account. The game takes its evidence from actual trades, damaged stock and wagon deliveries. *Thirteen Keys* gives thirteen displaced families four days to find homes. Supplies, labour and the vote can raise buildings at Lambing Hill, at Long Quay or at both. A fourth ending sends the families south for paid work. The world and the council continue after the crown changes hands.
 
-Polish past the opening: mounted raid prompts name the dismount control and the king's spin warning tells riders to leave the red ring; the toll fort says to defeat the guards, then free the witness; the toll tower no longer lets the camera inside it; follower notices no longer cover the Keep gate flag; revival keeps running behind Help, Enter accepts the throne when a follower beats the king while the hero is down, and revival or travel cancels an interrupted climb; shorter reign, court and ending text. The in-game version reads 0.9.2. Built from exile-unity commit 0a5d7e6 (PR 25): 640 scripted checks pass over 83 steps; opening balance unchanged.
+*The Last Sounding* starts at Long Quay. Take the packet to South Roads, read the customs roll and visit five stations in any order. Wind, sail trim, tide, current, shoals and a crew’s oars move the boat. A new skipper must accept the helm. An absent skipper leaves a stationary boat and the remaining crew can sail on. The island shops buy cargo and pay for delivery. Successors keep unfinished crossings and can change the agreement after another survey.
 
-## 0.9 polish update (2026-12-01)
+The cast has independent work, pressure, refusal and recovery. In a shortage a resident can walk up and ask for provisions. The decision uses HF 5 experience and plan comparison, without reading the player's bag. A refusal costs no relationship points. Only unrelated adults can court and both sides must consent. Family letters, commissions, old judgements, possessions and public works connect the generations.
 
-Fixes after a re-review of 0.9: HF links use the ordinary save again; the decree warning appears only when a decree is affordable, otherwise it points to a petition; a drag begun in Menu no longer moves the hero; Z and X use potions; tower and cave notices name the right control; the summit tower no longer lets the camera inside it; touch and right-mouse look follow the sensitivity setting; shorter instructions throughout. Built from exile-unity commit eb4e171 (PR 24): 603 scripted checks pass over 81 steps; opening balance unchanged. The in-game version still reads 0.9.0.
+A season lasts four game days. Tides, floods, cold, hunger, fire, crops, boar raids, jay caches and the wagon all advance while the world is active. The storm can stop the wagon at the ford. A crew can rig a rope or get its goods back. Three timed challenges cover a flood rescue, a mounted relay and a fight for the cart. Block a thrown torch while carrying a shield, or repair the damage with timber. Captains signal a second swing. Parrying the first stops the second.
 
-## 0.9: the Warlord's duel, council decrees, travel (2026-12-01)
+Use H to whistle and G to mount nearby. The horse approaches on foot. Follow road highlights a surveyed route on the map, with a warning for high water. Set bearing points directly at the destination. R faces the camera toward the marker. Cinder Deep, Eastwatch and the survey at Needle Gate each give a household one orb. A fitting changes the physical piece. Selling it passes its benefit, wear, origin and four most recent bills of sale to another player.
 
-Built on 0.8. Warlord difficulty now asks for skill: paired captains, a commander who parries at a stamina cost and then swings back (roll to his side), and torch raiders (roll into a thrown torch to catch it). After the crown, each season brings a priced decree against abstaining, a confidence meter, deposition after neglected decrees and an abstention forecast. Travel has world-anchored bearings; G mounts near the horse and L whistles for it. Fixes: address switches that change play now need `autoplay=1` or `debug=1`, and coins from the address no longer stay in the saved profile; a thumb resting on the stick moves again after a menu closes; Block holds within a small margin around the button; every on-screen glyph renders. Built from exile-unity commit f18c238 (merged in PR 22): 576 scripted checks pass on the packaged WebGL and macOS builds over 79 steps; a bot that reacts like a person wins the opening 5 of 5 per road and input; Warlord expert bot reigns 6 of 10. Not yet checked: a real phone.
+The new exterior, interiors, ships, characters, animals and motion live in `frontier/`. The original Unity campaign is available under `convoy.html`. Its assets, controls and records are separate. The purchase total for this rebuild is $0.
 
-## 0.8: closing fixes and a visible trade (2026-11-29)
+### The traveller and the field album
 
-Built on 0.7. The shipment receipt now names what the other building would have given ("A farm would grow food for camp." after a tower, and the tower line after a farm), so the farm-or-tower trade is visible; the balance is unchanged (the advised order wins 10 of 10 bot runs, the other 5 of 10). Fixes from four closing reviews (look, depth, code, a cold first-time player): a lost shipment no longer stays pinned as the objective after the raid; a fall at the keep before founding no longer overrides the build objective; jagged shapes removed from the opening sky; phone hit effects no longer hide the fighters; pickup reach, horse controls, direction hints and camera cutaways corrected. Source commit 66739e8 (exile-unity PR 19): 443 scripted checks pass on the packaged WebGL and macOS builds, and a bot that reacts like a person wins the opening 5 of 5 on both roads with keys and with touch. Not yet checked: a real phone, and whether new players notice the trade.
+Adam chose **Outfit** for character creation and **Medium** for conversations on 2026-12-27. Turn a traveller by dragging or using the arrows. **Face** and **Outfit** change the view. Neither view changes the character’s starting bearing. In **Options → Conversation**, Close follows the speaker’s face and Medium leaves more of the scene in view. On a short screen the choice count jumps to the replies.
 
-## 0.7: the carter at the fire (2026-11-29)
+Adam chose **Natural** on 2026-12-27. The first eight residents have [individual proportions and landmarks](frontier/art/likeness.js). Mara has a break in the brow, Tam has a broad nose and Ivo has a line across one cheek. Successors take their own features from their identities. Journal and household portraits use the same posed geometry as the world. Open the eye button during a conversation to change the distance for that exchange.
 
-Play now opens at the fire with no title screen. A carter's wagon has stalled on the road and raiders are visible coming; the player picks one building (a farm feeds more carriers, a watchtower covers the near road), carries sacks, and blocks the rider captain's lance. Saving all seven sacks with the fire alight wins the opening; the normal raid, fort, keep and reign follow. The source project has a scripted check (`tools/check.sh`, about 270 pass lines, including a bot that reacts like a person through real keys and touch) and seeded headless runs. A cold first-time player won the opening 6 of 6 on this build. Not yet checked on a real phone: touch Block while the movement finger is down.
+Speakers look toward the listener. Pauses, rounded vowels and closures follow the written English line. This is an approximation from spelling. No voice model receives the text. Reduced motion holds the pose. At Medium on tall phones, the camera keeps a taller speaker’s crown in frame. A banner, bystander or passing cart can disappear briefly if it would cover the face. Leaving the exchange restores the scene. The [speech checks](../../scripts/exile-speech.test.mjs) exercise the gaze, pauses, reduced motion and reset.
 
-## The Banished layer (2026-11-25)
+The original character meshes include a [face and muzzle made in Blender](../../scripts/exile-blender-face.py). The script regenerates the checked-in surfaces and accepts `--check`. Exile builds and poses the rest of the scene in its own Three.js modules. A hoof sounds when the rig plants that foot. The gait, bridge, water, camera angle and distance affect the sound. Choose Directional or Centred under Nearby sounds.
 
-Built from the second owner's two design sheets: title menu (Play, Shop, Customize, Credits, Sounds and options), XP and five stats (P), stamina, strangers with six choices (V), three rulers, a horse (G), wolves and hogs, coins and a coins-only shop, items, equip and travel menu (M). The hero wakes by the fire after falling; the game is lost only when the fire dies. Nothing takes payment. Not built: bow, PvP, Mountains region, orbs, real animal models (the horse and animals are boxes made in code).
+In the fitting room and in paused solo conversations, Auto can use up to 880,000 pixels for a high-density phone portrait. The normal moving view resumes its lower budget on exit. The [exposure check](../../workers/exile/check-portraits.mjs) reads the actual lit face. It compares the same six complexions in River light, North wind and Copper sky. On the live map, the software painter interpolates colour and normals from the same posed head.
 
-Extra test flags: `coins=N`, `at=x,z`, `test=strangers`, `test=fall`.
+Mara lowers her mouth and raises the inner brow when she warns you about the accusation, even if you are friends. The selected story topic or reply sets the expression. The mouth can round, widen and open independently. Reduced motion holds the expression still. The [art checks](../../scripts/exile-art.test.mjs) also send rays through the posed eyelids and a guild trader’s mouth. The first coarse mesh bled lip pigment most of the way to the chin. Traders now have a fitted lip contour that moves with the jaw.
 
-## Play records
+Press **O** or use **Field album**. Frame the view with the arrow keys or drag. Change the zoom or camera before taking a picture. Solo time stops. A party keeps moving. **Keep** stores a JPEG and a thumbnail in this browser. The 24 places are shared by the households on this device. Remove a picture to make room. Nothing goes to a room, play record or save export. The image can include other travellers in view.
 
-The page records play for the game lab under the slug `exile` (`kit/lab.js`). The Unity build calls
-`window.exileEvent(name, json)`. The `page.js` module turns `start` into `rec.start`, `end` into `rec.end` and
-everything else into `rec.event`. A start outside autoplay also writes local play evidence with no run or win added.
-`scripts/root-return.test.mjs` checks the callback and result. The notice and its switch sit in the bottom left corner
-while the build loads, on the title screen and after an ending.
+Photograph a named place in four seasons to make **A year in one place**. A visit by a different household counts. The print uses the newest picture of each season. Download saves a JPEG even if the browser cannot share files. The [storage checks](../../scripts/exile-album.test.mjs) exercise parallel writes to the last free place. WebKit rejected image Blobs in the IndexedDB transaction on this Mac. The album now converts the images to buffers before the transaction starts.
 
-- What is sent: a start record, a snapshot every 20 s, one event per choice and an end record. The list is in the
-  exile-unity README under "Play records". No GPU name, screen size or other device detail.
-- A run the player walks away from is still sent when the tab is hidden; it has no outcome and reads as `left`.
-- `autoplay=1` records nothing unless the address also has `labRunSource=agent`, which marks the run as an agent's.
-- To read them: `node experiments/exile/telemetry.mjs .exile-records --fetch=7 --html=report.html` (Wrangler, logged in to
-  the lab's Cloudflare account; `.exile-records/` is git-ignored and holds private play records). It prints how far runs got,
-  where unfinished runs stopped, falls by place, stranger and stat choices, camera time, combat counts and frame rate,
-  and one row per run. `--agents` includes agent runs; `--csv=FILE` writes the rows.
+### Trade and neighbours
 
-## Resumed (2026-11-26)
+The [market notes](TRADE.md) describe marginal prices, local demand, the first
+nine 90-day trials and the separate question of who will share supplies.
+At a stall open **Price book** to compare the margins on a load and the
+other traders heading to that market. The bid can move before you arrive.
+A regular helper may collect a single spare unit from a neighbour’s yard
+when the neighbour will not take on another full shift.
 
-Build 0.6 is live: regions (Greyspine, cave, Darkwood), barred gate, `hf=1|2` villager arms, and `look=a|b|c|d` /
-`fx=a|b|c` variants for the owner's pick. The source repository's README "Resumed" section has the details and results.
+### Skills, inventions and the mill
 
-## On hold (2026-11-25)
+Open **Skills** for personal talents or **Inventions** for work everyone shares.
+Both pages remember Tree or List. Select a destination on the tree to see the
+remaining prerequisites, next cost and total. **Track supplies** points to an
+unharvested source, a woolly sheep or a stall with stock. When a companion
+finishes the next step the bearing updates. Spending still takes a command.
 
-The owner put Exile on hold on 2026-11-25. The page stays up on build 0.4. The source repository's `main` holds an
-undeployed build 0.5 (difficulty levels, and a reign after the crown); its README has an "On hold" section with the
-second owner's full list and the steps to resume. `telemetry.mjs` already reads the 0.5 events.
+Learning Waterwheel opens a spring at Barley Mill. The miller keeps four
+sacks for the house. The rest can go through the wheel when the pond has
+enough water and the ovens have fuel. **Settlement → Mill sluice** previews
+each gate. The mill accepts a change on site. A stale order fails before
+taking stock. At dawn a six-seat queue serves one sack per traveller before
+taking a second, including orders already left by absent owners. Collect
+your bread and any remaining barley at the mill. Only the total queue is
+public. The capacity and order of service are game rules.
 
-## Tester t1's notes after the hold (2026-11-25, notes #262 and #263)
+[The water account](frontier/millrace.js) balances pond, snow, thaw, rain,
+paddocks, evaporation, use by the crop and outflow in whole cubic metres.
+The values describe a game watershed. The [checks](../../scripts/exile-mill.test.mjs)
+cover four years of game weather including forced storms and snow, a one-day
+comparison of sleep with ordinary time, damaged saves and a private order
+across a disconnect. In the day-four comparison protecting the plot with
+wind bells saved one barley, baked two more loaves and left 80 m³ less in
+the pond. The sow ate before the kitchen opened. A forecast can change
+when stock changes during the day.
 
-Both came in shortly before the hold was written down. Nothing was built: the game is on hold and its source is outside this repository.
+### Challenges at Greywood
 
-- **#263** answers #258: the small line under the title on the design sheet is "The medieval hunt". The second half of #258, what that line means for the game, is still unanswered. It was not asked again while the game is on hold.
-- **#262** answers #257 (which part of the sheets to make deeper first) with a wider list, not one of the choices.
+Everyone at the fire must opt in. Rescue grain at Bell Ferry, ride to seven
+signal fires or guard a cart through three waves. The cart needs a road
+with fighting. The first win of each kind per day pays each contributor.
+Faster rescues (22 seconds) and relays (55 seconds) earn family pennants.
+Hold the cart without a scratch for the third. Repairs keep the cart in
+play but do not erase a hit. Only a better rescue adds more grain that day.
+The first loss of each kind that risks grain costs up to three sacks.
 
-### Left as a proposal (2026-11-25, note #262)
+[The trial runner](../../scripts/bench-exile-trials.mjs) drives a new
+character using ordinary inputs every 150 ms. It restores a checkpoint at
+11 seconds. It compares running with riding from the start.
+For defence it tries starting equipment, then a fixed harvest spent on a
+tower or kept for repairs. Both preparations take the same time and begin
+the fight from the same spot. The guard faces a threat, blocks, heals,
+repairs and closes on archers and torch bearers. These policies measure
+the game against a repeatable opponent. They cannot estimate player win
+rates. An idle character must lose.
 
-For whoever resumes Exile. In the tester's order, in my words:
+On 2026-12-27, before scoring the other five worlds, we fixed the policies,
+durations and pennant times on seeds 7, 17, 31, 381, 87201 and 4294967295.
+The last five seeds are the five consecutive unsigned 32-bit words of the
+HF 5 merge commit `7a7702901a0af2214b3747b5f4a2a03b4ac993b9`. Run from
+the games root with
 
-1. More regions: a forest region; a tower and an ancient, unexplored tower; caves; mountains the hero can climb.
-2. Looks: a better horse; better animations; better strike effects and death effects; buildings still look bad, though better than before; the characters look bad. The tester asks for real 3D models, made in a tool such as Blender, in place of the code-made boxes and the stock figures.
-3. The game should not end when the king is beaten. After the crown the hero should have to invest in politics so the new kingdom survives. Build 0.5's reign after the crown, which is undeployed, is a start on this.
-4. People's needs: the hero should tend to them, and people should come to the hero with requests.
-5. Difficulty: far too easy. Build 0.5's difficulty levels, also undeployed, are a start.
-6. "Add anything else that would make it better": an open licence for the lab's own ideas.
+```sh
+node lab/scripts/suite-lock.ts -- node scripts/bench-exile-trials.mjs \
+  7,17,31,381,87201,4294967295,2054619792,436924961,1261914037,4104298555,1254724537
+```
 
-## 2026-12-01: "too hard or confusing" (tester t1, notes #300, #301)
+The mounted policy finished all 44 relays in a median 47.5 seconds. The runner finished 10/11 on Hearth and 0/11 on the other three settings. During a flood both finished on all 44 maps. Median time fell from 36.8 seconds on foot to 17 on horseback.
 
-- **#300, answering #290 (Exile 0.9 and holding Block while moving):** "Too hard or confusing (I'll say where)". The tester did not say where. The lab asked back where it was (2026-12-01).
-- **#301:** "did not play on mobile". So the Block question (does the shield stay up while the left thumb moves) is still unanswered on a phone.
+| Defence | The road, six tuning worlds | The road, five unseen worlds | Iron oath, six tuning worlds | Iron oath, five unseen worlds |
+| --- | ---: | ---: | ---: | ---: |
+| Starting equipment | 4 | 2 | 0 | 0 |
+| Supplies held for repairs | 6 | 2 | 1 | 2 |
+| Same supplies spent on a tower | 6 | 5 | 2 | 1 |
 
-Nothing changed in Exile in this run.
+### Saves and authority
 
-## 2026-12-05: "Wrong game" (tester t1, note #309, answering #303)
+The browser owns three solo slots. Households imports a JSON file from Save → Export. Files include the world, never a room ticket. The file checksum catches accidental changes. The same admission code checks inventory, world time, roads, journals and actors on a local load and after a room wakes. An earlier valid save survives a damaged primary. An optional Pocket Picnic account can carry household slots to another browser. The field album and the reminder that this browser has joined a party stay on this device. A stale tab refuses to replace a changed slot.
 
-Asked where Exile was too hard or confusing, the tester answered "Wrong game". So the "Too hard or confusing (I'll say where)" answer of 2026-12-01 (#300) was not about Exile; there is no known Exile difficulty problem from it. The lab asked back which game it was (2026-12-05). The Block question (#290) on a phone is still unanswered. Nothing changed in Exile.
+One SQLite Durable Object owns each private party. The host creates a ten-character invitation. The URL fragment carries that invitation. A host-only HTTP cookie restores the seat. The server admits actions and movement, advances a shared simulation and sends each player a projection. Parties share works, markets, trial outcomes and inventions. Each traveller keeps a journal, skills, relationships and a pack. The last occupied world persists for 30 days after the last visit. See [the room runbook](../../workers/exile/README.md). Room storage is separate from the optional game lab recording.
+
+### Reproducing the checks
+
+Run these commands from the games root. The browser check uses the local same-origin host in front of the static files and Worker. The [HF module instructions](hf/NOTES.md) pin the package and compiler.
+
+- `node lab/scripts/suite-lock.ts -- node --test scripts/exile-*.test.mjs` covers save recovery, inventory, caravan receipts, consent, peaceful winters, the three campaigns, family succession, rig motion and indoor routes.
+- `node lab/scripts/suite-lock.ts -- node --test workers/exile/test/` runs a workerd restart, six seats and competing payments. Set `EXILE_SAIL=1` for the at-sea restart.
+- `PLAYWRIGHT=$PWD/lab node workers/exile/check-browser.mjs` joins through the UI in two browser contexts on the [local server](../../workers/exile/README.md#local-checks).
+- `PLAYWRIGHT=$PWD/lab node experiments/kit/check/phone.mjs exile chromium` checks the touch layout. Substitute `webkit` for the second engine.
+- The [desktop and save transfer checks](../../workers/exile/README.md#local-checks) exercise real controls, downloads and imports in fresh browser contexts.
+
+## Original campaign · convoy.html
+
+[Convoy 0.9.5](CONVOY.md) remains playable from the title. Its source is in the private Unity project. A farm or tower command made while a crew is busy shows its progress and remaining time. The audio mixer reserves two voices for the horn and the victory signal. On the touch layout the More games link now leaves the play area when a run starts.

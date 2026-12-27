@@ -62,14 +62,14 @@ test('stickers require evidence beyond an opening, a start or a skipped guide', 
   assert.ok(pocket.every(slug => party.has(slug)) && party.has('cinderhill'));
 });
 
-test('Exile gives local evidence only when Unity confirms play started', async t => {
+test('The original Exile campaign counts only when Unity confirms play started', async t => {
   const data = resultStore(t);
   const elements = new Map();
   const element = () => ({
     style: {}, dataset: {}, append() {}, addEventListener() {}, remove() {}, querySelector() { return null; },
     contains() { return false; }, setAttribute() {}, focus() {},
   });
-  const page = readFileSync(new URL('../experiments/exile/index.html', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../experiments/exile/convoy.html', import.meta.url), 'utf8');
   assert.doesNotMatch(page, /<script\b(?![^>]*\bsrc=)/i);
   const module = /<script type="module" src="(\.\/[^"]+\.js)"/.exec(page)[1];
   mockGlobal(t, 'location', new URL('https://pocketpicnic.party/exile/'));

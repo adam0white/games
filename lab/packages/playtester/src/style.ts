@@ -13,8 +13,9 @@
  * All three see the adapter's `edgeActions`. Numbers are engineering premises for playtesting, tuned on the toys in
  * test/; they are not estimates of real players. A style never reads game state: only what the adapter shows.
  */
-import { answerOf, answers, type PlayAction, type PlayEvent } from './adapter.ts';
+import { answerOf, type PlayAction, type PlayEvent } from './adapter.ts';
 import type { PlayStyle } from './persona.ts';
+import { matchReplies } from './replies.ts';
 
 export const STYLE_DEFAULTS = {
   /** Beats after an input in which an answer or a payoff is credited to it. */
@@ -64,7 +65,7 @@ export interface StyleBeat {
 export class StyleMind {
   readonly style: PlayStyle | undefined;
   readonly inputs = new Map<string, InputRecord>();
-  private open: { id: string; beat: number; answered: boolean }[] = [];
+  private open: { id: string; requestId?: string; beat: number; answered: boolean }[] = [];
   private repeat: string | undefined;
 
   constructor(style: PlayStyle | undefined) {
@@ -81,24 +82,27 @@ export class StyleMind {
     return this.style === 'mischief' ? STYLE_DEFAULTS.mischiefAppraisal : 1;
   }
 
-  /** Credit this beat's shown events to the inputs still within their window. */
-  credit(beat: number, shown: readonly PlayEvent[]): StyleBeat {
+  /** Credit only events the persona attended to. */
+  credit(beat: number, noticed: readonly PlayEvent[]): StyleBeat {
     const out: StyleBeat = { answered: [], ignored: [] };
     if (this.open.length === 0) return out;
-    const gain = shown.reduce((s, e) => s + Math.max(0, e.valence) * e.salience, 0);
-    const last = this.open[this.open.length - 1];
-    for (const o of this.open) {
-      const rec = this.inputs.get(o.id);
+    const recent = this.open.filter((o) => beat > o.beat && beat - o.beat <= STYLE_DEFAULTS.window);
+    const matches = matchReplies(
+      recent.filter((o) => !o.answered),
+      noticed,
+      answerOf,
+    );
+    for (const [attempt, event] of matches) {
+      const rec = this.inputs.get(attempt.id);
       if (!rec) continue;
-      const answer = shown.find((e) => answers(answerOf(e), o.id));
-      if (answer && !o.answered) {
-        o.answered = true;
-        rec.answered += 1;
-        if (rec.mischief) out.answered.push({ id: o.id, by: answer });
-      }
-      // Payoff goes to the most recent input: the one a player would credit.
-      if (o === last) rec.payoff += gain;
+      attempt.answered = true;
+      rec.answered += 1;
+      if (rec.mischief) out.answered.push({ id: attempt.id, by: event });
     }
+    // Only the most recent attempt gets the perceived payoff.
+    const last = recent.at(-1);
+    const record = last && this.inputs.get(last.id);
+    if (record) record.payoff += noticed.reduce((s, e) => s + Math.max(0, e.valence) * e.salience, 0);
     const keep: typeof this.open = [];
     for (const o of this.open) {
       if (beat - o.beat < STYLE_DEFAULTS.window) keep.push(o);
@@ -113,12 +117,12 @@ export class StyleMind {
   }
 
   /** Note an applied input. */
-  applied(beat: number, a: PlayAction): void {
+  applied(beat: number, a: PlayAction, requestId?: string): void {
     const mischief = a.mischief === true || (a.tags?.includes('confront') ?? false);
     const rec = this.inputs.get(a.id) ?? { tries: 0, answered: 0, ignored: 0, payoff: 0, mischief };
     rec.tries += 1;
     this.inputs.set(a.id, rec);
-    this.open.push({ id: a.id, beat, answered: false });
+    this.open.push({ id: a.id, requestId, beat, answered: false });
     if (this.style === 'rules') this.repeat = rec.tries === 1 ? a.id : undefined;
   }
 

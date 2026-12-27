@@ -72,6 +72,7 @@ it('cancels a pending file read through the mounted file input and keeps Feedbac
   history.replaceState(null, '', '/voice/?file=1');
   let loadedFrame: Frame | null = null;
   let displayedError: string | null = null;
+  let playtestOnly = false;
   const cancelFileLoad = vi.fn();
   const loadPlaytest = vi.fn();
   const actions = {
@@ -86,7 +87,7 @@ it('cancels a pending file read through the mounted file input and keeps Feedbac
       frame: loadedFrame,
       actions,
       runId: 0,
-      error: displayedError,
+      error: playtestOnly ? null : displayedError,
       playtest: displayedError ? { error: displayedError } : null,
     }),
   }));
@@ -139,4 +140,18 @@ it('cancels a pending file read through the mounted file input and keeps Feedbac
   }
   const oldFile = mount(createElement(App));
   expect(oldFile.querySelector('[role="alert"]')?.textContent).toBe(OLD_VOICE_SAVE);
+
+  // A rejected replacement reports playtestError while the current game still runs.
+  playtestOnly = true;
+  const rejected = mount(createElement(App));
+  expect(rejected.querySelector('[role="alert"]')?.textContent).toBe(OLD_VOICE_SAVE);
+  flushSync(() => rejected.querySelector<HTMLButtonElement>('button[aria-label="Game menu"]')?.click());
+  const menu = rejected.querySelector('[role="dialog"][aria-label="Game menu"]');
+  expect(menu?.querySelector('[role="alert"]')?.textContent).toBe(OLD_VOICE_SAVE);
+  expect(rejected.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  const send = [...(menu?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Feedback');
+  flushSync(() => send?.click());
+  expect(rejected.querySelector('[role="dialog"]')?.textContent).toBe('Send Feedback');
+  expect(rejected.querySelector('[role="alert"]')).toBeNull();
+  expect(loadPlaytest).not.toHaveBeenCalled();
 });

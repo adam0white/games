@@ -1,8 +1,16 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { acquireSuiteLock, alive } from './suite-lock.ts';
@@ -160,4 +168,205 @@ it('recovers a dead reaper before taking over its stale owner', async () => {
   const release = await acquireSuiteLock({ ...options, wait: async () => {}, log: () => {} });
   expect(JSON.parse(readFileSync(join(options.directory, 'owner.json'), 'utf8')).pid).toBe(process.pid);
   release();
+});
+
+describe.skipIf(process.platform === 'win32')('abrupt suite owner exit', () => {
+  it('publishes the suite PID before it runs and preserves literal arguments', async () => {
+    const options = fixture();
+    const args = ['two words', '$HOME', "it's mine", 'λ', ''];
+    const script = `
+      const { readFileSync, writeFileSync } = require('node:fs');
+      const owner = JSON.parse(readFileSync(${JSON.stringify(join(options.directory, 'owner.json'))}));
+      if (owner.pid !== process.pid || owner.group !== process.pid) process.exit(81);
+      writeFileSync(${JSON.stringify(`${options.directory}.args`)}, JSON.stringify(process.argv.slice(1)));
+    `;
+    const entry = pathToFileURL(join(import.meta.dirname, 'suite-lock.ts')).href;
+    const run = `import { runSuite } from ${JSON.stringify(entry)};
+      await runSuite(process.execPath, ${JSON.stringify(['-e', script, ...args])}, ${JSON.stringify(options)});`;
+    const wrapper = spawn(process.execPath, ['--input-type=module', '-e', run]);
+    expect((await once(wrapper, 'close'))[0]).toBe(0);
+    expect(JSON.parse(readFileSync(`${options.directory}.args`, 'utf8'))).toEqual(args);
+    expect(existsSync(options.directory)).toBe(false);
+  });
+
+  it('a finishing launcher cannot remove a suite that already reaped its exited child', async () => {
+    const options = fixture();
+    const entry = pathToFileURL(join(import.meta.dirname, 'suite-lock.ts')).href;
+    // Pause immediately after the last liveness check. A waiter now sees our
+    // dead group, retires the directory and takes the next lease. This is the
+    // same order as two independent processes without a timing assumption.
+    const run = `
+      import fs from 'node:fs';
+      import { runSuite } from ${JSON.stringify(entry)};
+      const lock = ${JSON.stringify(options.directory)};
+      const kill = process.kill.bind(process);
+      let takeover = false;
+      process.kill = (pid, signal) => {
+        try { return kill(pid,signal); }
+        catch(e) {
+          if(!takeover && signal===0 && pid<0 && e.code==='ESRCH' && !fs.existsSync(lock+'/.reaper')){
+            takeover = true;
+            fs.renameSync(lock,lock+'.retired');
+            fs.mkdirSync(lock);
+            fs.writeFileSync(lock+'/owner.json',JSON.stringify({pid: process.ppid, started:'replacement'}));
+          }
+          throw e;
+        }
+      };
+      await runSuite(process.execPath,['-e',''], ${JSON.stringify(options)});
+      if (!takeover) process.exit(82);
+    `;
+    const wrapper = spawn(process.execPath, ['--input-type=module', '-e', run]);
+    expect((await once(wrapper, 'close'))[0]).toBe(0);
+    expect(JSON.parse(readFileSync(join(options.directory, 'owner.json'), 'utf8'))).toEqual({
+      pid: process.pid,
+      started: 'replacement',
+    });
+  });
+
+  it('does not start a suite if the wrapper dies while publishing the owner', async () => {
+    const options = fixture();
+    const path = `${options.directory}.started`;
+    const script = `require('node:fs').writeFileSync(${JSON.stringify(path)}, 'started')`;
+    const entry = pathToFileURL(join(import.meta.dirname, 'suite-lock.ts')).href;
+    const run = `import { runSuite } from ${JSON.stringify(entry)};
+      import fs from 'node:fs';
+      import { syncBuiltinESMExports } from 'node:module';
+      fs.renameSync = () => process.kill(process.pid, 'SIGKILL');
+      syncBuiltinESMExports();
+      await runSuite(process.execPath, ['-e', ${JSON.stringify(script)}], ${JSON.stringify(options)});`;
+    const wrapper = spawn(process.execPath, ['--input-type=module', '-e', run]);
+    // close waits for the gate to drop the inherited stdout and stderr handles.
+    expect((await once(wrapper, 'close'))[1]).toBe('SIGKILL');
+    expect(existsSync(path)).toBe(false);
+    const release = await acquireSuiteLock({
+      ...options,
+      log() {},
+      wait: async () => {
+        throw new Error('Stale wrapper blocked the next run');
+      },
+    });
+    release();
+  });
+
+  it.each(['wrapper', 'launcher'])('does not take over a running suite after its %s dies', async (role) => {
+    const options = fixture();
+    const { directory } = options;
+    const stopped = `${directory}.stop`;
+    const readyFile = `${directory}.pid`;
+    const script = `
+      const { writeFileSync, existsSync } = require('node:fs');
+      writeFileSync(${JSON.stringify(readyFile)}, String(process.pid));
+      console.log('worker-ready');
+      const deadline = Date.now() + 5000;
+      const finish = () => existsSync(${JSON.stringify(stopped)}) || Date.now() > deadline
+        ? process.exit(0) : setTimeout(finish, 15);
+      finish();
+    `;
+    const launcher =
+      role === 'wrapper'
+        ? script
+        : `
+      const work = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(script)}],
+        { stdio: 'inherit' });
+      work.unref();
+    `;
+    const entry = pathToFileURL(join(import.meta.dirname, 'suite-lock.ts')).href;
+    const run = `import { runSuite } from ${JSON.stringify(entry)};
+      await runSuite(process.execPath, ['-e', ${JSON.stringify(launcher)}], ${JSON.stringify(options)});`;
+    const wrapper = spawn(process.execPath, ['--input-type=module', '-e', run]);
+    const exit = once(wrapper, 'exit');
+    try {
+      if (role === 'wrapper') {
+        await output(wrapper, 'worker-ready');
+        wrapper.kill('SIGKILL');
+      }
+      await exit;
+      const deadline = Date.now() + 2000;
+      const wait = async () => {
+        if (Date.now() > deadline) throw new Error('Worker did not reach expected state');
+        await new Promise((done) => setTimeout(done, 10));
+      };
+      while (!existsSync(readyFile)) await wait();
+      const worker = Number(readFileSync(readyFile, 'utf8'));
+      const log: string[] = [];
+      let waited = false;
+      const release = await acquireSuiteLock({
+        ...options,
+        log: (message) => log.push(message),
+        async wait() {
+          if (!waited) {
+            expect(alive(worker)).toBe(true);
+            writeFileSync(stopped, '');
+            waited = true;
+          }
+          await wait();
+        },
+      });
+      try {
+        expect(waited).toBe(true);
+        expect(alive(worker)).toBe(false);
+        expect(log[0]).toContain('Waiting for suite lock');
+        expect(log[1]).toContain('Taking over stale suite lock');
+      } finally {
+        release();
+      }
+    } finally {
+      writeFileSync(stopped, '');
+      if (wrapper.exitCode === null && wrapper.signalCode === null) wrapper.kill('SIGTERM');
+      if (wrapper.stdout && !wrapper.stdout.destroyed) await once(wrapper.stdout, 'close');
+    }
+  });
+});
+
+it('keeps earlier contenders ahead even when the latest one wakes first', async () => {
+  const options = { ...fixture(), log: () => {} };
+  const release = await acquireSuiteLock(options);
+  const wakes: Array<Array<() => void>> = [[], []];
+  const order: number[] = [];
+  const contenders = wakes.map(async (q, i) => {
+    const done = await acquireSuiteLock({
+      ...options,
+      wait: () => new Promise<void>((next) => q.push(next)),
+    });
+    order.push(i);
+    done();
+  });
+  const turn = () => new Promise<void>((done) => setImmediate(done));
+  await turn();
+  release();
+  for (const index of [1, 0, 1]) {
+    wakes[index]?.shift()?.();
+    await turn();
+  }
+  await Promise.all(contenders);
+  expect(order).toEqual([0, 1]);
+  expect(readdirSync(dirname(options.directory))).toEqual([]);
+});
+
+it('a cancelled wait leaves no ticket and a dead predecessor does not stall the queue', async () => {
+  const options = { ...fixture(), log: () => {} };
+  const release = await acquireSuiteLock(options);
+  await expect(
+    acquireSuiteLock({
+      ...options,
+      wait: async () => {
+        throw Error('cancelled');
+      },
+    }),
+  ).rejects.toThrow('cancelled');
+  release();
+  const dir = dirname(options.directory);
+  expect(readdirSync(dir)).toEqual([]);
+  const dead =
+    options.directory + '.wait-000000000000000000000000-2147483647-81f076ba-b279-4cef-bd58-6c81ad2fa02a';
+  writeFileSync(dead, '');
+  const done = await acquireSuiteLock({
+    ...options,
+    wait: async () => {
+      throw Error('stuck on dead process');
+    },
+  });
+  done();
+  expect(readdirSync(dir)).toEqual([]);
 });

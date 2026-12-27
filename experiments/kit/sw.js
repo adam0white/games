@@ -55,7 +55,7 @@ const PRECACHE = ['/', '/small/', '/today/', '/party/', '/you/',
 // First path parts that always go straight to the network. worker-settings.mjs reservedPaths (other Workers' routes, the
 // visit count, the move, redirects); /account-api/; and the registered games (games.json), which keep their own service
 // workers under their own paths (AGENTS.md). scripts/offline.test.mjs fails when a reserved path or a game is missing here.
-const PASS_PARTS = ['proto', 'lab', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar', 'haul', 'r', 'move', 'account-api',
+const PASS_PARTS = ['proto', 'lab', 'notes', 'lab-api', 'cdn-cgi', 'crumbwar', 'haul', 'r', 'move', 'exile-api', 'account-api',
   'rope', 'glance', 'murmur', 'stairwell', 'pass', 'watch',
   // The Worker redirects these closed game addresses to their save pages.
   'smallworks', 'neighbours', 'lefthand', 'warren', 'word'];

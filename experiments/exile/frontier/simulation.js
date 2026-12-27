@@ -1,0 +1,326 @@
+// The local game, tests and Durable Object all run this same authority. No DOM,
+// wall clock, sockets or private login data in the save. All inputs are intents.
+import { newRace, millDusk, millOrder } from './millrace.js';
+import { openRoads, travellingWorkshops, moveCarriers, joinRoad } from './wayfarers.js';
+import { fit } from './orbs.js';
+import { stepVisits } from './errands.js';
+import { createOrchard, advanceOrchard, tendOrchard } from './nature-jays.js';
+import { atSea } from './tidewater.js';
+import { newPorts, restock } from './coast.js';
+import { navigate, cross, keepDry, fleet, releaseSeat, castOff, meetingAt } from './navigation.js';
+import { weatherFor, survey } from './survey.js';
+import { expirePacts, negotiate } from './contracts.js';
+import { parseWorld } from './checkpoint.js';
+import { treatyDawn } from './story/treaty.js';
+import { newSounders, soundersAtRest, sounderStep, trailWork } from './sounder.js';
+import { noteWagon } from './story/inquest.js';
+import { createStory } from './story/index.js';
+import { newHalls, nearStation, enter, leave, workStation } from './vaults.js';
+import { hallAt, geography, inFootprint, PLACES, SPAWN, blocked, clamp, distance, findSpace, siteAt } from './valley.js';
+import { DIFFICULTIES, DAY_LENGTH, HZ, busy, event, fail, intent, maintain, moveHero, mount, whistle, pass, perform, players, playing, rise } from './mechanics.js';
+import { populate, combatStep, requestDuel, rollAway, strike } from './combat.js';
+import { aidTrial, propose, stepTrials, trialFlood } from './challenges.js';
+import { WORKS, GOODS, equip, gain, makeGear, study, knows, give } from './progress.js';
+import { listGear, freight, acceptTrade, advanceCaravan, cancelOffer, dawnMarkets, deal, fulfil, newCaravan, newMarkets, newResidents, offerTrade } from './economy.js';
+import { askResident, nearby, build, danger, farm, findCache, gather, journey, make, reel, repair, research, salvage, shear, storyChoice, tend, use, workStep } from './life.js';
+
+export const REVISION=9;
+export const MAX_PARTY=6;
+export { SEASONS } from './survey.js';
+export const TRAVELLERS=['Rowan','Merryn','Corin','Laurel','Kestrel','Arden','Robin','Ash','Linden','Marin','Finch','Kit'];
+export const CLOTH=['#33536b','#9c4131','#4e6a54','#a9732e','#65537e','#76513c'];
+export const STYLES=['crop','braid','curls','long','bun','shaved'];
+const index=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<max?n:0;
+export function appearance(raw,slot=0){
+  const look=raw&&typeof raw==='object'?raw:{};
+  return {name:index(look.name??slot,TRAVELLERS.length),sex:look.sex==='female'?'female':'male',
+    face:index(look.face,6),skin:index(look.skin??2,6),hair:index(look.hair??1,7),style:STYLES.includes(look.style)?look.style:'crop',
+    color:CLOTH.includes(look.color)?look.color:CLOTH[slot%CLOTH.length],beard:look.beard===true};
+}
+function climate(w){
+  Object.assign(w,weatherFor(w,w.day));
+  w.flood=w.naturalFlood/(1+w.built.levee*.62);
+}
+export function createWorld({seed=1,difficulty='road'}={}){
+  if(!Object.hasOwn(DIFFICULTIES,difficulty)||typeof difficulty!=='string')throw new Error('Unknown difficulty.');
+  if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw new Error('Choose a 32-bit valley seed.');
+  const w={version:REVISION,seed,difficulty,tick:0,day:1,dayTime:0,dayLength:DAY_LENGTH,
+    players:{},race:newRace(),visits:{},consumption:{},carriers:travellingWorkshops(),orchard:createOrchard(seed),ships:{},ports:newPorts(),signals:[],serial:0,seq:0,events:[],regrow:{},market:newMarkets(seed),tech:[],
+    built:Object.fromEntries(Object.keys(WORKS).map(k=>[k,0])),crop:null,stores:{grain:0},
+    marks:{falls:null,summit:null},bellAt:-1,offers:[],trial:null,halls:newHalls()};
+  climate(w);
+  w.residents=newResidents(w);w.caravan=newCaravan(w);noteWagon(w);populate(w);newSounders(w);openRoads(w);
+  return w;
+}
+const newStats=()=>({trade:0,passiveTrade:0,orders:0,kills:0,falls:0,harvest:0,fish:0,craft:0,explore:1,build:0,duels:0,research:0,rescue:0,wins:0,charters:0,landings:0,shipments:0});
+// Separate standing places beside the fire. The fifth and sixth travellers
+// used to spawn on the far side of the tent, outside Mara’s opening prompt.
+// Traveller x,z, horse x,z and a bearing towards Mara.
+const campPlaces=[
+  [SPAWN.x,SPAWN.z,-42.8,25.1,SPAWN.yaw],
+  [-37.6,28.05,-39.9,30.2,0.47],
+  [-36.1,27.45,-37.75,31.2,0.12],
+  [-33.35,26.2,-30.1,28.5,-0.76],
+  [-39.8,25.3,-43.73,27.2,1.26],
+  [-38.15,24.7,-41.35,27.4,1.33]
+];
+export function addPlayer(w,id,raw={}){
+  if(typeof id!=='string'||!/^p[1-6]$/.test(id)||Object.hasOwn(w.players,id))throw new Error('Unavailable party slot.');
+  const slot=Number(id.slice(1))-1,look=appearance(raw,slot);
+  const names=new Set(Object.values(w.players).map(p=>p.title));
+  const base=TRAVELLERS[look.name],title=names.has(base)?base+' '+(slot+1):base;
+  const [x,z,hx,hz,yaw]=campPlaces[slot];
+  const origin=findSpace(w,x,z);
+  const bag=Object.fromEntries(Object.keys(GOODS).map(key=>[key,0]));
+  give(bag,{coin:15,wood:4,stone:2,grain:3,fish:1,herb:1,salve:1,bread:2,wool:1,arrow:12});
+  if(w.difficulty==='iron'||w.difficulty==='winter')Object.assign(bag,{coin:8,wood:2,grain:1,bread:1});
+  const p=w.players[id]={
+    id,title,look,...origin,yaw,speed:0,online:true,health:100,stamina:100,hunger:90,warmth:96,wetness:0,
+    hitAt:-400,downUntil:0,protectedUntil:0,block:false,guardSince:0,swimming:false,sailing:false,climb:false,
+    mounted:false,horse:findSpace(w,hx,hz,.67),horseDue:0,
+    work:null,attack:null,motion:'',since:0,until:0,counterUntil:0,combo:0,chainUntil:0,
+    ready:null,sleepUntil:0,duel:'',duelUntil:0,invite:null,
+    story:createStory({seed:w.seed,difficulty:w.difficulty,household:slot}),stats:newStats(),
+    xp:0,practice:{},skills:[],gear:[],worn:{},bag,banner:null,records:{},lastTrial:null,
+    solicited:[],trek:null,patterns:{},aboard:null,course:null,coasts:[],manifests:[],cargo:null,delivered:false,straits:null,
+    pact:null,lastPact:null,milling:null,visited:['camp'],finds:[],artifacts:[],fittings:{},tradeToday:[],bought:{},orders:[],duelled:[],helped:[],collected:0
+  };
+  p.story.name=p.title;
+  p.worn.hand=makeGear(w,p,'sword','camp').id;
+  p.worn.body=makeGear(w,p,'coat','camp').id;
+  makeGear(w,p,'bow','camp');
+  event(w,'arrive',p,p.title+' arrived in Greywood.',p.id);
+  return p;
+}
+export function connect(w,id,online){
+  if(!Object.hasOwn(w.players,id))return false;
+  const p=w.players[id];
+  if(p.online===online)return true;
+  p.online=online;p.speed=0;p.block=false;p.invite=p.ready=null;p.sleepUntil=0;
+  if(!online){
+    if(p.aboard)castOff(w,p);
+    if(p.duel&&w.players[p.duel])w.players[p.duel].duel='';
+    p.duel='';p.work=p.attack=null;
+  }else if(atSea(p.x))keepDry(w,p);
+  else if(blocked(w,p.x,p.z,.34))Object.assign(p,findSpace(w,p.x,p.z));
+  event(w,online?'arrive':'depart',p,p.title+(online?' returned.':' left the party.'),p.id);
+  return true;
+}
+// The vote can raise a building on a spot a player or horse occupied
+// overnight. Move only occupants of new foundations to the nearest safe patch.
+function resettle(w){
+  const plots=geography(w.seed).keys[w.treaty.outcome];
+  const clear=(q,r)=>{
+    const b=plots.find(b=>inFootprint(q.x,q.z,b,r));
+    if(!b)return;
+    const point=findSpace(w,q.x,q.z,r);
+    const to=distance(q,point)<12?point:findSpace(w,PLACES[b.site].x,PLACES[b.site].z,r);
+    Object.assign(q,to);if('speed' in q)q.speed=0;
+  };
+  for(const q of Object.values(w.players)){
+    clear(q,q.mounted?.71:.4);clear(q.horse,.71);
+  }
+  for(const q of [...w.herds,...w.enemies]){clear(q,.52);clear(q.home,.52);}
+}
+function dawn(w){
+  millDusk(w);
+  w.day++;w.dayTime=0;
+  climate(w);w.visits={};advanceOrchard(w);
+  if(w.crop&&w.weather==='storm'&&!w.built.levee&&!knows(w,'garden'))w.crop.ready++;
+  if(w.crop&&w.weather==='rain')w.crop.tended=true;
+  expirePacts(w);
+  dawnMarkets(w);restock(w);
+  const built=w.treaty?.outcome;
+  const answer=treatyDawn(w);
+  if(!built&&w.treaty?.outcome)resettle(w);
+  openRoads(w);
+  for(const p of Object.values(w.players)){
+    p.solicited=[];p.manifests=[];p.delivered=false;
+    p.tradeToday=[];p.bought={};p.orders=[];p.duelled=[];p.helped=[];p.sleepUntil=0;
+  }
+  for(const [key,t] of Object.entries(w.regrow))if(t<=w.tick)delete w.regrow[key];
+  event(w,'dawn',PLACES.camp,'Day '+w.day+' · '+w.season+' · '+w.weather);
+  if(answer)event(w,answer.kind,PLACES[answer.site],answer.text);
+}
+function wagonStep(w){
+  if(w.tick%HZ!==0||!advanceCaravan(w))return;
+  const c=w.caravan;
+  event(w,'cargo',PLACES[c.recalled?c.route[0]:c.route.at(-1)],c.recalled?'The ford closed. The cargo came back.':'The wagon reached '+PLACES[c.route.at(-1)].name+'. Orders paid.');
+}
+// A stall pays the first carrier to reach it. Preserve the same once-a-second
+// order as active play, including the wagon before a simultaneous workshop.
+// Sleep covers no walking distance and does not teach a pattern.
+function overnightTrade(w){
+  const start=w.tick-w.dayTime,end=start+w.dayLength;
+  const arrivals=new Set();
+  for(const c of w.carriers)if(c.trip)arrivals.add(Math.ceil(c.trip.end/HZ)*HZ);
+  for(let t=w.tick+HZ-w.tick%HZ;t<end;t+=HZ){
+    if(w.caravan.arrived&&!arrivals.size)break;
+    w.tick=t;w.dayTime=t-start;
+    wagonStep(w);
+    if(arrivals.delete(t))moveCarriers(w,true);
+  }
+  w.tick=end;w.dayTime=w.dayLength;
+}
+export function sheltered(w,p){
+  if(atSea(p.x))return !!meetingAt(p);
+  if(hallAt(p.x)==='inn')return !!nearStation(w.seed,p,'rest');
+  return ['camp','hill','mine','mill','keep','harbour','marsh','woods','hollow'].includes(siteAt(p));
+}
+// Only online travellers count. The earliest vote expires first. A disconnect
+// never fast-forwards time, even if everyone still present had voted.
+export function restStatus(w,p){
+  const party=players(w),votes=party.filter(q=>q.sleepUntil>w.tick);
+  if(!votes.length)return null;
+  const first=Math.min(...votes.map(q=>q.sleepUntil));
+  return {ids:votes.map(q=>q.id),total:party.length,mine:p.sleepUntil>w.tick,seconds:Math.ceil((first-w.tick)/HZ)};
+}
+function sleep(w,p){
+  const valid=q=>sheltered(w,q)&&!q.mounted&&q.health>0&&!danger(w,q)&&!busy(w,q);
+  if(w.trial||!valid(p))return fail('Find shelter on foot, away from danger, outside a challenge.');
+  p.ready=null;p.sleepUntil=w.tick+30*HZ;
+  const party=players(w);
+  if(!party.every(q=>valid(q)&&q.sleepUntil>w.tick)){
+    event(w,'request',p,p.title+' wants to sleep until dawn. Rest at a shelter to agree.');
+    return pass('Waiting up to 30 seconds for companions at shelter.');
+  }
+  soundersAtRest(w);
+  overnightTrade(w);
+  w.shots=[];w.fires=[];
+  for(const e of w.enemies){e.attack=null;Object.assign(e,e.home);e.speed=0;e.until=0;}
+  for(const q of party){
+    q.stamina=100;q.warmth=100;q.wetness=0;q.ready=null;q.invite=null;
+    const hungry=w.difficulty!=='hearth';
+    if(hungry)q.hunger=Math.max(1,q.hunger-(w.built.house?10:18));
+    q.health=Math.min(100,q.health+26+w.built.house*12+w.built.clinic*8);
+  }
+  dawn(w);
+  return pass('Morning in the valley.');
+}
+function claim(w,p){
+  if(!w.built.granary||!w.stores.grain||siteAt(p)!=='camp'||p.collected===w.day)return fail('No more grain today.');
+  const n=Math.min(w.stores.grain,2+w.built.granary);
+  w.stores.grain-=n;p.bag.grain+=n;p.collected=w.day;
+  return pass('+'+n+' barley from the granary.');
+}
+function transaction(w,p,kind,error,text){
+  if(error)return fail(error);
+  event(w,kind,p,'',p.id);return pass(text);
+}
+function dispatch(w,p,a){
+  if(!a||typeof a!=='object'||typeof a.kind!=='string')return fail('Choose an action.');
+  if(a.kind==='rest'&&Object.hasOwn(a,'cancel')){
+    if(a.cancel!==true||!(p.sleepUntil>w.tick))return fail('You have no rest request to withdraw.');
+    p.sleepUntil=0;
+    return pass('Rest request withdrawn.');
+  }
+  if(p.health<=0){
+    if(a.kind!=='rise')return fail('Wait for help or return to camp.');
+    if(p.aboard)releaseSeat(w,p);
+    rise(w,p);return pass();
+  }
+  if(a.kind==='reel')return reel(w,p);
+  if(a.kind==='cancel'){
+    if(!p.work)return fail('There is no work to stop.');
+    p.work=null;p.until=w.tick;return pass('Stopped.');
+  }
+  if(a.kind==='duel'&&a.id==='leave')return requestDuel(w,p,a.id);
+  if(busy(w,p))return fail('Finish your action first.');
+  if(a.kind==='passage')return cross(w,p,danger(w,p));
+  if(atSea(p.x)&&!['study','equip','use','tend','withdraw','rest'].includes(a.kind))return navigate(w,p,a);
+  const site=siteAt(p);
+  switch(a.kind){
+    case 'enter':return enter(w,p,a.id);
+    case 'leave':return leave(w,p);
+    case 'survey':return survey(w,p,a.id);
+    case 'station':return workStation(w,p,a.id,a.method);
+    case 'strike':return strike(w,p,a);
+    case 'roll':return rollAway(w,p,a);
+    case 'mount':return mount(w,p);
+    case 'whistle':return whistle(w,p);
+    case 'duel':return requestDuel(w,p,a.id);
+    case 'tend':return tend(w,p,a.id);
+    case 'trial':{
+      const result=propose(w,p,a.id);
+      if(result.ok)p.sleepUntil=0;
+      return result;
+    }
+    case 'aid':return aidTrial(w,p,a.action);
+    case 'contract':return negotiate(w,p,a,typeof a.npc==='string'&&nearby(w,p,a.npc));
+    case 'choice':return storyChoice(w,p,a);
+    case 'help':return askResident(w,p,a);
+    case 'gather':return gather(w,p,a.key);
+    case 'use':return use(w,p,a.key);
+    case 'shear':return shear(w,p,a.id);
+    case 'cache':return findCache(w,p,a.id);
+    case 'travel':return journey(w,p,a.id);
+    case 'rest':return sleep(w,p);
+    case 'claim':return claim(w,p);
+    case 'build':return build(w,p,a.id,a.rank);
+    case 'farm':return farm(w,p,a.id);
+    case 'wild':return trailWork(w,p,a);
+    case 'orchard':{
+      const r=tendOrchard(w,p,a.id);
+      if(!r.ok)return r;
+      perform(w,p,'gather',1.05);
+      p.bag[r.reward]+=r.amount;gain(p,r.reward==='wood'?3:12,'forage');
+      event(w,'gather',p,'',p.id);
+      return pass(r.message);
+    }
+    case 'research':return research(w,p,a.id);
+    case 'mill':return millOrder(w,p,a);
+    case 'craft':return make(w,p,a.id);
+    case 'repair':return repair(w,p,a.id,site);
+    case 'salvage':return salvage(w,p,a.id);
+    case 'study':return transaction(w,p,'idea',study(p,a.id),'Talent learned.');
+    case 'equip':return transaction(w,p,'equip',equip(p,a.id),'');
+    case 'freight':return transaction(w,p,'cargo',freight(w,p,a),a.method==='rig'?'The wagon is moving.':'Loaded. Payment on arrival. If the ford closes, you get your goods back.');
+    case 'deal':return transaction(w,p,'coin',deal(w,p,site,a),'');
+    case 'order':return transaction(w,p,'coin',fulfil(w,p,site,a.id),'Order fulfilled.');
+    case 'road':{
+      const r=joinRoad(w,p,a);
+      if(r.ok)event(w,a.action==='buy'?'coin':'lesson',p,'',p.id);
+      return r;
+    }
+    case 'fit':return transaction(w,p,'build',fit(w,p,a.id,a.key),'Orb set. Its benefit follows the piece.');
+    case 'list':return transaction(w,p,'coin',listGear(w,p,site,a),'The stall holds your piece.');
+    case 'post':return transaction(w,p,'coin',offerTrade(w,p,site,a),'Exchange posted.');
+    case 'withdraw':return transaction(w,p,'coin',cancelOffer(w,p,a.id),'Offer returned.');
+    case 'accept':return transaction(w,p,'coin',acceptTrade(w,p,site,a.id),'Trade complete.');
+    default:return fail('Unknown action.');
+  }
+}
+export function command(w,id,a){
+  const p=Object.hasOwn(w.players,id)&&w.players[id];
+  if(!p?.online)return fail('Rejoin the valley.');
+  // Reject malformed scalars before any property lookup or side effect.
+  if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length>12||
+    Object.values(a).some(x=>typeof x==='string'?x.length>256:typeof x==='number'?!Number.isFinite(x):typeof x!=='boolean'))return fail('Invalid action.');
+  return dispatch(w,p,a);
+}
+export function tick(w,inputs={}){
+  w.tick++;w.dayTime++;
+  if(w.dayTime>=w.dayLength)dawn(w);
+  const base=w.naturalFlood/(1+w.built.levee*.62);
+  w.flood=Math.max(base,trialFlood(w)/(1+w.built.levee*.35));
+  wagonStep(w);
+  fleet(w,inputs);
+  for(const p of players(w)){
+    if(p.health>0&&!p.aboard){
+      if(atSea(p.x))keepDry(w,p);
+      workStep(w,p);
+      moveHero(w,p,inputs[p.id]?intent(inputs[p.id]):null);
+      const site=siteAt(p);
+      if(site&&!p.visited.includes(site)){
+        p.visited.push(site);p.stats.explore++;gain(p,8,'travel');
+        event(w,'discover',p,PLACES[site].name,p.id);
+      }
+    }
+    maintain(w,p);
+    if(p.aboard&&!atSea(p.x))releaseSeat(w,p);
+  }
+  moveCarriers(w);stepVisits(w);
+  if(w.dayTime&&w.tick%4===0)advanceOrchard(w);
+  sounderStep(w,playing(w));combatStep(w);stepTrials(w);
+}
+export const restore=payload=>parseWorld(payload,REVISION,appearance);

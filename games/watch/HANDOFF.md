@@ -1,5 +1,35 @@
 # The Night Watch handoff
 
+## Scenario 32 · 2026-12-27
+
+The keeper’s answer to a lesson and the decisions at a birth or gate now use the attending person’s HF
+evidence. An answered lesson can earn or lose trust. An unanswered request earns no evidence. Keep the single-edition boundary.
+Scenario 31 files and dawn pages receive the earlier-version notice. Leave their databases intact and
+exclude their pages from pruning. See `src/watch/sim/keeper-evidence.test.ts`,
+`src/watch/sim/night-input-replay.test.ts` and `src/watch/saves.test.ts` (lab-d96y).
+
+A shared household needs two decisions. Save the proposal and answer under the same ordered pair
+until the marriage is recorded. Reject a missing answer or a decision from somebody else. HF 4.17.0
+uses a single API reference after the game verifies both. The newer API receives each person’s own
+evidence. See `src/watch/sim/proposal-evidence.test.ts`.
+
+Keep ordinary days in Watch. A [scenario 31 trial](docs/time-passage-2026-12-27.md) missed the
+sling competence target for three residents. At their first different choice, each had fewer recorded
+craft outcomes in the trial. This private HF 5 experiment leaves scenario 32 unchanged.
+
+The dawn used by the album control has no proposal. Its rules still hash to `b2c24a1c`. Removing
+the unused empty `acceptedProposal` field changed the full hash to `af59c3cf`. Restoring just that
+field on a second copy reproduces the previous `f4060044` value. The test pins both. The file chooser
+control spies on the two storage areas directly. In Happy DOM a read before installing a prototype
+spy can leave the already bound method invisible to the spy.
+
+Two tabs that resume the same page start with the same write stamp. The first writer commits the new
+stamp and page together. The other tab keeps its run for download and must reopen to resume saving.
+A stale tab cannot use a fallback save to replace the newer page. The grouped write uses gzip bytes
+because a rejected Blob left private WebKit unable to finish a retry. Local two-tab tests in Chromium
+and WebKit admitted one of two stale-cursor writes. `src/watch/worker-save-load.test.ts` covers a native
+download opened as a file. File sessions keep Fallen separate from starting a native village.
+
 The game came from `apps/site/src/watch/` in `adam0white/human-framework`. Its imported source commit is `e233e9ead9dcc085be148877d69d6fd250be41d8`. The original page is `https://human.adamwhite.work/watch/`.
 
 Live verification and the central story shelf update are pending. The menu's checked release record still refers to the original release. Chronicles belong to the origin that saved them. Keep the original page available for returning players and file exports.

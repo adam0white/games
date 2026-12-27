@@ -9,8 +9,8 @@ import {
   canonicalCast,
   canonicalPersona,
   type LifePreparation,
+  matchesLifePreparation,
   type PersonaEnvelope,
-  preparePersonaLife,
 } from '@adam0white/lab-client';
 import type { ClimbState } from './climb.ts';
 import { ACTIONS, hfRunOf, need, type RunCheck, runCheck, stateStamp } from './hf4.ts';
@@ -161,9 +161,7 @@ export function checkChapter(chapter: Chapter) {
   if (
     chapter.preparations &&
     (chapter.preparations.length !== chapter.inputs.length ||
-      chapter.preparations.some(
-        (p, i) => !same(p.parent, chapter.inputs[i]) || !same(p, preparePersonaLife(p.parent, p.clockMs)),
-      ))
+      chapter.preparations.some((p, i) => !same(p.parent, chapter.inputs[i]) || !matchesLifePreparation(p)))
   )
     throw Error('The saved arrival preparation does not match its source history.');
   for (const parent of chapter.inputs) {

@@ -158,3 +158,85 @@ it('one_headless_synthetic_control_exercises_go_failure_and_missing_evidence', a
   expect(await runFrozenForecastCli(['control'])).toBe(0);
   expect(stdout.mock.calls.flat().join(' ')).toBe('{"scope":"synthetic-control","passed":true}');
 });
+
+it('previews the synthetic cohort before opening labels and keeps the pinned build private', async () => {
+  const dir = await temp();
+  const src = join(dir, 'metadata.json');
+  const out = join(dir, 'eligibility.json');
+  const { metadata: rows } = JSON.parse(await readFile(new URL('synthetic-control.json', fixtures), 'utf8'));
+  await writeFile(src, JSON.stringify(rows.reverse()));
+  const stdout = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const args = ['preview', '--metadata', src, '--out', out, '--review-date', '2026-10-26'];
+  for (const invalid of [
+    [...args, '--labels', 'never-open-this'],
+    [...args, '--expect-build', 'choose-a-build'],
+    args.slice(0, -2),
+    [...args.slice(0, -1), '2026-02-29'],
+  ]) {
+    expect(await runFrozenForecastCli(invalid)).toBe(2);
+    await expect(stat(out)).rejects.toThrow();
+  }
+  expect(await runFrozenForecastCli(args)).toBe(0);
+  expect((await stat(out)).mode & 0o777).toBe(0o600);
+  const report = await readFile(out, 'utf8');
+  expect(JSON.parse(report)).toMatchObject({
+    schemaVersion: 1,
+    scope: 'metadata-instrument-only',
+    reviewDate: '2026-10-26',
+    derivedBuild: 'fabricated-first-build',
+    cohortCount: 20,
+    overflowCount: 1,
+    latestSelectedAt: '2026-10-26T01:00:20Z',
+    latestQualifyingAt: '2026-10-26T01:00:26Z',
+    exclusions: {
+      synthetic: 1,
+      'unavailable-labels': 1,
+      'other-build': 1,
+      'not-fresh': 1,
+      'duplicate-run': 1,
+      'no-explicit-authorization': 1,
+    },
+  });
+  expect(report).not.toMatch(/fabricated-run|receiptId|runId|quit|confusion|verdict|receiptSha256/);
+  expect(await runFrozenForecastCli(args)).toBe(2);
+  expect(await readFile(out, 'utf8')).toBe(report);
+  expect([...stdout.mock.calls, ...stderr.mock.calls].flat().join(' ')).not.toMatch(
+    /fabricated|never-open|choose-a-build/,
+  );
+});
+
+it('uses the UTC review prefix, the fixed deadline and the qualifying occurrence of a duplicate', async () => {
+  const dir = await temp();
+  const src = await metadata(dir);
+  const [row] = JSON.parse(await readFile(src, 'utf8'));
+  await writeFile(
+    src,
+    JSON.stringify([
+      { ...row, receiptId: 'early', receivedAt: '2026-10-25T19:00:00Z', authorization: 'unknown' },
+      row,
+      { ...row, receiptId: 'duplicate', receivedAt: '2026-10-26T02:00:00Z' },
+      { ...row, receiptId: 'second', runId: 'second', receivedAt: '2026-10-27T12:00:00Z' },
+      { ...row, receiptId: 'late', runId: 'late', receivedAt: '2026-11-04T00:00:00Z' },
+    ]),
+  );
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  async function see(date: string, count: number, at: string | null, cutoff: number, duplicates: number) {
+    const out = join(dir, date);
+    expect(
+      await runFrozenForecastCli(['preview', '--metadata', src, '--out', out, '--review-date', date]),
+    ).toBe(0);
+    expect(JSON.parse(await readFile(out, 'utf8'))).toMatchObject({
+      reviewDate: date,
+      derivedBuild: count ? row.build : null,
+      cohortCount: count,
+      latestSelectedAt: at,
+      latestQualifyingAt: at,
+      exclusions: { 'after-cutoff': cutoff, 'duplicate-run': duplicates, 'no-explicit-authorization': 1 },
+    });
+    expect(JSON.parse(log.mock.calls.at(-1)?.[0])).toMatchObject({ cohortCount: count, overflowCount: 0 });
+  }
+  await see('2026-10-25', 0, null, 4, 0);
+  await see('2026-10-26', 1, row.receivedAt, 2, 1);
+  await see('2026-12-27', 2, '2026-10-27T12:00:00Z', 1, 1);
+});

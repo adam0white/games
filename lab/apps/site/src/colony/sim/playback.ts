@@ -4,6 +4,7 @@
  */
 import {
   makePlaytestFile,
+  PlaytestError,
   type PlaytestFile,
   type ReplayResult,
   replayResult,
@@ -161,6 +162,10 @@ export class Playback {
     const { file: f, rules } = parseColonyPlaytest(text);
     const g = replayColony(f.seed, this.factory, f.log, f.minute, rules, f.castChapter);
     const result = replayResult(f, colonyHash(g), engine, g.minute);
+    if (!result.matches || f.minute !== g.minute)
+      throw new PlaytestError(
+        'The Well recording does not replay to its saved state. Keep the original file.',
+      );
     this.game = g;
     this.carry = 0;
     this.endedSent = false;

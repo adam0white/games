@@ -31,8 +31,8 @@ import {
   die,
   familyVoices,
   GENERIC_CUSTOM,
-  gestureVoiceTrust,
   instructionFrom,
+  keeperGesture,
   type MarriageCustom,
   MINUTES_PER_YEAR,
   marry,
@@ -936,10 +936,9 @@ export function settleLifeCard(
   card: { kind: string; who: string; other: string },
   choice: string | null,
 ): void {
-  const lift = (id: string, d: number, reason: string) => {
+  const report = (id: string, gesture: 'visit' | 'grain' | 'bless' | 'refuse') => {
     const p = personOf(s, id);
-    if (!p) return;
-    gestureVoiceTrust(p, KEEPER_ID, d, { reason, at: s.minute });
+    if (p) keeperGesture(p, KEEPER_ID, gesture);
   };
   const mother = personOf(s, card.who);
   const family = mother
@@ -947,7 +946,7 @@ export function settleLifeCard(
     : [];
   if (card.kind === 'birth') {
     if (choice === 'visit') {
-      for (const id of family) lift(id, 0.03, 'The Keeper visited after the birth.');
+      for (const id of family) report(id, 'visit');
       chronicle(
         s,
         'birth',
@@ -956,7 +955,7 @@ export function settleLifeCard(
       );
     } else if (choice === 'grain' && s.grain >= 1) {
       s.grain -= 1;
-      for (const id of family) lift(id, 0.06, 'The Keeper sent grain after the birth.');
+      for (const id of family) report(id, 'grain');
       chronicle(s, 'birth', `You sent a sack from the granary for ${nameOf(s, card.other)}.`, card.other);
     } else if (choice === 'grain') {
       chronicle(
@@ -978,7 +977,7 @@ export function settleLifeCard(
         until,
         ...(pupil ? { from: skillLevel(pupil, 'sling') } : {}),
       });
-      lift(card.who, 0.03, 'The Keeper allowed sling lessons.');
+      report(card.who, 'bless');
       chronicle(
         s,
         'courting',
@@ -986,7 +985,7 @@ export function settleLifeCard(
         card.who,
       );
     } else {
-      if (choice === 'refuse') lift(card.who, -0.03, 'The Keeper refused sling lessons.');
+      if (choice === 'refuse') report(card.who, 'refuse');
       chronicle(
         s,
         'courting',

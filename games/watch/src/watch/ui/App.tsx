@@ -312,7 +312,7 @@ export function App() {
     gameLabs.watch.screen(labScreen);
     if (labScreen === 'play') {
       gameLabs.watch.milestone('run started');
-      homePlay('watch', Date.now());
+      if (!fileSession) homePlay('watch', Date.now());
     }
     if (labScreen === 'ending') gameLabs.watch.milestone('ending reached');
   }, [labScreen]);

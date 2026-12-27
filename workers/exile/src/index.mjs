@@ -1,0 +1,290 @@
+// One private valley per SQLite Durable Object. There is no public directory.
+// Only the service parses the room cookie. The response contains a public slot
+// and an invitation code, never the player's reconnect ticket.
+import { DurableObject } from 'cloudflare:workers';
+import { createWorld, addPlayer, connect, command, restore, tick, MAX_PARTY } from '../../../experiments/exile/frontier/simulation.js';
+import { DIFFICULTIES, HZ, intent } from '../../../experiments/exile/frontier/mechanics.js';
+import { chooseSeat, valleyName } from '../../../experiments/exile/frontier/routing.js';
+import { downlink } from '../../../experiments/exile/frontier/stream.js';
+import { ROOM_PATTERN, wireVersion } from '../../../experiments/exile/frontier/protocol.js';
+
+const BASE='/exile-api/',DAY=86400000,TTL=DAY*30;
+const alphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const key=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>alphabet[b%32]).join('');
+const cookie='exile_party';
+const reply=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...headers}});
+const error=(message,status=400)=>reply({error:message},status);
+// A non-secret selector binds a socket to one of this browser's six most
+// recent seats. Starting another party in a second tab cannot retarget a retry.
+// No invitation code, token or player ID goes into a URL or protocol header.
+const selectorPattern=/^valley-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/;
+const tokenPattern=/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{32}$/;
+function seats(req){
+  const pair=(req.headers.get('Cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(cookie+'='));
+  if(!pair)return [];
+  return pair.slice(cookie.length+1).split('~',6).flatMap(entry=>{
+    const [code,token,selector,...extra]=entry.split('.');
+    return ROOM_PATTERN.test(code)&&tokenPattern.test(token)&&selectorPattern.test(selector)&&!extra.length
+      ?[{code,token,selector}]:[];
+  });
+}
+function setCookie(current,others,url){
+  const value=[current,...others.filter(s=>s.code!==current.code)].slice(0,6)
+    .map(s=>[s.code,s.token,s.selector].join('.')).join('~');
+  return cookie+'='+value+'; Path='+BASE+'; HttpOnly; SameSite=Strict; Max-Age='+(TTL/1000)+(url.protocol==='https:'?'; Secure':'');
+}
+const noop=()=>{};
+async function smallJson(req){
+  if(!req.headers.get('Content-Type')?.toLowerCase().startsWith('application/json'))return null;
+  const length=Number(req.headers.get('Content-Length')||0);
+  if(length>1400)return null;
+  const reader=req.body?.getReader();if(!reader)return null;
+  const bytes=[];
+  for(;;){
+    const part=await reader.read();
+    if(part.done)break;
+    if(bytes.length+part.value.length>1400){reader.cancel().catch(noop);return null;}
+    bytes.push(...part.value);
+  }
+  try{return JSON.parse(new TextDecoder().decode(new Uint8Array(bytes)));}catch{return null;}
+}
+export default {
+  async fetch(request,env){
+    const url=new URL(request.url);
+    if(!url.pathname.startsWith(BASE)||url.search)return error('Unknown route.',404);
+    const op=url.pathname.slice(BASE.length);
+    if(op==='status'&&request.method==='GET')return reply({game:'exile',revision:wireVersion,version:env.VERSION?.id||'local'});
+    if(!['new','enter','play','resume'].includes(op))return error('Unknown route.',404);
+    const origin=request.headers.get('Origin');
+    if(origin!==url.origin)return error('Open the valley from this site.',403);
+    if(op==='play'){
+      if(request.method!=='GET'||request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return error('Connect with a WebSocket.',426);
+    }else if(request.method!=='POST')return error('Use POST.',405);
+    const edge=request.headers.get('CF-Connecting-IP')||'dev';
+    if(env.JOIN_LIMIT&&!(await env.JOIN_LIMIT.limit({key:edge})).success)
+      return error('Wait a minute before trying again.',429);
+    const prior=seats(request);
+    if(op==='play'){
+      const chosen=await chooseSeat(request.headers.get('Sec-WebSocket-Protocol'),prior);
+      if(!chosen)return error('Enter your party code.',401);
+      const headers=new Headers(request.headers);
+      // Cloudflare masks Authorization and Cookie in invocation logs. Keep
+      // the single ticket on that protected path across the internal hop.
+      headers.delete('Cookie');headers.set('Authorization','Bearer '+chosen.token);
+      return env.VALLEYS.getByName(await valleyName(chosen.code)).fetch(new Request(request,{headers}));
+    }
+    const data=await smallJson(request);
+    if(!data||typeof data!=='object'||Array.isArray(data))return error('Invalid party request.');
+    if(data.revision!==wireVersion)return error('Reload Exile for the latest version.',409);
+    const code=op==='new'?key(10):op==='resume'?prior[0]?.code:data.code;
+    if(op==='resume'&&!code)return error('Enter your party code.',401);
+    if(typeof code!=='string'||!ROOM_PATTERN.test(code))return error('Check the ten letters and numbers.');
+    const chosen=prior.find(s=>s.code===code);
+    const headers={'Content-Type':'application/json'};
+    if(chosen)headers.Authorization='Bearer '+chosen.token;
+    const answer=await env.VALLEYS.getByName(await valleyName(code)).fetch(url.href,{method:'POST',headers,body:JSON.stringify({
+      look:data.look,seed:data.seed,difficulty:data.difficulty
+    })});
+    if(!answer.ok)return answer;
+    const {id,token}=await answer.json();
+    if(!tokenPattern.test(token))return error('Please rejoin your party.',409);
+    const selector=chosen?.selector||'valley-'+key(12);
+    return reply({code,id,selector,revision:wireVersion},answer.status,{'Set-Cookie':setCookie({code,token,selector},prior,url)});
+  },
+};
+
+const checkpointOnly=new Set(['strike','roll','cancel','mount','reel']);
+const STEP=1000/HZ;
+const MAX_SILENCE=25_000;
+export class Valley extends DurableObject {
+  constructor(ctx,env){
+    super(ctx,env);
+    this.ctx=ctx;
+    this.kv=ctx.storage.kv;
+    this.w=null;this.keys={};
+    this.sessions=new Map();
+    this.timer=null;this.pending=false;
+    this.change=0;this.sentSeq=0;this.lastSave=0;this.lastFrame=0;
+    this.until=this.kv.get('until')||0;
+    const data=this.kv.get('save');
+    if(data){
+      this.w=restore(data);
+      this.keys=this.kv.get('keys')||{};
+      // Distinguish hibernated sockets from lost peers. Lost peers release
+      // the helm, leave duels and cancel unfinished actions exactly as on close.
+      const attached=ctx.getWebSockets().map(ws=>[ws,ws.deserializeAttachment()]);
+      const present=new Set(attached.flatMap(([,s])=>s&&s.active!==false?[s.id]:[]));
+      for(const q of Object.values(this.w.players)){
+        if(!present.has(q.id))connect(this.w,q.id,false);
+        else {q.speed=0;q.block=false;}
+      }
+      for(const [ws,saved] of attached){
+        if(saved&&this.w.players[saved.id])this.open(ws,saved.id,saved.seq||0,saved.active!==false);
+      }
+    }
+  }
+  save(refresh=false){
+    if(!this.w)return;
+    const now=Date.now();
+    // A visit can extend the expiry while another socket awaits a state
+    // update. Only a full broadcast can clear that pending update.
+    this.kv.put('save',JSON.stringify(this.w));this.lastSave=now;
+    if(refresh||this.until-now<TTL-DAY){
+      this.until=now+TTL;this.kv.put('until',this.until);
+      this.ctx.storage.setAlarm(this.until);
+    }
+  }
+  async fetch(request){
+    const url=new URL(request.url),op=url.pathname.slice(BASE.length);
+    const prior=request.headers.get('Authorization')?.slice(7);
+    const id=prior&&Object.entries(this.keys).find(([,t])=>t===prior)?.[0];
+    if(this.w&&Date.now()>this.until)return error('This party has expired.',410);
+    if(op==='play'||op==='resume'){
+      if(!id||!this.w)return error('Enter a new party code.',401);
+      if(op==='resume'){
+        this.save(true);
+        return reply({id,token:prior});
+      }
+      const [client,server]=Object.values(new WebSocketPair());
+      // One active connection per traveller. A stale close cannot log out the
+      // new tab. Old actions cannot arrive after the replacement takes over.
+      for(const [ws,s] of this.sessions)if(s.id===id){
+        this.sessions.delete(ws);ws.close(4001,'Opened in another tab.');
+      }
+      this.ctx.acceptWebSocket(server);
+      this.open(server,id,0,true);
+      return new Response(null,{status:101,webSocket:client,
+        headers:{'Sec-WebSocket-Protocol':request.headers.get('Sec-WebSocket-Protocol')}});
+    }
+    const {look,seed,difficulty}=await request.json();
+    if(op==='new'){
+      if(this.w)return error('Please try again.',409);
+      if(!Number.isInteger(seed)||seed<0||seed>0xffffffff||typeof difficulty!=='string'||!Object.hasOwn(DIFFICULTIES,difficulty))
+        return error('Check the map and difficulty.');
+      this.w=createWorld({seed,difficulty});
+    }
+    if(!this.w)return error('No party with that code.',404);
+    let slot=id;
+    if(!slot){
+      for(let n=1;n<=MAX_PARTY;n++)if(!this.w.players['p'+n]){slot='p'+n;break;}
+      if(!slot)return error('This valley has six travellers already.',409);
+      const q=addPlayer(this.w,slot,look);
+      q.online=false;this.w.events.pop();
+      this.keys[slot]=key(32);this.kv.put('keys',this.keys);this.save(true);
+    }
+    if(id)this.save(true);
+    return reply({id:slot,token:this.keys[slot]},{new:201,enter:200}[op]);
+  }
+  open(ws,id,seq,active){
+    const now=Date.now();
+    ws.serializeAttachment({id,seq,active});
+    const s={id,seq,stream:downlink(id),last:now,epoch:now,count:0,actions:0,input:null,movedAt:0,active};
+    this.sessions.set(ws,s);
+    if(!active)return;
+    connect(this.w,id,true);this.pending=true;
+    this.send(ws,{...s.stream.state(this.w,true),type:'world',id,revision:wireVersion,seq});
+    if(this.sessions.has(ws))this.wake();
+  }
+  send(ws,value){
+    if(ws.readyState!==1)return;
+    try{ws.send(JSON.stringify(value));}catch{this.leave(ws);}
+  }
+  wake(){
+    if(this.timer!=null)return;
+    this.clock=Date.now();this.lastFrame=0;
+    this.timer=setInterval(()=>this.pump(),STEP);
+  }
+  leave(ws){
+    const s=this.sessions.get(ws);
+    if(!s)return;
+    this.sessions.delete(ws);connect(this.w,s.id,false);this.pending=true;
+    if(!Array.from(this.sessions.values()).some(v=>v.active))this.stop();
+  }
+  stop(){
+    if(this.timer!=null)clearInterval(this.timer);
+    this.timer=null;this.save(true);
+  }
+  webSocketClose(ws,code,reason,clean){
+    this.leave(ws);
+    if(ws.readyState!==3)ws.close(1000,'Disconnected.');
+  }
+  webSocketError(ws){
+    this.leave(ws);
+    try{ws.close(1011,'Reconnect to the valley.');}catch{}
+  }
+  webSocketMessage(ws,raw){
+    const s=this.sessions.get(ws);
+    if(!s)return;
+    const now=Date.now();
+    if(now-s.epoch>=1000){s.count=0;s.actions=0;s.epoch=now;}
+    if(typeof raw!=='string'||raw.length>768||++s.count>55){
+      this.leave(ws);ws.close(1008,'Invalid input stream.');return;
+    }
+    let msg;
+    try{msg=JSON.parse(raw);}catch{return;}
+    if(!msg||typeof msg!=='object')return;
+    if(msg.type==='pause'){
+      if(!s.active)return;
+      s.input=null;s.active=false;ws.serializeAttachment({id:s.id,seq:s.seq,active:false});
+      connect(this.w,s.id,false);this.pending=true;
+      if(!Array.from(this.sessions.values()).some(s=>s.active))this.stop();
+      return;
+    }
+    if(!['pulse','move','act','sync'].includes(msg.type))return;
+    s.last=now;
+    if(!s.active){
+      s.active=true;ws.serializeAttachment({id:s.id,seq:s.seq,active:true});connect(this.w,s.id,true);this.pending=true;
+      this.send(ws,{...s.stream.state(this.w,true),type:'world',id:s.id,revision:wireVersion,seq:s.seq});
+    }
+    this.wake();
+    if(msg.type==='move'){
+      s.input=intent(msg.input);s.movedAt=now;
+    }else if(msg.type==='act'){
+      if(!Number.isSafeInteger(msg.seq)||msg.seq!==s.seq+1){
+        this.send(ws,{type:'sequence',seq:s.seq});return;
+      }
+      s.seq=msg.seq;ws.serializeAttachment({id:s.id,seq:s.seq,active:true});
+      const result=++s.actions>16?{ok:false,message:'Slow down.'}:command(this.w,s.id,msg.action);
+      if(result.ok&&!checkpointOnly.has(msg.action.kind))this.save();
+      this.pending=true;
+      this.send(ws,{type:'ack',seq:s.seq,result});
+    }else if(msg.type==='sync'&&s.count<8){
+      this.send(ws,s.stream.state(this.w,true));
+    }
+    else if(msg.type==='pulse')this.send(ws,{type:'pong',tick:this.w.tick});
+  }
+  pump(){
+    const now=Date.now(),inputs={};
+    let online=0;
+    for(const [ws,s] of this.sessions){
+      if(!s.active)continue;
+      if(now-s.last>MAX_SILENCE){
+        this.leave(ws);ws.close(4002,'Connection went quiet.');continue;
+      }
+      online++;
+      if(s.input&&now-s.movedAt<420)inputs[s.id]=s.input;
+    }
+    if(!online){if(this.timer!=null)this.stop();return;}
+    // Bound catch-up after an isolate pause. No wall time passes in an empty valley.
+    const count=Math.min(5,Math.max(0,Math.floor((now-this.clock)/STEP)));
+    for(let i=0;i<count;i++)tick(this.w,inputs);
+    this.clock=now-this.clock>=STEP*6?now:this.clock+count*STEP;
+    const dirty=this.pending||this.sentSeq!==this.w.seq;
+    if(now-this.lastSave>=20_000)this.save();
+    if(now-this.lastFrame<100&&!dirty)return;
+    const full=dirty||now-this.change>2500;
+    for(const [ws,s] of this.sessions)if(s.active){
+      this.send(ws,full?s.stream.state(this.w):s.stream.frame(this.w));
+    }
+    if(full){this.change=now;this.sentSeq=this.w.seq;this.pending=false;}
+    this.lastFrame=now;
+  }
+  async alarm(){
+    if(this.until>Date.now()){await this.ctx.storage.setAlarm(this.until);return;}
+    if(Array.from(this.sessions.values()).some(s=>s.active)){this.save(true);return;}
+    for(const ws of this.sessions.keys())ws.close(4003,'This valley has expired.');
+    this.sessions.clear();
+    this.w=null;this.keys={};this.until=0;
+    await this.ctx.storage.deleteAll();
+  }
+}

@@ -12,6 +12,7 @@ import {
   canonicalCast,
   canonicalPersona,
   lifeAdmission,
+  matchesLifePreparation,
   portablePassport,
   portableWriteBlockers,
 } from '@adam0white/lab-client';
@@ -47,6 +48,9 @@ export function admitWellPerson(opening: PersonAuthoring, single: WellPersonChap
       `${parent.castId}: this older source has no supported HF4 portable history. Keep or export its source chapter.`,
     );
   const authoring = admitPortablePerson(parent, 'well', opening, single.portable?.mapping ?? single.mapping);
+  // Older editions admitted the recorded projection directly. Keep their saves readable.
+  if (single.input.peerOrder !== undefined && !matchesLifePreparation(single.input))
+    throw new Error('The recorded time away does not match this source. Keep the original chapter.');
   const life = lifeAdmission(single.input, 'well');
   const task = WELL_LIFE_TASKS[opening.id as VillagerId]?.[single.input.life.assignment];
   if (task)

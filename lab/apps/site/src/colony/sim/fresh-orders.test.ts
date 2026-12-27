@@ -50,7 +50,7 @@ it('preserves receipt age and strength through cold restore and exact input-log 
 });
 
 it('names the current HF4 game edition', () => {
-  expect(SCENARIO_VERSION).toBe('colony-scenario@9');
+  expect(SCENARIO_VERSION).toBe('colony-scenario@10');
 });
 
 it('uses the matching framework resolution narration for the player answer', async () => {

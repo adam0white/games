@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { ColonyGame, DEFAULT_SEED } from './game.ts';
 import { createFrameworkHumanSide } from './human.ts';
-import { WELL_OLD_SAVE } from './human-side.ts';
+import { CURRENT_RULES, WELL_OLD_SAVE } from './human-side.ts';
 import { colonyHash, parseColonyPlaytest, replayColony } from './playtest.ts';
 import { at, STORM_START } from './world-types.ts';
 
@@ -15,13 +15,13 @@ it('refuses an old playtest with a plain start-fresh message', () => {
 });
 
 it('records early warning at dawn and replays it before creating either village', () => {
-  const game = new ColonyGame(DEFAULT_SEED, createFrameworkHumanSide, 9, 'early-warning');
+  const game = new ColonyGame(DEFAULT_SEED, createFrameworkHumanSide, CURRENT_RULES, 'early-warning');
   expect(game.classicWorld.preparationAt).toBe(at(2, 12, 0));
   expect(game.humanWorld.preparationAt).toBe(game.classicWorld.preparationAt);
   expect(game.timeline().markers.find((m) => m.kind === 'warning')?.minute).toBe(at(2, 12, 0));
   expect(game.timeline().markers.find((m) => m.kind === 'storm')?.minute).toBe(STORM_START);
   game.advance(5);
-  const replay = replayColony(game.seed, createFrameworkHumanSide, game.log, game.minute, 9);
+  const replay = replayColony(game.seed, createFrameworkHumanSide, game.log, game.minute);
   expect(colonyHash(replay)).toBe(colonyHash(game));
   expect(replay.frame().village).toBe('early-warning');
 });
@@ -50,7 +50,7 @@ it('pins an early-warning run and its midpoint save continuation', async () => {
   const { makePlaytestFile } = await import('../../shared/playtest.ts');
   const { Playback } = await import('./playback.ts');
   const { colonySnapshot } = await import('./playtest.ts');
-  const mid = new ColonyGame(DEFAULT_SEED, createFrameworkHumanSide, 9, 'early-warning');
+  const mid = new ColonyGame(DEFAULT_SEED, createFrameworkHumanSide, CURRENT_RULES, 'early-warning');
   mid.advance(35);
   const save = await makePlaytestFile({
     game: 'colony',
@@ -77,7 +77,7 @@ it('raises both cooking caps at noon without opening shelter or shutters early',
   const { MAP } = await import('./map.ts');
   const { VILLAGERS } = await import('./world-types.ts');
   for (const village of ['default', 'early-warning'] as const) {
-    const game = new ColonyGame(DEFAULT_SEED, createFrameworkHumanSide, 9, village);
+    const game = new ColonyGame(DEFAULT_SEED, createFrameworkHumanSide, CURRENT_RULES, village);
     const world = game.humanWorld;
     world.minute = game.classicWorld.minute = at(2, 14, 0);
     world.resources.meals = game.classicWorld.resources.meals = 8;
