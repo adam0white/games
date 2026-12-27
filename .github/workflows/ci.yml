@@ -18,9 +18,8 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  # One job for everything quick: which games changed, the root tests, the standalone Workers and the whole build.
-  # These were four jobs. Each job waits for its own runner, and on a busy night that wait was most of a run:
-  # 2 minutes of work took 20 minutes or more. Together they take about a minute and a half on one runner.
+  # Select once, then start the games and phone checks alongside the build
+  # and the Cinderhill simulation. Keep every selected job in the final gate.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -31,15 +30,14 @@ jobs:
       total: ${{ steps.affected.outputs.total }}
       phone: ${{ steps.affected.outputs.phone }}
       phoneOnly: ${{ steps.affected.outputs.phoneOnly }}
+      cinderhill: ${{ steps.affected.outputs.cinderhill }}
+      workers: ${{ steps.affected.outputs.workers }}
+      labai: ${{ steps.affected.outputs.labai }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-        with:
-          run_install: false
-          cache: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .node-version
@@ -60,32 +58,61 @@ jobs:
       # The phone check's own code is otherwise only run when a phone check is picked: a syntax error fails here.
       - name: Phone check parses
         run: for f in experiments/kit/check/*.mjs; do node --check "$f"; done
+
+  cinderhill:
+    needs: changes
+    if: needs.changes.outputs.cinderhill == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
       # Cinderhill's sim (experiments/cinderhill/test), only when Cinderhill changed. A pull request or merge skips the seven
       # tests over 15 s (the day 1 to 3 bot sweep alone took 114 s, 2026-11-26); nightly and by hand run all of them.
       - name: Cinderhill sim
-        if: steps.affected.outputs.cinderhill == 'true'
         env:
           SKIP: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 'careful bot wins days|replay reaches every hash|hash Node computes for the long run|page host runs a colony game|S4 pass line|long game rolls over|one order changed diverges' || '' }}
         run: node --test ${SKIP:+--test-skip-pattern="$SKIP"} experiments/cinderhill/test/
       # Cinderhill's pace gate (docs/design/colony/02-spec.md section 3.1, roadmap R0): scripted players on 20 seeds,
       # a ratchet on spikes/pace-baseline.json, which may not record a regression against the base commit's; the quota opening and a brood x10 plant must fail. Runs when Cinderhill
-      # .node-version or this file changed, and nightly. 3-minute games: about 1.5 minutes on four cores. A 12-minute run (no flag) reads every line.
+      # .node-version or this file changed, and nightly. The pace run uses all 12 game minutes.
       - name: Cinderhill pace gate
-        if: steps.affected.outputs.cinderhill == 'true'
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: node experiments/cinderhill/spikes/pace-gate.mjs --minutes=12 ${BASE:+--base-ref=$BASE}
+
+  build:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          run_install: false
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
       # The lab-ai Worker (deployed by hand) and the pages it must agree with: about 45 s, Node built-ins only, so it runs
       # before the install. Scope: labAiTestsNeeded in scripts/lib.mjs; nightly and by hand always.
       - name: lab-ai Worker
-        if: steps.affected.outputs.labai == 'true'
+        if: needs.changes.outputs.labai == 'true'
         run: node --test workers/lab-ai/test/
       - run: pnpm install --frozen-lockfile
       # The site address checks inspect each game's installed client and recording notice.
       - name: Root tests
         run: npm test
       - name: Standalone Workers
-        if: steps.affected.outputs.workers == 'true'
+        if: needs.changes.outputs.workers == 'true'
         run: |
           pnpm --filter games-wai-daily run check
           node --test workers/crumbwar/test/
@@ -103,6 +130,7 @@ jobs:
         env:
           CF_SEND_TELEMETRY: 'false'
         run: pnpm run deploy:check
+
   games:
     timeout-minutes: 60
     needs: changes
@@ -190,7 +218,7 @@ jobs:
           PHONE_SHARD: ${{ matrix.shard }}/${{ github.event_name == 'pull_request' && '1' || '2' }}
   ci:
     if: always()
-    needs: [changes, games, phone]
+    needs: [changes, cinderhill, build, games, phone]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -202,15 +230,17 @@ jobs:
           node-version-file: .node-version
       - run: node scripts/aggregate.mjs
         env:
-          # The root tests, the Workers and the build are steps of the changes job.
-          TOOLS: ${{ needs.changes.result }}
+          # The root tests, the Workers and the build are steps of the build job.
+          TOOLS: ${{ needs.build.result }}
           CHANGES: ${{ needs.changes.result }}
-          WORKERS: ${{ needs.changes.result }}
+          CINDERHILL_REQUIRED: ${{ needs.changes.outputs.cinderhill }}
+          CINDERHILL_CHECK: ${{ needs.cinderhill.result }}
+          WORKERS: ${{ needs.build.result }}
           GAMES: ${{ needs.games.result }}
           SELECTED_GAMES: ${{ needs.changes.outputs.games }}
           GAME_OUTPUTS: ${{ toJSON(needs.games.outputs) }}
-          BUILD: ${{ needs.changes.result }}
+          BUILD: ${{ needs.build.result }}
           COUNT: ${{ needs.changes.outputs.count }}
           TOTAL: ${{ needs.changes.outputs.total }}
-          PHONE_REQUIRED: ${{ needs.changes.outputs.phone == 'true' }}
+          PHONE_REQUIRED: ${{ needs.changes.outputs.phone }}
           PHONE_CHECK: ${{ needs.phone.result }}

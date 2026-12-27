@@ -11,6 +11,12 @@ checkResults({
   gameOutputs: JSON.parse(process.env.GAME_OUTPUTS || '{}'),
 }, count, total);
 
-// The phone check runs, and must pass, only when its paths changed (scripts/lib.mjs phoneCheckNeeded).
-if (process.env.PHONE_REQUIRED !== "true" && process.env.PHONE_REQUIRED !== "false") throw new Error("Missing phone check requirement");
-if (process.env.PHONE_CHECK !== (process.env.PHONE_REQUIRED === "true" ? "success" : "skipped")) throw new Error(`Phone check ${process.env.PHONE_CHECK}`);
+// A missing selection is a failure. For an unselected job only a skip
+// is valid. In particular, an unrelated matrix success cannot hide a
+// skipped, cancelled or failed simulation.
+for (const name of ['PHONE', 'CINDERHILL']) {
+  const required = process.env[name + '_REQUIRED'];
+  const result = process.env[name + '_CHECK'];
+  if (required !== 'true' && required !== 'false') throw new Error('Missing ' + name + ' check requirement');
+  if (result !== (required === 'true' ? 'success' : 'skipped')) throw new Error(name + ' check ' + result);
+}

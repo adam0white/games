@@ -8,7 +8,7 @@ import { atSea } from './tidewater.js';
 
 export function panelStateKey(w,p,page){
   const seats=()=>Object.values(w.players).map(q=>[q.id,q.title,q.online,q.health>0,q.aboard,
-    q.duel,q.ready?.until>w.tick?q.ready.id:null,q.invite?.to]);
+    q.duel,q.ready?.until>w.tick?q.ready.id:null,q.invite?.until>w.tick?q.invite.to:null]);
   const posts=()=>w.offers.map(q=>q.id);
   const rest=()=>[restStatus(w,p),sheltered(w,p),p.mounted,p.ready?.until>w.tick];
   let key;

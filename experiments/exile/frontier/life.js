@@ -18,7 +18,10 @@ import { caravanAt, freightQuote, TRADE_SITES, encounter, residentSpot, requestH
 import { surveyActions } from './survey.js';
 import { trialGoal } from './challenges.js';
 
-export const context=(w,p)=>({orchard:orchardReport(w),activeContract:!!p.pact,day:w.day,season:w.season,site:siteAt(p),bag:p.bag,tech:w.tech,
+// The longhouse uses indoor coordinates. Only its chest shares the camp's
+// household choices. Keep outdoor interactions on the physical map.
+const storySite=(w,p)=>hallAt(p.x)==='inn'&&nearStation(w.seed,p,'storage')?'camp':siteAt(p);
+export const context=(w,p)=>({orchard:orchardReport(w),activeContract:!!p.pact,day:w.day,season:w.season,site:storySite(w,p),bag:p.bag,tech:w.tech,
   stats:p.stats,built:w.built,difficulty:w.difficulty,visited:p.visited,finds:p.finds});
 export const nearby=(w,p,id)=>{
   if(hallAt(p.x))return id==='home'&&nearStation(w.seed,p,'storage');

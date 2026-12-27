@@ -42,6 +42,26 @@ async function visit(){
 const press=(page,id,value)=>page.locator('button[data-do="'+id+'"]'+(value?'[data-value="'+value+'"]':'')).filter({visible:true}).first().click();
 const crowns=(page,value)=>page.locator('.ribbon').getByText(String(value),{exact:true}).waitFor();
 const modal=(page,id)=>page.locator('#panel[data-page="'+id+'"]:visible').waitFor();
+// Read the geometry the renderer actually received. The avatar changes
+// pose between frames, so compare positions in the mesh's bind pose.
+async function facialSurface(page,id){
+  await page.waitForFunction(id=>{
+    const {p,view}=window.__exile;
+    return view.actors.get(id||p.id)?.children[0]?.isSkinnedMesh;
+  },id);
+  return page.evaluate(async id=>{
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())));
+    const {p,view}=window.__exile,part=view.actors.get(id||p.id).children[0];
+    const {position:v,skinIndex:j}=part.geometry.attributes;
+    const face=[];
+    for(let i=0;i<v.count;i++){
+      if(v.getZ(i)<.086||v.getY(i)<1.563||Math.abs(v.getX(i))>.062)continue;
+      if(!['head','jaw','eyes','lids','smile'].includes(part.skeleton.bones[j.getX(i)].name))continue;
+      face.push(v.getX(i),v.getY(i),v.getZ(i));
+    }
+    return face;
+  },id);
+}
 async function play(p){
   await p.locator('#hud:visible').waitFor();
   await p.locator('#reconnect').waitFor({state:'hidden'});
@@ -61,11 +81,35 @@ try{
   const code=(await a.locator('.partyCode strong').innerText()).replace('–','');
   assert.match(code,/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
   assert.ok(!await a.evaluate(()=>document.cookie.includes('exile_party')));
+  let fitting;
   await b.goto(host+'#party='+code);
-  await press(b,'style','name|1');await press(b,'title','join');
+  await press(b,'style','name|1');
+  if(sail){
+    await press(b,'turn','focus');
+    await press(b,'style','pattern|1');
+    await press(b,'style','detailMark|5');
+    await press(b,'style','eyeShade|2');
+    if(!mixed){
+      fitting=await facialSurface(b);
+      assert.ok(fitting.length>900,'fitted head has a facial surface');
+    }
+  }
+  await press(b,'title','join');
   assert.equal(await b.locator('#code').inputValue(),code);
   assert.equal(new URL(b.url()).hash,'');
   await press(b,'begin');await play(b);
+  if(sail){
+    const guest=await b.evaluate(()=>({id:__exile.p.id,look:__exile.p.look}));
+    assert.equal(guest.look.pattern,1);
+    assert.equal(guest.look.detailMark,5);
+    assert.equal(guest.look.eyeShade,2);
+    await a.waitForFunction(id=>__exile.w.players[id]?.online,guest.id);
+    assert.deepEqual(await a.evaluate(id=>__exile.w.players[id].look,guest.id),guest.look);
+    if(fitting){
+      assert.deepEqual(await facialSurface(b),fitting,'guest kept the fitted face');
+      assert.deepEqual(await facialSurface(a,guest.id),fitting,'host sees the guest’s fitted face');
+    }
+  }
   await press(a,'close');await a.keyboard.press('p');await modal(a,'party');
   await a.locator('#panel .row').filter({hasText:'Merryn'}).waitFor();
   await press(a,'close');

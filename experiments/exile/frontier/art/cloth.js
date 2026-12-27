@@ -72,6 +72,9 @@ export function costume(opts) {
     nose:.933+.144*r(), cheek:.926+.162*r(), brow:(r()-.5)*.009,
     lipWidth:.026+.007*f(), lipHeight:.84+.32*f(), noseWidth:.87+.26*f(),
     smile:expression+(f()-.47)*.003, chin:(f()-.5)*.012, freckles:f()<.38 };
+  // Personalize the animation phase separately from facial measurements.
+  // The base phase also shapes individual locks, braids and cloth folds.
+  result.timing=opts.seat&&opts.seat!==seed?random(opts.seat+'/timing')()*6.28:result.phaseOffset;
   profile(result);
   likeness(result);
   personal(result,opts);

@@ -1,5 +1,6 @@
 import { DIFFICULTIES } from './mechanics.js';
 import { TRAVELLERS, CLOTH, STYLES } from './simulation.js';
+import { shapes, traits, featureKeys, featuresOf, eyeShades } from './faces.js';
 import { skins, hairs } from './art/index.js';
 import { SLOTS } from './archive.js';
 import { button as btn, symbol, icon, key, esc } from './icons.js';
@@ -63,20 +64,45 @@ function grouping(card,id,label,items){
   return pair(label,items.map(([v,text],i)=>btn('style',text.startsWith('#')?'<i class="swatch" style="background:'+text+'"></i>':esc(text),
     {value:id+'|'+v,active:card[id]===v,title:text.startsWith('#')?label+' '+(i+1):text,css:text.startsWith('#')?'sample':''})).join(''));
 }
+function routeChoice(t){
+  return choice('title',t.mode==='join'?'Enter a code':'Choose a valley','go',t.mode==='join'?'join':'world',true);
+}
+function faceField(look,key,label,items){
+  const i=look[key]||0,word=label.toLowerCase();
+  return pair(label,symbol('style','back','Previous '+word,key+'|'+((i+items.length-1)%items.length))+
+    '<span class="cap" aria-live="polite">'+esc(items[i])+'</span>'+
+    symbol('style','go','Next '+word,key+'|'+((i+1)%items.length)));
+}
+function faceEditor(t){
+  const x=t.look,values=featuresOf(x);
+  const changed=x.face||featureKeys.some(k=>values[k]);
+  const field=k=>faceField(values,k,...traits[k]);
+  const eyes=eyeShades.map(([name,n],i)=>btn('style','<i class="iris" style="--tone:'+swatch(n)+'"></i>',
+    {value:'eyeShade|'+i,active:values.eyeShade===i,title:name+' eyes',css:'sample'})).join('');
+  return '<div class="subHead faceHeading">'+symbol('turn','back','Return to outfit','focus')+
+    '<h2>Your face</h2>'+btn('resetFace',t.beforeReset?'Undo':'Reset',{disabled:!changed&&!t.beforeReset})+'</div>'+
+    '<div class="faceFields">'+field('pattern')+
+    faceField(x,'face','Shape',shapes)+pair('Eyes',eyes)+
+    ['eyeCut','browCut','noseCut','lipCut','jawCut','detailMark'].map(field).join('')+
+    '</div>'+routeChoice(t);
+}
 function origin(t){
+  if(t.detail)return faceEditor(t);
   const x=t.look;
   const options=(key,label,items)=>grouping(x,key,label,items);
   const item=(list,id,delta)=>((list.indexOf(id)+list.length+delta)%list.length);
   return heading('Your traveller',t.back)+
     '<div class="nameField">'+symbol('style','back','Previous name','name|'+((x.name+TRAVELLERS.length-1)%TRAVELLERS.length))+'<strong>'+esc(TRAVELLERS[x.name])+'</strong>'+symbol('style','go','Next name','name|'+((x.name+1)%TRAVELLERS.length))+'</div>'+
     options('sex','Build',[['female','Woman'],['male','Man']])+
-    pair('Face',symbol('style','back','Previous face','face|'+((x.face+5)%6))+'<span class="cap">'+['Natural','Oval','Square','Heart','Long','Round'][x.face]+'</span>'+symbol('style','go','Next face','face|'+((x.face+1)%6)))+
+    pair('Face',symbol('style','back','Previous face','face|'+((x.face+shapes.length-1)%shapes.length))+
+      btn('turn',shapes[x.face],{icon:'eye',size:15,title:'Edit face',value:'focus',css:'editFace'})+
+      symbol('style','go','Next face','face|'+((x.face+1)%shapes.length)))+
     options('skin','Skin',skins.map((n,i)=>[i,swatch(n)]))+
     options('hair','Hair',hairs.map((n,i)=>[i,swatch(n)]))+
     pair('Style',symbol('style','back','Previous hairstyle','style|'+STYLES[item(STYLES,x.style,-1)])+'<span class="cap">'+esc(x.style)+'</span>'+symbol('style','go','Next hairstyle','style|'+STYLES[item(STYLES,x.style,1)]))+
     options('beard','Beard',[[false,'Off'],[true,'On']])+
     options('color','Cloth',CLOTH.map(c=>[c,c]))+
-    choice('title',t.mode==='join'?'Enter a code':'Choose a valley','go',t.mode==='join'?'join':'world',true);
+    routeChoice(t);
 }
 function selectWorld(t){
   const online=t.mode==='host';
@@ -131,7 +157,7 @@ export function front(app){
       html=heading('Join a party','origin')+
         '<label class="kicker" for="code">Party code</label><input id="code" autocomplete="off" autocapitalize="characters" class="code" maxlength="16" placeholder="ABCDE–23456" value="'+esc(t.code||'')+'">'+
         choice('begin','Join party','party','',true)+
-        '<p class="small">Enter the ten characters from your host. A seat stays with this browser.</p>';
+        '<p class="small">Enter the ten characters from your host. If this browser already has a seat, you’ll return as your saved traveller, including their face.</p>';
       break;
     case 'options':html=heading('Options')+preferences(app);break;
     case 'help':html=heading('Field guide')+fieldGuide();break;

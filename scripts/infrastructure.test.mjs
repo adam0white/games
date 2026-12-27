@@ -81,13 +81,21 @@ test('a change inside one experiment runs only that experiment\'s phone checks',
   assert.equal(phoneChecks(['experiments/kit/check/phone.mjs']), '');
   for (const paths of [[], ['games/rope/src/main.ts'], ['experiments/NOTES.md', 'experiments/lantern/README.md'], ['experiments/lab/index.html']]) assert.equal(phoneChecks(paths), '', paths.join());
 });
-test('the ci gate requires the phone check exactly when its paths changed', () => {
-  const gate = env => spawnSync(process.execPath, ['scripts/aggregate.mjs'], { env: { ...process.env, TOOLS:'success', CHANGES:'success', WORKERS:'success', GAMES:'skipped', BUILD:'success', COUNT:'0', TOTAL:'1', ...env } }).status;
-  assert.equal(gate({ PHONE_REQUIRED:'true', PHONE_CHECK:'success' }), 0);
-  assert.equal(gate({ PHONE_REQUIRED:'false', PHONE_CHECK:'skipped' }), 0);
-  for (const result of ['failure', 'skipped', 'cancelled']) assert.notEqual(gate({ PHONE_REQUIRED:'true', PHONE_CHECK:result }), 0, result);
-  assert.notEqual(gate({ PHONE_REQUIRED:'false', PHONE_CHECK:'failure' }), 0);
-  assert.notEqual(gate({ PHONE_CHECK:'success' }), 0, 'a missing requirement fails');
+test('ci requires each selected simulation and phone check independently', () => {
+  const gate = env => spawnSync(process.execPath, ['scripts/aggregate.mjs'], { env: {
+    TOOLS:'success', CHANGES:'success', WORKERS:'success', GAMES:'skipped', BUILD:'success', COUNT:'0', TOTAL:'1',
+    PHONE_REQUIRED:'true', PHONE_CHECK:'success', CINDERHILL_REQUIRED:'true', CINDERHILL_CHECK:'success', ...env,
+  } }).status;
+  assert.equal(gate({}), 0);
+  for (const name of ['PHONE','CINDERHILL']) {
+    const required=name+'_REQUIRED', job=name+'_CHECK';
+    assert.equal(gate({ [required]:'false', [job]:'skipped' }), 0);
+    for (const result of ['failure','skipped','cancelled',undefined]) {
+      assert.notEqual(gate({ [job]:result }), 0, name+' '+result);
+    }
+    assert.notEqual(gate({ [required]:undefined }), 0, 'missing '+name+' requirement');
+    assert.notEqual(gate({ [required]:'false', [job]:'failure' }), 0);
+  }
 });
 test('required CI results cannot be skipped or fail', () => {
   assert.throws(() => checkResults({ tools:'success', changes:'failure', workers:'success', games:'success', build:'success' }, 1));

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, addPlayer, command, connect, tick, restore } from '../experiments/exile/frontier/simulation.js';
 import { PLACES, findSpace, distance, bearing, deltaAngle, siteAt } from '../experiments/exile/frontier/valley.js';
-import { ISLANDS, atSea, canSail } from '../experiments/exile/frontier/tidewater.js';
+import { ISLANDS, TIDE_X, atSea, canSail } from '../experiments/exile/frontier/tidewater.js';
 import { seaRoute } from '../experiments/exile/frontier/sea-chart.js';
 import { aboard, withinLine, courseFor, windAt } from '../experiments/exile/frontier/navigation.js';
 import { seaVisit, seaLife } from '../experiments/exile/frontier/story/straits.js';
@@ -179,6 +179,37 @@ test('Docket, inventory and reserved fee survive a disconnect. Delivery pays onc
   yes(w,p,'quaytrade',sale);
   assert.equal(sum(),before);assert.equal(buyer.stock[item.key],expected+1);
   copy(w);
+});
+
+test('a full crew on a broad reach can restore a checkpoint at peak storm speed',()=>{
+  const {w,p,crew}=trip(4,466);
+  for(const q of crew){
+    Object.assign(q,ISLANDS.roads.goal);
+    yes(w,q,'rest');
+  }
+  assert.equal(w.weather,'storm');
+  w.tech.push('weaving','rigging');
+  p.skills.push('boatman','tiller','mariner');
+  for(const q of crew)Object.assign(q,ISLANDS.roads.dock);
+  yes(w,p,'sail',{id:'roads'});
+  for(const q of crew.slice(1))yes(w,q,'join',{id:p.id});
+
+  // The gust peaks in open water north of South Roads, 28 s into day two.
+  for(let i=0;i<458;i++)tick(w);
+  const ship=w.ships[p.id],start={x:TIDE_X-96,z:-13,yaw:.194};
+  for(const q of [ship,...crew])Object.assign(q,start);
+  assert.ok(canSail(w,ship.x,ship.z,1.53,ship.yaw));
+  copy(w);
+  const rowing=Object.fromEntries(crew.map(q=>[q.id,{z:-1,sprint:true}]));
+  for(let i=0;i<102;i++)tick(w,rowing);
+  assert.ok(canSail(w,ship.x,ship.z,1.53,ship.yaw));
+  assert.ok(windAt(w,ship).wind>9.6);
+  const saved=copy(w);
+  assert.equal(ship.speed,19);
+  assert.deepEqual(saved.ships,w.ships);
+  assert.equal(aboard(saved,p.id).length,4);
+  saved.ships[p.id].speed=19.01;
+  assert.throws(()=>copy(saved));
 });
 
 test('Crew can retreat under oars. Letting go stops an unattended boat. Saving does not change the trajectory',()=>{

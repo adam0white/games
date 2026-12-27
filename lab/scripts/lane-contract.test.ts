@@ -39,6 +39,7 @@ it('gates every current Worker source dependency, including transitive imports',
 it('includes committed, staged and unstaged old/new rename paths, deletions and untracked files', () => {
   vi.mocked(execFileSync)
     .mockReturnValueOnce('base\n')
+    .mockReturnValueOnce('')
     .mockReturnValueOnce('packages/human/deleted.ts\0docs/renamed.md\0')
     .mockReturnValueOnce('apps/site/src/old.ts\0docs/new.md\0')
     .mockReturnValueOnce('scripts/old.sh\0scripts/new.ts\0')

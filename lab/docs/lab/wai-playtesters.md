@@ -76,8 +76,9 @@ For `lab-6k2c`, [the budget controls](../../scripts/lab-wai-budget.test.ts) cove
 usage reconciliation without a second admission. [The driver controls](../../scripts/lab-wai-runner.test.ts) and [prompt checks](../../scripts/lab-wai-play.test.ts)
 check that an empty report stays incomplete and a synthetic game visit carries `labRunSource=agent`. The local
 prompt matches the cron Worker copy. The runner refuses attributed play identifiers before sending that prompt.
-These are local checks. No live model call or player transfer was needed. Existing history stays intact pending
-the owner’s separate decision on rewriting it.
+These are local checks. No live model call or player transfer was needed. On 2026-12-27 Adam chose
+to keep Git history intact and enforce this check going forward (lab-6k2c). Older commits still contain
+identifiers. Keep them out of new prompts and fixtures.
 
 
 The coordinator checks UTC and the session ceiling again after inference. At the ceiling, it sends one budget stop and accepts only a final report through the next two minutes. A model action that returns after the boundary cannot reach the driver. [Controlled-clock tests](../../scripts/lab-wai-runner.test.ts) cover closing, an overdue report and midnight. [Narration tests](../../scripts/lab-wai-reading.test.ts) check the installed catalog and the six migrated source paths (`lab-kixo`).

@@ -32,6 +32,7 @@ test('ci needs every Murmur shard even if the matrix reports success', () => {
   const outputs = Object.fromEntries(shards.map((shard, i) => [`murmur${i + 1}`, shard]));
   const gate = overrides => spawnSync(process.execPath, ['scripts/aggregate.mjs'], { env: {
     TOOLS: 'success', CHANGES: 'success', WORKERS: 'success', BUILD: 'success', GAMES: 'success',
+    CINDERHILL_REQUIRED: 'false', CINDERHILL_CHECK: 'skipped',
     PHONE_REQUIRED: 'false', PHONE_CHECK: 'skipped', COUNT: '2', TOTAL: '6',
     SELECTED_GAMES: '["rope","murmur"]', GAME_OUTPUTS: JSON.stringify(outputs), ...overrides,
   } }).status;

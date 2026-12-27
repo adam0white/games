@@ -1,6 +1,7 @@
 // Distances are millimetres in the unscaled head. The identity follows
 // the person. Inheriting the same workshop does not copy the last face.
 import { random } from './forms.js';
+import { eyeShades } from '../faces.js';
 
 const originals={
   // High left brow with a break, long nose and an off-centre smile.
@@ -33,7 +34,45 @@ export function likeness(p){
     brow:.73+rand()*.46,mouth:.921+rand()*.167,cupid:.61+rand()*.69,slant:rand()*1.83-.96,
     mark:['','', 'mole','cleft','lip','cheek','',''][Math.floor(rand()*8)],iris:p.iris
   };
+  if(p.role==='hero'&&p.seat)fit(p,shape);
   p.likeness=shape;
   p.iris=shape.iris;
   p.lipWidth*=shape.mouth;
+}
+
+// The head and its fitted parts are constructed from the same landmarks.
+// Never change the shared shape table or an existing cast member.
+function fit(p,m){
+  m.iris=eyeShades[p.eyeShade][1];
+  switch(p.browCut){
+    case 1:m.brow=1.34;m.arch=.41;p.brow=-.0025;break;
+    case 2:m.brow=.93;m.arch=-1.75;m.slope=-.8;p.brow=0;break;
+    case 3:m.brow=.91;m.arch=3.54;m.slope=1.2;p.brow=.0019;break;
+    case 4:m.brow=.58;m.arch=1.78;p.brow=.0022;break;
+  }
+  switch(p.eyeCut){
+    case 1:m.open=.864;m.fold=-.00106;break;
+    case 2:m.tilt=.00182;m.open=.966;break;
+    case 3:m.open=1.121;m.tilt=.00013;m.fold=.00087;break;
+    case 4:m.tilt=-.00141;m.open=.927;break;
+  }
+  switch(p.noseCut){
+    case 1:m.ridge=1.36;m.turn=.27;m.wing=-.92;p.nose=1.046;p.noseWidth=.93;break;
+    case 2:m.ridge=-1.86;m.turn=3.11;m.wing=-.47;p.nose=.929;p.noseWidth=.965;break;
+    case 3:m.ridge=-1;m.turn=-.45;m.wing=2.8;p.nose=.96;p.noseWidth=1.145;break;
+    case 4:m.ridge=4.62;m.turn=-3.82;m.wing=.38;p.nose=1.093;p.noseWidth=1;break;
+  }
+  if(p.lipCut){
+    const [width,height,bow]=[null,[.0349,.95,.53],[.0309,1.27,.83],[.0277,.747,.52],[.0264,1.16,1.72]][p.lipCut];
+    m.mouth=1;m.cupid=bow;p.lipWidth=width;p.lipHeight=height;
+  }
+  if(p.jawCut){
+    const [width,chin,angle]=[null,[1.106,3.71,.86],[.824,-.82,-.86],[1.011,-1.61,-.41],[.983,3.48,.32]][p.jawCut];
+    p.jaw=width;m.chin=chin;m.angle=angle;
+  }
+  if(p.detailMark){
+    p.freckles=p.detailMark===2;
+    m.mark=['','','','mole','brow','cheek'][p.detailMark];
+  }
+  m.cleft=p.jawCut?p.jawCut===4:m.mark==='cleft';
 }

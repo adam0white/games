@@ -8,6 +8,7 @@ import { lab } from '../../kit/lab.js';
 import { hubLink, homePlay, homeResult } from '../../kit/home.js';
 import { musicOn, setMusic } from '../../kit/audio.js';
 import { read, write } from '../../kit/save.js';
+import { featureKeys, featuresOf } from './faces.js';
 import { appearance, createWorld, addPlayer, tick, command } from './simulation.js';
 import { HZ, busy, DIFFICULTIES } from './mechanics.js';
 import { distance, clamp, PLACES, DOORS, hallAt } from './valley.js';
@@ -108,6 +109,7 @@ function menu(){
     if(document.pointerLockElement===scene){control.clear();return;}
     page(app.panel?null:'pause');
   }else if(title.step!=='landing'){
+    if(title.step==='origin'&&title.detail){toggleFace();return;}
     const back=el('startPanel').querySelector('[data-do="title"]');
     openTitle(back?.dataset.value||'landing');
   }
@@ -135,8 +137,12 @@ function redraw(keep=true){
     if(!app.panel)hud.draw(performance.now(),true);
   }else{
     const old=el('openingBody').scrollTop;
+    const traits=el('startPanel').querySelector('.faceFields')?.scrollTop;
     front(app);
-    if(keep)el('openingBody').scrollTop=old;
+    if(keep){
+      el('openingBody').scrollTop=old;
+      if(traits)el('startPanel').querySelector('.faceFields')?.scrollTo(0,traits);
+    }
   }
   renderDue=0;
 }
@@ -460,6 +466,11 @@ function events(){
     if(p.lastTrial.won&&p.lastTrial.contributed)milestone('challenge');
   }
 }
+function toggleFace(){
+  title.detail=!title.detail;
+  redraw(false);
+  el('turns').querySelector('[data-value=focus]').focus({preventScroll:true});
+}
 function choose(id,v,b){
   if(starting)return;
   audio.unlock();
@@ -496,15 +507,29 @@ function choose(id,v,b){
       case 'joiner':chooseOwner('join');break;
       case 'resume':party('resume');break;
       case 'turn':
-        if(v==='focus'){
-          title.detail=!title.detail;redraw();
-          el('turns').querySelector('[data-value=focus]').focus({preventScroll:true});
-        }else turnTo(title.angle+(v==='left'?-1:1)*Math.PI/4);
+        if(v==='focus')toggleFace();
+        else turnTo(title.angle+(v==='left'?-1:1)*Math.PI/4);
         break;
+      case 'resetFace':{
+        const undo=title.beforeReset;
+        title.beforeReset=undo?null:{face:title.look.face,...featuresOf(title.look)};
+        app.p.look=title.look=appearance({...title.look,...(undo||{face:0,...featuresOf({})})});
+        redraw();
+        el('startPanel').querySelector('[data-do=resetFace]')?.focus({preventScroll:true});
+        break;
+      }
       case 'style':{
         const [k,value]=v.split('|');
-        const look=appearance({...title.look,[k]:k==='beard'?value==='true':['name','face','hair','skin'].includes(k)?Number(value):value});
-        app.p.look=title.look=look;redraw();break;
+        const face=k==='face'||featureKeys.includes(k);
+        if(face)title.beforeReset=null;
+        const numeric=face||['name','hair','skin'].includes(k);
+        const update=k==='beard'?value==='true':numeric?Number(value):value;
+        const controls=()=>[...el('startPanel').querySelectorAll('[data-do=style]')];
+        const index=controls().indexOf(b);
+        app.p.look=title.look=appearance({...title.look,[k]:update});
+        redraw();
+        controls()[index]?.focus({preventScroll:true});
+        break;
       }
       case 'difficulty':
         if(Object.hasOwn(DIFFICULTIES,v)){

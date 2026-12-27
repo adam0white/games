@@ -9,6 +9,9 @@ import { give, gain, debit, knows, skill } from './progress.js';
 import { HZ, event, pass, fail, intent } from './mechanics.js';
 
 const piers=Object.values(ISLANDS);
+// A storm gust with rigging and several rowers can exceed the hull's
+// checkpoint limit. Use the same speed range on the water and on restore.
+const maxForward=19,maxReverse=3.5;
 export const dockAt=p=>piers.find(i=>distance(p,i.dock)<=5.4);
 export const withinLine=p=>piers.find(i=>distance(p,i.launch)<=10.5);
 export const meetingAt=p=>!p.aboard&&piers.find(i=>distance(p,i.goal)<=4);
@@ -196,7 +199,7 @@ function steer(w,ship,team,inputs){
   const yaw=deltaAngle(0,ship.yaw+ship.turn*helmSpeed/HZ);
   const tack=knows(w,'rigging')?1.15:1;
   const pull=3.7+tack*flow.drive*(3.9+flow.wind*.57)+(skill(helm,'mariner')?1.6:0);
-  const wanted=forward*(pull+Math.min(3.1,rowing))-reverse*3.5;
+  const wanted=Math.min(maxForward,forward*(pull+Math.min(3.1,rowing)))-reverse*maxReverse;
   const accel=(reverse&&ship.speed>0?11:wanted<ship.speed?5:3.9)/HZ;
   ship.speed+=clamp(wanted-ship.speed,-accel,accel);
   if(!forward&&!reverse&&Math.abs(ship.speed)<.025&&Math.abs(ship.turn)<.02){
@@ -252,7 +255,7 @@ export function validFleet(w){
   for(const [id,s] of Object.entries(w.ships)){
     if(!s||!Object.hasOwn(w.players,id)||id!==s.id||w.players[id].aboard!==id||!portId(s.from)||
       ![s.x,s.z,s.yaw,s.turn,s.speed,s.sail].every(Number.isFinite)||Math.abs(s.x-TIDE_X)>TIDE_LIMIT||Math.abs(s.z)>TIDE_LIMIT||
-      Math.abs(s.yaw)>Math.PI||Math.abs(s.turn)>1||s.speed< -3.5||s.speed>19||s.sail<0||s.sail>1||
+      Math.abs(s.yaw)>Math.PI||Math.abs(s.turn)>1||s.speed< -maxReverse||s.speed>maxForward||s.sail<0||s.sail>1||
       typeof s.still!=='boolean'||!Number.isSafeInteger(s.lastBump)||s.lastBump>w.tick||
       s.offer!==null&&(typeof s.offer!=='string'||s.offer===id||w.players[s.offer]?.aboard!==id))return false;
     // A falling tide may strand a legitimate boat. It must float at high tide.

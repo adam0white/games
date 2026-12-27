@@ -5,7 +5,7 @@ import { project } from '../experiments/exile/frontier/protocol.js';
 import { armorOf, equip, makeGear, packSize, wear, recipeQuote } from '../experiments/exile/frontier/progress.js';
 import { travelCost } from '../experiments/exile/frontier/life.js';
 import { dawnMarkets } from '../experiments/exile/frontier/economy.js';
-import { PLACES } from '../experiments/exile/frontier/valley.js';
+import { PLACES, findSpace } from '../experiments/exile/frontier/valley.js';
 
 function game(seed=513){
   const w=createWorld({seed,difficulty:'winter'});
@@ -76,6 +76,29 @@ test('One marked piece and one payment, including a stale bid and disconnected s
   assert.equal(back.gear.find(g=>g.id===id).wear,99);
   corrupt(w,x=>x.players.p2.gear.at(-1).bills[0].day=0);
   corrupt(w,x=>delete x.players.p2.gear.at(-1).orb);
+});
+test('A traveller can make and dismantle an axe at sea. A pick still needs a forge',()=>{
+  const {w,a,yes,no}=game(7);
+  Object.assign(a,findSpace(w,PLACES.harbour.x,PLACES.harbour.z));
+  yes(a,'passage');
+  yes(a,'sail',{id:'roads'});
+  w.tech.push('kiln','smith');
+  Object.assign(a.bag,{iron:2,coal:1});
+  const pick=command(w,a.id,{kind:'craft',id:'pick'});
+  assert.equal(pick.ok,false);
+  assert.match(pick.message,/forge/);
+  assert.equal(a.bag.iron,2);
+  yes(a,'craft',{id:'axe'});
+  const id=a.worn.hand;
+  assert.equal(restore(JSON.stringify(w)).players.p1.gear.find(g=>g.id===id).type,'axe');
+  assert.equal(a.bag.stone,0);
+  no(a,'salvage',{id});
+  yes(a,'equip',{id});
+  yes(a,'salvage',{id});
+  no(a,'salvage',{id});
+  assert.equal(a.bag.stone,1);
+  assert.equal(a.gear.some(g=>g.id===id),false);
+  assert.equal(a.aboard,a.id);
 });
 test('An offer reserves space through crafting, acquisition, expiry and cancellation',()=>{
   const {w,a,b,yes,no}=game(404);

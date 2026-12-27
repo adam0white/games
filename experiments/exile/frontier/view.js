@@ -1,5 +1,6 @@
 import * as T from '../../kitchen/vendor/r187/three.module.js';
 import { atlas } from './atlas.js';
+import { travellerModel, featureKeys } from './faces.js';
 import { millPower } from './millrace.js';
 import { challengeStage } from './challenge-stage.js';
 import { person, animal, setGear, animate, dispose, prop } from './art/index.js';
@@ -41,12 +42,19 @@ const actionOf=(w,p)=>{
   if(w.trial?.carrying[p.id])return 'carry';
   return p.speed>4?'run':p.speed>.2?'walk':'idle';
 };
+// The view checks this key at frame rate. The look is replaced as
+// a unit, so build its feature stamp only on a fitting or a new snapshot.
+const stamps=new WeakMap();
+function featureStamp(look){
+  if(!stamps.has(look))stamps.set(look,featureKeys.map(k=>look[k]||0).join('/'));
+  return stamps.get(look);
+}
 function gear(p){
   const kit=equipped(p,'hand'),body=armorOf(p),weapon=hand(p).kind;
-  return {...p.look,seed:p.id,age:p.story.age,role:'hero',weapon,variant:kit?.type||'none',
+  return {...travellerModel(p),weapon,variant:kit?.type||'none',
     handMark:kit?.id||'',bodyMark:equipped(p,'body')?.id||'',cloakMark:equipped(p,'back')?.id||'',
     handOrb:!!kit?.orb,coatOrb:!!equipped(p,'body')?.orb,capeOrb:!!equipped(p,'back')?.orb,
-    handGrade:kit?.grade||0,generation:p.story.generation,
+    handGrade:kit?.grade||0,
     armor:body.kind,shield:carriesShield(weapon),hat:body.kind==='plate'?'helm':'none',
     cape:!!equipped(p,'back')||body.kind==='cloth'};
 }
@@ -275,7 +283,7 @@ export function makeView(canvas,seed,{quality='full',map=false}={}){
   function placeHero(w,p,dt,local,opts){
     const subjectId=p.id+'|'+p.look.face+'|'+p.look.sex+'|'+p.story.generation;
     const hero=subject(p.id,()=>person(gear(p)),subjectId);
-    const stamp=subjectId+'|'+p.story.age+'|'+p.worn.hand+'|'+p.worn.body+'|'+p.worn.back+'|'+hand(p).kind+'|'+armorOf(p).kind+'|'+p.look.style+'|'+p.look.hair+'|'+p.look.skin+'|'+p.look.beard+'|'+p.look.sex+'|'+p.look.color+
+    const stamp=subjectId+'|'+featureStamp(p.look)+'|'+p.story.age+'|'+p.worn.hand+'|'+p.worn.body+'|'+p.worn.back+'|'+hand(p).kind+'|'+armorOf(p).kind+'|'+p.look.style+'|'+p.look.hair+'|'+p.look.skin+'|'+p.look.beard+'|'+p.look.sex+'|'+p.look.color+
       '|'+(equipped(p,'hand')?.orb?.key||'')+'|'+(equipped(p,'body')?.orb?.key||'')+'|'+(equipped(p,'back')?.orb?.key||'');
     if(hero.userData.gear!==stamp){setGear(hero,gear(p));hero.userData.gear=stamp;}
     const hull=p.aboard&&actors.get('sloop-'+p.aboard);

@@ -18,8 +18,8 @@ function eye(g,p,j,s,hairline,depth,n=14){
   const centre=.034*p.eyes,y=1.669,accent=p.emphasis,age=Math.min(1,Math.max(0,(p.age-34)/48));
   const form=p.likeness;
   const reach=.01541+.00187*accent+.00041*form.angle;
-  const tilt=.00086+reach*(p.profile?.tilt??0)+p.brow*.203+.00031*form.slope;
-  const open=(p.profile?.open??1)*(.948+.158*accent-age*.097+.022*form.arch-.012*form.brow);
+  const tilt=.00086+(form.tilt??reach*(p.profile?.tilt??0))+p.brow*.203+.00031*form.slope;
+  const open=(form.open??p.profile?.open??1)*(.948+.158*accent-age*.097+.022*form.arch-.012*form.brow);
   const globe=(u,h)=>.1161-.0048*u-.00741*u*u-.00111*h*h;
   const white=0xd5ccc1,corner=mix(p.skin,0x9b5649,.45),lash=mix(0x302122,hairline,.318);
   const rim=Array.from({length:n+1},(_,i)=>{
@@ -80,7 +80,7 @@ function eye(g,p,j,s,hairline,depth,n=14){
     for(let layer=0;layer<6;layer++){
       const points=rim.map(({x,u,k})=>{
         const width=upper?.82+.153*accent+.324*u:.61;
-        const h=shape(u,k,upper),shift=[0,.00145*width,.00215,.00395,.00529+.00055*form.arch,.01192][layer];
+        const h=shape(u,k,upper),shift=[0,.00145*width,.00215,.00395,.00529+.00055*form.arch+(form.fold??0),.01192][layer];
         const spread=[0,.00034,.00056,.00162,.00326,.00628][layer];
         const X=x+u*spread;
         const Y=y+u*tilt+h+direction*shift*(.071+.929*k);

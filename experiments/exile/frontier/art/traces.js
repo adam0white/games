@@ -116,7 +116,7 @@ export function coldBreath(fx,obj,t) {
   if(!obj?.visible)return;
   const data=motion(obj);
   if(!data?.b?.head)return;
-  const horse=data.kind==='horse',offset=horse?data.offset:data.p?.phaseOffset||0;
+  const horse=data.kind==='horse',offset=horse?data.offset:data.p?.timing||0;
   const span=horse?2.863:3.711,q=(t+offset)%span;
   if(q>1.031)return;
   const head=data.b.head;

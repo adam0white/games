@@ -616,9 +616,14 @@ function partyPage(app){
       const ready=q.sleepUntil>w.tick?' · Ready to rest':q.ready?.until>w.tick?' · Ready for '+TRIALS[q.ready.id].name:'';
       const following=app.pin===q.id;
       const stop=following?btn('pin','Stop tracking',{value:'',icon:'x'}):'';
-      const action=me||!q.online?'':distance(q,p)>6?(following?'':btn('track','Find',{value:q.id,icon:'compass'})):
-        peaceful(w)||w.trial?'':act({kind:'duel',id:p.duel===q.id?'leave':q.id},p.duel===q.id?'End bout':q.invite?.to===p.id&&q.invite?.until>w.tick?'Accept bout':'Invite to bout');
-      return row(q.title,status+ready,stop+action);
+      const far=distance(q,p)>6;
+      const find=!me&&q.online&&far&&!following?btn('track','Find',{value:q.id,icon:'compass'}):'';
+      // Only the invitation requires standing together. Archers can
+      // call off a bout while keeping their distance.
+      const action=p.duel===q.id?act({kind:'duel',id:'leave'},'End bout'):
+        me||!q.online||far||peaceful(w)||w.trial||p.duel||q.duel?'':
+        act({kind:'duel',id:q.id},q.invite?.to===p.id&&q.invite.until>w.tick?'Accept bout':'Invite to bout');
+      return row(q.title,status+ready,stop+find+action);
     }).join('')+
     '<div class="line">'+nav('trials')+nav('offers')+btn('exit','Leave party',{icon:'leave'})+'</div>';
 }

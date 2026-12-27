@@ -327,13 +327,15 @@ export function pose(a,state) {
   const fresh=state.dialogue&&a.frame==null,time=state.time||0,dt=frameStep(a,state);
   const act=state.block&&p.role==='captain'&&state.action!=='fall'?'block':aliases[state.action]||state.action||'idle';
   const quietTalk=state.dialogue&&state.reduced&&act==='talk';
+  // Ink portraits cache this idle pose. Face forward with both eyes open.
+  const quietIdle=state.reduced&&act==='idle';
   beginTransition(a,act,state,fresh||quietTalk?-1:dt);
   const speed=Math.abs(state.speed??(act==='run'?5.1:act==='walk'?1.85:0));
   const move=sat(speed/1.1), run=sat((speed-2.2)/2.5);
   const ride=act==='ride'||state.mounted===true;
   const cycle=ride?mountCycle(a,state,speed,dt):null;
   a.onReins=ride&&!state.drawn&&!state.aiming&&(act==='ride'||act==='walk'||act==='run'||act==='idle');
-  const t=quietTalk?1.231+p.phaseOffset*.062:time+p.phaseOffset;
+  const t=quietIdle?0:quietTalk?1.231+p.timing*.062:time+p.timing;
   const breath=Math.sin(t*2.38), sway=Math.sin(t*1.28);
   const hz=(.70+.37*Math.min(2.45,speed)+.115*Math.max(speed-2.45,0))*stepRate(a,state,act);
   if (a.last !== act) { a.started=time; a.last=act; }
@@ -385,9 +387,9 @@ export function pose(a,state) {
   // The upper lid falls more quickly than it lifts. A second, shallower
   // blink occasionally follows while listening.
   const beat=t%4.79-.18;
-  const blink=act==='sleep'?1:speaking?speaking.blink:Math.max(1-ease(Math.abs(beat)/(beat<0?.078:.124)),
-    p.phaseOffset>4&&!state.reduced?.74*(1-ease(Math.abs(beat-.309)/.073)):0);
-  const lidTravel=.0107*(p.profile?.open??1)*(1+.158*p.emphasis);
+  const blink=act==='sleep'?1:quietIdle?0:speaking?speaking.blink:Math.max(1-ease(Math.abs(beat)/(beat<0?.078:.124)),
+    p.timing>4&&!state.reduced?.74*(1-ease(Math.abs(beat-.309)/.073)):0);
+  const lidTravel=.0107*(p.likeness?.open??p.profile?.open??1)*(1+.158*p.emphasis);
   const lid=(listening?.00051:0)+(speaking?(warm?.00034:-.00027)*accent-.42*speaking.y:0);
   b.lids.position.y=.111-lidTravel*blink-(strain?.0012:0)-lid*(1-blink);
   b.lids.position.z=.095+.00131*blink;

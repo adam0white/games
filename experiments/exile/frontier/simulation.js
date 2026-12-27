@@ -1,5 +1,6 @@
 // The local game, tests and Durable Object all run this same authority. No DOM,
 // wall clock, sockets or private login data in the save. All inputs are intents.
+import { featuresOf, featureKeys, shapes } from './faces.js';
 import { newRace, millDusk, millOrder } from './millrace.js';
 import { openRoads, travellingWorkshops, moveCarriers, joinRoad } from './wayfarers.js';
 import { fit } from './orbs.js';
@@ -33,8 +34,11 @@ export const STYLES=['crop','braid','curls','long','bun','shaved'];
 const index=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<max?n:0;
 export function appearance(raw,slot=0){
   const look=raw&&typeof raw==='object'?raw:{};
-  return {name:index(look.name??slot,TRAVELLERS.length),sex:look.sex==='female'?'female':'male',
-    face:index(look.face,6),skin:index(look.skin??2,6),hair:index(look.hair??1,7),style:STYLES.includes(look.style)?look.style:'crop',
+  // The first valley receipts predate the optional fitting controls.
+  // If any are selected, normalize the complete set before sharing it.
+  const face=featureKeys.some(k=>Object.hasOwn(look,k))?featuresOf(look):{};
+  return {...face,name:index(look.name??slot,TRAVELLERS.length),sex:look.sex==='female'?'female':'male',
+    face:index(look.face,shapes.length),skin:index(look.skin??2,6),hair:index(look.hair??1,7),style:STYLES.includes(look.style)?look.style:'crop',
     color:CLOTH.includes(look.color)?look.color:CLOTH[slot%CLOTH.length],beard:look.beard===true};
 }
 function climate(w){
@@ -227,7 +231,8 @@ function dispatch(w,p,a){
   if(a.kind==='duel'&&a.id==='leave')return requestDuel(w,p,a.id);
   if(busy(w,p))return fail('Finish your action first.');
   if(a.kind==='passage')return cross(w,p,danger(w,p));
-  if(atSea(p.x)&&!['study','equip','use','tend','withdraw','rest'].includes(a.kind))return navigate(w,p,a);
+  if(a.kind==='contract'&&a.action==='release')return negotiate(w,p,a,false);
+  if(atSea(p.x)&&!['study','equip','use','craft','salvage','tend','withdraw','rest'].includes(a.kind))return navigate(w,p,a);
   const site=siteAt(p);
   switch(a.kind){
     case 'enter':return enter(w,p,a.id);

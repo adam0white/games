@@ -97,7 +97,7 @@ export function portrait(g,p,j,tier='portrait'){
       +.00065*bow*face.cupid*(1-.81*seam)+.00059*seam*band(x,.0058)-.0015*age*cheekPad+.001*face.turn*row.noseBase-.0011*row.columella;
     const Z=z+bridge*(p.nose-1)*.094+volume*cheekPad-hollow*(.00169+.0019*age-.002*style)
       +chinPad*((p.female?.0012:.0023)+.001*face.chin)-groove*(.00117+.00219*age)
-      -.00154*row.chinFold-(face.mark==='cleft'?.00216:0)*row.cleft
+      -.00154*row.chinFold-((face.cleft??face.mark==='cleft')?.00216:0)*row.cleft
       +.001*face.ridge*row.radix+.00311*row.wing-.00194*row.nostril+.00166*row.columella-.00251*row.alarFold
       +.00083*row.philtralRidge+.00079*row.lowerLip+.00047*row.topLip
       +.00097*underEye-.0009*philtrum+tip*(.00233-.0045*style)

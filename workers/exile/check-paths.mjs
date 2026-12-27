@@ -51,8 +51,51 @@ try{
     const area=await page.locator('#scene').evaluate(c=>c.width*c.height);
     assert.ok(area>650000&&area<=880000,'fitting pixel budget on a phone '+area);
   }
+  // Change one feature, reset and undo from the real controls. The
+  // outfit choices and initial bearing must not change with the preview.
+  const beforeFit=await page.evaluate(()=>({look:__exile.p.look,yaw:__exile.p.yaw}));
+  await button('turn','focus');
+  await text('#startPanel h2','Your face');
+  if(touch){
+    for(const [width,height] of [[360,756],[320,568]]){
+      await page.setViewportSize({width,height});
+      const next=visible('#startPanel [data-do=title][data-value=world]');
+      const inReach=await next.evaluate(b=>{
+        const r=b.getBoundingClientRect();
+        return r.top>=0&&r.bottom<=innerHeight&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      });
+      assert.ok(inReach,'choose a valley on '+width+' × '+height);
+      if(width===360)assert.ok(await page.locator('.faceFields').evaluate(n=>n.scrollHeight<=n.clientHeight+1),
+        'all nine rows fit on the 360 × 756 phone');
+    }
+    const rows=page.locator('.faceFields');
+    await rows.evaluate(n=>{n.scrollTop=n.scrollHeight;});
+    await button('style','detailMark|5');
+    assert.equal(await page.evaluate(()=>__exile.p.look.detailMark),5);
+    assert.ok(await rows.evaluate(n=>n.scrollTop>0),'editing a mark keeps the last row visible');
+    await rows.evaluate(n=>{n.scrollTop=0;});
+    await page.setViewportSize({width:390,height:844});
+  }
+  await button('style','pattern|1');
+  await button('style','browCut|1');
+  await button('style','noseCut|4');
+  await click(page.getByRole('button',{name:'Blue eyes',exact:true}));
+  const fitted=await page.evaluate(()=>__exile.p.look);
+  assert.equal(fitted.noseCut,4);
+  assert.equal(fitted.pattern,1);
+  assert.equal(fitted.eyeShade,4);
+  assert.equal(fitted.skin,beforeFit.look.skin);
+  await button('resetFace');
+  assert.equal(await page.evaluate(()=>__exile.p.look.noseCut),0);
+  await click(page.getByRole('button',{name:'Undo',exact:true}));
+  await page.keyboard.press('Escape');
+  await text('#startPanel h2','Your traveller');
+  assert.deepEqual(await page.evaluate(()=>__exile.p.look),fitted);
+  assert.equal(await page.evaluate(()=>__exile.p.yaw),beforeFit.yaw);
   await button('title','world');await button('difficulty','hearth');
   await page.locator('#seed').fill('7');await button('begin');
+  await page.waitForFunction(()=>__exile.w.seed===7);
+  assert.deepEqual(await page.evaluate(()=>__exile.p.look),fitted);
   await text('#hud button[data-do=use]','Mara');
   if(touch){
     await page.waitForFunction(()=>__exile.view.renderer.getPixelRatio()<=1.15);

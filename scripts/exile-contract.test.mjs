@@ -6,6 +6,8 @@ import { readExperience } from '../experiments/exile/hf/residents.js';
 import { project } from '../experiments/exile/frontier/protocol.js';
 import { context } from '../experiments/exile/frontier/life.js';
 import { contractGoal } from '../experiments/exile/frontier/contracts.js';
+import { PLACES, findSpace } from '../experiments/exile/frontier/valley.js';
+import { atSea } from '../experiments/exile/frontier/tidewater.js';
 
 function valley(){
   const w=createWorld({difficulty:'hearth',seed:87201});
@@ -99,6 +101,26 @@ test('two workers can read the last offer. One purse is paid at most once and th
   ok(act(w,p,'sign'));
   assert.equal(till.coin,0);
   assert.equal(copy(w).players.p1.pact.held,q.lastPact.amount);
+});
+test('the journal can give notice from South Roads, but delivery still requires a visit',()=>{
+  const {w,p,till}=valley(),cash=till.coin;
+  ok(act(w,p,'read'));ok(act(w,p,'sign'));
+  const {serial,held}=p.pact;
+  Object.assign(p,findSpace(w,PLACES.harbour.x,PLACES.harbour.z));
+  ok(command(w,p.id,{kind:'passage'}));
+  assert.ok(atSea(p.x));
+  const notice={kind:'contract',action:'release',npc:'mara',id:serial};
+  assert.equal(act(w,p,'deliver').ok,false);
+  assert.equal(command(w,p.id,{...notice,id:serial+1}).ok,false);
+  assert.equal(till.coin,cash-held);
+  ok(command(w,p.id,notice));
+  assert.equal(command(w,p.id,notice).ok,false);
+  assert.equal(till.coin,cash);
+  const r=copy(w);
+  assert.equal(r.players.p1.pact,null);
+  assert.equal(r.players.p1.lastPact.kind,'withdrawn');
+  assert.equal(r.players.p1.stats.orders,0);
+  assert.equal(r.market.camp.coin,cash);
 });
 test('deadline at dawn returns a missing player’s escrow once. Notice costs less goodwill than failing to show',()=>{
   const {w,p}=valley(),q=addPlayer(w,'p2');
