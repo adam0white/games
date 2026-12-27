@@ -49,6 +49,19 @@ describe('persona shelf contract', () => {
       castId: body.castId,
     };
     expect(isPersonaMessage('https://pass.adamwhite.work', parent, parent, message)).toBe(true);
+    for (const action of ['prepare', 'prepareBatch']) {
+      const prepare = { ...message, action };
+      expect(isPersonaMessage('https://pass.adamwhite.work', parent, parent, prepare)).toBe(true);
+      expect(
+        isPersonaMessage('https://pass.adamwhite.work', parent, parent, {
+          ...prepare,
+          peerOrder: 'cast-id/2',
+        }),
+      ).toBe(true);
+      expect(
+        isPersonaMessage('https://pass.adamwhite.work', parent, parent, { ...prepare, peerOrder: 'other' }),
+      ).toBe(false);
+    }
     expect(isPersonaMessage('https://evil.adamwhite.work', parent, parent, message)).toBe(false);
     expect(isPersonaMessage('https://pass.adamwhite.work', {}, parent, message)).toBe(false);
     expect(
@@ -383,6 +396,17 @@ describe('shelf channel timing', () => {
     expect(page.posts[1]).toMatchObject({ type: 'hf-persona-request', action: 'list' });
     await page.reply(1, []);
     expect(await list).toEqual([]);
+    expect(page.posts[1]).not.toHaveProperty('peerOrder');
+    const request = shelf.request({ action: 'prepare', castId: body.castId });
+    await page.pass();
+    expect(page.posts[2]).toMatchObject({ action: 'prepare', peerOrder: 'cast-id/2' });
+    await page.reply(2, null);
+    expect(await request).toBeNull();
+    const batch = shelf.request({ action: 'prepareBatch', castIds: [body.castId] });
+    await page.pass();
+    expect(page.posts[3]).toMatchObject({ action: 'prepareBatch', peerOrder: 'cast-id/2' });
+    await page.reply(3, { inputs: [] });
+    expect(await batch).toEqual({ inputs: [] });
   });
 
   it('still refuses each exchange after three seconds while the frame never loads', async () => {

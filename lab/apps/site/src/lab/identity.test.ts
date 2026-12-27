@@ -32,7 +32,20 @@ it('uses the same effective continuity consent for GET and real Shelf requests w
     transfer: { person: { state: 'complete retained synthetic source' } },
     limitations: [],
   });
-  const state = { revisions: [person], heads: { [person.castId]: person.revision } };
+  const chapter = await createPersona({
+    format: 'hf-persona/1',
+    castId: 'hf.cast.zeynep.pass',
+    castRevision: '2',
+    branchId: 'arrival',
+    parentRevision: null,
+    source: person.source,
+    transfer: {},
+    limitations: [],
+  });
+  const state = {
+    revisions: [person, chapter],
+    heads: { [person.castId]: person.revision, [chapter.castId]: chapter.revision },
+  };
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const open = database.open('hf-persona-shelf', 1);
     open.onupgradeneeded = () => open.result.createObjectStore('shelf');
@@ -73,6 +86,22 @@ it('uses the same effective continuity consent for GET and real Shelf requests w
   };
   expect(await send('hf-lab-notice-check', {})).toMatchObject({ show: true });
   expect(values.has('hf-lab-notice-shared-v1')).toBe(false);
+  const prepare = { action: 'prepare', castId: chapter.castId, optedIn: true };
+  expect((await send('hf-persona-request', prepare)).value).not.toHaveProperty('peerOrder');
+  expect((await send('hf-persona-request', { ...prepare, peerOrder: 'cast-id/2' })).value).toHaveProperty(
+    'peerOrder',
+    'cast-id/2',
+  );
+  expect(
+    (
+      await send('hf-persona-request', {
+        action: 'prepareBatch',
+        castIds: [chapter.castId],
+        optedIn: true,
+        peerOrder: 'cast-id/2',
+      })
+    ).value,
+  ).toMatchObject({ inputs: [{ peerOrder: 'cast-id/2' }] });
   // Four effective states, one genuine read request for each. No favorable receiver stub.
   for (const [stored, enabled] of [
     [null, true],

@@ -1,6 +1,9 @@
 # @adam0white/lab-kit
 
-**Current release: 0.5.38** (package.json), published 2026-12-22 as the immutable GitHub release artifact [lab-kit-v0.5.38](https://github.com/adam0white/human-framework/releases/tag/lab-kit-v0.5.38), cut from this repository. It adds client 0.5.21 to its peer range. The notice counts as seen only after four seconds in view, a download or feedback waits for its export, Save state survives reopening the menu, and the phone audit, stage and forecast checks measure what they claim. Since 0.5.37, the recording notice names the Recording switch and says nothing while recording is off on the origin (the stored switch, Do Not Track or Global Privacy Control). The central site pins that artifact in `apps/site/package.json`. Version notes below that name earlier versions (0.5.33 to 0.5.36) are history.
+**Kit 0.5.39** adds client 0.5.22 to the optional peer range and retains every previously supported client.
+The components and styles are unchanged.
+
+Kit 0.5.38 was published 2026-12-22 as the immutable GitHub release artifact [lab-kit-v0.5.38](https://github.com/adam0white/human-framework/releases/tag/lab-kit-v0.5.38), cut from this repository. It adds client 0.5.21 to its peer range. The notice counts as seen only after four seconds in view, a download or feedback waits for its export, Save state survives reopening the menu, and the phone audit, stage and forecast checks measure what they claim. Since 0.5.37, the recording notice names the Recording switch and says nothing while recording is off on the origin (the stored switch, Do Not Track or Global Privacy Control). Version notes below that name earlier versions (0.5.33 to 0.5.36) are history.
 
 Small plain-DOM components for lab games. No framework, simulation logic, automatic telemetry or font downloads. The CSS-first phone stage and browser layout audit were added in 0.2.0. Kit distribution uses immutable GitHub release artifacts, not npm publication; use the [SDK adoption guide](../../docs/lab/navigation-journal-adoption-2026-10-25.md) and [release digests](../../docs/releases.md#lab-package-artifacts--2026-10-25).
 

@@ -105,7 +105,9 @@ async function handleRequest(request: PersonaRequest): Promise<unknown> {
             break;
           case 'prepare': {
             const parent = state.revisions.find((p) => p.revision === state.heads[request.castId ?? '']);
-            result = parent ? preparePersonaLife(parent, Date.now()) : null;
+            result = parent
+              ? preparePersonaLife(parent, Date.now(), request.peerOrder ?? 'legacy-device/1')
+              : null;
             break;
           }
           case 'prepareBatch': {
@@ -121,7 +123,7 @@ async function handleRequest(request: PersonaRequest): Promise<unknown> {
               );
               if (!parent) continue;
               try {
-                inputs.push(preparePersonaLife(parent, now));
+                inputs.push(preparePersonaLife(parent, now, request.peerOrder ?? 'legacy-device/1'));
               } catch (e) {
                 blocked.push({ castId, reason: String(e) });
               }
