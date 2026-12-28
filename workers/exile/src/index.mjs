@@ -97,6 +97,32 @@ export default {
   },
 };
 
+// HF diagnostics can name input paths. Storage errors can carry a copy of
+// the value that failed. Keep source frames and fixed causes for Issues.
+const causes=[
+  'SQLITE_FULL','SQLITE_IOERR','SQLITE_BUSY','SQLITE_TOOBIG','SQLITE_CORRUPT',
+  'Actor record too large.','Actor clock mismatch.','No completed actor checkpoint for this tick.',
+  'readout interpolation','limit-exceeded','invalid-admission','invalid-state',
+];
+function reportFailure(operation,caught){
+  const detail=caught instanceof Error&&typeof caught.message==='string'?caught.message:'';
+  const cause=causes.find(label=>detail.includes(label));
+  const error=new Error(cause?operation+' · '+cause:operation);
+  if(caught instanceof Error){
+    if(caught instanceof RangeError)error.name='RangeError';
+    if(caught instanceof TypeError)error.name='TypeError';
+    const header=Error.prototype.toString.call(caught);
+    const stack=caught.stack;
+    if(typeof stack==='string'&&stack.startsWith(header+'\n    at '))error.stack=String(error)+stack.slice(header.length);
+  }
+  console.error(error);
+}
+
+function abortRoom(ctx,reason,error){
+  // A failure while formatting a diagnostic must not leave partial state live.
+  try{reportFailure(reason,error);}finally{ctx.abort(reason);}
+}
+
 const checkpointOnly=new Set(['strike','roll','cancel','mount','reel']);
 const STEP=1000/HZ;
 const MAX_SILENCE=25_000;
@@ -137,10 +163,10 @@ export class Valley extends DurableObject {
     const extend=refresh||this.until-now<TTL-DAY;
     const until=extend?now+TTL:this.until;
     try{this.store.save(this.w,this.keys,until);}
-    catch{
+    catch(error){
       // The SQLite transaction leaves the old checkpoint whole. Discard
       // the uncommitted in-memory change before any other seat can see it.
-      this.ctx.abort('Could not save the valley.');
+      return abortRoom(this.ctx,'Could not save the valley.',error);
     }
     this.lastSave=now;
     if(extend){
@@ -298,10 +324,10 @@ export class Valley extends DurableObject {
   }
   async sleep(ws,s){
     const w=this.w,start=w.tick;
-    let last=0;
+    let last=0,result;
     this.progress={type:'night',percent:0};
     try{
-      const result=await restInSteps(w,s.id,async(tick,end)=>{
+      result=await restInSteps(w,s.id,async(tick,end)=>{
         const now=Date.now();
         if(!last||now-last>=240){
           this.progress={type:'night',percent:Math.floor((tick-start)*100/(end-start))};
@@ -316,14 +342,14 @@ export class Valley extends DurableObject {
           seat.input=null;seat.last=this.clock;
         }
       }
-      if(result.ok)this.save();
-      this.pending=true;
-      this.send(ws,{type:'ack',seq:s.seq,result});
-    }catch{
-      // No half-day can be made durable. On a failed simulation or write,
-      // rejoin from the last transaction, never this in-memory clock.
-      this.ctx.abort('The valley could not finish the night.');
+    }catch(error){
+      // Rejoin from the last transaction, never a partial night.
+      return abortRoom(this.ctx,'The valley could not finish the night.',error);
     }
+    // A failed commit aborts in save(). Do not report it again as a failed simulation.
+    if(result.ok)this.save();
+    this.pending=true;
+    this.send(ws,{type:'ack',seq:s.seq,result});
   }
   pump(){
     if(this.night)return;

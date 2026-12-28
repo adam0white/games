@@ -28,6 +28,43 @@ const hook = registerHooks({ resolve(specifier, context, next) {
 } });
 const { Valley } = await import('../src/index.mjs').finally(() => hook.deregister());
 
+test('save and night faults report the failing frame before abort without private details', async t => {
+  const events = [];
+  t.mock.method(console, 'error', (...args) => events.push(args));
+  const valley = new Valley({
+    storage: { kv: { get() {} } },
+    abort(why) { events.push(why); throw Error(why); },
+  }, {});
+  function brokenWrite() {
+    const fault = Error('SQLITE_FULL on private-fixture', { cause: Error('private-fixture') });
+    fault.ticket = 'private-fixture';
+    throw fault;
+  }
+  function brokenNight() {
+    throw RangeError(JSON.stringify({ code: 'limit-exceeded', path: 'private-fixture' }));
+  }
+  valley.w = { tick: 41, get players() { return brokenNight(); } };
+  valley.store.save = brokenWrite;
+  assert.throws(() => valley.save(true), /Could not save the valley/);
+  assert.equal(valley.lastSave, 0);
+  assert.equal(valley.until, 0);
+  await assert.rejects(valley.sleep({}, { id: 'private-fixture' }), /could not finish the night/);
+  assert.equal(events.length, 4);
+  for (const [i, frame, cause, message] of [
+    [0, 'brokenWrite', 'SQLITE_FULL', 'Could not save the valley.'],
+    [2, 'brokenNight', 'limit-exceeded', 'The valley could not finish the night.'],
+  ]) {
+    assert.equal(events[i + 1], message);
+    assert.equal(events[i].length, 1);
+    const [fault] = events[i];
+    assert.ok(fault instanceof Error);
+    assert.ok(fault.stack.includes(frame));
+    assert.ok(fault.message.includes(cause));
+    assert.doesNotMatch(fault.stack + JSON.stringify(fault), /private-fixture/);
+    assert.equal(fault.cause, undefined);
+  }
+});
+
 async function session(t, { difficulty = 'hearth', prepare } = {}) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: 100_000 });
   t.mock.method(performance, 'now', () => Date.now());
