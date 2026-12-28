@@ -32,8 +32,18 @@ effects. Listing a piece shares its condition, maker, fittings and four latest s
 pack, journal, private contracts, choices and relationships remain on the owning projection.
 A choice can still change what everyone sees in the valley.
 
+A downed buyer cannot accept a delivery. The player can wait for recovery
+or give notice from Day work. If the buyer still cannot take delivery at
+the deadline, the stall recovers its escrow and the player keeps the goods
+with no loss of trust. Ordinary sleep and an absent player do not waive
+the deadline.
+
 The simulation advances at 20 Hz, with up to five catch-up steps after a delay. Each socket
 keeps its own reference snapshot. Movement uses sparse updates between projected snapshots.
+A confirmed change in availability, route timing or death sends a fresh
+state delta on that tick, even between two steps of the same catch-up.
+The page receives public state only. Neither private forecasts nor the
+local revision counter appear on the wire.
 A missing reference closes the connection and causes a fresh snapshot. The client never
 automatically repeats a purchase or another action whose result it did not receive. The
 server saves durable actions before sending the acknowledgement. The object keeps the default
@@ -56,6 +66,95 @@ success or repeat the action. A room expiry refresh must still allow the next br
 World admission checks the complete snapshot on restart. Revisions must match. Keep the same
 wire version on the page and the service.
 
+## Full households and rooms
+
+Wire revision 10 requires the live [actor host](../../experiments/exile/hf/KERNEL.md).
+A revision 9 room reports that it belongs to the previous edition. Its existing
+expiry still applies. A new party starts with fresh seat tickets. Solo saves and
+room storage have separate owners. Neither requires a Pocket Picnic account.
+
+Before the second half of a rollout, a mismatched page and Worker
+return 409 on create, enter and resume. Reload after the two revisions
+match. An older party still needs its original Worker. Keep the last
+pair of releases for rollback until the new public smoke checks pass.
+On December 28 local checks against `d50daf79` and revision 10 left
+both stores and their expiries unchanged in both directions.
+
+[store.mjs](src/store.mjs) writes the shared world, the seat table, expiry,
+and each actor group’s compressed state inside one synchronous transaction.
+Actor blocks are at most 512 KiB. A new checkpoint reuses unchanged runs
+and removes spare blocks. A wake reads the groups one at a time. A rejected
+write discards the in-memory change, so recovery uses the previous transaction.
+
+A unanimous rest vote advances the shared world in batches. Only progress is
+visible until dawn. The host drops movement during that interval and applies
+waiting pause and wake messages in order. Reopening a paused tab gets a fresh
+projection. The last active seat leaving or pausing saves the world and halts
+the clock. Returning before expiry resumes the same clock.
+
+## Solo households
+
+The browser holds three solo slots. Each [local save](../../experiments/exile/hf/cabinet.js) pairs a
+revision 10 world with its private HF runs, pending decisions and input history.
+IndexedDB commits the slot and its backup together. A stale tab cannot replace
+a changed slot. A transient read error retries once.
+If the storage error persists we leave both copies alone. A failed checksum
+or an invalid body can recover from the backup. The field album, local households
+and the reminder of a party visit stay on this device. A full household can exceed
+the account service’s 400,000-character allowance. The account page links to export.
+It does not upload these records. Earlier revision 9 households retain their
+original simulation and save path.
+
+Use **Household files → Export file** to move a solo game. Treat it as private.
+It contains the world, initial appearance and the sequence of changes to movement
+and actions. It contains no private HF run, room ticket or raw keystrokes.
+The receiving [worker](../../experiments/exile/hf/solo.js) checks the file, replays the decisions,
+compares the result and commits only after the import completes. A cancelled or
+different replay leaves the destination alone. Replaying long games can take
+time. Limits for file transfers are 16 MiB, 600,000 rows and 2,000 game days.
+The browser's trusted save can continue beyond them.
+
+[Completed sections](../../experiments/exile/hf/sections.js) hold 2,048 rows each. They keep compressed
+bytes in ArrayBuffers. In the December 28 stress test Blob writes stalled on
+WebKit. For an hour of changing direction at 20 Hz, rebuilding the entire input
+history took 36–49 ms per save across the three desktop engines. Preparing
+only the last 321 rows took under 0.1 ms. These numbers exclude the simulation,
+HF checkpointing and the database transaction. The test interrupted a later
+transaction and read back both earlier copies.
+
+We also passed local fixtures through the account codec on December 28.
+No account received a file. With HF 5.1.3, the seed 321 solo save and its
+first backup took 500,263 characters in Chromium, 511,517 in Firefox and
+532,099 in WebKit. The allowance is 400,000. Exact sizes vary with the
+tick when the tester opens the menu. For the one-hour stress input above,
+just the command history took 895,977 to 913,503 characters before adding
+the world or any HF state. Normal straight travel produces fewer commands.
+Do not silently truncate the history or remove the backup to fit the cap.
+Reproduce the two measurements with `check-household.mjs` and
+`check-sections.mjs` below.
+
+If compression fails, another save can retry at the same tick. [Section tests](../../scripts/exile-sections.test.mjs) cover the failure and recovery.
+
+## Cached pages
+
+The [builder](../../scripts/exile-bundle.mjs) includes each HF file’s
+content hash in its import URL. Both the display and solo worker must
+use the same resident helper. Earlier copies lack two named exports,
+so a stale copy can stop the display before it opens. A cached title
+page may also lack the cancel button and two stylesheets. The
+[household check](check-household.mjs) removes all three before launch.
+
+For the offline check, use the root site with its service worker enabled.
+Open Exile online, start a solo household and keep Mara’s sealed case.
+Save and quit. After the files finish caching, disconnect, reopen and
+continue separately with `?renderer=unity`, `?renderer=three` and
+`?atlas=1`. Each must retain Safiye’s errand and the bearing to Toll Fort.
+Reconnect and open the same slot again. On December 28 this passed
+against the compiled game and the [site worker](../../experiments/kit/sw.js)
+in Chromium and WebKit on the Mac. The check cleared Chromium’s HTTP
+cache before disconnecting. A first visit or an evicted cache still
+needs a connection. Parties always need the server.
+
 ## Local checks
 
 Use the root Node and pnpm versions. From the games root run `pnpm install --frozen-lockfile`.
@@ -64,7 +163,10 @@ Keep simulations under the machine lock.
 
 ```sh
 node lab/scripts/suite-lock.ts -- node --test workers/exile/test/
-EXILE_SAIL=1 node lab/scripts/suite-lock.ts -- node --test workers/exile/test/
+EXILE_ROAD=1 EXILE_SAIL=1 node lab/scripts/suite-lock.ts -- node --test workers/exile/test/workerd.test.mjs
+EXILE_ROAD_NIGHTS=48 node lab/scripts/suite-lock.ts -- node --test workers/exile/test/workerd.test.mjs
+node lab/scripts/suite-lock.ts -- node scripts/exile-unavailable.test.mjs --crossing
+node lab/scripts/suite-lock.ts -- node workers/exile/check-occasions.mjs
 node lab/scripts/suite-lock.ts -- node workers/exile/bench-room.mjs
 ```
 
@@ -74,14 +176,57 @@ interrupted passage to sea. See `test/client.test.mjs`. The six-household story 
 in `scripts/exile-crossroads.test.mjs` checks the room commands and projected updates.
 
 The workerd test launches a local server in temporary storage, accepts a trade, kills the process,
-then rejoins both seats. It fills all six seats and races five buyers for one bow. The sailing variant
-drives a pair to Long Quay, sails, transfers the helm and interrupts both sockets at sea.
-Both tests discard only their own temporary room data. The local benchmark compares two
-orders of plain and incremental state for one simulated day, with 1, 2 and 6 travellers. It
-validates world hashes, checkpoint admission and every projected update. It measures Node
-time and JSON bytes. It cannot measure Cloudflare billing, network overhead or actual latency.
+then rejoins both seats. It fills all six seats and races five buyers for one bow. With `EXILE_ROAD=1` the six seats move at once and vote through three dawns.
+The `EXILE_SAIL=1` check drives a pair to Long Quay, sails, transfers the helm
+and interrupts both sockets at sea. With both flags the same buyer and
+seller ride to the quay after three dawns in Road. This uses 28 entries
+and socket upgrades, within the limit of 30 a minute.
 
-In a paired local run on 2026-12-27, the six-traveller stream used 4,382 bytes a
+For a longer local run, `EXILE_ROAD_NIGHTS` sets the exact number of
+overnight votes. Forty-eight nights cover three game years. The separate
+`--crossing` test follows a workshop load through a stop and recovery on
+opposite sides of dawn. It also reopens a two-seat job after each of two
+nights, with its buyer still unable to work at the second dawn.
+
+Use a quiet working tree. Wrangler restarts the server after a source edit.
+The tests discard only their own temporary room data. The occasions check takes
+two visitors into day four and checks a friend's view of two personal plans.
+
+To repeat the [barley lesson](../../experiments/exile/TRADE.md#one-sack-and-the-price-of-rope--2026-12-28)
+with ordinary controls, run `PLAYWRIGHT=$PWD/lab node workers/exile/check-hill.mjs chromium http://127.0.0.1:4564`.
+Use `webkit` to repeat it in the second engine. Each check walks to the hill
+twice, changes a single sale and verifies the journal and the stall.
+
+For a focused browser check of the shared kitchens, use a loopback server.
+The check opens synthetic solo households in real browser storage. It
+checks the player's pack against the last available portion, a stale quote,
+a repeat tap where the order button moves and a deliberate keyboard gift.
+It also checks two campaign records after the witnesses die and reloads
+the household. It uses the two confirmed HF events and 1,024 earlier
+portions as a fixture. It does not simulate 1,024 meals in real time.
+
+```sh
+PLAYWRIGHT="$PWD/lab" node workers/exile/check-kitchens.mjs chromium http://127.0.0.1:4564
+PLAYWRIGHT="$PWD/lab" node workers/exile/check-kitchens.mjs webkit http://127.0.0.1:4564
+```
+
+The local [benchmark](bench-room.mjs) drives a revision 10 Road world with
+1, 2 and 6 travellers for a day in each of four runs. It alternates
+incremental, plain, plain and incremental packets. It applies every
+received update to a separate copy and checks it against the full state
+or the ordinary movement rows. Every 20 seconds it encodes real actor
+blocks, reopens them from an in-memory store and compares the world.
+The final digest covers the private runs too. The comparison counts
+JSON bytes after the first snapshot. Timings include packing the rows
+and exclude verification, SQLite, network and billing.
+
+Use `--smoke` for a short six-seat check. On December 28 the first 110
+ticks sent 330 packets per variant. The streams agreed on every view.
+A control that added one crown to one recipient's first movement update
+failed the comparison.
+
+In a December 27 paired run of **revision 9** without full actors,
+the six-traveller stream used 4,382 bytes a
 second per seat after the first snapshot. Full projections used 22,024. The two
 orders agreed on all 6,000 frames. Encoding each incremental update averaged
 0.046 to 0.047 ms and the initial snapshot used 28,250 bytes. Profile again on
@@ -92,8 +237,13 @@ For a manual browser run, keep one local server open while testing from another 
 ```sh
 pnpm exec wrangler dev --local --config workers/exile/wrangler.jsonc --assets experiments --ip 127.0.0.1 --port 4564
 node workers/exile/check-room.mjs http://127.0.0.1:4564 --sail
+PLAYWRIGHT=$PWD/lab node lab/scripts/suite-lock.ts -- node workers/exile/check-six.mjs http://127.0.0.1:4564
 PLAYWRIGHT=$PWD/lab node workers/exile/check-browser.mjs http://127.0.0.1:4564
 ```
+
+The six-seat check is local only. Two browsers use Unity, two use Three.js and
+two start on the map. It tests the seats through two graphics failures, a rest
+vote, a period with no active players and a returning guest.
 
 For local browser checks, serve the same experiments directory on loopback. The
 Wrangler command above works. A static server suffices for these solo controls.
@@ -103,12 +253,34 @@ address in each process.
 ```sh
 for engine in chromium webkit firefox
 do
-  PLAYWRIGHT=$PWD/lab node workers/exile/check-desktop.mjs "$engine" http://127.0.0.1:4564
+  for check in desktop household sections
+  do
+    PLAYWRIGHT=$PWD/lab node workers/exile/check-"$check".mjs "$engine" http://127.0.0.1:4564
+  done
+done
+for engine in chromium webkit
+do
+  PLAYWRIGHT=$PWD/lab node workers/exile/check-unity.mjs "$engine" http://127.0.0.1:4564
+  PLAYWRIGHT=$PWD/lab node workers/exile/check-unity-contacts.mjs "$engine" http://127.0.0.1:4564
+  PLAYWRIGHT=$PWD/lab node workers/exile/check-unity-actors.mjs "$engine" http://127.0.0.1:4564
+  PLAYWRIGHT=$PWD/lab node workers/exile/check-reentry.mjs "$engine" http://127.0.0.1:4564
 done
 PLAYWRIGHT=$PWD/lab node workers/exile/check-transfer.mjs http://127.0.0.1:4564
 ```
 
-Each fresh context must open in third person, move the actor, cycle through
+The reentry check requires the local Worker above. It hides the tab while the
+new or returning seat waits for admission. It also backgrounds a real socket
+before the browser emits `open`. It checks that the unfinished connection
+closes and that the seat and opening inventory survive both interruptions. The household checks interrupt a write, replace a primary with unreadable bytes,
+hold a stale tab open and cancel a file replay. The sections check uses an hour
+of synthetic changes in direction. The renderer checks run the actual Web
+player. Startup checks include a lost WebAssembly download, changed player bytes
+and a server which already decoded the player files. The contact check
+inspects the rendered ground and the skinned boot vertices. The actor check
+reads the mouth opening and spear from actual Unity frames. It tests shield
+clearance against the skinned mesh while riding, guarding, striking and rolling.
+
+Each fresh desktop context must open in third person, move the actor, cycle through
 the other two cameras, return to third person, make an opening decision and
 recover it after reload. The transfer control buys a load at Greywood, downloads
 the save, rejects a damaged copy in a second engine and admits the original.
@@ -127,7 +299,7 @@ For the additional checks beneath, point `site` at the running local server.
 site=http://127.0.0.1:4564
 for engine in chromium webkit
 do
-  for check in atlas paths album cues portraits
+  for check in atlas paths album cues portraits detail feel signs practice
   do
     PLAYWRIGHT=$PWD/lab node workers/exile/check-$check.mjs "$engine" "$site"
   done

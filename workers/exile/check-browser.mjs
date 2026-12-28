@@ -18,7 +18,8 @@ async function visit(){
   page.setDefaultTimeout(32000);
   page.on('pageerror',e=>errors.push(e.name));
   page.on('response',r=>{if(r.url().startsWith(origin+'/exile-api/')&&!r.ok())errors.push(r.status());});
-  await page.route('**/*',route=>{
+  // Local Unity modules load from verified blobs. Route only network requests.
+  await page.route(/^https?:/,route=>{
     const req=route.request();
     if(req.url().startsWith(origin+'/'))return route.continue();
     if(new URL(req.url()).pathname==='/lab/api/linked'){
@@ -40,7 +41,7 @@ async function visit(){
   return page;
 }
 const press=(page,id,value)=>page.locator('button[data-do="'+id+'"]'+(value?'[data-value="'+value+'"]':'')).filter({visible:true}).first().click();
-const crowns=(page,value)=>page.locator('.ribbon').getByText(String(value),{exact:true}).waitFor();
+const crowns=(page,value)=>page.locator('.myPurse').filter({hasText:new RegExp('^\\s*'+value+'\\s+crowns?\\s*$')}).waitFor();
 const modal=(page,id)=>page.locator('#panel[data-page="'+id+'"]:visible').waitFor();
 // Read the geometry the renderer actually received. The avatar changes
 // pose between frames, so compare positions in the mesh's bind pose.
@@ -122,7 +123,7 @@ try{
   await a.locator('#wantCount').fill('3');await press(a,'offer');
   await a.locator('#panel button').filter({hasText:'Withdraw'}).waitFor();
   await b.keyboard.press('p');await press(b,'panel','offers');await modal(b,'offers');
-  await b.getByRole('button',{name:'Trade',exact:true}).click();
+  await b.getByRole('button',{name:'Accept offer',exact:true}).click();
   await b.getByText('No offers yet.',{exact:true}).waitFor();
   await crowns(b,12);
   await press(a,'close');await a.keyboard.press('b');await modal(a,'pack');
@@ -147,7 +148,7 @@ try{
   a.once('dialog',dialog=>dialog.accept());
   await press(a,'list');
   await a.locator('#panel button').filter({hasText:'Withdraw'}).waitFor();
-  const buy=b.getByRole('button',{name:'Buy · 7',exact:true});
+  const buy=b.getByRole('button',{name:'Buy · 7 crowns',exact:true});
   await buy.waitFor();
   assert.equal(await b.locator('#wantCount').inputValue(),'27');
   await buy.click();
@@ -155,6 +156,7 @@ try{
   await crowns(a,25);
   await press(b,'close');await b.keyboard.press('b');
   await crowns(b,5);
+  await press(b,'panel','gear');
   const gear=b.locator('article').filter({hasText:id});
   await gear.getByText(/Rowan to Merryn for 7 crowns/).waitFor();
   assert.equal(await gear.count(),1);
@@ -202,6 +204,14 @@ try{
       const seen=reports.filter(r=>r.page===page&&r.record.data?.summary);
       assert.ok(seen.some(({record})=>record.runSource==='agent'&&record.data.start?.mode==='party'),
         'expected a compressed party summary from each visitor');
+      const report=seen.find(({record:r})=>r.data.start?.mode==='party').record;
+      assert.equal(report.build?.a,'2.0.0');
+      for(const view of [report.data.start.renderer,report.data.summary.renderer]){
+        assert.ok(['three','unity','map'].includes(view));
+        if(mixed&&page===b)assert.equal(view,'map');
+      }
+      // Only the local continuation needs the resident clocks or control tape.
+      assert.doesNotMatch(JSON.stringify(report),/alder-(?:journey|ensemble|host)|hf-run-copy|["]moves["]:|exile_party/);
     }
     console.log('PASS read the actual compressed summaries locally for both party members');
   }
@@ -244,9 +254,14 @@ async function quay(page){
     await page.keyboard.up('w');await page.keyboard.up('Shift');
   }
   const use=page.locator('button[data-do="use"]:visible').first();
-  for(let i=0;i<12&&!/Catch the packet/.test(await use.innerText());i++)await page.keyboard.press('q');
-  assert.match(await use.innerText(),/Catch the packet/);
+  for(let i=0;i<12&&!/Free ferry · South Roads/.test(await use.innerText());i++)await page.keyboard.press('q');
+  assert.match(await use.innerText(),/Free ferry · South Roads/);
   await use.click();
+  await modal(page,'ferry');
+  await page.getByRole('button',{name:'Stay here'}).click();
+  await use.filter({hasText:'Free ferry · South Roads'}).click();
+  await modal(page,'ferry');
+  await page.getByRole('button',{name:'Board now'}).click();
   await use.filter({hasText:'Boats and freight'}).click();
   await modal(page,'quay');
 }

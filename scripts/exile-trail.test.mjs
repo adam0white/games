@@ -5,6 +5,23 @@ import { distance, PLACES, blocked, depth, SITES_LIST, BUILDINGS, findSpace } fr
 import { itinerary, trailGoal } from '../experiments/exile/frontier/roadbook.js';
 import { saddleDistance } from '../experiments/exile/frontier/horse-path.js';
 
+test('Leaving either dry pier at Bell Ferry warns about the crossing actually taken',()=>{
+  const w=createWorld({seed:3852810461});
+  w.flood=.16;
+  for(const [x,across,home] of [[-4,'fort','camp'],[4,'camp','mill']]){
+    const p={x,z:0,mounted:true};
+    assert.equal(depth(w,x,0),0);
+    const trip=itinerary(w,p,across);
+    assert.ok(trip.points.includes(PLACES.falls));
+    assert.deepEqual(trip.water,{name:'King’s Ford',swim:false});
+    assert.equal(itinerary(w,p,home).water,null);
+    for(const wet of [{x:Math.sign(x)*3,z:0},{x,z:2}]){
+      assert.ok(depth(w,wet.x,wet.z)>.84);
+      assert.deepEqual(itinerary(w,wet,home).water,{name:'Bell Ferry',swim:true});
+    }
+  }
+});
+
 test('A trail is independent of the camera and distinguishes the two fords from a repaired span',()=>{
   const w=createWorld({seed:31,difficulty:'hearth'}),p=addPlayer(w,'p1');
   Object.assign(p,{x:PLACES.camp.x,z:PLACES.camp.z,mounted:true});

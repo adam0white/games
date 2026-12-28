@@ -68,14 +68,14 @@ export function tree(app){
       'Requires '+index[entry.parent].name:personal?'Earn a point':'Gather materials';
     const cls='studyNode '+mode+(plan.steps.includes(id)?' planned':'');
     const title=entry.name+' · '+state;
-    const label='<span class="degree">'+(done?icon('check',16):labels[depth])+'</span><span>'+esc(entry.name).replace(/^(Counter|Water|Steel|Stone)/,'$1&shy;')+'</span>';
+    const label='<span class="degree">'+(done?icon('check',16):labels[depth])+'</span><span data-plain>'+esc(entry.name).replace(/^(Counter|Water|Steel|Stone|Bell|Bloom)/,'$1&shy;')+'</span>';
     const kids=Object.keys(index).filter(k=>index[k].parent===id);
     return '<div class="studyFork">'+button('inspect',label,{value:id,css:cls,active,title})+
       (kids.length?'<div class="studyKids">'+kids.map(k=>node(k,depth+1)).join('')+'</div>':'')+'</div>';
   };
   const paths=roots.map(id=>{
     const key=personal?index[id].path:id,label=personal?PATHS[key][0]:families[key];
-    return '<div class="studyRow'+(key===root?' current':'')+'" role="group" aria-label="'+esc(label)+'">'+
+    return '<div class="studyRow'+(key==='kiln'?' four':'')+(key===root?' current':'')+'" role="group" aria-label="'+esc(label)+'">'+
       '<div class="pathName">'+icon(signs[key],20)+'<small>'+esc(label)+'</small></div>'+node(id,0)+'</div>';
   }).join('');
   const overview=!personal&&plan.steps.length>1?'<section class="studyTotal"><h3>Whole path · '+plan.steps.length+

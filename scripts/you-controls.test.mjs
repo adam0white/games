@@ -136,6 +136,27 @@ const archiveSaves = {
   valley: db(1, { volumes: store(null, [['slot', 1]]) }),
 };
 
+for (const cached of [true, false]) test(`local saves render with the ${cached ? 'previous' : 'current'} household helper`, async t => {
+  if (cached) {
+    // Load the controls again against the earlier module interface.
+    const controls = new URL('you/save-controls.js?cached', site).href;
+    const helper = stub(`export { downloadSave } from '${new URL('kit/save-export.js', site)}';`);
+    const hook = registerHooks({ resolve(id, context, next) {
+      if (id === '/you/save-controls.js') return { url: controls, shortCircuit: true };
+      if (context.parentURL === controls && id === '/kit/save-export.js') return { url: helper, shortCircuit: true };
+      return next(id, context);
+    } });
+    t.after(() => hook.deregister());
+  }
+  const households = db(1, { households: store(null, [[1, { slot: 1 }]]) });
+  const app = setup(t, { data: lantern, databases: { 'exile:alder:residents': households } });
+  await app.run();
+  await until(() => app.row('lantern'));
+  assert.equal(!!app.row('exile-households'), !cached);
+  assert.equal(app.get('local-count').textContent, cached ? '1' : '2');
+  assert.equal(app.get('backup-all').disabled, false);
+});
+
 test('a move backup restores Murmur whole and leaves unsupported games and queued records out', async t => {
   const empty = { 'murmur-week': db(1, { week: store(null) }),
     'murmur-persona-files': db(1, { continuity: store(null) }),

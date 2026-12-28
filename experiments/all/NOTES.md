@@ -21,8 +21,10 @@ The `rooms` check covers Back, tab changes, English and Turkish, and the public 
 
 On `/you/`, checking the account leaves newer saves waiting for the player to choose. Browser saves support file
 backup without sign-in. A failed read offers a retry. An unsupported save stays visible with its limits. The account
-check in `../kit/check/account.mjs` verifies an Alder Valley household and its backup by file and through
-the local account Worker. The original Unity campaign, field album, Story mark, party reminder and private party access stay in the browser.
+check in `../kit/check/account.mjs` creates a legacy Exile household and verifies both revisions by file and through
+the local account Worker. It checks for private data and tests recovery after an interrupted write. New households
+stay in that browser. The account page links to Households in Exile for file export. The original Unity campaign,
+field album, Story mark, party reminder and private party access stay in the browser.
 
 ## 2026-12-22 — Title, mark and install
 

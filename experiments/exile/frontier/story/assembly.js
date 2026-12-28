@@ -62,7 +62,8 @@ const scene = (stage, npc, title, text, choices) => topic('assembly', stage, npc
 function select(s, c, council) {
   const pool = CAMPAIGNS.map(x => s.endings[x.id]).filter(Boolean);
   if (council.round) pool.push('roofs', 'fair', String(c.season).toLowerCase() === 'winter' ? 'winter' : 'wash');
-  const choices = pool.filter(k => k !== council.last);
+  const choices = pool.filter(k => k !== council.last && !c.deceased.includes(cases[k][0]));
+  if (!choices.length) return null;
   return choices[fnv1a([s.seed, s.generation, council.round]) % choices.length];
 }
 
@@ -139,6 +140,8 @@ export function assemblyEntry(s, c) {
   const p = s.pledge;
   if (!p) return null;
   const [id, title] = cases[p.key], who = person(s, id), progress = status(p, c);
+  if (c.deceased.includes(id)) return { id: 'assembly', title, site: 'camp', npc: 'home', done: false, campaign: 'Assembly',
+    text: progress.text + ' File the case at the household chest.' };
   return { id: 'assembly', title, text: progress.text + ' Report to ' + who.name + '.',
     site: who.site, npc: id, done: false, campaign: 'Assembly' };
 }
@@ -157,7 +160,11 @@ function settle(s, c, key, label, outcome, change, extra = {}) {
 
 function report(s, c, npc) {
   const [id, title, , , , success, failure] = cases[s.pledge.key], progress = status(s.pledge, c);
-  const personHere = id === npc;
+  const filed = c.deceased.includes(id) && npc === 'home';
+  const personHere = id === npc || filed;
+  if (filed && !progress.met) return scene('filed', npc, title, 'The post has closed. ' + progress.text, [
+    settle(s, c, 'release', 'Close the case', 'The assembly releases you from your promise.', 0),
+  ]);
   if (!personHere && npc !== 'home') return null;
   if (personHere && progress.met) {
     const n = s.pledge.strict ? 2 : 1;
@@ -188,6 +195,7 @@ export function assembly(s, c, npc) {
   if (c.day <= council.day) return scene('closed', npc, 'The assembly rises',
     council.result + ' A new case opens on day ' + (council.day + 1) + '.', []);
   const key = select(s, c, council);
+  if (!key) return null;
   const [, title, text] = cases[key];
   return scene('hear-' + key, npc, title,
     text + ' One shift per gather, catch, trade, craft or build. Travel and rest are free. Support ' + council.support + '/4.',

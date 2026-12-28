@@ -62,11 +62,11 @@ function reducedRow(row,prior){
   }
   return out[1]?out:null;
 }
-export function downlink(id){
+export function downlink(id,portrait=project){
   let base=null,index=0;
   const recent=new Map();
   function state(w,force=false){
-    const next=project(w,id);
+    const next=portrait(w,id);
     recent.clear();
     if(force||!base){
       base=copy(next);

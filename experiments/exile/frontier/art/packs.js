@@ -295,6 +295,10 @@ const knot=new Vector3();
 export function packPose(a,state,act,t,move,swing){
   const {b,p}=a,key=state.freight||null;
   display(a,key);
+  if(state.action==='doze'){
+    b.pack.rotation.set(0,0,0);
+    return;
+  }
   const heavy=key==='wood'||key==='iron'||key==='stone';
   const lean=key?(heavy?.173:.114):.026;
   b.spine.rotation.x+=lean;

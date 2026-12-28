@@ -1,11 +1,13 @@
 // One personal chronicle per player. No clock, DOM, network or inventory writes.
 // The host verifies proximity and applies the returned costs and rewards in the
 // same transaction as the story. Never accept a balance or a reward from a client.
+import { paper } from './records.js';
 import { CAST, person } from './people.js';
 import { CAMPAIGNS, ENDINGS, topic } from './scenes.js';
 import { opening, bread, river, crown } from './flood.js';
 import { favour, personal, relationship } from './friends.js';
 import { handLetter, letterEntry } from './letters.js';
+import { invitation, upcoming } from './invitations.js';
 import { home } from './house.js';
 import { legacyMission } from './legacy.js';
 import { assembly, assemblyEntry } from './assembly.js';
@@ -37,7 +39,7 @@ export function createStory({ seed = 1, difficulty = 'road', household = 0 } = {
 
 function context(s, c) {
   return { day: c.day ?? Math.max(s.day, 1), difficulty: c.difficulty || s.difficulty,
-    season: c.season, orchard: c.orchard, straits: c.straits, settlement: c.settlement, activeContract: !!c.activeContract,
+    record: !!c.record, deceased: c.deceased || [], season: c.season, orchard: c.orchard, straits: c.straits, settlement: c.settlement, activeContract: !!c.activeContract,
     stats: c.stats || {}, built: c.built || {}, bag: c.bag || {},
     visited: c.visited || [], finds: c.finds || [], tech: c.tech || [] };
 }
@@ -62,12 +64,16 @@ export function journal(s, ctx = {}) {
   }));
   const route = trailEntry(s, c);
   if (route) out.unshift(route);
-  const letter = letterEntry(s);
+  const letter = letterEntry(s, c);
   if (letter) out.unshift(letter);
   const dispute = assemblyEntry(s, c);
   if (dispute) out.unshift(dispute);
   const table = tableEntry(s, c);
   if (table) out.push(table);
+  for (const plan of upcoming(s, c.day)) out.push({
+    ...plan, id: 'guest-' + plan.npc, topic: 'invitation', done: false, optional: true, campaign: 'Invitation',
+    text: plan.when + ' · Visit ' + plan.name + ' and ask about “' + plan.title + '”.',
+  });
   const bowl = bowlEntry(s, c);
   if (bowl) {
     if (bowl.optional) out.push(bowl);
@@ -81,6 +87,9 @@ export function journal(s, ctx = {}) {
 }
 
 function topics(s, npc, c) {
+  if (c.record || c.deceased.includes(npc) || s.memorial?.[npc]) {
+    return pending(s, c).filter(q => q.npc === npc).map(q => paper(q, s.generation === 1));
+  }
   const table = tableScene(s, c, npc);
   const bowl = bowlScene(s, c, npc);
   if (npc === 'home') return [home(s, c), table, bowl, assembly(s, c, npc), relationship(s, c), trail(s, c, npc)].filter(Boolean);
@@ -95,6 +104,8 @@ function topics(s, npc, c) {
     if (bowl) list.unshift(bowl);
     const visit = personal(s, c, npc);
     if (visit) list.push(visit);
+    const guest = invitation(s, npc, c.day);
+    if (guest) list.push(guest);
     const errand = favour(s, c, npc);
     if (errand) list.push(errand);
     if (table) list.push(table);
@@ -102,7 +113,7 @@ function topics(s, npc, c) {
   }
   if (!list.length) {
     const p = person(s, npc);
-    list.push(topic('visit', 'visit', npc, 'Visit', p.role, !s.opening ? 'Mara needs help at the campfire.' :
+    list.push(topic('visit', 'visit', npc, 'Visit', p.role, !s.opening ? (c.deceased.includes('mara') ? 'Read the cart ledger at the campfire.' : 'Mara needs help at the campfire.') :
       npc === 'varric' ? 'The guard bars the way. “Bring an account from the toll fort and I’ll let you through.”' : p.bio, []));
   }
   return list;
@@ -116,6 +127,7 @@ function quote(s, q, o, c) {
   // Include it in the action ID so a stale choice never incurs an unseen charge.
   const terms = q.id === 'table' || q.stage === 'tableDeed' ? [tableStamp(s,c)] : [];
   // A vote at dawn can change who will receive this bread or use this land.
+  if (q.record) terms.push('record');
   if (q.settlement) terms.push(q.settlement);
   if (q.paper) terms.push(q.paper);
   const id = [s.turn, q.npc, q.stage, o.key, ...Object.entries(cost).map(([k, n]) => k + n), ...terms].join('.');
@@ -127,8 +139,9 @@ export function dialogue(s, npc, ctx = {}, topicId) {
   if (!site || (ctx.site && ctx.site !== site)) return null;
   const c = context(s, ctx), list = topics(s, npc, c);
   const scene = list.find(q => q.id === topicId) || list[0];
+  if (!scene) return null;
   return {
-    title: scene.title, speaker: npc === 'home' ? 'Household' : person(s, npc).name,
+    title: scene.title, speaker: scene.record ? person(s, npc).name + ' · Record' : npc === 'home' ? 'Household' : person(s, npc).name,
     text: scene.text, topic: scene.id, topics: list.map(({ id, label }) => ({ id, label })),
     choices: scene.choices.map(o => quote(s, scene, o, c)),
   };
@@ -164,7 +177,7 @@ export function choose(s, npc, choiceId, ctx = {}) {
       const title = o.ending ? ENDINGS[o.ending].title : q.title;
       if (o.record !== false) {
         s.history.unshift({ day: s.day, generation: s.generation, npc, title, text: o.message,
-          speaker: npc === 'home' ? 'Household' : person(s, npc).name });
+          speaker: q.record ? 'Valley record' : npc === 'home' ? 'Household' : person(s, npc).name });
         if (s.history.length > 24) s.history.length = 24;
       }
       let kind = o.signal || (q.stage === 'proposal' && o.key !== 'yes' ? null : signals[q.stage]);

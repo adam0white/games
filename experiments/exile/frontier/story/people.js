@@ -18,7 +18,7 @@ export const CAST = [
     bio: 'Cuts a notch in the mill door for every family she owes. The hinge is coming loose.' },
   { id: 'tam', site: 'mine', name: 'Tam', role: 'Smith', age: 49, sex: 'male', color: '#884537',
     bio: 'Made the floodgate key and swore he only made one.' },
-  { id: 'sefa', site: 'fort', name: 'Sefa', role: 'Scribe', age: 34, sex: 'female', color: '#60548a',
+  { id: 'sefa', site: 'fort', name: 'Safiye', role: 'Scribe', age: 34, sex: 'female', color: '#60548a',
     bio: 'Keeps the toll book. The guards have orders to bring her every letter and let none out.' },
   { id: 'varric', site: 'keep', name: 'Varric', role: 'King', age: 33, sex: 'male', color: '#993944',
     bio: 'Your elder brother. He ordered your exile the morning they found your father in the reeds.' },
@@ -31,7 +31,7 @@ export const CAST = [
 // Each seat has its own names. Two households can be centuries apart on the
 // same day in the valley. Neither can take a title the other is still using.
 // With ten names this always leaves three after the six transfers and the hero.
-const heirs = [
+const earlier = [
   ['Ari', 'Ell', 'Vale', 'Reed', 'Lark', 'Flint', 'River', 'Wren', 'Ashby', 'Aster'],
   ['Scout', 'Sky', 'Briar', 'Dale', 'Wyn', 'Pip', 'Bryn', 'Lane', 'Linn', 'Sparrow'],
   ['Keir', 'West', 'Pax', 'Winter', 'Bay', 'Quill', 'Lee', 'Fern', 'Ray', 'Moss'],
@@ -40,8 +40,18 @@ const heirs = [
   ['Gray', 'Thorn', 'Sage', 'Blythe', 'Dusk', 'Quinn', 'Frost', 'Elm', 'Morgan', 'Drew'],
 ];
 
-export function heirName(s, offset) {
-  const list = heirs[s.household];
+// Keep the order of the six households. A signed or pending nomination keeps
+// its name. In particular a new candidate mustn't share Keir's workshop name.
+const names = {
+  River: 'Deniz', Flint: 'Harun', Vale: 'Leyla', Scout: 'Nico', Sky: 'Esra', Sparrow: 'Soren',
+  Keir: 'Kieran', West: 'Elsie', Winter: 'Irene', Bay: 'Eren', Quill: 'Malik', Moss: 'Milo',
+  Rye: 'Rana', Birch: 'Birgit', Rook: 'Ronan', Rain: 'Ines', Wick: 'Tariq', Haven: 'Hana',
+  March: 'Marc', Thorn: 'Theo', Dusk: 'Selma', Frost: 'Faris', Elm: 'Emma',
+};
+const heirs = earlier.map(row => row.map(n => names[n] || n));
+
+export function heirName(s, offset, nominated = false) {
+  const list = (nominated ? earlier : heirs)[s.household];
   const recent = new Set([s.name, ...s.lineage.map(g => g.name)]);
   const start = (fnv1a(s.seed) + s.generation * 3) % list.length;
   return [...list.slice(start), ...list.slice(0, start)].filter(name => !recent.has(name))[offset];
@@ -58,6 +68,8 @@ export function person(s, id) {
   const i = CAST.findIndex(p => p.id === id);
   if (i < 0) return null;
   const p = CAST[i];
+  const last = s.memorial?.[id];
+  if (last && s.generation > last) s = { ...s, generation: last };
   if (s.generation === 1) {
     if (id === 'varric' && s.endings.crown && s.endings.crown !== 'compact') {
       return { ...p, role: 'Brother', bio: 'Your brother returned the seal. His letters bear his own name now.' };

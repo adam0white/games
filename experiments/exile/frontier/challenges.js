@@ -3,7 +3,10 @@
 import { distance, PLACES, roll, clamp } from './valley.js';
 import { HZ, players, peaceful, pass, fail, event } from './mechanics.js';
 import { gain, give, skill } from './progress.js';
+import { workTime } from './workdays.js';
 import { encounter, response } from './economy.js';
+import { gone, unavailable } from './absence.js';
+import { muster } from './attendance.js';
 import { spawnFoe } from './combat.js';
 
 export const CIRCUIT=['hill','mine','summit','falls','fort','mill','camp'];
@@ -13,26 +16,34 @@ export const TRIALS={
   raid:{name:'Hold the road',duration:155,colour:'Red',summary:'Hold the cart for three waves. Face a torch and block with a shield to catch it. Repair with timber. Build a watchtower first or keep the wood for repairs.'},
 };
 export const secondsLeft=(w,t)=>Math.max(0,Math.ceil((t-w.tick)/HZ));
-const willing=(w,p,id)=> {
+const willing=(w,p,id,duration)=> {
+  if(gone(w,id)||unavailable(w,id))return false;
   const r=response(w,p,id);
-  return r.favoured&&(r.agrees||r.met)&&w.residents[id].task!=='rest';
+  return r.favoured&&(r.agrees||r.met)&&!r.retryAt&&!w.visits[id]&&!w.residents[id].cannotFerry&&
+    workTime(w,w.residents[id],w.tick,duration,w.tick+duration,true).next===w.tick;
 };
 export const trialDuration=(w,id)=>Math.ceil(TRIALS[id].duration*
   (w.difficulty==='hearth'?1.6:w.difficulty==='iron'?.74:w.difficulty==='winter'?.88:1));
 export function trialQuote(w,p,id){
   if(!Object.hasOwn(TRIALS,id))return null;
   const seconds=trialDuration(w,id);
-  const help=['mara','ivo'].filter(n=>willing(w,p,n));
+  const help=id==='ferry'?['mara','ivo'].filter(n=>willing(w,p,n,seconds*HZ)):[];
   return {...TRIALS[id],seconds,help,need:7+3*(players(w).length-1)};
+}
+export const trialStart=p=>distance(p,PLACES.camp)<=18;
+export function trialBlock(w,p){
+  if(w.trial)return 'One challenge at a time.';
+  if(!trialStart(p))return 'Gather within 18 m of the centre of Greywood Camp.';
+  if(players(w).some(q=>q.duel||q.health<=0))return 'Finish the bout and tend to your companions.';
+  return '';
 }
 export function propose(w,p,id){
   if(!Object.hasOwn(TRIALS,id)||peaceful(w)&&id==='raid')return fail('That challenge is unavailable.');
-  if(w.trial)return fail('One challenge at a time.');
-  if(distance(p,PLACES.camp)>18)return fail('Gather at Greywood to begin.');
+  const block=trialBlock(w,p);
+  if(block)return fail(block);
   const team=players(w);
-  if(team.some(q=>q.duel||q.health<=0))return fail('Finish the bout and tend to your companions.');
   p.ready={id,until:w.tick+HZ*45};
-  if(team.some(q=>q.ready?.id!==id||q.ready.until<=w.tick||distance(q,PLACES.camp)>18)){
+  if(team.some(q=>q.ready?.id!==id||q.ready.until<=w.tick||!trialStart(q))){
     event(w,'request',p,p.title+' is ready for '+TRIALS[id].name+'. Join at Greywood within 45 seconds.');
     return pass('Waiting at camp for everyone to opt in.');
   }
@@ -54,9 +65,10 @@ export function trialGoal(w,p){
   const time=secondsLeft(w,t.until);
   if(t.id==='ferry'){
     const carry=t.carrying[p.id];
+    const carts=t.carts.filter(c=>!gone(w,c.who)&&!unavailable(w,c.who)).length;
     const waiting=t.need-t.saved-Object.values(t.carrying).reduce((a,b)=>a+b,0);
     const toCamp=carry>0||waiting<=0;
-    return {id:t.id,time,site:toCamp?'camp':'crossing',text:t.saved+' / '+t.need+' dry · '+(carry?carry+' aboard':t.carts.length?t.carts.length+' on the road':'Carry the seed'),
+    return {id:t.id,time,site:toCamp?'camp':'crossing',text:t.saved+' / '+t.need+' dry · '+(carry?carry+' aboard':carts?carts+' on the road':'Carry the seed'),
       label:carry?'Unload '+carry+' sacks':waiting>0?'Take grain':'Meet the carts',action:carry?'unload':waiting>0?'load':null};
   }
   if(t.id==='relay'){
@@ -101,7 +113,7 @@ function settle(w,won,reason){
       p.stats.wins++;
       if(t.id==='ferry')p.stats.rescue++;
       if(first){gain(p,25,t.id);give(p.bag,{coin:14,glass:1});}
-      if(first&&t.id==='ferry')for(const whom of t.crew)encounter(w,p,whom,.7);
+      if(first&&t.id==='ferry')for(const whom of t.crew)if(!gone(w,whom)&&!unavailable(w,whom))encounter(w,p,whom,.7);
       if(t.id==='relay')p.stamina=100;
     }
     const result=won?(contributed?elapsed.toFixed(1)+' s · '+(earned?colour+' pennant earned.':reason):'Your party finished. Join in next time to earn a share.'):reason;
@@ -122,7 +134,9 @@ function settle(w,won,reason){
       w.market.camp.grain=Math.max(0,w.market.camp.grain-3);w.relief[t.id]=true;
     }
   }
-  w.trial=null;event(w,won?'victory':'bell',PLACES.camp,name+' · '+reason);
+  w.trial=null;
+  if(t.id==='raid')muster(w);
+  event(w,won?'victory':'bell',PLACES.camp,name+' · '+reason);
 }
 function nextWave(w){
   const t=w.trial;
@@ -139,6 +153,7 @@ function nextWave(w){
     e.torch=kind==='raider'&&i===list.indexOf('raider');
   }
   t.next=0;
+  muster(w);
   event(w,'horn',PLACES.camp,'Wave '+t.wave+' · '+list.length+' on the road.');
 }
 export function stepTrials(w){
@@ -149,7 +164,9 @@ export function stepTrials(w){
       const p=w.players[id];
       if(!p?.online||p.health<=0)t.carrying[id]=0;
     }
-    for(const c of t.carts)if(c.at===w.tick){
+    // Keep the original bookings for recovery. If the first driver is
+    // lost, the second driver's slot must not move seven seconds earlier.
+    for(const c of t.carts)if(c.at===w.tick&&!gone(w,c.who)&&!unavailable(w,c.who)){
       const left=t.need-t.saved-Object.values(t.carrying).reduce((sum,n)=>sum+n,0);
       const n=Math.min(2,Math.max(0,left));
       t.saved+=n;

@@ -1,6 +1,7 @@
+import { figure } from './figure.js';
 import * as THREE from '../../../kitchen/vendor/r187/three.module.js';
 import { Form, TAU } from './forms.js';
-import { burnished, finishes } from './finish.js';
+import { burnished, finishes, glaze } from './finish.js';
 import { costume, cord, dark, iron, wood } from './cloth.js';
 import { head } from './head.js';
 import { handTools } from './chores.js';
@@ -22,10 +23,18 @@ function humanoid(role) {
   add('socket','head', 0,1.669,.115);
   add('eyes','socket', 0,1.669,.115);
   for(const s of [-1,1])add('brow'+s,'head',s*.032,1.687,.115);
+  add('cheek','head',0,1.642,.113);
   add('jaw','head', 0,1.624,.026);
   add('smile','head',0,1.598,.114);
+  if(role!=='wayfarer'){
+    add('lip','head',0,1.597,.121);
+    add('lower','jaw',0,1.594,.119);
+    add('tongue','jaw',0,1.583,.107);
+  }
   add('teeth','head',0,1.596,.121);
-  add('braid','head', 0,1.590,-.102);
+  // The braid's upper section shares the head. The lower section hangs
+  // from the nape and swings independently behind the collar.
+  add('braid','chest', 0,1.590,-.102);
   add('cloak','chest', 0,1.459,-.157);
   add('tailL','cloak', .112,.924,-.244);
   add('tailR','cloak', -.112,.924,-.244);
@@ -85,17 +94,31 @@ function dress(group, opts) {
   group.name = 'Exile · '+p.role;
   if (p.weapon==='bow') r.bones.weapon.position.x=hand[0];
   if (p.weapon==='bow') r.bones.nock.position.x=0;
+  // Put the oars, mallet, rod and sack at the beginning of the shared
+  // range. Close views skip all four while the traveller has empty hands.
+  if(p.role==='hero'){
+    handTools(g,j,p.role);
+    cargo(g,j);
+  }
+  const tools=g.index.length;
+  g.outfitStart=g.xyz.length/3;
+  g.panels=[];
+  p.figure=figure(p);
   clothes(g,p,j);
+  g.outfitEnd=g.xyz.length/3;
   head(g,p,j);
   equipment(g,p,j);
-  handTools(g,j,p.role);
-  if(p.role==='hero')cargo(g,j);
+  if(p.role!=='hero')handTools(g,j,opts.handToolRole??p.role);
   const pack=p.role==='wayfarer'?packs(g,p,j):null;
   if(pack)r.bones.pack.side=pack.side;
   const mesh = r.bind(group,g,[0,1.09,0],2.86,2.1);
+  // Shift after binding. The sleeves and hands follow the socket and
+  // the measured lengths used by the two-bone solver stay unchanged.
+  for(const s of [-1,1])r.bones['arm'+s].position.x=s*p.figure.shoulder;
+  glaze(mesh.geometry,g);
   mesh.material=burnished;
   mesh.scale.setScalar(p.height);
-  const data = { update:pose, p, opts, b:r.bones, mesh, pack, stroke:new Float32Array(10), gait:0 };
+  const data = { update:pose, p, opts, b:r.bones, mesh, pack, tools, first:mesh.geometry.userData.nearStart, stroke:new Float32Array(10), gait:0 };
   motion(group,data);
   pose(data,{});
 }

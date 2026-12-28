@@ -49,7 +49,7 @@ export function hallChart(canvas,w,p,goal,select){
     const x=X(q.x),z=Z(q.z);
     ctx.lineWidth=2;ctx.fillStyle=active[q.id]?'#807454':q.kind==='enemy'?rust:lake;
     ctx.strokeStyle=paper;ctx.beginPath();ctx.arc(x,z,8.7,0,Math.PI*2);ctx.fill();ctx.stroke();
-    const label=markName(q.id)+(active[q.id]?' ✓':'');
+    const label=q.kind==='worker'&&active.empty?'Empty refuge':markName(q.id)+(active[q.id]?' ✓':'');
     const y=z+(q.id==='exit'||q.id==='switch3'?30:-15);
     ctx.lineWidth=7;ctx.strokeStyle=paper;ctx.strokeText(label,x,y);
     ctx.fillStyle=active[q.id]?'#6c624c':q.kind==='enemy'?rust:ink;ctx.fillText(label,x,y);

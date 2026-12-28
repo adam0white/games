@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {openValley,snapshot,reopen,forSeat} from '../experiments/exile/hf/host.js';
+import {addPlayer,command,tick} from '../experiments/exile/frontier/simulation.js';
+import {exportRunCopy,step,restoreRunCopy} from '../experiments/exile/hf/engine.js';
+import {endings} from '../experiments/exile/hf/people-care.js';
+import {source,time} from '../experiments/exile/hf/people-cast.js';
+import {entries,conversation} from '../experiments/exile/frontier/story/treaty.js';
+import {CAST} from '../experiments/exile/frontier/story/people.js';
+import {WORKERS,homeFor} from '../experiments/exile/frontier/valley.js';
+import {interactions,context,nearby,byRecord} from '../experiments/exile/frontier/life.js';
+import {worldHistory} from '../experiments/exile/frontier/valley-news.js';
+import {gone} from '../experiments/exile/frontier/absence.js';
+import {schedule,marker,carrierSpot} from '../experiments/exile/frontier/wayfarers.js';
+import {closeWagon,newCaravan,caravanAt,freightQuote} from '../experiments/exile/frontier/economy.js';
+import {openWork,closePost} from '../experiments/exile/frontier/contracts.js';
+import {HZ} from '../experiments/exile/frontier/mechanics.js';
+import {trialGoal} from '../experiments/exile/frontier/challenges.js';
+
+function must(r){assert(r.ok,r.error?.message||r.message);return r.value??r;}
+const desk=id=>WORKERS.find(c=>c.id===id);
+const walk=(p,id)=>{const {x,z}=desk(id);Object.assign(p,{x,z});};
+
+// Give the real engine an observed loss in its initial window. The host
+// must keep the current speaker until the game clock reaches that instant.
+function loss(w,ids){
+  const image=snapshot(w),h=image.post.h,run=must(restoreRunCopy(image.post.copy));
+  const at=time(w,6),through=time(w,125);
+  const result=must(step(run,{until:through,inputs:ids.map(id=>({
+    id:'loss-'+id,source,at,kind:'lifecycle.received',
+    payload:{type:'death',person:{kind:'actor',id},basis:{worldRevision:0,evidence:{kind:'evidence',id:'case-'+id}}},
+  }))}));
+  assert.equal(result.at,through);
+  endings(h,result.events);
+  image.post.copy=exportRunCopy(run,{recent:true});h.at=h.until=through;h.heard=w.day;
+  const live=reopen(image);
+  while(live.tick<5)tick(live);
+  assert(ids.every(id=>!gone(live,id)));
+  tick(live);
+  assert(ids.every(id=>gone(live,id)));
+  return reopen(snapshot(live));
+}
+
+test('A public claim survives a lost witness. Personal conversations and terms do not.',()=>{
+  const start=openValley({difficulty:'hearth'});
+  const p=addPlayer(start,'p1');
+  walk(p,'mara');
+  const before=conversation(start,p,'mara',context(start,p),'opening');
+  const stale={kind:'choice',npc:'mara',choice:before.choices[0].id};
+  const w=loss(start,CAST.map(c=>c.id)),a=w.players.p1;
+  assert(!command(w,a.id,stale).ok);
+  assert(!command(w,a.id,{kind:'help',npc:'mara',method:'help'}).ok);
+  assert.equal(a.story.opening,null);
+  const record=worldHistory(w,a);
+  assert.match(record,/In memory · 8/);
+  assert.match(record,/Mara · Ivo · Nell/);
+  assert.match(record,/0 posts/);
+  const v=forSeat(w,a.id);
+  assert.equal(worldHistory(v,v.players.p1),record);
+  for(const [campaign,route] of Object.entries({
+    opening:'cart',bread:'loan owed names wheels commons',river:'light wood three lease mix ferries',
+    crown:'grain scrap ring petition hour assembly'
+  })){
+    for(const key of route.split(' ')){
+      const q=entries(w,a,context(w,a)).find(x=>x.id===campaign&&!x.done);
+      assert(q?.record,campaign+' · '+key);assert.match(q.text,/died.*record|died.*Read/);
+      const npc=q.npc;
+      walk(a,npc);
+      const v=forSeat(w,a.id),b=v.players.p1;
+      for(const [view,me] of [[w,a],[v,b]]){
+        assert(!nearby(view,me,npc));
+        assert(byRecord(view,me,npc));
+        assert(interactions(view,me).some(o=>o.npc===npc&&o.label==='Read the record'));
+        assert(!interactions(view,me).some(o=>o.label.startsWith('Talk to '+CAST.find(c=>c.id===npc).name)));
+      }
+      const current=conversation(v,b,npc,context(v,b),campaign);
+      assert(current.topics.every(t=>['opening','bread','river','crown'].includes(t.id)));
+      assert(!current.choices.some(o=>o.key==='compact'));
+      const choice=current.choices.find(o=>o.key===key);
+      assert(choice,campaign+' · '+key);
+      const action={kind:'choice',npc,choice:choice.id};
+      a.x+=18;assert(!command(w,a.id,action).ok);a.x-=18;
+      assert.equal(must(command(w,a.id,action)).paper,true);
+      assert(!command(w,a.id,action).ok);
+    }
+  }
+  assert.deepEqual(a.story.endings,{bread:'commons',river:'ferries',crown:'assembly'});
+  assert(a.story.history.every(q=>q.speaker==='Valley record'));
+  assert.deepEqual(reopen(snapshot(w)).players.p1.story,a.story);
+
+  // A transfer changes this household, never a closed office in the shared valley.
+  Object.assign(a,homeFor('home'));
+  for(const key of ['apprentice','plan','sign','letter','file']){
+    const v=forSeat(w,a.id),b=v.players.p1;
+    const q=conversation(v,b,'home',context(v,b),'home');
+    const option=q.choices.find(o=>o.key===key);
+    assert(option,key);
+    must(command(w,a.id,{kind:'choice',npc:'home',choice:option.id}));
+  }
+  const later=reopen(snapshot(w)),heir=later.players.p1;
+  assert.equal(heir.story.generation,2);
+  assert.equal(heir.story.legacy.letter.answer,'file');
+  assert.equal(worldHistory(later,heir),record);
+  const filing=entries(later,heir,context(later,heir)).find(q=>q.id==='bread');
+  assert(filing.record);
+  walk(heir,filing.npc);
+  const topic=conversation(later,heir,filing.npc,context(later,heir),'bread');
+  assert.equal(topic.speaker,CAST.find(c=>c.id===filing.npc).name+' · Record');
+  assert(topic.choices.some(c=>!c.disabled));
+  const bad=snapshot(later);
+  bad.post.h.posts.nell.deceased=false;
+  assert.throws(()=>reopen(bad),/household and post records disagree/);
+});
+
+test('A signed contract is released once on loss. A workshop cannot sell or teach after its owner dies.',()=>{
+  const start=openValley({difficulty:'hearth'});
+  const p=addPlayer(start,'p1'),trade=start.carriers[0].trade;
+  // The authority normally waits for the first accepted shift. Keep this
+  // fixture at the opening clock to inject the loss on the sixth tick.
+  const npc='mara';
+  start.residents[npc].task='haul';
+  walk(p,npc);assert(openWork(start,p,npc));
+  const m=start.market[desk(npc).site],initial=m.coin;
+  must(command(start,p.id,{kind:'contract',npc,action:'read',day:1}));
+  must(command(start,p.id,{kind:'contract',npc,action:'sign',id:p.pact.serial,price:p.pact.wage}));
+  assert(m.coin<initial);
+  const w=loss(start,[npc,marker(trade)]),a=w.players.p1;
+  assert.equal(w.market[desk(npc).site].coin,initial);
+  assert.equal(a.pact,null);
+  assert.equal(a.lastPact.kind,'closed');
+  assert.equal(openWork(w,a,npc),null);
+  closePost(w,npc);assert.equal(w.market[desk(npc).site].coin,initial);
+  const c=w.carriers[0],{x,z}=carrierSpot(w,c);Object.assign(a,{x,z});
+  const v=forSeat(w,p.id);
+  assert(gone(v,marker(trade)));
+  assert(!interactions(v,v.players.p1).some(q=>q.kind==='workshop'&&q.id===trade));
+  const rule=schedule(v,c,v.players.p1);
+  assert(!rule.canLearn&&!rule.price);
+  for(const action of ['answer','buy','learn'])assert(!command(w,p.id,{kind:'road',action,day:w.day,id:trade}).ok);
+});
+
+test('The loss of a driver returns every parcel and reserved crown only once, including offline seats.',()=>{
+  const w=openValley({difficulty:'hearth'}),c=w.caravan;
+  const source=w.market[c.route[0]],dest=w.market[c.route.at(-1)];
+  const crowns=dest.coin,stock=source[c.key]+c.count;
+  for(const id of ['p1','p2']){
+    const p=addPlayer(w,id),{x,z}=caravanAt(w);
+    Object.assign(p,{x,z});p.bag[c.key]=1;
+    const q=freightQuote(w,p);
+    assert(q);must(command(w,id,{kind:'freight',...q}));
+    assert.equal(p.bag[c.key],0);
+  }
+  w.players.p2.online=false;
+  assert(dest.coin<crowns);
+  closeWagon(w);closeWagon(w);
+  assert.equal(dest.coin,crowns);
+  assert.equal(source[c.key],stock);
+  for(const p of Object.values(w.players)){
+    assert.equal(p.bag[c.key],1);
+    assert.deepEqual(p.wagonReceipt,{day:1,key:c.key,paid:0,closed:true});
+  }
+  const v=structuredClone(forSeat(reopen(snapshot(w)),'p2'));
+  v.ensemble.drover={deceased:true,site:'caravan'};v.day++;
+  const before=JSON.stringify(v.market);
+  const next=newCaravan(v);
+  assert(next.arrived&&!next.count);
+  assert.equal(JSON.stringify(v.market),before);
+});
+
+test('The second ferry cart keeps its time if the first driver dies during the rescue.',()=>{
+  const start=openValley({difficulty:'hearth'}),p=addPlayer(start,'p1');
+  must(command(start,p.id,{kind:'trial',id:'ferry'}));
+  const crew=['mara','ivo'];
+  start.trial.crew=crew;
+  start.trial.carts=crew.map((who,i)=>({who,at:(20+7*i)*HZ}));
+  assert.match(trialGoal(start,p).text,/2 on the road/);
+  const w=loss(start,['mara']);
+  assert.match(trialGoal(w,w.players.p1).text,/1 on the road/);
+  while(w.tick<20*HZ)tick(w);
+  assert.equal(w.trial.saved,0);
+  const later=reopen(snapshot(w));
+  assert.deepEqual(later.trial.carts,[{who:'ivo',at:27*HZ}]);
+  while(later.tick+1<27*HZ)tick(later);
+  assert.equal(later.trial.saved,0);
+  tick(later);
+  assert.equal(later.trial.saved,2);
+  assert.deepEqual(reopen(snapshot(later)).trial.carts,[]);
+});

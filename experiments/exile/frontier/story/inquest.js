@@ -168,8 +168,9 @@ function evidence(f) {
     storm: 'The cut runs through a water stain. The mark beside it means spoilage.',
     load: 'The driver signed at the scales before setting off.',
     arrival: 'Both ends signed. The count includes ' + parcels + '.',
-    recall: 'Only the starting post signed. The cart came back. The driver returned ' +
-      parcels + ' straight to their owners, outside this count.',
+    recall: 'Only the starting post signed. ' + (f.private
+      ? ports[f.site] + ' returned ' + parcels + ' directly to ' + (f.private === 1 ? 'its owner' : 'their owners') + ', outside this count.'
+      : 'All returned goods went back on the shelves at ' + ports[f.site] + '.'),
   }[f.kind];
   return [first, after + second];
 }

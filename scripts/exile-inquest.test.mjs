@@ -112,6 +112,7 @@ test('public cargo excludes private parcels on both delivery and return. A copie
     act(w,p,'oda','copy');
     const hearing=see(w,p);
     assert.match(hearing.text,/2 private parcels/);
+    if(recall)assert.match(hearing.text,/Lambing Hill returned 2 private parcels directly to their owners/);
     assert.match(hearing.text,recall?/reads 15/:/reads 22/);
     const wrong=hearing.choices.find(c=>c.label.endsWith('7 in'));
     act(w,p,'mara',wrong.key);

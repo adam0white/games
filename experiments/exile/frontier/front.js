@@ -1,11 +1,20 @@
-import { DIFFICULTIES } from './mechanics.js';
+import { DIFFICULTIES, peaceful } from './mechanics.js';
+import { atSea } from './tidewater.js';
+import { PLACES, hallAt, siteAt } from './valley.js';
+import { currentGoal } from './wayfinding.js';
+import { gone } from './absence.js';
+import { itinerary } from './roadbook.js';
+import { routeTime } from './journey.js';
 import { TRAVELLERS, CLOTH, STYLES } from './simulation.js';
 import { shapes, traits, featureKeys, featuresOf, eyeShades } from './faces.js';
 import { skins, hairs } from './art/index.js';
 import { SLOTS } from './archive.js';
-import { button as btn, symbol, icon, key, esc } from './icons.js';
+import { button as btn, symbol, icon, esc } from './icons.js';
 import { LOOKS } from './land.js';
 import { CAMERAS, MAP_SCALES, BINDINGS } from './input.js';
+import { practiceView } from './lessons.js';
+import { illustrate } from './goods-art.js';
+import { screenButton } from './screen.js';
 import { musicOn } from '../../kit/audio.js';
 export const opt=(value,name,extra={})=>btn('setting',esc(name),{...extra,value});
 export const pair=(label,control)=>'<div class="pair"><b>'+label+'</b><div class="line">'+control+'</div></div>';
@@ -14,40 +23,63 @@ export function preferences(app){
   const set=app.settings;
   const row=(id,label,choices)=>pair(label,Object.entries(choices).map(([v,name])=>opt(id+'|'+v,name,{active:set.get(id)===v})).join(''));
   const yn={0:'Off',1:'On'};
-  return '<h3>Picture</h3>'+
-    (app.view?.atlas?row('mapScale','Map scale',MAP_SCALES):row('camera','Camera',CAMERAS))+row('look','Light',Object.fromEntries(Object.entries(LOOKS).map(([id,o])=>[id,o.name])))+
-    row('talkFrame','Conversation',{close:'Close',medium:'Medium'})+
-    (app.view?.atlas?'<p class="small">Live map · Drag to turn. Press C to change scale. Your household works in both the map and the 3D view.</p>':row('quality','Detail',{auto:'Automatic',full:'Full',light:'Light'}))+
+  return screenButton(app.touch)+'<h3>Picture</h3>'+
+    (app.view?.atlas?row('mapScale','Map scale',MAP_SCALES)+(app.slowDisplay?btn('retry3d','Try light 3D'):''):row('camera','Camera',CAMERAS))+row('look','Light',Object.fromEntries(Object.entries(LOOKS).map(([id,o])=>[id,o.name])))+
+    (app.view?.atlas?'':row('quality','Detail',{auto:'Auto',light:'Light',full:'Standard',high:'High'})+
+      row('talkFrame','Conversation',{close:'Close',medium:'Medium'}))+
     row('motion','Motion',{full:'Full',reduced:'Reduced'})+
     row('learning','Skills and inventions',{tree:'Tree',list:'List'})+
     row('scale','Text size',{1:'Regular','1.18':'Large'})+
     '<h3>Sound</h3>'+row('sound','Game sound',yn)+
+    pair('Pocket Picnic',btn('music',musicOn()?'Music on':'Music off',{active:musicOn(),icon:'sound'}))+
+    '<details class="guide" data-fold="advanced"><summary>Controls and audio</summary>'+
     row('stereo','Nearby sounds',{1:'Directional',0:'Centred'})+
-    pair('Music',btn('music',musicOn()?'Music on':'Music off',{active:musicOn(),icon:'sound'}))+
-    '<p class="small">The music switch also applies to the other Pocket Picnic games.</p>'+
-    '<h3>Controls</h3>'+row('gain','Look sensitivity',{'.65':'Gentle','1':'Normal','1.55':'Fast'})+
+    row('gain','Look sensitivity',{'.65':'Gentle','1':'Normal','1.55':'Fast'})+
     row('invert','Invert vertical look',yn)+row('follow','Align behind rider',yn)+
     row('warnings','Attack direction and timing',yn)+
     row('touch','Touch controls',{auto:'Automatic',on:'Always',off:'Never'})+
-    row('hints','Key hints',yn);
+    row('hints','Key hints',yn)+'</details>';
 }
-export function fieldGuide(){
-  return '<p class="lead">Walk to the fire. Talk to Mara. Choose what to keep from the wreck.</p>'+
-    '<h3>On a phone</h3><p>Slide your left thumb to walk. Push farther to run. Drag the landscape with your right thumb to look. Tap the named action to interact. Use the small arrow to cycle nearby actions.</p>'+
-    '<h3>On a keyboard</h3><dl class="controls">'+BINDINGS.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'+
-    '<h3>Finding the road</h3><p>Choose a place on the map. Set bearing points straight there. Follow road marks the next stretch of road and favours a crossing your horse can use. A red route requires a swim. Steer around trees and buildings. Press R to look at the marker. Press H to call your horse, then G to mount. With directional sound, listen for hooves on your left or right as it comes.</p>'+
-    '<h3>Making a home</h3><p>Gather pale barley, small grey rocks and timber. A standing tree leaves a stump until the next growth. Bake in Craft. Build works at a settlement. The first house makes resting cheaper. In a hard winter, a cloak buys time on the mountain.</p>'+
-    '<h3>On Lambing Hill</h3><p>In the first generation, choose Personal when you talk to Oda. Look for the lamb with blue wool tied round her ear. Dismount and stand still by the cottage. When she reaches you, walk a few steps toward the fold. Your name for her stays private.</p>'+
-    '<h3>On the water</h3><p>Look for ripples near a bank. Cast, wait until the float dips and reel. After dark, watch for fireflies. When the prompt says Cast into the run, trout bite sooner and you have 2.8 seconds to reel.</p>'+
-    '<p>Wade through the northern or southern ford, repair the bridge or build a boat. Swimming spends stamina.</p>'+
-    '<h3>Travelling workshops</h3><p>The green diamonds on the map are craftspeople with goods to sell. Find them through Craft. Meet one before the last 28 m of a journey, stay within 12 m for the distance shown and reach the next stall together. Your household keeps the pattern. You can part company or try another day.</p>'+
-    '<h3>Friends</h3><p>In a party you share markets, inventions, buildings and challenges. Your choices, equipment and relationships are your own. Every online player must opt in to rest or start a challenge.</p>'+
-    '<h3>The Straits</h3><p>Find Long Quay on the map and take the free packet to South Roads. Five islands keep different accounts of the Tern. Ask Maud for the roll or set out on your own. At each striped pier you can take a boat, join a crew, buy supplies or accept sealed freight. A household keeps its crate and its papers through a change of heir.</p>'+
-    '<p>Hold forward to set sail. Turn with left and right. Looking around leaves the helm steady. Pull back to slow down, then reverse. Release the controls to stop. The blue arrow shows which way the wind blows. Keep clear of pale shoals. At a pier, use Interact to land. Open Sailing orders for help, crew transfers or a tow back to the last port.</p>'+
-    '<h3>In a fight</h3><p>Watch for an amber arc. Raise your guard just before the blow to parry. Strike again while your opponent recovers. A third stroke hits harder. Watch your stamina. Equip a bow to fight at range. You can only hit another player during a bout you both accept.</p>'+
-    '<p>Watch the direction and time at the right. Face the attacker before you block. A captain opens with two swings. Parry the first to interrupt the second. When the shield comes up, circle behind or use an axe or hammer to break the guard.</p>'+
-    '<p>At Greywood, stand between the torch and the grain cart. Face the bearer and block as the torch descends. Your free arm carries a shield unless you wield a bow, pick or hammer. A roll with the Shield wall talent can put out a fire.</p>'+
-    '<h3>If you fall</h3><p>A companion can help you up. Otherwise you return to camp after nine seconds, paying a fraction of your coins for the trip. Your gear stays with you.</p>';
+// Give the next control the player needs. Opening Help or its map preview
+// cannot move the player, set a route or spend a fare.
+function nextStep(app){
+  const {w,p,touch,panel}=app;
+  const line=(title,detail,action='')=>'<p class="lead">'+esc(title)+'</p><p>'+esc(detail)+'</p>'+action;
+  if((!panel||!p.story.opening&&siteAt(p)==='camp'&&!app.pin&&!w.trial)&&(!w||!gone(w,'mara'))){
+    return line('Meet Mara by the fire.',touch?'Left thumb to walk. Drag right to look. Tap Talk at the fire.':
+      'Walk with W A S D. Drag to look. Press E at the fire.');
+  }
+  const link=(page,name,icon)=>btn('panel',name,{value:page,icon});
+  if(hallAt(p.x))return line('Find the way out','Choose Path outside on the floor plan. Follow the red line.',
+    link('map','Floor plan','map'));
+  if(atSea(p.x)){
+    if(p.aboard&&p.id!==p.aboard)return line('Help the crew',touch?'Push forward to row.':'Hold W to row.',
+      link('crew','Sailing orders','sail'));
+    return line('The Straits',p.aboard?'Hold forward to sail. Slow down at a striped pier.':
+      'Choose an island on the chart. Find a boat at the striped pier.',link('map','Sea chart','map'));
+  }
+  const goal=currentGoal(w,p,app.pin,app.roomMark),site=goal?.site;
+  if(goal?.record&&siteAt(p)===site)return line(goal.text,touch?
+    'Walk to the diamond. Tap “Read the record”.':'Walk to the diamond. Press E when “Read the record” appears.');
+  const route=itinerary(w,p,site);
+  if(route)return line('Reach '+PLACES[site].name,'Route · '+routeTime(p,route.meters)+
+    (route.water?.swim?' · Dismount to swim.':''),btn('place','See route',{value:site,icon:'map'}));
+  if(goal)return line(goal.title,goal.text);
+  return line('Choose a direction','Look for work or a neighbour who needs a hand.',link('outlook','Read the news','clock'));
+}
+
+export function fieldGuide(app){
+  if(app.lesson)return practiceView(app.lesson);
+  const calm=app.panel&&peaceful(app.w);
+  const controls='<dl class="controls">'+BINDINGS.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>';
+  const fold=(name,body)=>'<details class="guide"><summary>'+name+'</summary>'+body+'</details>';
+  return nextStep(app)+
+    '<div class="kicker">Practise · Separate valley</div>'+practiceView()+
+    fold('Controls','<p>On touchscreens, push farther to run. Use the arrow beside an action to cycle.</p>'+controls)+
+    fold('Roads and rivers','<p>Pick a place on the map. Follow road finds a crossing. Red means a swim.</p>'+
+      '<p>At Long Quay take the free packet to South Roads. At the wheel, hold forward to sail and release to stop. Land at a striped pier.</p>')+
+    (calm?'':fold('Guard and recover','<p>Face the amber arc. Guard just before the blow, then strike. If you fall, a companion can help you up. After nine seconds you return to camp with your gear and fewer crowns.</p>'))+
+    fold('Multiplayer','<p>Up to six people share markets, inventions and buildings. Everyone online must agree to rest or start a challenge.'+(calm?'':' Duels require both players.')+'</p>');
 }
 const subtitle='<div class="subtitle"><i></i>The Medieval Hunt<i></i></div>';
 const logo='<div class="logo"><img src="./frontier/mark.svg" alt=""><h1>EXILE</h1>'+subtitle+'</div>';
@@ -124,8 +156,10 @@ export function front(app){
       html=heading('Households')+'<p>Each household keeps a separate save on this device.</p>'+
         SLOTS.map(n=>{
           const s=saved.find(q=>q.slot===n);
-          return s?'<div class="slot">'+choice('continue',slotLine(s),'home',n,false,'<small>Household '+n+' · Generation '+s.generation+(s.backup?' · Backup':'')+'</small>')+
-            btn('overwrite','Replace…',{value:n,css:'faint'})+'</div>':
+          return s?'<div class="slot">'+choice('continue',slotLine(s),'home',n,false,'<small>Household '+n+
+            (s.generation>1?' · Generation '+s.generation:'')+(!s.full?' · Early edition':'')+(s.backup?' · Backup':'')+'</small>')+
+            '<div class="slotFiles">'+btn('exportSlot','Export',{value:n,title:'Export household '+n})+
+            btn('overwrite','Replace…',{value:n,css:'faint',title:'Replace household '+n})+'</div></div>':
             choice('new','Empty household '+n,'plus',n);
         }).join('')+choice('import','Import household','book')+
         '<input hidden type="file" accept=".json,application/json" id="householdFile">';
@@ -160,19 +194,21 @@ export function front(app){
         '<p class="small">Enter the ten characters from your host. If this browser already has a seat, you’ll return as your saved traveller, including their face.</p>';
       break;
     case 'options':html=heading('Options')+preferences(app);break;
-    case 'help':html=heading('Field guide')+fieldGuide();break;
+    case 'help':html=heading('How to play')+fieldGuide(app);break;
     default:
       html=logo+'<div class="primary">'+
         (last?choice('continue','Continue','go',last.slot,true,'<small>'+slotLine(last)+'</small>'):'')+
         (open?choice('new',last?'New household':'Begin your exile','fire',open,!last):'')+
         (!window.PORTAL?choice('title','Play with friends','party','party'):'')+
         choice('title','Households','home','slots')+'</div>'+
-        '<div class="homeTools">'+btn('title','Options',{value:'options',icon:'settings'})+btn('title','Field guide',{value:'help',icon:'book'})+'</div>'+
-        (!window.PORTAL?'<a class="convoy" href="./convoy.html">'+icon('gate',17)+'<span>Original campaign</span>'+icon('next',12)+'</a>':'');
+        '<div class="homeTools">'+btn('title','Options',{value:'options',icon:'settings'})+btn('title','How to play',{value:'help',icon:'book'})+'</div>'+screenButton(app.touch,true);
       caption=deck('Greywood Camp',app.view?.atlas?'Alder Valley · Live map':'Alder Valley','compass');
   }
   const start=document.getElementById('startPanel');
+  const keepAdvanced=t.step==='options'&&start.querySelector('details[open][data-fold=advanced]');
   start.innerHTML=html;
+  if(keepAdvanced)start.querySelector('[data-fold=advanced]').open=true;
+  if(t.step==='help')illustrate(start);
   document.getElementById('turns').innerHTML=t.step==='origin'?
     symbol('turn','back','Turn traveller left','left')+
     btn('turn',t.detail?'Outfit':'Face',{icon:'eye',value:'focus',title:t.detail?'See the outfit':'See the face'})+

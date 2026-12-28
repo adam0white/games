@@ -77,30 +77,42 @@ export function flyBrand(w,s,party){
 
 // A bearing, impact time and response come from the same intent as damage.
 // When the player is safely outside a sweep, keeping that distance is enough.
+export const ARROW_STEPS=3,ARROW_RADIUS=.58;
+// First possible contact with a stationary body. Rounding to the instant
+// an arrow reaches the centre can put the warning a tick behind the hit.
+function arrowArrival(s,p){
+  const dx=p.x-s.x,dz=p.z-s.z,n=s.dx*s.dx+s.dz*s.dz;
+  if(!n)return null;
+  const ahead=(dx*s.dx+dz*s.dz)/n;
+  if(ahead<=0)return null;
+  const chord=ARROW_RADIUS**2-(dx-s.dx*ahead)**2-(dz-s.dz*ahead)**2;
+  if(chord<0)return null;
+  const half=Math.sqrt(chord/n);
+  const first=Math.max(1,Math.ceil((ahead-half)*ARROW_STEPS));
+  return first/ARROW_STEPS<=ahead+half?Math.ceil(first/ARROW_STEPS):null;
+}
 export function warning(w,p){
   if(p.health<=0)return null;
-  let best=null;
-  function note(from,at,title,facing=true){
-    if(at<w.tick||best&&at>=best.at)return;
-    const yaw=bearing(p,from);
-    best={title,at,yaw,facing,covered:facing&&guarding(p,yaw)};
+  let best=null,impact=0;
+  function note(yaw,at,title,facing=true,windup,damage=windup?.attack?.damage||0){
+    // If both arrive together, show and sound the heavier strike once.
+    if(at<w.tick||best&&(at>best.at||at===best.at&&damage<=impact))return;
+    impact=damage;
+    best={title,at,yaw,facing,covered:facing&&guarding(p,yaw),actor:windup?.id,kind:windup?.kind};
   }
   for(const s of w.shots)if(s.brand&&distance(s,p)<16){
-    const toward={x:s.x-2*s.dx,z:s.z-2*s.dz};
-    note(toward,s.until,carriesShield(hand(p).kind)?'Catch the torch':'Switch to a shield',carriesShield(hand(p).kind));
+    const shield=carriesShield(hand(p).kind);
+    note(s.yaw+Math.PI,s.until,shield?'Catch the torch':'Switch to a shield',shield);
   }
   for(const s of w.shots)if(s.hostile&&!s.brand){
-    const dx=p.x-s.x,dz=p.z-s.z,n=s.dx*s.dx+s.dz*s.dz;
-    if(!n)continue;
-    const ahead=(dx*s.dx+dz*s.dz)/n;
-    const at=w.tick+Math.ceil(ahead);
-    if(ahead>0&&at<=s.until&&Math.hypot(dx-s.dx*ahead,dz-s.dz*ahead)<.75)note(s,at,'Arrow');
+    const ticks=arrowArrival(s,p);
+    if(ticks&&w.tick+ticks<=s.until)note(s.yaw+Math.PI,w.tick+ticks,'Arrow',true,null,s.damage);
   }
   for(const e of w.enemies){
     const a=e.attack;
     if(!a||e.health<=0||distance(e,p)>26)continue;
-    if(e.brand)note(e,a.at,'Torch at the cart',false);
-    else if(a.target===p.id)note(e,a.at,e.returning?'Backswing':e.paired?'Two swings':e.kind==='archer'?'Drawing bow':'Strike');
+    if(e.brand)note(bearing(p,e),a.at,'Torch at the cart',false,e);
+    else if(a.target===p.id)note(bearing(p,e),a.at,e.returning?'Backswing':e.paired?'Two swings':e.kind==='archer'?'Drawing bow':'Strike',true,e);
   }
   return best;
 }

@@ -1,0 +1,146 @@
+import { HZ, busy, intent, moveHero } from './mechanics.js';
+import { blocked, deltaAngle, depth } from './valley.js';
+
+// Keep at most one movement batch in flight. A slow frame cannot queue
+// minutes of walking, and changing tab or opening the journal stops time.
+export class Household {
+  constructor(handlers){
+    this.receive=handlers;
+    this.requests=new Map();
+    this.worker=new Worker('./hf/solo.js',{type:'module',name:'Alder household'});
+    this.seq=0;
+    this.elapsed=0;
+    this.closed=false;
+    this.worker.onerror=()=>this.fail(this.live?'Reopen your last saved day.':'Could not start the household. Try again.');
+    this.worker.onmessageerror=()=>this.fail('Reopen your last saved day.');
+    this.worker.onmessage=({data})=>{
+      if(this.closed)return;
+      if(data.type==='progress'){
+        this.receive.progress(data.label+' · '+data.percent+'%');
+        return;
+      }
+      const request=this.requests.get(data.id);
+      if(!request)return;
+      this.requests.delete(data.id);
+      if(data.error){
+        request.reject(Error(data.error));
+        if(data.failed)this.fail(data.error);
+        else request.onSettled?.();
+        return;
+      }
+      if(data.head||data.problem)this.receive.saved(data.head,data.problem);
+      if(data.world&&this.live)this.receive.update(data.world);
+      request.resolve(data);
+      request.onSettled?.();
+    };
+  }
+  // A stalled module download must never queue a write to a selected slot.
+  // Only the initial handshake has a deadline. Replay and writes can take longer.
+  async start(){
+    const timer=setTimeout(()=>this.fail('Opening the household took too long. Try again.'),20000);
+    try{
+      const message=await this.request('ready');
+      if(!message.ready)throw Error('Reload Exile to open this household.');
+      this.ready=true;
+      this.receive.ready?.();
+    }finally{clearTimeout(timer);}
+  }
+  ask(type,data){
+    if(this.ready)return this.request(type,data);
+    this.starting??=this.start();
+    return this.starting.then(()=>this.request(type,data));
+  }
+  request(type,data){
+    if(this.closed)return Promise.reject(Error('Reopen your household.'));
+    return new Promise((resolve,reject)=>{
+      const id=++this.seq;
+      this.requests.set(id,{type,resolve,reject});
+      this.worker.postMessage({id,type,data});
+    });
+  }
+  async open(options,committing){
+    let result=await this.ask('open',options);
+    if(result.prepared){
+      committing();
+      result=await this.ask('commit');
+    }
+    this.live=true;
+    return result;
+  }
+  async act(action){
+    this.clearMotion();
+    try{return (await this.ask('act',action)).result;}
+    catch{return {ok:false,message:'Reopen your household.'};}
+    finally{this.receive.progress('');}
+  }
+  step(input,dt){
+    if(this.closed)return;
+    this.input=dt>0?intent(input):null;
+    this.elapsed=Math.min(this.elapsed+dt,.25);
+    if(this.moving||this.elapsed<1/HZ)return;
+    const n=Math.min(5,Math.floor(this.elapsed*HZ));
+    this.elapsed-=n/HZ;
+    this.moving={n,controls:this.input};
+    this.ask('advance',{n,controls:input}).catch(()=>{}).finally(()=>{this.moving=null;});
+  }
+  // Commands run in order. The newest panel supersedes earlier ones, and
+  // a file write alone cannot change the world it will show.
+  afterUpdate(draw){
+    let last;
+    for(const r of this.requests.values())if(r.type==='advance'||r.type==='act')last=r;
+    if(last)last.onSettled=draw;
+    else draw();
+  }
+  clearMotion(){
+    // The Worker still owns any command already sent.
+    this.input=null;
+    if(this.moving)this.moving.hidden=true;
+  }
+  // Render only. Cover the batch already sent, then at most one partial
+  // step of current input. Always start from the last accepted position.
+  local(w,p){
+    const input=this.input,sent=this.moving,prior=sent?.controls;
+    if(!this.live||this.closed||!input||sent?.hidden||!p.health||busy(w,p)||
+      p.work||p.attack||p.swimming||p.sailing||p.aboard||
+      input.block||input.aim||prior?.block||prior?.aim)return p;
+    if(!(input.x||input.z||prior?.x||prior?.z))return p;
+    const q={...p,horse:{...p.horse}};
+    if(prior)for(let i=0;i<sent.n;i++)moveHero(w,q,prior);
+    const fraction=Math.min(1,this.elapsed*HZ);
+    if(fraction>0&&(input.x||input.z)){
+      const {x,z,yaw}=q;
+      moveHero(w,q,input);
+      q.x=x+(q.x-x)*fraction;
+      q.z=z+(q.z-z)*fraction;
+      q.yaw=yaw+deltaAngle(yaw,q.yaw)*fraction;
+    }
+    if(q.swimming||q.mounted!==p.mounted||depth(w,q.x,q.z)>.84||
+      blocked(w,q.x,q.z,p.mounted?.57:.34))return p;
+    return {...p,x:q.x,z:q.z,yaw:q.yaw,speed:q.speed};
+  }
+  save(){
+    // A request posted after the last save may change the world. A following
+    // Save & quit must wait for a write that includes it.
+    if(this.saving?.id===this.seq)return this.saving.result;
+    const result=this.ask('save').then(data=>!data.problem,()=>false);
+    this.saving={id:this.seq,result};
+    result.finally(()=>{if(this.saving?.result===result)this.saving=null;});
+    return result;
+  }
+  async export(){
+    const {file}=await this.ask('export');
+    return new Blob([file],{type:'application/json'});
+  }
+  fail(reason){
+    if(this.closed)return;
+    this.close(reason);
+    if(this.live)this.receive.failed(reason);
+  }
+  close(reason='Household closed.'){
+    this.closed=true;
+    this.clearMotion();
+    this.worker.terminate();
+    for(const request of this.requests.values())request.reject(Error(reason));
+    this.requests.clear();
+  }
+}

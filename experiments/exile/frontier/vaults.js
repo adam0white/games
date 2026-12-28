@@ -1,6 +1,8 @@
 // A changing floor plan, a shared rescue and a record each traveller can keep.
 // The party can sound the bells together. Nobody has to go through the den.
 import { fnv1a, mulberry32 } from '../../kit/seed.js';
+import { onDuty, rescued } from './attendance.js';
+import { gone, unavailable } from './absence.js';
 import { ORBS } from './orbs.js';
 import { plan } from './interior.js';
 import { DOORS, OFFSETS, stationPoint, hallAt, distance, findSpace, bearing } from './valley.js';
@@ -20,6 +22,7 @@ const MARKS={switch1:'Bell',switch2:'Wheel',switch3:'Reed'};
 const names={rest:'Fire',worker:'Refuge',ore1:'Iron',ore2:'Iron',crystal:'Glass',relic:'Archive',den:'Den',
   storage:'Chest',craft:'Kitchen',exit:'Exit',...MARKS};
 export const markName=id=>names[id]||'';
+export const lostWorker=(w,site)=>gone(w,site==='mine'?'ferrin':site==='ruins'?'sedge':null);
 export function newHalls(){
   return Object.fromEntries(['mine','ruins'].map(id=>[id,{lit:[],rescued:false,returns:{}}]));
 }
@@ -60,6 +63,9 @@ export function activeStations(w,p,site){
   const h=w.halls[site];
   if(!h)return {};
   const active={worker:h.rescued,relic:p.artifacts.includes(site)};
+  if(!h.rescued&&lostWorker(w,site))active.empty=active.worker=true;
+  const duty=!active.worker&&onDuty(w,site==='mine'?'ferrin':'sedge');
+  if(duty)active.workerPose=duty.task==='signal'||duty.task==='fish'?duty.task:duty.action;
   for(const id of h.lit)active[id]=true;
   for(const [id,day] of Object.entries(h.returns))if(day>w.day)active[id]=true;
   return active;
@@ -70,10 +76,10 @@ export function hallGoal(w,p,marker){
   const find=id=>stations.find(q=>q.id===id);
   const step=(at,text)=>({point:stationPoint(site,at||exit),title:hall.subtitle,text,indoor:true});
   if(marker==='exit')return step(exit,'Back to the valley');
-  if(find(marker))return step(find(marker),markName(marker));
+  if(find(marker))return step(find(marker),marker==='worker'&&lostWorker(w,site)?'Empty refuge':markName(marker));
   if(site==='inn')return step(find('rest'),'A bed, a hearth and your family chest');
   const h=w.halls[site];
-  if(!h.rescued)return step(find('worker'),'Find '+hall.person+' in the refuge');
+  if(!h.rescued&&!lostWorker(w,site))return step(find('worker'),'Find '+hall.person+' in the refuge');
   const next=peal(w.seed,site)[h.lit.length];
   if(next)return step(find(next),'Sound '+MARKS[next]+' · '+(h.lit.length+1)+' of '+peal(w.seed,site).length);
   if(!p.artifacts.includes(site))return step(find('relic'),'Read the record in the far chamber');
@@ -102,9 +108,9 @@ export function hallActions(w,p,add){
       case 'switch':station('Sound the '+MARKS[q.id].toLowerCase());break;
       case 'relic':station('Read the record');break;
       case 'worker':
-        if(p.bag.bread)station('Share bread with '+HALLS[site].person,'bread');
-        if(p.bag.salve)station('Dress '+HALLS[site].person+'’s wounds','salve');
-        station('Show '+HALLS[site].person+' the way out','guide');
+        if(p.bag.bread)station('Give '+HALLS[site].person+' 1 flatbread','bread');
+        if(p.bag.salve)station('Treat '+HALLS[site].person+' · 1 salve','salve');
+        station('Guide '+HALLS[site].person+' out · 32 stamina','guide');
         break;
     }
   }
@@ -116,6 +122,7 @@ export function workStation(w,p,id,method){
   if(!h||!nearStation(w.seed,p,id))return fail('Move closer first.');
   const q=plan(w.seed,site).stations.find(s=>s.id===id);
   const active=activeStations(w,p,site);
+  if(id==='worker'&&active.empty)return fail(hall.person+' died in the refuge. The archive is still here.');
   if(!q||active[id])return fail('Someone has already seen to that.');
   let message='',sound='idea',motion='kneel',duration=.87;
   switch(q.kind){
@@ -148,9 +155,11 @@ export function workStation(w,p,id,method){
         p.stamina-=32;duration=2.35;
       }
       h.rescued=true;h.method=method;
-      // A freed worker contributes one extra local supply at every dawn.
+      rescued(w,site);
       p.stats.rescue++;gain(p,method==='guide'?12:18,'care');
-      message=hall.person+' · “'+hall.words+'”';sound='talk';
+      const quiet=unavailable(w,site==='mine'?'ferrin':'sedge');
+      message=quiet?'You helped '+hall.person+' out of the refuge.':hall.person+' · “'+hall.words+'”';
+      sound=quiet?'idea':'talk';
       break;
     }
     case 'relic':{

@@ -40,7 +40,7 @@ const pins={
   Wil:[[0,4,3,3,4,0,3,-3,0,-4,-3,-3,-4,0,-3,3,0,4],[-1,1,1,-1],[-1,-1,1,1]],
   Tobin:[[-3,2,0,4,3,2,-3,2,-2,-3,2,-3,3,2],[0,1,-1,-1,0,-2,1,-1,0,1]],
 
-  Sefa:[[-3,3,1,3,3,1,3,-3,-3,-3,-3,3],[1,3,1,1,3,1],[-2,0,1,0],[-2,-1,1,-1]],
+  Safiye:[[-3,3,1,3,3,1,3,-3,-3,-3,-3,3],[1,3,1,1,3,1],[-2,0,1,0],[-2,-1,1,-1]],
   Cora:[[-4,-1,-3,0,-2,0,-1,1,1,1,2,0,3,0,4,-1,3,-2,-3,-2,-4,-1],[-2,1,-2,2,0,3,2,2,2,1],[0,4,0,3]],
   Ava:[[-3,3,3,3,3,-2,-3,-2,-3,3],[-2,-1,1,2],[0,-1,2,1],[0,-2,0,-4]],
   Alma:[[0,4,-3,1,-1,1,-4,-2,4,-2,1,1,3,1,0,4],[0,-4,0,1]],
@@ -104,13 +104,11 @@ export function personal(p,opts){
 
 export function brooch(g,p,metal){
   const {enamel,lines}=p.pin;
-  const centre=p.style==='long'||p.style==='braid'&&p.hat==='hat'||p.role==='smith'||p.role==='miller';
-  const x=centre?0:.124*p.build,y=centre?1.414:1.451,z=centre?.148:.097;
-  g.oval(metal,x,y,z,.046,.046,.021,12,5);
+  g.oval(metal,0,0,0,.046,.046,.021,12,5);
   const disk=[];
   for(let k=0;k<12;k++){
     const a=TAU*k/12;
-    disk.push([x+.035*Math.cos(a),y+.035*Math.sin(a),z+.021,1+.22*Math.sin(a)]);
+    disk.push([.035*Math.cos(a),.035*Math.sin(a),.021,1+.22*Math.sin(a)]);
   }
   g.face(tint(enamel,.52),disk);
   g.detail(()=>{
@@ -118,8 +116,8 @@ export function brooch(g,p,metal){
     for(const path of lines){
       for(let i=2;i<path.length;i+=2){
         const dx=path[i]-path[i-2],dy=path[i+1]-path[i-1],r=.0034/Math.hypot(dx,dy);
-        const edge=(j,s)=>[x+.0063*path[j]+r*(s*dy+(j===i?dx:-dx)*.54),
-          y+.0063*path[j+1]+r*(-s*dx+(j===i?dy:-dy)*.54),z+.022];
+        const edge=(j,s)=>[.0063*path[j]+r*(s*dy+(j===i?dx:-dx)*.54),
+          .0063*path[j+1]+r*(-s*dx+(j===i?dy:-dy)*.54),.022];
         g.face(inlay,[edge(i-2,1),edge(i,1),edge(i,-1),edge(i-2,-1)]);
       }
     }

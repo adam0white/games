@@ -1,5 +1,5 @@
 import { cast, person, SITES, successor, YEARS } from './people.js';
-import { canInvite, recollection, tableCard } from './table.js';
+import { canInvite, closeTable, recollection, tableCard } from './table.js';
 import { option, topic } from './scenes.js';
 
 // A conversation has a consequence, not a price. Money, levels, gifts and civic rank
@@ -321,7 +321,7 @@ export function favour(s, c, id) {
 
 const relations = {
   known: 'Acquaintance', friend: 'Friend', declined: 'Friend', closed: 'Friend',
-  courting: 'Courting', married: 'Married', parted: 'Separated',
+  courting: 'Courting', married: 'Married', widowed: 'Late spouse', parted: 'Separated',
 };
 
 export function kin(s, id) {
@@ -343,6 +343,33 @@ function close(s, id, day, state) {
   s.ties[id].day = day;
   s.court = null;
   s.partner = null;
+}
+
+// Keep a nomination both parents made, but withdraw a pending signature.
+// No appointment after this point can claim the deceased person's consent.
+export function bereave(s, id, day) {
+  const pending = s.invitations?.[id];
+  if (pending && pending.choice === undefined) delete s.invitations[id];
+  const expired = closeTable(s, id);
+  if (s.court !== id && s.partner !== id) {
+    if (expired || s.table?.post === id && s.handover) {
+      s.handover = false;
+      s.turn++;
+    }
+    return;
+  }
+  const married = s.partner === id, name = person(s, id).name;
+  close(s, id, day, married ? 'widowed' : 'closed');
+  const joint = married && s.heir?.family;
+  if (joint) s.heir.parent = id;
+  s.handover = false;
+  s.turn++;
+  s.day = day;
+  s.history.unshift({ npc: 'home', generation: s.generation, day, title: 'In memory of ' + name, speaker: 'Household',
+    text: name + ' died on day ' + day + '. ' + (joint ?
+      'You both named ' + s.heir.name + '. The offer stands. Review it at the chest when you’re ready.' :
+      married ? 'You keep the house and everything in it.' : 'You had been courting.') });
+  if (s.history.length > 24) s.history.length = 24;
 }
 
 export function personal(s, c, id) {
@@ -377,7 +404,7 @@ export function personal(s, c, id) {
     if (day <= t.day) return scene('date', 'An evening together', v.yes + ' Let’s talk again another day.');
     return scene('proposal', 'A proposal', v.proposal, [
       option('yes', 'Yes, marry ' + name, 'You each keep your own work and home.',
-        v.vow, { xp: 0, apply: a => { close(a, id, day, 'married'); a.partner = id; } }),
+        v.vow, { xp: 0, disabled: s.heir?.parent ? 'Reopen the family nomination at the household chest first.' : '', apply: a => { close(a, id, day, 'married'); a.partner = id; } }),
       option('no', 'Stay friends', 'End the courtship.',
         '“Thank you for telling me.” You agree to stay friends.', { xp: 0, apply: a => close(a, id, day, 'closed') }),
     ]);
@@ -396,10 +423,10 @@ export function relationship(s, c) {
   return topic('relationship', spouse ? 'separate' : 'withdraw', 'home', name, name + ' and you',
     spouse ? v.home : 'You’re courting ' + name + '. Either of you can end it.',
     [option('leave', spouse ? 'Part by agreement' : 'End the courtship',
-      (s.heir?.family ? 'This cancels the family nomination. ' : 'Keep your property. ') + 'No more proposals from ' + name + '.',
+      (s.heir?.family && !s.heir.parent ? 'This cancels the family nomination. ' : 'Keep your property. ') + 'No more proposals from ' + name + '.',
       'You and ' + name + ' agree to live separately. You still work together in the valley.', { xp: 0, apply: a => {
         close(a, id, c.day, spouse ? 'parted' : 'closed');
-        if (a.heir?.family) { a.heir = null; a.handover = false; }
+        if (a.heir?.family && !a.heir.parent) { a.heir = null; a.handover = false; }
       } })]);
 }
 
@@ -407,7 +434,7 @@ function hint(s, p, t) {
   if (!s.opening) return 'Help Mara with the cart first.';
   if (s.generation === 1) {
     if (p.id === 'varric' && !s.endings.crown) return 'Settle the charge at Stonemere Keep before you speak as family.';
-    if (p.id === 'sefa' && !s.decisions.testimony) return 'Help Sefa leave the grille at Toll Fort first.';
+    if (p.id === 'sefa' && !s.decisions.testimony) return 'Help Safiye leave the grille at Toll Fort first.';
   }
   if (!t) return 'Choose Personal at ' + SITES[p.site] + '. Visit on a second day to become friends.';
   if (t.state === 'known') return 'Come back on day ' + (t.day + 1) + ' or later for a second conversation.';

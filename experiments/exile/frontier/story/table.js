@@ -235,6 +235,7 @@ function memory(s, g) {
     sell: next.name + ' bought our half. ' + r.alone,
     share: next.name + ' and ' + g.heir + ' agreed to new terms. ' + r.scene,
     leave: g.heir + ' gave up our half to ' + next.name + '. ' + r.alone,
+    closed: 'The post closed. Nobody took on the agreement.',
     lapse: 'The agreement ran out. ' + next.name + ' took over. ' + r.alone,
   }[t.outcome];
   return g.name + ' and ' + old.name + ' left us ' + r.object + '. ' + action +
@@ -317,15 +318,26 @@ export function tableEntry(s, c) {
   return { id: 'table', campaign: 'The Long Table', optional: true, done: false, ...card };
 }
 
-export function tableNotice(s) {
+// Existing work keeps its promised benefit through this generation.
+// A renewal requires the new hand. Never sign for a closed post.
+export function closeTable(s, id) {
+  const t = active(s);
+  if (t?.post !== id || t.outcome) return false;
+  t.outcome = 'closed';
+  return true;
+}
+
+export function tableNotice(s, c) {
+  if (s.table && c.deceased.includes(s.table.post)) return ' The post closed. Its agreement ends at handover.';
   if (s.table) return ' ' + person(s, s.table.post).name + ' will ask your heir to consider fresh terms.';
   const t = active(s);
   return t && !t.outcome ? ' The unsigned agreement at the Long table expires. No payment.' : '';
 }
 
-export function passTable(s) {
+export function passTable(s, c) {
   const t = active(s);
   if (t && !t.outcome) t.outcome = 'lapse';
+  if (s.table && c.deceased.includes(s.table.post)) s.table.outcome = 'closed';
   const row = s.table ? { table: s.table } : {};
   s.table = null;
   return row;
@@ -395,7 +407,7 @@ function validTerms(t, day) {
     nat(t.day) && t.day >= 2 && t.day <= day && ['', 'joint', 'private'].includes(t.route) &&
     nat(t.mark) && (t.route === 'joint' || t.mark === 0) &&
     (t.given === false || t.given === true && ['keep','share'].includes(t.outcome)) &&
-    ['', 'leave', 'lapse', 'sell', 'keep', 'share'].includes(t.outcome);
+    ['', 'leave', 'lapse', 'sell', 'keep', 'share', 'closed'].includes(t.outcome);
 }
 
 export function validTable(s, stats) {

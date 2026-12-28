@@ -1,5 +1,8 @@
 // One stroke width, round joins, no Unicode pictographs or remote fonts.
 const paths={
+ landscape:'M4 6h16q2 0 2 2v8q0 2-2 2H4q-2 0-2-2V8q0-2 2-2ZM18.5 10v4M6 15l4-5 4 5Z',
+ icons:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ list:'M4 5h1M4 12h1M4 19h1M9 5h12M9 12h12M9 19h12',
  sail:'M12 3 3 14h9zM15 6v8h6zM2 17l3 4h13l4-4ZM12 2v15',
  anchor:'M14.5 4.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M12 7v15M7 10h10M2 14q1 6 10 8 9-2 10-8m-20 4v-4l4 2m12 0 4-2v4',
  pack:'M5 9a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v9a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M5 10q7 3 14 0M12 10v4M8 21v-5h8v5',
@@ -42,6 +45,8 @@ const paths={
  save:'M4 3h13l4 4v14H3V3Zm3 0v7h9V3m-8 18v-7h8v7',
  copy:'M8 7h12v14H8zM4 16V3h11', link:'M9 8 13 4c5-5 12 2 7 7l-4 4M8 9l-4 4c-5 5 2 12 7 7l4-4m-7 0 8-8',
  sound:'m3 9 5 0 6-6v18l-6-6H3ZM17 7q5 5 0 10M20 4q6 8 0 16',
+ expand:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+ shrink:'M9 3v6H3m18 0h-6V3M3 15h6v6m6 0v-6h6',
  leave:'M13 3H3v18h10m-3-9h12l-4-4m0 8 4-4',
  talk:'M21 12a8 8 0 0 1-9 7l-8 2 1-5A8 8 0 0 1 4 7c5-7 17-4 17 5ZM8 11h.1m4 0h.1m4 0h.1',
 };

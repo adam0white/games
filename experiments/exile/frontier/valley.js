@@ -9,6 +9,7 @@ import { NEEDLE_BEACON, needleFloor, needleBlocked, needleReserved } from './nee
 import { plan, inside, height } from './interior.js';
 import { sizes } from './art/sizes.js';
 import { SITES, CAST } from './story/people.js';
+import { gone } from './absence.js';
 
 // Each interior has its own coordinate range. The same distance tests,
 // attack arcs and player positions apply on the ground and below it.
@@ -33,7 +34,7 @@ export const SPAWN={x:-39,z:27,yaw:0.85};
 const place=(id,x,z,elevation,radius,description,name=SITES[id])=>({id,name,x,z,elevation,radius,description});
 export const PLACES = {
   camp:place('camp',-34,23,3.25,18,'A stranded cart and seven sacks of grain.'),
-  crossing:place('crossing',-12,0,DECK,8,'Take the ferry, swim, or mend the span.'),
+  crossing:place('crossing',-12,0,DECK,8,'Swim, mend the bridge or ride north to King’s Ford.'),
   mill:place('mill',49,-27,5,17,'The millers buy timber. The paddocks grow barley.'),
   mine:place('mine',-111,-83,17,13,'Ore in the cut. A warm forge under the crags.'),
   fort:place('fort',31,-89,11,14,'The old toll road climbs to the keep.'),
@@ -43,11 +44,17 @@ export const PLACES = {
   summit:place('summit',-49,-145,40,7,'A beacon above the snow line.','Greyspine'),
   woods:place('woods',-126,123,6,9,'The hunters left their caches in the forest.','Darkwood'),
   ruins:place('ruins',133,8,13,9,'A signal tower older than the road.','Eastwatch'),
-  harbour:place('harbour',17,138,2.1,9,'Barges bring ore and take grain downriver.','Long Quay'),
+  harbour:place('harbour',17,138,2.1,9,'Free ferry to South Roads and back.','Long Quay'),
   hollow:place('hollow',-50,-44,7.4,10,'A sheltered break in the old stone road.','Fox Hollow'),
   falls:place('falls',-15,-112,3,6,'A steep ford and a cold, clear spring.','King’s Ford'),
 };
 export const SITES_LIST=Object.values(PLACES);
+export function placeNote(w,p,place){
+  if(place.id==='keep'&&gone(w,'varric'))return 'The old court overlooks the floodplain.';
+  if(place.id==='crossing'&&w.built.bridge)return 'The bridge is open to riders and walkers.';
+  if(place.id==='camp'&&p.story.opening)return w.built.house?'Market stall and longhouse. Store supplies indoors.':'Trade, craft and build at camp.';
+  return place.description;
+}
 export function nearestSite(pos) {
   let closest=PLACES.camp, d=Infinity;
   for(const p of SITES_LIST) {

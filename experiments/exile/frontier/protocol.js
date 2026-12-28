@@ -1,11 +1,14 @@
 // Wire state is an allow-list. A companion can see a worn sword and a horse,
 // but has no reason to receive a journal, family history, pack or a player's
 // relationships. Room credentials are never part of the world.
+import { trialDuration } from './challenges.js';
+import { HZ } from './mechanics.js';
+import { visitAfter, workTime } from './workdays.js';
 import { treatyView } from './story/treaty.js';
 import { equipped } from './progress.js';
-import { REVISION } from './simulation.js';
 export const ROOM_PATTERN=/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/;
-export const wireVersion=REVISION;
+// Messages and solo files evolve independently. Revision 10 adds night progress.
+export const wireVersion=10;
 const viewFields=['id','title','look','x','z','yaw','speed','online','wetness','health','block','swimming','sailing','climb','aboard',
  'mounted','horse','horseDue','motion','since','until','attack','duel','combo','protectedUntil','ready','hitAt','downUntil'];
 export function publicPlayer(q,viewer,tick=0){
@@ -37,13 +40,27 @@ function publicEvents(w,id){
   }
   return list;
 }
+function availability(w,id,publicPost){
+  const person=w.residents[id];
+  if(!person.holds)return {};
+  const result={},again=visitAfter(w,person);
+  if(again!==visitAfter(w,publicPost))result.callAgain=again;
+  if(id==='mara'||id==='ivo'){
+    const span=trialDuration(w,'ferry')*HZ;
+    if(workTime(w,person,w.tick,span,w.tick+span,true).next!==w.tick&&
+      workTime(w,publicPost,w.tick,span,w.tick+span,true).next===w.tick)result.cannotFerry=true;
+  }
+  return result;
+}
 export function project(w,id){
   const party=Object.fromEntries(Object.entries(w.players).map(([k,p])=>[k,publicPlayer(p,id,w.tick)]));
-  const residents=Object.fromEntries(Object.entries(w.residents).map(([k,r])=>[k,{...r,
+  const carriers=w.carriers.map(({roadDays,holds,...publicTrip})=>publicTrip);
+  const residents=Object.fromEntries(Object.entries(w.residents).map(([k,{holds,...r}])=>[k,{...r,
+    ...availability(w,k,r),
     life:{...r.life,encounters:r.life.encounters.filter(e=>e.other===id)},
     pressed:r.pressed.filter(x=>x===id),grants:r.grants.filter(x=>x===id)}]));
   const caravan={...w.caravan,consignments:w.caravan.consignments.filter(o=>o.id===id)};
-  return {...w,players:party,residents,caravan,treaty:treatyView(w,id),events:publicEvents(w,id)};
+  return {...w,players:party,residents,carriers,caravan,treaty:treatyView(w,id),events:publicEvents(w,id)};
 }
 // Movement must obey the same visibility rules as the full snapshot.
 // The socket layer makes sparse changes relative to its previous rows.

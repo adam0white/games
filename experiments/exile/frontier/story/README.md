@@ -5,7 +5,7 @@ The player owns a household. The room owns the valley. A player's laws change th
 Mara has already hauled the wreck ashore. The guild allows one salvage claim. Barley sends three
 sacks to the camp stall and four to the player. Repairing the cart gives free travel back to
 Greywood from another known place. Both choices point to Nell at the mill. The king’s case points
-to Sefa at the toll fort and gives an extra way to prove the order. Other campaigns stay open.
+to Safiye at the toll fort and gives an extra way to prove the order. Other campaigns stay open.
 Mara’s two personal visits remember this claim. Ivo remembers whether the player has already seen
 the dents in the bell. See `scripts/exile-story.test.mjs`.
 
@@ -32,6 +32,38 @@ The assembly counts work, so the player can stop at any time. One gather (includ
 After helping Mara, ask the shepherd about **Jays**. The shepherd describes two forked oaks and how to guard a forgotten acorn. Supply `context.orchard` with counts of `guarded` acorns, `saplings` and `trees` across the two groves. The advice reflects the room’s growth. Reading it changes no counters and adds no journal entry.
 
 Run `node --test scripts/exile-story.test.mjs` from the games root. The quiet route pays for all three charters from an empty bag. Other controls cover refusal, two-way consent, replays, altered prices, a missed signal, a missed deadline, an inherited tool set and voluntary succession. The Long winter authority test in `scripts/exile-treaty.test.mjs` earns six charters across two generations through ordinary movement, hot meals, travel skills, rest and purchases. It uses the initial pack and the actual market. The seeded interleaving test in `scripts/exile-story.test.mjs` exercises all nine charter outcomes across all four difficulty settings. It checks each resulting household against the restore rules and keeps the saved story below 10 kB in those runs.
+
+## When a witness is unavailable
+
+The shared clock governs attendance. An HF step can know that someone falls
+and later stands before the valley presents either instant. The public view
+shows that someone is resting only during that interval. A closed post
+requires a confirmed death. See [availability](../../hf/availability.js)
+and the [post clock](../../hf/people-care.js).
+
+The three main charters and the opening claim can proceed from
+[written accounts](records.js) at the original desks. The authority
+checks position again and marks the terms as a record. A stale conversation
+cannot sign those terms. A record cannot propose marriage, sell goods or
+consent to Varric’s compact. Personal invitations and pending wages cannot
+turn into new obligations. The assembly accepts completed work at home.
+A household may close unfinished work without losing support.
+
+A surviving spouse can still offer the keys to the future adult child both
+parents already nominated. The death cancels the pending confirmation.
+The survivor reviews again. Changing the name ends this joint offer.
+The letter stays in the book and the deceased parent keeps their recorded
+age. A closed Long Table agreement keeps benefits already promised to the
+current holder. It cannot pay a buyout or promise another generation of work.
+
+A transfer remembers the last occupied generation for each closed post.
+Otherwise a new name would appear in the memorial every 22 years. A trusted
+restore checks those posts and any surviving marriage against the shared
+HF clock. Each seat keeps its own letters and family history.
+
+The [absence tests](../../../../scripts/exile-absence.test.mjs) use actual
+HF lifecycle inputs. The [household tests](../../../../scripts/exile-story.test.mjs)
+cover approval, refusal, a second transfer and claims after a loss.
 
 ## The Long Table
 
@@ -132,9 +164,13 @@ the player’s supplies after the move. The household can hear the new offer at 
 | Road south | The families have paid work downriver | One rope at camp |
 
 Production stops at 48 units per stall. A storm on an unprotected quay consumes a rope to keep
-the nets out. Without rope the crews stay ashore. During construction, a storm can erase a
-surveyed mooring. The ferryman can certify a replacement. A household that listens to both Dena
-and Lev can register their offer of labour for the crossing.
+the nets out. Without rope the crews stay ashore. A household that listens to both Dena and Lev
+can register their offer of labour for the crossing.
+
+During construction, a storm can hide the waterline at Long Quay. At Bell Ferry, two timber
+or one rope will secure a berth or repair a lost mark. A public boat works only for the initial
+mooring. A new levee lets a crew measure again after a washout. Rope and chain moorings hold.
+The [storm checks](../../../../scripts/exile-treaty.test.mjs) follow each route through the vote.
 
 One vote per household. Changes replace the last vote until dawn. Signatures and paid work survive
 a disconnect. If nobody votes or the tally is tied, the families choose among the tied viable plans.

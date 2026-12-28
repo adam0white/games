@@ -13,6 +13,7 @@
 // old terms apply until the new signature. Only the last agreement and current
 // survey are retained. Run validStraits(w,p) on each traveller at restore.
 import { fnv1a } from '../../../kit/seed.js';
+import { gone } from '../absence.js';
 import { hard } from './scenes.js';
 import { bowlGoal, bowlReceipt, bowlTicket, collectTicket } from './bowl.js';
 
@@ -28,6 +29,11 @@ const stations = ['light', 'green', 'salt'];
 const places = { roads: 'South Roads', light: 'Westlight', green: 'Orchard Priory', salt: 'Salt Pans', arch: 'Crown Arch' };
 const short = { light: 'Tower', green: 'Priory', salt: 'Pans' };
 const voices = { roads: 'Maud', light: 'The keeper’s order', green: 'A letter under the vines', salt: 'The pump ledger', arch: 'Soren' };
+export function seaRecord(w, site) {
+  if (site === 'roads' && gone(w, 'maud')) return 'the customs roll';
+  if (site === 'arch' && gone(w, 'soren')) return 'the pilot’s log';
+  return '';
+}
 const title = 'The Last Sounding', survey = 'The pilots’ return';
 const effects = {
   pilot: ['The pilots’ school', 'The wind dial suggests a heading to your selected island and warns of an unsafe course.'],
@@ -120,6 +126,30 @@ const accounts = {
   },
 };
 
+// The old signatures still count at customs. No one can ask a dead
+// keeper to act, but either book can carry the hearing to completion.
+const papers = {
+  roads: {
+    first: 'Maud died before the roll could be closed. Fourteen people from the Tern are listed as lost. Beside one entry she wrote “Came in person for her boots.”',
+    again: 'Maud’s last roll has two columns. The crew signed for the wages. The column for unpaid work is blank.',
+    choices: [
+      ['roll', 'Open a roll of survivors', 'Check the head count without taking a fee.',
+        'The loose leaf has fourteen squares. One mark for every person who got home.'],
+      ['bond', 'Stand surety for the hull', 'Customs returns the deposit unless you choose the charter.',
+        'The deposit goes into the customs box. The counterfoil tears off along the dotted line.'],
+    ],
+  },
+  arch: {
+    first: 'Soren’s log survived him. “Three hands aboard. Eleven on the flats. I ran my boat ashore and cut her up for a landing.” A strip of hull still serves as the first step.',
+    again: 'The pupils have sewn a new page into Soren’s log. Three of them made the passage alone last week.',
+    choices: [
+      ['crew', 'Enrol a relief crew', 'Give the pilots and cooks the lesson notes.',
+        'The last lesson is in a different hand. “Go below and shut your eyes. Tell me which bell is nearest.”'],
+      ['log', 'File the signed log', 'Read the pilot’s account at customs.',
+        'Three hands took the watch in turn on the landing. All three signed the log.'],
+    ],
+  },
+};
 const lamps = {
   roads: ['wood', 'Fit a signal bell to the crane', 'A bell rings above the customs steps. One of the crew answers from the pier.'],
   light: ['iron', 'Hang a second clapper', 'The new clapper clears the wall. The watch can ring from the foot of the cliff.'],
@@ -179,10 +209,10 @@ export function seaGoal(w, p) {
   }
   const site = destination(s);
   const inherited = s.generation === p.story.generation ? '' : named(s,'roads') === 'bond' ?
-    'Maud still holds your household’s deposit. ' : 'Your household left this inquiry open. ';
-  const next = all(s) ? (decided(s) ? 'Set the terms' : 'Answer the three calls') + ' with Maud or Soren.' :
+    'Customs still holds your household’s deposit. ' : 'Your household left this inquiry open. ';
+  const next = all(s) ? (decided(s) ? 'Set the terms' : 'Answer the three calls') + ' at South Roads or Crown Arch.' :
     s.marks.length ? s.marks.length + '/5 accounts · Try ' + places[site] + ' next. Any order works.' :
-      (speakingPlace(site) ? 'Meet ' + voices[site] + ' at ' : 'Read the account at ') + places[site] + '. You can start on any island.';
+      (speakingPlace(site) && !seaRecord(w, site) ? 'Meet ' + voices[site] + ' at ' : 'Read the account at ') + places[site] + '. You can start on any island.';
   return { id: 'straits', site, title: s.prior ? survey : title, done: false, text: inherited + next };
 }
 
@@ -193,7 +223,8 @@ function ledger(w, p, s) {
     accounts[site].choices.findIndex(([id]) => id === key)).join('');
   const mask = a => coast.reduce((n, id, i) => n + (a.includes(id) ? 1 << i : 0), 0).toString(36);
   const term = a => a ? Object.keys(effects).indexOf(a.ending) + 1 : 0;
-  return ['straits', w.seed.toString(36), deposit(w), p.story.generation, s.generation, w.day, records,
+  const papers = (seaRecord(w,'roads') ? 1 : 0) + (seaRecord(w,'arch') ? 2 : 0);
+  return ['straits', w.seed.toString(36), deposit(w), p.story.generation, s.generation, w.day, records + (papers ? 'r' + papers : ''),
     mask(w.signals) + mask(s.raised), [term(s.prior),term(s.ending),
       Number(!!s.sound?.mistake),s.sound?.result?.[0]].join('')].join('.');
 }
@@ -209,7 +240,7 @@ function hearing(w, site, s, add) {
   const notes = stations.map(id => beats(w.seed, id)).join(' ');
   const missed = s.sound?.mistake;
   const working = stations.every(id => w.signals.includes(id));
-  const person = site === 'roads' ? 'Maud' : 'Soren';
+  const person = seaRecord(w,site) ? 'the watch' : voices[site];
   const first = missed ? 'The boat waited for another call. Read your notes from one stroke to three.' :
     'In fog the lamp disappears. Call the stations from one stroke to three. The boat must hear them in that order.';
   const route = [right, [...right].reverse(), [right[1], right[2], right[0]]];
@@ -229,12 +260,13 @@ function hearing(w, site, s, add) {
   add({ key: 'guide', label: working ? 'Let the three stations answer' : 'Ask ' + person + ' to lead',
     detail: 'Read the whole call with the crew.',
     message: soundName(right) + '. ' + (working ? 'The watch returns every call. The boat comes in.' :
-      person + ' counts the strokes on the rail. The crew repeats them until the boat is home.'),
+      (person === 'the watch' ? 'A pupil' : person) + ' counts the strokes on the rail. The crew repeats them until the boat is home.'),
     xp: working ? 9 : 3, apply: a => { a.sound = { mistake: Boolean(missed), result: 'guide' }; } });
   return first + ' ' + notes;
 }
 
 function judgment(w, p, s, add) {
+  const vacant = seaRecord(w,'roads') || seaRecord(w,'arch');
   const paid = named(s, 'roads') === 'bond';
   const backed = paid || named(s, 'light') === 'order' &&
     (named(s, 'salt') === 'weight' || named(s, 'arch') === 'log');
@@ -243,11 +275,15 @@ function judgment(w, p, s, add) {
   const few = hard(w) ? 2 : 1;
   const result = (key, label, detail, cost, message) => {
     const refund = paid && key !== 'charter';
-    const reply = s.prior ? renewal[s.prior.ending][key] : message;
+    const reply = vacant ? ({
+      pilot: 'A pupil copies the last lesson into the new book. By nightfall the landing has two crews who can read the bells.',
+      commons: 'The cooks turn the customs counter into a bench. The first bowl goes to the hand coming off watch.',
+      charter: 'The merchants sign beside the old seal. The first outward cargo pays for a watch to bring the empty boats home.',
+    })[key] : s.prior ? renewal[s.prior.ending][key] : message;
     add({
       key, label, cost, reward: refund ? { coin: deposit(w) } : {}, xp: s.prior ? 16 : 36,
-      detail: [effects[key][1], detail, refund && 'Maud returns the deposit.'].filter(Boolean).join(' '),
-      message: refund ? 'Maud gives you the deposit back. ' + reply : reply, ending: key,
+      detail: [effects[key][1], detail, refund && 'Customs returns the deposit.'].filter(Boolean).join(' '),
+      message: refund ? 'Customs returns your deposit. ' + reply : reply, ending: key,
       apply: a => { a.ending = { ending: key, generation: p.story.generation, day: w.day }; },
     });
   };
@@ -266,8 +302,8 @@ function judgment(w, p, s, add) {
       'Maud reads her order in public. The merchants pay the crew for the lost freight and hire her to keep a new account.' :
       'The merchants accept the charge. Maud keeps her job. Soren turns down a share in the company and takes his wages in cash.');
   const hearing = s.prior ? '“' + effects[s.prior.ending][0] + '” stays in force until you sign. Who should pay for the next watch?' :
-    (paid ? 'Maud unlocks the customs box.' : 'Maud ticks the fourteenth square.') +
-    ' Everyone is alive. The Tern carried people instead of salt. We still have to pay for the boat and the watches.';
+    (vacant ? 'The roll is complete.' : paid ? 'Maud unlocks the customs box.' : 'Maud ticks the fourteenth square.') +
+    ' All fourteen made it off the flats. The Tern carried people instead of salt. We still have to pay for the boat and the watches.';
   const witnesses = named(s, 'green') === 'voices' ? ' Three workers read their accounts.' : ' Eleven marks stand in place of names.';
   const tide = named(s, 'salt') === 'gauge' ? ' The high water reached the roofs.' : ' The salt was never aboard.';
   return hearing + witnesses + tide;
@@ -301,6 +337,7 @@ function panel(w, p, site) {
   if (!coast.includes(site) || !validStraits(w,p)) return null;
   const s = p.straits || fresh(w,p);
   const record = ledger(w,p,s);
+  const desk = seaRecord(w,site), account = desk ? papers[site] : accounts[site];
   const actions = [];
   let stage, heading = s.prior ? survey : title, text;
   const add = ({ key, label, detail, message, cost = {}, reward = {}, xp = 0, signal, ending, apply }) => {
@@ -312,7 +349,7 @@ function panel(w, p, site) {
     stage = 'after';
     const [name, benefit] = effects[s.ending.ending];
     heading = name;
-    text = ashore[s.ending.ending][site] + ' ' + benefit + bowlReceipt(p.story, site);
+    text = (desk ? account.again : ashore[s.ending.ending][site]) + ' ' + benefit + bowlReceipt(p.story, site);
     if (p.story.generation > s.ending.generation) {
       add({ key: 'renew', label: 'Survey the five stations', detail: 'Your household can renew or change the terms. Keep the current benefit until signing.',
         message: 'You open the next survey. The crew takes the old agreement out of its case.',
@@ -320,12 +357,13 @@ function panel(w, p, site) {
     }
   } else if (!named(s, site)) {
     stage = 'record';
-    const account = accounts[site];
-    text = !s.prior ? account.first : site === 'roads' ? renewal[s.prior.ending].desk : account.again;
+    text = !s.prior ? account.first : desk ? account.again : site !== 'roads' ? account.again :
+      s.prior.ending === 'pilot' && seaRecord(w,'arch') ? 'The pilots’ school needs a new teacher for the night watch. Who will cover the cost?' :
+        renewal[s.prior.ending].desk;
     for (const [key, label, detail, first, again] of account.choices) {
       const cost = key === 'bond' ? { coin: deposit(w) } : {};
       const line = beats(w.seed, site);
-      add({ key, label, detail, cost, xp: s.prior ? 3 : 8, message: (s.prior ? again : first) + (line ? ' ' + line : ''),
+      add({ key, label, detail, cost, xp: s.prior ? 3 : 8, message: (s.prior && again ? again : first) + (line ? ' ' + line : ''),
         apply: a => { a.marks.push({ site, key }); } });
     }
   } else if (all(s) && speakingPlace(site)) {
@@ -340,17 +378,18 @@ function panel(w, p, site) {
     }
   } else {
     stage = 'remember';
-    const entry = accounts[site].choices.find(([key]) => key === named(s, site));
-    text = [entry[s.prior ? 4 : 3], beats(w.seed, site), seaGoal(w,p).text].filter(Boolean).join(' ');
+    const entry = account.choices.find(([key]) => key === named(s, site));
+    text = [entry[s.prior && !desk ? 4 : 3], beats(w.seed, site), seaGoal(w,p).text].filter(Boolean).join(' ');
   }
   if (w.signals.includes(site)) {
     text += s.raised.includes(site) ? ' Your household set this signal. It’s working.' : ' Someone has set the signal here. It’s working.';
   } else if (actions.length < 4) {
     const [key, label, message] = lamps[site];
     add({ key: 'raise', label, detail: 'A permanent signal for every crew. You can decide the account separately.',
-      message, xp: 3, cost: { [key]: hard(w) ? 2 : 1 }, signal: site, apply: a => { a.raised.push(site); } });
+      message: desk && site === 'arch' ? 'The bell rings clear. A boat answers from the other side of the arch.' : message,
+      xp: 3, cost: { [key]: hard(w) ? 2 : 1 }, signal: site, apply: a => { a.raised.push(site); } });
   }
-  return { title: heading, speaker: voices[site], text, actions };
+  return { title: heading, speaker: desk ? desk[0].toUpperCase()+desk.slice(1) : voices[site], text, actions };
 }
 
 export function seaVisit(w, p, site) {

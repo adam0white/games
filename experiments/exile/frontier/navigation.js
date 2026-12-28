@@ -2,8 +2,10 @@
 // canvas. Looking around never changes the heading. A passenger can row, but
 // the skipper retains control until a handover, a rescue or a disconnect.
 import { atSea, ISLANDS, seaAt, seaFlow, seaWalkable, seaFloor, seaBlocked, canSail, canFloat, TIDE_X, TIDE_LIMIT } from './tidewater.js';
+import { coastClerk, wakeAt } from './attendance.js';
+import { unavailable } from './absence.js';
 import { portId, settlePort, validDocket, validPorts } from './coast.js';
-import { seaChoose, seaGoal, validStraits } from './story/straits.js';
+import { seaChoose, seaGoal, seaRecord, validStraits } from './story/straits.js';
 import { PLACES, clamp, bearing, deltaAngle, distance, findSpace, siteAt } from './valley.js';
 import { give, gain, debit, knows, skill } from './progress.js';
 import { HZ, event, pass, fail, intent } from './mechanics.js';
@@ -38,7 +40,14 @@ export function seaActions(w,p,add){
   }
   const i=dockAt(p),station=meetingAt(p);
   if(i)add({kind:'quay',id:i.id,label:'Boats and freight · '+i.name},i.dock,6);
-  if(station)add({kind:'sound',id:station.id,label:station.id==='roads'?'Speak to Maud':station.id==='arch'?'Speak to Soren':'Read the account'},station.goal,7);
+  if(station){
+    const name=station.id==='roads'?'Maud':station.id==='arch'?'Soren':'';
+    const book=seaRecord(w,station.id);
+    const clerk=coastClerk(station.id),sleeping=name&&wakeAt(w,clerk);
+    const label=book?'Read '+book:unavailable(w,clerk)?name+' · resting':
+      sleeping?name+' · sleeping':name?'Speak to '+name:'Read the account';
+    add({kind:'sound',id:station.id,label},station.goal,7);
+  }
 }
 function settle(p,point){
   Object.assign(p,point,{aboard:null,swimming:false,sailing:false,block:false,climb:false,speed:0,
@@ -95,10 +104,10 @@ function launch(w,p,i){
 }
 export function cross(w,p,unsafe){
   if(siteAt(p)!=='harbour'||p.mounted||p.swimming||w.trial||unsafe)
-    return fail('Meet the packet at Long Quay on foot, clear of danger.');
+    return fail('Meet the ferry at Long Quay on foot, clear of danger.');
   foot(w,p,ISLANDS.roads);
-  event(w,'travel',p,'South Roads · follow the path to Maud.',p.id);
-  return pass('The packet will take you back from this pier.');
+  event(w,'travel',p,'South Roads · follow the path to '+(seaRecord(w,'roads')||'Maud')+'.',p.id);
+  return pass('Return on the free ferry at this pier.');
 }
 function home(w,p){
   const quay=PLACES.harbour;
@@ -109,6 +118,8 @@ function home(w,p){
 export function atStation(w,p,a){
   const station=meetingAt(p);
   if(!station||station.id!==a.id)return fail('Reach the station on foot first.');
+  if(unavailable(w,coastClerk(station.id)))return fail('The speaker is resting. Try again later.');
+  if(wakeAt(w,coastClerk(station.id)))return fail('The speaker is asleep. Check when they expect to wake.');
   const q=seaChoose(w,p,station.id,a.choice);
   if(!q.ok)return q;
   debit(p.bag,q.cost);give(p.bag,q.reward);
@@ -116,7 +127,7 @@ export function atStation(w,p,a){
   if(q.signal&&!w.signals.includes(q.signal))w.signals.push(q.signal);
   if(q.ending)p.banner={title:q.title,detail:seaGoal(w,p).text,at:p.xp};
   p.course=p.cargo?.to||seaGoal(w,p).site;
-  event(w,q.signal?'bell':'talk',p,'',p.id);
+  event(w,q.signal?'bell':seaRecord(w,station.id)?'idea':'talk',p,'',p.id);
   return pass(q.message,{title:q.title,ending:q.ending||''});
 }
 export function navigate(w,p,a){

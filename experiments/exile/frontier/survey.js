@@ -1,14 +1,31 @@
 // All parties use one set of survey marks. Each traveller can complete the
 // ascent and keep a copy. Forecasts use the same weather function as dawn.
+import { seeded } from '../../kit/seed.js';
 import { PLACES, distance, roll } from './valley.js';
 import { NEEDLE_BELL, NEEDLE_ROUTE, needleNext, needleFloor, needleView } from './needle.js';
 import { event, fail, pass, perform } from './mechanics.js';
 import { gain, give } from './progress.js';
 
 export const SEASONS=['spring','summer','autumn','winter'];
+// The strongest of the last three fronts sets today's weather. Each
+// has its own strength and a separate draw for the sky. The first
+// morning is clear. Day two keeps the opening forecast in every valley.
+// A direct forecast needs at most three samples, even after years away.
+function sky(w,day){
+  if(day<=2||w.version===9&&!w.weatherFronts)return roll(w.seed,'sky',day);
+  let strongest=-1,value=0;
+  for(let from=Math.max(2,day-2);from<=day;from++){
+    const draw=seeded(w.seed+'|sky|'+from),strength=draw();
+    if(strength>strongest){
+      strongest=strength;
+      value=from===2?roll(w.seed,'sky',from):draw();
+    }
+  }
+  return value;
+}
 export function weatherFor(w,day){
   const season=SEASONS[(Math.floor((day-1)/4)+(w.difficulty==='winter'?3:0))%4];
-  const r=roll(w.seed,'sky',day);
+  const r=sky(w,day);
   const weather=day===1?'clear':r<.18?'storm':r<.37?season==='winter'?'snow':'rain':r<.58?'mist':'clear';
   const naturalFlood=weather==='storm'?.96:weather==='rain'?.52:season==='spring'?.16:.03;
   return {season,weather,naturalFlood};

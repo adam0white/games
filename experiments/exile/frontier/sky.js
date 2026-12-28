@@ -142,6 +142,16 @@ export function atmosphere(scene,seed){
   const result={sun:sun.color,dir:uniforms.sunDir.value,fog:fog.color,zenith:uniforms.zenith.value,
     clouds,cloudMap,shadeDirection,look:'river',power:1};
   function update(w,p,camera,time,look,quality,byFire,portrait,reduced=false){
+    const detailed=quality==='high';
+    sun.castShadow=quality!=='light';
+    const resolution=detailed?2048:1024;
+    if(resolution!==sun.shadow.mapSize.x||!sun.castShadow&&sun.shadow.map){
+      sun.shadow.map?.dispose();
+      sun.shadow.map=null;
+      sun.shadow.mapSize.set(resolution,resolution);
+      sun.shadow.normalBias=detailed?.017:.033;
+      sun.shadow.radius=detailed?3.8:2.2;
+    }
     const set=LOOKS[look]||LOOKS.river;
     const h=hour(w),t=(h-6)/12*Math.PI,day=light(w),power=day*.82+.18;
     exposure(scene,w,power);
@@ -172,6 +182,12 @@ export function atmosphere(scene,seed){
     cloudMap.set(u,v,.294*(1-storm)*high,veil);
     const beam=(1.35+day*1.96)*high*(1-.36*veil)*(1-storm*.654);
     sun.intensity=beam+nightFactor*(.416+.613*moonlight);
+    if(detailed){
+      const gain=day*(1.-.73*storm);
+      hemi.groundColor.lerp(temp.set(0xb4916c),gain*.32);
+      hemi.intensity*=1.-gain*.14;
+      sun.intensity*=1.+gain*.27;
+    }
     // The same atlas serves sunlight and moonlight. Switch directions
     // during blue hour, while direct illumination is near zero.
     shadeDirection.copy(high<.021?moon:dir);

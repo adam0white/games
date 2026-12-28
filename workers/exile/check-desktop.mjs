@@ -23,7 +23,7 @@ try {
   const click=selector=>page.locator(selector).filter({visible:true}).first().click();
   const button=(id,value)=>click('[data-do="'+id+'"]'+(value?'[data-value="'+value+'"]':''));
   const notice=(selector,text)=>page.waitForFunction(([selector,text])=>document.querySelector(selector)?.innerText.includes(text),[selector,text]);
-  await page.goto(origin+'/exile/?debug=1&labRunSource=agent');
+  await page.goto(origin+'/exile/?debug=1&labRunSource=agent&renderer=three');
   await page.waitForFunction(()=>window.__exile||document.querySelector('#loadText')?.textContent.includes('WebGL 2'));
   assert(await page.evaluate(()=>!!window.__exile),'Exile needs a WebGL 2 renderer');
   const graphics=await page.evaluate(()=>{
@@ -86,10 +86,20 @@ try {
   await page.waitForFunction(()=>__exile.view.camera.view?.enabled);
   assert.ok(await page.evaluate(()=>Math.abs(__exile.view.camera.fov-42)<.1),
     'the first conversation uses the medium lens');
-  await click('#panel .choices button:first-child');
+  await page.keyboard.press('Control+2');
+  await page.locator('#panel .choices button:first-child').evaluate(b=>{
+    const digit=(target,extra={})=>target.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,key:'2',code:'Digit2',...extra}));
+    digit(b,{isComposing:true});digit(b,{repeat:true});
+    const field=document.createElement('input');
+    b.after(field);digit(field);field.remove();
+  });
+  assert.equal(await page.locator('#panel .choices button').count(),3,'typing, modified or held keys cannot commit a claim');
+  await page.keyboard.press('1');
+  await notice('#panel','Keep talking');
   await click('#panel [data-do=close]');
   await notice('#objective','The last sowing');
   await page.keyboard.press('Escape');
+  await button('panel','skills');
   await button('panel','tech');
   await button('setting','learning|list');
   await notice('#panel','Charcoal kiln');
@@ -126,6 +136,34 @@ try {
   assert(moved>1.3,'reloaded character remains at the new position');
   const studied=await page.evaluate(()=>[__exile.w.tech,__exile.p.skills,__exile.p.bag.stone]);
   assert.deepEqual(studied,[['kiln','weaving'],['boatman'],0]);
+  // Face away, sight the objective and pause to read it. Walking forward
+  // must follow the marker even when the rider still faces the old way.
+  for(const mounted of [true,false]){
+    if(mounted){
+      await page.keyboard.press('h');
+      await page.waitForFunction(()=>{
+        const {x,z,horse,horseDue}=__exile.p;
+        return !horseDue&&Math.hypot(x-horse.x,z-horse.z)<=4.5;
+      });
+    }
+    await page.keyboard.press('g');
+    await page.waitForFunction(value=>__exile.p.mounted===value,mounted);
+    const opposed=()=>Math.cos(__exile.control.yaw-__exile.p.yaw)<-.8;
+    await page.keyboard.down('s');
+    try {await page.waitForFunction(opposed);} finally {await page.keyboard.up('s');}
+    await page.keyboard.press('r');
+    await page.waitForTimeout(1250);
+    const heading=await page.evaluate(()=>__exile.control.yaw);
+    assert.ok(await page.evaluate(opposed),'traveller still faces away from the objective');
+    await page.keyboard.down('w');
+    try {
+      await page.waitForFunction(()=>Math.cos(__exile.control.yaw-__exile.p.yaw)>.99);
+    } finally {
+      await page.keyboard.up('w');
+    }
+    const error=await page.evaluate(yaw=>Math.acos(Math.cos(__exile.control.yaw-yaw))*180/Math.PI,heading);
+    assert.ok(error<1,(mounted?'Riding':'Walking')+' forward changed the selected bearing by '+error+' degrees');
+  }
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({engine,version:browser.version(),graphics,views,moved,studied,restored:true}));
 } finally {

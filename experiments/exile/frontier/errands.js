@@ -2,6 +2,9 @@
 // Neither the planner nor the approach code sees the neighbour's inventory.
 // Never interrupt the player's controls or conversation. An unanswered visit
 // ends with the resident walking home. Refusal carries no debt.
+import { host } from '../hf/roles.js';
+import { fieldSpot } from './village-fields.js';
+import { workTime } from './workdays.js';
 import { comparePlans, readExperience, experienceTerms } from '../hf/residents.js';
 import { HZ, event, players, hour, busy } from './mechanics.js';
 import { GOODS } from './progress.js';
@@ -23,6 +26,8 @@ const lines={
 function workstation(w,id){
   const start=here.get(id);
   if(!start)return null;
+  const field=w.residents[id].field;
+  if(field&&w.tick<field.end)return fieldSpot(w,start,field);
   const cycle=w.dayTime/w.dayLength*2*Math.PI+roll(w.seed,id)*4;
   const m=w.residents[id].task==='rest'?.1:id==='mara'?.28:1.2;
   return {...start,x:start.x+Math.sin(cycle)*m,z:start.z+Math.cos(cycle*2)*m*.74};
@@ -90,6 +95,32 @@ function walk(w,home,p){
   }
   return {x,z,duration:Math.max(1,Math.ceil(d*f/1.94*HZ))};
 }
+// A resident can propose a visit without reading any player's backpack.
+// Recheck the approach, route and calendar when accepting a real offer.
+export function visitOffer(w,id,to,accept){
+  const person=here.get(id),r=w.residents[id],home=workstation(w,id);
+  if(w.trial||w.visits[id]||!person||hour(w)<8||hour(w)>=18||w.market[person.site][r.need]>=4)return null;
+  const candidates=players(w).filter(p=>(!to||p.id===to)&&approachable(w,p,person)).sort((a,b)=>
+    distance(a,home)-distance(b,home)||roll(w.seed,w.day,id,a.id)-roll(w.seed,w.day,id,b.id));
+  for(const p of candidates){
+    if(accept&&!accept(p))continue;
+    const path=walk(w,home,p);
+    if(!path)continue;
+    const at=w.tick+path.duration;
+    const span=2*path.duration+HZ*24;
+    if(workTime(w,r,w.tick,span,w.day*w.dayLength,true).next!==w.tick)continue;
+    return {...path,start:{x:home.x,z:home.z},to:p.id,need:r.need,at,leave:at+HZ*24};
+  }
+  return null;
+}
+
+export function startVisit(w,id,offer){
+  const p=w.players[offer.to];
+  w.visits[id]=offer;
+  p.solicited.push(id);
+  event(w,'talk',p,'',p.id);
+}
+
 export function stepVisits(w){
   for(const [id,v] of Object.entries(w.visits)){
     if(w.tick>=v.leave+v.duration){delete w.visits[id];continue;}
@@ -99,24 +130,12 @@ export function stepVisits(w){
       resolveVisit(w,id);continue;
     }
   }
-  if(w.trial||w.tick%(HZ*3)||hour(w)<8||hour(w)>=18)return;
-  const party=players(w);
+  if(host(w)?.visits||w.trial||w.tick%(HZ*3)||hour(w)<8||hour(w)>=18)return;
   for(const person of WORKERS){
     const {site,id}=person,r=w.residents[id];
-    if(w.visits[id]||r.task==='rest'||w.market[site][r.need]>=4)continue;
-    const home=workstation(w,id);
-    const candidates=party.filter(p=>approachable(w,p,person)).sort((a,b)=>
-      distance(a,home)-distance(b,home)||roll(w.seed,w.day,id,a.id)-roll(w.seed,w.day,id,b.id));
-    for(const p of candidates){
-      if(planVisit(w,id,p)!=='ask')continue;
-      const path=walk(w,home,p);
-      if(!path)continue;
-      const at=w.tick+path.duration;
-      w.visits[id]={...path,start:{x:home.x,z:home.z},to:p.id,need:r.need,at,leave:at+HZ*24};
-      p.solicited.push(id);
-      event(w,'talk',p,'',p.id);
-      break;
-    }
+    if(w.postTraffic?.[id]?.point||w.visits[id]||r.finish||r.restUntil||r.field?.end>w.tick||r.task==='rest'||w.market[site][r.need]>=4)continue;
+    const v=visitOffer(w,id,null,p=>planVisit(w,id,p)==='ask');
+    if(v)startVisit(w,id,v);
   }
 }
 export function validVisits(w){

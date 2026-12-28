@@ -82,6 +82,11 @@ const writeHousehold = page => page.evaluate(async () => {
   const { createWorld, addPlayer, tick } = await import('/exile/frontier/simulation.js');
   const { newSave } = await import('/exile/frontier/archive.js');
   const { access } = await import('/exile/frontier/plates.js');
+  const { settle } = await import('/exile/hf/playback.js');
+  const { cabinet } = await import('/exile/hf/cabinet.js');
+  const files = await cabinet(1);
+  const head = await files.save(settle({ seed: 731, difficulty: 'hearth' }));
+  if (!head.full || head.seed !== 731) return false;
   const world = createWorld({ seed: 87201 }), save = newSave(1);
   addPlayer(world, 'p1');
   for (let i = 0; i < 300; i++) {
@@ -172,20 +177,24 @@ async function passkeyRun(name, engine, kind, results) {
     // 1. Browser A: a guest with saves opens /you/, sees the guest view and has made no account request; creates an account.
     const A = await device();
     await A.page.goto(`${SITE}/kit/i18n.js`);
-    step('A has an Alder Valley household with a backup and one private photograph', await writeHousehold(A.page));
+    step('A has a full household, a legacy household with a backup and one private photograph', await writeHousehold(A.page));
     await seed(A.page, { 'lantern-night': '6', 'lantern-bank': '240', 'lantern-start': '1', 'kitchen-save': '{"day":3}', 'kit:music': '0', 'hub:opened': '{"lantern":1}', 'hf-lab-player': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'hf-lab-kit-queue': '[{"g":"vine"}]' }, { cast: 'a', turn: 12 });
     step('a guest on /you/ sees the guest view', (await openYou(A.page)).view === 'guest');
     step('a guest made no request to /account-api/', A.context.accountCalls.length === 0);
     step('a guest has no cookie', (await A.context.cookies()).length === 0);
+    const full = A.page.locator('#local-games [data-slug="exile-households"]');
+    await full.waitFor({ state: 'visible' });
+    step('full households link to the in-game exporter and have no generic backup',
+      await full.locator('a').getAttribute('href') === '/exile/?households=1' && await full.locator('.local-backup').count() === 0);
     const download = A.page.waitForEvent('download');
     await A.page.click('#local-games [data-slug="exile"] .local-backup');
     const file = await (await download).path();
-    step('the Exile file holds only the household and its fallback', householdOnly(JSON.parse(await readFile(file, 'utf8'))));
+    step('the old-format Exile file holds only the legacy household and its fallback', householdOnly(JSON.parse(await readFile(file, 'utf8'))));
     const guest = await device();
     await openYou(guest.page);
     await guest.page.locator('#save-file').setInputFiles(file);
     await guest.page.waitForSelector('#local-games [data-slug="exile"]');
-    step('a fresh guest can load the household and its backup from the file without an account', await restoredHousehold(guest.page) && !guest.context.accountCalls.length);
+    step('a fresh guest can load both household revisions from the file without an account', await restoredHousehold(guest.page) && !guest.context.accountCalls.length);
     await guest.context.close();
     await A.page.click('#create'); await settled(A.page);
     const a1 = await A.page.evaluate(() => window.youState());
@@ -223,7 +232,7 @@ async function passkeyRun(name, engine, kind, results) {
     const bs = await storage(B.page);
     step(`B brought A's games in (taken ${b1.last?.taken}, conflicts ${b1.last?.conflicts?.length})`, b1.view === 'account' && b1.last.conflicts.length === 0 && b1.last.taken.includes('lantern'));
     step('B has A\'s Lantern night, kitchen save and settings', bs['lantern-night'] === '6' && bs['kitchen-save'] === '{"day":3}' && bs['kit:music'] === '0');
-    step('B can load the household and its backup without A’s party reminder or field album', b1.last.taken.includes('exile') && await restoredHousehold(B.page));
+    step('B can load both household revisions without A’s party reminder or field album', b1.last.taken.includes('exile') && await restoredHousehold(B.page));
     // B never opened Small Works here, so its database does not exist: it is not created (the game's own open at its
     // version could then fail), and the page says to open the game once first.
     const names = () => B.page.evaluate(async () => (await indexedDB.databases()).map(d => d.name));

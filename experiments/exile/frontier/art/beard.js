@@ -2,33 +2,89 @@ import { lerp, mix, sat, tint, weight, TAU } from './forms.js';
 
 // Upper edge measured from the front of the chin around to the sideburn.
 // The two lower rings hang freely. Above them, join to the wearer's jaw.
-const edge=[1.578,1.574,1.58,1.591,1.6,1.611,1.629,1.659,1.648,1.606,1.58,1.565,1.554];
+const edge=[1.581,1.578,1.584,1.595,1.604,1.618,1.638,1.659,1.648,1.606,1.58,1.565,1.554];
 const joint=(j,y,v)=>weight(j.head,j.jaw,Math.max(0,v)*sat(.912-12*(y-1.54)));
 
+// Most of a tuft lies against the beard. The tip turns out near the
+// point of the chin, where the silhouette shows the direction of growth.
 function whiskers(g,p,j,base){
-  // Sample the wearer's rings, keeping the same falloff towards the
-  // jaw hinge as the underlying beard. Narrow both ends of the tuft.
-  for(let k=-8;k<8;k++){
-    const wave=Math.sin(7.15*k+p.phaseOffset);
-    const stem=tint(p.hair,1+.128*wave);
-    const silver=mix(stem,0xbaa995,.109*sat((p.age-41)/31)*Math.max(0,wave));
+  const n=32;
+  for(let k=-9;k<9;k+=g.fineHair?.5:1){
+    const wave=Math.sin(7.15*k+p.phaseOffset),curl=Math.cos(4.78*k-p.phaseOffset);
+    const stem=tint(p.hair,(p.identity==='varric'?.69:1)+.179*wave);
+    const silver=mix(stem,0xb9aa99,.23*sat((p.age-38)/29)*Math.max(0,curl));
     let prev;
-    for(let i=4;i>=0;i--){
-      const row=g.xyz.length/3,span=i===4?.071:i===0?.174:.39+.071*wave;
-      const centre=i===4?.508+.327*wave:i===0?.49-.241*wave:.5+.062*wave;
-      const a=3*(base+i*32+(k+32)%32),b=3*(base+i*32+(k+33)%32);
-      for(let f=-1;f<=1;f++){
-        const t=centre+span*f,angle=(k+t)*TAU/32;
-        const raised=f===0?(i===4?.0003:i===0?.0009:.00255+.001*wave):-.00061;
-        const x=lerp(g.xyz[a],g.xyz[b],t)+Math.sin(angle)*raised;
-        const y=lerp(g.xyz[a+1],g.xyz[b+1],t)-(i===0?.0018+.0013*wave:0);
-        const z=lerp(g.xyz[a+2],g.xyz[b+2],t)+Math.cos(angle)*raised;
-        const id=g.v(x,y,z,silver,(i===0?.649:1)*(f===0?1.169:.818),joint(j,y,Math.cos(angle)));
-        if(g.sheen)g.sheen[id]=f===0?6:0;
+    const relief=p.role==='smith'?.0075:.0046;
+    const size=5;
+    const start=g.xyz.length/3;
+    g.locks.push([start,size,6,.581]);
+    for(let i=5;i>=0;i--){
+      const row=g.xyz.length/3,t=(5-i)/5;
+      const span=[.091,.33,.671,.647,.574,.216][i]*(1+.1*wave)*(g.fineHair?.721:1);
+      const centre=.5+.096*wave+.27*Math.sin(t*5+curl*2.8);
+      for(let h=0;h<size;h++){
+        const f=h*.5-1,sweep=t**3*(.45*wave+(p.role==='smith'?-.147:0));
+        const a=k+centre+span*f+sweep;
+        const col=Math.floor(a),u=a-col,angle=a*TAU/n;
+        const left=3*(base+i*n+(col+n)%n),right=3*(base+i*n+(col+n+1)%n);
+        const raised=relief*(1-f*f)*(.744+.12*curl+.28*t)-.00094+(g.fineHair?.0014*Math.sin(k*4.1):0);
+        const x=lerp(g.xyz[left],g.xyz[right],u)+Math.sin(angle)*raised;
+        const y=lerp(g.xyz[left+1],g.xyz[right+1],u)-t**3*(.0029+.00221*wave+.00141*curl);
+        const z=lerp(g.xyz[left+2],g.xyz[right+2],u)+Math.cos(angle)*raised;
+        const shade=[.414,1.164,1.23,.914,.497][h]*(i===5?.76:i===0?.719:1);
+        g.v(x,y,z,silver,shade,joint(j,y,Math.cos(angle)));
       }
-      if(prev!==undefined)for(let c=0;c<2;c++)g.quad(prev+c,row+c,row+c+1,prev+c+1);
+      if(prev!==undefined)for(let c=0;c<size-1;c++)g.quad(prev+c,row+c,row+c+1,prev+c+1);
       prev=row;
     }
+  }
+}
+
+function moustache(g,p,j,depth){
+  const king=p.identity==='varric',smith=p.role==='smith',sailor=p.role==='ferryman';
+  const scale=king?.831:smith?1.123:sailor?.94:.881;
+  const span=1+.578*(p.lipWidth/.0286-1);
+  const hair=tint(p.hair,king?.571:.852);
+  // Centre of the arch, half-thickness, relief. The last four bands
+  // descend into the beard. Keep the lip opening clear at full stretch.
+  const curve=[
+    [.0002,1.61,.0031,.002],[.0046,1.61,.0054,.0061],
+    [.0097,1.609,.0063,.0073],[.0154,1.607,.0065,.008],
+    [.0219,1.6045,.0069,.0094],[.0288,1.601,.0073,.0101],
+    [.0348,1.597,.0072,.0114],[.0408,1.593,.0062,.0123],
+    [.046,1.588,.0047,.0128],[.049,1.583,.00083,.0097]
+  ];
+  for(const s of [-1,1]){
+    const split=king?.00079:-.00041,wave=s*Math.sin(p.phaseOffset);
+    const tuft=strand=>{
+      const cut=strand===0?[[-1,-.31,.77],[-.574,.751,.906],[-.031,1,1.483],[.689,.69,1.267],[1,-.61,.531]]
+        :[[-1,-.162,.674],[-.26,.81,1.411],[.166,1.017,1.372],[1,-.17,.671]];
+      const width=strand===0?1:strand===1?.387:strand===2?.327:.14;
+      const offset=strand===0?0:strand===1?.376:strand===2?-.236:(strand-4)*.64;
+      let last;
+      g.locks.push([g.xyz.length/3,cut.length,curve.length,strand?.418:.73]);
+      for(let i=0;i<curve.length;i++){
+        const row=g.xyz.length/3,u=i/(curve.length-1),[x0,y0,rad,lift]=curve[i];
+        const sweep=smith?-.011:king?.002:sailor?.019:.001;
+        const X=span*x0+(1-u)*split;
+        const Y=y0+(.0016+.00091*wave)*Math.sin(u*Math.PI)+sweep*u**3;
+        const dy=strand?.29*Math.sin(5*u+strand)+.127*Math.sin(3*strand+u*3):0;
+        for(const [w,k,v] of cut){
+          const t=offset+width*w+dy;
+          const x=Math.max(0,X+t*rad*(.56*u-.19));
+          const y=Y+t*rad*scale;
+          const pad=strand>2?.714*lift+rad*(.407*k+.087*Math.cos(u*6+strand)):
+            strand?.622*lift+rad*k*.468:.004*sat(.67-t)*u+rad*k*1.277;
+          const z=depth(x,y)+pad*(.53+.47*Math.sin(Math.PI*u));
+          const shade=(strand===1?1.112:strand===2?.817:strand>2?1.241+.291*Math.sin(strand*4.1+u*4):1)*v*(.673+.374*Math.sin(u*Math.PI));
+          g.v(s*x,y,z,hair,shade,weight(j.head,j.smile,.373*Math.sin(u*Math.PI)));
+        }
+        if(last!==undefined)for(let k=0;k<cut.length-1;k++)g.quad(last+k,row+k,row+k+1,last+k+1);
+        last=row;
+      }
+    };
+    tuft(0);
+    if(p.role!=='wayfarer')g.detail(()=>{tuft(1);tuft(2);if(g.fineHair){tuft(3);tuft(4);tuft(5);}});
   }
 }
 
@@ -39,25 +95,27 @@ export function beard(g,p,j,depth) {
     [1.586,.072*jaw,.08,0,.031],[1.62,.082,.092,0,.024],
     [1.65,.088*p.cheek,.1,0,.018],[1.672,.088,.099,0,.016],[1.69,.091,.105,0,.014]
   ];
-  const drop=p.role==='smith'?.046:.01+.019*((p.profile?.chin??1)-1);
-  const hair=tint(p.hair,.929),stubble=mix(hair,p.skin,.456),base=g.xyz.length/3;
-  g.loft(hair,[[1.535-drop,.023,.025,0,.072,.631],
+  const drop=p.role==='smith'?.043:p.identity==='varric'?.017:p.identity==='ivo'?.006:.009+.023*((p.profile?.chin??1)-1);
+  const hair=tint(p.hair,p.identity==='varric'?.561:.876),stubble=mix(hair,p.skin,.506),base=g.xyz.length/3;
+  g.locks.push([base,32,6,8,true]);
+  g.loft(hair,[[1.535-drop,p.identity==='varric'?.015:p.identity==='ivo'?.038:.034,.025,0,.072,.631],
     [1.551-drop*.68,.048,.063,0,.053,.93],
     [1.560,.066,.084,0,.032,1.059],[1.576,.08,.085,0,.036,1.038],
     [1.584,.08,.085,0,.036,.847],[1.588,.08,.085,0,.036,.855]],32,
   (q,row,col,u,v)=>{
     const k=Math.min(col,32-col);
     const y=(edge[k]??1.55)+(p.style!=='shaved'&&k===7?.023:0);
-    if(row<2)q[1]+=(1-v)*.008+.0018*Math.sin(2.268*col+row);
+    if(row<2)q[1]+=(1-v)*.008+.0018*Math.sin(2.268*col+row)
+      +(p.role==='smith'?.019:0)*(1-u*u)*v;
     if(row>=2) {
       const t=row===2?.36:row===3?.83:1;
       const h=lerp(1.548,y,t)+(row===5?.004:0);
       let r=1;
       while(contours[r][0]<h)r++;
       const a=contours[r-1],b=contours[r],w=(h-a[0])/(b[0]-a[0]);
-      const pad=row===2?.012:row===3?.0095:row===4?.006:.002;
+      const pad=row===2?.012:row===3?.0095:row===4?.005:.00041;
       q[0]=(lerp(a[1],b[1],w)+pad)*u;
-      q[1]=h+.0016*Math.sin(col*3.534+p.phaseOffset);
+      q[1]=h+.0022*Math.sin(col*3.534+p.phaseOffset);
       q[2]=lerp(a[4],b[4],w)+(lerp(a[2],b[2],w)+pad)*v+(v>.42?(1-v)*.037:0);
       if(v>.51&&row>=3){
         const skin=depth(Math.abs(q[0]),h);
@@ -71,25 +129,5 @@ export function beard(g,p,j,depth) {
   const centre=g.v(0,1.536-drop,.069,hair,.449,joint(j,1.536-drop,.55));
   for(let i=0;i<32;i++)g.tri(centre,base+(i+1)%32,base+i);
   if(p.role!=='wayfarer')g.detail(()=>whiskers(g,p,j,base));
-  // Curl from the philtrum around the corners of the mouth. Attach the
-  // roots to the actual upper lip. Only the tips follow the lower jaw.
-  const span=1+.474*(p.lipWidth/.0286-1);
-  const knots=[[0,1.612,.002],[.005,1.615,.009],[.011,1.615,.011],[.02,1.612,.011],
-    [.028,1.609,.012],[.035,1.603,.013],[.04,1.595,.016],[.043,1.585,.013],[.046,1.574,.005]];
-  for(const s of [-1,1]){
-    let last;
-    for(const [t,pad,tone] of [[0,.0006,.671],[.286,.0068,1.179],[.519,.0071,.924],
-      [.701,.0096,1.224],[1,.0061,.78],[.91,.0008,.62]]){
-      const row=g.xyz.length/3;
-      for(let i=0;i<knots.length;i++){
-        const [a,b,h]=knots[i],u=i/(knots.length-1),curl=Math.sin(Math.PI*u);
-        const x=a*span+(curl*.0034-.0042*u*u)*t;
-        const y=b-t*h+(i%2?.00068:-.00043)*t;
-        const z=depth(x,y)+pad*(.686+.414*curl);
-        g.v(x*s,y,z,hair,(i%2?.891:1.063)*tone,weight(j.head,j.jaw,sat(15*(1.601-y))));
-        if(last!==undefined&&i)g.quad(last+i-1,last+i,row+i,row+i-1);
-      }
-      last=row;
-    }
-  }
+  moustache(g,p,j,depth);
 }

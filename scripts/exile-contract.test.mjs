@@ -5,6 +5,7 @@ import { residentSpot, residentTime, response, quote } from '../experiments/exil
 import { readExperience } from '../experiments/exile/hf/residents.js';
 import { project } from '../experiments/exile/frontier/protocol.js';
 import { context } from '../experiments/exile/frontier/life.js';
+import { outlook } from '../experiments/exile/frontier/valley-news.js';
 import { contractGoal } from '../experiments/exile/frontier/contracts.js';
 import { PLACES, findSpace } from '../experiments/exile/frontier/valley.js';
 import { atSea } from '../experiments/exile/frontier/tidewater.js';
@@ -71,6 +72,9 @@ test('counteroffers replace the original price, inherit no signatures, and can c
     if(shortage){
       assert.equal(till.coin,cash-raise);
       assert.equal(p.pact.held,raise);
+      const view=project(w,p.id);
+      const note=outlook(view,view.players[p.id]).find(n=>n.target?.id==='agreement');
+      assert(note.text.endsWith('for '+raise+' crowns.'));
       assert.equal(copy(w).players.p1.pact.log.messages.at(-1).act.offer,'more');
       p.bag.grain=2;
       assert.equal(act(w,p,'deliver').ok,false);

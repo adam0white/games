@@ -125,6 +125,17 @@ export function deckStance(b){
   }
 }
 
+// The unloaded foot lies further forward and turns out. Resolve the
+// bend after the actor puts their weight onto the opposite hip.
+export function restFeet(b,width,side){
+  reverse.copy(b.root.quaternion).invert();
+  for(const s of [-1,1]){
+    deckFoot.target.set(s*width*.5,.08,-.019+s*side*.078);
+    deckFoot.tilt.setFromEuler(rotation.set(0,s*(s===side?.091:.223),0));
+    solve(b,s,deckFoot);
+  }
+}
+
 const planted=new Set(['idle','walk','run','carry','block','talk','climb','fish','work','strike','bow','parry']);
 // A shorter step on steep grades prevents the downhill leg from pulling
 // the whole pelvis down at the instant of double support.

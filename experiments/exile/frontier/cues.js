@@ -4,6 +4,8 @@ import { jaySites } from './nature-sites.js';
 import { atSea, seaFlow, seaAt } from './tidewater.js';
 import { distance, bank, hallAt, depth, onBridge, BUILDINGS } from './valley.js';
 import { millPower } from './millrace.js';
+import { warning } from './defence.js';
+import { peaceful } from './mechanics.js';
 
 const fires=BUILDINGS.filter(b=>b.kind==='campfire');
 const mill=BUILDINGS.find(b=>b.kind==='mill');
@@ -13,6 +15,27 @@ const mill=BUILDINGS.find(b=>b.kind==='mill');
 export function ear(p,source,yaw){
   const x=source.x-p.x,z=source.z-p.z,d=Math.hypot(x,z);
   return d>.7?Math.round(6*(x*Math.cos(yaw)+z*Math.sin(yaw))/d):0;
+}
+
+// The display and the ear both follow the first incoming threat. A second
+// attack can take priority, but returning to a known wind-up stays quiet.
+export function windups(){
+  const heard=new Map();
+  let tick=-1,next=0;
+  function reset(){heard.clear();tick=-1;next=0;}
+  function take(w,p){
+    if(tick===w.tick)return null;
+    if(w.tick<tick)reset();
+    tick=w.tick;
+    for(const [id,at] of heard)if(at<tick)heard.delete(id);
+    if(tick<next)return null;
+    const threat=warning(w,p);
+    // Projectiles have their own release sound.
+    if(!threat?.actor||heard.get(threat.actor)===threat.at)return null;
+    heard.set(threat.actor,threat.at);next=tick+4;
+    return threat;
+  }
+  return {take,reset};
 }
 
 export function cues(settings){
@@ -32,10 +55,10 @@ export function cues(settings){
   }
   const audio=sound({on:()=>settings.get('sound')==='1',dest:outlet,music:{preset:'river',volume:.26,seed:4881}});
   let walked=0,step=0,next=0,nextHull=0;
-  const heard=new Map();
+  const heard=new Map(),incoming=windups();
   const flow={};
   function reset(){
-    walked=step=next=nextHull=side=0;heard.clear();
+    walked=step=next=nextHull=side=0;heard.clear();incoming.reset();
   }
   function hoof(w,p,point,yaw,contacts){
     const d=distance(p,point);
@@ -75,6 +98,14 @@ export function cues(settings){
   }
   function stepWorld(w,p,dt,now,yaw){
     const sea=atSea(p.x),ship=w.ships[p.aboard],inside=hallAt(p.x);
+    if(!ship&&!peaceful(w)&&settings.get('warnings')==='1'&&settings.get('sound')==='1'){
+      const threat=incoming.take(w,p);
+      if(threat){
+        side=Math.round(6*Math.sin(threat.yaw-yaw));
+        audio.noise(.19,.076,threat.kind==='archer'?760:threat.kind==='wolf'?455:2020);
+        side=0;
+      }
+    }
     if(ship){
       // Heel and speed determine the intervals between slaps against the bow.
       if(now>nextHull&&p.speed>.45){

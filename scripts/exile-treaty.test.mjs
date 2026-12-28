@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { worldHistory } from '../experiments/exile/frontier/valley-news.js';
 import { project } from '../experiments/exile/frontier/protocol.js';
 import { downlink, receiver } from '../experiments/exile/frontier/stream.js';
 import assert from 'node:assert/strict';
@@ -148,6 +149,42 @@ test('one receipt is enough for a crew. The same job cannot spend a second house
   assert.equal(w.treaty.jobs.table.by,p1.id);
 });
 
+test('a flooded quay points the other household to an available mooring, or confirms the first crew’s work held',()=>{
+  const start=valley(),{p1,p2}=start.players;
+  act(start,p1,'oda','quay');
+  act(start,p2,'dena','quay');
+  act(start,p1,'oda','bread');
+  dawn(start);
+  act(start,p2,'lev','tray');
+  const lead=w=>entries(w,w.players.p2,here(w,w.players.p2,'mara')).find(q=>q.id==='treaty');
+  assert.match(lead(start).text,/Long Quay/);
+  assert.doesNotMatch(lead(start).text,/boat/);
+  for(const method of [null,'rope','boat']){
+    const w=structuredClone(start),{p1,p2}=w.players;
+    if(method==='boat')w.built.boat=1;
+    if(method)act(w,p1,'ivo',method);
+    const signal=dawn(w,'storm');
+    const next=lead(w);
+    if(!method){
+      assert.equal(next.npc,'ivo');
+      assert.doesNotMatch(next.text,/visit|Long Quay|boat/);
+      assert.match(signal.text,/two timber/);
+      w.built.boat=1;
+      assert.match(lead(w).text,/boat/);
+      assert.deepEqual(offers(w,p2,'ivo').filter(q=>!q.disabled).map(q=>q.key).sort(),['boat','piles','rope']);
+      act(w,p2,'ivo','piles');
+    }else{
+      assert.match(signal.text,method==='rope'?/double mooring held/:/chain held/);
+      assert.equal(next.npc,'oda');
+      assert.equal(offers(w,p2,'ivo').length,0);
+    }
+    dawn(w);
+    act(w,p2,'oda','quay');
+    dawn(w);
+    assert.equal(settlement(w).outcome,'quay');
+  }
+});
+
 test('a storm can erase the surveyed mark. A repair restores the choice, and another day cannot count it twice',()=>{
   const w=valley(),p=w.players.p1;
   act(w,p,'oda','quay');
@@ -157,13 +194,19 @@ test('a storm can erase the surveyed mark. A repair restores the choice, and ano
   p.visited.push('harbour');
   act(w,p,'ivo','visit');
   act(w,p,'lev','mix');
-  assert.equal(dawn(w,'storm').kind,'rain');
+  w.built.boat=1;
+  const storm=dawn(w,'storm');
+  assert.equal(storm.kind,'rain');
+  assert.doesNotMatch(storm.text,/boat/);
+  assert.match(storm.text,/two timber/);
+  assert.deepEqual(offers(w,p,'ivo').filter(q=>!q.disabled).map(q=>q.key).sort(),['piles','rope']);
   assert.match(entries(w,p,here(w,p,'mara'))[0].text,/washed/);
   const noVisit=structuredClone(w);
   noVisit.players.p1.visited=['camp'];
   assert.equal(validTreaty(noVisit),false);
   const levee=structuredClone(w);
   levee.built.levee=1;
+  assert.match(entries(levee,levee.players.p1,here(levee,levee.players.p1,'ivo'))[0].text,/levee/);
   act(levee,levee.players.p1,'ivo','levee');
   levee.built.levee=0;
   assert.equal(validTreaty(levee),false);
@@ -387,6 +430,10 @@ test('one traveller walks the whole season from a fresh pack, sleeps four times 
     sign('oda',route);
     rest();
     assert.equal(w.treaty.outcome,route);
+    const summary=worldHistory(w);
+    assert.match(summary,{farm:/Thirteen families farm/,quay:/Thirteen families live/,
+      both:/Seven households stay high/,road:/families take paid work/}[route]);
+    assert.equal(worldHistory(project(w,'p1')),summary,'the history reports the decision without private ballots');
     assert.equal(p.stats.kills,0);
     assert.equal(p.stats.duels,0);
     const note=sign('dena','letter');

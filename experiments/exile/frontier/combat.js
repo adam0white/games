@@ -1,7 +1,11 @@
 // Authority owns wind-up, collision, guard angle, recovery and damage. The input
 // for a stroke is a direction. A player never sends a target or a hit result.
+import { exert, watch } from './attendance.js';
+import { stateChanged } from '../hf/roles.js';
+import { unavailable } from './absence.js';
+import { seeded } from '../../kit/seed.js';
 import { plan } from './interior.js';
-import { canThrow, flyBrand, guarding, ignite, throwBrand } from './defence.js';
+import { ARROW_RADIUS, ARROW_STEPS, canThrow, flyBrand, guarding, ignite, throwBrand } from './defence.js';
 import { GRAIN_CART, hallAt, stationPoint, PLACES, distance, bearing, deltaAngle, clamp, depth, findSpace, floorAt, blocked, roll } from './valley.js';
 import { hand, skill, gain, wear, give, armorOf } from './progress.js';
 import { benefits } from './story/index.js';
@@ -70,7 +74,8 @@ export function clearPath(w,a,b,r=.065){
   }
   return true;
 }
-const opponents=(w,p)=>p.duel?[w.players[p.duel]].filter(e=>e?.online&&e.health>0):w.enemies.filter(e=>e.health>0);
+const opponents=(w,p)=>p.duel?[w.players[p.duel]].filter(e=>e?.online&&e.health>0):
+  w.enemies.filter(e=>e.health>0&&!unavailable(w,e.id));
 function nearestCone(w,p,candidates,yaw,range,arc){
   let best,score=Infinity;
   for(const q of candidates){
@@ -91,15 +96,22 @@ export function rollAway(w,p,action){
   p.protectedUntil=Math.max(p.protectedUntil,w.tick+7);
   event(w,'roll',p,'',p.id);return pass();
 }
+export const strikeCost=item=>item.kind==='bow'?13:Math.round(8+item.speed*5);
+// The sight can preview the same cone. The authority always computes its own
+// focus on admission and tests collision again at contact or in flight.
+export function strikeAim(w,p,yaw,item=hand(p)){
+  const bow=item.kind==='bow',reach=item.reach*(bow&&skill(p,'draw')?1.25:1);
+  const focus=nearestCone(w,p,opponents(w,p),yaw,reach+(bow?0:1.4),bow?.19:1.48);
+  return {reach,focus};
+}
 export function strike(w,p,action){
   if(peaceful(w))return fail('No combat in this valley.');
   if(busy(w,p)||p.swimming)return fail('Finish your action on dry ground first.');
-  const item=hand(p),bow=item.kind==='bow',cost=bow?13:Math.round(8+item.speed*5);
+  const item=hand(p),bow=item.kind==='bow',cost=strikeCost(item);
   if(bow&&!(p.bag.arrow>0))return fail('Fletch arrows or equip another weapon.');
   if(p.stamina<cost)return fail('Catch your breath.');
   let yaw=validYaw(p,action.yaw);
-  const reach=item.reach*(bow&&skill(p,'draw')?1.25:1);
-  const focus=nearestCone(w,p,opponents(w,p),yaw,reach+(bow?0:1.4),bow?.19:1.48);
+  const {reach,focus}=strikeAim(w,p,yaw,item);
   if(focus)yaw=bearing(p,focus);
   const counter=p.counterUntil>w.tick,combo=w.tick<=p.chainUntil?(p.combo%3)+1:1;
   const scale=(counter?skill(p,'parry')?2.2:1.58:1)*(combo===3?1.32:1)*(bow&&skill(p,'draw')?1.25:1);
@@ -137,6 +149,7 @@ function woundEnemy(w,e,p,damage,stroke){
     }
   }
   if(e.health<=0)return;
+  exert(w,e,'hit',Math.min(damage,e.health)/e.max);
   e.health=Math.max(0,e.health-damage);e.hitAt=w.tick;
   if(p){e.target=p.id;defended(w,p,e);}
   event(w,'hit',e,'',e.id,{amount:Math.round(damage)});
@@ -195,13 +208,13 @@ function fly(w,s,party){
   const owner=s.hostile?w.enemies.find(e=>e.id===s.owner):w.players[s.owner];
   if(!s.hostile&&(!owner?.online||owner.health<=0))return false;
   const targets=s.hostile?party:opponents(w,owner);
-  for(let i=0;i<3;i++){
-    s.x+=s.dx/3;s.z+=s.dz/3;s.y+=s.dy/3;
+  for(let i=0;i<ARROW_STEPS;i++){
+    s.x+=s.dx/ARROW_STEPS;s.z+=s.dz/ARROW_STEPS;s.y+=s.dy/ARROW_STEPS;
     const h=floorAt(w,s.x,s.z);
     if(s.y<h||s.y<h+2.2&&blocked(w,s.x,s.z,.015))return false;
     for(const q of targets){
       const height=q.kind==='wolf'?1.1:q.mounted?3:1.96;
-      if(distance(q,s)>.58||s.y>h+height)continue;
+      if(distance(q,s)>ARROW_RADIUS||s.y>h+height)continue;
       if(q.kind)woundEnemy(w,q,owner,s.damage);
       else hurt(w,q,owner,s.damage,s.yaw+Math.PI);
       return false;
@@ -219,6 +232,7 @@ function approach(w,e,goal,pace,reverse=false){
     const yaw=a+angle,x=Math.sin(yaw),z=-Math.cos(yaw);
     if(blocked(w,e.x+x*.64,e.z+z*.64,.35)||depth(w,e.x+x*.55,e.z+z*.55)>.65)continue;
     if(!move(w,e,x*pace/HZ,z*pace/HZ))continue;
+    exert(w,e,'stride',pace/3.5);
     e.yaw=yaw;e.speed=pace;e.side=Math.sign(angle);e.stuck=0;return;
   }
   e.speed=0;e.stuck++;
@@ -229,6 +243,7 @@ function nearest(list,pt,limit){
   return best;
 }
 function windUp(w,e,target,wind,recovery,damage,flags={}){
+  exert(w,e,'strike');
   const at=w.tick+Math.ceil(HZ*wind);
   e.brand=!!flags.brand;e.paired=!!flags.paired;e.returning=!!flags.returning;e.block=false;
   perform(w,e,e.kind==='archer'&&target!=='cart'?'bow':'strike',wind+recovery);
@@ -261,7 +276,7 @@ function impact(w,e,party,spec,bow){
   if(a.paired&&q.health>0&&d<spec.reach+1){
     e.yaw+=clamp(angle,-1.18,1.18);
     windUp(w,e,q.id,.59,.46,Math.ceil(a.damage*.72),{returning:true});
-    e.cooldown=e.until+HZ;
+    e.cooldown=e.until+Math.round(HZ*(watch(w,e)?.recovery??1));
   }else if(e.kind==='captain'){
     e.guardEnd=e.cooldown-2;e.guardYaw=a.yaw;
   }
@@ -270,23 +285,33 @@ function ai(w,e,party){
   const spec=STATS[e.kind],bow=e.kind==='archer';
   e.speed=0;
   if(e.health<=0){
-    if(!e.raid&&e.returnAt<=w.tick&&!nearest(party,e.home,14))Object.assign(e,e.home,{health:e.max,target:''});
+    if(!e.raid&&e.returnAt!=null&&e.returnAt<=w.tick&&!nearest(party,e.home,14)){
+      Object.assign(e,e.home,{health:e.max,target:''});
+      if(e.kind!=='wolf'&&unavailable(w,e.id))stateChanged(w);
+    }
     return;
   }
   if(e.attack&&w.tick>=e.attack.at)impact(w,e,party,spec,bow);
   if(busy(w,e))return;
   e.brand=e.returning=e.paired=e.block=false;
-  let mark=nearest(party,e,e.raid?(e.torch?3.45:bow?23:7):18);
+  const guard=watch(w,e);
+  if(guard?.pause){e.target='';return;}
+  let mark=nearest(party,e,e.raid?(e.torch?3.45:bow?23:7):guard?.range??18);
   if(e.torch&&!mark&&canThrow(w,e)){
     e.yaw=bearing(e,GRAIN_CART);e.target='fire';
     if(w.tick>=e.cooldown){
       windUp(w,e,'fire',.98,.44,8,{brand:true});
-      e.cooldown=e.until+3*HZ;
+      e.cooldown=e.until+Math.round(3*HZ*(guard?.recovery??1));
     }
     return;
   }
   if(!e.raid&&mark&&(distance(mark,e.home)>27||distance(mark,PLACES.camp)<18))mark=null;
   if(mark&&hallAt(e.x)&&(distance(mark,e.home)>9.6||!clearPath(w,e,mark)))mark=null;
+  if(guard?.asleep||guard?.rest&&!e.raid){
+    if(mark&&clearPath(w,e,mark))exert(w,e,'alarm');
+    else mark=null;
+    if(guard.asleep){e.target='';return;}
+  }
   if(!mark&&!e.raid){
     e.target='';
     if(distance(e,e.home)>1.4)approach(w,e,e.home,2);
@@ -303,14 +328,14 @@ function ai(w,e,party){
     return;
   }
   if(d>(mark?spec.reach-.18:3.3)||mark&&!clearPath(w,e,mark)){
-    approach(w,e,goal,spec.pace*(w.difficulty==='iron'?1.12:1));return;
+    approach(w,e,goal,spec.pace*(w.difficulty==='iron'?1.12:1)*(guard?.pace??1));return;
   }
   if(w.tick<e.cooldown)return;
   const scale=mark?difficultyScale(w,mark):1;
   const wind=Math.max(.4,spec.wind/scale);
   const paired=!!mark&&e.kind==='captain'&&++e.swings%2===1;
   windUp(w,e,e.target,wind,.37,Math.round(spec.damage*difficulty(w).damage*scale),{paired});
-  e.cooldown=e.until+Math.round(HZ*spec.recovery/scale);
+  e.cooldown=e.until+Math.round(HZ*spec.recovery/scale*(guard?.recovery??1));
 }
 export const odaLamb=a=>a.kind==='sheep'&&a.id==='a1';
 const HERD_STEP=6;
@@ -350,6 +375,25 @@ function visitLamb(w,a,party){
     a.speed=range<1.06?0:Math.min(2.3,(range-1)*HZ/HERD_STEP);
   }
 }
+// An animal chooses its own time to move. Remember only the current
+// choice. A reopened world can derive it from the animal and the clock.
+const grazing=new WeakMap();
+function graze(w,a){
+  const period=4*HZ;
+  let g=grazing.get(a);
+  if(!g||g.seed!==w.seed||g.id!==a.id){
+    const key=w.seed+'|'+a.id+'|graze|';
+    g={seed:w.seed,id:a.id,key,phase:Math.floor(seeded(key+'phase')()*period)};
+    grazing.set(a,g);
+  }
+  const slot=Math.floor((w.tick+g.phase)/period);
+  if(g.slot!==slot){
+    const draw=seeded(g.key+slot);
+    g.slot=slot;g.walk=draw()>.57;g.yaw=draw()*Math.PI*2;
+  }
+  a.speed=g.walk?.65:0;
+  if(a.speed)a.yaw+=clamp(deltaAngle(a.yaw,g.yaw),-.72,.72);
+}
 function wildlife(w,party){
   for(const a of w.herds){
     if(a.kind==='boar')continue;
@@ -359,11 +403,14 @@ function wildlife(w,party){
         a.yaw=bearing(p,a);a.speed=6.3;
       }else if(odaLamb(a)){
         visitLamb(w,a,party);
+      }else if(distance(a,a.home)>8){
+        a.speed=1.7;a.yaw=bearing(a,a.home);
+      }else if(w.version>=10){
+        graze(w,a);
       }else{
-        const t=Math.floor(w.tick/(HZ*4)),r=roll(a.id,w.seed,t);
-        const d=distance(a,a.home);
-        a.speed=d>8?1.7:r>.57?.65:0;
-        if(a.speed)a.yaw=d>8?bearing(a,a.home):r*23;
+        const r=roll(a.id,w.seed,Math.floor(w.tick/(HZ*4)));
+        a.speed=r>.57?.65:0;
+        if(a.speed)a.yaw=r*23;
       }
     }
     if(!a.speed)continue;
@@ -387,7 +434,7 @@ export function combatStep(w){
     return f.until>w.tick;
   });
   if(w.built.tower&&w.tick%Math.ceil(30/w.built.tower)===0){
-    const target=nearest(w.enemies.filter(e=>e.health>0),PLACES.camp,16+w.built.tower*2);
+    const target=nearest(w.enemies.filter(e=>e.health>0&&!unavailable(w,e.id)),PLACES.camp,16+w.built.tower*2);
     if(target){
       woundEnemy(w,target,null,12);
       event(w,'volley',PLACES.camp,'','',{to:target.id});

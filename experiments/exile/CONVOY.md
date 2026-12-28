@@ -4,6 +4,8 @@ The [Alder Valley notes](NOTES.md) cover the new game. The notes below preserve 
 
 ## Original campaign · convoy.html
 
+On 2026-12-28, the hosted campaign moved out of the game menus. Its only catalogue entry is in the earlier editions in public Notes → Experiments. [Removal date and scope](NOTES.md#original-campaign--convoyhtml) apply to the hosted copy.
+
 A third-person prototype made in Unity, to decide whether the idea is worth more work. The heir is framed by his brother for their father's death. He does not take the old throne back. He founds his own kingdom in a forest camp, holds it against one raid, then marches on his brother's keep.
 
 - Made for a computer first: keyboard and mouse. A phone or tablet held sideways gets touch controls drawn by the game: a stick under the left thumb, Strike, Roll and Rally under the right, drag elsewhere to look round. `?touch=1` shows them on a computer.

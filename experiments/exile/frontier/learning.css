@@ -21,6 +21,7 @@
 .shared .studySeal{float:left;margin:0 .78rem .7rem 0;width:3.25rem;height:3.25rem}
 .shared .studySeal svg{width:1.86rem}
 .shared .studyCard p{clear:both}
+.studyRow.four{--count:4}
 .studyRow{display:flex;align-items:center;--cell:calc((100cqi - var(--badge) - (var(--count) - 1) * var(--join)) / var(--count))}
 .pathName{width:var(--badge);flex:none;flex-direction:column;justify-content:center;gap:.2rem;color:#bdc9c2;padding-right:.46rem}
 .pathName small{font-size:.72rem;line-height:1.22}
@@ -68,6 +69,8 @@
   .shared .studyNode{text-align:center;justify-content:center}
 }
 @container (max-width:450px){
+  .shared .studyRow.four{--badge:0px;--join:.52rem}
+  .shared .four .pathName{display:none}
   .studyRow{--badge:1.82rem;--join:.72rem}
   .studyNode{font-size:.85rem;padding:.32rem .22rem;text-align:center;justify-content:center;min-height:max(44px,3.14rem)}
   .degree{display:none}

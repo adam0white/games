@@ -156,6 +156,15 @@ async function openExisting(name) {
   });
 }
 
+/** Detect a local save without creating a database or reading any of its values. */
+export async function hasRecords(name, store) {
+  const db = await openExisting(name);
+  if (!db) return false;
+  try {
+    return db.objectStoreNames.contains(store) && (await done(db.transaction(store).objectStore(store).count())) > 0;
+  } finally { db.close(); }
+}
+
 /** One database as the file holds it ({ version, stores }), or null when the origin has no database by that name. */
 export async function readDatabase(name) {
   const db = await openExisting(name);

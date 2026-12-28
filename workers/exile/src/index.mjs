@@ -2,9 +2,13 @@
 // Only the service parses the room cookie. The response contains a public slot
 // and an invitation code, never the player's reconnect ticket.
 import { DurableObject } from 'cloudflare:workers';
-import { createWorld, addPlayer, connect, command, restore, tick, MAX_PARTY } from '../../../experiments/exile/frontier/simulation.js';
+import { openValley, forSeat } from '../../../experiments/exile/hf/host.js';
+import { store } from './store.mjs';
+import { prime } from '../../../experiments/exile/hf/kernel.js';
+import { addPlayer, connect, command, restInSteps, tick, MAX_PARTY } from '../../../experiments/exile/frontier/simulation.js';
 import { DIFFICULTIES, HZ, intent } from '../../../experiments/exile/frontier/mechanics.js';
 import { chooseSeat, valleyName } from '../../../experiments/exile/frontier/routing.js';
+import { stateRevision } from '../../../experiments/exile/hf/roles.js';
 import { downlink } from '../../../experiments/exile/frontier/stream.js';
 import { ROOM_PATTERN, wireVersion } from '../../../experiments/exile/frontier/protocol.js';
 
@@ -93,6 +97,32 @@ export default {
   },
 };
 
+// HF diagnostics can name input paths. Storage errors can carry a copy of
+// the value that failed. Keep source frames and fixed causes for Issues.
+const causes=[
+  'SQLITE_FULL','SQLITE_IOERR','SQLITE_BUSY','SQLITE_TOOBIG','SQLITE_CORRUPT',
+  'Actor record too large.','Actor clock mismatch.','No completed actor checkpoint for this tick.',
+  'readout interpolation','limit-exceeded','invalid-admission','invalid-state',
+];
+function reportFailure(operation,caught){
+  const detail=caught instanceof Error&&typeof caught.message==='string'?caught.message:'';
+  const cause=causes.find(label=>detail.includes(label));
+  const error=new Error(cause?operation+' · '+cause:operation);
+  if(caught instanceof Error){
+    if(caught instanceof RangeError)error.name='RangeError';
+    if(caught instanceof TypeError)error.name='TypeError';
+    const header=Error.prototype.toString.call(caught);
+    const stack=caught.stack;
+    if(typeof stack==='string'&&stack.startsWith(header+'\n    at '))error.stack=String(error)+stack.slice(header.length);
+  }
+  console.error(error);
+}
+
+function abortRoom(ctx,reason,error){
+  // A failure while formatting a diagnostic must not leave partial state live.
+  try{reportFailure(reason,error);}finally{ctx.abort(reason);}
+}
+
 const checkpointOnly=new Set(['strike','roll','cancel','mount','reel']);
 const STEP=1000/HZ;
 const MAX_SILENCE=25_000;
@@ -104,11 +134,13 @@ export class Valley extends DurableObject {
     this.w=null;this.keys={};
     this.sessions=new Map();
     this.timer=null;this.pending=false;
-    this.change=0;this.sentSeq=0;this.lastSave=0;this.lastFrame=0;
+    this.change=0;this.sentSeq=0;this.sentRevision=0;this.lastSave=0;this.lastFrame=0;
     this.until=this.kv.get('until')||0;
-    const data=this.kv.get('save');
-    if(data){
-      this.w=restore(data);
+    this.store=store(ctx.storage);
+    this.w=this.store.load();
+    this.retired=!this.w&&!!this.kv.get('save');
+    this.night=null;
+    if(this.w){
       this.keys=this.kv.get('keys')||{};
       // Distinguish hibernated sockets from lost peers. Lost peers release
       // the helm, leave duels and cancel unfinished actions exactly as on close.
@@ -128,13 +160,23 @@ export class Valley extends DurableObject {
     const now=Date.now();
     // A visit can extend the expiry while another socket awaits a state
     // update. Only a full broadcast can clear that pending update.
-    this.kv.put('save',JSON.stringify(this.w));this.lastSave=now;
-    if(refresh||this.until-now<TTL-DAY){
-      this.until=now+TTL;this.kv.put('until',this.until);
+    const extend=refresh||this.until-now<TTL-DAY;
+    const until=extend?now+TTL:this.until;
+    try{this.store.save(this.w,this.keys,until);}
+    catch(error){
+      // The SQLite transaction leaves the old checkpoint whole. Discard
+      // the uncommitted in-memory change before any other seat can see it.
+      return abortRoom(this.ctx,'Could not save the valley.',error);
+    }
+    this.lastSave=now;
+    if(extend){
+      this.until=until;
       this.ctx.storage.setAlarm(this.until);
     }
   }
   async fetch(request){
+    if(this.retired)return error('That party belongs to the previous edition. Start a new valley.',409);
+    while(this.night)await this.night;
     const url=new URL(request.url),op=url.pathname.slice(BASE.length);
     const prior=request.headers.get('Authorization')?.slice(7);
     const id=prior&&Object.entries(this.keys).find(([,t])=>t===prior)?.[0];
@@ -157,11 +199,12 @@ export class Valley extends DurableObject {
         headers:{'Sec-WebSocket-Protocol':request.headers.get('Sec-WebSocket-Protocol')}});
     }
     const {look,seed,difficulty}=await request.json();
+    while(this.night)await this.night;
     if(op==='new'){
       if(this.w)return error('Please try again.',409);
       if(!Number.isInteger(seed)||seed<0||seed>0xffffffff||typeof difficulty!=='string'||!Object.hasOwn(DIFFICULTIES,difficulty))
         return error('Check the map and difficulty.');
-      this.w=createWorld({seed,difficulty});
+      this.w=openValley({seed,difficulty});
     }
     if(!this.w)return error('No party with that code.',404);
     let slot=id;
@@ -169,8 +212,9 @@ export class Valley extends DurableObject {
       for(let n=1;n<=MAX_PARTY;n++)if(!this.w.players['p'+n]){slot='p'+n;break;}
       if(!slot)return error('This valley has six travellers already.',409);
       const q=addPlayer(this.w,slot,look);
+      if(op==='new')prime(this.w);
       q.online=false;this.w.events.pop();
-      this.keys[slot]=key(32);this.kv.put('keys',this.keys);this.save(true);
+      this.keys[slot]=key(32);this.save(true);
     }
     if(id)this.save(true);
     return reply({id:slot,token:this.keys[slot]},{new:201,enter:200}[op]);
@@ -178,7 +222,7 @@ export class Valley extends DurableObject {
   open(ws,id,seq,active){
     const now=Date.now();
     ws.serializeAttachment({id,seq,active});
-    const s={id,seq,stream:downlink(id),last:now,epoch:now,count:0,actions:0,input:null,movedAt:0,active};
+    const s={id,seq,stream:downlink(id,forSeat),last:now,epoch:now,count:0,actions:0,input:null,movedAt:0,active};
     this.sessions.set(ws,s);
     if(!active)return;
     connect(this.w,id,true);this.pending=true;
@@ -195,6 +239,7 @@ export class Valley extends DurableObject {
     this.timer=setInterval(()=>this.pump(),STEP);
   }
   leave(ws){
+    if(this.night)return this.night.then(()=>this.leave(ws));
     const s=this.sessions.get(ws);
     if(!s)return;
     this.sessions.delete(ws);connect(this.w,s.id,false);this.pending=true;
@@ -204,15 +249,15 @@ export class Valley extends DurableObject {
     if(this.timer!=null)clearInterval(this.timer);
     this.timer=null;this.save(true);
   }
-  webSocketClose(ws,code,reason,clean){
-    this.leave(ws);
+  async webSocketClose(ws,code,reason,clean){
+    await this.leave(ws);
     if(ws.readyState!==3)ws.close(1000,'Disconnected.');
   }
-  webSocketError(ws){
-    this.leave(ws);
+  async webSocketError(ws){
+    await this.leave(ws);
     try{ws.close(1011,'Reconnect to the valley.');}catch{}
   }
-  webSocketMessage(ws,raw){
+  async webSocketMessage(ws,raw){
     const s=this.sessions.get(ws);
     if(!s)return;
     const now=Date.now();
@@ -223,6 +268,21 @@ export class Valley extends DurableObject {
     let msg;
     try{msg=JSON.parse(raw);}catch{return;}
     if(!msg||typeof msg!=='object')return;
+    if(this.night){
+      // Don't leak an intermediate night through a sync or a late movement.
+      // Drop movement instead of playing it out while the user is asleep.
+      if(msg.type==='move')return;
+      // A pulse can be the wake request for a pause queued at the same
+      // yield. Report progress now, then apply both messages in order at
+      // dawn so the returning tab gets the required full snapshot.
+      if(msg.type==='pulse'){
+        s.waking=true;s.last=now;
+        this.send(ws,this.progress??{type:'night',percent:0});
+      }
+      while(this.night)await this.night;
+      if(this.sessions.get(ws)!==s)return;
+      if(msg.type==='pulse')s.waking=false;
+    }
     if(msg.type==='pause'){
       if(!s.active)return;
       s.input=null;s.active=false;ws.serializeAttachment({id:s.id,seq:s.seq,active:false});
@@ -231,7 +291,7 @@ export class Valley extends DurableObject {
       return;
     }
     if(!['pulse','move','act','sync'].includes(msg.type))return;
-    s.last=now;
+    s.last=Date.now();
     if(!s.active){
       s.active=true;ws.serializeAttachment({id:s.id,seq:s.seq,active:true});connect(this.w,s.id,true);this.pending=true;
       this.send(ws,{...s.stream.state(this.w,true),type:'world',id:s.id,revision:wireVersion,seq:s.seq});
@@ -244,7 +304,16 @@ export class Valley extends DurableObject {
         this.send(ws,{type:'sequence',seq:s.seq});return;
       }
       s.seq=msg.seq;ws.serializeAttachment({id:s.id,seq:s.seq,active:true});
-      const result=++s.actions>16?{ok:false,message:'Slow down.'}:command(this.w,s.id,msg.action);
+      if(++s.actions<=16&&msg.action?.kind==='rest'&&Object.keys(msg.action).length===1){
+        // No other callback observes the partial clock. Rest votes and dawn
+        // enter storage before the acknowledgement, like any other action.
+        this.night=Promise.resolve().then(()=>this.sleep(ws,s)).finally(()=>{this.night=null;});
+        await this.night;
+        return;
+      }
+      const result=s.actions>16?{ok:false,message:'Slow down.'}:
+        msg.action?.kind==='rest'&&!Object.hasOwn(msg.action,'cancel')?{ok:false,message:'Choose rest again.'}:
+        command(this.w,s.id,msg.action);
       if(result.ok&&!checkpointOnly.has(msg.action.kind))this.save();
       this.pending=true;
       this.send(ws,{type:'ack',seq:s.seq,result});
@@ -253,7 +322,37 @@ export class Valley extends DurableObject {
     }
     else if(msg.type==='pulse')this.send(ws,{type:'pong',tick:this.w.tick});
   }
+  async sleep(ws,s){
+    const w=this.w,start=w.tick;
+    let last=0,result;
+    this.progress={type:'night',percent:0};
+    try{
+      result=await restInSteps(w,s.id,async(tick,end)=>{
+        const now=Date.now();
+        if(!last||now-last>=240){
+          this.progress={type:'night',percent:Math.floor((tick-start)*100/(end-start))};
+          for(const [peer,seat] of this.sessions)if(seat.active||seat.waking)this.send(peer,this.progress);
+          last=now;
+        }
+        await new Promise(resolve=>setTimeout(resolve,0));
+      });
+      if(last){
+        this.clock=Date.now();
+        for(const seat of this.sessions.values()){
+          seat.input=null;seat.last=this.clock;
+        }
+      }
+    }catch(error){
+      // Rejoin from the last transaction, never a partial night.
+      return abortRoom(this.ctx,'The valley could not finish the night.',error);
+    }
+    // A failed commit aborts in save(). Do not report it again as a failed simulation.
+    if(result.ok)this.save();
+    this.pending=true;
+    this.send(ws,{type:'ack',seq:s.seq,result});
+  }
   pump(){
+    if(this.night)return;
     const now=Date.now(),inputs={};
     let online=0;
     for(const [ws,s] of this.sessions){
@@ -267,19 +366,31 @@ export class Valley extends DurableObject {
     if(!online){if(this.timer!=null)this.stop();return;}
     // Bound catch-up after an isolate pause. No wall time passes in an empty valley.
     const count=Math.min(5,Math.max(0,Math.floor((now-this.clock)/STEP)));
-    for(let i=0;i<count;i++)tick(this.w,inputs);
+    for(let i=0;i<count;i++){
+      tick(this.w,inputs);
+      // A short fall and recovery can fit in one catch-up batch.
+      if(i+1<count){
+        const revision=stateRevision(this.w);
+        if(this.sentRevision!==revision)this.broadcast(now,revision);
+      }
+    }
     this.clock=now-this.clock>=STEP*6?now:this.clock+count*STEP;
-    const dirty=this.pending||this.sentSeq!==this.w.seq;
+    const revision=stateRevision(this.w);
+    const dirty=this.pending||this.sentSeq!==this.w.seq||this.sentRevision!==revision;
     if(now-this.lastSave>=20_000)this.save();
     if(now-this.lastFrame<100&&!dirty)return;
-    const full=dirty||now-this.change>2500;
+    this.broadcast(now,dirty||now-this.change>2500?revision:undefined);
+  }
+  broadcast(now,revision){
+    const full=revision!==undefined;
     for(const [ws,s] of this.sessions)if(s.active){
       this.send(ws,full?s.stream.state(this.w):s.stream.frame(this.w));
     }
-    if(full){this.change=now;this.sentSeq=this.w.seq;this.pending=false;}
+    if(full){this.change=now;this.sentSeq=this.w.seq;this.sentRevision=revision;this.pending=false;}
     this.lastFrame=now;
   }
   async alarm(){
+    while(this.night)await this.night;
     if(this.until>Date.now()){await this.ctx.storage.setAlarm(this.until);return;}
     if(Array.from(this.sessions.values()).some(s=>s.active)){this.save(true);return;}
     for(const ws of this.sessions.keys())ws.close(4003,'This valley has expired.');

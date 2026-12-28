@@ -1,6 +1,7 @@
 // A quay holds actual cargo. Booking reserves its delivery fee at the receiving
 // port. Sailing or losing a connection never pays it out. Only the harbourmaster
 // can accept a delivery, and the same docket can be settled just once.
+import { berthPremium, payBerth } from './attendance.js';
 import { fnv1a } from '../../kit/seed.js';
 import { ISLANDS } from './tidewater.js';
 import { seaLife } from './story/straits.js';
@@ -36,7 +37,7 @@ function docket(w,from,day){
   const fee=4+Math.floor(distance(ISLANDS[from].launch,ISLANDS[to].launch)/70);
   return {day,from,to,key,count:2,fee};
 }
-export function portLedger(w,p,id){
+export function portLedger(w,p,id,authority=false){
   if(!portId(id))return null;
   const {stock}=w.ports[id],run=docket(w,id,w.day);
   const cargo=p.cargo,open=!p.manifests.includes(id)&&stock[run.key]>=run.count&&w.ports[run.to].coin>=run.fee;
@@ -46,10 +47,14 @@ export function portLedger(w,p,id){
     const price=Math.max(1,GOODS[key].price+(local?-1:charged-fare)-(skill(p,'bargain')?1:0));
     return {key,n,price,local};
   });
-  return {id,run,open,items,cargo,extra:bread&&!p.delivered,bonus:skill(p,'caravan')?1:0};
+  const receiving=cargo?.to===id;
+  const bonus=skill(p,'caravan')&&(!receiving||w.ports[id].coin>0)?1:0;
+  const berth=receiving?berthPremium(w,id,bonus,authority):0;
+  const payout=receiving?cargo.fee+bonus+berth:0;
+  return {id,run,open,items,cargo,extra:bread&&!p.delivered,bonus,berth,payout};
 }
 export function settlePort(w,p,id,a){
-  const {run,open,cargo,items,extra,bonus}=portLedger(w,p,id);
+  const {run,open,cargo,items,extra,bonus,payout}=portLedger(w,p,id,true);
   const here=w.ports[id];
   if(a.method==='buy'){
     const item=items.find(i=>i.key===a.key);
@@ -76,15 +81,18 @@ export function settlePort(w,p,id,a){
     return pass('Crate returned. The fee went back to the buyer.');
   }
   if(a.method!=='deliver'||id!==cargo.to)return fail('Take this crate to '+ISLANDS[cargo.to].name+'.');
+  if(a.price!==undefined&&a.price!==payout)return fail('The quay rate changed. Check the bill before unloading.');
   here.stock[cargo.key]+=cargo.count;
-  const tip=bonus&&here.coin>0?1:0,paid=cargo.fee+tip;
-  here.coin-=tip;p.bag.coin+=paid;
+  const tip=bonus&&here.coin>0?1:0;
+  const berth=payBerth(w,id,tip),paid=cargo.fee+tip+berth;
+  here.coin-=tip+berth;p.bag.coin+=paid;
   if(extra)p.bag.bread++;
   p.cargo=null;p.delivered=true;
   if(cargo.day===w.day)p.manifests.push(cargo.from);
   p.stats.shipments++;gain(p,10,'seamanship');
   event(w,'cargo',p,'',p.id);
-  return pass(GOODS[cargo.key].name+' unloaded · '+paid+' crowns'+(extra?' and a flatbread.':'.'));
+  return pass(GOODS[cargo.key].name+' unloaded · '+paid+' crowns'+(berth?' including 1 for the prepared berth':'')+
+    (extra?' and a flatbread.':'.'));
 }
 const count=n=>Number.isSafeInteger(n)&&n>=0;
 const record=o=>o&&typeof o==='object'&&!Array.isArray(o);

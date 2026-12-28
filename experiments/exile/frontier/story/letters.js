@@ -74,13 +74,14 @@ const records = {
 const posts = { commons: 'nell', seed: 'oda', scales: 'tam', ferries: 'ivo', spans: 'mara',
   reeds: 'ren', assembly: 'sefa', compact: 'varric', reign: 'varric' };
 
-export function leaveLetter(s, years) {
+export function leaveLetter(s, years, partner = s.partner, deceased = []) {
   const pick = list => list[fnv1a([s.seed, s.generation, s.household]) % list.length];
-  const friends = Object.keys(records).filter(id => ['friend', 'declined', 'closed'].includes(s.ties[id]?.state));
+  const friends = Object.keys(records).filter(id => !deceased.includes(id) && ['friend', 'declined', 'closed'].includes(s.ties[id]?.state));
   const law = pick(Object.values(s.endings).sort());
-  const npc = s.partner || (friends.length ? pick(friends) : posts[law]);
+  const npc = partner || (friends.length ? pick(friends) : posts[law]);
+  const filed = deceased.includes(npc) || !!s.heir?.parent;
   const writer = person(s, npc);
-  return { from: writer.name, age: writer.age + years, npc, law, friend: friends.includes(npc),
+  return { from: writer.name, age: writer.age + (filed ? 0 : years), npc, law, ...(filed ? { filed: true } : {}), friend: friends.includes(npc),
     open: false, carry: false, answer: '' };
 }
 
@@ -100,7 +101,7 @@ function respond(key, label, detail, message, other = {}) {
   } });
 }
 
-export function readLetter(s) {
+export function readLetter(s, c) {
   const prior = s.legacy, l = prior?.letter;
   if (!l?.open) return null;
   const { title, note, reply, work, supply } = records[l.npc], post = person(s, l.npc);
@@ -111,6 +112,15 @@ export function readLetter(s) {
     (prior.family && prior.partner === l.from ? ', your cousin, has' : ' has') + ' taken the post at ' + SITES[post.site] + '.';
   const close = option('close', l.answer || l.carry ? 'Back to the book' : 'Read it later', '',
     'You fold the letter and slip it inside the cover.', { record: false, apply: a => { a.legacy.letter.open = false; } });
+  if (l.filed || c.deceased.includes(l.npc)) {
+    const text = l.filed ? (s.lineage[0].late ? 'Your late parent, ' : '') + l.from + ' wrote this at ' + l.age + '.' :
+      l.from + ' wrote this at ' + l.age + '. The post has since closed.';
+    const foot = 'You keep the note and your answer together in the household book.';
+    return topic('home', 'filedLetter', 'home', 'Household', l.from + ' · ' + title,
+      text + ' “' + note + '”' + (l.answer === 'file' ? ' ' + foot : ''), l.answer ? [close] : [
+        respond('file', 'Keep a reply in the book', 'Close the errand here.', foot), close,
+      ]);
+  }
   const last = { reply, work: work[1], supply: supply[2] }[l.answer];
   return topic('home', 'readLetter', 'home', 'Household', l.from + ' · ' + title,
     last ? letter + ' ' + last : letter, last ? [close] : [
@@ -124,9 +134,11 @@ export function readLetter(s) {
     ]);
 }
 
-export function letterEntry(s) {
+export function letterEntry(s, c) {
   const l = s.legacy?.letter;
   if (!l?.carry) return null;
+  if (c.deceased.includes(l.npc)) return { id: 'letter', npc: 'home', site: 'camp', done: false,
+    campaign: 'Household', title: records[l.npc].title, text: 'The post has closed. Keep a reply at the household chest.' };
   const { name, site } = person(s, l.npc);
   return { id: 'letter', npc: l.npc, site, done: false, campaign: 'Household', title: records[l.npc].title,
     text: 'Show ' + name + ' the letter from ' + l.from + ', or reply from home.' };

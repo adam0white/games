@@ -64,7 +64,7 @@ export function costume(opts) {
   const f = random(seed+'-face');
   const expression = ['carter','miller','healer'].includes(role) ? .002 : role==='captain' ? -.002 : 0;
   const result={ ...base, seed, female, build, height, skin, hair,
-    emphasis:.14, maker:maker(base.handMark),armorer:maker(base.bodyMark),weaver:maker(base.cloakMark),
+    maker:maker(base.handMark),armorer:maker(base.bodyMark),weaver:maker(base.cloakMark),
     grade:Math.min(4,Math.max(0,base.handGrade|0)),tallies:Math.min(6,Math.max(0,(base.generation|0)-1)),
     iris: choose([0x48301c, 0x38606a, 0x465738]),
     trim: (role === 'king' || role === 'hero' || role === 'captain') ? brass : linen,

@@ -1,8 +1,10 @@
 # Alder Valley · Human Framework 5
 
 The [valley](../index.html) and the [party Worker](../../../workers/exile/README.md)
-use the same [ES module](residents.js) built from
-`@adam0white/human-framework/experience`. No framework download occurs at runtime.
+use the same pinned npm release. The [solo worker](solo.js) and room authority
+load the [full HF runtime](engine.js). The display only needs the [experience
+module](residents.js). Both assets ship with the game. See the [actor host](KERNEL.md)
+and [resident census](ENSEMBLE.md).
 The people, market and road state live on the authority for the current game. Each
 resident keeps a private reading of each encounter. Travellers can inspect only
 their own relationships.
@@ -15,7 +17,7 @@ bytes with the checked-in asset without touching it. Omit `--check` to rebuild.
   set -eu
   scratch=$(mktemp -d)
   trap 'rm -rf "$scratch"' EXIT
-  npm install --prefix "$scratch" --no-audit --no-fund esbuild@0.28.2 @adam0white/human-framework@5.0.0
+  npm install --prefix "$scratch" --no-audit --no-fund esbuild@0.28.2 @adam0white/human-framework@5.1.3
   EXILE_HF_BUILD="$scratch" node experiments/exile/hf/build-residents.mjs --check
 )
 ```
@@ -23,8 +25,10 @@ bytes with the checked-in asset without touching it. Omit `--check` to rebuild.
 The game supplies the available actions, stakes, observations, travel times,
 weather, materials and results. HF compares plans, matches collections, evaluates
 workload and relationships, tracks learned expectations and handles negotiations.
-See [what we measured](../TRADE.md). The projection does not advance a full HF
-run on each rendering frame. The resident state is part of the world checkpoint.
+See [the trade study](../TRADE.md). A graphics frame never runs the resident
+simulation. Ordinary play and shared nights advance the same actor clocks.
+A checkpoint keeps the world, the pending requests and the private HF runs
+together. The player sees only a [seat projection](host.js).
 
 # Original campaign · HF 4 experiment
 

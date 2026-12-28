@@ -20,10 +20,16 @@ async function unusedPort(){
   await new Promise(resolve=>listener.close(resolve));
   return port;
 }
-test('SQLite retains both sides of the trade through an unclean room restart',{timeout:175000},async t=>{
+const roadNights=Number(process.env.EXILE_ROAD_NIGHTS??(process.env.EXILE_ROAD==='1'?3:0));
+assert(Number.isSafeInteger(roadNights)&&roadNights>=0&&roadNights<=1600,'Set zero to 100 game years of nights.');
+// Each extra night still has its own acknowledgement deadline in checkRooms.
+const timeout=175000+Math.max(0,roadNights-3)*40000;
+test('SQLite retains both sides of the trade through an unclean room restart',{timeout},async t=>{
   const port=await unusedPort(),origin='http://127.0.0.1:'+port;
   const store=await mkdtemp(join(tmpdir(),'exile-workerd-'));
-  let child;
+  let child,reloads=0;
+  const events=[];
+  let starts=0;
   async function stop(){
     if(!child||child.exitCode!==null||child.signalCode!==null)return;
     const ended=once(child,'exit');
@@ -42,7 +48,17 @@ test('SQLite retains both sides of the trade through an unclean room restart',{t
       env:{...process.env,WRANGLER_SEND_METRICS:'false'},
     });
     let log='';
-    for(const stream of [child.stdout,child.stderr])stream.on('data',b=>{log=(log+b).slice(-2000);});
+    events.push('start '+(++starts));
+    for(const stream of [child.stdout,child.stderr])stream.on('data',b=>{
+      log=(log+b).slice(-2000);
+      if(b.includes('Reloading local server'))reloads++;
+      // Preserve only the local method, endpoint and result. Never include
+      // a party code, request headers or a body in a test diagnostic.
+      for(const [entry] of b.toString().matchAll(/(?:GET|POST) \/exile-api\/[a-z]+ \d{3}/g)){
+        events.push(entry);
+        if(events.length>24)events.shift();
+      }
+    });
     await once(child,'spawn');
     for(let n=0;n<195&&child.exitCode===null&&child.signalCode===null;n++){
       let res;
@@ -58,5 +74,13 @@ test('SQLite retains both sides of the trade through an unclean room restart',{t
   }
   await start();
   const sail=process.env.EXILE_SAIL==='1';
-  await checkRooms(origin,{sail,party:!sail,restart:async()=>{await stop();await start();}});
+  const restart=async()=>{await stop();await start();};
+  try{
+    // The combined trip continues with the buyer and seller who woke up.
+    // Repeating the opening used 31 join operations in one minute.
+    await checkRooms(origin,{sail,roadNights,party:!sail||roadNights>0,restart});
+  }catch(error){
+    t.diagnostic('Wrangler starts '+starts+', reloads '+reloads+'. '+events.join(', '));
+    throw error;
+  }
 });

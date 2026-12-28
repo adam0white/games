@@ -13,15 +13,15 @@ for(const path of PATHS)for(let i=1;i<path.length;i++){
   roads.push(edge);
 }
 const fields=new Map();
-function river(w,e){
-  if(Math.min(Math.abs(e.from.x),Math.abs(e.to.x))>17&&e.to.x*e.from.x>0)return null;
-  const points=Math.ceil(e.length/.4);
+function river(w,from,to){
+  if(Math.min(Math.abs(from.x),Math.abs(to.x))>17&&to.x*from.x>0)return null;
+  const points=Math.ceil(distance(from,to)/.4);
   let peak=0;
   for(let j=0;j<=points;j++){
     const u=j/points;
-    peak=Math.max(peak,depth(w,e.from.x+e.x*u,e.from.z+e.z*u));
+    peak=Math.max(peak,depth(w,from.x+(to.x-from.x)*u,from.z+(to.z-from.z)*u));
   }
-  const name=e.from.z< -80?'King’s Ford':e.from.z>52?'South ford':'Bell Ferry';
+  const name=from.z< -80?'King’s Ford':from.z>52?'South ford':'Bell Ferry';
   if(peak>.84)return {name,swim:true};
   if(peak>.09)return {name,swim:false};
   return null;
@@ -34,7 +34,7 @@ function field(w,site){
   // In a flood, still expose a route and identify the deep section.
   const costs=new Map(),dest=index.get(PLACES[site]);
   for(const e of roads){
-    const water=river(w,e);
+    const water=river(w,e.from,e.to);
     costs.set(e,{water,cost:e.length+(water?.swim?1500:water?2:0)});
   }
   const values=nodes.map(()=>Infinity),next=nodes.map(()=>null);
@@ -78,10 +78,10 @@ export function itinerary(w,p,site){
   const add=(q,e)=>{
     const d=distance(q,points.at(-1));
     if(d<.02)return;
-    if(e){
-      const ford=costs.get(e).water;
-      if(!water||ford?.swim)water=ford||water;
-    }
+    // Only complete road edges can reuse the cached crossing. Check the
+    // approach and the part of the first edge we actually travel.
+    const ford=e?costs.get(e).water:river(w,points.at(-1),q);
+    if(!water||ford?.swim)water=ford||water;
     if(q.id&&q.id!==siteAt(p))via.push(q.name);
     meters+=d;points.push(q);
   };
@@ -95,12 +95,12 @@ export function itinerary(w,p,site){
     const cost=costs.get(e).cost;
     for(const [id,tail] of [[e.a,u],[e.b,1-u]]){
       const score=gap*1.05+values[id]+tail*cost;
-      if(!best||score<best.score)best={score,id,e,hit,gap};
+      if(!best||score<best.score)best={score,id,hit,gap};
     }
   }
   add(best.hit);
   let i=best.id;
-  add(nodes[i],best.e);
+  add(nodes[i]);
   for(let n=next[i];n;n=next[i]){
     i=n.id;add(nodes[i],n.edge);
   }

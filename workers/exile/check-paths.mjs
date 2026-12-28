@@ -36,13 +36,22 @@ try{
     },id);
     await page.waitForTimeout(290);
   }
+  async function scene(title){
+    // The active topic is the heading when its name matches the scene.
+    // Require the exact accessible name and a visible heading in either case.
+    const dialog=page.getByRole('dialog',{name:title,exact:true});
+    const heading=dialog.locator('h2#heading,button[aria-pressed=true] > #heading');
+    await heading.waitFor({state:'visible'});
+    assert.equal(await heading.innerText(),title);
+    assert.equal(await dialog.locator('#heading').count(),1);
+  }
   async function speak(title){
     await button('panel','journal');
     const row=page.locator('#panel article').filter({has:page.getByRole('heading',{name:title,exact:true})});
     await click(row.locator('[data-do="mission"]'));
-    await text('#panel h2',title);
+    await scene(title);
   }
-  await page.goto(site.origin+'/exile/?debug=1&labRunSource=agent');
+  await page.goto(site.origin+'/exile/?debug=1&fixture=1&renderer=three&labRunSource=agent');
   await button('new');
   if(touch){
     // Fresh mobile Auto. Hold the high-density canvas only during the
@@ -51,31 +60,51 @@ try{
     const area=await page.locator('#scene').evaluate(c=>c.width*c.height);
     assert.ok(area>650000&&area<=880000,'fitting pixel budget on a phone '+area);
   }
+  // A Playwright click scrolls to a hidden button. Check the initial
+  // frame before any click, then the last cloth swatch after scrolling.
+  const original=page.viewportSize();
+  const routeButton=visible('#startPanel [data-do=title][data-value=world]');
+  async function inReach(loc,label){
+    const ok=await loc.evaluate(b=>{
+      const r=b.getBoundingClientRect();
+      return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&
+        b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    });
+    const {width,height}=page.viewportSize();
+    assert.ok(ok,label+' on '+width+' × '+height);
+  }
+  const short=[[375,667],[360,640],[320,568]];
+  const body=page.locator('#openingBody');
+  for(const [width,height] of [...short,[568,320]]){
+    await page.setViewportSize({width,height});
+    await body.evaluate(n=>{n.scrollTop=0;});
+    await inReach(routeButton,'Outfit · Choose a valley');
+    await body.evaluate(n=>{n.scrollTop=n.scrollHeight;});
+    await inReach(page.locator('#startPanel [data-value^="color|"]').last(),'Last cloth swatch');
+    await inReach(routeButton,'Outfit · Choose a valley after scrolling');
+  }
+  await body.evaluate(n=>{n.scrollTop=0;});
+  await page.setViewportSize(original);
   // Change one feature, reset and undo from the real controls. The
   // outfit choices and initial bearing must not change with the preview.
   const beforeFit=await page.evaluate(()=>({look:__exile.p.look,yaw:__exile.p.yaw}));
   await button('turn','focus');
   await text('#startPanel h2','Your face');
+  for(const [width,height] of [[360,756],...short]){
+    await page.setViewportSize({width,height});
+    await inReach(routeButton,'Face · Choose a valley');
+    if(height===756)assert.ok(await page.locator('.faceFields').evaluate(n=>n.scrollHeight<=n.clientHeight+1),
+      'all nine rows fit on the 360 × 756 phone');
+  }
   if(touch){
-    for(const [width,height] of [[360,756],[320,568]]){
-      await page.setViewportSize({width,height});
-      const next=visible('#startPanel [data-do=title][data-value=world]');
-      const inReach=await next.evaluate(b=>{
-        const r=b.getBoundingClientRect();
-        return r.top>=0&&r.bottom<=innerHeight&&b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
-      });
-      assert.ok(inReach,'choose a valley on '+width+' × '+height);
-      if(width===360)assert.ok(await page.locator('.faceFields').evaluate(n=>n.scrollHeight<=n.clientHeight+1),
-        'all nine rows fit on the 360 × 756 phone');
-    }
     const rows=page.locator('.faceFields');
     await rows.evaluate(n=>{n.scrollTop=n.scrollHeight;});
     await button('style','detailMark|5');
     assert.equal(await page.evaluate(()=>__exile.p.look.detailMark),5);
     assert.ok(await rows.evaluate(n=>n.scrollTop>0),'editing a mark keeps the last row visible');
     await rows.evaluate(n=>{n.scrollTop=0;});
-    await page.setViewportSize({width:390,height:844});
   }
+  await page.setViewportSize(original);
   await button('style','pattern|1');
   await button('style','browCut|1');
   await button('style','noseCut|4');
@@ -120,6 +149,7 @@ try{
   await button('panel','journal');
   const firstPortrait=page.locator('#panel canvas[data-person].painted').first();
   await firstPortrait.waitFor();
+  await button('panel','pause');
   await button('panel','family');
   await page.waitForFunction(()=>document.querySelectorAll('#panel .resident canvas.painted').length===8);
   const portraits=await page.locator('#panel .resident canvas').evaluateAll(nodes=>nodes.map(c=>{
@@ -140,13 +170,13 @@ try{
   await action('Set aside seed');await button('close');
   await position('oda');await speak('Thirteen Keys');
   await action(/./);
-  await button('reply');await text('#panel h2','Thirteen Keys');
+  await button('reply');await scene('Thirteen Keys');
   await button('close');
   await button('panel','journal');
   await click(page.locator('#panel article').filter({hasText:'The crowded barn'}).locator('[data-do="pin"]'));
   await text('#objective','The crowded barn');
   await button('use');
-  await text('#panel h2','The crowded barn');
+  await scene('The crowded barn');
   await action('Raise a loft');await button('close');
   await page.waitForFunction(()=>!document.querySelector('#objective')?.innerText.includes('The crowded barn'));
   const next=await page.locator('#objective').innerText();

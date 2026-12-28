@@ -69,7 +69,7 @@ export class RoomClient {
         // Keep later requests in flight without ever resending them.
         clearTimeout(this.handshake);this.retry=0;this.online=this.active;this.nextPulse=0;
         this.n=Math.max(msg.seq,...this.acks.keys());
-        this.previous=null;this.prediction=null;this.space=receive(msg);
+        this.resting=false;this.previous=null;this.prediction=null;this.space=receive(msg);
         this.handlers.ready(msg.world,this.id);
         for(const {result,resolve} of this.held.splice(0))resolve(result);
         this.receipts(msg.seq);
@@ -77,6 +77,11 @@ export class RoomClient {
         // outstanding request its usual timeout after the world returns.
         for(const entry of this.acks.values())entry.at=this.last;
         if(!this.active)this.send({type:'pause'});
+      }else if(msg.type==='night'){
+        if(this.active&&!this.online)this.waitForWorld(ws);
+        for(const request of this.acks.values())request.at=this.last;
+        this.resting=true;
+        this.handlers.night?.(msg.percent);
       }else if(msg.type==='ack'){
         const answer=this.acks.get(msg.seq);
         if(answer)answer.result=msg.result;
@@ -88,7 +93,10 @@ export class RoomClient {
         const current=this.space.players[this.id],old=this.prediction;
         if(!old||current.health<=0||distance(old,current)>2.8)this.prediction=null;
         this.handlers.update(this.space);
-        if(msg.type==='state')this.receipts();
+        if(msg.type==='state'){
+          if(this.resting){this.resting=false;this.handlers.night?.(null);}
+          this.receipts();
+        }
       }else if(msg.type==='sequence')ws.close(4000,'Refresh');
     };
     ws.onerror=()=>{};
@@ -122,7 +130,16 @@ export class RoomClient {
     this.active=active;this.online=false;
     this.input=intent();this.prediction=null;
     clearTimeout(this.timer);clearTimeout(this.handshake);
-    if(!active){this.send({type:'pause'});return;}
+    if(!active){
+      // A connecting socket cannot send a pause. The browser may suspend
+      // the page before its first message, leaving a whole empty room awake.
+      const pending=this.socket;
+      if(pending?.readyState===WebSocket.CONNECTING){
+        this.socket=null;
+        pending.close(1000,'Paused');
+      }else this.send({type:'pause'});
+      return;
+    }
     // Paused sockets have no heartbeat. Wait for the replacement snapshot
     // before accepting movement or purchases against the old world.
     if(!this.socket)return this.connect();
