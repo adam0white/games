@@ -105,7 +105,21 @@ async function check(mode){
     }
     const fold=panel.locator('[data-fold=kitchens]'),summary=fold.locator('summary');
     const open=async()=>{await tap('panel','market');await summary.tap();};
-    await open();
+    if(mode==='before')await open();
+    else{
+      await tap('panel','journal');
+      await panel.locator('.subTabs [data-value=outlook]').tap();
+      const link=panel.locator('[data-do=kitchens]');
+      const card=link.locator('xpath=ancestor::article');
+      assert.match(await card.innerText(),mode==='last'?/turned someone away today.*17 portions/s:/Road kitchens empty/);
+      const before=await read();
+      await link.scrollIntoViewIfNeeded();
+      await shot('news');
+      await link.tap();
+      assert.equal(await summary.evaluate(n=>n.parentNode.open&&n===document.activeElement),true);
+      assert.deepEqual(await read(),before);
+      await page.waitForTimeout(360);
+    }
     const gifts=fold.locator('button');
     const fit=await gifts.evaluateAll(buttons=>buttons.map(button=>{
       const b=button.getBoundingClientRect(),at=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);

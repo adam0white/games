@@ -199,8 +199,10 @@ twice, changes a single sale and verifies the journal and the stall.
 
 For a focused browser check of the shared kitchens, use a loopback server.
 The check opens synthetic solo households in real browser storage. It
-checks the player's pack against the last available portion, a stale quote,
-a repeat tap where the order button moves and a deliberate keyboard gift.
+checks **News → View kitchens** on empty and restocked shelves. Opening
+the shelf must preserve the player's pack. The check then tests the last
+available portion, a stale quote, a repeat tap where the order button
+moves and a deliberate keyboard gift.
 It also checks two campaign records after the witnesses die and reloads
 the household. It uses the two confirmed HF events and 1,024 earlier
 portions as a fixture. It does not simulate 1,024 meals in real time.

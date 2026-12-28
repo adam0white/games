@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {addPlayer,command,restore} from '../experiments/exile/frontier/simulation.js';
 import {project} from '../experiments/exile/frontier/protocol.js';
 import {marketPage} from '../experiments/exile/frontier/stall.js';
-import {outlook,happenings} from '../experiments/exile/frontier/valley-news.js';
+import {outlook,happenings,newsPage} from '../experiments/exile/frontier/valley-news.js';
 import {panelStateKey} from '../experiments/exile/frontier/live-panel.js';
 import {emptyPantry,stockKitchens} from '../experiments/exile/frontier/road-kitchens.js';
 import {need,relief} from '../experiments/exile/hf/relief.js';
@@ -97,4 +97,87 @@ test('A missed shift cannot spend someone else’s meal. A downed person can rec
     {food:.76,water:.6});
   assert.equal(w.kitchens.stock,0);
   assert.deepEqual(w.kitchens.last,{id:'mara',site:'camp',day:8});
+});
+
+test('Dawn can refill the kitchens without erasing yesterday’s failed request',()=>{
+  const {w,a,b,page}=setup();
+  const news=p=>{
+    const view=project(w,p.id);
+    return {next:outlook(view,view.players[p.id]),past:happenings(view,view.players[p.id])};
+  };
+  // Someone asked when the pot was empty. No one has been served yet.
+  serve(w);
+  w.day++;
+  const empty=news(a).next.find(q=>q.title.includes('kitchens'));
+  assert.match(empty.text,/yesterday/);
+  for(const m of Object.values(w.market))Object.assign(m,{grain:4,bread:0,meal:0,fish:1});
+  w.market.mill.grain=6;
+  stockKitchens(w);
+  assert.equal(w.kitchens.stock,2);
+  const snapshot=JSON.stringify(w);
+  const {next,past}=news(b);
+  assert(!next.some(q=>q.title.includes('kitchens')));
+  const report=past.find(q=>q.day===1&&q.title.includes('kitchens'));
+  assert.match(report.text,/2 portions/);
+  assert.equal(report.target.do,'kitchens');
+  assert.match(page(b),/2 in reserve/);
+  assert.equal(JSON.stringify(w),snapshot);
+  assert.deepEqual(news(a).past.find(q=>q.target?.do==='kitchens'),report);
+  // A busy morning can fill the three slots before any food changes hands.
+  w.annals=[[2,'house',1],[2,'kiln',0],[2,'bridge',1]];
+  const busy=news(b).past;
+  assert.equal(busy.length,3);
+  assert.deepEqual(busy.find(q=>q.target?.do==='kitchens'),report);
+  // A meal served after restocking is a different fact. Give both in one card.
+  serve(w);
+  const meal=news(a).past.filter(q=>q.target?.do==='kitchens');
+  assert.equal(meal.length,1);
+  assert.equal(meal[0].title,'Mara got a meal');
+  assert.match(meal[0].text,/yesterday.*1 portion\b/);
+  Object.assign(b,{x:150,z:154});
+  assert.equal(news(b).past.find(q=>q.title==='Mara got a meal').target.label,'Find a stall');
+  w.day++;
+  const later=news(a).past.find(q=>q.title==='Mara got a meal');
+  assert.doesNotMatch(later.text,/yesterday|turned away|ran out/);
+  assert(!later.target);
+  w.day++;
+  assert(!news(a).past.some(q=>q.title==='Mara got a meal'));
+});
+
+test('A full pot can report the shortage but offers no more gifts',()=>{
+  const {w,a}=setup();
+  w.kitchens={...emptyPantry(),short:1,gifts:18,stock:18};
+  const report=happenings(w,a).find(q=>q.title.includes('kitchens'));
+  assert.match(report.text,/18 portions/);
+  assert(!report.target);
+});
+
+test('A hungry traveller sees a missed request even when three more urgent stories fill News',()=>{
+  const {w,a,b}=setup();
+  w.day=2;
+  serve(w);
+  w.day++;
+  w.built.field=1;
+  w.crop={ready:w.day};
+  a.hunger=20;
+  const read=p=>{
+    const v=project(w,p.id),me=v.players[p.id];
+    const next=outlook(v,me),past=happenings(v,me);
+    const links=list=>list.filter(q=>q.target?.do==='kitchens').length;
+    assert.equal(links(next)+links(past),1);
+    assert.equal(newsPage({w:v,p:me}).match(/data-do="kitchens"/g)?.length,1);
+    assert.equal(next.length,3);
+    assert(past.length<=3);
+    return {next:links(next),past:links(past)};
+  };
+  assert.deepEqual(read(a),{next:0,past:1});
+  for(const m of Object.values(w.market))Object.assign(m,{grain:4,bread:0,meal:0,fish:1});
+  w.market.mill.grain=5;
+  stockKitchens(w);
+  assert.equal(w.kitchens.stock,1);
+  read(a);read(b);
+  assert.deepEqual(serve(w),{food:.76});
+  assert.equal(w.kitchens.stock,0);
+  assert.deepEqual(read(a),{next:0,past:1});
+  assert.deepEqual(read(b),{next:1,past:0});
 });

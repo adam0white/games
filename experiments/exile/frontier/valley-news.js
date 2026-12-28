@@ -13,7 +13,7 @@ import { marker, wayfarer } from './wayfarers.js';
 import { bellNews } from './marsh-bell.js';
 import { settlementHistory } from './story/treaty.js';
 import { gone, unavailable } from './absence.js';
-import { shortage } from './road-kitchens.js';
+import { capacity, shortage } from './road-kitchens.js';
 import { milestones } from './annals.js';
 import { button,icon,esc } from './icons.js';
 
@@ -44,12 +44,17 @@ function incoming(w,p,c){
   };
 }
 
+const turnedAway=w=>'A kitchen turned someone away '+(w.kitchens.short===w.day?'today.':'yesterday.');
+function kitchenLink(w,p){
+  return Object.hasOwn(w.market,siteAt(p))?{do:'kitchens',label:'View kitchens'}:panel('market','Find a stall');
+}
+
 export function outlook(w,p){
   const stories=[];
   const add=(weight,when,title,text,target)=>stories.push({weight,when,title,text,target});
   const camp=panel('camp','Settlement');
-  if(shortage(w))add(69,'Today','The road kitchens ran out',
-    'A kitchen had to turn someone away. Give food at any valley stall.',panel('market','Stalls'));
+  if(shortage(w))stories.push({weight:69,when:'Now',title:'Road kitchens empty',kitchens:true,
+    text:turnedAway(w)+' Give food at any valley stall.',target:kitchenLink(w,p)});
   if(p.health<=0)add(120,'Now','Help is close',p.downUntil>w.tick?'Return to camp at '+clockAt(w,p.downUntil)+' or call a companion.':'Return to camp.');
   else if(p.hunger<28||p.warmth<24){
     const cold=p.warmth<24;
@@ -141,13 +146,25 @@ function publicName(w,p,id){
   return civilianNames[id]||(p?cast(p.story):CAST).find(q=>q.id===id)?.name;
 }
 
-export function happenings(w,p){
+export function happenings(w,p,headlines){
   const results=[],delivery=deliveryReport(w,p),receipts=delivery?[delivery]:[];
   const here=siteAt(p),local=shifts(w,here),errand=localErrand(w,p,here);
-  const last=w.kitchens?.last;
-  if(last?.day>=w.day-1){
-    const name=publicName(w,p,last.id);
-    results.push({day:last.day,title:name+' got a meal',text:'Road kitchens · '+w.kitchens.stock+(w.kitchens.stock===1?' portion left.':' portions left.')});
+  // A refill or three more urgent stories can hide the live warning.
+  // Keep the missed request with the last meal in a single entry.
+  const {last,short,stock}=w.kitchens??{};
+  const served=last?.day>=w.day-1;
+  const missed=short>0&&short>=w.day-1&&
+    (stock>0||!(headlines??outlook(w,p)).some(q=>q.kitchens));
+  if(served||missed){
+    const title=served?publicName(w,p,last.id)+' got a meal':'The kitchens turned someone away';
+    const reserve=stock+(stock===1?' portion':' portions');
+    let text='Road kitchens · '+reserve+' left.';
+    if(missed)text=(served?turnedAway(w)+' ':'')+(stock?reserve+' in reserve now.':'No portions left.');
+    const target=missed&&stock<capacity?kitchenLink(w,p):undefined;
+    // Keep a missed request alongside the two private receipts even
+    // when several buildings finish on the morning of the refill.
+    const entries=missed?receipts:results;
+    entries.push({day:served?last.day:short,title,text,target});
   }
   if(errand&&!errand.away)results.push({day:w.day,title:errand.title,text:errand.text});
   for(const c of cast(p.story)){
@@ -195,11 +212,11 @@ function dispatch(q){
   const target=q.target;
   return '<article class="dispatch"><div class="kicker">'+esc(q.when||'Day '+q.day)+'</div><h3>'+esc(q.title)+
     '</h3><p>'+esc(q.text)+'</p>'+(target?button(target.do,esc(target.label),{value:target.id,
-      icon:target.do==='panel'?'next':'compass',css:'newsLink'}):'')+'</article>';
+      icon:target.do==='panel'||target.do==='kitchens'?'next':'compass',css:'newsLink'}):'')+'</article>';
 }
 
 export function newsPage({w,p}){
-  const list=outlook(w,p),past=happenings(w,p);
+  const list=outlook(w,p),past=happenings(w,p,list);
   return '<div class="newsHead"><h3>Alder Valley</h3><small>'+stamp(w.day)+'</small></div>'+
     '<div class="newsDeck">'+list.map(dispatch).join('')+'</div>'+
     '<aside class="fieldNote">'+icon('book',21)+'<div><b>Field note · Day '+w.day+'</b><p>'+esc(fieldNote(w))+'</p></div></aside>'+
@@ -210,7 +227,7 @@ function annualReport(row){
   const {mornings,turns,storms}=row;
   const worst=Object.entries(row.missed).sort((a,b)=>b[1]-a[1])[0];
   const meals=worst?place(worst[0])+(mornings===1?' missed breakfast.':' missed '+worst[1]+' of '+mornings+' breakfasts.'):
-    mornings===1?'Every kitchen served breakfast.':mornings?'Every kitchen served breakfast for '+mornings+' mornings.':'';
+    mornings===1?'Every stall served breakfast.':mornings?'Every stall served breakfast for '+mornings+' mornings.':'';
   const road=turns?turns+' wagon'+(turns===1?'':'s')+' turned back.':'';
   const weather=storms?storms+' storm day'+(storms===1?'':'s')+'.':'';
   return [meals,road,weather].filter(Boolean).join(' ');

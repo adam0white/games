@@ -96,7 +96,9 @@ available patch and eat some before selling the rest. The local market
 shares its stock with residents. Buy the last spare meal and someone
 may have to find another supper. Once you settle a charter, build the
 granary or hear of a shortage, **Market** accepts food for the road
-kitchens. Spare food covers urgent need. A failed journey earns nothing.
+kitchens. **Journal → News** keeps yesterday’s missed request after a refill.
+At a stall, **View kitchens** opens the current stock. Only **Give 1**
+spends food. A failed journey earns nothing.
 
 **History** lists confirmed losses. Read a [written account](frontier/story/README.md#when-a-witness-is-unavailable)
 at the desk if a campaign witness has died. A closed post cannot take

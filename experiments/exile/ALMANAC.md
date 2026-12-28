@@ -227,6 +227,58 @@ the observed flood, selected shelves and purses in a smaller opening
 fixture. It checks the public route, trade receipts and the result
 of building the bridge against a forecast with only the bridge changed.
 
+### When a refill hides an unmet request
+
+On Road seed 461 the kitchens held four portions at dawn 81. They had
+already turned someone away on day 80. At release, News showed neither
+the missed request nor the refill. Opening a stall revealed the four
+portions. The same pattern occurred at dawn 97.
+
+We replayed [the released valley](https://github.com/adam0white/games/pull/1270)
+from dawn 81. Each of six travellers had three barley at Greywood Camp.
+Each gave the same amount to the kitchens through ordinary stall actions.
+We reopened both changed worlds and left all three running until dawn 97.
+All six seats stayed present. The travellers took no further action.
+We counted meals and work over year six. We counted people at dawn 97.
+
+| Barley per traveller | Alive | Of those, down | Kitchen meals | Missed stall breakfasts | Paid deliveries | Post output |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 23 | 3 | 52 | 53 | 37 | 28 |
+| 1 | 27 | 5 | 57 | 45 | 38 | 44 |
+| 2 | 27 | 4 | 61 | 50 | 39 | 48 |
+
+Toll Fort missed its last six breakfasts without a gift. With one
+barley per traveller, the bowyer sold the fort 22 barley in 11 trips.
+The stall served breakfast every morning. With two per traveller,
+the bowyer sold eight barley and the tailor sold eight more. The fort
+missed breakfast on dawns 89, 90, 91 and 95. The road kitchens served
+more meals across the valley even as the fort went short.
+
+At Bell Ferry, Ivo landed no trout in the first run, ten in the second
+and eight in the third. The [receipts](../../scripts/exile-market-month.mjs)
+show who sold what. The [food ledger](../../scripts/exile-food-flow.mjs)
+tracks what each stall had left at dawn.
+
+In the first world someone found the pot empty on all 16 days of
+year six. At 12 of the next 16 dawns, a refill cleared the warning.
+At dawns 93 through 96 the kitchens received nothing, even though
+the nine stalls together still held 21 to 23 portions. Each stall
+[keeps four of each food](frontier/road-kitchens.js) before it can share.
+The first recorded loss came at dawn 94. The table covers one seed.
+It cannot tell us which person a given measure of barley helped.
+
+**News** now keeps a missed request through the following day. After
+a refill, or when three urgent stories fill the top of the page, the
+request shares a recent entry with the last meal, if any. The player
+sees the current reserve and can open the kitchen at a stall.
+These [checks](../../scripts/exile-kitchens.test.mjs) cover empty,
+restocked and full reserves. On the original dawn 81 all six players
+could follow the link. Reading the news left the host snapshot unchanged.
+
+The untouched [ordinary-clock study](hf/ENSEMBLE.md#continuing-a-synthetic-study)
+used HF 5.1.3 and six 16-day batches, 576,000 ticks in all. All 96
+dawns reopened identically. The trace begins `e63f99df2eed8928`.
+
 ## Revision 9 rules and results on 28 December
 
 The eight posts use HF 5.1 for experience, strain, an approach to work,
