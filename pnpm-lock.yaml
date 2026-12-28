@@ -314,8 +314,8 @@ importers:
         specifier: https://github.com/adam0white/human-framework/releases/download/lab-kit-v0.5.39/adam0white-lab-kit-0.5.39.tgz
         version: https://github.com/adam0white/human-framework/releases/download/lab-kit-v0.5.39/adam0white-lab-kit-0.5.39.tgz(@adam0white/lab-client@https://github.com/adam0white/human-framework/releases/download/lab-client-v0.5.22/adam0white-lab-client-0.5.22.tgz)
       pixi.js:
-        specifier: 8.23.0
-        version: 8.23.0
+        specifier: 8.24.0
+        version: 8.24.0
     devDependencies:
       '@biomejs/biome':
         specifier: 2.6.11
@@ -437,8 +437,8 @@ importers:
   workers/account:
     dependencies:
       '@simplewebauthn/server':
-        specifier: 14.2.0
-        version: 14.2.0
+        specifier: 14.2.1
+        version: 14.2.1
     devDependencies:
       wrangler:
         specifier: 4.173.1
@@ -447,8 +447,8 @@ importers:
   workers/wai-daily:
     dependencies:
       '@cloudflare/playwright':
-        specifier: 1.4.0
-        version: 1.4.0(playwright-core@1.66.0)
+        specifier: 1.5.0
+        version: 1.5.0(playwright-core@1.66.0)
     devDependencies:
       '@types/node':
         specifier: 26.6.12
@@ -567,8 +567,8 @@ packages:
     resolution: {integrity: sha512-48OysfSW3MkQY1XjkhkpPkgrEkOvgfoyHzA2eyX5wpzFpijC02uWigv3hkNdJdT3C7ybW/U17yYHXeR68pLeww==}
     engines: {node: '>=22.0.0'}
 
-  '@cloudflare/playwright@1.4.0':
-    resolution: {integrity: sha512-VQa2JawivLEsKutCzY7ctwx/ZeAgorjpr3rLZ3mxnaBJWQawDYGTcUwBi2c24z24/UtKrJrWnrwYqlAfQaYwvw==}
+  '@cloudflare/playwright@1.5.0':
+    resolution: {integrity: sha512-K+nl31xMA6NTw8r6lnLGqVLtY7uP+SlaVH78QxguIjyfil+Eb9pmrbYD4wfsOpDgamDOVPdxm20SfXPhwtZdDw==}
     peerDependencies:
       playwright-core: '*'
     peerDependenciesMeta:
@@ -1402,8 +1402,8 @@ packages:
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
-  '@simplewebauthn/server@14.2.0':
-    resolution: {integrity: sha512-PxdSgEtVECr8UVuPMuH5h8dfbywrd8uw+daU/q8mx/Aoxr2dLmd/PIIuXmf9t4gKBKlDn6hX4DfsBTsVF03AjQ==}
+  '@simplewebauthn/server@14.2.1':
+    resolution: {integrity: sha512-SXV9oOVsVoS22waxI5QvOVjUSZ+n7BTIbbMkl2MoAJ2D+EoCLaTUOVm454wVScLDmu//H3SpNfvDWrwZfsM2eA==}
     engines: {node: '>=22.0.0'}
 
   '@sindresorhus/is@7.2.0':
@@ -2009,8 +2009,8 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
-  pixi.js@8.23.0:
-    resolution: {integrity: sha512-RkWSwo+mAR0d7MKnJ20IjKkWGPdFh1C0adBRYYLa+SGdxTfbrr6RnQyZZRwjBaG/bDAIQqgBcTBbiNsN6iKFVQ==}
+  pixi.js@8.24.0:
+    resolution: {integrity: sha512-7RiwAqZAtePa9t52rQkeP/thD6uvfo+mN3/ysJAdTvfYmYhB9Oe7DtDrQ0CZrM03j4dVUC5UbI2VBtGFY1potw==}
 
   playwright-core@1.66.0:
     resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
@@ -2353,7 +2353,7 @@ snapshots:
 
   '@cloudflare/kv-asset-handler@0.5.1': {}
 
-  '@cloudflare/playwright@1.4.0(playwright-core@1.66.0)':
+  '@cloudflare/playwright@1.5.0(playwright-core@1.66.0)':
     optionalDependencies:
       playwright-core: 1.66.0
 
@@ -2956,7 +2956,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.2': {}
 
-  '@simplewebauthn/server@14.2.0':
+  '@simplewebauthn/server@14.2.1':
     dependencies:
       '@hexagon/base64': 1.1.28
       '@levischuck/tiny-cbor': 0.2.13
@@ -3526,7 +3526,7 @@ snapshots:
 
   picomatch@4.0.7: {}
 
-  pixi.js@8.23.0:
+  pixi.js@8.24.0:
     dependencies:
       '@types/earcut': 3.0.0
       '@webgpu/types': 0.1.74
