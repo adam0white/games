@@ -2,13 +2,11 @@ import { PREVIEWS } from '/all/facts.js';
 import { MAIN, UNLISTED, slugOf } from '/experiments/catalog.js';
 import { SMALL, LEFT } from '/small/catalog.js';
 import { artFrame, fillArt } from '/today/art.js';
-import { downloadSave, hasRecords } from '/kit/save-export.js';
+import { downloadSave } from '/kit/save-export.js';
 import { WATCH_SCENE_KEYS } from '/kit/move.js';
 import { refuseEarlierUploads, resetInTurn } from '/kit/account.js';
 import { ALL, backupFile, readBackup, resetSelectedGames, restoreGames, savedGames, selectSaves, UnsupportedDatabase } from './local-saves.js';
 
-// Exile handles its own exports. Only its presence is relevant here.
-const hasHouseholds = () => hasRecords('exile:alder:residents', 'households').catch(() => false);
 const archived = ['smallworks', 'neighbours', 'lefthand', 'warren', 'word'];
 const links = new Map([
   ...MAIN.map(([path]) => [slugOf(path), path]),
@@ -49,17 +47,6 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     if (!available) return;
     $('local-retry').hidden = true;
     list.replaceChildren();
-    if (available.alder) {
-      const row = document.createElement('li');
-      row.dataset.slug = 'exile-households';
-      const name = Object.assign(document.createElement('span'), { className: 'local-game' });
-      name.append(Object.assign(document.createElement('img'), { src: '/all/previews/exile-s.webp', loading: 'lazy', alt: '' }), t('localAlder'));
-      const actions = Object.assign(document.createElement('span'), { className: 'local-actions' });
-      actions.append(Object.assign(document.createElement('span'), { className: 'quiet', textContent: t('localAlderOnly') }),
-        Object.assign(document.createElement('a'), { href: '/exile/?households=1', textContent: t('localAlderExport') }));
-      row.append(name, actions);
-      list.append(row);
-    }
     for (const slug of [...new Set([...links.keys(), ...groups.keys()])].filter(slug => groups.has(slug))) {
       const li = document.createElement('li'), path = saveGameHref(slug, lang());
       li.dataset.slug = slug;
@@ -83,7 +70,7 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
       li.append(game, actions); list.append(li);
     }
     fillArt(list);
-    const count = groups.size + Number(available.alder);
+    const count = groups.size;
     $('no-local-saves').hidden = count > 0;
     $('local-count').textContent = String(count);
     $('local-count').hidden = !count;
@@ -95,11 +82,11 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
   async function refresh() {
     const id = ++refreshId;
     try {
-      const [current, alder] = await Promise.all([savedGames(), hasHouseholds()]);
+      const current = await savedGames();
       if (id !== refreshId) return;
       // The rows say which games have a save. The same games: leave the rows, and the focus on their buttons, alone.
-      const next = { ...choices(current), alder };
-      const same = available?.signature === next.signature && available.alder === alder;
+      const next = choices(current);
+      const same = available?.signature === next.signature;
       groups = current; available = next; if (!same) draw();
     } catch {
       if (id !== refreshId) return;

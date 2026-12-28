@@ -834,10 +834,36 @@ export const pageRuns = {
         const narrow = await page.evaluate(() => { const rows = [...document.querySelectorAll('#who button')].map(b => b.getBoundingClientRect()), name = document.querySelector('.trailer .slide .name').getBoundingClientRect(), go = document.querySelector('.trailer .slide .go').getBoundingClientRect(), h1 = document.querySelector('h1'), list = document.querySelector('#view').getBoundingClientRect();
           return { wide: document.documentElement.scrollWidth > document.documentElement.clientWidth, inside: rows.every(r => r.left >= 0 && r.right <= innerWidth), oneRow: new Set(rows.map(r => Math.round(r.top))).size === 1, big: rows.every(r => r.width >= 44 && r.height >= 44), title: h1.getBoundingClientRect().height < parseFloat(getComputedStyle(h1).lineHeight) * 1.5, list: list.left >= 0 && list.right <= innerWidth && list.height >= 44, name: name.bottom <= innerHeight, play: go.bottom <= innerHeight, lang: document.documentElement.lang }; });
         assert.deepEqual(narrow, { wide: false, inside: true, oneRow: true, big: true, title: true, list: true, name: true, play: true, lang }, `${width} px wide, ${lang}`);
-        // Two rows in catalogue order. Nine 44 px picks need 396 px. Below that, use every available pixel.
-        assert.equal(await page.evaluate(() => { const strip = document.querySelector('.trailer .dots'), s = strip.getBoundingClientRect(), inside = e => { const r = e.getBoundingClientRect(); return r.left >= -.5 && r.right <= innerWidth + .5; }, dots = [...strip.querySelectorAll('.dot')];
-          const big = dots.every(e => { const r = e.getBoundingClientRect(); return r.width >= Math.min(44, innerWidth / Math.ceil(dots.length / 2)) - .1 && r.height >= 44; });
-          return big && dots.every(inside) && strip.scrollWidth <= strip.clientWidth && s.left >= -.5 && s.right <= innerWidth + .5 && document.documentElement.scrollWidth <= document.documentElement.clientWidth; }), true, `${width} px wide, ${lang}, Trailer: every pick in the strip whole on the screen without a scroll (Play is part of the card link)`);
+        // Two rows of full touch targets. At 320 and 390 px the picker
+        // scrolls within the page. Between its two ends every game must
+        // be wholly visible, with a working hit target in each row.
+        const strip = await page.evaluate(async () => {
+          const rail = document.querySelector('.trailer .dots'), before = rail.scrollLeft;
+          const buttons = [...rail.querySelectorAll('.dot')], hits = new Set();
+          const edges = rail.getBoundingClientRect(), top = window.scrollY;
+          const move = async left => {
+            rail.scrollTo({ left, behavior: 'instant' });
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+          };
+          let big = true;
+          for (const left of [0, rail.scrollWidth]) {
+            await move(left);
+            for (const button of buttons) {
+              const r = button.getBoundingClientRect();
+              big &&= r.width >= 44 && r.height >= 44;
+              if (r.left < edges.left - 0.5 || r.right > edges.right + 0.5) continue;
+              const target = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              if (button.contains(target)) hits.add(button.dataset.slug);
+            }
+          }
+          await move(before);
+          return { big, rows: new Set(buttons.map(b => b.offsetTop)).size, reachable: hits.size,
+            scrolls: rail.scrollWidth > rail.clientWidth && getComputedStyle(rail).overflowX === 'auto',
+            inside: edges.left >= -0.5 && edges.right <= innerWidth + 0.5,
+            stable: window.scrollY === top && document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+        });
+        assert.deepEqual(strip, { big: true, rows: 2, reachable: ALL, scrolls: true, inside: true, stable: true },
+          `${width} px wide, ${lang}, Trailer: each pick is within reach at either end of the two rows`);
         const cover = await page.evaluate(() => { const s = document.querySelector('.trailer .slide .shot').getBoundingClientRect(), t = document.querySelector('.trailer .slide .text').getBoundingClientRect(), go = document.querySelector('.trailer .slide .go').getBoundingClientRect();
           const w = Math.max(0, Math.min(s.right, t.right) - Math.max(s.left, t.left)), h = Math.max(0, Math.min(s.bottom, t.bottom) - Math.max(s.top, t.top)); return { share: w * h / (s.width * s.height), play: go.bottom <= innerHeight }; });
         assert.ok(cover.share <= 0.3 && cover.play, `${width} px wide, ${lang}, Trailer: the words cover ${Math.round(cover.share * 100)}% of the picture (at most 30%) and Play is on the first screen`);
