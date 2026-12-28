@@ -25,6 +25,8 @@ if (src && !/^[a-z]{1,10}$/.test(src)) throw new Error('--src is a token such as
 let where = from
   ? `timestamp >= toDateTime('${from} 00:00:00') AND timestamp < toDateTime('${to ?? from} 00:00:00') + INTERVAL '1' DAY`
   : `timestamp > NOW() - INTERVAL '${days}' DAY`;
+const windowSQL = where;
+where += " AND index1 = 'visit'";
 if (src) where += ` AND blob3 = '${src}'`;
 
 function token() {
@@ -52,11 +54,18 @@ for (const [name, column] of Object.entries(columns)) {
   out[name] = rows.map(r => [r.key, Number(r.visits)]);
 }
 
+// A click has no campaign or identity. Never infer a sign-in or a unique
+// visitor from these counts, or attribute them to a particular campaign.
+if (!src) {
+  const links = await sql(`SELECT blob1 AS link, SUM(_sample_interval) AS clicks FROM ${visitsDataset} WHERE ${windowSQL} AND index1 = 'interest' GROUP BY link ORDER BY clicks DESC`);
+  out.notesClicks = links.map(r => [r.link, Number(r.clicks)]);
+}
+
 if (args.includes('--json')) console.log(JSON.stringify(out, null, 2));
 else {
   console.log(`Visits ${from ? `${from} to ${to ?? from} (UTC)` : `in the last ${days} days`}${src ? `, src=${src}` : ''}: ${out.total}`);
-  for (const name of Object.keys(columns)) {
-    console.log(`\nby ${name}`);
+  for (const name of [...Object.keys(columns), ...(src ? [] : ['notesClicks'])]) {
+    console.log(name === 'notesClicks' ? '\nNotes clicks (separate from page visits)' : `\nby ${name}`);
     if (!out[name].length) console.log('  (none)');
     for (const [key, visits] of out[name]) console.log(`  ${String(visits).padStart(7)}  ${key}`);
   }

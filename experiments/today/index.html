@@ -29,7 +29,10 @@
 <link rel="stylesheet" href="/all/hub.css">
 <link rel="stylesheet" href="/all/rooms.css">
 <link rel="stylesheet" href="/today/today.css">
+<script type="module" src="/all/site.js"></script>
 <script type="module" src="/kit/offline.js"></script>
+<script type="module" src="/today/today.js" blocking="render"></script>
+<script type="module" src="/today/three.js" blocking="render"></script>
 </head>
 <body class="room today-page">
 <!-- The top bar and the tab bar every room shares (all/rooms.css, all/rooms.js): the site's name, Account, Settings and, from
@@ -61,8 +64,6 @@
   <section id="three" aria-labelledby="h-three"></section>
   <p id="newLocal" class="quiet day-local" hidden></p>
 </main>
-<script type="module" src="/today/today.js"></script>
-<script type="module" src="/today/three.js"></script>
 <script type="module" src="../kit/visit.js"></script>
 </body>
 </html>

@@ -36,9 +36,17 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     return b;
   };
 
-  let drawn = false;
+  // Unsupported databases still belong on the list. Show which operations this page can perform before a press.
+  const choices = saves => {
+    const backups = selectSaves(saves).ready, resets = selectSaves(saves, { reset: true }).ready;
+    const shape = [...saves.keys()].sort().map(slug => [slug, backups.has(slug), resets.has(slug)]);
+    return { backups, resets, signature: JSON.stringify(shape) };
+  };
+  let available;
   function draw() {
-    drawn = true; list.replaceChildren();
+    if (!available) return;
+    $('local-retry').hidden = true;
+    list.replaceChildren();
     for (const slug of [...new Set([...links.keys(), ...groups.keys()])].filter(slug => groups.has(slug))) {
       const li = document.createElement('li'), path = saveGameHref(slug, lang());
       li.dataset.slug = slug;
@@ -53,13 +61,22 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
       actions.className = 'local-actions';
       const back = button('localBackup', () => backup(slug)), reset = button('localReset', () => ask(slug));
       back.className = 'local-backup'; reset.className = 'local-reset danger';
-      actions.append(back, reset);
+      back.ariaLabel = t('localBackup') + ' · ' + name(slug);
+      reset.ariaLabel = t('localReset') + ' · ' + name(slug);
+      if (available.backups.has(slug)) actions.append(back);
+      if (available.resets.has(slug)) actions.append(reset);
+      else actions.append(Object.assign(document.createElement('span'), { className: 'quiet',
+        textContent: t(available.backups.has(slug) ? 'localBackupOnly' : 'localReadOnly') }));
       li.append(game, actions); list.append(li);
     }
     fillArt(list);
-    $('no-local-saves').hidden = groups.size > 0;
-    $('backup-all').disabled = false;
-    $('reset-all').disabled = !groups.size;
+    const count = groups.size;
+    $('no-local-saves').hidden = count > 0;
+    $('local-count').textContent = String(count);
+    $('local-count').hidden = !count;
+    $('restore-saves').disabled = false;
+    $('backup-all').disabled = !available.backups.size;
+    $('reset-all').disabled = !available.resets.size;
   }
 
   async function refresh() {
@@ -68,9 +85,18 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
       const current = await savedGames();
       if (id !== refreshId) return;
       // The rows say which games have a save. The same games: leave the rows, and the focus on their buttons, alone.
-      const same = drawn && [...current.keys()].sort().join('|') === [...groups.keys()].sort().join('|');
-      groups = current; if (!same) draw();
-    } catch { if (id === refreshId) say(t('localFailed')); }
+      const next = choices(current);
+      const same = available?.signature === next.signature;
+      groups = current; available = next; if (!same) draw();
+    } catch {
+      if (id !== refreshId) return;
+      // A failed read says nothing about whether there are saves. Clear stale rows until the next successful read.
+      available = null;
+      list.replaceChildren();
+      $('local-count').hidden = $('no-local-saves').hidden = true;
+      $('backup-all').disabled = $('restore-saves').disabled = $('reset-all').disabled = true;
+      $('local-retry').hidden = false;
+    }
   }
 
   function backup(slug) {
@@ -114,6 +140,7 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     }
   }
 
+  $('retry-saves').addEventListener('click', refresh);
   $('backup-all').addEventListener('click', () => backup(ALL));
   $('reset-all').addEventListener('click', () => ask(ALL));
   $('backup-first').addEventListener('click', () => backup(selected.slug));

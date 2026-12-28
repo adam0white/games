@@ -172,7 +172,7 @@ addEventListener('hashchange', sync);
 
 function draw() {
   document.title = `${t('party')} · ${siteName(lang())}`;
-  apply(); $('privacy').href = privacyHref(lang());
+  apply(); $('privacy').href = privacyHref(lang()); $('notes').href = link('/party/notes/');
   room.draw(); drawNews(); drawPulse(); tablesLine(); drawBook(); drawTiles();
   $('followMore').replaceChildren(...renderFollow(document, t));
   const discord = $('followMore').querySelector('.discord');

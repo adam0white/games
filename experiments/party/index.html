@@ -30,7 +30,9 @@
 <link rel="stylesheet" href="/today/today.css">
 <link rel="stylesheet" href="/party/party.css">
 <noscript><style>dialog.sheet { display: block; position: static; max-height: none; margin: 16px auto; } .sheet-x { display: none; }</style></noscript>
+<script type="module" src="/all/site.js"></script>
 <script type="module" src="/kit/offline.js"></script>
+<script type="module" src="/party/party.js" blocking="render"></script>
 </head>
 <body class="room party-page">
 <!-- The top bar and the tab bar every room shares (all/rooms.css, all/rooms.js): the site's name, Account, Settings and, from
@@ -48,6 +50,7 @@
 <main>
   <div class="day-head">
     <h1 data-i18n="party">Party</h1>
+    <a id="notes" data-interest="party-notes" class="notes-link" href="/party/notes/"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6m-5 0v6L4 19a1.3 1.3 0 0 0 1.1 2h13.8a1.3 1.3 0 0 0 1.1-2L14 9V3M7 14q3-2 5 0t5 0"/></svg><span data-i18n="notes">Notes · Experiments</span></a>
   </div>
   <!-- Everything current, one screen (owner, 2026-12-16: "Change the News to be a better hub", "friend groups, news, and
        what else"): the river everyone shares, four tiles that say how things stand, and the news. A tile opens its part in
@@ -113,7 +116,6 @@
     <section aria-labelledby="h-link"><h3 id="h-link" data-i18n="byLink">Each on your own phone</h3><p class="quiet" data-i18n="byLinkHow">Open the game, make an invite there and send your friend the link or the room code.</p><ul id="linkGames" class="pals"></ul></section>
   </div>
 </dialog>
-<script type="module" src="/party/party.js"></script>
 <script type="module" src="/today/river.js"></script>
 <script type="module" src="../kit/visit.js"></script>
 </body>

@@ -44,7 +44,7 @@ export function previewProblems(html, exists = path => existsSync(fileFor(path))
 }
 
 // The story games (games/<slug>/) joined MAIN on 2026-12-15 with no preview tags yet; they are left out until they have them.
-const pages = ['/', ...MAIN.filter(entry => !STORY.includes(entry)).map(([href]) => href)];
+const pages = ['/', ...MAIN.filter(entry => !STORY.includes(entry) || existsSync(new URL(`../experiments${entry[0]}index.html`, import.meta.url))).map(([href]) => href)];
 
 test('the site root and every main game have link-preview tags and a picture that exists', () => {
   const bad = pages.map(href => [href, previewProblems(readFileSync(pageFor(href), 'utf8'))]).filter(([, problems]) => problems.length);

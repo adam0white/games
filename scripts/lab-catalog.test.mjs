@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { MAIN, slugOf, STORY, EXPERIMENTS, TRIALS, UNLISTED, SMALL_HOME } from '../experiments/experiments/catalog.js';
 import { SMALL, LEFT } from '../experiments/small/catalog.js';
 import { FACTS } from '../experiments/all/facts.js';
+import { catalogue } from '../experiments/party/notes/catalogue.js';
 import { reservedPaths } from '../worker-settings.mjs';
 
 const root = new URL('../experiments/', import.meta.url);
@@ -110,4 +111,24 @@ test('every main game has its own one-part slug, shared with no Pocket game', as
   const listed = [...main, ...SMALL.map(game => game.slug)];
   assert.equal(new Set(listed).size, listed.length, 'no game is listed twice');
   for (const { slug, href } of LEFT) assert.equal(SMALL.some(game => game.slug === slug), false, `${slug} left Pocket (${href})`);
+});
+
+test('Notes covers public experiments without exposing scene or developer shortcuts', () => {
+  const expected = [...EXPERIMENTS, ...TRIALS, ...UNLISTED].map(([href]) => href).filter(href => href !== '/saves/');
+  const missing = rows => expected.filter(path => !rows.some(game => game.href === path));
+  for (const lang of ['en', 'tr']) {
+    const { experiments, picks, earlier } = catalogue(lang);
+    assert.deepEqual(missing(experiments), []);
+    assert.deepEqual(missing(experiments.filter(game => game.href !== '/nighttrain/')), ['/nighttrain/']);
+    assert.deepEqual(picks.map(game => game.href), ['/flock/', '/small/night-channels/', '/bucketline/', '/haul/']);
+    assert.deepEqual(earlier.map(game => game.href), ['/exile/convoy.html', '/substitute/classic.html']);
+    const games = [...experiments, ...picks, ...earlier];
+    assert.equal(new Set(games.map(g => g.href)).size, games.length);
+    for (const { href, name, line } of games) {
+      assert.ok(name?.trim() && line?.trim(), href + ' names and descriptions');
+      assert.doesNotMatch(href, /\/jobs\/|\/notes\/|painter|check\.html|[?#]/);
+      const file = href.slice(1) + (href.endsWith('/') ? 'index.html' : '');
+      assert.ok(existsSync(new URL(file, root)) || workerPage(href) || storyPage(href), href + ' must still be playable');
+    }
+  }
 });

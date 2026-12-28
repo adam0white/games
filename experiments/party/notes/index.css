@@ -1,0 +1,79 @@
+:root{
+  color-scheme:dark;--bg:#0d1119;--panel:#171e29;--paper:#faf5e8;
+  --muted:#b6c3ca;--gold:#ffca7b;--mint:#9bd9cb;--edge:#FFFFFF1c;
+  font:16px/1.47 system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:var(--bg);color:var(--paper);-webkit-text-size-adjust:100%;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;max-width:77rem;padding:max(1rem,env(safe-area-inset-top)) max(1.3rem,env(safe-area-inset-right)) max(1rem,env(safe-area-inset-bottom)) max(1.3rem,env(safe-area-inset-left))}
+button,a{touch-action:manipulation;color:inherit;cursor:pointer}
+a{text-decoration:none}
+a:hover{color:var(--gold)}
+:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+header,.home,nav,nav a,footer,h3,.game{display:flex;align-items:center}
+header,footer,h3{justify-content:space-between}
+.home{font-weight:720;gap:.68rem;font-size:1.05rem;letter-spacing:-.02em;margin-left:-.34rem}
+header{margin-bottom:1.35rem}
+button{background:var(--panel);border:1px solid var(--edge);border-radius:2rem;min-width:52px;min-height:44px;font:inherit;font-weight:650;font-size:.91rem}
+h1,h2,h3,p{margin:0}
+h1{font:700 clamp(2rem,3.04vw,2.7rem)/1.18 Georgia,serif}
+nav{border-bottom:1px solid var(--edge);gap:1.7rem;margin-top:.63rem}
+nav a{gap:.49rem;min-height:48px;padding:.56rem .22rem;border-bottom:3px solid transparent;color:var(--muted);font-weight:650}
+nav a[aria-current]{border-color:var(--gold);color:var(--gold)}
+nav svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2}
+section{margin-top:2rem}
+h2{font-size:1.17rem;letter-spacing:-.025em;font-weight:690}
+.games{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin-top:1rem}
+.game{border-radius:.86rem;border:1px solid var(--edge);background:var(--panel);gap:.95rem;overflow:hidden;min-height:52px}
+.game:hover{border-color:var(--gold);background:#1b2532}
+h3{font-size:1.05rem;font-weight:685;letter-spacing:-.016em;gap:.35rem;line-height:1.28}
+.game p{margin-top:.4rem;color:var(--muted);font-size:.93rem;line-height:1.44}
+.arrow{font-size:1.14rem;font-weight:400;line-height:1;color:var(--gold)}
+#experiments .game{flex-direction:column;align-items:stretch;gap:0}
+#experiments .copy{padding:1.03rem 1.1rem 1.2rem}
+#experiments .picture svg{width:100%;display:block}
+#experiments h3{font-size:1.2rem;letter-spacing:-.026em}
+#picks .games{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:0;column-gap:2.2rem;margin-top:.35rem}
+#picks .game{padding:1rem 0;background:none;border:0;border-radius:0;border-bottom:1px solid var(--edge)}
+#picks p{margin:.23rem 0}
+#picks .picture{flex:none}
+#picks img{display:block;border-radius:.82rem}
+#picks .copy{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;row-gap:0}
+small{font-size:.79rem;font-weight:570;color:var(--mint)}
+#picks p{order:3;flex-basis:100%}
+#picks .arrow,#earlier .arrow{margin-left:auto}
+#earlier .games{grid-template-columns:repeat(2,minmax(0,1fr))}
+#earlier .game{padding:1.08rem .96rem;align-items:flex-start}
+#earlier .picture img,#earlier .picture svg{width:46px;height:46px;background:#29796b;display:block;border-radius:.62rem}
+footer{border-top:1px solid var(--edge);margin-top:2rem;padding:1rem 0;gap:.85rem;flex-wrap:wrap}
+footer a{font-size:.93rem;color:var(--muted);padding:.7rem 0}
+@media(max-width:1030px){
+  .game{gap:.72rem}
+  .games{gap:.8rem}
+  #experiments h3{font-size:1.09rem}
+  #experiments .copy{padding:.86rem}
+  #earlier .games{grid-template-columns:1fr}
+  #picks .games{column-gap:1.2rem}
+}
+@media(max-width:870px){
+  .games{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:620px){
+  body{padding-inline:max(.94rem,env(safe-area-inset-left)) max(.94rem,env(safe-area-inset-right))}
+  header{margin-bottom:.98rem}
+  nav{font-size:.95rem;gap:1.25rem}
+  section{margin-top:1.42rem}
+  h2{font-size:1.1rem}
+  .games{gap:.69rem;margin-top:.79rem}
+  #picks .games{grid-template-columns:1fr}
+  #experiments h3{font-size:1rem}
+  #experiments .copy{padding:.7rem .7rem .93rem}
+  .game p{font-size:.88rem}
+  #experiments .arrow{display:none}
+  #earlier .game{padding:.83rem .7rem}
+}
+@media(max-width:340px){
+  .games{grid-template-columns:1fr}
+  nav{gap:.8rem}
+}

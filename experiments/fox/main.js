@@ -4616,6 +4616,26 @@ for (const kind of ['contextmenu', 'selectstart', 'dragstart', 'dblclick'])
   stage.addEventListener(kind, e => {
     if(e.clientX==null || (e.clientX>=24 && e.clientX<=window.innerWidth-24))e.preventDefault();
   });
+// As in the Notes button, this local hint exposes public test scenes only.
+// It never grants access to a thread or changes the theatre's progress.
+function sceneTests(){
+  $('sceneTests')?.remove();
+  if(read('notes.k')!=='access')return;
+  const menu=document.createElement('details'), summary=document.createElement('summary');
+  menu.id='sceneTests';
+  summary.textContent=W.sceneTests;
+  menu.append(summary);
+  const links=document.createElement('div');
+  for(const job of ['bird','bite','lamp','call','street','answer','towns','night']){
+    const a=document.createElement('a');
+    a.href='./jobs/'+job+'/demo.html';
+    a.target='_blank';a.rel='noopener noreferrer';
+    a.textContent=job==='bite'?W.bite.title:job==='bird'?W.bird.name:W.partsText[job].name;
+    links.append(a);
+  }
+  menu.append(links);
+  $('preferences').append(menu);
+}
 function openSheet(background=false) {
   if (sheet.open) return;
   interrupt(true);
@@ -4635,7 +4655,10 @@ function openSheet(background=false) {
     hud('leave',W.leaveTelling);
     detail('leave',W.lostTelling);
     publishCue();
-  }else $('preferences').scrollTop=0;
+  }else{
+    sceneTests();
+    $('preferences').scrollTop=0;
+  }
   sheet.hidden=false;sheet.showModal();syncSheets();
   $('back').focus?.({preventScroll:true});
   wake();

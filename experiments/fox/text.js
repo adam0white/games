@@ -651,6 +651,7 @@ const held='You held on too long. Let go on the third knock.';
 const favorite=({side,n})=>'Helper Nell’s '+(side==='left'?'left':'right')+' swing · '+ordinal(n)+' gust';
 const grip='Hold the hand below the moon.';
 export const words = {
+  sceneTests:'Tester · open a single scene',
   coachWords:{
     lastPractice:'One more ring. Then try on your own.',
     noWait:'Next, follow the rings on your own.',

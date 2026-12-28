@@ -10,38 +10,125 @@
 <link rel="icon" href="/all/mark.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/all/apple-touch-icon.png">
 <link rel="stylesheet" href="/all/hub.css">
+<link rel="stylesheet" href="/all/rooms.css">
 <link rel="stylesheet" href="/you/you.css">
+<link rel="modulepreload" href="/you/you.js">
+<link rel="modulepreload" href="/you/save-controls.js">
+<link rel="modulepreload" href="/kit/account.js">
 <script type="module" src="/kit/offline.js"></script>
 </head>
 <body class="you-page">
-<header class="top">
-  <div class="title">
-    <p class="brand">Pocket Picnic Party</p>
-    <h1 data-i18n="title">Your account</h1>
-  </div>
-  <span class="top-tools"><span class="top-acct current" id="acct" role="img" aria-current="page" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.9 3.8-6 7.2-6s6.3 2.1 7.2 6"/></svg><span class="top-word">Account</span><span class="top-full"></span><span class="top-dot" hidden></span></span><button type="button" id="lang" class="lang" hidden></button></span>
+<header class="top rtop">
+  <a class="rbrand" id="home" href="/" aria-label="Pocket Picnic Party"><span id="brand">Pocket Picnic <span class="brand-dot" aria-hidden="true"></span><span class="brand-tail">Party</span></span></a>
+  <span class="top-tools"><span class="top-acct current" id="acct" role="img" aria-current="page" aria-label="Account" title="Account"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.9 3.8-6 7.2-6s6.3 2.1 7.2 6"/></svg><span class="top-word">Account</span><span class="top-full"></span><span class="top-dot" hidden></span></span><button type="button" id="lang" class="lang" hidden></button></span>
 </header>
 <main>
-  <p class="back"><a id="back" href="/" data-i18n="back">← All games</a></p>
+  <div class="account-heading">
+    <h1 data-i18n="title">Your account</h1>
+    <a id="back" href="/" data-i18n="back">← All games</a>
+  </div>
+  <div class="profile">
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <!-- Exactly one of these sections is shown (you.js). -->
+    <section id="blocked" hidden>
+      <p data-i18n="blocked">This browser blocks site storage. Allow storage to manage saves or sign in.</p>
+    </section>
+    <section id="elsewhere" hidden>
+      <p data-i18n="elsewhere">Accounts live on pocketpicnic.party. Your games here work the same without one.</p>
+      <p><a id="there" href="https://pocketpicnic.party/you/">pocketpicnic.party/you/</a></p>
+    </section>
 
-  <section id="local-saves">
-    <h2 data-i18n="localHead">Saves in this browser</h2>
-    <p id="restore-note" class="quiet" data-i18n="localRestoreNote">Restore keeps existing game saves. It can replace first-visit defaults.</p>
+    <section id="nokeys" hidden>
+      <p data-i18n="noKeys">This browser can’t use passkeys. You can still back up and restore saves with a file.</p>
+    </section>
+
+    <section id="guest" hidden>
+      <h2><svg class="account-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="7" r="3.5"/><path d="M2 19v-1a6 6 0 0 1 10-4.5M18 13v7l-2 2m2-5 2 2"/><circle cx="18" cy="10" r="3"/></svg><span data-i18n="guestHead">Play on another device</span></h2>
+      <p data-i18n="guest2">A passkey lets you sync supported saves and settings across devices. No email or password.</p>
+      <div class="actions">
+        <button type="button" id="signin" class="primary" data-i18n="signin">Sign in with a passkey</button>
+        <button type="button" id="create" data-i18n="create">Create a passkey account</button>
+      </div>
+      <p class="quiet" data-i18n="guest1">Every game works without an account. Your saves stay in this browser.</p>
+      <details class="more">
+        <summary data-i18n="storedHead">What an account keeps</summary>
+        <ul class="facts">
+          <li data-i18n="stored1">An account keeps supported game saves, settings, games you opened, Pocket results and club memberships, including club codes and member keys.</li>
+          <li data-i18n="stored2">Your device or passkey manager holds your passkey. Your account stores its public key.</li>
+          <li data-i18n="stored3">We don’t ask for an email or a name. Saves and settings can include a name you entered.</li>
+          <li data-i18n="stored4">The account excludes play records and this browser’s recording ID.</li>
+          <li data-i18n="unityNote">Accounts can back up Alder Valley households. Your field album, private party access and original Unity campaign saves stay in this browser.</li>
+          <li data-i18n="ladders">Haul's and Crumbwar's ladders are separate and not part of an account.</li>
+          <li data-i18n="lost">Signing out or losing your passkey leaves saves here. An account save replaces local progress only when you choose.</li>
+        </ul>
+      </details>
+      <a class="privacy" id="privacy" href="/about/#privacy" data-i18n="privacy">Privacy</a>
+    </section>
+
+    <section id="account" hidden>
+      <div class="signed"><h2 id="summary"></h2><button type="button" id="check" data-i18n="check">Check again</button></div>
+      <a class="local-jump" href="#local-saves" data-i18n="localHead">Saves in this browser</a>
+      <div id="waiting" class="waiting" hidden>
+        <p id="waitingNames"></p>
+        <!-- Still true after review round three: kit/took.js reloads an open tab of a game when it is brought in, but only
+             for the game pages that load it (not Lantern, not the separate apps such as Rope or Glance), and IndexedDB
+             writes on the way out are not stopped; the sync rule then asks about what such a tab writes, except a fresh
+             save on a device that had nothing of the game (account-sync.js, the rule's remaining gap). -->
+        <p class="quiet" data-i18n="closeTabs">Close any other tabs of these games first, or they may save over what you bring in.</p>
+        <div class="actions"><button type="button" id="bring" class="primary" data-i18n="bring">Use account saves here</button></div>
+      </div>
+      <p id="choices" class="quiet" hidden></p>
+      <div id="conflicts"></div>
+      <p id="openFirst" class="quiet" hidden></p>
+      <p id="differs" class="quiet" hidden></p>
+      <p id="big" class="quiet" hidden></p>
+      <p id="full" class="quiet" hidden></p>
+      <p id="unity" class="quiet" hidden data-i18n="unityNote">Accounts can back up Alder Valley households. Your field album, private party access and original Unity campaign saves stay in this browser.</p>
+      <details class="kept" open>
+        <summary data-i18n="gamesHead">Kept in your account</summary>
+        <ul id="games" class="games"></ul>
+        <details id="otherMore" class="more" hidden><summary data-i18n="otherWhat">What is in "Settings and other saved data"?</summary><p id="otherCount" class="quiet"></p></details>
+      </details>
+      <h2 data-i18n="keysHead">Your passkeys</h2>
+      <ul id="keys" class="games"></ul>
+      <div class="actions">
+        <button type="button" id="add" data-i18n="add">Add another passkey</button>
+        <button type="button" id="signout" data-i18n="signout">Sign out</button>
+      </div>
+      <p class="quiet" data-i18n="signoutNote">Signing out or deleting the account leaves this device's saves as they are.</p>
+      <button type="button" id="delete" class="danger" data-i18n="delete">Delete my account</button>
+      <div id="confirm" class="confirm" hidden>
+        <p data-i18n="confirmText">Delete the account and every save it keeps? This cannot be undone. This device's saves stay.</p>
+        <div class="actions">
+          <button type="button" id="confirmYes" class="danger" data-i18n="confirmYes">Yes, delete it</button>
+          <button type="button" id="confirmNo" data-i18n="confirmNo">Keep my account</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section id="local-saves" tabindex="-1" aria-labelledby="local-title">
+    <h2 id="local-title"><svg class="account-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M12 7v7m-3-3 3 3 3-3"/></svg><span data-i18n="localHead">Saves in this browser</span><span id="local-count" hidden></span></h2>
+    <p id="no-local-saves" class="quiet" hidden data-i18n="localEmpty">No game saves here yet.</p>
+    <p id="restore-note" class="quiet" data-i18n="localRestoreNote">Back up supported saves in a file. Restore keeps your progress and chosen settings.</p>
     <div class="actions">
       <button type="button" id="backup-all" disabled data-i18n="localBackupAll">Back up all</button>
-      <button type="button" id="restore-saves" aria-describedby="restore-note" data-i18n="localRestore">Restore from a file</button>
+      <button type="button" id="restore-saves" disabled aria-describedby="restore-note" data-i18n="localRestore">Restore from a file</button>
       <input type="file" id="save-file" accept=".json,application/json" hidden>
     </div>
     <p id="local-status" class="quiet" role="status"></p>
-    <p id="no-local-saves" class="quiet" hidden data-i18n="localEmpty">No game saves here yet.</p>
+    <div id="local-retry" hidden>
+      <p role="status" data-i18n="localReadFailed">This browser couldn’t read your saves. Try again after closing any open game tabs.</p>
+      <button type="button" id="retry-saves" data-i18n="localRetry">Check saves again</button>
+    </div>
     <ul id="local-games" class="games"></ul>
-    <div class="actions">
+    <div class="reset-actions">
       <button type="button" id="reset-all" class="danger" disabled data-i18n="localResetAll">Reset saves in this browser</button>
     </div>
     <dialog id="reset-saves" aria-labelledby="reset-saves-text">
       <p id="reset-saves-text"></p>
       <p class="quiet" data-i18n="localClose">Close open tabs of these games first.</p>
-      <p id="local-account-note" class="quiet" hidden data-i18n="localAccount">Your account keeps its copy. You can choose to bring it back here later.</p>
+      <p id="local-account-note" class="quiet" hidden data-i18n="localAccount">Any copy already in your account stays there.</p>
       <div class="actions">
         <button type="button" id="backup-first" data-i18n="localBackup">Back up</button>
         <button type="button" id="reset-cancel" autofocus data-i18n="localCancel">Cancel</button>
@@ -50,76 +137,6 @@
       <p id="reset-saves-status" class="quiet" role="status"></p>
     </dialog>
   </section>
-
-  <!-- Exactly one of these sections is shown (you.js). -->
-  <section id="elsewhere" hidden>
-    <p data-i18n="elsewhere">Accounts live on pocketpicnic.party. Your games here work the same without one.</p>
-    <p><a id="there" href="https://pocketpicnic.party/you/">pocketpicnic.party/you/</a></p>
-  </section>
-
-  <section id="nokeys" hidden>
-    <p data-i18n="noKeys">This browser cannot make or use passkeys, so it cannot have an account. Everything else works the same: your saves and settings stay in this browser.</p>
-  </section>
-
-  <section id="guest" hidden>
-    <p data-i18n="guest1">Everything here works without an account. Your saves and settings stay in this browser on this device, as they always have.</p>
-    <p data-i18n="guest2">An account keeps a copy of them, so the same saves and settings are there on another device or after you clear this browser. You sign in with a passkey: no email, no password.</p>
-    <div class="actions">
-      <button type="button" id="create" class="primary" data-i18n="create">Create a passkey account</button>
-      <button type="button" id="signin" data-i18n="signin">Sign in with a passkey</button>
-    </div>
-    <h2 data-i18n="storedHead">What an account keeps</h2>
-    <ul class="facts">
-      <li data-i18n="stored1">Each game's saves and settings from this browser, and the site's own settings (such as language and music). That includes which games you opened, your results list on the Pocket page, and the friends' clubs you joined (their codes and your member keys).</li>
-      <li data-i18n="stored2">Your passkey's public key. The passkey itself stays on your device or in your passkey manager.</li>
-      <li data-i18n="stored3">No email and no name, unless a game's save holds a name you typed in that game.</li>
-      <li data-i18n="stored4">Not the lab's play records or this browser's play-record id: those stay with this device.</li>
-      <li data-i18n="unityNote">Exile’s field album and Unity saves (Original campaign) stay in this browser. Your account keeps your Alder Valley households.</li>
-      <li data-i18n="ladders">Haul's and Crumbwar's ladders are separate and not part of an account.</li>
-      <li data-i18n="lost">Signing out or losing a passkey never removes saves from this device. Bringing your account's saves in replaces that game's save here, and only when you choose.</li>
-    </ul>
-    <p class="quiet"><a id="privacy" href="/about/#privacy" data-i18n="privacy">Privacy</a></p>
-  </section>
-
-  <section id="account" hidden>
-    <p id="summary" class="lead"></p>
-    <div id="waiting" class="waiting" hidden>
-      <p id="waitingNames"></p>
-      <!-- Still true after review round three: kit/took.js reloads an open tab of a game when it is brought in, but only
-           for the game pages that load it (not Lantern, not the separate apps such as Rope or Glance), and IndexedDB
-           writes on the way out are not stopped; the sync rule then asks about what such a tab writes, except a fresh
-           save on a device that had nothing of the game (account-sync.js, the rule's remaining gap). -->
-      <p class="quiet" data-i18n="closeTabs">Close any other tabs of these games first, or they may save over what you bring in.</p>
-      <div class="actions"><button type="button" id="bring" class="primary" data-i18n="bring">Bring them in</button></div>
-    </div>
-    <p id="choices" class="quiet" hidden></p>
-    <div id="conflicts"></div>
-    <p id="openFirst" class="quiet" hidden></p>
-    <p id="differs" class="quiet" hidden></p>
-    <h2 data-i18n="gamesHead">Kept in your account</h2>
-    <ul id="games" class="games"></ul>
-    <details id="otherMore" class="more" hidden><summary data-i18n="otherWhat">What is in "Settings and other saved data"?</summary><p id="otherCount" class="quiet"></p></details>
-    <p id="big" class="quiet" hidden></p>
-    <p id="full" class="quiet" hidden></p>
-    <p id="unity" class="quiet" hidden data-i18n="unity">Not kept in your account: Unity games' saved files (Exile · Original campaign). They stay in this browser.</p>
-    <h2 data-i18n="keysHead">Your passkeys</h2>
-    <ul id="keys" class="games"></ul>
-    <div class="actions">
-      <button type="button" id="add" data-i18n="add">Add another passkey</button>
-      <button type="button" id="signout" data-i18n="signout">Sign out</button>
-      <button type="button" id="delete" class="danger" data-i18n="delete">Delete my account</button>
-    </div>
-    <p class="quiet" data-i18n="signoutNote">Signing out or deleting the account leaves this device's saves as they are.</p>
-    <div id="confirm" class="confirm" hidden>
-      <p data-i18n="confirmText">Delete the account and every save it keeps? This cannot be undone. This device's saves stay.</p>
-      <div class="actions">
-        <button type="button" id="confirmYes" class="danger" data-i18n="confirmYes">Yes, delete it</button>
-        <button type="button" id="confirmNo" data-i18n="confirmNo">Keep my account</button>
-      </div>
-    </div>
-  </section>
-
-  <p id="status" class="status" role="status" aria-live="polite"></p>
 </main>
 <!-- Without a connection you.js cannot load; this one line says why (no imports). -->
 <script type="module" src="/you/offline.js"></script>

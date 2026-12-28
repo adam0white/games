@@ -21,7 +21,10 @@ body .rtop { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: no
 @keyframes brand-firefly { 0%, 40%, 62%, 100% { transform: none; filter: none; } 20% { transform: scale(1.12); filter: brightness(1.25); } 68% { transform: translate(.1em, -.5em); filter: brightness(1.3); } 76% { transform: translate(.5em, -.75em) scale(.9); } 84% { transform: translate(.2em, -.95em); filter: brightness(1.4); } 93% { transform: translate(-.05em, -.3em); } }
 .rbrand:focus-visible, .rooms a:focus-visible { outline: 3px solid var(--r-amber); outline-offset: 2px; border-radius: 10px; }
 @media (min-width: 900px) { .rbrand { flex-basis: 232px; font-size: 26px; } }
-@media (max-width: 359px) { .rbrand { font-size: 19px; } }
+/* Keep all four rooms still while Picnic moves its medal into the header. */
+@media (max-width: 699px) {
+  .rbrand { flex-basis: min(220px, 100% - 148px); font-size: clamp(16px, 5vw, 22px); }
+}
 .rtop .top-tools { position: relative; display: flex; flex: none; align-items: center; gap: 4px; margin: 0; }
 .rtop .top-acct, .rtop .lang { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; box-sizing: border-box; flex: none; width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 14px; background: none; color: var(--r-paper); opacity: 1; font: 600 14px/1 var(--r-sans); text-decoration: none; cursor: pointer; touch-action: manipulation; }
 .rtop .top-acct:hover, .rtop .lang:hover { background: #ffffff14; }
@@ -44,7 +47,7 @@ body .rtop { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: no
 .rooms a[aria-current] { color: var(--r-amber); }
 .rooms [data-room="today"] .rname { color: var(--r-dim); font-size: .83em; }
 .rooms [data-room="today"]:is(:hover, :focus-visible) .rname { color: var(--r-paper); }
-.rooms a[aria-current]::before { content: ''; position: absolute; top: -1px; left: 50%; width: 44px; height: 2px; margin-left: -22px; border-radius: 0 0 2px 2px; background: var(--r-amber); }
+.rooms a[aria-current]:not(:has(.room-line))::before, .rooms .room-line { content: ''; position: absolute; top: -1px; left: 50%; width: 44px; height: 2px; margin-left: -22px; border-radius: 0 0 2px 2px; background: var(--r-amber); }
 /* What a room has to say: how many dailies are left to play (with none left, the time to the new ones), or a dot for something new. */
 .rooms .rmark { position: absolute; top: 4px; left: calc(50% + 8px); min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 99px; background: #ffb347; color: #1a1408; font: 700 10.5px/16px var(--r-sans); text-align: center; }
 .rooms .rmark.rest { background: #9ad1c4; color: #0b0d14; }
@@ -61,7 +64,7 @@ body .rtop { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: no
   .rooms a { flex-direction: row; gap: 4px; padding: 0 4px; font-size: 17px; }
   .rooms svg { flex: none; width: 22px; height: 22px; }
   .rooms .rname { overflow: visible; }
-  .rooms a[aria-current]::before { top: auto; bottom: 14px; left: 16px; right: 16px; width: auto; margin: 0; border-radius: 2px; }
+  .rooms a[aria-current]:not(:has(.room-line))::before, .rooms .room-line { top: auto; bottom: 14px; left: 16px; right: 16px; width: auto; margin: 0; border-radius: 2px; }
   .rooms .rmark.dot { top: 20px; left: auto; right: 5px; }
 }
 /* Rooms keep clear of the tab bar, and each is at least one screen. */
@@ -73,7 +76,10 @@ body.room > .rtop, body.room > .rooms { visibility: visible; animation: none; }
    the others load the page as always). The opt-in itself, @view-transition, is in each room's head. */
 @media (prefers-reduced-motion: no-preference) {
   .rtop { view-transition-name: rtop; } .rooms { view-transition-name: rooms; }
-  ::view-transition-group(*) { animation-duration: .16s; }
+  .room-line { view-transition-name: room-line; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .12s; }
+  ::view-transition-old(rtop), ::view-transition-old(rooms), ::view-transition-old(room-line) { animation: none; opacity: 0; }
+  ::view-transition-new(rtop), ::view-transition-new(rooms), ::view-transition-new(room-line) { animation: none; }
 }
 
 /* The Settings sheet: a dialog from the bottom of a phone, a centred card from 700 px. */

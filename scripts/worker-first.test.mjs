@@ -128,3 +128,18 @@ test('visit labels are bounded', () => {
   assert.equal(pageOf('/no_such/', ['lantern']), 'other');
   assert.equal(pageOf(''), '/');
 });
+
+test('Notes interest carries a fixed label only, excluded from visits and campaign data', async () => {
+  const points = [], env = { VISITS: { writeDataPoint: p => points.push(p) } };
+  const post = (body, headers = {}) => visit(new Request('https://pocketpicnic.party/r', {
+    method: 'POST', body, headers: { Referer: 'https://test.example/private', ...headers },
+  }), env);
+  for (const name of ['party-notes', 'settings-notes', 'tester-notes']) {
+    const body = 'interest=' + name;
+    for (const header of [{ DNT: '1' }, { 'Sec-GPC': '1' }, { 'Sec-Fetch-Site': 'cross-site' }]) await post(body, header);
+    for (const extra of ['&email=private', '&interest=' + name, '&d=phone', 'x']) await post(body + extra);
+    assert.deepEqual(points, []);
+    assert.equal((await post(body)).status, 204);
+    assert.deepEqual(points.shift(), { blobs: [name], indexes: ['interest'], doubles: [1] });
+  }
+});

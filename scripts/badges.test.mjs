@@ -75,6 +75,26 @@ test('Pocket and sticker milestones count unique games, including old saves and 
   }
 });
 
+test('Exile gives story credit for a decision and ending credit for a charter, never a timed trial', () => {
+  const data = { 'hub:results': { exile: { runs: 0, wins: 0, last: 'started', at: now } } };
+  assert.equal(byId(data).story.earned, false);
+  data['exile:alder:story'] = 'choice';
+  assert.equal(byId(data).story.earned, true);
+  assert.equal(byId(data).ending.earned, false);
+  data['hub:results'].exile = { runs: 1, wins: 1, last: 'won', at: now, wonAt: now };
+  assert.equal(byId(data).ending.earned, false);
+  delete data['exile:alder:story'];
+  const trial = byId(data);
+  assert.equal(trial.first.earned, true, 'the challenge still counts as play');
+  assert.equal(trial.story.earned, false, 'the challenge does not begin a story');
+  assert.equal(trial.library.n, 0);
+  assert.equal(trial.ending.earned, false);
+  data['exile:alder:story'] = 'charter';
+  assert.equal(byId(data).ending.earned, true);
+  delete data['hub:results'];
+  assert.deepEqual(earned(data), ['first', 'story', 'ending']);
+});
+
 test('story progress, the first ending and all stories are independent', () => {
   const run = { inputs: [], state: { phase: 'watch' } };
   const data = { 'glance-cast-local-v3': { run } };

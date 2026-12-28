@@ -24,7 +24,9 @@
 <link rel="modulepreload" href="/small/main.js">
 <link rel="stylesheet" href="/all/rooms.css">
 <link rel="stylesheet" href="style.css">
+<script type="module" src="/all/site.js"></script>
 <script type="module" src="/kit/offline.js"></script>
+<script type="module" src="main.js" blocking="render"></script>
 </head>
 <body class="room small-page">
 <!-- The top bar and the tab bar every room shares (all/rooms.css, all/rooms.js): the site's name, Account, Settings and, from
@@ -67,7 +69,6 @@
 </main>
 <!-- Empty until something is said: words here on load were announced on every visit ("Copied"). -->
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="main.js"></script>
 <script type="module" src="../kit/visit.js"></script>
 </body>
 </html>

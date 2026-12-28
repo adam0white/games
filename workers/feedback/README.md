@@ -1,5 +1,12 @@
 # Private tester notes (Worker `games-feedback`)
 
+The public [Experiments tab](../../experiments/party/notes/index.html) lives on the static site
+at `/party/notes/`. Party and Settings lead there. It uses the public catalogues only.
+The thread at `/notes/` stays behind Access. Its Experiments link opens a new tab to
+preserve the current draft. No tester identity or game query travels with it.
+Direct scene checks belong in the game's tester controls. The Fox Ate the Moon exposes
+one collapsed list in Settings on a browser that has already opened a thread.
+
 A two-way notes page for outside testers at `https://play.adamwhite.work/notes/`. A tester types or records a note, in any language, reads the lab's replies on the same page, and answers the questions the lab asks there. Lab threads read notes, reply and ask with `notes.mjs`. A script on the lab Mac checks for new notes and starts an agent only when there is one. **Status, 2026-12-01: behind Cloudflare Access.** Testers sign in with an email the owner added; each person sees only their own thread. (2026-11-22 to 2026-11-30 a private link with a key was the only gate.)
 
 Owner decision: the owner asked for a two-way channel with an outside tester on 2026-11-22 and accepted a private URL for it. That is the owner decision `AGENTS.md` requires for new server infrastructure. It covers this Worker, its D1 database and its use of Workers AI.

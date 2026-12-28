@@ -175,6 +175,7 @@ export const playedAll = (store, games, now = Date.now(), stories = []) => playe
 // The story games' saves, for the marks above and the sticker book. Night Watch keeps its save only in IndexedDB, which
 // party/stickers.js reads. Party also passes in Pocket's progress and the daily saves.
 export const STORY_KEYS = {
+  exile: ['exile:alder:story'],
   glance: ['glance-cast-local-v3'],
   murmur: ['murmur-week-v1', 'murmur-save-v1'],
   pass: ['pass-save', 'pass-save-journal-v1', 'pass-save-v1', 'pass-save-v2', 'pass-save-v3'],
@@ -182,6 +183,7 @@ export const STORY_KEYS = {
   stairwell: ['stairwell:notebook'],
 };
 export const storyProgress = {
+  exile: mark => mark === 'choice' || mark === 'charter',
   glance(save) {
     const run = save?.run;
     return nonempty(run?.inputs) || nonempty(run?.state?.dawns) || ['dawn', 'end'].includes(run?.state?.phase);

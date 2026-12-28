@@ -82,6 +82,17 @@ export async function visit(request, env, topLevel = null) {
   // A script that loops on /r from one address is counted at most VISIT_LIMIT's rate (wrangler.jsonc) per Cloudflare
   // location. The address is the limiter's key only; it is not written anywhere. If the limiter fails, the visit counts.
   try { if (env.VISIT_LIMIT && !(await env.VISIT_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'local' })).success) return new Response(null, { status: 204, headers }); } catch { /* count it */ }
+  // Only count a single known link. This stream has no referrer, device,
+  // country, query fields or player identity. It never increments page visits.
+  if (fields.has('interest')) {
+    const label = fields.get('interest');
+    if (request.method === 'POST' && fields.size === 1 &&
+        ['party-notes', 'settings-notes', 'tester-notes'].includes(label)) {
+      try { env.VISITS?.writeDataPoint({ indexes: ['interest'], blobs: [label], doubles: [1] }); }
+      catch (error) { console.error(error); }
+    }
+    return new Response(null, { status: 204, headers });
+  }
   // The referring site: what the page sent (document.referrer's host, empty for a typed or bookmarked address). Only a
   // caller that sends no ref field falls back to the Referer header; a beacon's own Referer is the page itself.
   const ref = hostOf(fields.has('ref') ? fields.get('ref') : request.headers.get('Referer') ?? '');
