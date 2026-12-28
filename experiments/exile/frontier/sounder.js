@@ -8,6 +8,7 @@ import { gain, funds, debit, formatGoods, armorOf, skill } from './progress.js';
 import { HZ, hour, event, fail, pass, perform, peaceful, difficulty, suffer } from './mechanics.js';
 
 const pace=7.5;
+const poolHour=16,fieldHour=19.5,leaveHour=2.5;
 const warning=Math.round(1.4*HZ);
 const studyRange=10;
 const name=q=>'sketch-'+q.id;
@@ -54,13 +55,26 @@ function visit(w,q,site){
     event(w,'gather',site.field,'The sow took a measure of grain from the mill field.',q.id);
   }
 }
-// Rest skips darkness but cannot skip the one visit to a ripening plot.
-// An awake watch, an earlier diversion or a clatter line is still honoured.
+// A delivery can make an empty field worth visiting. Check stationary
+// litters at dusk and after each trade step. Use the regular 20 Hz clock
+// for every step of a walk, a diversion or a visit to the field.
+export function overnightWatch(w){
+  const at=h=>Math.ceil((h+16)%24*w.dayLength/24);
+  const from=at(poolHour),dusk=at(fieldHour),until=at(leaveHour),party=[];
+  let moving=true;
+  return ()=>{
+    if(w.dayTime<from||w.dayTime>=until||!moving&&w.dayTime!==dusk&&w.tick%HZ)return;
+    sounderStep(w,party);
+    moving=w.herds.some(q=>q.kind==='boar'&&q.visited!==w.day&&q.turned!==w.day&&q.motion!=='wallow');
+  };
+}
+
+// Visits during sleep run on the same clock as arrivals. Reset the
+// sounders only after the rooting window and never take a second share.
 export function soundersAtRest(w){
   for(const site of boarSites(w.seed)){
     const q=w.herds.find(a=>a.id===site.id);
     if(!q)continue;
-    if(hour(w)>=8||hour(w)<2.5)visit(w,q,site);
     q.attack=null;
     Object.assign(q,site.home);
     transition(w,q,'sleep');q.yaw=bearing(site.home,site.wallow)+Math.PI/2;
@@ -127,8 +141,8 @@ function challenge(w,q,party){
 }
 function dest(w,q,time){
   if(q.turned===w.day||w.tick<q.cool)return 'home';
-  if(time>=19.5||time<2.5)return ripening(w,q)?'field':'wallow';
-  if(time>=16&&time<19.5||time>=2.5&&time<5)return 'wallow';
+  if(time>=fieldHour||time<leaveHour)return ripening(w,q)?'field':'wallow';
+  if(time>=poolHour&&time<fieldHour||time>=leaveHour&&time<5)return 'wallow';
   return 'home';
 }
 export function sounderStep(w,party){

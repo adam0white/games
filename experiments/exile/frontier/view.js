@@ -1,13 +1,19 @@
 import * as T from '../../kitchen/vendor/r187/three.module.js';
 import { atlas } from './atlas.js';
+import { unityView } from './unity/display.js';
+import { lensPass } from './lens.js';
 import { travellerModel, featureKeys } from './faces.js';
+import { bellAppearance } from './marsh-bell.js';
 import { millPower } from './millrace.js';
 import { challengeStage } from './challenge-stage.js';
 import { person, animal, setGear, animate, dispose, prop } from './art/index.js';
+import { motion } from './art/rig.js';
 import { faceListener } from './art/pose.js';
 import { waters, sloop } from './art/waters.js';
 import { atSea, seaBlocked, seaFloor, ISLANDS, SLOOP_SEATS, tideLevel } from './tidewater.js';
 import { aboard } from './navigation.js';
+import { onDuty } from './attendance.js';
+import { gone, unavailable } from './absence.js';
 import { seaPeople } from './story/straits.js';
 import { habitats } from './art/habitats.js';
 import { fauna } from './art/fauna.js';
@@ -15,7 +21,7 @@ import { effects } from './art/effects.js';
 import { interior } from './art/interior.js';
 import { plan } from './interior.js';
 import { activeStations } from './vaults.js';
-import { carrierSpot, wayfarer } from './wayfarers.js';
+import { carrierSpot, marker, wayfarer, workshopAsleep } from './wayfarers.js';
 import { localCast } from './residents.js';
 import { landscape } from './land.js';
 import { atmosphere } from './sky.js';
@@ -25,12 +31,13 @@ import { jays } from './art/jays.js';
 import { seasons } from './art/seasons.js';
 import { wilderness } from './wild.js';
 import { hallAt, OFFSETS, BUILDINGS, activeBuildings, PLACES, DECK, BRIDGE_LENGTH, bearing, blocked, distance, deltaAngle, floorAt, ground, bank, present, waterLevel, inFootprint, clamp, geography } from './valley.js';
-import { busy, players, HZ } from './mechanics.js';
+import { busy, peaceful, players, HZ } from './mechanics.js';
 import { odaLamb } from './combat.js';
 import { residentSpot, caravanAt } from './economy.js';
 import { hand, carriesShield, armorOf, equipped } from './progress.js';
 
 const ease=(k,dt)=>1-Math.exp(-k*dt);
+const stationPose=duty=>duty?.action==='sleep'?'doze':duty?.action;
 const actionOf=(w,p)=>{
   if(!p.health)return 'fall';
   if(busy(w,p))return p.motion==='sight'?'gather':p.motion;
@@ -76,13 +83,65 @@ function contacts(scene){
   const mat=new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
   const mesh=new T.InstancedMesh(geo,mat,156),dummy=new T.Object3D();
   mesh.frustumCulled=false;scene.add(mesh);
+  // Keep local contact under each planted boot, three millimetres above the ground.
+  const stamp=new T.Matrix4(),patch=new T.Matrix4(),feet=['foot-1','foot1'];
+  const heel=new T.Vector3();
+  let nearby=0;
+  function area(position,angle,x,z,lift){
+    if(mesh.count>=mesh.instanceMatrix.count)return;
+    dummy.position.copy(position);dummy.position.y+=lift;
+    dummy.rotation.y=angle;dummy.scale.set(x,1,z);dummy.updateMatrix();
+    mesh.setMatrixAt(mesh.count++,dummy.matrix);mesh.instanceMatrix.needsUpdate=true;
+  }
+  function sole(foot,z,width,length){
+    stamp.makeScale(width,1,length).setPosition(0,-.077,z);
+    patch.multiplyMatrices(foot.matrixWorld,stamp);
+    mesh.setMatrixAt(mesh.count++,patch);
+  }
   return {
-    reset(){mesh.count=0;},
-    add(obj,x=1.39,z=1.24){
-      if(mesh.count>=156)return;
-      dummy.position.copy(obj.position);dummy.position.y+=.035;
-      dummy.rotation.y=obj.rotation.y;dummy.scale.set(x,1,z);dummy.updateMatrix();
-      mesh.setMatrixAt(mesh.count++,dummy.matrix);mesh.instanceMatrix.needsUpdate=true;
+    reset(){mesh.count=0;nearby=0;},
+    boots(obj,linear){
+      if(mesh.count+(linear?8:4)>mesh.instanceMatrix.count)return;
+      const {b,fade}=motion(obj);
+      if(fade)return;
+      for(const name of feet){
+        const foot=b[name];
+        foot.updateWorldMatrix(true,false);
+        sole(foot,-.003,.28,.345);
+        sole(foot,.145,.28,.345);
+        // Linear blending leaves a paler edge than direct canvas blending.
+        // Add the smaller contact area under each heel and toe.
+        if(linear){
+          sole(foot,-.027,.239,.257);
+          sole(foot,.159,.239,.257);
+        }
+      }
+      mesh.instanceMatrix.needsUpdate=true;
+    },
+    add(obj,x=1.39,z=1.24){area(obj.position,obj.rotation.y,x,z,.035);},
+    resident(obj,d,w,linear){
+      this.add(obj);
+      // Share the traveller's contact patches with nearby people. Reserve
+      // room in the same batch for distant actors, horses and the cart.
+      if(d>7||nearby>=4)return;
+      const {last,b,fade}=motion(obj);
+      if(fade)return;
+      if(last==='idle'||last==='talk'){
+        nearby++;
+        this.boots(obj,linear);
+      }else if(last==='sit'){
+        nearby++;
+        this.add(obj,.72,.61);
+        // The toes point up. Only the heels rest on the ground.
+        for(const name of feet){
+          b[name].localToWorld(heel.set(0,-.08,-.077));
+          const y=floorAt(w,heel.x,heel.z);
+          if(Math.abs(y-heel.y)>.065)continue;
+          heel.y=y;
+          area(heel,obj.rotation.y,.28,.31,.008);
+          if(linear)area(heel,obj.rotation.y,.212,.227,.008);
+        }
+      }
     },
     dispose(){mesh.removeFromParent();mesh.dispose();geo.dispose();tex.dispose();mat.dispose();}
   };
@@ -127,10 +186,11 @@ function settlements(scene,seed){
       const rooted=!!crop&&(b.build?!!crop.rooted:crop.motion==='root'&&crop.visited===w.day);
       const warded=!!crop&&(b.build?!!crop.warded:crop.warded===w.day);
       const power=b.site==='mill'&&(b.kind==='mill'||b.kind==='field'||b.kind==='levee')?millPower(w):undefined;
-      const variant=[rank,stage,evidence,rooted,warded,b.families,b.split,power?.rank||0].join(':');
+      const bell=b.build==='clinic'?bellAppearance(w):undefined;
+      const variant=[rank,stage,evidence,rooted,warded,b.families,b.split,power?.rank||0,bell?.stamp].join(':');
       if(!obj||obj.userData.variant!==variant){
         if(obj)dispose(obj);
-        obj=prop(b.kind,{seed:b.id,terrainSeed:w.seed,site:b.site,rank,stage,rooted,warded,power,families:b.families,split:b.split,opening:evidence,length:b.kind==='bridge'?BRIDGE_LENGTH:undefined,broken:b.kind==='bridge'&&!rank});
+        obj=prop(b.kind,{seed:b.id,terrainSeed:w.seed,site:b.site,rank,stage,rooted,warded,power,bell,families:b.families,split:b.split,opening:evidence,length:b.kind==='bridge'?BRIDGE_LENGTH:undefined,broken:b.kind==='bridge'&&!rank});
         obj.userData.variant=variant;
         const y=b.kind==='bridge'?DECK:ground(b.x,b.z,seed);
         obj.position.set(b.x,y,b.z);obj.rotation.y=b.angle;
@@ -147,7 +207,7 @@ function settlements(scene,seed){
         obj.traverse(o=>{if(o.isMesh)o.castShadow=d<46;});
       }
       obj.visible=true;
-      if(d<90||b.kind==='mill')animate(obj,{time,dt,weather:w.weather,reduced,power});
+      if(d<90||b.kind==='mill')animate(obj,{time,dt,weather:w.weather,reduced,power,bellTime:w.dayTime/HZ});
     }
     return nearest;
   }
@@ -192,14 +252,57 @@ function coastClearance(w,a,b){
   return 1;
 }
 const normalYaw=yaw=>Math.PI-yaw;
-export function makeView(canvas,seed,{quality='full',map=false}={}){
+export function makeView(canvas,seed,{quality='full',map=false,engine='three'}={}){
   const attributes={antialias:quality!=='light',alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false};
   let graphics;
   if(!map)try{graphics=canvas.getContext('webgl2',{...attributes,alpha:true});}catch{}
-  if(!graphics)return atlas(canvas,gear);
-  const renderer=new T.WebGLRenderer({canvas,...attributes});
-  renderer.shadowMap.enabled=quality!=='light';renderer.shadowMap.type=T.PCFShadowMap;
-  renderer.outputColorSpace=T.SRGBColorSpace;
+  if(!graphics){
+    // Once a canvas owns a WebGL context it can never provide a 2D one,
+    // even after loss. Keep the original input surface for gestures and
+    // keyboard focus and paint the map on a separate non-interactive layer.
+    if(canvas.getContext('2d',{alpha:false}))return atlas(canvas,gear);
+    const surface=document.createElement('canvas');
+    surface.id='mapCanvas';
+    surface.setAttribute('aria-hidden','true');
+    canvas.after(surface);
+    const chart=atlas(surface,gear);
+    return {...chart,capture:callback=>callback(surface),dispose(){chart.dispose();surface.remove();}};
+  }
+  // Release GPU objects while they still refer to the lost context. A
+  // restored WebKit context cannot even delete the old depth attachments.
+  let live=buildView(canvas,seed,quality,attributes,engine);
+  const lose=e=>{e.preventDefault();live?.dispose();live=null;};
+  const restore=()=>{live??=buildView(canvas,seed,quality,attributes,engine);};
+  canvas.addEventListener('webglcontextlost',lose);
+  canvas.addEventListener('webglcontextrestored',restore);
+  return {
+    get talking(){return live?.talking??false;},
+    get unity(){return live?.unity;},
+    get engine(){return live?.unity?.active?'unity':'three';},
+    capture(callback){if(live?.unity?.active)live.unity.capture(callback);else callback(canvas);},
+    get renderer(){return live?.renderer;},get camera(){return live?.camera;},get actors(){return live?.actors;},
+    frame(w,p,opts){live?.frame(w,p,opts);},
+    project(x,y,z){return live?.project(x,y,z)??{x:0,y:0,visible:false};},
+    reset(){live?.reset();},
+    dispose(){
+      canvas.removeEventListener('webglcontextlost',lose);
+      canvas.removeEventListener('webglcontextrestored',restore);
+      live?.dispose();live=null;
+    },
+  };
+}
+
+function buildView(canvas,seed,quality,attributes,engine){
+  function three(){
+    const renderer=new T.WebGLRenderer({canvas,...attributes});
+    renderer.shadowMap.enabled=quality!=='light';renderer.shadowMap.type=T.PCFShadowMap;
+    renderer.outputColorSpace=T.SRGBColorSpace;
+    return renderer;
+  }
+  let renderer=three();
+  // In Auto the host checks the first few frames before starting Unity.
+  let unity=engine==='auto'?null:unityView(canvas,T,quality,engine);
+  let lastQuality=engine==='auto'?null:quality;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.075,510);
   camera.rotation.order='YXZ';
   const sky=atmosphere(scene,seed),land=landscape(scene,seed),wild=wilderness(scene,seed);
@@ -234,20 +337,22 @@ export function makeView(canvas,seed,{quality='full',map=false}={}){
   }
   const temp=new T.Vector3(),focus=new T.Vector3(),candidate=new T.Vector3();
   const ready=new Set();
-  let width=0,height=0,ratio=0,lens=1,worldTime=0,clock=0,snapped=false;
-  let speaker=null,speechTime=0;
+  let glass=null;
+  let width=0,height=0,ratio=0,lens=1,bowPull=0,worldTime=0,clock=0,snapped=false;
+  let speaker=null,speechTime=0,talking=false;
   const utterance={line:null,start:0,time:0};
   function resize(quality,scale,portraitDetail){
     const x=canvas.clientWidth||1,y=canvas.clientHeight||1;
     // Solo conversations run at 15 fps and the fitting at 24. Spend a
     // little of the unused pixel budget on eyelids and hair at phone size.
     // Leave manual settings, live parties and adaptive downscaling alone.
-    const base=quality==='light'?1.15:1.85;
+    const base=quality==='light'?1.15:quality==='high'?Math.min(2.25,Math.sqrt(3960000/(x*y))):1.85;
     const cap=portraitDetail?Math.max(base,Math.min(1.85,Math.sqrt(880000/(x*y)))):base;
     const dpr=Math.min(devicePixelRatio,cap)*scale;
     if(x===width&&y===height&&ratio===dpr)return;
     width=x;height=y;ratio=dpr;
-    renderer.setPixelRatio(dpr);renderer.setSize(width,height,false);
+    renderer?.setPixelRatio(dpr);renderer?.setSize(width,height,false);
+    unity?.resize(Math.floor(width*dpr),Math.floor(height*dpr));
     camera.aspect=width/height;camera.updateProjectionMatrix();
   }
   function subject(key,make,identity=key){
@@ -282,7 +387,7 @@ export function makeView(canvas,seed,{quality='full',map=false}={}){
   }
   function placeHero(w,p,dt,local,opts){
     const subjectId=p.id+'|'+p.look.face+'|'+p.look.sex+'|'+p.story.generation;
-    const hero=subject(p.id,()=>person(gear(p)),subjectId);
+    const hero=subject(p.id,()=>person({...gear(p),quality:opts.quality}),subjectId+opts.model);
     const stamp=subjectId+'|'+featureStamp(p.look)+'|'+p.story.age+'|'+p.worn.hand+'|'+p.worn.body+'|'+p.worn.back+'|'+hand(p).kind+'|'+armorOf(p).kind+'|'+p.look.style+'|'+p.look.hair+'|'+p.look.skin+'|'+p.look.beard+'|'+p.look.sex+'|'+p.look.color+
       '|'+(equipped(p,'hand')?.orb?.key||'')+'|'+(equipped(p,'body')?.orb?.key||'')+'|'+(equipped(p,'back')?.orb?.key||'');
     if(hero.userData.gear!==stamp){setGear(hero,gear(p));hero.userData.gear=stamp;}
@@ -305,9 +410,13 @@ export function makeView(canvas,seed,{quality='full',map=false}={}){
     const motion=actionOf(w,p);
     const phase=clamp((w.tick-p.since)/(p.health>0?p.until-p.since||1:18),0,1);
     animate(hero,{ground:w,time:worldTime,dt,speed:p.speed,action:motion,phase,mounted:p.mounted,reduced:opts.reduced,
+      fitting:turning?(opts.detail?'head':'body'):null,
       drawn:p.block||!!p.attack||!!p.duel||!!(local&&opts.aim),combo:p.combo,contactPhase:p.contactPhase,
       health:p.health,stamina:p.stamina,warmth:p.warmth,wetness:p.wetness,sailing:p.sailing,nibble:p.work?.nibble<=w.tick,aiming:!!(local&&opts.aim)});
-    if(!p.mounted&&!p.swimming)shadows.add(hero);
+    if(!p.mounted&&!p.swimming){
+      shadows.add(hero);
+      if(local&&motion==='idle')shadows.boots(hero,unity?.active);
+    }
     if(distance(p.horse,opts.origin)<50){
       const mount=subject('horse'+p.id,()=>animal('horse',{seed:p.id}));
       if(p.mounted){mount.position.copy(hero.position);mount.rotation.y=hero.rotation.y;}
@@ -332,55 +441,71 @@ export function makeView(canvas,seed,{quality='full',map=false}={}){
     }
     if(hall==='sea'){
       for(const c of seaPeople){
+        if(gone(w,c.id))continue;
         const pt=ISLANDS[c.site].keeper,d=distance(p,pt);
         if(d>65)continue;
-        const npc=subject(c.id,()=>person({...c}),c.seed);
+        const npc=subject(c.id,()=>person({...c,quality:opts.quality}),c.seed+opts.model);
         npc.userData.bystander=true;
-        pose(npc,pt,floorAt(w,pt.x,pt.z),normalYaw(d<6?bearing(pt,p):pt.yaw),dt);
-        const dialogue=speaker===c.id;
+        const duty=onDuty(w,c.id),awake=!duty?.unavailable&&duty?.action!=='sleep';
+        const dialogue=awake&&speaker===c.id,facing=d<6&&awake;
+        pose(npc,pt,floorAt(w,pt.x,pt.z),normalYaw(facing?bearing(pt,p):pt.yaw),dt);
         animate(npc,{ground:w,reduced:opts.reduced,time:dialogue?speechTime:worldTime,dt,dialogue,
-          mood:dialogue?opts.mood:null,utterance:dialogue?utterance:null,action:dialogue?'talk':'idle',
-          task:c.site==='roads'?'register':'sound',distance:d,speed:0});
-        shadows.add(npc);
+          mood:dialogue?opts.mood:null,utterance:dialogue?utterance:null,action:dialogue?'talk':stationPose(duty)??'idle',
+          task:duty?.task??(c.site==='roads'?'register':'sound'),distance:d,speed:0});
+        shadows.resident(npc,d,w,unity?.active);
       }
       return;
     }
     if(!hall)for(const c of w.carriers){
+      const id=marker(c.trade);
+      if(gone(w,id))continue;
       const spot=carrierSpot(w,c),d=distance(p,spot);
       if(d>54)continue;
-      const id='carrier-'+c.trade;
-      const npc=subject(id,()=>person(wayfarer(w.seed,c.trade)),id);
+      const npc=subject(id,()=>person({...wayfarer(w.seed,c.trade),quality:opts.quality}),id+opts.model);
       npc.userData.bystander=true;
-      pose(npc,spot,floorAt(w,spot.x,spot.z),normalYaw(spot.speed?spot.yaw:d<7?bearing(spot,p):2.5),dt);
-      animate(npc,{ground:w,reduced:opts.reduced,time:worldTime,dt,speed:spot.speed,distance:d,freight:c.key,
-        action:spot.speed?'walk':d<4?'talk':'idle'});
-      shadows.add(npc);
+      const sleeping=!spot.speed&&workshopAsleep(w,c.trade);
+      const dialogue=!sleeping&&!unavailable(w,id)&&speaker===id&&d<=6;
+      const speed=dialogue&&opts.paused?0:spot.speed;
+      pose(npc,spot,floorAt(w,spot.x,spot.z),normalYaw(speed?spot.yaw:d<7&&!sleeping?bearing(spot,p):2.5),dt,dialogue&&opts.paused);
+      animate(npc,{ground:w,reduced:opts.reduced,time:dialogue?speechTime:worldTime,dt,speed,distance:d,freight:c.key,
+        dialogue,mood:dialogue?opts.mood:null,utterance:dialogue?utterance:null,
+        phase:spot.gathering&&!dialogue?(w.tick-c.trip.forage.at)/(c.trip.forage.finish-c.trip.forage.at):undefined,
+        action:speed?'walk':dialogue?'talk':spot.gathering?'gather':sleeping?'doze':spot.stopped||spot.resting||c.trip?.late?'sit':'idle'});
+      shadows.resident(npc,d,w,unity?.active);
     }
     if(!hall)for(const c of localCast(p.story,w)){
+      if(gone(w,c.id))continue;
       const spot=residentSpot(w,c.id),d=distance(p,spot);
       if(d>48)continue;
-      const seed=c.seed??c.id;
-      const npc=subject(c.id,()=>person({...c,seed}),(c.identity??c.id)+'|'+c.role);
+      const seed=c.seed??c.id,duty=onDuty(w,c.id)??(w.postTraffic?.[c.id]?.action==='sleep'?{action:'sleep',task:''}:null);
+      const handToolRole=duty&&(c.id==='dena'?'carter':c.id==='lev'?'miller':null);
+      const npc=subject(c.id,()=>person({...c,seed,handToolRole,quality:opts.quality}),
+        (c.identity??c.id)+'|'+c.role+(handToolRole??'')+opts.model);
       npc.userData.bystander=true;
       const role=p.story.generation+'|'+c.role+'|'+c.age; if(npc.userData.gen!==role){
         setGear(npc,{...c,seed});npc.userData.gen=role;
       }
-      const dialogue=speaker===c.id;
+      const dialogue=speaker===c.id&&duty?.action!=='sleep'&&opts.line!=='';
       const speed=dialogue&&opts.paused?0:spot.speed||0;
-      pose(npc,spot,floorAt(w,spot.x,spot.z),normalYaw(speed>.01?spot.yaw:d<7?bearing(spot,p):2.5),dt,dialogue&&opts.paused);
-      const task=w.residents[c.id]?.task||c.task;
-      const action=speed>.01?'walk':dialogue||spot.calling?'talk':task==='rest'?'sit':c.action||'idle';
+      const facing=d<7&&(dialogue||duty?.action!=='sleep');
+      pose(npc,spot,floorAt(w,spot.x,spot.z),normalYaw(speed>.01?spot.yaw:facing?bearing(spot,p):2.5),dt,dialogue&&opts.paused);
+      const task=duty?.task??(w.residents[c.id]?.task||c.task);
+      const action=speed>.01?'walk':dialogue||spot.calling&&duty?.action!=='sleep'?'talk':spot.gathering?'gather':stationPose(duty)??(task==='rest'?'sit':c.action||'idle');
       animate(npc,{ground:w,reduced:opts.reduced,action,time:dialogue?speechTime:worldTime,dt,dialogue,
         mood:dialogue?opts.mood:null,utterance:dialogue?utterance:null,speed,task:speed?undefined:task,
-        distance:d,tie:p.story.ties?.[c.id]?.state});shadows.add(npc);
+        phase:action==='gather'?spot.phase:undefined,freight:spot.freight,
+        distance:d,tie:p.story.ties?.[c.id]?.state});
+      shadows.resident(npc,d,w,unity?.active);
     }
     for(const e of w.enemies){
       if(distance(p,e)>55||!e.health&&w.tick>e.until+HZ*1.6)continue;
-      const obj=subject(e.id,()=>e.kind==='wolf'?animal('wolf',{seed:e.id}):person({seed:e.id,role:e.kind}));
+      if(gone(w,e.id))continue;
+      const obj=subject(e.id,()=>e.kind==='wolf'?animal('wolf',{seed:e.id}):person({seed:e.id,role:e.kind,quality:opts.quality}),e.kind==='wolf'?e.id:e.id+opts.model);
       pose(obj,e,floorAt(w,e.x,e.z),normalYaw(e.yaw),dt);
-      const action=actionOf(w,e);
+      const motion=actionOf(w,e),duty=motion==='idle'?onDuty(w,e.id):null;
+      const action=stationPose(duty)??motion;
       const phase=clamp((w.tick-e.since)/(e.until-e.since||1),0,1);
-      animate(obj,{action,reduced:opts.reduced,speed:e.speed,drawn:true,phase,contactPhase:e.contactPhase,time:worldTime,dt,
+      animate(obj,{action,reduced:opts.reduced,speed:e.speed,drawn:action!=='doze'&&action!=='sit'&&duty?.task!=='rise',phase,contactPhase:e.contactPhase,time:worldTime,dt,
         returning:!!e.returning,paired:!!e.paired,brand:!!e.brand,block:!!e.block});shadows.add(obj);
     }
     if(hall)return;
@@ -392,25 +517,34 @@ export function makeView(canvas,seed,{quality='full',map=false}={}){
       animate(obj,{time:worldTime,dt,reduced:opts.reduced,speed:a.speed,action:a.speed?(a.speed>4?'run':'walk'):greet?'nuzzle':'graze',sheared:a.sheared>w.day});
       shadows.add(obj,1.35,2.2);
     }
+    if(w.caravan.arrived||gone(w,'drover'))return;
     const caravan=caravanAt(w);
-    if(distance(caravan,p)<75&&!w.caravan.arrived){
+    if(distance(caravan,p)<75){
       const cart=subject('caravan',()=>prop('cart',{seed:'auger',freight:true}));
       const y=floorAt(w,caravan.x,caravan.z);
       pose(cart,caravan,y,caravan.angle,dt);
       const x=caravan.x+2.85*Math.sin(cart.rotation.y),z=caravan.z+2.85*Math.cos(cart.rotation.y);
       const grade=clamp(Math.atan2(floorAt(w,x,z)-y,2.85),-.48,.48);
-      animate(cart,{time:worldTime,dt,reduced:opts.reduced,grade,speed:caravan.speed,travel:caravan.travel});
+      const driver=onDuty(w,'drover');
+      animate(cart,{time:worldTime,dt,reduced:opts.reduced,grade,speed:caravan.speed,
+        travel:caravan.travel,action:stationPose(driver),checking:driver?.task==='lash'});
       shadows.add(cart,2.8,4.4);
       shadows.add(cart.userData.hoofprint,1.72,3.16);
     }
   }
   function frame(w,p,options){
+    if(options.quality!==lastQuality&&!unity&&options.allowUnity!==false){
+      lastQuality=options.quality;
+      unity=unityView(canvas,T,options.quality,engine);
+      if(unity)ratio=0;
+    }
     const dt=clamp(options.dt??.016,0,.105),opts={quality,look:'river',yaw:p.yaw,pitch:.24,zoom:1,mode:'follow',scale:1,...options,origin:p};
     const sparse=opts.quality==='light';
+    opts.model=opts.quality==='high'?'|high':'';
     resize(opts.quality,opts.scale,opts.portraitDetail);
     const sea=atSea(p.x),afloat=!!p.aboard;
     switchStage(sea?'sea':hallAt(p.x));
-    renderer.shadowMap.enabled=!sparse&&(!hall||sea);
+    const cast=!sparse&&(!hall||sea);
     clock+=dt;
     if(!opts.paused||opts.intro)worldTime+=dt;
     // The solo menu pauses the simulation, including the speaker's
@@ -443,6 +577,7 @@ export function makeView(canvas,seed,{quality='full',map=false}={}){
     const selfie=opts.portrait,conversation=opts.speaker&&ready.has(opts.speaker)?actors.get(opts.speaker):null;
     // Match the reading pane's breakpoints. Narrow portrait phones leave
     // the top 28% clear. On wider screens the speaker sits beside the text.
+    talking=!!(conversation&&motion(conversation)?.voice?.active);
     const close=conversation&&opts.talkFrame==='close';
     const stacked=width<=height&&width<=680;
     const mediumPhone=conversation&&stacked&&!close;
@@ -459,11 +594,19 @@ export function makeView(canvas,seed,{quality='full',map=false}={}){
     const overhead=!conversation&&opts.mode==='high',eyes=!conversation&&opts.mode==='eyes';
     let yaw=close?-conversation.rotation.y+.127:conversation?bearing(p,conversation.position)+.12:selfie?p.yaw+Math.PI+.22:opts.yaw;
     const pitch=close?.031:conversation?.055:overhead?.96:selfie?.07:portrait&&opts.intro?.29:opts.pitch;
-    const targetDist=conversation?talkDistance:overhead?afloat?27:15:eyes?.035:selfie?portraitDistance:afloat?(portrait?15.4:11.8)*opts.zoom:opts.aim?2.77:(hall&&!sea?3.81:p.mounted?6.4:4.82)*(portrait?1.33:1)*opts.zoom;
+    // Guarding and strafing share the aim input. Keep both flanks in view.
+    // Bow users with reduced motion keep the sight at their chosen zoom.
+    const canZoom=!opts.reduced&&!conversation&&!selfie&&!overhead&&!sea&&!p.swimming&&p.health>0;
+    const aiming=canZoom&&!!opts.aim&&!peaceful(w)&&hand(p).kind==='bow';
+    bowPull=canZoom&&snapped?bowPull+(Number(aiming)-bowPull)*ease(14,dt):Number(aiming);
+    const normal=(hall&&!sea?3.81:p.mounted?6.4:4.82)*(portrait?1.33:1)*opts.zoom;
+    const shoulder=normal+Math.min(0,(portrait?4.28:3.14)-normal)*bowPull;
+    const targetDist=conversation?talkDistance:overhead?afloat?27:15:eyes?.035:selfie?portraitDistance:afloat?(portrait?15.4:11.8)*opts.zoom:shoulder;
     const trail=targetDist*Math.cos(pitch);
     const body=p.mounted?1.01:p.swimming&&!p.sailing?.52:0;
-    const center=eyes?1.66:selfie?portraitHeight:overhead?.2:afloat?1.64:opts.aim?1.4:1.39;
-    const offset=eyes||overhead&&afloat?0:afloat?(portrait?1.17:1.56):opts.aim?.62:selfie?0:opts.intro?(portrait?-.23:-1.35):portrait?.63:hall&&!sea?1.18:.95;
+    const center=eyes?1.66:selfie?portraitHeight:overhead?.2:afloat?1.64:1.39;
+    const side=portrait?.63:hall&&!sea?1.18:.95;
+    const offset=eyes||overhead&&afloat?0:afloat?(portrait?1.17:1.56):selfie?0:opts.intro?(portrait?-.23:-1.35):side+(.62-side)*bowPull;
     focus.set(hp.x+offset*Math.cos(yaw),hp.y+center+body,hp.z+offset*Math.sin(yaw));
     if(p.swimming&&!p.sailing)focus.y=waterLevel(w)+.52;
     if(conversation){
@@ -472,7 +615,8 @@ export function makeView(canvas,seed,{quality='full',map=false}={}){
       // A fixed chest height cut the hair off taller speakers on phones.
       // Leave headroom for a crown and space below for hands and tools.
       if(eye)focus.y=eye.getWorldPosition(temp).y-(mediumPhone?.336:stacked?0:.154)*stature;
-      else focus.y+=w.residents[opts.speaker]?.task==='rest'?1.18:1.42;
+      // A resting resident can stand to talk before the next shift starts.
+      else focus.y+=motion(conversation)?.last==='sit'?1.18:1.42;
     }
     candidate.set(focus.x-trail*Math.sin(yaw),focus.y+targetDist*Math.sin(pitch),focus.z+trail*Math.cos(yaw));
     let limit=eyes?1:sea?coastClearance(w,focus,candidate):hall?1:clearance(w,focus,candidate);
@@ -497,7 +641,7 @@ export function makeView(canvas,seed,{quality='full',map=false}={}){
     const usingSight=p.motion==='sight'&&busy(w,p)&&!conversation&&!selfie&&p.health>0&&!hall;
     const aperture=close?Math.tan(19*Math.PI/180):mediumPhone?Math.tan(32*Math.PI/180)*stature:0;
     const goalFov=aperture?360/Math.PI*Math.atan(aperture/Math.max(.61,lens)):
-      usingSight?33:opts.aim?42:conversation?42:selfie?38:portrait?63:overhead?49:57;
+      usingSight?33:aiming?(portrait?50:42):conversation?42:selfie?38:portrait?63:overhead?49:57;
     const focal=selfie&&!inspect?(stacked?.59:height<=450?.744:.804):Number.isFinite(opts.focal)?clamp(opts.focal,1,2.8):1;
     if(Math.abs(camera.fov-goalFov)>.03||camera.zoom!==focal){
       camera.zoom=focal;
@@ -558,7 +702,27 @@ export function makeView(canvas,seed,{quality='full',map=false}={}){
       course.update(w,p,actors);
       fx.update(w,p,camera,worldTime,dt,opts.quality,opts);
     }
-    renderer.render(stage,camera);snapped=true;
+    camera.userData.focusDistance=selfie||conversation?targetDist*lens:0;
+    if(unity?.submit(stage,camera,opts.quality,cast,!opts.intro&&!opts.paused)){
+      if(renderer){
+        glass?.dispose();glass=null;
+        renderer.dispose();renderer=null;
+        canvas.width=canvas.height=2;
+      }
+      snapped=true;return;
+    }
+    if(!renderer){
+      renderer=three();renderer.setPixelRatio(ratio);renderer.setSize(width,height,false);
+    }
+    renderer.shadowMap.enabled=cast;
+    if(opts.quality==='high'){
+      glass??=lensPass(renderer);
+      glass.render(stage,camera,selfie||conversation?targetDist*lens:0);
+    }else{
+      if(glass){glass.dispose();glass=null;}
+      renderer.render(stage,camera);
+    }
+    snapped=true;
   }
   function project(x,y,z){
     temp.set(x,y,z).project(camera);
@@ -569,7 +733,7 @@ export function makeView(canvas,seed,{quality='full',map=false}={}){
     actors.clear();
     if(shell)dispose(shell);
     for(const system of [ports,seaSky,seaShadows,year,birds,pass,trails,visitors,course,fx,outsideShadows,buildings,wild,land,sky,indoorFx,indoorShadows])system?.dispose();
-    renderer.dispose();
+    glass?.dispose();renderer?.dispose();unity?.dispose();
   }
-  return {frame,project,dispose:empty,renderer,camera,actors,reset(){snapped=false;lens=1;speaker=null;utterance.line=null;}};
+  return {frame,project,get talking(){return talking;},dispose:empty,get renderer(){return renderer;},get unity(){return unity;},camera,actors,reset(){snapped=false;lens=1;speaker=null;utterance.line=null;}};
 }

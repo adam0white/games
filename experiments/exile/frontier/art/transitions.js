@@ -12,7 +12,9 @@ const source=new Quaternion(),sole=new Vector3();
 // Combat has its own keyframes locked to simulation ticks. A blend must never
 // delay a strike, a guard, a dodge or an involuntary fall.
 export function beginTransition(a,act,state,dt) {
-  const prev=a.from,changed=prev!==act||a.job!==state.task;
+  const dozing=state.action==='doze';
+  const prev=a.from,changed=prev!==act||a.job!==state.task||a.dozing!==dozing;
+  a.dozing=dozing;
   const landed=a.boating&&!state.sailing;
   a.boating=!!state.sailing;
   a.from=act;a.job=state.task;
@@ -27,7 +29,8 @@ export function beginTransition(a,act,state,dt) {
     const rises=low.has(act)||low.has(prev);
     a.fade=rises ? .36 : act==='talk'||prev==='talk'||state.task ? .198 : .127;
     a.elapsed=0;
-    a.stand=rises;
+    // A seated driver’s boots hang below the bench throughout a nod.
+    a.stand=rises&&!state.driving;
     const saved=a.saved??=new Float32Array(body.length*4+3);
     a.b.root.position.toArray(saved,0);
     for(let i=0;i<body.length;i++)a.b[body[i]].quaternion.toArray(saved,3+i*4);
@@ -62,6 +65,9 @@ export function finishTransition(a) {
   for(const s of [-1,1]){
     const tool=b['job'+s];
     if(!tool.scale.x)continue;
+    // Pick up the sounding weight, flax or coil only once both wrists
+    // can clear the ground. Neither arm carries a tool while seated.
+    if(a.stand&&b.root.position.y<.52){tool.scale.setScalar(0);continue;}
     const {x,y,z}=tool.rotation;
     grip(b,tool,s);
     tool.rotation.set(x,y,z);

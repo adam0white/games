@@ -1,0 +1,87 @@
+// Household files describe player decisions. They never supply HF state.
+// Rebuild every non-player clock on the receiving browser and cross-check
+// the result before the first write to that browser's household slot.
+import { fnv1a } from '../../kit/seed.js';
+import { appearance, FULL_REVISION, restore } from './simulation.js';
+import { intent, DAY_LENGTH } from './mechanics.js';
+
+const format='alder-journey/1';
+export const MAX_JOURNEY=16*1024*1024;
+const within=(w,count)=>w.tick<=DAY_LENGTH*2000&&count<=600000;
+export function checkLength(w,count){if(!within(w,count))tooLong();}
+const tooLong=()=>{throw Error('This journey is too long for a file. It still saves on this device.');};
+const stamp=(body,steps)=>fnv1a(body+'\n'+steps).toString(16);
+const finite=Number.isFinite;
+const invalid=()=>{throw Error('These household records do not agree.');};
+
+export function journey(look){
+  return {look:appearance(look),moves:[]};
+}
+
+export function controls(raw){
+  const {x,z,yaw,sprint,block,aim}=intent(raw);
+  return [Math.round(x*100000),Math.round(z*100000),Math.round(yaw*100000),+sprint|(+block<<1)|(+aim<<2)];
+}
+
+export function input([,x,z,yaw,flags]){
+  return {p1:{x:x/100000,z:z/100000,yaw:yaw/100000,sprint:!!(flags&1),block:!!(flags&2),aim:!!(flags&4)}};
+}
+
+// Store the simulation's movement vector once per change of direction.
+// Do not keep keystrokes, screen positions, real time or account data.
+export function walking({moves},n,raw){
+  const data=controls(raw),last=moves.at(-1);
+  if(last?.[0]&&data.every((v,i)=>v===last[i+1])){
+    last[0]+=n;
+    return last;
+  }
+  const row=[n,...data];
+  moves.push(row);
+  return row;
+}
+
+export function exported(w,record){
+  if(w.version!==FULL_REVISION)invalid();
+  if(record.past?.length)invalid();
+  checkLength(w,record.moves.length);
+  const body=JSON.stringify(w),steps=JSON.stringify(record);
+  const raw=JSON.stringify({format,body,steps,sum:stamp(body,steps)});
+  if(new TextEncoder().encode(raw).length>MAX_JOURNEY)tooLong();
+  return raw;
+}
+
+export function readJourney(raw){
+  if(typeof raw!=='string'||raw.length>MAX_JOURNEY)invalid();
+  const file=JSON.parse(raw);
+  if(file?.format!==format)return null;
+  const {body,steps,sum}=file;
+  if(typeof body!=='string'||typeof steps!=='string'||sum!==stamp(body,steps))invalid();
+  const w=restore(body),record=JSON.parse(steps);
+  if(w.version!==FULL_REVISION||Object.keys(w.players).length!==1||!w.players.p1?.online||
+    !record?.look||!Array.isArray(record.moves)||!within(w,record.moves.length))invalid();
+  let ticks=0;
+  for(const row of record.moves){
+    if(!Array.isArray(row))invalid();
+    if(row[0]===0){
+      const a=row[1];
+      if(row.length!==3||typeof row[2]!=='boolean'||!a||Array.isArray(a)||typeof a.kind!=='string'||
+        Object.keys(a).length>12||Object.values(a).some(v=>typeof v==='string'?v.length>256:typeof v!=='boolean'&&!finite(v)))invalid();
+    }else{
+      if(row.length!==5||!row.every(Number.isSafeInteger)||row[0]<1||Math.abs(row[1])>100000||
+        Math.abs(row[2])>100000||Math.abs(row[3])>628319||row[4]<0||row[4]>7)invalid();
+      ticks+=row[0];
+      if(ticks>w.tick)invalid();
+    }
+  }
+  return {w,record:{look:appearance(record.look),moves:record.moves}};
+}
+
+// Browsers can differ at the last bits of sin/cos. Require the same keys,
+// integer counts and text, and sub-millimetre agreement on coordinates.
+export function agrees(a,b){
+  if(a===b)return true;
+  if(finite(a)&&finite(b))return !(Number.isInteger(a)&&Number.isInteger(b))&&Math.abs(a-b)<.000001;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+  const keys=Object.keys(a);
+  return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&agrees(a[k],b[k]));
+}

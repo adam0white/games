@@ -4,46 +4,69 @@ import { playZoom } from '../../kit/zoom.js';
 import { drag } from '../../kit/drag.js';
 import { fieldAction, takePicture, clearFilm } from './album.js';
 import { settings } from '../../kit/settings.js';
+import { playSignals, rendererName } from './signals.js';
 import { lab } from '../../kit/lab.js';
+import { relief } from './provisions.js';
+import { toggleScreen, watchScreen } from './screen.js';
 import { hubLink, homePlay, homeResult } from '../../kit/home.js';
 import { musicOn, setMusic } from '../../kit/audio.js';
 import { read, write, readJson, writeJson } from '../../kit/save.js';
 import { featureKeys, featuresOf } from './faces.js';
 import { appearance, createWorld, addPlayer, tick, command } from './simulation.js';
 import { HZ, busy, DIFFICULTIES } from './mechanics.js';
-import { distance, clamp, PLACES, DOORS, hallAt } from './valley.js';
+import { distance, clamp, bearing, PLACES, DOORS, hallAt, siteAt } from './valley.js';
 import { ORBS, orbFor } from './orbs.js';
-import { hand, itemSpec, level } from './progress.js';
+import { closeLesson, practise } from './lessons.js';
+import { installGoods } from './goods-art.js';
+import { hand, itemSpec, level, available } from './progress.js';
 import { contractGoal } from './contracts.js';
 import { fieldGoal } from './sounder.js';
 import { surveyGoal } from './survey.js';
 import { makeView } from './view.js';
+import { autoQuality, displayPace, stopUnity } from './unity/display.js';
 import { cues } from './cues.js';
 import { LOOKS } from './land.js';
 import { controls, CAMERAS, MAP_SCALES } from './input.js';
 import { front } from './front.js';
-import { currentGoal, dashboard, pinnedMission } from './wayfinding.js';
-import { renderPanel } from './panels.js';
+import { currentGoal, dashboard, pinnedMission, pinAfterStop } from './wayfinding.js';
+import { renderPanel, syncPanelReadings } from './panels.js';
 import { panelStateKey } from './live-panel.js';
-import { SLOTS, newSave, savedGames, loadSlot, download, importFile } from './archive.js';
-import { MAX_FILE } from './checkpoint.js';
+import { SLOTS, newSave, savedGames, loadSlot, download, downloadBlob, importFile } from './archive.js';
+import { households } from './households.js';
+import { Household } from './household-client.js';
+import { MAX_JOURNEY, readJourney } from './record.js';
 import { RoomClient, enterRoom, cleanCode, shareUrl, inviteCode } from './room.js';
 import { ROOM_PATTERN } from './protocol.js';
 
 const el=id=>document.getElementById(id);
+// Offline storage can return the previous title page with today's script.
+// Supply the missing controls before any operation makes the title inert.
+if(!el('stopImport')){
+  for(const name of ['folio','hud']){
+    const href='./frontier/'+name+'.css';
+    if(!document.head.querySelector('link[href="'+href+'"]'))
+      document.head.append(Object.assign(document.createElement('link'),{rel:'stylesheet',href}));
+  }
+  document.body.append(Object.assign(document.createElement('button'),{id:'stopImport',type:'button',hidden:true}));
+}
 const scene=el('scene'),params=new URLSearchParams(location.search);
 const test=params.get('debug')==='1'&&(navigator.webdriver||['127.0.0.1','localhost'].includes(location.hostname));
+// Geometry and menu fixtures on the local test server may stage positions
+// directly. Normal debug sessions use the same worker as every other game.
+const fixture=test&&params.get('fixture')==='1'&&['localhost','127.0.0.1'].includes(location.hostname);
 const coarse=matchMedia('(pointer: coarse)');
 const invited=window.PORTAL?'':inviteCode(location.href);
 if(invited)history.replaceState(history.state,'',location.pathname+location.search);
 // Automatic key or button traces could expose an invitation or a private
-// conversation. Record only named milestones and non-personal counts.
-const rec=lab('exile',{version:'1.0.0',trace:false});
+// conversation. Screen and action names come from closed lists.
+const rec=lab('exile',{version:'2.0.0',trace:false});
+const signals=playSignals(rec);
 const choice=(values,def)=>({values,def});
 const toggle=def=>choice(['0','1'],def);
 const prefs=settings('exile',{
+  packView:choice(['icons','list'],'icons'),
   talkFrame:choice(['close','medium'],'medium'),learning:choice(['tree','list'],'tree'),camera:choice(Object.keys(CAMERAS),'follow'),mapScale:choice(Object.keys(MAP_SCALES),'follow'),look:choice(Object.keys(LOOKS),'river'),
-  quality:choice(['auto','full','light'],'auto'),motion:choice(['full','reduced'],matchMedia('(prefers-reduced-motion: reduce)').matches?'reduced':'full'),
+  quality:choice(['auto','full','high','light'],'auto'),motion:choice(['full','reduced'],matchMedia('(prefers-reduced-motion: reduce)').matches?'reduced':'full'),
   scale:choice(['1','1.18'],'1'),sound:toggle('1'),stereo:toggle('1'),gain:choice(['.65','1','1.55'],'1'),
   invert:toggle('0'),follow:toggle('1'),hints:toggle('1'),warnings:toggle('1'),touch:choice(['auto','on','off'],'auto')
 },{rec});
@@ -52,15 +75,24 @@ const lastKey='exile:alder:lastParty';
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 const title={angle:0,detail:false,step:invited?'origin':'landing',look:appearance(),mode:invited?'join':'solo',slot:1,back:invited?'party':'landing',
   code:invited,seed:seed(),difficulty:'road'};
+const engine=params.get('renderer')||'auto';
+const viewLabel=scene.getAttribute('aria-label'),pace=displayPace();
+let allowUnity=engine!=='auto',retryLight=false;
+let localSlots=[],mapOnly=params.get('atlas')==='1',restoreTimer;
+function slots(){
+  const prior=savedGames().filter(s=>fixture||!localSlots.some(h=>h.slot===s.slot));
+  return (fixture?prior:[...localSlots,...prior]).sort((a,b)=>b.when-a.when);
+}
 const app={
-  settings:prefs,title,saves:savedGames(),lastRoom:!!read(lastKey),room:null,save:null,
+  settings:prefs,title,saves:slots(),solo:null,lastRoom:!!read(lastKey),room:null,save:null,
   w:null,p:null,panel:null,view:null,choices:[],cycleIndex:0,pin:null,aim:false,touch:false,notify
 };
 let playing=false,starting=false,lost=false,failed=false,quality='full',scale=1,viewSeed=null;
 let autosave=0,saveError='',lastEvent=0,trialAt=-1,prev=0,elapsed=0,wait=0,epoch=0,alertTimer=0;
 let busyAction=false,rememberFocus=null,renderDue=0,activeRun=false;
 const enabled=()=>playing&&!starting&&!app.panel&&!lost&&!document.hidden&&(!app.room||app.room.online);
-const control=app.control=controls({canvas:scene,enabled,fire,page,cycle,interact,view:camera,menu,settings:prefs,unlock:audio.unlock});
+const control=app.control=controls({canvas:scene,enabled,fire,page,cycle,interact,view:camera,menu,settings:prefs,unlock:audio.unlock,
+  snapshot:()=>app,canFire:()=>!busyAction});
 const hud=dashboard(app);
 const status=(node,msg)=>{node.textContent=msg;node.hidden=!msg;};
 function notify(msg,ms=2550){
@@ -77,7 +109,8 @@ function applySettings(){
   document.body.classList.toggle('reduce',prefs.get('motion')==='reduced');
   document.documentElement.style.setProperty('--text',prefs.get('scale'));
   const setting=prefs.get('quality');
-  quality=setting==='auto'?(coarse.matches||navigator.hardwareConcurrency<5?'light':'full'):setting;
+  quality=setting==='auto'?autoQuality(coarse.matches,navigator.hardwareConcurrency,navigator.deviceMemory):setting;
+  if(retryLight&&setting==='auto')quality='light';
   scale=1;
   renderDue=0;
 }
@@ -87,24 +120,48 @@ function camera(){
   const id=modes[(modes.indexOf(prefs.get(key))+1)%modes.length];
   prefs.set(key,id);app.view?.reset();notify(names[id],1350);
 }
-function panelState(){
+function panelState(fromField=false){
   document.body.classList.toggle('reading',!!app.panel);
   el('hud').inert=!!app.panel;
   scene.inert=!!app.panel||!playing;
+  if(app.panel&&fromField&&app.solo){
+    // Hide the controls and stop stepping now. Draw from the last
+    // accepted tick so the visible page, shutter and save agree.
+    const panel=app.panel;
+    panel.settling=true;
+    app.solo.afterUpdate(()=>{
+      if(!playing||app.panel!==panel)return;
+      delete panel.settling;
+      showPanel();
+    });
+  }else showPanel();
+}
+function showPanel(){
   renderPanel(app);
   if(app.panel)app.panel.drawn=panelKey();
   renderDue=0;
 }
 function page(name,extra={}){
   if(!playing)return;
-  control.clear();app.aim=false;
+  control.clear();app.solo?.clearMotion();app.aim=false;
   if(name){clearTimeout(alertTimer);status(el('alert'),'');}
+  if(app.panel?.page==='ferry'&&!app.panel.boarded)signals.mark('packetBack');
+  closeLesson(app,signals);
+  if(name==='ferry')signals.mark('packetInfo');
+  if(name==='outlook'&&app.panel?.page!==name)signals.mark('readNews');
+  const fromField=!app.panel;
   app.panel=name?{page:name,...extra}:null;
-  panelState();
+  signals.screen(name);
+  if(name==='skills'&&available(app.p)>0)signals.mark('skillVisit');
+  panelState(fromField);
   if(!name){scene.focus({preventScroll:true});hud.draw(performance.now(),true);}
 }
 function menu(){
-  if(starting)return;
+  if(starting){
+    const cancel=el('stopImport');
+    if(!cancel.hidden)cancel.click();
+    return;
+  }
   if(playing){
     if(document.pointerLockElement===scene){control.clear();return;}
     page(app.panel?null:'pause');
@@ -115,14 +172,20 @@ function menu(){
   }
 }
 function panelKey(){
-  return app.room&&app.panel?panelStateKey(app.w,app.p,app.panel.page):'';
+  return app.room&&app.panel?panelStateKey(app.w,app.p,app.panel.page,app.panel):'';
 }
 function syncPartyPanel(){
-  if(app.panel.drawn===panelKey())return;
+  if(app.panel.drawn===panelKey())return syncPanelReadings(app,el('panel'));
   // A companion can buy or post while I am editing a price. Preserve the
   // unfinished offer, including its selection, across the new receipt.
-  const before=Array.from(el('panel').querySelectorAll('input,select'),n=>[n.id,n.value,n===document.activeElement]);
+  const host=el('panel'),active=host.contains(document.activeElement)?document.activeElement:null;
+  const before=Array.from(host.querySelectorAll('input,select'),n=>[n.id,n.value,n===active]);
   redraw();
+  if(active?.dataset.do){
+    const match=Array.from(host.querySelectorAll('button[data-do]')).find(b=>
+      b.dataset.do===active.dataset.do&&b.dataset.value===active.dataset.value);
+    (match||host.querySelector('#heading'))?.focus({preventScroll:true});
+  }
   for(const [id,value,focused] of before){
     const n=el(id);
     if(!n||n.tagName==='SELECT'&&![...n.options].some(o=>o.value===value))continue;
@@ -132,6 +195,7 @@ function syncPartyPanel(){
 }
 function redraw(keep=true){
   if(playing){
+    if(app.panel?.settling)return;
     renderPanel(app,keep);
     if(app.panel)app.panel.drawn=panelKey();
     if(!app.panel)hud.draw(performance.now(),true);
@@ -165,12 +229,13 @@ const steering=drag(spin,{
 });
 spin.addEventListener('lostpointercapture',()=>{press=null;});
 function openTitle(step){
+  closeLesson(app,signals);
   const was=title.step;
   steering.reset();press=null;
   if(step==='origin'&&was!=='world'&&was!=='join'){title.angle=0;title.detail=false;}
   title.step=step;
-  if(step==='slots'||step==='landing')app.saves=savedGames();
-  if(step!=='import')title.imported=null;
+  if(step==='slots'||step==='landing')app.saves=slots();
+  if(step!=='import'){title.imported=null;title.file=null;}
   if(was==='origin'||step==='origin')app.view?.reset();
   app.p.look=title.look;
   front(app);
@@ -179,9 +244,9 @@ function openTitle(step){
 function prepareView(w){
   if(viewSeed!==w.seed||!app.view){
     app.view?.dispose();
-    app.view=makeView(scene,w.seed,{quality,map:params.get('atlas')==='1'});
-    if(app.view.atlas)scene.setAttribute('aria-label',
-      'Alder Valley, live map. Move with WASD, drag to turn, press C to change scale and press E to interact. Press Escape for controls.');
+    app.view=makeView(scene,w.seed,{quality,map:mapOnly,engine:retryLight?'three':engine});
+    scene.setAttribute('aria-label',app.view.atlas?
+      'Alder Valley, live map. Move with WASD, drag to turn, press C to change scale and press E to interact. Press Escape for controls.':viewLabel);
     viewSeed=w.seed;
   }
   app.view.reset();
@@ -197,24 +262,34 @@ function newBackdrop(step){
   panelState();
 }
 function save(show=false){
+  if(playing&&app.solo){
+    const current=app.solo;
+    return current.save().then(ok=>{
+      if(show&&current===app.solo)notify(ok?'Household saved.':saveError||'Could not save.',ok?1600:6500);
+      return ok;
+    });
+  }
   if(!playing||!app.save)return true;
   const msg=app.save(app.w);
   if(msg){
     if(msg!==saveError||show)notify(msg,6500);
+    if(!saveError)signals.mark('saveFailed');
     saveError=msg;return false;
   }
+  if(saveError)signals.mark('saveRecovered');
   autosave=performance.now()+15000;saveError='';
   if(show)notify('Household saved.',1600);
   return true;
 }
 function report(){
   const {p,w}=app;
-  return {level:level(p),days:w.day,places:p.visited.length,generation:p.story.generation,charters:p.stats.charters,
+  return {renderer:rendererName(app.view),level:level(p),days:w.day,places:p.visited.length,generation:p.story.generation,charters:p.stats.charters,
     trades:p.stats.trade,wins:p.stats.wins,works:p.stats.build,crafts:p.stats.craft};
 }
 function finish(outcome){
   if(!activeRun)return;
   activeRun=false;
+  signals.end();
   if(!test)rec.end(outcome,report());
 }
 // Two possible labels for Pocket Picnic's local Story badges. A timed
@@ -226,12 +301,12 @@ function storyBadge(charter){
 }
 function milestone(outcome){
   if(!test)homeResult('exile','won');
-  rec.event('milestone',{outcome,...report()});
+  if(!test)rec.event('milestone',{outcome,...report()});
 }
 function play(w,id,slot){
   prepareView(w);
   const p=w.players[id];
-  Object.assign(app,{w,p,save:slot?newSave(slot):null,loaded:null,pin:null,roomMark:null,panel:null,aim:false,choices:[],cycleIndex:0});
+  Object.assign(app,{w,p,save:slot?newSave(slot):null,pin:p.tradeSlip&&!p.tradeSlip.finished&&!p.tradeSlip.split?'road-'+p.tradeSlip.to:null,roomMark:null,panel:null,aim:false,choices:[],cycleIndex:0});
   audio.reset();lastEvent=w.seq;trialAt=p.lastTrial?.at??-1;
   control.clear();control.align(p.yaw);hud.reset();
   prev=0;elapsed=0;renderDue=0;saveError='';wait=0;busyAction=false;
@@ -239,35 +314,77 @@ function play(w,id,slot){
   if(!test){
     homePlay('exile');
     if(p.stats.charters||p.story.opening)storyBadge(p.stats.charters>0);
-    rec.start({...prefs.snapshot(),music:musicOn()?'1':'0',mode:app.room?'party':'solo',difficulty:w.difficulty});
+    rec.start({...prefs.snapshot(),music:musicOn()?'1':'0',mode:app.room?'party':'solo',difficulty:w.difficulty,screens:1,renderer:rendererName(app.view)});
+    signals.begin(app.view);
   }
   document.body.classList.remove('opening');
   el('opening').hidden=true;el('opening').inert=false;el('hud').hidden=false;
   status(el('reconnect'),'');status(el('alert'),'');
-  page(null);save();
+  page(null);
+  if(!app.solo)save();
+  autosave=performance.now()+7500;
 }
-function leave(force=false){
-  if(playing&&!force&&!save(true)){
+async function leave(force=false){
+  if(playing&&!force&&app.solo){
+    if(starting)return;
+    starting=true;
+    const session=app.solo;
+    const ok=await save();
+    if(app.solo!==session)return;
+    if(!ok&&!confirm('Saving failed. Leave without saving? Cancel to stay and export a copy.')){starting=false;return;}
+    if(!ok)try{localSlots=await households();}catch{}
+    if(app.solo!==session)return;
+    starting=false;
+  }else if(playing&&!force&&!save(true)){
     if(!confirm('Saving failed. Leave this household without saving? Choose Cancel to keep playing or export it.'))return;
   }
   epoch++;control.clear();starting=false;
+  closeLesson(app,signals);
   finish('left');
   app.room?.close();app.room=null;app.save=null;
+  app.solo?.close();app.solo=null;
   clearFilm();playing=false;app.panel=null;
-  app.saves=savedGames();title.seed=seed();title.mode='solo';title.code='';
+  app.saves=slots();title.seed=seed();title.mode='solo';title.code='';
   status(el('reconnect'),'');status(el('alert'),'');
   el('opening').inert=false;
   newBackdrop('landing');
+}
+async function exportSlot(slot){
+  if(playing||starting||title.step!=='slots'||!SLOTS.includes(slot))return;
+  const head=app.saves.find(h=>h.slot===slot);
+  if(!head)return;
+  if(!head.full){
+    const saved=loadSlot(slot);
+    if(saved?.revision===head.revision)return download(saved.w);
+    openTitle('slots');return notify('This household changed. Choose it again.');
+  }
+  let session;
+  starting=true;el('opening').inert=true;
+  status(el('reconnect'),'Preparing file…');
+  try{
+    session=new Household({});
+    const {file,day,backup}=await session.ask('copy',{slot,revision:head.revision});
+    downloadBlob(new Blob([file],{type:'application/json'}),'exile-'+head.seed+'-day-'+day+'.json');
+    if(backup)notify('Exported the last readable backup.');
+  }catch(error){
+    try{localSlots=await households();}catch{}
+    openTitle('slots');notify(error.message,6500);
+  }finally{
+    session?.close();
+    starting=false;el('opening').inert=false;status(el('reconnect'),'');
+  }
 }
 async function readHousehold(file){
   if(!file||playing||title.step!=='slots')return;
   const ticket=++epoch;
   try{
-    if(file.size>MAX_FILE)throw new Error('This file is too large.');
+    if(file.size>MAX_JOURNEY)throw new Error('This file is too large.');
     const raw=await file.text();
     if(playing||title.step!=='slots'||ticket!==epoch)return;
-    title.imported=importFile(raw);
-    app.saves=savedGames();
+    const data=readJourney(raw);
+    if(data){title.imported=data.w;title.file=raw;}
+    else {title.imported=importFile(raw);title.file=null;}
+    app.saves=slots();
     openTitle('import');
   }catch{
     if(ticket===epoch)notify('Choose a complete household file exported by this edition of Exile.',6500);
@@ -275,6 +392,8 @@ async function readHousehold(file){
 }
 function startSolo(slot,loaded){
   const saved=app.saves.find(g=>g.slot===slot);
+  if(!fixture&&(!loaded||loaded.full||loaded.imported&&title.file))return playHousehold(slot,saved,loaded);
+  if(saved?.full)return notify('Import an earlier edition into an empty household.');
   if(!SLOTS.includes(slot)||loadSlot(slot)?.revision!==(loaded?.revision??saved?.revision)){
     openTitle('slots');
     return notify('This household changed in another tab. Choose it again.');
@@ -285,6 +404,83 @@ function startSolo(slot,loaded){
   if(!loaded)addPlayer(w,'p1',title.look);
   play(w,'p1',slot);
   if(loaded?.backup)notify('Recovered the last readable backup.');
+}
+async function playHousehold(slot,saved,loaded){
+  if(starting||playing||!SLOTS.includes(slot))return;
+  const file=loaded?.imported?title.file:null;
+  if(file&&saved&&!confirm('Replace '+saved.name+' in household '+slot+' with this file?'))return;
+  const ticket=++epoch,previous=document.activeElement;
+  starting=true;el('opening').inert=true;
+  const cancel=el('stopImport');
+  const progress=text=>{if(ticket===epoch)status(el('reconnect'),text);};
+  progress(file?'Restoring household…':'Opening the valley…');
+  let session,back=false;
+  const finishImport=()=>{cancel.hidden=true;cancel.onclick=null;};
+  const savedResult=(head,problem)=>{
+    if(ticket!==epoch)return;
+    if(head){
+      localSlots=[head,...localSlots.filter(q=>q.slot!==slot)];
+      if(saveError)signals.mark('saveRecovered');
+      saveError='';
+    }else if(problem&&playing){
+      if(!saveError)signals.mark('saveFailed');
+      if(problem!==saveError)notify(problem,6500);
+      saveError=problem;
+    }
+    if(session&&session.problem!==saveError){
+      session.problem=saveError;
+      if(app.solo===session&&app.panel?.page==='pause'&&!app.panel.settling){
+        const active=document.activeElement?.dataset.do;
+        redraw();
+        if(saveError)el('panel').querySelector('.gameFile').open=true;
+        if(['save','export','exit'].includes(active))
+          el('panel').querySelector('[data-do="'+active+'"]')?.focus({preventScroll:true});
+      }
+    }
+  };
+  try{
+    session=new Household({
+      progress,
+      ready:file?null:finishImport,
+      update(w){
+        if(ticket!==epoch||!playing)return;
+        app.w=w;app.p=w.players.p1;
+      },
+      saved:savedResult,
+      failed(reason){
+        if(ticket!==epoch)return;
+        leave(true);notify(reason,6500);
+      }
+    });
+    // Ordinary opens can save immediately after the handshake. An import
+    // cannot replace a slot until its separate commit after replay.
+    cancel.textContent=file?'Cancel import':'Back';
+    cancel.hidden=false;
+    cancel.onclick=()=>{
+      back=!file;
+      session.close(file?'Import cancelled. No save was replaced.':'Opening cancelled.');
+    };
+    cancel.focus({preventScroll:true});
+    const {world,backup,problem}=await session.open({slot,load:!!loaded&&!file,file,revision:saved?.full?saved.revision:undefined,
+      seed:title.seed,difficulty:title.difficulty,look:title.look},finishImport);
+    if(epoch!==ticket){session.close();return;}
+    app.solo=session;session.problem='';
+    title.imported=null;title.file=null;
+    play(world,'p1');
+    if(problem)savedResult(null,problem);
+    if(backup)notify('Recovered the last readable backup.');
+  }catch(error){
+    session?.close();
+    if(ticket!==epoch)return;
+    finishImport();title.imported=null;title.file=null;
+    app.solo=null;starting=false;el('opening').inert=false;
+    progress('');
+    if(back){previous?.focus({preventScroll:true});return;}
+    try{localSlots=await households();}catch{}
+    if(ticket!==epoch)return;
+    openTitle('slots');
+    notify(error.message,6500);
+  }
 }
 async function party(op){
   if(window.PORTAL||starting)return;
@@ -314,7 +510,7 @@ async function party(op){
         }else{
           app.w=w;app.p=w.players[id];control.clear();app.view.reset();
           hud.reset();lastEvent=w.seq;status(el('reconnect'),'');redraw();
-          notify('Back with the party.');
+          signals.mark('backIn');notify('Back with the party.');
         }
       },
       update(w){
@@ -322,12 +518,19 @@ async function party(op){
         app.w=w;app.p=w.players[room.id];
         if(app.panel&&!busyAction)syncPartyPanel();
       },
+      night(percent){
+        if(epoch!==ticket)return;
+        status(el('reconnect'),percent===null?'':'Until dawn · '+percent+'%');
+      },
       lost(){
         if(epoch!==ticket)return;
-        control.clear();status(el('reconnect'),'Reconnecting to the valley…');
+        signals.mark('lostSeat');control.clear();status(el('reconnect'),'Reconnecting to the valley…');
       },broken
     });
-    room.connect();
+    // The page can go into the background while the join request runs.
+    // Keep that seat and open its socket when the player returns.
+    if(document.hidden||lost)room.pause(true);
+    else room.connect();
   }catch(e){
     broken(e.name==='TimeoutError'||e instanceof TypeError?'Could not reach the party server. Try again when online.':e.message);
   }
@@ -359,13 +562,14 @@ function interact(){
   hud.refresh();
   const a=app.choices[app.cycleIndex];
   if(!a)return;
-  if(a.kind==='workshop')return page('workshops',{trade:a.id});
+  if(a.kind==='passage')return page('ferry');
+  if(a.kind==='workshop')return page('talk',{npc:'carrier-'+a.id,trade:a.id});
   if(a.kind==='sound')return page('talk',{island:a.id,npc:a.id==='roads'?'maud':a.id==='arch'?'soren':null});
   if(a.kind==='quay'||a.kind==='crew')return page(a.kind);
   if(a.kind==='page')return page(a.page);
   if(a.kind==='talk'){
     const task=pinnedMission(app.w,app.p,app.pin);
-    return page('talk',{npc:a.npc,topic:a.topic||(task?.npc===a.npc?task.id:null)});
+    return page('talk',{npc:a.npc,topic:a.topic||(task?.npc===a.npc?task.topic||task.id:null)});
   }
   const {point,label,rank,ready,...intent}=a;
   perform(intent);
@@ -379,8 +583,7 @@ function fire(kind,yaw=control.yaw){
     return control.focus(goal.point,p);
   }
   if(kind==='food'||kind==='salve'){
-    const food=kind==='food'?['bread','meal','grain']:['salve','herb'];
-    return perform({kind:'use',key:food.find(k=>p.bag[k])||food[0]});
+    return perform({kind:'use',key:relief(p,kind)});
   }
   if(kind==='switch'){
     const bow=hand(p).kind!=='bow';
@@ -393,29 +596,37 @@ function fire(kind,yaw=control.yaw){
 }
 async function perform(action,to=null){
   if(!playing||busyAction||starting)return;
-  const version=epoch,prior=app.panel;
+  const version=epoch,prior=app.panel,route=app.p.tradeSlip?.to;
   const {kind}=action;
+  const departure=kind==='travel'?siteAt(app.p):null;
+  const giftFocus=kind==='provision'&&document.activeElement?.matches('.kitchenGifts button:focus-visible');
+  const wasTracking=!!app.p.story.trail;
   busyAction=true;
   try{
-    const result=app.room?await app.room.act(action):command(app.w,app.p.id,action);
+    const authority=app.room||app.solo;
+    const result=authority?await authority.act(action):command(app.w,app.p.id,action);
     if(version!==epoch)return;
     if(!result.ok){
+      signals.took(kind,false);
       audio.cue('refuse');notify(result.message);
       if(prior&&app.panel===prior)redraw();
       return;
     }
+    const trackTrail=kind==='choice'&&result.topic==='trail'&&!wasTracking&&!!app.p.story.trail;
+    app.pin=pinAfterStop(app.p,app.pin,kind,{departure,trackTrail});
+    if(kind==='passage'&&prior?.page==='ferry')prior.boarded=true;
     if(result.ending)milestone('charter');
     if(kind==='choice'||result.ending)storyBadge(!!result.ending);
     if(!['strike','roll','mount','cancel'].includes(kind)){
-      rec.event('action',{kind});
-      if(!app.room)save();
+      signals.took(kind,true);
+      if(!authority)save();
     }
     const reply=(['choice','help','straits'].includes(kind)||kind==='contract'&&!app.p.pact)&&prior?.page==='talk'&&app.panel===prior;
     if(reply){
       prior.reply=result;prior.topic=result.topic??prior.topic;redraw(false);
     }else{
       if(kind==='deal'&&action.side==='buy'&&to){
-        app.loaded={to,bill:action};
+        signals.mark('load');
         app.pin='road-'+to;
         if(app.panel===prior){
           const next=currentGoal(app.w,app.p,app.pin);
@@ -424,17 +635,21 @@ async function perform(action,to=null){
         }
         notify('Load bought · Follow the road to '+PLACES[to].name+'.',3700);
       }
-      if(kind==='deal'&&action.side==='sell'&&app.loaded?.bill.key===action.key)app.loaded=null;
+      if(kind==='deal'&&Number.isFinite(result.margin))signals.mark('delivered');
+      if(kind==='dropSlip'&&(app.pin==='road-'+route||app.pin===route))app.pin=null;
       if(kind==='contract'&&app.p.pact?.held)app.pin='agreement';
       if(kind==='contract'&&!app.p.pact&&app.pin==='agreement')app.pin=null;
       if(kind==='survey')app.pin='survey';
+      if(kind==='road'&&action.action==='answer'&&prior?.page==='talk'&&app.panel===prior){
+        prior.topic='thread';redraw(false);return;
+      }
       if(kind==='road'&&action.action==='learn')app.pin='carrier-'+action.id;
       if(kind==='road'&&action.action==='leave'&&app.pin==='carrier-'+action.id)app.pin=null;
       if(kind==='wild'&&action.action==='watch'&&app.pin===action.id)app.pin=fieldGoal(app.w,app.p)?.point.id||null;
       if(result.message&&(kind!=='contract'||!app.p.pact))notify(result.message,action.id==='worker'||kind==='survey'||kind==='wild'||kind==='contract'?7500:2950);
       if(kind==='station'&&app.roomMark===action.id)app.roomMark=null;
       if(prior&&app.panel===prior){
-        if(busy(app.w,app.p)||kind==='road'&&action.action==='learn'||['trial','duel','travel','rest','rise','sail','join','land','packet','tow','helm','hold','course'].includes(kind))page(null);
+        if(busy(app.w,app.p)||kind==='road'&&action.action==='learn'||['trial','duel','travel','rest','rise','sail','join','land','packet','passage','tow','helm','hold','course'].includes(kind))page(null);
         else redraw(kind!=='contract');
       }
     }
@@ -448,6 +663,13 @@ async function perform(action,to=null){
     hud.draw(performance.now(),true);
   }finally{
     if(epoch===version)busyAction=false;
+    // A new quote replaces the pressed button. Keep keyboard focus on
+    // that food, never its neighbour, when the last portion is given.
+    if(giftFocus&&prior===app.panel&&document.activeElement===document.body){
+      const shelf=el('panel').querySelector('[data-fold=kitchens]');
+      const same=Array.from(shelf?.querySelectorAll('button')||[]).find(n=>JSON.parse(n.dataset.value).key===action.key);
+      (same||shelf?.querySelector('summary'))?.focus({preventScroll:true});
+    }
   }
 }
 function events(){
@@ -484,6 +706,16 @@ function choose(id,v,b){
   if(starting)return;
   audio.unlock();
   if(['title','panel','close','new','continue','topic'].includes(id))audio.cue('page');
+  if(id==='retry3d'&&app.slowDisplay){
+    mapOnly=app.slowDisplay=false;retryLight=true;
+    viewSeed=null;quality='light';scale=.8;
+    prepareView(app.w);hud.reset();redraw();
+    return;
+  }
+  if(id==='screen'||id==='landscape')return void toggleScreen(notify,id==='landscape');
+  if(id==='practice'&&(playing?app.panel?.page:title.step)==='help')return void practise(app,v,redraw,signals);
+  if(b?.classList.contains('newsLink'))signals.mark('followNews');
+  if(id==='panel'&&b?.classList.contains('skillHint'))signals.mark('skillHint');
   if(id==='setting'||id==='music'){
     rememberFocus=b;
     if(id==='music'){
@@ -505,11 +737,13 @@ function choose(id,v,b){
       case 'title':openTitle(v);break;
       case 'new':chooseOwner('solo',+v);break;
       case 'import':el('householdFile')?.click();break;
+      case 'exportSlot':void exportSlot(+v);break;
       case 'adopt':if(title.imported)startSolo(+v,{w:title.imported,imported:true});break;
       case 'overwrite':title.slot=+v;openTitle('replace');break;
       case 'continue':{
-        const loaded=loadSlot(+v);
-        if(!loaded){app.saves=savedGames();openTitle('slots');return notify('That save is no longer available.');}
+        const head=app.saves.find(s=>s.slot===+v);
+        const loaded=head?.full?head:loadSlot(+v);
+        if(!loaded){app.saves=slots();openTitle('slots');return notify('That save is no longer available.');}
         startSolo(+v,loaded);break;
       }
       case 'host':chooseOwner('host');break;
@@ -560,12 +794,40 @@ function choose(id,v,b){
     case 'panel':page(v);break;
     case 'close':page(null);break;
     case 'place':page('map',{selected:v});break;
+    case 'tradeMap':page('map',{layer:'trade',good:v});signals.mark('tradeMap');break;
+    case 'mapLayer':case 'mapMetric':{
+      if(id==='mapLayer'){
+        if(v==='trade')signals.mark('tradeMap');
+        if(app.panel.page!=='map'){page('map',{layer:v});break;}
+        app.panel.layer=v;
+      }else app.panel.metric=v;
+      app.panel.selected=null;
+      redraw(false);
+      el('panel').querySelector('[data-do='+id+'][aria-pressed=true]')?.focus({preventScroll:true});
+      break;
+    }
+    case 'meet':page('talk',{npc:'carrier-'+v,trade:v});break;
     case 'workshop':page('workshops',{trade:v||''});break;
+    case 'researchLink':page('tech',{detail:v});break;
+    case 'compare':page('prices',{good:v});break;
+    case 'item':
+    case 'goods':{
+      if(id==='item')app.panel.item=v;
+      else{app.panel.category=v;app.panel.item=null;}
+      redraw(id==='item');
+      const node=el('panel');
+      node.querySelector('[data-do='+id+'][aria-pressed=true]')?.focus({preventScroll:true});
+      if(id==='item'){
+        const detail=node.querySelector('.packItem'),scroll=node.querySelector('.scroll');
+        if(detail?.getBoundingClientRect().top<scroll.getBoundingClientRect().top)scroll.scrollTop=0;
+      }
+      break;
+    }
     case 'talk':page('talk',{npc:v});break;
     case 'mission':{
       const task=pinnedMission(app.w,app.p,v);
       if(!task?.npc){redraw();notify('Your journal changed.');break;}
-      page('talk',{npc:task.npc,topic:task.id});break;
+      page('talk',{npc:task.npc,topic:task.topic||task.id});break;
     }
     case 'table':page('talk',{npc:v,topic:'table'});break;
     case 'roomMark':{
@@ -576,6 +838,7 @@ function choose(id,v,b){
     }
     case 'pin':case 'track':{
       app.pin=v||null;
+      if(app.pin)signals.mark(id==='track'?'route':'pin');
       const survey=v==='agreement'?contractGoal(app.w,app.p):v==='survey'?surveyGoal(app.w,app.p):v.startsWith('sow')?fieldGoal(app.w,app.p,v):null;
       const goal=id==='track'||v==='paddock'||v.startsWith('task-')||v.startsWith('road-')||v.startsWith('carrier-')||v.startsWith('learn-')?currentGoal(app.w,app.p,v):survey;
       const point=goal?{...goal.point,name:goal.title}:PLACES[v]||DOORS[v.slice(5)]||app.w.players[v];
@@ -585,8 +848,8 @@ function choose(id,v,b){
       if(point&&!goal?.here)control.focus(point,app.p);
       page(null);notify(goal?.here?'Tracking · '+goal.title:point?'Bearing set · '+(point.name||point.title):'Following your journal.');break;
     }
-    case 'loadRoute':{const {bill,to}=JSON.parse(v);perform(bill,to);break;}
-    case 'dismissLoad':app.loaded=null;redraw();break;
+    case 'loadRoute':{const {bill,to,revenue}=JSON.parse(v);perform({...bill,to,estimate:revenue},to);break;}
+    case 'dismissLoad':perform({kind:'dropSlip'});break;
     case 'act':perform(JSON.parse(v));break;
     case 'fit':{
       const item=app.p.gear.find(q=>q.id===v);
@@ -635,7 +898,13 @@ function choose(id,v,b){
     case 'topic':app.panel.topic=v;redraw(false);break;
     case 'reply':app.panel.reply=null;redraw(false);break;
     case 'save':save(true);break;
-    case 'export':if(app.save)download(app.w);break;
+    case 'export':{
+      if(app.solo){
+        const {w,solo}=app;
+        solo.export().then(file=>downloadBlob(file,'exile-'+w.seed+'-day-'+w.day+'.json'),e=>notify(e.message,6500));
+      }else if(app.save)download(app.w);
+      break;
+    }
     case 'exit':leave();break;
     case 'share':
       if(app.room){
@@ -649,6 +918,13 @@ function choose(id,v,b){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-do]');
   if(!b||b.disabled)return;
+  // A fast save can put a new quote or a different stall action under
+  // the second tap. A repeat at that spot belongs to the first gift.
+  if(app.panel?.page==='market'){
+    const last=app.panel.giftTap;
+    if(last&&e.timeStamp-last.at<320&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<18)return;
+    if(!busyAction&&b.closest('.kitchenGifts'))app.panel.giftTap={at:e.timeStamp,x:e.clientX,y:e.clientY};
+  }
   choose(b.dataset.do,b.dataset.value,b);
 });
 el('veil').addEventListener('click',()=>page(null));
@@ -656,7 +932,13 @@ el('panel').addEventListener('change',e=>{
   if(e.target.id==='pricedGood'&&app.panel?.page==='prices'){
     app.panel.good=e.target.value;redraw(false);el('pricedGood')?.focus({preventScroll:true});
   }
-  if(e.target.id==='destination'&&app.panel?.page==='map'){app.panel.selected=e.target.value;redraw();}
+  if(e.target.id==='mapGood'&&app.panel?.page==='map'){
+    app.panel.good=e.target.value;app.panel.selected=null;
+    redraw(false);el('mapGood')?.focus({preventScroll:true});
+  }
+  if(e.target.id==='destination'&&app.panel?.page==='map'){
+    app.panel.selected=e.target.value;redraw();el('destination')?.focus({preventScroll:true});
+  }
 });
 el('opening').addEventListener('change',e=>{
   if(e.target.id==='householdFile'){
@@ -669,6 +951,7 @@ el('opening').addEventListener('keydown',e=>{
   if(e.key==='Enter'&&['code','seed'].includes(e.target.id)&&!starting){e.preventDefault();begin();}
 });
 el('panel').addEventListener('keydown',e=>{
+  if(e.repeat&&e.key==='Enter'&&e.target.closest('[data-fold=kitchens]'))e.preventDefault();
   if(e.key!=='Tab')return;
   const active=[...el('panel').querySelectorAll('button:enabled,a[href],select,input')];
   if(!active.length)return;
@@ -684,7 +967,12 @@ function step(now,dt){
     fire('strike',packet.yaw);
   }
   if(room)room.step(packet,now);
-  else if(!app.panel){
+  else if(app.solo){
+    if(!app.panel&&!starting&&!busyAction){
+      app.solo.step(packet,dt);
+      if(now>=autosave){autosave=now+7500;save();}
+    }
+  }else if(!app.panel){
     elapsed+=dt;
     while(elapsed>=1/HZ){tick(w,{[p.id]:packet});elapsed-=1/HZ;}
     if(now>=autosave){autosave=now+15000;save();}
@@ -696,6 +984,20 @@ function step(now,dt){
 // Automatic quality lowers resolution in small steps before dropping shadows.
 // Ignore startup compilation, hidden tabs and deliberately slower menu frames.
 let budget=[],startedAt=0;
+// Do not wait for the ordinary 90-frame sample on a display managing
+// fewer than nine frames a second. Try light 3D first, then the map.
+function observeDisplay(dt){
+  if(engine!=='auto'||retryLight||app.view.atlas)return;
+  if(prefs.get('quality')!=='auto'){allowUnity=true;pace(0);return;}
+  if(app.view.engine==='unity'||starting){pace(0);return;}
+  const state=pace(dt);
+  if(state==='ready')allowUnity=true;
+  if(state!=='slow'||app.panel)return;
+  budget=[];
+  if(quality!=='light'||scale>.8){
+    quality='light';scale=.78;startedAt=performance.now();
+  }else useMap(true);
+}
 function measure(dt,now){
   if(prefs.get('quality')!=='auto'||dt<=0||dt>.45||now<startedAt+2300)return;
   budget.push(dt);
@@ -708,21 +1010,29 @@ function measure(dt,now){
   budget=[];startedAt=now;
 }
 function sceneFrame(now,dt){
-  const {p,w,room,panel,view}=app;
+  const sample=!playing&&app.lesson?.scene;
+  const w=sample||app.w,p=sample?sample.players.p1:app.p;
+  if(!playing&&viewSeed!==w.seed)prepareView(w);
+  const {room,panel,view}=app;
   const intro=!playing,paused=!!panel&&!room;
   const portrait=intro&&title.step==='origin';
   const reduced=prefs.get('motion')==='reduced';
   const turn=intro&&!reduced?.05*Math.sin(now*.000135):0;
-  const local=room&&playing?room.local(dt)||p:p;
+  const local=room&&playing?room.local(dt)||p:
+    app.solo&&playing&&!panel&&!starting&&!busyAction&&!view.atlas?app.solo.local(w,p):p;
   view.frame(w,local,{
-    dt,yaw:intro?.97+turn:control.yaw,pitch:intro?.07:control.pitch,zoom:intro?.87:control.zoom,
+    dt,allowUnity,yaw:sample?bearing(p,PLACES.hill)+turn:intro?.97+turn:control.yaw,pitch:sample?.12:intro?.07:control.pitch,zoom:intro?.87:control.zoom,
     mode:intro?'follow':prefs.get(view.atlas?'mapScale':'camera'),look:prefs.get('look'),talkFrame:panel?.frame??prefs.get('talkFrame'),quality,scale,reduced,
     hoof:!intro&&!panel?audio.hoof:null,
     intro,paused,portrait,angle:title.angle,detail:title.detail,speaker:panel?.npc,mood:panel?.mood,line:panel?.line,aim:app.aim,
     portraitDetail:prefs.get('quality')==='auto'&&scale===1&&(portrait||!!(paused&&panel.npc)),
     ...(panel?.page==='finder'?panel.lens:null)
   });
-  if(panel?.release)takePicture(app,scene,page);
+  if(activeRun&&!test)signals.picture(view);
+  if(panel?.release){
+    if(view.capture)view.capture(surface=>{if(app.panel===panel)takePicture(app,surface,page);});
+    else takePicture(app,scene,page);
+  }
   if(playing&&!panel)hud.draw(now);
 }
 function draw(now){
@@ -730,22 +1040,23 @@ function draw(now){
   if(document.hidden||lost||failed)return;
   const dt=prev?clamp((now-prev)*.001,0,.25):0;
   prev=now;
+  observeDisplay(dt);
   if(playing)step(now,dt);
   if(now<renderDue)return;
   const intro=!playing,paused=!!app.panel&&!app.room;
   if(!intro&&!app.panel)measure(dt,now);
-  const interval=intro?(prefs.get('motion')==='reduced'?800:1000/24):paused?(app.panel.page==='finder'?1000/30:1000/15):0;
+  const interval=intro?(prefs.get('motion')==='reduced'?800:1000/24):paused?(app.view.talking||app.panel.page==='finder'?1000/30:1000/15):0;
   const delta=renderDue?Math.max(dt,(now-renderDue+interval)*.001):dt;
   renderDue=now+interval;
   sceneFrame(now,Math.min(delta,.105));
 }
 function visibility(){
-  control.clear();prev=0;renderDue=0;budget=[];
+  control.clear();app.solo?.clearMotion();prev=0;renderDue=0;budget=[];
   if(document.hidden){
     save();audio.hold();app.room?.pause(true);
   }else{
     if(prefs.get('sound')==='1')audio.release();
-    app.room?.pause(false);
+    if(!lost)app.room?.pause(false);
   }
 }
 document.addEventListener('visibilitychange',visibility);
@@ -755,22 +1066,49 @@ window.addEventListener('pagehide',e=>{
 });
 window.addEventListener('resize',()=>{renderDue=0;});
 coarse.addEventListener?.('change',applySettings);
-scene.addEventListener('webglcontextlost',e=>{
-  e.preventDefault();lost=true;save();app.room?.pause(true);control.clear();
-  status(el('reconnect'),'Restoring the picture…');
-});
-scene.addEventListener('webglcontextrestored',()=>{
-  lost=false;app.view?.reset();prev=0;
+function useMap(slow){
+  mapOnly=true;viewSeed=null;app.slowDisplay=slow;
+  prepareView(app.w);
+  stopUnity();
+  if(playing)hud.reset();
+  if(playing||title.step==='landing'||title.step==='options')redraw();
+  if(playing)notify(slow?'Slow 3D · Switched to the live map.':'Switched to the live map.',4000);
+}
+function resumePicture(){
+  clearTimeout(restoreTimer);
+  lost=false;app.view?.reset();prev=0;renderDue=0;
   if(!document.hidden)app.room?.pause(false);
   status(el('reconnect'),'');
+}
+scene.addEventListener('webglcontextlost',e=>{
+  e.preventDefault();
+  if(mapOnly||lost)return;
+  lost=true;save();app.room?.pause(true);control.clear();app.solo?.clearMotion();
+  status(el('reconnect'),'Restoring the picture…');
+  restoreTimer=setTimeout(()=>{
+    if(!lost)return;
+    useMap(false);
+    resumePicture();
+  },3200);
+});
+scene.addEventListener('webglcontextrestored',()=>{
+  if(lost)resumePicture();
 });
 
-function boot(){
+async function boot(){
+  if(!fixture)try{localSlots=await households();}catch{}
   playZoom({surface:'#scene,#touchArea,#touchButtons'});
   applySettings();
-  if(!window.PORTAL)hubLink(el('homeLink'));
+  installGoods();
+  watchScreen();
+  if(!window.PORTAL){
+    const link=hubLink(el('homeLink'));
+    link?.insertAdjacentHTML('afterbegin','<img alt="" src="/all/mark.svg" width="28" height="28"><strong>Pocket Picnic Party</strong>');
+  }
   rec.notice(el('privacy'));rec.toggle(el('privacy'));
-  newBackdrop(title.step);
+  const trade=!invited&&params.get('lesson')==='barley';
+  newBackdrop(trade?'help':!invited&&params.get('households')==='1'?'slots':title.step);
+  if(trade)void practise(app,'barley',redraw,signals);
   sceneFrame(performance.now(),.016);
   el('loading').hidden=true;
   if(test)window.__exile={
@@ -781,8 +1119,8 @@ function boot(){
   };
   requestAnimationFrame(draw);
 }
-try{boot();}catch(e){
+boot().catch(e=>{
   failed=true;console.error(e);el('loading').hidden=false;
   status(el('loadText'),'The 3D view could not open. Check that WebGL 2 is available, then reload.');
   const a=document.createElement('a');a.href='./?atlas=1';a.textContent='Play on the map';el('loading').append(a);
-}
+});

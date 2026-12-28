@@ -1,0 +1,99 @@
+// A household has exactly one owner. Only the owner advances the world,
+// authorizes trades or writes both sides of a resident checkpoint. The
+// renderer supplies discrete controls and receives a public view of seat 1.
+import { forSeat } from './host.js';
+import { barleyPractice } from './barley.js';
+import { cabinet } from './cabinet.js';
+import { NO_STORAGE } from '../frontier/households.js';
+import { settle, move, choose, replay } from './playback.js';
+import { allMoves, rowCount } from './sections.js';
+import { readJourney, checkLength, exported } from '../frontier/record.js';
+
+let session,files,unsavedSlot,lesson,queue=Promise.resolve(),failed=false;
+const picture=()=>forSeat(session.w,'p1');
+const progress=label=>async(tick,end)=>{
+  postMessage({type:'progress',label,percent:Math.min(99,Math.floor(100*tick/Math.max(end,1)))});
+  await new Promise(resolve=>setTimeout(resolve,0));
+};
+const readError=error=>error?.name==='QuotaExceededError'?'Storage full. Export your household before leaving.':
+  error?.message||'Could not save on this device. Export your household before leaving.';
+
+async function transfer({w,record}){
+  checkLength(w,rowCount(record));
+  return exported(w,await allMoves(record));
+}
+async function save(){
+  try{
+    // Only a new, empty slot can start without storage. Still require it
+    // to be empty when storage returns, even after another tab has played.
+    files??=await cabinet(unsavedSlot,undefined,false);
+    return {head:await files.save(session)};
+  }
+  catch(error){return {problem:readError(error)};}
+}
+async function handle({type,data}){
+  if(type==='ready')return {ready:true};
+  if(type==='copy'&&!session&&!lesson){
+    const {session:source,backup}=await cabinet(data.slot,data.revision,true);
+    return {file:await transfer(source),day:source.w.day,backup};
+  }
+  if(type==='barley'&&!session){
+    lesson??=barleyPractice();
+    return {moment:lesson(data)};
+  }
+  if(type==='open'&&!lesson){
+    if(session)throw Error('Already playing.');
+    const {slot,revision,load,file}=data;
+    try{files=await cabinet(slot,revision,load);}
+    catch(error){
+      if(load||revision!==undefined||error.message!==NO_STORAGE)throw error;
+      unsavedSlot=slot;
+    }
+    if(load)session=files.session;
+    else if(file){
+      session=await replay(readJourney(file),progress('Restoring household'));
+      // The client can cancel while we replay. Only a subsequent request
+      // from the still-live importer may replace a slot.
+      return {prepared:true};
+    }else session=settle(data);
+    const stored=!files?{problem:NO_STORAGE}:load&&!files.backup?{}:await save();
+    if(stored.problem&&(load||revision||!['Storage full.',NO_STORAGE].some(text=>stored.problem.startsWith(text))))
+      throw Error(stored.problem);
+    return {world:picture(),backup:files?.backup,...stored};
+  }
+  if(!session)throw Error('Choose a household.');
+  if(type==='commit'){
+    const stored=await save();
+    if(stored.problem&&stored.problem!==NO_STORAGE)throw Error(stored.problem);
+    return {world:picture(),...stored};
+  }
+  if(type==='advance'){
+    move(session,data.n,data.controls);
+    return {world:picture()};
+  }
+  if(type==='act'){
+    const start=session.w.tick;
+    const night=progress('Until dawn');
+    const result=await choose(session,data,(at,end)=>night(at-start,end-start));
+    const write=result.ok&&!['strike','roll','cancel','mount','reel'].includes(data.kind);
+    return {world:picture(),result,...(write?await save():{})};
+  }
+  if(type==='save')return save();
+  if(type==='export')return {file:await transfer(session)};
+  throw Error('Unknown household request.');
+}
+
+// Async storage and cooperative rest may yield many times. Never apply a
+// pending movement in between two steps of the same command.
+self.onmessage=({data:message})=>{
+  queue=queue.then(async()=>{
+    try{
+      if(failed)throw Error('Reopen the last saved day.');
+      const answer=await handle(message);
+      postMessage({id:message.id,...answer});
+    }catch(error){
+      if(message.type!=='export')failed=true;
+      postMessage({id:message.id,error:readError(error),failed});
+    }
+  });
+};

@@ -26,22 +26,26 @@ export function unpack(count,encoded,centreZ=0){
 // we interpolate against the personalised head, for a mount we can share
 // the projection. Only used when assembling an actor.
 export function projection(mesh,transform,origin,step,count,cutoff,pad=0){
-  const coords=new Float32Array(mesh.n*3),bands=Array.from({length:count},()=>[]);
-  const band=y=>Math.floor((y-origin)/step);
+  const coords=new Float32Array(mesh.n*3);
   let at=0;
   for(const row of mesh.rows){
     coords.set(transform(row),at);
     at+=row.x?6:3;
   }
-  const index=mesh.index;
-  for(let k=0;k<index.length;k+=6){
+  return surface(mesh.index,coords,origin,step,count,cutoff,pad);
+}
+
+export function surface(index,coords,origin,step,count,cutoff,pad=0,start=0){
+  const bands=Array.from({length:count},()=>[]);
+  const band=y=>Math.floor((y-origin)/step);
+  for(let k=start;k<index.length;k+=6){
     const a=index[k]*3,b=index[k+1]*3,c=index[k+2]*3;
     if(Math.max(coords[a+2],coords[b+2],coords[c+2])<cutoff)continue;
     const lo=Math.max(0,band(Math.min(coords[a+1],coords[b+1],coords[c+1]))-pad);
     const hi=Math.min(count-1,band(Math.max(coords[a+1],coords[b+1],coords[c+1]))+pad);
     for(let i=lo;i<=hi;i++)bands[i].push(a,b,c);
   }
-  return (v=coords,base=0)=>(x,y)=>{
+  return (v=coords,base=0)=>(x,y,sample)=>{
     const strip=bands[band(y)];
     if(!strip)return null;
     for(let i=0;i<strip.length;i+=3){
@@ -51,7 +55,10 @@ export function projection(mesh,transform,origin,step,count,cutoff,pad=0){
       const det=ux*vy-vx*uy;
       if(Math.abs(det)<1e-12)continue;
       const u=(dx*vy-vx*dy)/det,w=(ux*dy-dx*uy)/det;
-      if(u>=-.00001&&w>=-.00001&&u+w<=1.00001)return v[a+2]+u*(v[b+2]-v[a+2])+w*(v[c+2]-v[a+2]);
+      if(u>=-.00001&&w>=-.00001&&u+w<=1.00001){
+        if(sample)sample.push(a/3,b/3,c/3,1-u-w,u,w);
+        return v[a+2]+u*(v[b+2]-v[a+2])+w*(v[c+2]-v[a+2]);
+      }
     }
     return null;
   };

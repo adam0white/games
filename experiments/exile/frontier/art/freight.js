@@ -155,7 +155,8 @@ export function freight(group,o,part) {
     bed.rotation.z=.007*Math.sin(turn*1.66)*sat(speed);
     draft.action=speed>3.81?'run':speed>.034?'walk':'idle';
     ride.time=draft.time=t;ride.dt=draft.dt=state.dt;
-    draft.speed=speed;
+    ride.action=state.action==='doze'&&!speed?'doze':'sit';
+    draft.speed=speed;ride.checking=state.checking&&!speed&&ride.action==='sit';
     animate(horse,draft);animate(driver,ride);
     tie(t,speed);
     const yaw=group.rotation.y,d=span*Math.cos(slope);

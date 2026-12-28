@@ -4,6 +4,17 @@ import { goods } from './progress.js';
 import { TRADE_SITES, LOAD_LIMIT, quote, lotQuote } from './economy.js';
 import { itinerary } from './roadbook.js';
 import { siteAt } from './valley.js';
+import { gone } from './absence.js';
+import { marker } from './wayfarers.js';
+
+// The trade map and load offers must count the same competing shipments.
+export function incomingGoods(w,to,key){
+  let count=0;
+  for(const c of w.carriers){
+    if(c.trip?.to===to&&!c.trip.hire?.bell&&c.key===key&&c.count>0&&!gone(w,marker(c.trade)))count+=c.count;
+  }
+  return count;
+}
 
 export function priceBook(w,p,key){
   if(!goods.includes(key))return [];
@@ -17,12 +28,13 @@ export function priceBook(w,p,key){
 
 // Each unit lowers the buyer's next bid and increases the next asking price.
 // Stop at the first unit without a positive spread or a funded buyer.
-export function merchantRoutes(w,p){
+export function merchantRoutes(w,p,only='',limit=3){
   const site=siteAt(p);
   if(!TRADE_SITES.includes(site))return [];
   const stall=w.market[site];
   const routes=[];
   for(const key of goods){
+    if(only&&key!==only)continue;
     const asks=[];
     let cost=0;
     for(let i=0;i<Math.min(LOAD_LIMIT,stall[key]);i++){
@@ -42,7 +54,7 @@ export function merchantRoutes(w,p){
       if(!amount)continue;
       const bill=lotQuote(w,p,site,key,'buy',amount);
       if(!bill)continue;
-      const incoming=w.carriers.filter(c=>c.trip?.to===to&&c.key===key).reduce((sum,c)=>sum+c.count,0);
+      const incoming=incomingGoods(w,to,key);
       routes.push({bill,to,revenue,profit:revenue-bill.price,incoming});
     }
   }
@@ -54,7 +66,7 @@ export function merchantRoutes(w,p){
     if(!road)continue;
     destinations.add(deal.to);
     picks.push({...deal,meters:Math.ceil(road.meters),note:road.note});
-    if(picks.length===3)break;
+    if(picks.length===limit)break;
   }
   return picks;
 }

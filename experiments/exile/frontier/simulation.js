@@ -1,9 +1,14 @@
 // The local game, tests and Durable Object all run this same authority. No DOM,
 // wall clock, sockets or private login data in the save. All inputs are intents.
+import { raiseBell, ringBell } from './marsh-bell.js';
 import { featuresOf, featureKeys, shapes } from './faces.js';
 import { newRace, millDusk, millOrder } from './millrace.js';
 import { openRoads, travellingWorkshops, moveCarriers, joinRoad } from './wayfarers.js';
 import { fit } from './orbs.js';
+import { openFields } from './village-fields.js';
+import { arrivalTick, clockAt } from './workdays.js';
+import { urgent } from './attendance.js';
+import { unavailable } from './absence.js';
 import { stepVisits } from './errands.js';
 import { createOrchard, advanceOrchard, tendOrchard } from './nature-jays.js';
 import { atSea } from './tidewater.js';
@@ -13,7 +18,10 @@ import { weatherFor, survey } from './survey.js';
 import { expirePacts, negotiate } from './contracts.js';
 import { parseWorld } from './checkpoint.js';
 import { treatyDawn } from './story/treaty.js';
-import { newSounders, soundersAtRest, sounderStep, trailWork } from './sounder.js';
+import { host } from '../hf/roles.js';
+import { newSounders, overnightWatch, soundersAtRest, sounderStep, trailWork } from './sounder.js';
+import { leaveFood } from './road-kitchens.js';
+import { recordDay } from './annals.js';
 import { noteWagon } from './story/inquest.js';
 import { createStory } from './story/index.js';
 import { newHalls, nearStation, enter, leave, workStation } from './vaults.js';
@@ -22,10 +30,11 @@ import { DIFFICULTIES, DAY_LENGTH, HZ, busy, event, fail, intent, maintain, move
 import { populate, combatStep, requestDuel, rollAway, strike } from './combat.js';
 import { aidTrial, propose, stepTrials, trialFlood } from './challenges.js';
 import { WORKS, GOODS, equip, gain, makeGear, study, knows, give } from './progress.js';
-import { listGear, freight, acceptTrade, advanceCaravan, cancelOffer, dawnMarkets, deal, fulfil, newCaravan, newMarkets, newResidents, offerTrade } from './economy.js';
+import { reconcileSlip, listGear, freight, acceptTrade, advanceCaravan, cancelOffer, dawnMarkets, stepPosts, deal, fulfil, newCaravan, newMarkets, newResidents, offerTrade } from './economy.js';
 import { askResident, nearby, build, danger, farm, findCache, gather, journey, make, reel, repair, research, salvage, shear, storyChoice, tend, use, workStep } from './life.js';
 
 export const REVISION=9;
+export const FULL_REVISION=10;
 export const MAX_PARTY=6;
 export { SEASONS } from './survey.js';
 export const TRAVELLERS=['Rowan','Merryn','Corin','Laurel','Kestrel','Arden','Robin','Ash','Linden','Marin','Finch','Kit'];
@@ -45,15 +54,18 @@ function climate(w){
   Object.assign(w,weatherFor(w,w.day));
   w.flood=w.naturalFlood/(1+w.built.levee*.62);
 }
-export function createWorld({seed=1,difficulty='road'}={}){
+export function createWorld({seed=1,difficulty='road',full=false}={}){
   if(!Object.hasOwn(DIFFICULTIES,difficulty)||typeof difficulty!=='string')throw new Error('Unknown difficulty.');
   if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw new Error('Choose a 32-bit valley seed.');
-  const w={version:REVISION,seed,difficulty,tick:0,day:1,dayTime:0,dayLength:DAY_LENGTH,
+  const w={version:full?FULL_REVISION:REVISION,seed,difficulty,tick:0,day:1,dayTime:0,dayLength:DAY_LENGTH,
     players:{},race:newRace(),visits:{},consumption:{},carriers:travellingWorkshops(),orchard:createOrchard(seed),ships:{},ports:newPorts(),signals:[],serial:0,seq:0,events:[],regrow:{},market:newMarkets(seed),tech:[],
     built:Object.fromEntries(Object.keys(WORKS).map(k=>[k,0])),crop:null,stores:{grain:0},
     marks:{falls:null,summit:null},bellAt:-1,offers:[],trial:null,halls:newHalls()};
   climate(w);
-  w.residents=newResidents(w);w.caravan=newCaravan(w);noteWagon(w);populate(w);newSounders(w);openRoads(w);
+  w.residents=newResidents(w);w.caravan=newCaravan(w);noteWagon(w);populate(w);newSounders(w);
+  // Full hosts attach before the first decision. Do not charge a stall
+  // for an opening trade that no traveller has accepted.
+  if(!full)openRoads(w);
   return w;
 }
 const newStats=()=>({trade:0,passiveTrade:0,orders:0,kills:0,falls:0,harvest:0,fish:0,craft:0,explore:1,build:0,duels:0,research:0,rescue:0,wins:0,charters:0,landings:0,shipments:0});
@@ -127,6 +139,7 @@ function resettle(w){
   for(const q of [...w.herds,...w.enemies]){clear(q,.52);clear(q.home,.52);}
 }
 function dawn(w){
+  if(w.version===FULL_REVISION)recordDay(w);
   millDusk(w);
   w.day++;w.dayTime=0;
   climate(w);w.visits={};advanceOrchard(w);
@@ -137,7 +150,8 @@ function dawn(w){
   const built=w.treaty?.outcome;
   const answer=treatyDawn(w);
   if(!built&&w.treaty?.outcome)resettle(w);
-  openRoads(w);
+  ringBell(w);
+  openRoads(w);if(!host(w))openFields(w);
   for(const p of Object.values(w.players)){
     p.solicited=[];p.manifests=[];p.delivered=false;
     p.tradeToday=[];p.bought={};p.orders=[];p.duelled=[];p.helped=[];p.sleepUntil=0;
@@ -154,17 +168,42 @@ function wagonStep(w){
 // A stall pays the first carrier to reach it. Preserve the same once-a-second
 // order as active play, including the wagon before a simultaneous workshop.
 // Sleep covers no walking distance and does not teach a pattern.
-function overnightTrade(w){
+function overnightTrade(w,party){
+  const actors=host(w);
   const start=w.tick-w.dayTime,end=start+w.dayLength;
   const arrivals=new Set();
-  for(const c of w.carriers)if(c.trip)arrivals.add(Math.ceil(c.trip.end/HZ)*HZ);
-  for(let t=w.tick+HZ-w.tick%HZ;t<end;t+=HZ){
-    if(w.caravan.arrived&&!arrivals.size)break;
-    w.tick=t;w.dayTime=t-start;
-    wagonStep(w);
-    if(arrivals.delete(t))moveCarriers(w,true);
+  for(const c of w.carriers)if(c.trip){
+    arrivals.add(arrivalTick(c.trip));
+    if(c.trip.forage?.finish>w.tick)arrivals.add(c.trip.forage.finish);
   }
-  w.tick=end;w.dayTime=w.dayLength;
+  const watch=overnightWatch(w);
+  // A full workshop may accept a job after the party has gone to bed.
+  // Recheck live due times. A lesson never credits slept distance.
+  function through(until){
+    for(let t=w.tick+1;t<=until&&t<end;t++){
+      actors?.before?.(true);
+      w.tick=t;w.dayTime=t-start;
+      if(t%HZ===0){
+        wagonStep(w);
+        if(arrivals.delete(t)||actors?.workshops&&w.carriers.some(c=>c.trip&&
+          (c.trip.closed||arrivalTick(c.trip)===t||c.trip.forage?.finish===t)))moveCarriers(w,true);
+      }
+      if(!actors)stepPosts(w);
+      if(actors?.visits&&Object.keys(w.visits).length)stepVisits(w);
+      watch();
+      actors?.after?.(true);
+    }
+  }
+  function finish(){
+    through(end-1);
+    soundersAtRest(w);
+    actors?.before?.(true);
+    w.tick=end;w.dayTime=w.dayLength;
+    const result=wake(w,party);
+    actors?.after?.(true);
+    return result;
+  }
+  return {end,through,finish};
 }
 export function sheltered(w,p){
   if(atSea(p.x))return !!meetingAt(p);
@@ -179,7 +218,7 @@ export function restStatus(w,p){
   const first=Math.min(...votes.map(q=>q.sleepUntil));
   return {ids:votes.map(q=>q.id),total:party.length,mine:p.sleepUntil>w.tick,seconds:Math.ceil((first-w.tick)/HZ)};
 }
-function sleep(w,p){
+function sleep(w,p,pending){
   const valid=q=>sheltered(w,q)&&!q.mounted&&q.health>0&&!danger(w,q)&&!busy(w,q);
   if(w.trial||!valid(p))return fail('Find shelter on foot, away from danger, outside a challenge.');
   p.ready=null;p.sleepUntil=w.tick+30*HZ;
@@ -188,8 +227,11 @@ function sleep(w,p){
     event(w,'request',p,p.title+' wants to sleep until dawn. Rest at a shelter to agree.');
     return pass('Waiting up to 30 seconds for companions at shelter.');
   }
-  soundersAtRest(w);
-  overnightTrade(w);
+  const night=overnightTrade(w,party);
+  if(pending){pending.night=night;return null;}
+  return night.finish();
+}
+function wake(w,party){
   w.shots=[];w.fires=[];
   for(const e of w.enemies){e.attack=null;Object.assign(e,e.home);e.speed=0;e.until=0;}
   for(const q of party){
@@ -201,9 +243,15 @@ function sleep(w,p){
   dawn(w);
   return pass('Morning in the valley.');
 }
-function claim(w,p){
-  if(!w.built.granary||!w.stores.grain||siteAt(p)!=='camp'||p.collected===w.day)return fail('No more grain today.');
-  const n=Math.min(w.stores.grain,2+w.built.granary);
+export function granaryShare(w,p){
+  return w.built.granary&&siteAt(p)==='camp'&&p.collected!==w.day?
+    Math.min(w.stores.grain,2+w.built.granary):0;
+}
+function claim(w,p,a){
+  const n=granaryShare(w,p);
+  if(!n)return fail('No barley available here today.');
+  if(a.amount!==undefined&&a.amount!==n||a.day!==undefined&&a.day!==w.day)
+    return fail('The granary share changed. Check the store again.');
   w.stores.grain-=n;p.bag.grain+=n;p.collected=w.day;
   return pass('+'+n+' barley from the granary.');
 }
@@ -211,7 +259,15 @@ function transaction(w,p,kind,error,text){
   if(error)return fail(error);
   event(w,kind,p,'',p.id);return pass(text);
 }
-function dispatch(w,p,a){
+// A restored world is only the public part of a full save. Refuse to
+// advance it with the earlier economy while its private actors are absent.
+function actorsFor(w){
+  const actors=host(w);
+  if(w.version===FULL_REVISION&&!actors)throw Error('Restore the resident clocks before playing.');
+  return actors;
+}
+function dispatch(w,p,a,pending){
+  const actors=actorsFor(w);
   if(!a||typeof a!=='object'||typeof a.kind!=='string')return fail('Choose an action.');
   if(a.kind==='rest'&&Object.hasOwn(a,'cancel')){
     if(a.cancel!==true||!(p.sleepUntil>w.tick))return fail('You have no rest request to withdraw.');
@@ -232,6 +288,12 @@ function dispatch(w,p,a){
   if(busy(w,p))return fail('Finish your action first.');
   if(a.kind==='passage')return cross(w,p,danger(w,p));
   if(a.kind==='contract'&&a.action==='release')return negotiate(w,p,a,false);
+  if(a.kind==='dropSlip'){
+    if(!p.tradeSlip)return fail('No load is marked.');
+    delete p.tradeSlip;
+    return pass('Trade note cleared. Your pack is unchanged.');
+  }
+  if(a.kind==='repair')return repair(w,p,a.id,siteAt(p),a);
   if(atSea(p.x)&&!['study','equip','use','craft','salvage','tend','withdraw','rest'].includes(a.kind))return navigate(w,p,a);
   const site=siteAt(p);
   switch(a.kind){
@@ -251,17 +313,29 @@ function dispatch(w,p,a){
       return result;
     }
     case 'aid':return aidTrial(w,p,a.action);
-    case 'contract':return negotiate(w,p,a,typeof a.npc==='string'&&nearby(w,p,a.npc));
-    case 'choice':return storyChoice(w,p,a);
-    case 'help':return askResident(w,p,a);
+    case 'choice':case 'help':case 'contract':{
+      // An open conversation can outlast the post's shift. Check the
+      // deadline before the turn changes, and interrupt only on success.
+      if(typeof a.npc==='string'&&unavailable(w,a.npc))return fail('They’re resting. Try again later.');
+      const post=typeof a.npc==='string'&&w.postTraffic?.[a.npc];
+      const asleep=post?.action==='sleep'&&nearby(w,p,a.npc);
+      if(asleep&&!urgent(w,p,a.npc,a))
+        return fail(post.retryAt?'They’re asleep. Try again around '+clockAt(w,post.retryAt)+'.':'They’re asleep.');
+      const result=a.kind==='choice'?storyChoice(w,p,a):a.kind==='help'?askResident(w,p,a):
+        negotiate(w,p,a,typeof a.npc==='string'&&nearby(w,p,a.npc));
+      if(asleep&&result.ok)actors?.wake?.(a.npc);
+      return result;
+    }
     case 'gather':return gather(w,p,a.key);
     case 'use':return use(w,p,a.key);
     case 'shear':return shear(w,p,a.id);
     case 'cache':return findCache(w,p,a.id);
     case 'travel':return journey(w,p,a.id);
-    case 'rest':return sleep(w,p);
-    case 'claim':return claim(w,p);
+    case 'rest':return sleep(w,p,pending);
+    case 'claim':return claim(w,p,a);
+    case 'provision':return actors?leaveFood(w,p,site,a):fail('This valley has no road kitchens.');
     case 'build':return build(w,p,a.id,a.rank);
+    case 'marshBell':return raiseBell(w,p,a);
     case 'farm':return farm(w,p,a.id);
     case 'wild':return trailWork(w,p,a);
     case 'orchard':{
@@ -275,14 +349,23 @@ function dispatch(w,p,a){
     case 'research':return research(w,p,a.id);
     case 'mill':return millOrder(w,p,a);
     case 'craft':return make(w,p,a.id);
-    case 'repair':return repair(w,p,a.id,site);
     case 'salvage':return salvage(w,p,a.id);
     case 'study':return transaction(w,p,'idea',study(p,a.id),'Talent learned.');
     case 'equip':return transaction(w,p,'equip',equip(p,a.id),'');
     case 'freight':return transaction(w,p,'cargo',freight(w,p,a),a.method==='rig'?'The wagon is moving.':'Loaded. Payment on arrival. If the ford closes, you get your goods back.');
-    case 'deal':return transaction(w,p,'coin',deal(w,p,site,a),'');
+    case 'deal':{
+      const pending=p.tradeSlip&&!p.tradeSlip.finished;
+      const result=transaction(w,p,'coin',deal(w,p,site,a),'');
+      if(result.ok&&pending&&p.tradeSlip?.finished){
+        const {earned,price}=p.tradeSlip;
+        result.margin=earned-price;
+        result.message='Sold for '+earned+' crowns · '+(earned>=price?'Profit '+(earned-price):'Loss '+(price-earned))+'.';
+      }
+      return result;
+    }
     case 'order':return transaction(w,p,'coin',fulfil(w,p,site,a.id),'Order fulfilled.');
     case 'road':{
+      if(a.action!=='leave'&&actors?.sleeping?.(a.id))return fail('Wait until the traveller wakes.');
       const r=joinRoad(w,p,a);
       if(r.ok)event(w,a.action==='buy'?'coin':'lesson',p,'',p.id);
       return r;
@@ -301,9 +384,32 @@ export function command(w,id,a){
   // Reject malformed scalars before any property lookup or side effect.
   if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length>12||
     Object.values(a).some(x=>typeof x==='string'?x.length>256:typeof x==='number'?!Number.isFinite(x):typeof x!=='boolean'))return fail('Invalid action.');
-  return dispatch(w,p,a);
+  return completed(w,p,a,dispatch(w,p,a));
+}
+function completed(w,p,a,result){
+  if(result.ok&&p.recovering&&a.kind!=='rise')delete p.recovering;
+  if(result.ok&&p.tradeSlip)reconcileSlip(p);
+  return result;
+}
+// A host holding the room lock may give its event loop a turn between
+// batches. Only a completed rest can be checkpointed or broadcast.
+export async function restInSteps(w,id,yieldHost,batchTicks=125){
+  if(!Number.isSafeInteger(batchTicks)||batchTicks<=0||typeof yieldHost!=='function')throw Error('Invalid rest batch.');
+  const p=Object.hasOwn(w.players,id)&&w.players[id];
+  if(!p?.online)return fail('Rejoin the valley.');
+  const a={kind:'rest'},pending={};
+  const vote=dispatch(w,p,a,pending);
+  if(vote)return completed(w,p,a,vote);
+  const {night}=pending;
+  while(w.tick+batchTicks<night.end){
+    night.through(w.tick+batchTicks);
+    await yieldHost(w.tick,night.end);
+  }
+  return completed(w,p,a,night.finish());
 }
 export function tick(w,inputs={}){
+  const actors=actorsFor(w);
+  actors?.before?.(false);
   w.tick++;w.dayTime++;
   if(w.dayTime>=w.dayLength)dawn(w);
   const base=w.naturalFlood/(1+w.built.levee*.62);
@@ -322,10 +428,12 @@ export function tick(w,inputs={}){
       }
     }
     maintain(w,p);
+    if(p.tradeSlip)reconcileSlip(p);
     if(p.aboard&&!atSea(p.x))releaseSeat(w,p);
   }
-  moveCarriers(w);stepVisits(w);
+  moveCarriers(w);if(!actors)stepPosts(w);stepVisits(w);
   if(w.dayTime&&w.tick%4===0)advanceOrchard(w);
   sounderStep(w,playing(w));combatStep(w);stepTrials(w);
+  actors?.after?.(false);
 }
-export const restore=payload=>parseWorld(payload,REVISION,appearance);
+export const restore=payload=>parseWorld(payload,REVISION,appearance,FULL_REVISION);

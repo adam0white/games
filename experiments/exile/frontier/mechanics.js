@@ -8,7 +8,7 @@ import { benefits } from './story/index.js';
 export const HZ=20;
 export const DAY_LENGTH=HZ*300;
 export const DIFFICULTIES={
-  hearth:{name:'Hearth',peace:true,needs:.28,damage:0,days:'Long days. No combat. Warmth and food recover by a fire.'},
+  hearth:{name:'Hearth',peace:true,needs:.28,damage:0,days:'No combat. Rest by a fire to warm up and eat.'},
   winter:{name:'Long winter',peace:true,needs:1.42,damage:1,days:'No combat. Winter opens the year. Food, shelter and floods matter.'},
   road:{name:'The road',peace:false,needs:.75,damage:1,days:'Wildlife, outlaws and changing seasons. Towns remain safe.'},
   iron:{name:'Iron oath',peace:false,needs:1.25,damage:1.38,days:'Fast attacks, lean supplies, more expensive decisions.'},
@@ -18,7 +18,13 @@ export const peaceful=w=>difficulty(w).peace;
 export const players=w=>Object.values(w.players).filter(p=>p.online);
 export const playing=w=>players(w).filter(p=>p.health>0);
 export const hour=w=>(8+24*w.dayTime/w.dayLength)%24;
-export const clockText=w=>String(Math.floor(hour(w))).padStart(2,'0')+':'+String(Math.floor(hour(w)%1*60)).padStart(2,'0');
+// Convert ticks directly. Rounding a fractional hour a second time can
+// leave the HUD a minute behind the notice board at an exact departure.
+export function clockAt(w,tick){
+  const minutes=(480+Math.floor(1440*(tick%w.dayLength)/w.dayLength))%1440;
+  return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+}
+export const clockText=w=>clockAt(w,w.dayTime);
 export const light=w=>clamp(.5+.68*Math.sin((hour(w)-6)*Math.PI/12),.03,1);
 export const RUN_LIGHT=.37;
 export const nightRun=w=>w.season!=='winter'&&w.weather!=='storm'&&w.weather!=='snow'&&light(w)<RUN_LIGHT;
@@ -50,12 +56,14 @@ export function intent(input={}){
   return {x:x/n,z:z/n,yaw:Number.isFinite(input?.yaw)?clamp(input.yaw,-Math.PI*2,Math.PI*2):0,
     sprint:input?.sprint===true,block:input?.block===true,aim:input?.aim===true};
 }
+export const travelPace=(p,riding)=>riding?(skill(p,'rider')?12.5:10):4.75;
 export function moveHero(w,p,input){
   const m=input||intent({yaw:p.yaw});
   const inAction=busy(w,p);
   const rolling=inAction&&p.motion==='roll';
   const fighting=inAction&&['strike','bow','hit','parry'].includes(p.motion);
   const dir=Math.hypot(m.x,m.z);
+  if(p.recovering&&(dir>.001||m.block||m.aim))delete p.recovering;
   const water=depth(w,p.x,p.z);
   const swimming=water>.84;
   p.swimming=swimming;p.sailing=swimming&&!!w.built.boat;
@@ -68,7 +76,7 @@ export function moveHero(w,p,input){
   if(inAction&&!fighting&&!rolling){p.speed=0;return;}
   const wantingRun=m.sprint&&!p.block&&!swimming&&!m.aim&&dir>0&&p.stamina>4;
   const rider=p.mounted;
-  const base=rider?(skill(p,'rider')?12.5:10):4.75;
+  const base=travelPace(p,rider);
   const speed=rolling?9.6:(swimming?(p.sailing?7.4:2.65):
     base*(p.block?.46:m.aim?.54:wantingRun?1.59:1)*(fighting?.26:1)*(p.hunger<15||p.warmth<12?.75:1));
   const dx=(rolling?p.dodgeX:m.x)*speed/HZ,dz=(rolling?p.dodgeZ:m.z)*speed/HZ;
@@ -132,6 +140,7 @@ export function suffer(w,p,amount,cause){
       return;
     }
   }
+  if(p.recovering)delete p.recovering;
   p.health=Math.max(w.difficulty==='hearth'?1:0,p.health-amount);
   p.hitAt=w.tick;
   event(w,'hit',p,'',p.id,{amount:Math.round(amount)});
@@ -148,7 +157,10 @@ export function rise(w,p,rescuer=null){
     const lost=Math.min(p.bag.coin,Math.floor(p.bag.coin*(w.difficulty==='iron'?.18:.06)));
     p.bag.coin-=lost;w.market.camp.coin+=lost;
     p.hunger=Math.max(44,p.hunger);p.warmth=Math.max(55,p.warmth);
-    event(w,'recover',p,'Back at camp. The carter took '+lost+' crowns for the trip.',p.id);
+    // A carter who brought you home will not keep charging an absent player.
+    // Shelter suspends food loss and cold only. It confers no protection in combat.
+    p.recovering=true;
+    event(w,'recover',p,'Back at camp · '+lost+' crowns. Resting until you move or act.',p.id);
   }else{
     rescuer.stats.rescue++;gain(rescuer,7,'care');
     event(w,'recover',p,rescuer.title+' helped '+p.title+' back up.');
@@ -165,7 +177,8 @@ export function maintain(w,p){
     }
   }
   if(w.tick%HZ)return;
-  const needs=difficulty(w).needs*(skill(p,'hearth')?.7:1);
+  const sheltered=p.recovering&&!p.speed&&!p.mounted&&!p.aboard&&distance(p,SPAWN)<2;
+  const needs=sheltered?0:difficulty(w).needs*(skill(p,'hearth')?.7:1);
   const site=hallAt(p.x);
   const y=floorAt(w,p.x,p.z),cold=site?(site==='inn'?0:.51):(w.season==='winter'?1.2:.1)+(w.weather==='storm'?.76:0)+(light(w)<.14?.48:0)+Math.max(0,y-12)*.025;
   const warm=armorOf(p).warmth;
@@ -173,8 +186,8 @@ export function maintain(w,p){
   const byFire=island?distance(p,island.goal)<5:site?site==='inn'||(Math.abs(p.x-OFFSETS[site])<5.9&&Math.abs(p.z)<4):['camp','woods','hollow','summit'].some(id=>distance(p,PLACES[id])<=5.6);
   // Wet clothes retain the cost of a crossing after leaving the river.
   // A cloak sheds rain. Fire and shelter dry faster than open air.
-  const rain=site?0:w.weather==='rain'?.035:w.weather==='storm'?.062:0;
-  const dry=byFire?.17:site?.065:w.season==='summer'?.04:.022;
+  const rain=site||sheltered?0:w.weather==='rain'?.035:w.weather==='storm'?.062:0;
+  const dry=(byFire||sheltered)?.17:site?.065:w.season==='summer'?.04:.022;
   const wet=p.wetness;
   p.wetness=p.swimming&&!p.sailing?1:clamp(wet+(rain&&!byFire?rain*(p.worn.back?.32:1):-dry),0,1);
   if(wet<.65&&p.wetness>=.65)event(w,'rain',p,'Wet clothes draw heat. Find shelter or sit near a fire.',p.id);

@@ -86,6 +86,7 @@ export const TECH={
   kiln:{name:'Charcoal kiln',cost:{wood:4,stone:2},text:'Burn charcoal. Smelt better tools.'},
   smith:{name:'Bloomery',parent:'kiln',cost:{coal:2,iron:3,stone:3},text:'Forge mail, blades and a balanced pick.'},
   steel:{name:'Steelmaking',parent:'smith',cost:{coal:4,iron:6,glass:1},text:'Make plate and blades with a harder edge.'},
+  bellfounding:{name:'Bellfounding',parent:'steel',cost:{iron:4,coal:3,glass:2},text:'Build the Marsh Bell at the clinic over three days. Call for food before breakfast runs out.'},
   weaving:{name:'Ropewalk',cost:{grain:3,wool:1},text:'Twist rope and sew a warm cloak.'},
   rigging:{name:'Rigging',parent:'weaving',cost:{rope:3,wood:4},text:'Build a boat. Improve sailing speed. Craft a longbow.'},
   hoist:{name:'Counterweights',parent:'rigging',cost:{iron:3,rope:2,stone:4},text:'Upgrade works to their third level.'},
@@ -102,7 +103,7 @@ export const WORKS={
   forge:{name:'Smithy',cost:{wood:4,stone:5,iron:2},tech:'kiln',text:'Forge gear at camp. Reduce repair costs.'},
   bridge:{name:'Bell Bridge',cost:{wood:8,stone:3},text:'Cross dry. Open the east bank to caravans.'},
   boat:{name:'Fishing boat',cost:{wood:6,rope:2},tech:'rigging',text:'Sail on deep water. Double the shoal catch.'},
-  clinic:{name:'Marsh clinic',cost:{wood:5,stone:3,herb:4},tech:'medicine',text:'Heal visitors and save storm casualties.'},
+  clinic:{name:'Marsh clinic',cost:{wood:5,stone:3,herb:4},tech:'medicine',text:'Recover more health at dawn. Opens the Marsh Bell project.'},
   levee:{name:'Levee',cost:{stone:8,wood:4,rope:1},tech:'dikes',text:'Reduce high water and protect riverside harvests.'},
 };
 export function buildQuote(w,p,id) {
@@ -170,9 +171,11 @@ export function makeGear(w,p,type,site,grade=0){
 }
 export function equip(p,id){
   const item=p.gear.find(x=>x.id===id);
-  if(!item||item.wear<=0)return 'Repair it before equipping.';
+  if(!item)return 'Choose a piece from your pack.';
   const spec=itemSpec(item);
-  if(p.worn[spec.slot]===id)delete p.worn[spec.slot];else p.worn[spec.slot]=id;
+  if(p.worn[spec.slot]===id)delete p.worn[spec.slot];
+  else if(item.wear<=0)return 'Repair it before equipping.';
+  else p.worn[spec.slot]=id;
 }
 export function wear(p,slot,amount=1){
   const item=equipped(p,slot);
@@ -192,11 +195,12 @@ export function recipeQuote(w,p,key) {
   const cost=Object.fromEntries(Object.entries(r.cost).map(([k,n])=>[k,Math.max(1,n-savings)]));
   return {...r,cost,lock:r.master&&!p.patterns?.[r.master]?'Walk with the '+GUILDS[r.master].role.toLowerCase():r.tech&&!knows(w,r.tech)?'Learn '+TECH[r.tech].name:r.slot&&packSize(w,p)>=24?'Pack full':''};
 }
+export const needsForge=(w,r,site)=>!!r.slot&&['smith','steel'].includes(r.tech)&&site!=='mine'&&!(site==='camp'&&w.built.forge);
 export function craft(w,p,key,site){
   const r=recipeQuote(w,p,key);
   if(!r||r.lock)return r?.lock||'Unknown recipe.';
   if(!funds(p.bag,r.cost))return 'Missing '+formatGoods(r.cost)+'.';
-  if(r.slot && ['smith','steel'].includes(r.tech) && site!=='mine' && !(site==='camp'&&w.built.forge))return 'Use the forge at Cinder Mine or build a smithy at camp.';
+  if(needsForge(w,r,site))return 'Use the forge at Cinder Mine or build a smithy at camp.';
   debit(p.bag,r.cost);
   if(r.slot){
     const familiarity=share(p.practice[key]||0,3);

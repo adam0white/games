@@ -2,7 +2,7 @@
 // backup. A tab compares its last write with the stored copy before saving.
 import { read, write } from '../../kit/save.js';
 import { fnv1a } from '../../kit/seed.js';
-import { restore } from './simulation.js';
+import { restore, REVISION } from './simulation.js';
 import { level } from './progress.js';
 import { MAX_FILE } from './checkpoint.js';
 
@@ -12,10 +12,12 @@ const checksum=body=>fnv1a(body).toString(16).padStart(8,'0');
 function solo(body,sum){
   if(typeof body!=='string'||body.length>MAX_FILE||checksum(body)!==sum)throw new Error('This save is incomplete or damaged.');
   const w=restore(body);
+  if(w.version!==REVISION)throw new Error('Open a full household from the device that saved it.');
   if(Object.keys(w.players).length!==1||!w.players.p1?.online)throw new Error('Import a household from a solo game.');
   return w;
 }
 function pack(w){
+  if(w.version!==REVISION)throw new Error('This household needs its complete resident records.');
   const body=JSON.stringify(w);
   return {format:'exile-alder',sum:checksum(body),body};
 }

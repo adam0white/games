@@ -1,0 +1,255 @@
+// Every line follows a receipt, a scheduled journey or a known rule. Do not
+// reveal an unearned weather forecast, an unsolved tally or a peer's plans.
+import { PLACES,siteAt } from './valley.js';
+import { GOODS, WORKS, TECH } from './progress.js';
+import { atSea } from './tidewater.js';
+import { CAST, cast } from './story/people.js';
+import { upcoming } from './story/invitations.js';
+import { arrivalTick, arrivalTime, clockAt } from './workdays.js';
+import { shifts, withdrawal } from './shifts.js';
+import { deliveryReport, localErrand, wagonReport } from './market-traffic.js';
+import { weatherFor } from './survey.js';
+import { marker, wayfarer } from './wayfarers.js';
+import { bellNews } from './marsh-bell.js';
+import { settlementHistory } from './story/treaty.js';
+import { gone, unavailable } from './absence.js';
+import { shortage } from './road-kitchens.js';
+import { milestones } from './annals.js';
+import { button,icon,esc } from './icons.js';
+
+const place=id=>PLACES[id].name;
+const good=id=>GOODS[id].name.toLowerCase();
+const destination=site=>({do:'place',id:site,label:place(site)});
+const panel=(id,label)=>({do:'panel',id,label});
+const stamp=day=>'Year '+(Math.floor((day-1)/16)+1)+' · Day '+day;
+
+function incoming(w,p,c){
+  if(!c.trip||c.trip.hire?.bell||c.trip.forage||c.count<=0||!c.key||arrivalTick(c.trip)<=w.tick)return;
+  const site=c.trip.to;
+  const name=wayfarer(w.seed,c.trade).name;
+  const item=good(c.key);
+  const load=p.tradeSlip;
+  const rival=load&&!load.finished&&!load.split&&load.to===site&&load.key===c.key;
+  const close=siteAt(p)===site;
+  const when=arrivalTime(w,c.trip);
+  const headline=name+(c.trip.late?' is waiting at ':' is bound for ')+place(site);
+  const change=rival?'Your buyer may lower the bid.':close?'Check the local bid before selling.':'';
+  if(rival||c.trip.hire||close)return {
+    weight:rival?94:c.trip.hire?74:40,when:when?(c.trip.late?'Delayed until ':'Due ')+when:'Journey paused',title:headline,
+    text:c.trip.late?(c.trip.hire?'The kitchen can collect its '+c.count+' '+item+' at the door.':
+      (c.count+' '+item+' still unsold. '+change).trim()):
+      c.trip.hire?name+' is bringing '+c.count+' '+item+' for the kitchen.':
+      (c.count+' '+item+' on board. '+change).trim(),
+    target:rival?panel('prices','Check bid'):destination(site),
+  };
+}
+
+export function outlook(w,p){
+  const stories=[];
+  const add=(weight,when,title,text,target)=>stories.push({weight,when,title,text,target});
+  const camp=panel('camp','Settlement');
+  if(shortage(w))add(69,'Today','The road kitchens ran out',
+    'A kitchen had to turn someone away. Give food at any valley stall.',panel('market','Stalls'));
+  if(p.health<=0)add(120,'Now','Help is close',p.downUntil>w.tick?'Return to camp at '+clockAt(w,p.downUntil)+' or call a companion.':'Return to camp.');
+  else if(p.hunger<28||p.warmth<24){
+    const cold=p.warmth<24;
+    add(108,'Now',cold?'You’re cold':'Your last meal is wearing off',
+      cold?'Get dry by a fire. A bowl of stew warms you up.':'Bread or barley will keep you walking.',panel('pack','Supplies'));
+  }
+  if(p.pact?.held){
+    const q=p.pact;
+    const paused=unavailable(w,q.npc),away=!paused&&w.postTraffic?.[q.npc]?.point;
+    add(99,'Before dawn · Day '+q.due,q.name+(paused?' is resting':away?' is out on an errand':' is expecting you'),
+      (away?'Wait for the return. ':'')+q.units+' '+good(q.key)+' at '+place(q.site)+' for '+q.held+' crowns.',
+      paused?panel('journal','Day work'):{do:'pin',id:'agreement',label:'Track delivery'});
+  }
+  for(const q of upcoming(p.story,w.day)){
+    if(gone(w,q.npc))continue;
+    const paused=q.when==='Today'&&unavailable(w,q.npc);
+    add(q.when==='Today'?97:79,q.when,q.title,paused?q.name+' is resting. Try later.':q.name+' has invited you to '+place(q.site)+'.',
+      paused?panel('journal','Quests'):{do:'pin',id:'task-'+p.story.generation+'-guest-'+q.npc,label:'Find '+q.name});
+  }
+  if(w.trial&&p.lastTrial?.at!==w.tick)add(82,'Now','A challenge is underway',
+    'Check the objective and time left.',panel('trials','Challenges'));
+  const here=siteAt(p);
+  const errand=localErrand(w,p,here);
+  if(errand?.away&&p.pact?.npc!==errand.id)add(58,'Now',errand.title,errand.text,panel('market','Local stall'));
+  const load=p.tradeSlip&&!p.tradeSlip.finished&&!p.tradeSlip.split?p.tradeSlip:null;
+  const local=shifts(w,here);
+  if(local?.warning){
+    const take=withdrawal(w,p,here,local.missing);
+    add(88,local.when,local.title,(take?take+' ':'')+local.reason,panel('market','Local stall'));
+  }
+  else if(local?.until)add(51,'At '+place(here),local.title,local.line,panel('market','Local stall'));
+  if(load&&load.to!==here){
+    const trade=shifts(w,load.to,load.key);
+    if(trade?.until)add(91,'At '+place(load.to)+(trade.when?' · '+trade.when:''),trade.title,
+      trade.warning?trade.reason:trade.line,panel('prices','Check bid'));
+  }
+  const bell=bellNews(w,p);
+  if(bell)add(w.marshBell.phase===3?81:52,'Reed Marsh',bell.title,bell.text,here==='marsh'?camp:destination('marsh'));
+  const people=cast(p.story);
+  for(const c of people){
+    const r=w.residents[c.id];
+    if(!r||gone(w,c.id)||unavailable(w,c.id))continue;
+    const f=r.field;
+    if(f&&f.end>w.tick){
+      const left=w.tick>=f.depart;
+      const when=left?'Due back '+clockAt(w,f.end):'Leaves '+clockAt(w,f.depart);
+      add(here===c.site?93:67,when,c.name+' missed breakfast',
+        (left?c.name+' went':'A trip is planned')+' for wild barley. '+
+        (f.found===0?'The patch was empty.':f.found?'Some is coming back to the stall.':'The first person there gets the crop.'),destination(c.site));
+    }
+    if(r.finish>w.tick&&c.site===here)add(53,'By '+clockAt(w,r.finish),c.name+' is working a late shift',
+      'Output still depends on the supplies left at the stall.',panel('market','Market'));
+  }
+  for(const c of w.carriers){
+    const q=incoming(w,p,c);
+    if(q)stories.push(q);
+  }
+  if(w.crop?.ready&&w.built.field){
+    const ready=w.crop.ready<=w.day;
+    add(ready?86:57,ready?'Today':'Day '+w.crop.ready,ready?'The barley is ready':'Greywood’s next harvest',
+      w.crop.rooted?'Stand the barley back up before reaping it.':ready?'Reap the field at Greywood.':
+        w.crop.warded?'Wind bells guard the field.':'Guard the grain after dusk or hang wind bells.',
+      here==='camp'?camp:destination('camp'));
+  }
+  if(w.bellAt>=0){
+    const {weather}=weatherFor(w,w.day+1);
+    add(weather==='storm'?89:44,'Tomorrow','Needle Gate reports '+weather,
+      weather==='storm'?(w.built.levee?'The levee will hold back part of the flood.':'Use a bridge or check the ford before loading up.'):
+        weather==='rain'?'Rain will water the field.':weather==='snow'?'Pack a warm coat.':'The second day’s reading is in the settlement book.',camp);
+  }
+  if(!p.story.opening)add(78,'Greywood','Seven sacks on a cart',gone(w,'mara')?'Read the cart ledger at Greywood Camp.':
+    unavailable(w,'mara')?'Mara is resting. Visit the campfire later.':'Mara is waiting by the campfire.',panel('journal','Quests'));
+  if(!w.caravan.arrived&&!gone(w,'drover')){
+    const q=wagonReport(w,p);
+    add(q.weight,'On the road',q.title,q.text,destination(q.site));
+  }
+  if(!stories.length){
+    const tide=atSea(p.x);
+    add(10,'Next dawn',tide?'Check the island markets':'Fresh prices at the stalls',
+      tide?'A moored vessel can trade.':'The stalls pay for what they lack. Look for a town with few supplies and enough crowns.',
+      tide?panel('map','Chart'):panel('prices','Trade routes'));
+  }
+  return stories.sort((a,b)=>b.weight-a.weight).slice(0,3);
+}
+
+const civilianNames={lev:'Lev',dena:'Dena',maud:'Maud',soren:'Soren',ferrin:'Ferrin',sedge:'Sedge',drover:'The drover'};
+function publicName(w,p,id){
+  if(id.startsWith('carrier-'))return wayfarer(w.seed,id.slice(8)).name;
+  return civilianNames[id]||(p?cast(p.story):CAST).find(q=>q.id===id)?.name;
+}
+
+export function happenings(w,p){
+  const results=[],delivery=deliveryReport(w,p),receipts=delivery?[delivery]:[];
+  const here=siteAt(p),local=shifts(w,here),errand=localErrand(w,p,here);
+  const last=w.kitchens?.last;
+  if(last?.day>=w.day-1){
+    const name=publicName(w,p,last.id);
+    results.push({day:last.day,title:name+' got a meal',text:'Road kitchens · '+w.kitchens.stock+(w.kitchens.stock===1?' portion left.':' portions left.')});
+  }
+  if(errand&&!errand.away)results.push({day:w.day,title:errand.title,text:errand.text});
+  for(const c of cast(p.story)){
+    if(errand&&!errand.away&&errand.id===c.id)continue;
+    const r=w.residents[c.id];
+    if(r?.harvest){
+      const {stored,day}=r.harvest;
+      results.push({day,title:c.name+' returned to '+place(c.site),
+        text:stored?'One measure of barley eaten, '+stored+' delivered to the stall.':'The trip for barley came up empty.'});
+    }
+    if(r?.pickup)results.push({day:w.day,title:place(c.site)+' found a supplier',
+      text:c.name+' brought supplies from '+place(r.pickup)+'.'});
+  }
+  if(local?.receipt){
+    const text=[withdrawal(w,p,here),local.receipt].filter(Boolean).join(' ');
+    results.push({day:w.day,title:'At '+place(here),text});
+  }
+  if(w.caravan.arrived&&!gone(w,'drover')&&delivery?.day!==w.day)results.push({day:w.day,...wagonReport(w,p)});
+  if(p.tradeSlip?.finished>=w.day-1){
+    const {finished,price,earned,key,to,amount}=p.tradeSlip,margin=earned-price;
+    const net=margin===0?'Broke even.':(margin>0?'Profit ':'Loss ')+Math.abs(margin)+(Math.abs(margin)===1?' crown.':' crowns.');
+    receipts.push({day:finished,title:'You sold '+amount+' '+good(key)+' at '+place(to),
+      text:'Paid '+price+' crowns. Sold for '+earned+'. '+net});
+  }
+  results.push(...milestones(w));
+  results.sort((a,b)=>b.day-a.day);
+  return receipts.sort((a,b)=>b.day-a.day).concat(results).slice(0,3);
+}
+
+const fieldNotes=[
+  'When a handcart arrives with the same goods as yours, the stall can lower its bid before you sell.',
+  'The stalls pay less for each extra unit. The first price on the board is for one.',
+  'A field left without wind bells can attract a sow after dusk.',
+  'A bridge gives the wagons a shorter route. It also saves work at the stalls.',
+  'Residents can bring barley back to an empty stall. Harvest their patch first and they go home empty-handed.',
+  'Each travelling workshop teaches one pattern. Walk beside the teacher until you arrive.',
+  'Measure both mountain posts and ring the bell for two days of weather reports.',
+  'Gear remembers its maker. A buyer can read the history of a second-hand blade.',
+  'A recipe gets better with practice. Try making the same tool again.',
+  'A market can run short of crowns. A full stall can still turn you away.',
+];
+export const fieldNote=w=>fieldNotes[(w.seed+w.day-1)%fieldNotes.length];
+
+function dispatch(q){
+  const target=q.target;
+  return '<article class="dispatch"><div class="kicker">'+esc(q.when||'Day '+q.day)+'</div><h3>'+esc(q.title)+
+    '</h3><p>'+esc(q.text)+'</p>'+(target?button(target.do,esc(target.label),{value:target.id,
+      icon:target.do==='panel'?'next':'compass',css:'newsLink'}):'')+'</article>';
+}
+
+export function newsPage({w,p}){
+  const list=outlook(w,p),past=happenings(w,p);
+  return '<div class="newsHead"><h3>Alder Valley</h3><small>'+stamp(w.day)+'</small></div>'+
+    '<div class="newsDeck">'+list.map(dispatch).join('')+'</div>'+
+    '<aside class="fieldNote">'+icon('book',21)+'<div><b>Field note · Day '+w.day+'</b><p>'+esc(fieldNote(w))+'</p></div></aside>'+
+    (past.length?'<h3>Just happened</h3><div class="recent">'+past.map(dispatch).join('')+'</div>':'');
+}
+
+function annualReport(row){
+  const {mornings,turns,storms}=row;
+  const worst=Object.entries(row.missed).sort((a,b)=>b[1]-a[1])[0];
+  const meals=worst?place(worst[0])+(mornings===1?' missed breakfast.':' missed '+worst[1]+' of '+mornings+' breakfasts.'):
+    mornings===1?'Every kitchen served breakfast.':mornings?'Every kitchen served breakfast for '+mornings+' mornings.':'';
+  const road=turns?turns+' wagon'+(turns===1?'':'s')+' turned back.':'';
+  const weather=storms?storms+' storm day'+(storms===1?'':'s')+'.':'';
+  return [meals,road,weather].filter(Boolean).join(' ');
+}
+
+export function worldHistory(w,p){
+  const posts=Object.keys(w.residents);
+  const lost=[...posts,...(w.carriers||[]).map(c=>marker(c.trade)),...Object.keys(civilianNames)].filter(id=>gone(w,id));
+  const memorial=lost.length?'<details data-fold="memory"><summary>In memory · '+lost.length+'</summary><p>'+
+    esc(lost.map(id=>publicName(w,p,id)).join(' · '))+'</p></details>':'';
+  const built=Object.keys(WORKS).filter(id=>w.built[id]);
+  const people=posts.filter(id=>!lost.includes(id)).length;
+  const works=built.length?built.map(id=>WORKS[id].name).join(' · '):'No public works yet';
+  const record=milestones(w);
+  const years=new Map();
+  for(const q of record){
+    const year=Math.ceil(q.day/16);
+    const list=years.get(year)||[];
+    list.push(q.title);years.set(year,list);
+  }
+  const reports=new Map();
+  for(const row of w.years||[]){
+    const report=annualReport(row);
+    if(!report)continue;
+    if(!years.has(row.year))years.set(row.year,[]);
+    reports.set(row.year,report);
+  }
+  const what=gone(w,'drover')?'The wagon service has closed.':w.built.bridge?'Wagons cross Bell Bridge.':'Wagons take the ford.';
+  const news=w.marshBell?.phase===3?' The Marsh Bell calls carriers to the clinic.':w.built.levee?' The levee reduces high water.':w.halls.mine.rescued&&!gone(w,'ferrin')?' Ferrin is free to work at Cinder Mine.':
+    w.halls.ruins.rescued&&!gone(w,'sedge')?' Sedge is free to work at Bell Ferry.':'';
+  const progress=w.tech.map(id=>TECH[id].name).join(' · ');
+  const publicStory=[what+news,settlementHistory(w)].filter(Boolean).join(' ');
+  return '<section class="worldBook"><div class="newsHead"><h3>The valley</h3><small>'+stamp(w.day)+'</small></div>'+
+    '<p>'+esc(publicStory)+'</p>'+memorial+'<details data-fold="works"><summary>'+people+(people===1?' post':' posts')+' · '+built.length+(built.length===1?' work':' works')+
+    ' · '+w.tech.length+(w.tech.length===1?' invention':' inventions')+'</summary><p>'+esc(works)+'</p>'+(progress?'<p>'+esc(progress)+'</p>':'')+'</details>'+
+    (years.size?'<ol>'+[...years].sort(([a],[b])=>b-a).slice(0,3).map(([year,changes])=>{
+      const report=reports.get(year);
+      const details=changes.length>2?'<details data-fold="year-'+year+'"><summary>'+changes.length+' changes</summary><p>'+
+        esc(changes.join(' · '))+'</p></details>':esc(changes.join(' · '));
+      return '<li><b>Year '+year+'</b> '+details+(report?(details?'<p>'+esc(report)+'</p>':esc(report)):'')+'</li>';
+    }).join('')+'</ol>':'')+'</section>';
+}

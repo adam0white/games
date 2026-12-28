@@ -1,5 +1,6 @@
 // Check the household when opening a file or waking up a room. A nameplate is
 // not evidence of a relationship. Check the two decisions and the family line.
+import { validInvitations } from './invitations.js';
 import { validFieldwork } from './legacy.js';
 import { CAST, person } from './people.js';
 import { kin, visitFor } from './friends.js';
@@ -30,8 +31,8 @@ function ties(s) {
     // Friendship takes a second visit. Marriage takes another day after that.
     if (t.day < 2 || !reply(t.answer) || !(t.help === undefined || t.help === true)) return false;
     if (t.state === 'friend') continue;
-    if (!['declined', 'closed', 'courting', 'married', 'parted'].includes(t.state)) return false;
-    if ((t.state === 'married' || t.state === 'parted') && t.day < 3) return false;
+    if (!['declined', 'closed', 'courting', 'married', 'widowed', 'parted'].includes(t.state)) return false;
+    if (['married', 'widowed', 'parted'].includes(t.state) && t.day < 3) return false;
     const v = visitFor(s, id);
     if (!v.proposal || kin(s, id) || person(s, id).age < 18) return false;
     const willing = t.answer === (v.answer ?? 0);
@@ -48,6 +49,12 @@ function ties(s) {
   return court === s.court && partner === s.partner;
 }
 
+// The fort scribe signed older letters as Sefa. Keep both the exact post
+// and the generation check. A successor cannot claim her letters or ties.
+function signedBy(prev, id, name) {
+  return person(prev, id).name === name || prev.generation === 1 && id === 'sefa' && name === 'Sefa';
+}
+
 function transfers(s) {
   if (!Array.isArray(s.kin) || !Array.isArray(s.lineage) || s.lineage.length !== Math.min(s.generation - 1, 6)) return false;
   if (s.generation === 1) return s.age === 25 && s.legacy === null && !s.kin.length;
@@ -58,9 +65,10 @@ function transfers(s) {
         g.name === heir || !bool(g.family) || !nat(g.age) || ![44,47,64,67].includes(g.age) ||
         !(g.family ? age === 22 : age === 42 || age === 45)) return false;
     const prev = { ...s, generation: g.generation };
+    if (g.late !== undefined && (g.late !== true || !g.family)) return false;
     if (g.partner) {
-      const spouse = CAST.find(({ id }) => visitFor(prev, id).proposal && person(prev, id).name === g.partner);
-      if (!spouse || g.partnerAge !== person(prev, spouse.id).age + YEARS) return false;
+      const spouse = CAST.find(({ id }) => visitFor(prev, id).proposal && signedBy(prev, id, g.partner));
+      if (!spouse || g.partnerAge !== person(prev, spouse.id).age + (g.late ? 0 : YEARS)) return false;
       spouses[i] = spouse.id;
     } else if (g.partner !== '' || g.partnerAge !== null || g.family) return false;
     heir = g.name;
@@ -86,20 +94,25 @@ function transfers(s) {
   if (prior.rank !== rank) return false;
   const l = prior.letter;
   if (!record(l) || !posts.has(l.npc) || !Object.values(prior.endings).includes(l.law) ||
-      !bool(l.friend) || !bool(l.open) || !bool(l.carry) || !['','work','supply','reply'].includes(l.answer) ||
-      (l.carry && l.answer) || (s.handover && (l.open || l.carry))) return false;
-  const writer = person({ ...s, generation: latest.generation }, l.npc);
-  return writer.name === l.from && writer.age + YEARS === l.age && (!prior.partner || l.from === prior.partner);
+      !bool(l.friend) || !bool(l.open) || !bool(l.carry) || !['','work','supply','reply','file'].includes(l.answer) ||
+      (l.filed !== undefined && (l.filed !== true || l.carry || l.answer && l.answer !== 'file')) ||
+      (l.filed && !s.memorial?.[l.npc]) || (latest.late && !l.filed) || (l.carry && l.answer) || (s.handover && (l.open || l.carry))) return false;
+  const prev = { ...s, generation: latest.generation };
+  return signedBy(prev, l.npc, l.from) && person(prev, l.npc).age + (l.filed ? 0 : YEARS) === l.age && (!prior.partner || l.from === prior.partner);
 }
 
 export function validHousehold(s, holder) {
+  if (s?.memorial !== undefined && (!record(s.memorial) || Object.entries(s.memorial).some(([id, last]) =>
+    !posts.has(id) || !nat(last) || !last || last >= s.generation || s.ties?.[id]))) return false;
   if (!record(s) || !nat(s.household) || s.household > 5 || !text(s.name) || !nat(s.day) || !nat(s.turn) ||
       !nat(s.generation) || !s.generation || !Number.isSafeInteger(s.generation * YEARS) ||
       !nat(s.age) || s.age < 18 || !record(s.decisions) || !validFieldwork(s,holder?.stats) || !charters(s.endings) || !bool(s.handover) ||
-      !Array.isArray(s.history) || s.history.length > 24 || !transfers(s) || !ties(s)) return false;
+      !Array.isArray(s.history) || s.history.length > 24 || !transfers(s) || !ties(s) || !validInvitations(s)) return false;
   if (![null,'grain','case','cart'].includes(s.opening) || !validAssembly(s,holder?.stats) || !validTrail(s,holder?.finds)) return false;
   if (!validTable(s, holder?.stats) || !validBowl(s, holder)) return false;
-  if (s.heir !== null && (!record(s.heir) || !candidates(s).some(q =>
+  if (s.heir?.parent !== undefined && (!s.heir.family || s.partner || !posts.has(s.heir.parent) ||
+      s.ties[s.heir.parent]?.state !== 'widowed')) return false;
+  if (s.heir !== null && (!record(s.heir) || ![...candidates(s), ...candidates(s, true)].some(q =>
     Object.entries(q).every(([k, v]) => s.heir[k] === v)))) return false;
   if (s.handover && (!s.heir || Object.keys(s.endings).length !== 3)) return false;
   let day = s.day, generation = s.generation;

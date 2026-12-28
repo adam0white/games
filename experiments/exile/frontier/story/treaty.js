@@ -1,5 +1,8 @@
 // Thirteen Keys belongs to the room. Its clock advances only at an actual
 // dawn. Household plans are public offers of help, never automatic votes.
+import { gone, lostPosts, unavailable } from '../absence.js';
+import { filedMission, publicMission } from './records.js';
+import { dialogue, choose } from './index.js';
 import { GOODS } from '../progress.js';
 import { conversation as visit, decide as answer, entries as personal } from './inquest.js';
 import { CAST, SITES, person } from './people.js';
@@ -54,6 +57,8 @@ const who = (p, id) => has(guests, id) ? guests[id].name : person(p.story, id).n
 const places = { ...SITES, harbour: 'Long Quay' };
 const address = (w, p, id) => who(p, id) + ' at ' + places[siteOf(w, id)];
 
+export const settlementHistory = w => w.treaty?.outcome ? routes[w.treaty.outcome].result : '';
+
 export function settlement(w) {
   const t = w.treaty, o = t?.outcome ? routes[t.outcome] : null;
   return {
@@ -61,6 +66,20 @@ export function settlement(w) {
     hill: o?.hill ?? 0, harbour: o?.harbour ?? 0, speakers: [speaker(w, 'dena'), speaker(w, 'lev')],
     stock: t?.outcome ? { ...t.stock } : null,
   };
+}
+
+// Only a surveyed mark can wash away. Recheck public works when the
+// journal opens because another crew may have built one since dawn.
+function mooring(w) {
+  const t = w.treaty;
+  if (!t.gale) return 'Secure a berth with one rope' + (w.built.boat ? ', the public boat' : '') + ' or a visit to Long Quay.';
+  const method = t.jobs.berth?.method;
+  if (method === 'rope') return 'The double mooring held through the flood.';
+  if (method === 'boat') return 'The chain held through the flood.';
+  const supplies = 'Bring two timber or one rope to Bell Ferry.';
+  if (method === 'visit') return 'The storm washed out the mark. ' + supplies +
+    (w.built.levee ? ' Or measure behind the levee.' : '');
+  return 'The flood hid the waterline. ' + supplies + (w.built.boat ? ' Or use the public boat.' : '');
 }
 
 const work = {
@@ -76,14 +95,14 @@ const work = {
       ['rent', 'Pay the first rent', { coin: 5 }, 'Five crowns in the hill till. “Once the lease is signed, nobody owes me a day of work.”'],
       ['field', 'Share the public field', {}, 'The other farmers mark each strip with the tenant’s name. No one has to rent it twice.', 'field'],
     ] },
-  berth: { host: 'ivo', label: 'Mooring', task: 'Secure a berth with rope, the public boat or a visit to Long Quay.',
+  berth: { host: 'ivo', label: 'Mooring', task: mooring,
     options: [
       ['rope', 'Set a double mooring', { rope: 1 }, 'Two turns round a stone post. Dena could moor the whole street here in a gale.'],
       ['boat', 'Sound the channel by boat', {}, 'A ring lies below the water. The boat crew pulls it clear and fastens a chain.', 'boat'],
       ['piles', 'Mark the channel with piles', { wood: 2 }, 'The hammer sounds all along the river. The posts hold.', 'gale'],
       ['visit', 'Show where the quay dries out', {}, 'The ferryman drives in a depth mark. A storm can wash it out.', 'visit'],
     ] },
-  brace: { host: 'ivo', label: 'New depth mark', task: 'The storm washed out the mark. Brace it with wood or rope.',
+  brace: { host: 'ivo', label: 'New depth mark', task: mooring,
     options: [
       ['piles', 'Drive two new piles', { wood: 2 }, 'The broken mark goes into the fire. The new pair stands a full arm above the wet line.'],
       ['rope', 'Lash the posts together', { rope: 1 }, 'One line holds both posts at the new water mark.'],
@@ -188,7 +207,7 @@ export function treatyDawn(w) {
   if (round === 3) return { site: 'hill', kind: 'bell', text: 'Thirteen Keys · The vote is open at the barn until dawn.' };
   if (!t.gale && w.weather === 'storm' && !w.built.levee) {
     t.gale = w.day;
-    return { site: 'crossing', kind: 'rain', text: 'Thirteen Keys · Floodwater swept the depth marks away. Use a rope or the boat.' };
+    return { site: 'crossing', kind: 'rain', text: TITLE + ' · ' + mooring(w) };
   }
   if (round === 1) return { site: 'hill', kind: 'smoke', text: t.jobs.table
     ? 'Thirteen Keys · The crew ate well. Dena has gone to the quay, Lev to the mill.'
@@ -257,7 +276,8 @@ function progress(w, p) {
   if (m.vote) return { npc: 'oda', text: 'You chose ' + routes[m.vote].title + '. You may change your vote at the barn until dawn.', optional: true };
   if (pending.length) {
     const next = work[pending[0]];
-    return { npc: next.host, text: next.task + ' ' + (open
+    const task = typeof next.task === 'function' ? next.task(w) : next.task;
+    return { npc: next.host, text: task + ' ' + (open
       ? 'Final day. Cast a vote at the barn before dawn.'
       : 'The vote opens on Day ' + (t.start + 3) + '. Other crews can help.') };
   }
@@ -265,16 +285,21 @@ function progress(w, p) {
     (open ? 'Vote before dawn.' : 'Rest until Day ' + (t.start + 3) + ' or help another crew.') };
 }
 
-const local = (w, p, ctx) => w.treaty?.outcome || p.straits ?
-  { ...ctx, settlement: w.treaty?.outcome, straits: p.straits } : ctx;
+const local = (w, p, ctx) => {
+  return { ...ctx, deceased: lostPosts(w), settlement: w.treaty?.outcome, straits: p.straits };
+};
 
 export function entries(w, p, ctx) {
-  const list = personal(w, p, local(w, p, ctx));
+  const list = personal(w, p, local(w, p, ctx)).flatMap(q => {
+    if (!q.npc || q.done || !gone(w, q.npc)) return [q];
+    return publicMission(q.id) ? [filedMission(q, who(p, q.npc), SITES[q.site])] : [];
+  });
   if (!p.story.opening) return list;
   const goal = progress(w, p);
   const row = { id: 'treaty', title: TITLE, done: false, optional: false, ...goal,
     site: siteOf(w, goal.npc), campaign: w.treaty && !w.treaty.outcome ?
       'Shared · Day ' + (w.day - w.treaty.start + 1) + ' of 4' : 'Shared campaign' };
+  if (gone(w, row.npc)) return list;
   if (row.optional) list.push(row);
   else list.unshift(row);
   return list;
@@ -422,10 +447,28 @@ function hearing(w, p, npc) {
   return receipt ? scene(work[receipt].label + ' is ready. ' + signer(w, p, t.jobs[receipt]) + ' saw to it. ' + overview(t)) : null;
 }
 
+// A sleeping speaker can hear a vote or a piece of unfinished work.
+// A completed job or a change of crew alone does not warrant waking them.
+export function beforeVote(w, p, npc, choice) {
+  const t = w.treaty;
+  if (!t || t.outcome || w.day !== t.start + 3 || !p.story.opening) return false;
+  const h = hearing(w, p, npc);
+  return !!h?.actions.some(a => !a.key.startsWith('crew-') && (choice === undefined || choice === a.id));
+}
+
 export function conversation(w, p, npc, ctx, topic) {
+  if (gone(w, npc)) return dialogue(p.story, npc, { ...local(w, p, ctx), record: true }, topic);
+  if (unavailable(w, npc)) return null;
   const guest = speaker(w, npc);
   if (guest && ctx.site && ctx.site !== guest.site) return null;
-  const ordinary = guest ? null : visit(w, p, npc, local(w, p, ctx), topic);
+  let ordinary = guest ? null : visit(w, p, npc, local(w, p, ctx), topic);
+  const memory = w.postTraffic?.[npc]?.memory;
+  if (ordinary && memory) {
+    const topics = [...ordinary.topics, { id: 'memory', label: memory.title }];
+    ordinary = topic === 'memory'
+      ? { ...memory, speaker: ordinary.speaker, topic, topics, choices: [] }
+      : { ...ordinary, topics };
+  }
   if (!guest && !ordinary) return null;
   const h = hearing(w, p, npc);
   if (!h) return ordinary;
@@ -438,6 +481,8 @@ export function conversation(w, p, npc, ctx, topic) {
 
 const refuse = message => ({ ok: false, message });
 export function decide(w, p, npc, choice, ctx) {
+  if (gone(w, npc)) return choose(p.story, npc, choice, { ...local(w, p, ctx), record: true });
+  if (unavailable(w, npc)) return refuse('They’re resting. Try again later.');
   if (typeof choice !== 'string' || !choice.startsWith('treaty.')) {
     if (has(guests, npc)) return refuse('Check the family’s current plans.');
     return answer(w, p, npc, choice, local(w, p, ctx));

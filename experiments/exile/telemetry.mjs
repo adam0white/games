@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
+import { observePlay, playReport } from '../../scripts/exile-play.mjs';
 import { joinRuns } from '../../scripts/lab-join.mjs';
 
 const args = process.argv.slice(2), dir = args.find(a => !a.startsWith('--'));
@@ -77,7 +78,7 @@ function edition(r) {
   // only the start snapshot, or the events retained when the tab was hidden.
   const { start, summary } = r.data, events = r.data.events ?? [];
   const version = r.build?.a ?? start?.build;
-  if (typeof version === 'string' && /^1\./.test(version)) return ALDER;
+  if (typeof version === 'string' && /^[12]\./.test(version)) return ALDER;
   if (typeof version === 'string' && /^0\./.test(version)) return CONVOY;
   if (start?.mode === 'party' || start?.mode === 'solo' || start?.learning || start?.talkFrame ||
       options.look.includes(start?.look) || options.touch.includes(start?.touch) ||
@@ -100,7 +101,7 @@ function common(r) {
 const toggle = ['0', '1'];
 const options = {
   talkFrame: ['close', 'medium'], learning: ['tree', 'list'], camera: ['follow', 'high', 'eyes'], look: ['river', 'north', 'ember'],
-  mapScale: ['follow', 'high', 'eyes'], quality: ['auto', 'full', 'light'], motion: ['full', 'reduced'], scale: ['1', '1.18'], touch: ['auto', 'on', 'off'],
+  mapScale: ['follow', 'high', 'eyes'], quality: ['auto', 'full', 'light', 'high'], packView: ['icons', 'list'], motion: ['full', 'reduced'], scale: ['1', '1.18'], touch: ['auto', 'on', 'off'],
   sound: toggle, stereo: toggle, music: toggle, gain: ['.65', '1', '1.55'], invert: toggle, follow: toggle, hints: toggle, warnings: toggle,
 };
 const convoyOptions = { ...options, camera: ['follow', 'mouse', 'fixed'], look: ['a', 'b', 'c', 'd'] };
@@ -118,22 +119,23 @@ function runSettings(events, edition) {
 }
 const versionOf = r => {
   const v = r.build?.a ?? r.data.start?.build;
-  return typeof v === 'string' && /^[01]\.\d{1,3}(?:\.\d{1,3})?(?:-hf2?)?$/.test(v) ? v : '';
+  return typeof v === 'string' && /^[012]\.\d{1,3}(?:\.\d{1,3})?(?:-hf2?)?$/.test(v) ? v : '';
 };
+const renderers = ['three', 'unity', 'map'];
 function alderRun(r) {
   const d = r.data, start = d.start ?? {}, events = d.events ?? [];
   const markers = events.filter(e => e?.type === 'milestone');
   const last = d.summary ?? markers.at(-1)?.data ?? {};
   return {
     ...common(r), build: versionOf(r), mode: allowed(['solo', 'party'], start.mode),
+    firstRenderer: allowed(renderers, start.renderer), lastRenderer: allowed(renderers, last.renderer),
     difficulty: allowed(['hearth', 'winter', 'road', 'iron'], start.difficulty),
     outcome: d.outcome == null ? 'unfinished' : allowed(['left', 'charter', 'challenge'], d.outcome) || 'other',
     complete: d.joined.complete, truncated: !!d.truncated,
     ...Object.fromEntries(counters.map(k => [k, Number.isSafeInteger(last[k]) && last[k] >= 0 ? last[k] : ''])),
-    actions: events.filter(e => e?.type === 'action').length,
+    ...observePlay(d),
     charterEvents: markers.filter(e => e.data?.outcome === 'charter').length,
     challengeEvents: markers.filter(e => e.data?.outcome === 'challenge').length,
-    errors: events.filter(e => e?.type === 'error' || e?.type === 'pageError').length,
     ...Object.fromEntries(Object.keys(options).map(k => [k, option(k, start[k])])),
     ...runSettings(events, ALDER),
   };
@@ -157,7 +159,7 @@ const rows = runs.filter(r => edition(r) === CONVOY).map(r => {
   const snaps = of('snap'), last = d.summary ?? snaps.at(-1) ?? {};
   const path = snaps.flatMap(s => s.path ?? []).concat(d.summary?.path ?? []);
   return {
-    ...common(r), ...runSettings(ev, CONVOY), player: typeof r.player === 'string' ? r.player.slice(0, 6) : '', complete: d.joined.complete,
+    ...common(r), ...runSettings(ev, CONVOY), complete: d.joined.complete,
     build: d.start?.build ?? versionOf(r), touch: d.start?.touch ? 'touch' : 'keys', outcome: d.outcome ?? 'left',
     gameT: last.t ?? 0, phase: last.phase ?? 'Camp', level: last.level ?? 1, falls: last.falls ?? 0, buildings: last.buildings ?? 0,
     followers: last.followers ?? 0, soldiers: last.soldiers ?? 0, founded: !!last.founded, raid: of('raid').length > 0, raidWon: of('raidWon').length > 0,
@@ -202,15 +204,16 @@ function changes(title, events) {
 
 if (journeys.length) {
   out.push('\nAlder Valley · ' + total(journeys.length, 'run'));
-  out.push('Times are UTC. Complete means every part arrived. Blanks mean unavailable.');
+  out.push('Times are UTC. Complete means every part arrived. Blanks mean unavailable. Elapsed minutes include hidden tabs. Visible time includes idle time.');
   const columns = [
-    ['when', 'who', 'build', 'mode', 'difficulty', 'camera', 'look', 'learning', 'touch', 'outcome', 'complete', 'minutes'],
-    [...counters, 'actions', 'charterEvents', 'challengeEvents', 'errors', 'truncated'],
+    ['when', 'who', 'build', 'mode', 'difficulty', 'firstRenderer', 'lastRenderer', 'camera', 'look', 'learning', 'touch', 'outcome', 'complete', 'minutes', 'visibleMinutes', 'menuMinutes'],
+    [...counters, 'actions', 'visits', 'refused', 'charterEvents', 'challengeEvents', 'errors', 'truncated'],
   ];
   const journeyTable = cols => table(['run', ...cols], journeys.map((r, i) => [i + 1, ...cols.map(k => r[k])]));
   out.push(journeyTable(columns[0]));
   out.push('\nHousehold totals come from the last snapshot. Action and milestone counts cover only this run.');
   out.push(journeyTable(columns[1]));
+  out.push(...playReport(journeys, table));
   const starts = journeys.flatMap(r => Object.keys(options).filter(k => r[k]).map(k => k + '|' + r[k]));
   if (starts.length) {
     out.push('\nAlder Valley settings at start');
@@ -256,7 +259,7 @@ if (n) {
   if (errs.length) { out.push('\nErrors'); out.push(table(['message', 'times'], count(errs, e => String(e.msg).slice(0, 90)))); }
 
   out.push('\nRuns');
-  const cols = ['when', 'player', 'who', 'build', 'difficulty', 'touch', 'outcome', 'season', 'minutes', 'phase', 'level', 'falls', 'buildings', 'followers', 'kills', 'fps', 'strangers'];
+  const cols = ['when', 'who', 'build', 'difficulty', 'touch', 'outcome', 'season', 'minutes', 'phase', 'level', 'falls', 'buildings', 'followers', 'kills', 'fps', 'strangers'];
   out.push(table(cols, rows.map(r => cols.map(c => r[c]))));
 }
 console.log(out.join('\n'));

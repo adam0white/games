@@ -5844,7 +5844,9 @@ GAMES.exile = async page => {
   await until(page, () => document.querySelector('#objective')?.innerText.includes('The last sowing'), 'restored campaign', 25000);
   assert.equal(await chapter(), 'choice', 'restoring a household can recover Story credit');
   await touch('#quick [data-value=pack]');
-  assert.match(await page.locator('#panel').innerText(), /[Bb]arley × 7/);
+  const grain=page.locator('#panel .supplies [data-value="grain"]');
+  assert.match(await grain.innerText(), /[Bb]arley/);
+  assert.equal(await grain.locator('b').innerText(), '× 7');
 };
 const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' reads it: its check must then fail
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');

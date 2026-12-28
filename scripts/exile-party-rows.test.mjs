@@ -9,7 +9,7 @@ function invitation(t) {
   const w = createWorld({ seed: 4, difficulty: 'road' });
   const a = addPlayer(w, 'p1'), b = addPlayer(w, 'p2');
   assert.ok(command(w, a.id, { kind: 'duel', id: b.id }).ok);
-  const host = { dataset: {}, querySelector: () => ({ scrollTop: 0 }) };
+  const host = { dataset: {}, querySelectorAll: () => [], querySelector: () => ({ scrollTop: 0 }) };
   const original = globalThis.document;
   globalThis.document = { getElementById: () => host };
   t.after(() => {

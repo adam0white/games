@@ -5,6 +5,7 @@ import { chest, sign, banner, boat, levee, well, market, fold, field } from './g
 import { mill } from './mill.js';
 import { keep, fort, tower, mine } from './defenses.js';
 import { crane, spring, ruins, beacon, fox } from './landmarks.js';
+import { belfry } from './belfry.js';
 import { home } from './homes.js';
 import { improvements } from './improvements.js';
 import { evidence } from './evidence.js';
@@ -21,7 +22,11 @@ const builders = {
   chest, sign, banner, boat, levee, well, market, fold, field,
   crane, spring, ruins, beacon, fox,
   cottage:home.bind(null,'cottage'), house:home.bind(null,'house'), inn:home.bind(null,'inn'),
-  clinic:home.bind(null,'clinic'), forge:home.bind(null,'forge'), granary:home.bind(null,'granary'),
+  clinic(g,o,r,part){
+    home('clinic',g,o,r);
+    if(o.bell)return belfry(g,o.bell,part);
+  },
+  forge:home.bind(null,'forge'), granary:home.bind(null,'granary'),
   barrel: g=>barrel(g), crate: g=>crate(g), fence:(g,o)=>fence(g,o.length,o.gate)
 };
 

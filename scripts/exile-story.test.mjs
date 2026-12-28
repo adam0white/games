@@ -2,6 +2,7 @@
 // No scripted step reads or writes a campaign cursor.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { closePost } from '../experiments/exile/frontier/contracts.js';
 import { mulberry32 } from '../experiments/kit/seed.js';
 import {
   CAST, benefits, campaigns, cast, choose, createStory, dialogue, family, findClue, journal, timeline, validHousehold,
@@ -227,11 +228,20 @@ test('Exile permits a solo succession and changes the cast, crisis, and inherite
   const original = cast(p.story), firstTitles = campaigns(p.story).map(v => v.title);
   pick(p, 'home', 'home', 'apprentice');
   pick(p, 'home', 'home', 'plan');
-  pick(p, 'home', 'home', 'wait');
+  const wait = pick(p, 'home', 'home', 'wait');
+  assert.doesNotMatch(wait.title, /\?$/);
   assert.equal(p.story.generation, 1);
+  assert.equal(p.story.legacy, null);
   pick(p, 'home', 'home', 'plan');
-  const prior = structuredClone(p.ctx);
-  pick(p, 'home', 'home', 'sign');
+  const prior = structuredClone(p.ctx), successor = family(p.story).heir;
+  const signed = pick(p, 'home', 'home', 'sign');
+  assert.doesNotMatch(signed.title, /\?$/);
+  assert.ok(signed.message.includes(successor));
+  assert.match(signed.message, /letter.*household book/i);
+  assert.equal(family(p.story).name, successor);
+  const resumed = JSON.parse(JSON.stringify(p));
+  assert.ok(visit(resumed, 'home', 'home').choices.some(o => o.key === 'letter'));
+  assert.deepEqual(journal(resumed.story, resumed.ctx).filter(q => !q.done).map(q => q.id), ['bread', 'river', 'crown']);
   assert.deepEqual(p.ctx, prior);
   assert.equal(family(p.story).generation, 2);
   assert.ok(family(p.story).age >= 18);
@@ -436,6 +446,92 @@ test('Exile’s family transfer needs a partner, explicit confirmation and an ad
   p.ctx.day++;
   pick(p, 'nell', 'personal', '0');
   assert.ok(!visit(p, 'nell', 'personal').choices.some(x => x.key === 'ask'));
+});
+
+test('An absent spouse cannot consent again. A joint offer still needs a new review and an adult choice.', () => {
+  const p = player();
+  quiet(p);
+  function lose(q) {
+    q.ctx.deceased = ['nell'];
+    const w = { day: ++q.ctx.day, players: { p1: q } };
+    closePost(w, 'nell');
+    const once = structuredClone(q.story);
+    closePost(w, 'nell');
+    assert.deepEqual(q.story, once);
+    assert.equal(q.story.court, null);
+    assert.equal(q.story.partner, null);
+    assert.ok(validHousehold(q.story, q.ctx));
+  }
+  pick(p, 'nell', 'personal', '0');
+  p.ctx.day++;
+  pick(p, 'nell', 'personal', '0');
+  pick(p, 'nell', 'personal', 'ask');
+  p.ctx.day++;
+  const court = structuredClone(p);
+  lose(court);
+  assert.equal(court.story.ties.nell.state, 'closed');
+  pick(p, 'nell', 'personal', 'yes');
+  const noOffer = structuredClone(p);
+  lose(noOffer);
+  assert.equal(noOffer.story.ties.nell.state, 'widowed');
+  assert(!visit(noOffer, 'home', 'home').choices.some(q => q.key === 'family'));
+  pick(p, 'home', 'home', 'family');
+  pick(p, 'home', 'home', 'plan');
+  const sign = visit(p, 'home', 'home').choices.find(o => o.key === 'sign');
+  const who = p.story.heir.name;
+  lose(p);
+  assert.equal(p.story.handover, false);
+  assert.match(p.story.history[0].text, /Nell died/);
+  assert.equal(p.story.heir.parent,'nell');
+  const forged = structuredClone(p);
+  forged.story.heir.parent='mara';
+  assert(!validHousehold(forged.story, forged.ctx));
+  const changed = structuredClone(p);
+  pick(changed, 'home', 'home', 'change');
+  assert(!visit(changed, 'home', 'home').choices.some(q => q.key === 'family'));
+  pick(p, 'home', 'home', 'plan');
+  refuse(p, 'home', sign.id);
+  pick(p, 'home', 'home', 'sign');
+  assert.equal(p.story.name, who);
+  assert.equal(p.story.age, 22);
+  assert.deepEqual(p.story.kin, ['nell']);
+  assert.equal(p.story.lineage[0].partnerAge, 29);
+  assert.equal(p.story.lineage[0].late, true);
+  assert.equal(family(p.story).people.find(q => q.id === 'nell').name, 'Nell');
+  const witness = visit(p,'nell','personal');
+  assert(!witness?.topics.some(q => q.id === 'personal'));
+  if (witness) assert.equal(witness.speaker, 'Nell · Record');
+  const bad = structuredClone(p.story);
+  bad.memorial.nell = bad.generation;
+  assert(!validHousehold(bad, p.ctx));
+  pick(p, 'home', 'home', 'letter');
+  const letter = visit(p, 'home', 'home');
+  assert.match(letter.text, /late parent, Nell/);
+  assert.deepEqual(letter.choices.map(q => q.key), ['file','close']);
+  pick(p, 'home', 'home', 'file');
+  settleNext(p);
+  transfer(p);
+  assert.equal(p.story.generation, 3);
+  assert.equal(family(p.story).people.find(q => q.id === 'nell').name, 'Nell');
+  p.story.lineage[1].partnerAge += 22;
+  assert(!validHousehold(p.story, p.ctx));
+});
+
+test('A finished assembly claim can be filed once at home. An open promise can end without blame.', () => {
+  const p = player();
+  path(p, 'opening', 'cart');
+  path(p, 'bread', 'loan owed names wheels commons');
+  pick(p, 'home', 'assembly', '2');
+  p.ctx.deceased = ['nell'];
+  const interim = structuredClone(p);
+  pick(interim, 'home', 'assembly', 'release');
+  assert.equal(interim.story.council.support, 2);
+  p.ctx.stats = { trade: 1, harvest: 1, fish: 1 };
+  assert.equal(journal(p.story,p.ctx)[0].npc, 'home');
+  const stale = visit(p, 'home', 'assembly').choices[0];
+  assert.equal(pick(p, 'home', 'assembly', 'fee').reward.coin,6);
+  assert.equal(p.story.pledge,null);
+  refuse(p, 'home', stale.id);
 });
 
 function settleNext(p) {
@@ -1040,6 +1136,36 @@ test('Turning down a lease closes it. Giving up signed work does not sell it or 
   transfer(p);
   assert.match(visit(p, 'home', 'table').text, /Ren, now 50/);
   assert.ok(!visit(p, 'home', 'table').text.includes('Nell'));
+});
+
+test('A missing partner leaves a deed, without a false appearance at supper or a second payment.', () => {
+  const p = tableFounder('nell');
+  pick(p, 'nell', 'table', 'hire');
+  const before = structuredClone(p);
+  const lose = q => {
+    q.ctx.deceased = ['nell'];
+    const w = { day: ++q.ctx.day, players: { p1: q } };
+    closePost(w,'nell');
+    const once = structuredClone(q.story);
+    closePost(w,'nell');
+    assert.deepEqual(q.story, once);
+    assert.ok(validHousehold(q.story,q.ctx));
+  };
+  const earned = benefits(before.story);
+  lose(before);
+  assert.deepEqual(benefits(before.story), earned);
+  transfer(before);
+  transfer(p);
+  const stale = visit(p, 'home', 'table').choices[0].id;
+  lose(p);
+  refuse(p, 'home', stale);
+  for (const q of [p,before]) {
+    assert.equal(q.story.lineage[0].table.outcome, 'closed');
+    assert.match(visit(q, 'home', 'table').text, /The post closed/);
+    assert.deepEqual(visit(q, 'home', 'table').choices, []);
+    assert.equal(q.ctx.bag.coin,p.ctx.bag.coin);
+    assert.ok(!journal(q.story,q.ctx).some(m=>m.id==='table'));
+  }
 });
 
 test('A working parent can come to supper. The same record can lead to a buyout, a trial, or a quiet expiry.', () => {

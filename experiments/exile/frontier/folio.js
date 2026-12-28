@@ -1,0 +1,101 @@
+import { button as btn, icon, symbol, esc } from './icons.js';
+import { itemIcon } from './goods-art.js';
+import { activeSite, currentGoal } from './wayfinding.js';
+import { atSea } from './tidewater.js';
+import { hallAt } from './valley.js';
+import { available, level, xpAt } from './progress.js';
+import { clockText, difficulty, players } from './mechanics.js';
+import { screenButton } from './screen.js';
+import { outlook } from './valley-news.js';
+import { valleyStamp } from './panorama.js';
+
+export const pages={
+  ferry:['sail','Free ferry'],album:['camera','Field album'],mill:['grain','Mill sluice'],prices:['compass','Trade routes'],
+  workshops:['craft','Workshops'],crew:['sail','Sailing orders'],quay:['anchor','Boats and freight'],
+  pause:['home','Overview'],map:['map','Map'],journal:['book','Quests'],outlook:['clock','News'],family:['party','Household'],history:['clock','History'],
+  pack:['pack','Supplies'],gear:['shield','Equipment'],craft:['craft','Craft'],skills:['branch','Skills'],tech:['star','Inventions'],
+  camp:['fire','Settlement'],trials:['flag','Challenges'],market:['basket','Market'],offers:['coin','Player trade'],
+  party:['party','Party'],options:['settings','Options'],help:['help','How to play'],talk:['talk','Conversation'],
+};
+const sections=[
+  ['Today','pause','family','party'],
+  ['Journal','journal','outlook','history'],
+  ['Pack','pack','gear','craft'],
+  ['Skills','skills','tech','workshops'],
+  ['Trade','market','prices','offers'],
+  ['Map','map','camp','trials'],
+];
+const game=['Game','options','help'];
+export const nav=(id,label,css='',ico=true)=>btn('panel',esc(label||pages[id][1]),{value:id,css,icon:ico?pages[id][0]:''});
+const pointsHint=n=>n+' skill point'+(n===1?'':'s')+' to spend';
+const capital=s=>s[0].toUpperCase()+s.slice(1);
+
+function identity({p,w,room}){
+  const next=xpAt(level(p)+1),start=xpAt(level(p));
+  return '<header class="folioStatus" data-plain>'+
+    '<img src="./frontier/mark.svg" alt="">'+
+    '<div class="myLevel"><strong>'+esc(p.title)+'</strong> <span>Level '+level(p)+'</span></div>'+
+    '<div class="myXp">'+p.xp+' / '+next+' XP<progress max="'+(next-start)+'" value="'+(p.xp-start)+'"></progress></div>'+
+    '<div class="mode">'+(room?'<b class="liveDot"></b> Multiplayer · '+players(w).length+'/6':'Paused')+'</div>'+
+    '<strong class="myPurse">'+itemIcon('coin')+p.bag.coin+' <span>crown'+(p.bag.coin===1?'':'s')+'</span></strong>'+
+    symbol('close','x','Close')+'</header>';
+}
+export function frame(app,title,body){
+  const page=app.panel.page,n=available(app.p);
+  const group=sections.find(g=>g.includes(page))||(game.includes(page)?game:null);
+  const navs=sections.map(list=>{
+    const [label,link]=list;
+    const earned=link==='skills'&&n;
+    return btn('panel','<span>'+label+'</span>'+(earned?'<b class="pointBadge">'+n+'</b>':''),
+      {value:link,icon:pages[link][0],active:group===list,title:earned?'Skills · '+pointsHint(n):''});
+  }).join('');
+  const valley=group?.[0]==='Map'&&!hallAt(app.p.x)&&!atSea(app.p.x);
+  const sub=valley?['places','trade','camp','trials']:group?.slice(1).filter(id=>app.room||!['offers','party'].includes(id));
+  const mapNames={places:'Places',trade:'Trade map',camp:'Town',trials:'Trials'};
+  const tabs=sub?'<nav class="subTabs" aria-label="'+group[0]+'">'+sub.map(id=>{
+    if(valley&&(id==='trade'||id==='places'))return btn('mapLayer',mapNames[id],{
+      value:id,active:page==='map'&&id===(app.panel.layer||'places'),
+    });
+    const shared=id==='offers'||id==='party';
+    return btn('panel',esc(valley?mapNames[id]:pages[id][1]),{
+      value:id,active:page===id,icon:shared?'party':null,title:shared?'Multiplayer · '+pages[id][1]:'',
+    });
+  }).join('')+'</nav>':'<div class="subTitle">'+symbol('panel','back','All pages','pause')+esc(title)+'</div>';
+  const live=app.room?'<span class="clockLive">Multiplayer · Time is running</span>':'';
+  const at=activeSite(app.w,app.p);
+  const here='<footer class="where">'+icon('marker',17)+'<span data-location>'+esc(at)+'</span><span>Day '+app.w.day+' · <time data-clock>'+clockText(app.w)+'</time></span>'+live+'</footer>';
+  return identity(app)+'<nav class="folioNav" aria-label="Game">'+navs+'</nav><div class="folioBody">'+
+    '<h2 id="heading" tabindex="-1" class="a11y">'+esc(title)+'</h2>'+tabs+'<div class="scroll">'+body+'</div>'+
+    (page==='pause'?'':here)+'</div>';
+}
+
+const featured=(page,ico,label,title,detail)=>btn('panel',
+  '<span class="featureMark">'+icon(ico,24)+'</span><span><small>'+esc(label)+'</small><b>'+esc(title)+'</b>'+
+  (detail?'<span>'+esc(detail)+'</span>':'')+'</span>'+icon('next',17),{value:page,css:'feature'});
+
+export function today(app){
+  const {w,p,room}=app;
+  const here=activeSite(w,p),first=outlook(w,p)[0];
+  const year=1+Math.floor((w.day-1)/16);
+  const goal=currentGoal(w,p,app.pin,app.roomMark);
+  const n=available(p);
+  const current=goal?featured(goal.trade&&goal.here?'market':goal.companion?'party':goal.route||goal.sea||goal.indoor?'map':goal.trial?'trials':goal.carrier?'workshops':goal.tech?'tech':'journal',
+    'star','Following',goal.title,goal.text):'';
+  const spot=p.aboard?nav('crew'):nav('camp');
+  const warning=app.solo?.problem;
+  const back=room?'Leave party':warning?'Quit…':'Save & quit';
+  return '<div class="vista">'+valleyStamp(w)+'<div><small>'+esc(capital(w.season))+' · Year '+year+'</small>'+
+    '<h3 data-location>'+esc(here)+'</h3><p>Day '+w.day+' · <time data-clock>'+clockText(w)+'</time> · '+esc(capital(w.weather))+'</p></div></div>'+
+    (room?'<div class="tipLive">Multiplayer · The valley keeps moving while you read.</div>':'')+
+    '<div class="todayList">'+current+
+    (n?featured('skills','branch','Skills',pointsHint(n),''):'')+
+    (p.story.opening?featured('outlook','clock','News · '+first.when,first.title,''):'')+'</div>'+
+    '<div class="nearby">'+spot+nav('album','Photos')+nav('help')+'</div>'+
+    '<div class="todayTools">'+screenButton(app.touch)+nav('options')+
+    btn('exit',back,{icon:'leave'})+btn('close','Resume',{icon:'go',css:'mainBtn'})+'</div>'+
+    '<details class="gameFile"'+(warning?' open':'')+'><summary>'+esc(difficulty(w).name)+(room?' · World details':app.solo?' · Household files':' · Save files & account')+'</summary>'+
+    '<p>Valley seed '+w.seed+'. '+(warning?esc(warning):room?'The server keeps this private party for 30 days. Return on this browser.':
+      'This household saves on this device. Export a copy to keep a separate backup.')+'</p>'+
+    (!room?'<div class="line">'+btn('save','Save now',{icon:'save'})+btn('export','Export file',{icon:'book'})+
+      (!app.solo&&!globalThis.window?.PORTAL?'<a href="/you/" target="_blank" rel="noopener">Account saves ↗</a>':'')+'</div>':'')+'</details>';
+}

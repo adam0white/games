@@ -1,6 +1,39 @@
 # Exile · The Medieval Hunt
 
-## Alder Valley, 1.0 · 2026-12-27
+## Alder Valley 2.0 · 2026-12-28
+
+Every non-player human on the map uses the [HF 5.1.3 actor host](hf/KERNEL.md).
+The count is 21 in peaceful play, 27 on the road and up to 36 during a raid.
+The six seats share those people. Each run tracks needs, experience, skills,
+work and rest. Exile owns the terrain, scripted dialogue, markets, combat and
+household history. A player controls their own traveller. Succession changes
+who that household sees at a post. Offstage relatives and reported households
+do not have separate bodies.
+
+Start with Mara or open **How to play**. Its four short practice lessons use
+real food, prices and work. After the first choice, Help can show a route
+to the next stop without booking a cart. In the journal, **News** covers recent changes, local
+opportunities and one field note each day. **History** shows public works,
+the fate of the thirteen families and three years of kitchen shortages,
+storm days and wagon returns. The night map compares routes, bids and stock. The pack
+has a list and an icon view. The journal keeps navigation at the side on desktop
+and along the bottom on narrow screens. Level and crowns stay visible across pages.
+The family page waits for a charter or a longhouse before offering a successor.
+Naming one and handing over the household are separate actions.
+
+### Display
+
+The separate `exile-unity/Alder` project uses Unity 6000.7.1f1 with Web Build Support. Three.js presents the first playable
+frame and builds the scene and poses throughout play. The local [bridge](frontier/unity/bridge.js)
+gives the Universal Render Pipeline the latest camera, geometry, poses, lights and
+materials. It receives no resident histories, controls or seat tickets.
+
+High adds SMAA and ambient occlusion. Auto skips the 5.97 MB Unity player on Light, slow displays, constrained connections and devices that report too little CPU or memory.
+If Unity fails, Three.js keeps the scene. If 3D stays slow, the live map offers **Try light 3D** in Options.
+For comparisons use `?renderer=three`, `?renderer=unity` or `?atlas=1`.
+A renderer change never opens a second game. See the [browser checks](../../workers/exile/README.md#local-checks).
+
+### At Greywood
 
 The main page opens in Greywood Camp. Mara hauled a cart, seven sacks of seed and a sealed case out of the flood. The guild allows one claim. The player can leave the camp, raise a household or follow the three campaigns in any order. The last sowing concerns seed and winter food. Bell Ferry decides whose land floods. The king’s mark returns to the dispute between the exile and Varric. Each charter changes what the household can do. An adult successor can take charge of the next generation. A player can finish without courting anybody.
 
@@ -14,9 +47,13 @@ If the browser cannot start WebGL 2, the same household opens on a moving map. D
 
 ### Beyond the three charters
 
-In *The split tally*, Mara keeps two halves of a disputed account. The game takes its evidence from actual trades, damaged stock and wagon deliveries. *Thirteen Keys* gives thirteen displaced families four days to find homes. Supplies, labour and the vote can raise buildings at Lambing Hill, at Long Quay or at both. A fourth ending sends the families south for paid work. The world and the council continue after the crown changes hands.
+After your first charter, ask the carter at Greywood about [The split tally](frontier/story/README.md#the-split-tally). Copy one mark from each of two witnesses and return to camp to settle the account. The evidence comes from actual trades, damaged stock and wagon deliveries.
+
+[Thirteen Keys](frontier/story/README.md#thirteen-keys) gives thirteen displaced families four days to find homes. Supplies, labour and the vote can raise buildings at Lambing Hill, at Long Quay or at both. A fourth ending sends the families south for paid work. The world and the council continue after the crown changes hands.
 
 *The Last Sounding* starts at Long Quay. Take the packet to South Roads, read the customs roll and visit five stations in any order. Wind, sail trim, tide, current, shoals and a crew’s oars move the boat. A new skipper must accept the helm. An absent skipper leaves a stationary boat and the remaining crew can sail on. The island shops buy cargo and pay for delivery. Successors keep unfinished crossings and can change the agreement after another survey.
+
+Help a friend with an errand to open [The Long Table](frontier/story/README.md#the-long-table). Your successor can renegotiate the partnership. After a household transfer and a coastal agreement, in either order, look in the household chest for [The Fifteenth Bowl](frontier/story/README.md#the-fifteenth-bowl). A cook needs your help to recover withheld wages.
 
 The cast has independent work, pressure, refusal and recovery. In a shortage a resident can walk up and ask for provisions. The decision uses HF 5 experience and plan comparison, without reading the player's bag. A refusal costs no relationship points. Only unrelated adults can court and both sides must consent. Family letters, commissions, old judgements, possessions and public works connect the generations.
 
@@ -24,7 +61,7 @@ A season lasts four game days. Tides, floods, cold, hunger, fire, crops, boar ra
 
 Use H to whistle and G to mount nearby. The horse approaches on foot. Follow road highlights a surveyed route on the map, with a warning for high water. Set bearing points directly at the destination. R faces the camera toward the marker. Cinder Deep, Eastwatch and the survey at Needle Gate each give a household one orb. A fitting changes the physical piece. Selling it passes its benefit, wear, origin and four most recent bills of sale to another player.
 
-The new exterior, interiors, ships, characters, animals and motion live in `frontier/`. The original Unity campaign is available under `convoy.html`. Its assets, controls and records are separate. The purchase total for this rebuild is $0.
+The new exterior, interiors, ships, characters, animals and motion live in `frontier/`. The original Unity campaign appears only in [Notes → Experiments](../party/notes/index.html) at `convoy.html`. Its assets, controls and records are separate. The purchase total for this rebuild is $0.
 
 ### The traveller and the field album
 
@@ -50,10 +87,23 @@ Photograph a named place in four seasons to make **A year in one place**. A visi
 
 The [market notes](TRADE.md) describe marginal prices, local demand, the first
 nine 90-day trials and the separate question of who will share supplies.
-At a stall open **Price book** to compare the margins on a load and the
-other traders heading to that market. The bid can move before you arrive.
+At a stall open **Trade → Trade routes** to compare margins and incoming loads. Bids can move before you arrive. **News** shows your earnings or returned freight.
 A regular helper may collect a single spare unit from a neighbour’s yard
 when the neighbour will not take on another full shift.
+
+When a stall runs short, a workshop owner may gather barley from an
+available patch and eat some before selling the rest. The local market
+shares its stock with residents. Buy the last spare meal and someone
+may have to find another supper. Once you settle a charter, build the
+granary or hear of a shortage, **Market** accepts food for the road
+kitchens. Spare food covers urgent need. A failed journey earns nothing.
+
+**History** lists confirmed losses. Read a [written account](frontier/story/README.md#when-a-witness-is-unavailable)
+at the desk if a campaign witness has died. A closed post cannot take
+orders or make a personal promise. A household can file a completed
+assembly case at home and keep a nomination both parents already made.
+A player who returns to a room sees any returned goods and released
+agreements in their own journal.
 
 ### Skills, inventions and the mill
 
@@ -92,38 +142,11 @@ Hold the cart without a scratch for the third. Repairs keep the cart in
 play but do not erase a hit. Only a better rescue adds more grain that day.
 The first loss of each kind that risks grain costs up to three sacks.
 
-[The trial runner](../../scripts/bench-exile-trials.mjs) drives a new
-character using ordinary inputs every 150 ms. It restores a checkpoint at
-11 seconds. It compares running with riding from the start.
-For defence it tries starting equipment, then a fixed harvest spent on a
-tower or kept for repairs. Both preparations take the same time and begin
-the fight from the same spot. The guard faces a threat, blocks, heals,
-repairs and closes on archers and torch bearers. These policies measure
-the game against a repeatable opponent. They cannot estimate player win
-rates. An idle character must lose.
-
-On 2026-12-27, before scoring the other five worlds, we fixed the policies,
-durations and pennant times on seeds 7, 17, 31, 381, 87201 and 4294967295.
-The last five seeds are the five consecutive unsigned 32-bit words of the
-HF 5 merge commit `7a7702901a0af2214b3747b5f4a2a03b4ac993b9`. Run from
-the games root with
-
-```sh
-node lab/scripts/suite-lock.ts -- node scripts/bench-exile-trials.mjs \
-  7,17,31,381,87201,4294967295,2054619792,436924961,1261914037,4104298555,1254724537
-```
-
-The mounted policy finished all 44 relays in a median 47.5 seconds. The runner finished 10/11 on Hearth and 0/11 on the other three settings. During a flood both finished on all 44 maps. Median time fell from 36.8 seconds on foot to 17 on horseback.
-
-| Defence | The road, six tuning worlds | The road, five unseen worlds | Iron oath, six tuning worlds | Iron oath, five unseen worlds |
-| --- | ---: | ---: | ---: | ---: |
-| Starting equipment | 4 | 2 | 0 | 0 |
-| Supplies held for repairs | 6 | 2 | 1 | 2 |
-| Same supplies spent on a tower | 6 | 5 | 2 | 1 |
+[The December 27 trial controls](FEEL.md#challenges-at-greywood) compare riding, running and the cost of a tower.
 
 ### Saves and authority
 
-The browser owns three solo slots. Households imports a JSON file from Save → Export. Files include the world, never a room ticket. The file checksum catches accidental changes. The same admission code checks inventory, world time, roads, journals and actors on a local load and after a room wakes. An earlier valid save survives a damaged primary. An optional Pocket Picnic account can carry household slots to another browser. The field album and the reminder that this browser has joined a party stay on this device. A stale tab refuses to replace a changed slot.
+The browser keeps three solo households with their HF histories. Move one with **Household files → Export file**. The account page links back to export because a full save can exceed the sync limit. See [recovery and transfers](../../workers/exile/README.md#solo-households).
 
 One SQLite Durable Object owns each private party. The host creates a ten-character invitation. The URL fragment carries that invitation. A host-only HTTP cookie restores the seat. The server admits actions and movement, advances a shared simulation and sends each player a projection. Parties share works, markets, trial outcomes and inventions. Each traveller keeps a journal, skills, relationships and a pack. The last occupied world persists for 30 days after the last visit. See [the room runbook](../../workers/exile/README.md). Room storage is separate from the optional game lab recording.
 
@@ -132,11 +155,11 @@ One SQLite Durable Object owns each private party. The host creates a ten-charac
 Run these commands from the games root. The browser check uses the local same-origin host in front of the static files and Worker. The [HF module instructions](hf/NOTES.md) pin the package and compiler.
 
 - `node lab/scripts/suite-lock.ts -- node --test scripts/exile-*.test.mjs` covers save recovery, inventory, caravan receipts, consent, peaceful winters, the three campaigns, family succession, rig motion and indoor routes.
-- `node lab/scripts/suite-lock.ts -- node --test workers/exile/test/` runs a workerd restart, six seats and competing payments. Set `EXILE_SAIL=1` for the at-sea restart.
+- `node lab/scripts/suite-lock.ts -- node --test workers/exile/test/` runs a workerd restart, six seats and competing payments. Set `EXILE_ROAD=1 EXILE_SAIL=1` to include three nights on the road and the at-sea restart.
 - `PLAYWRIGHT=$PWD/lab node workers/exile/check-browser.mjs` joins through the UI in two browser contexts on the [local server](../../workers/exile/README.md#local-checks).
 - `PLAYWRIGHT=$PWD/lab node experiments/kit/check/phone.mjs exile chromium` checks the touch layout. Substitute `webkit` for the second engine.
 - The [desktop and save transfer checks](../../workers/exile/README.md#local-checks) exercise real controls, downloads and imports in fresh browser contexts.
 
 ## Original campaign · convoy.html
 
-[Convoy 0.9.5](CONVOY.md) remains playable from the title. Its source is in the private Unity project. A farm or tower command made while a crew is busy shows its progress and remaining time. The audio mixer reserves two voices for the horn and the victory signal. On the touch layout the More games link now leaves the play area when a run starts.
+On 2026-12-28 Adam asked us to remove all in-game links to [Convoy 0.9.5](CONVOY.md). The one archive link is in public Notes → Experiments, as requested later that day. The direct address remains playable with `noindex`. The Unity save stays in this browser. The target for removing the hosted campaign is **2027-03-28**. Check whether Adam wants it kept before removal. Keep the source repository, Git history and saves intact. Its source is in the private Unity project. A farm or tower command made while a crew is busy shows its progress and remaining time. The audio mixer reserves two voices for the horn and the victory signal. On the touch layout the More games link now leaves the play area when a run starts.

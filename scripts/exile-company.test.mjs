@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { addPlayer, createWorld, command, tick, sheltered } from '../experiments/exile/frontier/simulation.js';
-import { distance, blocked, PLACES, findSpace } from '../experiments/exile/frontier/valley.js';
+import { distance, blocked, PLACES, findSpace, siteAt } from '../experiments/exile/frontier/valley.js';
 import { ISLANDS } from '../experiments/exile/frontier/tidewater.js';
 import { context, interactions } from '../experiments/exile/frontier/life.js';
 import { residentSpot } from '../experiments/exile/frontier/economy.js';
 import { project, motion, applyMotion } from '../experiments/exile/frontier/protocol.js';
 import { entries, conversation } from '../experiments/exile/frontier/story/treaty.js';
-import { currentGoal, missionPin, pinnedMission } from '../experiments/exile/frontier/wayfinding.js';
+import { currentGoal, missionPin, pinnedMission, pinAfterStop } from '../experiments/exile/frontier/wayfinding.js';
 import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
 
 function act(w,p,kind,opts={}){
@@ -29,6 +29,83 @@ test('all six travellers can speak to Mara or ride from their own starting posit
       }
     }
   }
+});
+test('the map and compass name the right ferry and remember the bridge',()=>{
+  const w=createWorld({seed:11}),p=addPlayer(w,'p1');
+  const note=id=>currentGoal(w,p,id).text;
+  assert.match(note('harbour'),/Free ferry to South Roads/);
+  assert.match(note('crossing'),/King’s Ford/);
+  assert.doesNotMatch(note('crossing'),/take the ferry/i);
+  w.built.bridge=1;
+  assert.match(note('crossing'),/bridge is open/);
+  Object.assign(p,{x:PLACES.crossing.x,z:PLACES.crossing.z});
+  assert.equal(note('road-crossing'),note('crossing'));
+});
+test('a finished stop yields to the next lead, including after switching to a direct bearing',()=>{
+  const w=createWorld({seed:1560927052,difficulty:'hearth'}),p=addPlayer(w,'p1');
+  const move=npc=>{const {x,z}=residentSpot(w,npc);Object.assign(p,{x,z});};
+  const select=(npc,key,topic)=>{
+    const d=conversation(w,p,npc,context(w,p),topic);
+    act(w,p,'choice',{npc,choice:d.choices.find(q=>q.key===key).id});
+  };
+  select('mara','grain');
+  assert.equal(currentGoal(w,p,'fort').point,PLACES.fort);
+  move('sefa');
+  for(const pin of ['fort','road-fort']){
+    assert.equal(currentGoal(w,p,pin).here,true,'no compass or zero metres on arrival');
+    p.tradeSlip={key:'grain',to:'fort',amount:2,sold:1};
+    assert.equal(currentGoal(w,p,pin).trade,true);
+    assert.equal(pinAfterStop(p,pin,'deal'),pin,'still carrying one unit');
+    delete p.tradeSlip;
+    for(const action of ['order','deal'])assert.equal(pinAfterStop(p,pin,action),null);
+  }
+  select('sefa','key','crown');
+  for(const pin of ['fort','road-fort']){
+    const next=currentGoal(w,p,pinAfterStop(p,pin,'choice'));
+    assert.equal(next.title,'Two keys');
+    assert.equal(next.npc,'tam');
+    assert.equal(next.site,'mine');
+  }
+  for(const pin of ['hill','road-camp','p2','task-0-bread'])assert.equal(pinAfterStop(p,pin,'choice'),pin);
+  assert.equal(pinAfterStop(p,'fort','mount'),'fort');
+});
+test('a cart finishes the departure stop without losing an onward route or marked goods',()=>{
+  const w=createWorld({seed:1909849131,difficulty:'hearth'}),p=addPlayer(w,'p1');
+  const d=conversation(w,p,'mara',context(w,p));
+  act(w,p,'choice',{npc:'mara',choice:d.choices.find(q=>q.key==='cart').id});
+  Object.assign(p,{x:PLACES.crossing.x,z:PLACES.crossing.z});
+  const departure=siteAt(p),coin=p.bag.coin;
+  assert.equal(departure,'crossing');
+  act(w,p,'travel',{id:'camp'});
+  assert.equal(siteAt(p),'camp');
+  assert.equal(p.bag.coin,coin);
+  const after=pin=>pinAfterStop(p,pin,'travel',{departure});
+  for(const pin of ['crossing','road-crossing']){
+    assert.equal(after(pin),null);
+    assert.equal(currentGoal(w,p,after(pin)).npc,'nell');
+  }
+  for(const pin of ['camp','road-camp','hill','road-fort','p2','task-1-bread','agreement'])assert.equal(after(pin),pin);
+  p.tradeSlip={key:'grain',to:departure,amount:2,sold:1};
+  for(const pin of ['crossing','road-crossing'])assert.equal(after(pin),pin);
+});
+test('starting the household trail replaces a place marker but respects an active load',()=>{
+  const w=createWorld({seed:1909849131,difficulty:'hearth'}),p=addPlayer(w,'p1');
+  const choose=(npc,topic,key)=>{
+    const d=conversation(w,p,npc,context(w,p),topic);
+    return act(w,p,'choice',{npc,choice:d.choices.find(q=>q.key===key).id});
+  };
+  choose('mara','opening','cart');
+  Object.assign(p,{x:PLACES.camp.x,z:PLACES.camp.z});
+  assert.equal(choose('home','trail','track').topic,'trail');
+  const track=pin=>pinAfterStop(p,pin,'choice',{trackTrail:true});
+  for(const pin of [null,'crossing','road-crossing']){
+    const next=pinnedMission(w,p,track(pin));
+    assert.equal(next?.id,'trail');
+    assert.equal(next.site,'woods');
+  }
+  for(const pin of ['p2','task-1-bread','agreement'])assert.equal(track(pin),pin);
+  p.tradeSlip={key:'grain',to:'crossing',amount:2,sold:1};
+  for(const pin of ['crossing','road-crossing'])assert.equal(track(pin),pin);
 });
 test('the same speaker can hold two jobs. Seat, speaker and campaign are distinct markers',()=>{
   const w=createWorld({seed:7,difficulty:'hearth'}),p=addPlayer(w,'p1');

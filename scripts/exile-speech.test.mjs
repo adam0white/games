@@ -126,3 +126,73 @@ test('Exile a walking speaker keeps the same stride and returns to the ordinary 
     }
   }finally{dispose(subject);dispose(other);}
 });
+
+test('Moon, See and Five show distinct contacts during ordinary frame sampling',async()=>{
+  const {delivery}=await import('../experiments/exile/frontier/art/articulation.js');
+  const speaker={p:{seed:'mara'}};
+  function read(line){
+    const shapes=[];
+    for(let i=0;i<=60;i++){
+      const v=delivery(speaker,{time:i/30,line});
+      const {open,seal,bite,lip}=v;
+      if(v.active)shapes.push(seal>.8?'M':bite>.8?'V':open>.3?lip<-.55?'E':lip>.55?'O':'A':'-');
+      else assert.equal(open+seal+bite+Math.abs(lip),0);
+    }
+    return shapes.join('');
+  }
+  assert.match(read('Moon'),/M{3,}.*O{4,}/);
+  assert.match(read('See'),/E{4,}/);
+  assert.match(read('Five'),/V{2,}.*A{4,}.*V{2,}/);
+  assert.equal(delivery(speaker,{line:'Five',time:.2,reduced:true}).active,false);
+});
+
+test('The carter gestures during a line, keeps the coil in hand and settles to listen',()=>{
+  const actor=person(CAST[0]);
+  const line='You owe me. Who calls from across the water? You know the bridge. Be there at dusk.';
+  const joint=id=>actor.getObjectByName(id);
+  const at=id=>joint(id).getWorldPosition(new Vector3());
+  const palm=joint('palm-1');
+  const read=(text,t,elapsed=t,reduced=false)=>{
+    animate(actor,{action:'talk',dialogue:true,task:'haul',distance:2.25,time:11+t,dt:1/30,reduced,
+      utterance:{line:text,time:t,start:t-elapsed}});
+    assert.equal(joint('job1').scale.x,1);
+    assert.ok(at('palm1').distanceTo(at('job1'))<.001,'the coil moved out of the grip');
+    return joint('chest').worldToLocal(at('palm-1'));
+  };
+  try{
+    const poses=[];
+    for(let i=0;i<16*30;i++){
+      const hand=read(line,i/30);
+      poses.push({hand,wrist:palm.quaternion.clone()});
+    }
+    const rest=poses.at(-1);
+    assert.ok(poses.slice(0,8*30).some(p=>rest.hand.distanceTo(p.hand)>.18),'no visible reach');
+    for(const p of poses.slice(10*30)){
+      assert.ok(rest.hand.distanceTo(p.hand)<.061,'the hand kept sweeping after the line');
+      assert.ok(rest.wrist.angleTo(p.wrist)<.01,'the wrist turned while listening');
+    }
+    // A new reply can arrive before the hand has returned to the strap.
+    const peak=poses.findIndex(p=>rest.hand.distanceTo(p.hand)>.18)/30;
+    const out=read(line,peak),turn=palm.quaternion.clone();
+    const reply=read('What?',peak+1/30,0);
+    assert.ok(reply.distanceTo(out)<.054,'the new line snapped the hand back');
+    assert.ok(turn.angleTo(palm.quaternion)<.18,'the wrist jumped on a new line');
+    assert.ok(read('What?',peak+3,3).distanceTo(rest.hand)<.061);
+    assert.ok(read(line,peak,peak,true).distanceTo(read(line,12,12,true))<1e-6);
+    // The buckle is raised above the chest. Test the actual skinned
+    // fingertips against the front of the garment in the listening pose.
+    const mesh=actor.children[0],skin=mesh.geometry.attributes.skinIndex;
+    actor.updateMatrixWorld(true);mesh.skeleton.update();
+    const owner=i=>mesh.skeleton.bones[skin.getX(i)].name;
+    const direction=new Vector3(0,0,-1).transformDirection(joint('chest').matrixWorld);
+    let gap=Infinity;
+    for(let i=0;i<skin.count;i++){
+      if(!owner(i).endsWith('Tip-1'))continue;
+      const tip=mesh.localToWorld(mesh.getVertexPosition(i,new Vector3()));
+      const ray=new Raycaster(tip.addScaledVector(direction,-.08),direction,0,.22);
+      const coat=ray.intersectObject(mesh,false).find(h=>/^(chest|spine|neck)$/.test(owner(h.face.a)));
+      if(coat)gap=Math.min(gap,coat.distance-.08);
+    }
+    assert.ok(gap>=0&&gap<.016,'fingertips through the strap or floating above it');
+  }finally{dispose(actor);}
+});

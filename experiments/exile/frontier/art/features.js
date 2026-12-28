@@ -1,147 +1,182 @@
 // Eyelids, sclera, cornea and iris sit at different depths. A lid crosses
 // the iris from above while the canthi stay fixed. Ears and smaller marks
 // share the same skin and draw as the rest of the portrait.
-import { lerp, mix, tint, weight, TAU } from './forms.js';
+import { lerp, mix, tint, weight, TAU, sat } from './forms.js';
 import { brass } from './cloth.js';
+
+// Match the pigment and normal of the triangle underneath a lid or lip.
+// The depth projection returns the positive half. All non-central points
+// have a paired vertex immediately after them in the decoded surface.
+function blend(g,id,sample,amount,sign){
+  if(!sample?.length||amount<=0)return;
+  for(let j=0;j<3;j++){
+    let k=sample[j];
+    if(g.xyz[id*3]<0&&g.xyz[k*3])k++;
+    sample[j]=k*3;
+  }
+  const [a,b,c,u,v,w]=sample;
+  for(let i=0;i<3;i++){
+    const value=g.color[a+i]*u+g.color[b+i]*v+g.color[c+i]*w;
+    g.color[3*id+i]=lerp(g.color[3*id+i],value,amount);
+  }
+  g.blends.push(3*id,a,b,c,u,v,w,amount,sign);
+}
 
 function ribbon(g,old,points,colour,bone){
   const start=g.xyz.length/3;
   for(let i=0;i<points.length;i++){
     const p=points[i];
     const k=g.v(p[0],p[1],p[2],p[5]??colour,p[3],p[4]??bone);
+    if(p[6])blend(g,k,p[6],p[7],p[8]);
+    if(p[9]!=null)for(let m=0;m<3;m++)g.color[3*k+m]*=p[9];
     if(old>=0&&i)g.quad(old+i-1,old+i,k,k-1);
   }
   return start;
 }
 
-function eye(g,p,j,s,hairline,depth,n=14){
-  const centre=.034*p.eyes,y=1.669,accent=p.emphasis,age=Math.min(1,Math.max(0,(p.age-34)/48));
+// The crease, lashes and tear line share an aperture. Each corner is
+// attached to the cheek. Only the centre of the upper lid travels the
+// full distance when the eye closes.
+function eye(g,p,j,s,hairline,depth,n=16){
+  const first=g.xyz.length/3;
+  const centre=.034*p.eyes,y=1.669,age=sat((p.age-30)/40);
   const form=p.likeness;
-  const reach=.01541+.00187*accent+.00041*form.angle;
-  const tilt=.00086+(form.tilt??reach*(p.profile?.tilt??0))+p.brow*.203+.00031*form.slope;
-  const open=(form.open??p.profile?.open??1)*(.948+.158*accent-age*.097+.022*form.arch-.012*form.brow);
-  const globe=(u,h)=>.1161-.0048*u-.00741*u*u-.00111*h*h;
-  const white=0xd5ccc1,corner=mix(p.skin,0x9b5649,.45),lash=mix(0x302122,hairline,.318);
+  const reach= .01702+.00047*form.angle;
+  const cant=(form.tilt??reach*(p.profile?.tilt??.038))+.00042+.000174*form.slope;
+  const open=p.eyeHeight*(1+s*.031*form.slant);
+  const angle=t=>Math.max(0,1-t*t)**.775;
+  const arch=(u,top)=>open*(top?.544-.079*u-.086*u*u:-.389-.0441*u+.119*u*u);
+  const globe=(u,v)=>.11483-.00437*u-.00676*u*u-.00117*v*v;
+  const pink=mix(p.skin,0xb65b53,.467),ivory=mix(0xece5dd,pink,.093);
+  const lash=mix(0x110e18,hairline,p.age>48?.327:.097);
   const rim=Array.from({length:n+1},(_,i)=>{
     const u=i*2/n-1;
-    return {u,x:centre+u*reach,k:Math.max(0,1-u*u)**.812};
+    return {u,x:centre+u*reach,k:angle(u)};
   });
-  const shape=(u,k,upper)=>open*k*(upper?.00439-.00097*u-.00012*u*u:-.00391-.00077*u);
   let strip=-1;
   for(const f of [-1,0,1]){
     const points=rim.map(({x,u,k})=>{
-      const h=f?shape(u,k,f>0)*1.18:0;
-      return [s*x,y+u*tilt+h,globe(u,f*k),(.374+.594*k)*(f===1?.422:1),
-        j.socket,mix(white,corner,(1-k)**2*.774)];
+      const h=f?arch(u,f>0)*k*1.072:0;
+      const shade=f===1?.281:f===0?.781:.659;
+      return [s*x,y+u*cant+h,globe(u,f*k),(.173+.747*k)*shade,j.socket,mix(ivory,pink,(1-k)**2*.894)];
     });
-    strip=ribbon(g,strip,points,white,j.socket);
+    strip=ribbon(g,strip,points,ivory,j.socket);
   }
 
-  // The iris has a dark outer rim, a lighter lower arc, a fine ring
-  // around the pupil and two reflections on the cornea. The key light
-  // comes from the same side of the face for both eyes.
-  const pigment=tint(p.iris,1.531+.41*accent),scale=1.033+.168*accent;
-  const radius=.00672*scale,centreY=y+.00018;
-  const dark=mix(0x14121a,pigment,.106),amber=mix(pigment,0xc6813d,.247);
-  // Recess the lower arc so it slips behind the lid when looking down.
-  const dome=(dx,dy)=>globe(dx/reach,dy/radius)-Math.max(0,-dy-.0026)*.234;
+  // The pupil sits under the upper lid. Keep its dark rim, lighter
+  // lower iris and the two small reflections on the same corneal dome.
+  const radius=.00789,mid=y+.00078,cx=centre-.00008;
+  const pigment=tint(p.iris,1.774),amber=mix(pigment,0xc98536,.228);
+  const outer=mix(0x0e0b14,pigment,.048),black=0x0c0913;
+  const dome=(dx,dy)=>globe((dx+cx-centre)/reach,dy/(radius*.893))
+    -.00286*(Math.abs(dy)/radius)**4;
   let ring;
-  for(const [size,ink,lift] of [[1,dark,.00039],[.843,pigment,.00081],[.618,amber,.00111],[.551,0x100f16,.00126]]){
+  for(const [size,ink,lift] of [[1,outer,.0004],[.837,pigment,.00085],[.648,amber,.00119],[.559,black,.00135]]){
     const row=[];
     for(let i=0;i<=n;i++){
       const u=Math.cos(i*TAU/n),v=Math.sin(i*TAU/n);
       const dx=radius*size*u,dy=radius*size*v;
-      const shine=size===1||size<.54?1:.886-.528*v+.202*Math.sin(i*TAU/n*6);
-      row.push([s*(centre+dx),centreY+dy,dome(dx,dy)+lift,shine]);
+      const value=ink===black||ink===outer?1:.702-.662*v+.219*Math.cos(7*i*TAU/n+size);
+      row.push([s*(cx+dx),mid+dy,dome(dx,dy)+lift,value]);
     }
     ring=ribbon(g,ring??-1,row,ink,j.eyes);
   }
-  const core=g.v(s*centre,centreY,dome(0,0)+.00134,0x0a0c11,1,j.eyes);
+  const core=g.v(s*cx,mid,dome(0,0)+.00154,black,1,j.eyes);
   for(let i=0;i<n;i++)g.tri(ring+i,ring+i+1,core);
   g.bind=j.eyes;
-  for(const [cx,cy,r,ink] of [[-.00243,.00144,.00124,0xfff9e7],[.00312,-.00234,.00063,0xabcfcc]]){
+  for(const [u,v,r,ink] of [[-.323,.257,.149,0xfff9e6],[.391,-.298,.077,0x9ed1ea]]){
     const points=[];
     for(let i=0;i<7;i++){
-      const a=i*TAU/7,dx=(cx+r*Math.cos(a))*scale,dy=(cy+r*.924*Math.sin(a))*scale;
-      points.push([s*centre+dx,centreY+dy,dome(s*dx,dy)+.00191]);
+      const a=i*TAU/7,dx=radius*(u+r*Math.cos(a)),dy=radius*(v+r*.834*Math.sin(a));
+      points.push([s*cx+dx,mid+dy,dome(s*dx,dy)+.00206,ink===0xfff9e6?1.274:.673]);
     }
     g.face(ink,points);
   }
   g.bind=j.head;
 
-  // Both lid margins meet the skin in the corners. Move the upper lash
-  // with the eyelid and leave the crease attached below the brow.
+  const middle=g.xyz.length/3;
+  g.tones.push([first,middle,2]);
+  const rimColour=mix(p.skin,pink,.418);
+  const shadow=mix(tint(p.skin,.454),0x31161e,.221);
   for(const upper of [true,false]){
     const direction=upper?1:-1;
     strip=-1;
-    const rimColour=mix(p.skin,corner,.351);
-    const crease=tint(p.skin,upper?.399:.908-.161*age);
-    const soft=tint(p.skin,upper?.886:1.182);
-    for(let layer=0;layer<6;layer++){
+    const crease=upper?shadow:tint(p.skin,.893-.246*age);
+    const soft=tint(rimColour,upper?.912:1.171);
+    const roll=tint(p.skin,upper?.963:.926);
+    for(let layer=0;layer<7;layer++){
       const points=rim.map(({x,u,k})=>{
-        const width=upper?.82+.153*accent+.324*u:.61;
-        const h=shape(u,k,upper),shift=[0,.00145*width,.00215,.00395,.00529+.00055*form.arch+(form.fold??0),.01192][layer];
-        const spread=[0,.00034,.00056,.00162,.00326,.00628][layer];
-        const X=x+u*spread;
-        const Y=y+u*tilt+h+direction*shift*(.071+.929*k);
-        const z=globe(u,k),base=depth(X,Y);
-        const depthZ=layer===0?z+.00295:layer===1?z+.00265:layer===2?z+(upper?.00173:.00231):
-          layer===3?lerp(base,z+.00206,upper?.619:.741):layer===4?base+.00043:base-.00083;
-        // Let the corners taper into the face instead of standing
-        // proud of the skin like a flat tab in three-quarter view.
-        const weld=Math.min(1,3.8*k);
-        const follow=upper?[1,1,.919,.515,.06,0][layer]*k:0;
-        const bone=follow?weight(j.head,j.lids,follow):j.head;
-        const edge=upper?lash:rimColour;
-        const ink=layer<2?edge:layer===2?soft:layer===4?crease:p.skin;
-        return [s*X,Y,lerp(base+.00011,depthZ,weld),.81+.19*k,bone,ink];
+        const width=upper?(p.female?1.132:.772)+.58*u:.319;
+        const fold=.00574+.000201*form.arch+(form.fold??0);
+        const shift=upper?[0,.00147*width,.00192*width,.00174+fold*.372,fold,fold+.00362,.01444][layer]
+          :[0,.00051,.00156,.0037,.00633,.00983,.01455][layer];
+        const spread=[0,.00068,.00102,.00143,.00238,.00469,.00617][layer];
+        const X=x+u*spread,Y=y+u*cant+arch(u,upper)*k+direction*shift*(.097+.903*k);
+        const sample=layer>1?[]:null;
+        const z=globe(u,k),base=depth(X,Y,sample);
+        const plane=layer===0?z+.00338:layer===1?z+.00341:layer===2?z+.00318:
+          layer===3?z+.00219:layer===4?Math.max(base+.00068,z+.00063):
+          layer===5?base+.00062:base-.00103;
+        const weld=Math.min(1,3.44*k);
+        const follow=(upper?[1,1,.887,.47,.104,.038,0]:[.535,.536,.541,.571,.67,.83,1])[layer]*k;
+        const bone=weight(j.head,upper?j.lids:j.cheek,follow);
+        const edge=upper?lash:layer===0?mix(lash,pink,.51):soft;
+        const ink=layer<2?edge:layer===2?rimColour:layer===3?roll:layer===4?crease:layer===5?tint(p.skin,.912):tint(p.skin,.808);
+        const soften=upper?[0,0,.049,.123,.11,.73,1]:[0,0,.246,.653,.91,.988,1];
+        const amount=1-(1-soften[layer])*weld;
+        return [s*X,Y,lerp(base+.0002,plane,weld),.66+.34*k,bone,ink,sample,amount,s*direction];
       });
       strip=ribbon(g,strip,points,p.skin,j.head);
     }
     if(upper){
-      for(let i=0;i<6;i++){
-        const at=(u,b)=>{
-          const k=(1-u*u)**.812,h=shape(u,k,true);
-          return [s*(centre+reach*u+(b?.00142:0)),y+u*tilt+h+(b?.00216+.00071*accent:.00041),
-            globe(u,k)+(b?.00431:.00312),b?.793:1,weight(j.head,j.lids,k)];
-        };
-        const u=.108+.138*i;
-        g.face(lash,[at(u-.04,0),at(u+.091,0),at(u+.113,1)]);
+      const at=(u,b)=>{
+        const k=angle(u);
+        return [s*(centre+reach*u+(b?.0027:0)),y+u*cant+arch(u,true)*k+(b?(p.female?.00179:.00101)+.00071*Math.sin(u*14):.00052),
+          globe(u,k)+(b?.00477:.00365),b?.84:1,weight(j.head,j.lids,k)];
+      };
+      for(let i=0;i<7;i++){
+        const u=.311+.102*i+.013*Math.cos(i*2.679);
+        g.face(lash,[at(u-.043,0),at(u+.074,0),at(u+.135,1)]);
       }
     }
   }
-  // Fit the eyebrow to the ridge. Taper and offset the two arches by
-  // less than a millimetre so a speaking face can lift one independently.
-  const high=p.brow*.76+(p.role==='raider'?.0038:-.00242)+s*(.00046+.00044*form.slant);
-  const w=(p.female?.00464:.00594)*form.brow;
-  const height=(dx,dy)=>{
-    const t=(dx+.021)/.048;
-    return y+dy+high*t+.001*(form.slope*(2*t-1)+form.arch*Math.sin(Math.PI*t));
-  };
-  const arch=[[-.021,.015,.27],[-.018,.0143,.82],[-.009,.016,1.063],[.002,.018,.866],
-    [.011,.019,.725],[.019,.017,.53],[.027,.012,.042]];
-  const split=form.mark==='brow'&&(p.identity==='mara'?s===1:s===-1);
-  if(split)arch.splice(4,0,[.005, .0185,.782],[.006,.0186,.025],[.0083,.0187,.021],[.0092,.0188,.728]);
-  strip=-1;
-  for(const f of [0,.45,1]){
-    const band=arch.map(([dx,dy,h])=>{
-      const x=centre+dx,Y=height(dx,dy)+w*f*h;
-      return [s*x,Y,depth(x,Y)+(f===.45?.00287:.00183),f===1?.734:1];
+  g.tones.push([middle,g.xyz.length/3,4]);
+  brow(g,p,j,s,centre,hairline,depth);
+}
+
+function brow(g,p,j,s,centre,hairline,depth){
+  const f=p.likeness,y=1.669;
+  const height=.01683+.00149*f.slant*s+(p.female?.00114:-.00233);
+  const w=(p.female?.00683:.00863)*f.brow;
+  const arch=.00121+.00133*f.arch+.00111*f.slant*s;
+  const tip=p.brow*.403+.00103*f.slope+(p.role==='raider'?.0052:0);
+  const arc=t=>y+height+t*(tip+.002)+Math.sin(t*2.318-.092)*arch-.0091*t**6;
+  const map=[[0,.009],[.041,.521],[.156,.925],[.313,.997],[.551,.891],[.706,.759],[.814,.54],[.93,.201],[1,.001]];
+  const split=f.mark==='brow'&&(p.identity==='mara'?s===1:s===-1);
+  if(split)map.splice(5,0,[.582,.794],[.598,.014],[.621,.021],[.636,.798]);
+  let strip=-1;
+  for(const r of [0,.371,.79,1]){
+    const band=map.map(([t,h])=>{
+      const x=centre-.0224+.0508*t+.00184*r;
+      const Y=arc(t)+w*h*(r-.317)+.00024*Math.cos(17*t+s);
+      return [s*x,Y,depth(x,Y)+(r===0||r===1?.0017:.00275),r===1?1.629:r===0?.547:.914];
     });
     strip=ribbon(g,strip,band,hairline,j['brow'+s]);
   }
-  for(let i=0;i<arch.length-2;i++){
-    const [dx,dy,h]=arch[i],x=centre+dx;
-    if(split&&dx>.004&&dx<.009)continue;
-    const Y=height(dx,dy);
-    const at=(u,v)=>[s*u,v,depth(u,v)+.00242,1,j['brow'+s]];
-    const lean=.00613*(dx+.021)/.048+.00154;
-    g.face(hairline,[at(x,Y),at(x+.00206,Y+.00013),at(x+lean,Y+w*h+.00076)]);
+  const accent=tint(mix(hairline,p.hair,.149),1.483);
+  for(let i=0;i<21;i++){
+    const t=.011+.0423*i;
+    if(split&&t>.43&&t<.64)continue;
+    const x=centre-.0224+.0508*t,h=w*(.931-.74*t*t),Y=arc(t);
+    const at=(u,v)=>[s*u,v,depth(u,v)+.00307,1,j['brow'+s]];
+    const lean=.00911*t+.00198;
+    g.face(i%2?hairline:accent,[at(x,Y-h*.166),at(x+.00147,Y-h*.163),at(x+lean,Y+h*(.842+.14*Math.cos(21*t+s))-.0021*t)]);
   }
 }
 
 function ear(g,p,j,s,lip){
-  const ear=mix(p.skin,lip,.451);
+  const ear=mix(p.skin,lip,.517);
+  const first=g.xyz.length/3;
   g.oval(p.skin,s*.085,1.637,.014,.013,.027,.015,8,5);
   // From upper helix down behind the lobe, around the tragus and back.
   // The bowl is nearer the cheek than the rim, giving a visible notch.
@@ -156,10 +191,11 @@ function ear(g,p,j,s,lip){
       const [a,b]=edge[k%edge.length];
       const v=fraction*b-.214*(1-fraction),u=fraction*a-.267*(1-fraction);
       const x=.094+dx+.0084*u+.0039*v;
-      row.push([s*x,1.638+.03*v-.002*u,.017-.0147*u-.005*v,.91+.134*v]);
+      row.push([s*x,1.638+.03*v-.002*u,.019-.0147*u-.005*v,.893+.179*v]);
     }
     prev=ribbon(g,prev,row,ink,j.head);
   }
+  g.tones.push([first,g.xyz.length/3,1]);
   if(p.role==='ferryman'||p.role==='pilot'&&s<0||p.female&&p.hat!=='helm')
     g.oval(brass,s*.093,1.605,.022,.005,.01,.006,6,4);
 }
@@ -169,28 +205,9 @@ function dot(g,ink,s,x,y,w,h,depth){
   g.face(ink,[point(x-w,y),point(x-w*.14,y+h),point(x+w,y+.31*h),point(x+.3*w,y-h)]);
 }
 
-function teeth(g,p,j,depth){
-  // The top teeth sit behind the upper lip. A narrow curved strip avoids
-  // a solid white bar through the corners of an open mouth.
-  const enamel=mix(0xd4ad82,0xffefcd,p.age>47?.297:.581);
-  const width=p.lipWidth/.0286;
-  g.bind=j.teeth;
-  for(const s of [-1,1]){
-    const x=[0,.00774,.01377,.0186];
-    for(let i=0;i<3;i++){
-      const left=x[i]*width,right=x[i+1]*width,drop=[.0033,.00287,.00239][i];
-      const edge=(u,v)=>{
-        const a=lerp(left,right,u);
-        const y=1.5968-.0011*i-drop*v;
-        return [s*a,y,depth(a,1.59653)+.00093-v*.00021,.472+.333*v];
-      };
-      g.face(enamel,[edge(0,0),edge(.017,.81),edge(.114,1),
-        edge(.87,1),edge(.98,.83),edge(1,0)]);
-    }
-  }
-  g.bind=j.head;
-}
-
+// Build both curved lip margins around one shared opening. The upper
+// edge stays on the skull and the lower edge follows the hinge. Their
+// endpoints share the same smiling muscle even at full jaw travel.
 // The carrier's head has ten lip samples in the half mesh. Painting
 // them directly colours whole triangles down to the chin. Fit a narrow
 // ribbon to the face instead. Its seam opens with the actual jaw.
@@ -234,52 +251,45 @@ export function streetFeatures(g,p,j,lip,brow,depth){
 // Fit the strip to the actor's relief, including the animated mouth corner.
 function fineLines(g,p,j,s,depth){
   if(p.age<=30)return;
-  const age=Math.min(1,(p.age-30)/37);
+  const age=sat((p.age-20)/39);
+  const side=p.likeness.slant*s;
+  const start=g.xyz.length/3;
   const crease=(a,b,c,intensity,cheek=false)=>{
     let strip=-1;
-    for(let i=0;i<=6;i++){
-      const u=i/6,v=1-u;
+    for(let i=0;i<=8;i++){
+      const u=i/8,v=1-u;
       const x=a[0]*v*v+2*b[0]*v*u+c[0]*u*u;
-      const y=a[1]*v*v+2*b[1]*v*u+c[1]*u*u;
+      const y=a[1]*v*v+2*b[1]*v*u+c[1]*u*u+side*.0012*v;
       const w=Math.sin(Math.PI*u)*intensity;
-      const lift=cheek?weight(j.head,j.smile,.664*u*u):j.head;
-      const point=(n,ink)=>{
-        const X=x+(cheek?n:0),Y=y+(cheek?0:n);
-        return [s*X,Y,depth(X,Y)+.00033,ink*(cheek?.856:.893),lift];
+      const lift=cheek?weight(j.head,j.smile,.73*u*u):j.head;
+      const point=(n,value)=>{
+        const X=x+(cheek?n:0),Y=y+(cheek?0:n),hit=[];
+        return [s*X,Y,depth(X,Y,hit)+.00061,1,lift,p.skin,hit,1,-s,value];
       };
-      strip=ribbon(g,strip,[point(-.00043,1),point(0,1-w*age*.58),point(.00046,1+w*age*.117)],p.skin,lift);
+      strip=ribbon(g,strip,[point(-.00113,1),point(-.00069,1+w*age*.216),
+        point(0,1-w*age*.578),point(.0012,1)],p.skin,lift);
     }
   };
-  crease([.051,1.668],[.061,1.666],[.066,1.659],1);
-  crease([.049,1.664],[.054,1.656],[.06,1.655],.83);
-  crease([.024,1.657],[.04,1.65],[.055,1.656],.68);
-  if(p.age>=46){
-    crease([.001,1.704],[.015,1.708],[.042,1.704],.68);
+  crease([.052,1.669],[.061,1.666],[.068,1.659],1);
+  crease([.051,1.665],[.054,1.656],[.064,1.655],.83);
+  crease([.022,1.659],[.039,1.647],[.056,1.657],.87);
+  if(p.age>=44){
+    crease([.001,1.704],[.015,1.708],[.042,1.704],.814);
+    crease([.001,1.713],[.018,1.717],[.05,1.715],.721);
     crease([.012,1.698],[.008,1.692],[.007,1.682],.71,true);
     crease([.036,1.661],[.05,1.649],[.057,1.652],.64);
+    crease([.022,1.612],[.029,1.6],[.026,1.59],.73,true);
   }
-  if(p.age>34&&!p.beard)
+  if(p.age>53&&!p.beard)
     crease([.019,1.621],[.033,1.613],[p.lipWidth+.004,1.594],.76,true);
+  g.tones.push([start,g.xyz.length/3,1]);
 }
 
-export function features(g,p,j,lip,brow,depth){
-  teeth(g,p,j,depth);
+export function features(g,p,j,lip,brow,depth,sideBias,age){
   g.bind=j.head;
   for(const s of [-1,1]){
     ear(g,p,j,s,lip);
     eye(g,p,j,s,brow,depth);
-    const width=1+(p.noseWidth-1)*.703+.048*p.likeness.wing;
-    const nostril=mix(lip,0x2d1210,.638);
-    const x0=.01093*width,y0=1.62358+.00086*p.likeness.turn;
-    const centre=g.v(s*x0,y0,depth(x0,y0)+.00127,nostril,.61,j.head);
-    let before;
-    for(let k=0;k<=10;k++){
-      const u=Math.cos(k*TAU/10),v=Math.sin(k*TAU/10);
-      const x=x0+.00411*u*width,y=y0+.00153*v*(1+.18*u)+.00138*u;
-      const point=g.v(s*x,y,depth(x,y)+.00106,nostril,.921+.249*u,j.head);
-      if(k)g.tri(before,point,centre);
-      before=point;
-    }
     const mark=p.likeness.mark;
     if(mark==='mole'&&s<0)dot(g,tint(p.skin,.273),s,.047,1.634,.00182,.00171,depth);
     if(mark==='lip'&&s>0)dot(g,tint(p.skin,.294),s,.026,1.614,.00147,.00141,depth);
@@ -291,10 +301,13 @@ export function features(g,p,j,lip,brow,depth){
         strip=ribbon(g,strip,[at(-.0013,-.26),at(0,.41),at(.0011,.08)],p.skin,j.head);
       }
     }
-    if(p.freckles)for(let i=0;i<11;i++){
-      const x=.027+i*.00267+.00243*Math.sin(i*3.822+s),y=1.644+.0067*Math.cos(i*3.563+s);
-      const a=.00076+.00041*Math.sin(i*1.91+s);
-      dot(g,tint(p.skin,.51),s,x,y,a,a*.896,depth);
+    if(p.freckles){
+      for(let i=0;i<14;i++){
+        const x=.019+i*.0032+.00547*Math.sin(i*3.822+s+p.phaseOffset);
+        const y=1.644+.0087*Math.cos(i*3.563+s+p.phaseOffset);
+        const a=.00082+.00048*Math.sin(i*1.91+s);
+        dot(g,tint(p.skin,.498+.16*Math.sin(i*4.42)),s,x,y,a,a*.842,depth);
+      }
     }
     fineLines(g,p,j,s,depth);
   }

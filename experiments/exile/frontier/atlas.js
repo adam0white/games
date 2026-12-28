@@ -9,6 +9,7 @@ import { activeStations } from './vaults.js';
 import { players, peaceful, hour } from './mechanics.js';
 import { residentSpot, caravanAt } from './economy.js';
 import { localCast } from './residents.js';
+import { gone } from './absence.js';
 import { carrierSpot, wayfarer } from './wayfarers.js';
 import { seaPeople } from './story/straits.js';
 import { signalPlace } from './signal-places.js';
@@ -166,6 +167,7 @@ export function atlas(canvas,gear){
   const portrait=paintedPortrait();
   let width=0,height=0,u=0,yScale=0,cos=0,sin=0,x0=0,z0=0,ox=0,oy=0,land,world;
   function project(x,y,z){
+    if(!world)return {x:0,y:0,visible:false};
     const dx=x-x0,dz=z-z0;
     const a=ox+u*(dx*cos+dz*sin),b=oy+yScale*(dz*cos-dx*sin);
     const lift=y===null?0:Math.max(0,y-floorAt(world,x,z))*u*.61;
@@ -303,6 +305,7 @@ export function atlas(canvas,gear){
     const sprites=[];
     const queue=(q,draw)=>{if(within(q))sprites.push([project(q.x,null,q.z).y,draw]);};
     const local=(q,who)=>{
+      if(gone(w,who.id))return;
       if(who.id===opts.speaker)profile=who;
       queue(q,()=>pawn(q,who.color||'#9f592b',false,false,clock));
     };
@@ -334,9 +337,9 @@ export function atlas(canvas,gear){
         flame(at.x,at.y,u,clock);
       }
       for(const n of localCast(p.story,w))local(residentSpot(w,n.id),n);
-      for(const a of w.carriers)local(carrierSpot(w,a),{...wayfarer(w.seed,a.trade),id:'carrier-'+a.trade});
+      for(const a of w.carriers)local(carrierSpot(w,a),wayfarer(w.seed,a.trade));
       for(const a of w.herds)queue(a,()=>creature(a,false));
-      if(!w.caravan.arrived){
+      if(!w.caravan.arrived&&!gone(w,'drover')){
         const a=caravanAt(w);
         if(within(a)){
           c.save();c.transform(u*cos,-yScale*sin,u*sin,yScale*cos,ox,oy);c.translate(-x0,-z0);
@@ -354,7 +357,7 @@ export function atlas(canvas,gear){
       for(const n of seaPeople)local(ISLANDS[n.site].keeper,n);
       for(const s of Object.values(w.ships))if(within(s))ship(s,yaw);
     }
-    for(const a of w.enemies)if(a.health>0)queue(a,()=>pawn(a,rust,false,true,clock));
+    for(const a of w.enemies)if(a.health>0&&!gone(w,a.id))queue(a,()=>pawn(a,rust,false,true,clock));
     for(const q of players(w)){
       if(q.id===p.id)continue;
       if(!q.mounted&&!site&&!sea)queue(q.horse,()=>creature(q.horse,true));

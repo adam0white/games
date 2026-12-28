@@ -1,6 +1,7 @@
 export const SAVE_WORDS = {
   en: {
     localReadFailed: 'This browser couldn’t read your saves. Try again after closing any open game tabs.', localRetry: 'Check saves again',
+    localAlder: 'Exile · Households', localAlderExport: 'Export in Exile', localAlderOnly: 'On this device only',
     localReadOnly: 'Backup and reset unavailable', localBackupOnly: 'No reset',
     localHead: 'Saves in this browser', localEmpty: 'No game saves here yet.',
     localBackupAll: 'Back up all', localRestore: 'Restore from a file', localResetAll: 'Reset saves in this browser',
@@ -22,6 +23,7 @@ export const SAVE_WORDS = {
   },
   tr: {
     localReadFailed: 'Bu tarayıcı kayıtlarını okuyamadı. Açık oyun sekmelerini kapatıp yeniden dene.', localRetry: 'Kayıtları yeniden denetle',
+    localAlder: 'Exile · Haneler', localAlderExport: 'Exile’da dışa aktar', localAlderOnly: 'Yalnızca bu cihazda',
     localReadOnly: 'Yedekleme ve sıfırlama yok', localBackupOnly: 'Sıfırlama yok',
     localHead: 'Bu tarayıcıdaki kayıtlar', localEmpty: 'Henüz burada oyun kaydı yok.',
     localBackupAll: 'Tümünü yedekle', localRestore: 'Dosyadan geri yükle', localResetAll: 'Bu tarayıcıdaki kayıtları sıfırla',

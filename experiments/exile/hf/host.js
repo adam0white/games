@@ -1,0 +1,67 @@
+// The owner is a solo worker or the room's Durable Object. Only this module
+// links the two actor clocks. Neither run is enumerable on the public world.
+import { createWorld, restore, FULL_REVISION } from '../frontier/simulation.js';
+import { project } from '../frontier/protocol.js';
+import { attach, activity, checkpoint } from './kernel.js';
+import { ensemble } from './ensemble.js';
+import { exportRunCopy } from './engine.js';
+
+const casts = new WeakMap();
+export const FORMAT='alder-host/1';
+
+function start(w,saved){
+  if(w.version!==FULL_REVISION)throw Error('Start a new valley to play with live residents.');
+  const extra=ensemble(w,saved?.extra);
+  attach(w,saved?.post,{onCommit:extra.commit});
+  casts.set(w,extra);
+  return w;
+}
+
+export const openValley=options=>start(createWorld({...options,full:true}));
+
+export function forSeat(w,id){
+  const extra=casts.get(w);
+  if(!extra||!Object.hasOwn(w.players,id))throw Error('No such traveller.');
+  return {...project(w,id),...activity(w,id),ensemble:extra.activity(w)};
+}
+
+// A copy always pairs all clocks with a single world tick. The host may
+// store each opaque run in its own record. Reuse only within one run and
+// one generation. Host facts and pending requests are always copied anew.
+export function snapshot(w,store){
+  const extra=casts.get(w);
+  if(!extra)throw Error('This household has no resident clock.');
+  return {format:FORMAT,world:JSON.stringify(w),post:checkpoint(w,store),extra:extra.checkpoint(store)};
+}
+
+export function recentCopies(encode){
+  const memo=new WeakMap();
+  return (run,generation)=>{
+    const old=memo.get(run);
+    if(old&&old.generation===generation)return old.value;
+    const value=encode(exportRunCopy(run,{recent:true}));
+    const entry={generation,value};
+    memo.set(run,entry);
+    // Solo compression is asynchronous. Keep sharing successful snapshots
+    // but let Save retry a failed one even if the clock is still paused.
+    if(value instanceof Promise)value.catch(()=>{
+      if(memo.get(run)===entry)memo.delete(run);
+    });
+    return value;
+  };
+}
+
+// Trusted, same-owner storage only. A traveller cannot supply an opaque
+// recent history through a room packet, household file or account import.
+export function reopen(saved,load){
+  if(saved?.format!==FORMAT||!saved.post||!saved.extra)throw Error('Incomplete resident records.');
+  const w=restore(saved.world);
+  if(!load)return start(w,saved);
+  // SQLite bodies can be much larger than their compressed blocks. The
+  // host restores each group in turn, so open that group's body only as
+  // HF consumes it. Do not replace references on a retryable header.
+  const group=row=>row&&{...row,get copy(){return load(row.copy);}};
+  const {post,extra}=saved;
+  return start(w,{post:group(post),extra:{...extra,civilians:group(extra.civilians),
+    road:group(extra.road),raid:group(extra.raid)}});
+}

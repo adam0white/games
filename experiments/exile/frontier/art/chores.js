@@ -1,5 +1,6 @@
 // The residents' jobs come from the same plans that change market stock.
 // Their tools are bound to the palms, including the two ends of Ivo's net.
+import { Vector3 } from '../../../kitchen/vendor/r187/three.module.js';
 import { TAU, sat, weight, tint } from './forms.js';
 import { brass, cord, dark, leather, linen, iron, steel, wood } from './cloth.js';
 import { hand } from './gear.js';
@@ -259,6 +260,20 @@ function greeting(a,state,t) {
   }
 }
 
+const palm=new Vector3(),elbow=new Vector3();
+function carter(b,gesture){
+  // The buckle moves with the chest. Follow it while listening, then
+  // turn the palm out as the hand leaves the strap. reach is pelvis-local.
+  const rest=1-gesture;
+  palm.set(-.097,.079,.278)
+    .applyQuaternion(b.chest.quaternion).add(b.chest.position)
+    .applyQuaternion(b.spine.quaternion).add(b.spine.position);
+  elbow.set(-.32,-1,.322).applyQuaternion(b.chest.quaternion).applyQuaternion(b.spine.quaternion);
+  reach(b,-1,palm.x*rest-.255*gesture,palm.y*rest+.211*gesture,palm.z*rest+.408*gesture,
+    elbow.x*rest-.28*gesture,elbow.y*rest-gesture,elbow.z*rest-.08*gesture);
+  b['hand-1'].rotation.set(-.12*rest,-.489+1.119*rest,.65*rest);
+}
+
 export function occupation(a,state,act,t) {
   const {b,p}=a;
   b['job-1'].scale.setScalar(0);b.job1.scale.setScalar(0);
@@ -266,8 +281,9 @@ export function occupation(a,state,act,t) {
     if(state.sailing&&act==='sit')rowing(b,state,t,carryTool);
     return;
   }
-  const job=state.task||(p.role==='keeper'||p.role==='pilot'?posts[p.role]:null);
-  if(!posts[p.role]||!job||act!=='idle'&&act!=='talk')return;
+  const trade=posts[a.opts.handToolRole??p.role];
+  const job=state.task??(p.role==='keeper'||p.role==='pilot'?trade:null);
+  if(!trade||!job||act!=='idle'&&act!=='talk')return;
   const speaking=act==='talk';
   const hold=speaking?relaxedGrip:reach;
   const distant=sat(((state.distance??10)-2.21)/3.71);
@@ -280,14 +296,14 @@ export function occupation(a,state,act,t) {
   if(job==='seek'){
     b.head.rotation.y+=.264*Math.sin(t*1.84)*distant;
     reach(b,1,.194,.068,.143,1,-.072,-.417);
-  }else if(job===posts[p.role]){
+  }else if(job===trade){
     switch(job){
       case 'haul':
         if(speaking)reach(b,1,.291,.102+.019*breath,.282,.27,-1,-.95);
         else reach(b,1,.283,.228+.027*breath,.314,1,-.616,-.372);
         carryTool(b,1,.069,-.181,.021);
-        if(speaking){
-          // The free hand rests on the broad strap between gestures.
+        if(speaking&&a.voice?.phrase)carter(b,a.voice.gesture);
+        else if(speaking){
           const beat=sat(.247+.837*Math.sin(1.683*t-.56));
           const gesture=state.reduced?0:beat*beat*(3-2*beat);
           reach(b,-1,-.081-.174*gesture,.384-.173*gesture+.021*breath,

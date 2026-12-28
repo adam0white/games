@@ -5,24 +5,38 @@ import { eyeShades } from '../faces.js';
 
 const originals={
   // High left brow with a break, long nose and an off-centre smile.
-  mara:{ridge:3.2,turn:-2.1,wing:1.1,chin:1.6,angle:-.43,malar:2.5,
+  mara:{open:1.011,tilt:.00095,fold:.00012,ridge:3.2,turn:-2.1,wing:1.1,chin:1.6,angle:-.43,malar:2.5,
     arch:2.6,slope:-1.3,brow:.93,mouth:1.10,cupid:.78,slant:1.56,mark:'brow',iris:0x466d61},
   // A high cheek line and a short, upturned tip.
-  ivo:{ridge:-1.7,turn:2.8,wing:-1,chin:-1,angle:.34,malar:1.8,
+  ivo:{open:.928,tilt:-.00101,fold:-.00124,ridge:-1.7,turn:2.8,wing:-1,chin:-1,angle:.34,malar:1.8,
     arch:-1.2,slope:-1.8,brow:1.24,mouth:.92,cupid:1.44,slant:-1.1,mark:'cheek',iris:0x587b7a},
-  nell:{ridge:-2.1,turn:3.4,wing:.42,chin:1.1,angle:-.84,malar:3.1,
+  nell:{open:1.09,tilt:.00188,fold:.00023,ridge:-2.1,turn:3.4,wing:.42,chin:1.1,angle:-.84,malar:3.1,
     arch:3.4,slope:1.9,brow:.71,mouth:.89,cupid:1.26,slant:.51,mark:'mole',iris:0x697133},
   // A flattened bridge, wider alae and straight, heavy brows.
-  tam:{ridge:1.1,turn:-.7,wing:2.7,chin:2.9,angle:.94,malar:-1.1,
+  tam:{open:.879,tilt:.00031,fold:-.0017,ridge:1.1,turn:-.7,wing:2.7,chin:2.9,angle:.94,malar:-1.1,
     arch:-1.4,slope:-2.4,brow:1.38,mouth:1.12,cupid:.34,slant:-.81,mark:'brow',iris:0x507a88},
-  sefa:{ridge:1.8,turn:-2.7,wing:-.91,chin:-1.4,angle:-.26,malar:1.2,
+  sefa:{open:.991,tilt:.0021,fold:-.00089,ridge:1.8,turn:-2.7,wing:-.91,chin:-1.4,angle:-.26,malar:1.2,
     arch:1.76,slope:.4,brow:1.16,mouth:1.03,cupid:.71,slant:-1.52,mark:'lip',iris:0x77411c},
-  varric:{ridge:4.4,turn:-3.3,wing:1.3,chin:3.3,angle:.82,malar:-1.7,
+  varric:{open:.862,tilt:.00148,fold:-.00115,ridge:4.4,turn:-3.3,wing:1.3,chin:3.3,angle:.82,malar:-1.7,
     arch:-.4,slope:2.3,brow:1.19,mouth:.94,cupid:.49,slant:.7,mark:'cleft',iris:0x566979},
-  oda:{ridge:3.8,turn:-3.7,wing:.4,chin:3.8,angle:-.58,malar:-3.2,
+  oda:{open:.893,tilt:-.00147,fold:-.00058,ridge:3.8,turn:-3.7,wing:.4,chin:3.8,angle:-.58,malar:-3.2,
     arch:1.76,slope:-2.9,brow:.91,mouth:1.12,cupid:.41,slant:-.58,mark:'mole',iris:0x655427},
-  ren:{ridge:-1.6,turn:1.5,wing:2,chin:-1.3,angle:-.64,malar:1.4,
+  ren:{open:.981,tilt:.00064,fold:.00087,ridge:-1.6,turn:1.5,wing:2,chin:-1.3,angle:-.64,malar:1.4,
     arch:.23,slope:.77,brow:.74,mouth:1.03,cupid:1.21,slant:1.3,mark:'cleft',iris:0x704b24}
+};
+
+// The first eight adults have individual proportions. Keep the same
+// measurements when the king becomes a brother, including after a load.
+const measurements={
+  // spacing, jaw, cheek, projection, nose width, lip width and fullness
+  mara:   [.996,.969,.985,1.025,.994,.0282,1.025],
+  ivo:    [1.02,1.036,.968,.96,.964,.031,1.086],
+  nell:   [.983,.991,1,.945,.96,.0312,1.116],
+  tam:    [1.057,1.041,.983,.992,1.094,.03,.86],
+  sefa:   [1.016,.969,1.017,1.041,1.009,.0294,1.13],
+  varric: [.96,1.019,.991,1.058,.949,.029,.874],
+  oda:    [1.04,1.06,1.011,1.071,.973,.0258,.844],
+  ren:    [1.014,.917,.959,.952,1.057,.0287,1.187]
 };
 
 export function likeness(p){
@@ -34,10 +48,24 @@ export function likeness(p){
     brow:.73+rand()*.46,mouth:.921+rand()*.167,cupid:.61+rand()*.69,slant:rand()*1.83-.96,
     mark:['','', 'mole','cleft','lip','cheek','',''][Math.floor(rand()*8)],iris:p.iris
   };
+  if(p.role!=='hero'&&Object.hasOwn(measurements,id)){
+    [p.eyes,p.jaw,p.cheek,p.nose,p.noseWidth,p.lipWidth,p.lipHeight]=measurements[id];
+  }else{
+    p.cheek=.986+.48*(p.cheek-1);
+    p.jaw=1+.726*(p.jaw-1);
+  }
   if(p.role==='hero'&&p.seat)fit(p,shape);
   p.likeness=shape;
   p.iris=shape.iris;
-  p.lipWidth*=shape.mouth;
+  p.lipWidth*=shape.mouth*1.174;
+  p.lipHeight*=.936;
+  p.chin-=.00274;
+  p.cheek*=.983;
+  p.jaw*=1.019;
+  p.noseWidth*=.943;
+  const age=Math.min(1,Math.max(0,(p.age-30)/40));
+  p.eyeHeight=(shape.open??p.profile?.open??1)*.01056*
+    ((p.female?1:.945)-age*.105+.008*shape.arch);
 }
 
 // The head and its fitted parts are constructed from the same landmarks.

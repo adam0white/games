@@ -1,6 +1,6 @@
 import { assertSourceHistory } from './history.mjs';
 import { roomBundle } from './room-bundle.mjs';
-import { exileBundle } from './exile-bundle.mjs';
+import { exileBundle, exileAsset } from './exile-bundle.mjs';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { registry, run, head, clean } from './context.mjs';
@@ -71,11 +71,17 @@ for (const { slug, from } of experiments) {
   // Dotfiles (.gitignore) are for the repository, not for players. So are working notes (NOTES.md, HANDOFF.md) and
   // test programs: check.mjs and *-check.mjs, *.test.mjs, and test/, walks/ and check/ folders. They stay in the checkout, unpublished.
   const authoring = /(?:^|\/)(?:NOTES\.md|HANDOFF\.md|(?:[^/]+-)?check\.mjs|[^/]+\.test\.m?js|test|walks|check)$/;
-  cpSync(from, `dist/${slug}`, { recursive: true, filter: source => source !== own && !/[/\\]\.[^/\\]+$/.test(source) && !authoring.test(relative(from, source).replaceAll('\\', '/')) });
+  cpSync(from, `dist/${slug}`, { recursive: true, filter(source) {
+    const path = relative(from, source).replaceAll('\\', '/');
+    return source !== own && !/[/\\]\.[^/\\]+$/.test(source) && !authoring.test(path)
+      && (slug !== 'exile' || exileAsset(path));
+  } });
   if (slug === 'exile') {
     const { code, modules } = await exileBundle();
     writeFileSync('dist/exile/frontier/main.js', code);
-    console.log(`Exile: ${modules.length} modules in one entry, ${Buffer.byteLength(code)} bytes`);
+    const solo = await exileBundle('.', 'solo');
+    writeFileSync('dist/exile/hf/solo.js', solo.code);
+    console.log(`Exile: ${modules.length} view modules, ${solo.modules.length} household modules, ${Buffer.byteLength(code)} + ${Buffer.byteLength(solo.code)} bytes`);
   }
   // A page that met two releases at once reloads itself, once (experiments/kit/fresh.js).
   for (const entry of readdirSync(`dist/${slug}`, { recursive: true, withFileTypes: true })) {

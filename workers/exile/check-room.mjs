@@ -11,7 +11,7 @@ import { distance, siteAt } from '../../experiments/exile/frontier/valley.js';
 import { atSea } from '../../experiments/exile/frontier/tidewater.js';
 import { dialogue } from '../../experiments/exile/frontier/story/index.js';
 
-export async function checkRooms(url,{restart,sail=false,party=false}={}){
+export async function checkRooms(url,{restart,sail=false,party=false,roadNights=0}={}){
   const origin=new URL(url).origin;
   const api=origin+'/exile-api/';
   const clients=[];
@@ -26,38 +26,155 @@ export async function checkRooms(url,{restart,sail=false,party=false}={}){
     assert.match(data.selector,/^valley-[A-Z0-9]{12}$/);
     return {id:data.id,code:data.code,selector:data.selector,cookie:set?.split(';')[0]||cookie};
   }
-  async function until(fn,why){
-    for(let n=0;n<240;n++){
+  async function until(fn,why,steps=240){
+    for(let n=0;n<steps;n++){
       if(fn())return;
       await delay(35);
     }
     throw Error('No '+why);
   }
+  async function ride(all){
+    const start=performance.now(),initial=all.map(c=>({x:c.self.x,z:c.self.z,tick:c.w.tick,bytes:c.bytes}));
+    for(const c of all){c.dist=0;c.intervals=[];c.lastFrame=start;}
+    // Each traveller follows a different loop around camp. All stay within
+    // a shelter so the party can vote immediately afterwards.
+    const beats=160;
+    for(let n=0;n<beats;n++){
+      for(const [i,c] of all.entries()){
+        const angle=(n%32)*Math.PI/16+i;
+        c.send({type:'move',input:{x:Math.sin(angle),z:Math.cos(angle),yaw:angle}});
+        c.dist=Math.max(c.dist,Math.hypot(c.self.x-initial[i].x,c.self.z-initial[i].z));
+      }
+      await delay(Math.max(5,start+50*(n+1)-performance.now()));
+    }
+    const end=performance.now(),elapsed=end-start;
+    const intervals=all.flatMap(c=>c.intervals).sort((a,b)=>a-b);
+    const p=n=>Math.round(intervals[Math.floor((intervals.length-1)*n)]);
+    const kb=all.map((c,i)=>(c.bytes-initial[i].bytes)/elapsed);
+    console.log('Road sample',Math.round(elapsed)+' ms',p(.5)+' / '+p(.95)+' / '+p(1)+' ms frame intervals',
+      Math.max(...kb).toFixed(1)+' kB/s highest seat',all[0].w.tick-initial[0].tick,'ticks');
+    for(const [i,c] of all.entries()){
+      assert.ok(!c.error&&c.self.online&&c.dist>1&&c.intervals.length>=52,'active stream for every seat');
+      assert.ok(c.w.tick-initial[i].tick>=beats*.8,'room clock remains near real time');
+      c.send({type:'move',input:{}});
+    }
+    await delay(350);
+  }
+  async function night(all,buyer){
+    const lead=all[0],total=roadNights||1,cast=roadNights?13:7;
+    for(const {w} of all){
+      assert.equal(w.version,10);
+      assert.equal(Object.keys(w.postTraffic).length,8);
+      assert.equal(Object.keys(w.ensemble).length,cast);
+      assert.equal(w.carriers.length,6);
+      assert.doesNotMatch(JSON.stringify(w),/alder-people|alder-ensemble|run-copy|"requests"|"digest"/);
+    }
+    if(roadNights)await ride(all);
+    const elapsed=[];
+    for(let day=1;day<=total;day++){
+      for(const c of all){c.nights=[];c.days=[];}
+      const dawn=lead.w.dayLength*day;
+      const rest={kind:'rest'};
+      for(const c of all.slice(1))assert.ok((await c.act(rest)).ok);
+      await until(()=>all.every(c=>Object.values(c.w.players).filter(p=>p.sleepUntil>c.w.tick).length===5),'all rest votes');
+      const start=Date.now(),from=lead.w.tick;
+      const completed=lead.act(rest);
+      await until(()=>all.every(c=>c.nights.length),'shared night progress');
+      // A state request during the yield must not expose an uncommitted dawn.
+      buyer.send({type:'sync'});
+      // A tab hides and returns while the same night is pending. Its
+      // wake pulse must follow its pause. No reconnect should be needed.
+      const visitor=all.at(-1),snapshots=visitor.worlds;
+      visitor.send({type:'pause'});
+      visitor.send({type:'pulse'});
+      assert.ok((await completed).ok);
+      await until(()=>visitor.worlds>snapshots&&visitor.self.online,'the returning seat after a night');
+      await until(()=>all.every(c=>c.w.day===day+1),'one completed dawn for all travellers');
+      elapsed.push(Date.now()-start);
+      if(day%16===0)console.log('Reached day',day+1,'after',day,'night votes per seat. Last night',elapsed.at(-1),'ms.');
+      for(const c of all){
+        assert.ok(c.days.every(([d,t])=>d===day?t<=from+20:d===day+1&&t>=dawn),'an unfinished night was published');
+        assert.ok(c.nights.every((n,i)=>n>=0&&n<100&&(!i||n>=c.nights[i-1])));
+        assert.equal(c.self.sleepUntil,0);
+        assert.equal(c.self.bag.coin,c===lead?22:c===buyer?8:15);
+        assert.ok(Object.values(c.w.ensemble).every(q=>!('body' in q)&&!('h' in q)));
+      }
+    }
+    const inventory=c=>({bag:c.self.bag,gear:c.self.gear,opening:c.self.story.opening});
+    const packs=new Map(all.map(c=>[c.id,structuredClone(inventory(c))]));
+    for(const c of all)c.send({type:'pause'});
+    const when=lead.w.tick;
+    await delay(1200);
+    lead.send({type:'pulse'});
+    await until(()=>lead.w.tick>when,'first returning player');
+    assert.ok(lead.w.tick-when<10,'empty valley advanced in real time');
+    lead.send({type:'pause'});
+    await delay(420);
+    const before=lead.w.tick;
+    await restart();
+    const start=performance.now();
+    const again=await session(lead.guest);
+    const cold=performance.now()-start;
+    assert.equal(again.w.day,total+1);
+    assert.ok(again.w.tick>=before&&again.w.tick-before<10,'restart must resume the frozen day');
+    assert.equal(again.self.bag.coin,22);
+    assert.equal(again.w.carriers.length,6);
+    assert.equal(Object.keys(again.w.ensemble).length,cast);
+    assert.equal(Object.values(again.w.players).filter(p=>p.online).length,1);
+    const joined=await session(buyer.guest);
+    assert.equal(joined.self.bag.coin,8);
+    await until(()=>again.w.players[joined.id].online,'companions reunited after a full night');
+    for(const c of [again,joined])assert.deepEqual(inventory(c),packs.get(c.id),'settled inventory after a cold restart');
+    if(total>=16){
+      const others=await Promise.all(all.filter(c=>c!==lead&&c!==buyer).map(c=>session(c.guest)));
+      const returned=[again,joined,...others];
+      await until(()=>returned.every(c=>Object.values(c.w.players).filter(p=>p.online).length===6),'six seats back after a year');
+      for(const c of returned){
+        assert.equal(c.w.day,total+1);
+        assert.deepEqual(inventory(c),packs.get(c.id),'a year-old household was restored to its owner');
+        assert.equal(Object.values(c.w.players).filter(q=>q.bag).length,1,'only the returning traveller can inspect the pack');
+      }
+      console.log('Cold restart after',total,'days. First world',Math.round(cold),'ms. Six seats',Math.round(performance.now()-start),'ms.');
+      await ride(returned);
+      for(const c of others)c.socket.close();
+    }
+    console.log('PASS '+(14+cast)+' live HF residents · 6 votes · '+elapsed.join(', ')+' ms to dawn · frozen return · unclean restart');
+    return [again,joined];
+  }
   async function session(guest){
     const socket=new WebSocket(api.replace(/^http/,'ws')+'play',{protocols:[await newLabel(guest.selector)],headers:{Origin:origin,Cookie:guest.cookie}});
-    const c={socket,guest,acks:{},seq:0,id:guest.id};
+    const c={socket,guest,acks:{},seq:0,id:guest.id,nights:[],days:[],worlds:0};
     clients.push(c);
     const receive=receiver();
     socket.onmessage=event=>{
       c.bytes=(c.bytes||0)+Buffer.byteLength(event.data);
       const msg=JSON.parse(event.data);
+      if(c.intervals&&['frame','state'].includes(msg.type)){
+        const now=performance.now();
+        c.intervals.push(now-c.lastFrame);c.lastFrame=now;
+      }
       if(msg.type==='world'||msg.type==='state'){
+        if(msg.type==='world')c.worlds++;
         if(msg.type==='state'&&msg.world)c.full=(c.full||0)+1;
         c.w=receive(msg);assert.ok(c.w,'continuous state stream');c.self=c.w.players[c.id];c.states=(c.states||0)+1;
+        c.days.push([c.w.day,c.w.tick]);
       }else if(msg.type==='frame'){
         assert.equal(receive(msg),c.w);c.frames=(c.frames||0)+1;
-      }else if(msg.type==='ack')c.acks[msg.seq]=msg.result;
+      }else if(msg.type==='night')c.nights.push(msg.percent);
+      else if(msg.type==='ack')c.acks[msg.seq]=msg.result;
       else if(msg.type==='sequence')c.expected=msg.seq;
     };
     socket.onerror=()=>{c.error=true;};
+    socket.onclose=e=>{c.closed=e.code;};
     c.send=value=>socket.send(JSON.stringify(value));
     c.act=async action=>{
       const seq=++c.seq;c.send({type:'act',seq,action});
-      await until(()=>c.acks[seq],'acknowledgement for '+action.kind);
+      await until(()=>c.acks[seq],'acknowledgement for '+action.kind,action.kind==='rest'?1080:240);
       return c.acks[seq];
     };
     await until(()=>c.w||c.error,'first state');
-    assert.ok(!c.error&&c.self?.online,'Room socket did not reach the world');
+    assert.ok(!c.error&&c.self?.online,'Room socket did not reach the world for '+c.id+
+      ' (socket '+socket.readyState+', received '+(c.states||0)+' states, close '+(c.closed??'pending')+')');
     return c;
   }
   try{
@@ -119,7 +236,7 @@ export async function checkRooms(url,{restart,sail=false,party=false}={}){
     assert.equal(returned.self.bag.grain,grain+4);assert.equal(returned.self.bag.coin,17);
     assert.equal(returned.self.story.opening,'grain');assert.equal(returned.w.offers.length,0);
     assert.equal(returned.w.players[member.id].online,false);
-    const second=await request('new',{seed:138,difficulty:'hearth'},again.cookie);
+    const second=await request('new',{seed:138,difficulty:roadNights?'road':'hearth'},again.cookie);
     assert.notEqual(second.selector,again.selector);
     returned.socket.close();
     await until(()=>returned.socket.readyState===3,'closing first valley');
@@ -132,6 +249,7 @@ export async function checkRooms(url,{restart,sail=false,party=false}={}){
     const next=await session({...second,cookie:original.cookie});
     assert.equal(next.w.seed,138);
     assert.equal(next.self.story.opening,null);
+    let crew;
     if(party){
       assert.ok(origin.startsWith('http://127.0.0.1:'),'The capacity probe uses local test storage only.');
       const codes=Array.from({length:5},(_,i)=>({code:second.code,look:{name:6+i}}));
@@ -156,12 +274,19 @@ export async function checkRooms(url,{restart,sail=false,party=false}={}){
       const buyer=bidders[answers.findIndex(r=>r.ok)];
       assert.equal(buyer.self.bag.coin,8);assert.equal(next.self.bag.coin,22);
       assert.ok(!next.w.players[buyer.id].gear.some(g=>g.id===lot.id),'No public access to a purchased, unworn piece.');
+      if(restart){
+        first.socket.close();
+        crew=await night(all,buyer);
+      }
       for(const b of bidders)b.socket.close();
       console.log('PASS six simultaneous sessions · capacity · five buyers · one receipt · conserved crowns');
     }
     if(sail){
-      first.socket.close();
-      await cruise(next,second,member);
+      if(!crew){
+        first.socket.close();
+        crew=[next,await session(await request('enter',{code:second.code},member.cookie))];
+      }
+      await cruise(...crew);
     }
     console.log('PASS two travellers · private journal · stale choice refused · escrow exactly once · motion · pause · rejoin with saved progress · distinct valleys');
   }finally{
@@ -174,7 +299,7 @@ export async function checkRooms(url,{restart,sail=false,party=false}={}){
     const path=pathToQuay(c.w,c.self);
     let tick=c.w.tick,seen=Date.now();
     for(let n=0;n<1000;n++){
-      assert.equal(c.socket.readyState,1,'Lost the room while walking to Long Quay');
+      assert.equal(c.socket.readyState,1,'Lost the room while walking to Long Quay at tick '+c.w.tick+' (close '+c.closed+')');
       if(c.w.tick!==tick){tick=c.w.tick;seen=Date.now();}
       assert.ok(Date.now()-seen<5000,'Lost the world clock while walking to Long Quay');
       const p=c.self;
@@ -190,8 +315,8 @@ export async function checkRooms(url,{restart,sail=false,party=false}={}){
     }
     throw Error('Walk stalled at '+c.self.x.toFixed(2)+', '+c.self.z.toFixed(2)+' toward '+path[0].x.toFixed(1)+', '+path[0].z.toFixed(1)+' on tick '+c.w.tick);
   }
-  async function cruise(a,host,guest){
-    let b=await session(await request('enter',{code:host.code},guest.cookie));
+  async function cruise(a,b){
+    const host=a.guest;
     const since=Date.now();
     const act=async(c,kind,id,fields={})=>{
       const r=await c.act(id?{kind,id,...fields}:{kind});

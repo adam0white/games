@@ -18,8 +18,14 @@ try{
     localStorage.setItem('kit:music','0');
     const {cues}=await import('/exile/frontier/cues.js');
     const {createWorld}=await import('/exile/frontier/simulation.js');
+    const {OFFSETS}=await import('/exile/frontier/valley.js');
     const w=createWorld({seed:87201,difficulty:'hearth'});
     const p={id:'p1',x:-34,z:23},h={x:-28,z:23};
+    // An interior keeps birds, wind, water and the mill out of the channels.
+    const listener={id:'p1',x:OFFSETS.inn,z:0,health:100};
+    const fight={...w,difficulty:'road',enemies:[-2,2].map((x,i)=>({
+      id:'e'+i,kind:'raider',health:20,x:listener.x+x,z:0,attack:{target:listener.id,damage:i?18:7}
+    }))};
     const values={stereo:'1',sound:'1'};
     const audio=cues({get:id=>values[id]});
     document.querySelector('button').onclick=()=>{
@@ -40,12 +46,16 @@ try{
         return connect.call(this,to,...args);
       };
       const samples=new Float32Array(4096);
-      window.measure=async(yaw,stereo,sound='1')=>{
-        values.stereo=stereo;values.sound=sound;
+      window.measure=async(yaw,stereo,sound='1',at=0,warnings='1')=>{
+        values.stereo=stereo;values.sound=sound;values.warnings=warnings;
         const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
         await delay(340);
         const max=[0,0];
-        audio.hoof(w,p,h,yaw,1);
+        if(at){
+          fight.tick+=4;
+          for(const e of fight.enemies)e.attack.at=at;
+          audio.stepWorld(fight,listener,0,performance.now(),yaw);
+        }else audio.hoof(w,p,h,yaw,1);
         for(let n=0;n<16;n++){
           await delay(12);
           for(let k=0;k<2;k++){
@@ -70,4 +80,13 @@ try{
   assert.ok(left[0]>.002&&left[0]>left[1]*3);
   assert.ok(centred[0]>.002&&Math.abs(centred[0]-centred[1])<1e-6);
   assert.deepEqual(muted,[0,0]);
+  const [urgent,repeat,disabled,turned]=await page.evaluate(async()=>[
+    await window.measure(0,'1','1',15),await window.measure(0,'1','1',15),
+    await window.measure(0,'1','1',24,'0'),await window.measure(Math.PI,'1','1',24)
+  ]);
+  console.log(JSON.stringify({engine,urgent,repeat,disabled,turned}));
+  assert.ok(urgent[1]>.002&&urgent[1]>urgent[0]*3,'the heavier strike comes from the right');
+  assert.deepEqual(repeat,[0,0]);
+  assert.deepEqual(disabled,[0,0]);
+  assert.ok(turned[0]>.002&&turned[0]>turned[1]*3,'a later strike after turning around');
 }finally{await browser.close();}

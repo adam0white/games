@@ -113,3 +113,121 @@ test('older exports without build tags retain the right metrics and camera setti
   assert.match(convoy.settings, /camera.*mouse.*fixed/);
   assert.match(r.text, /camera.*mouse.*fixed/);
 });
+
+test('Exile measures visible reading across a long absence and duplicate parts, never treats absence as play', () => {
+  const screen = (t, page) => ({ type: 'screen', t, data: { page, caption: 'SECRET' } });
+  const first = record('read', '1.1.0', {
+    part: 0, trace: [[-6, 'show'], [3200, 'hide']], outcome: null,
+    events: [screen(200, 'pause'), screen(2400, 'market')],
+  });
+  const final = record('read', '1.1.0', {
+    part: 1, final: true, parts: 2, start: { screens: 1, mode: 'solo' },
+    trace: [[51200, 'show'], [52100, 'err', 'SECRET']],
+    events: [screen(52000, 'field'), screen(54000, 'market'), screen(54010, 'market'),
+      { type: 'refused', t: 55100, data: { kind: 'deal', player: 'SECRET' } },
+      { type: 'step', t: 55500, data: { step: 'pin', destination: 'SECRET' } },
+      { type: 'step', t: 55600, data: { step: 'SECRET' } },
+      { type: 'refused', t: 55650, data: { kind: 'constructor' } },
+      screen(55700, 'SECRET'), screen(58000, 'field')],
+  });
+  const r = report([final, first, first]);
+  assert.equal(r.rows.length, 1);
+  const [row] = r.rows;
+  assert.equal(row.minutes, 1);
+  assert.equal(row.visibleMinutes, 0.2);
+  assert.equal(row.menuMinutes, 0.1);
+  assert.equal(row.visits, 3);
+  assert.equal(row.refused, 1);
+  assert.equal(row.errors, 1);
+  for (const s of [r.text, r.page]) {
+    assert.match(s, /market\s+1\s+2\s+1\s+1\s+2\s+1\s+6\b/);
+    assert.match(s, /deal\s+1\s+1\b/);
+  }
+  assert.doesNotMatch(r.all, /SECRET|abcdef|constructor/);
+  const missing = report([final]);
+  assert.equal(missing.rows[0].visibleMinutes, '');
+  assert.equal(missing.rows[0].menuMinutes, '');
+  const truncated = report([first,{ ...final, data: {...final.data, truncated: true}}]);
+  assert.equal(truncated.rows[0].visibleMinutes, '');
+  assert.equal(truncated.rows[0].menuMinutes, '');
+  const reversed = report([first,{ ...final, data: {...final.data, trace: [[2, 'show']]}}]);
+  assert.equal(reversed.rows[0].visibleMinutes, '');
+  const old = report([record('old', '1.0.0', { trace: [[12000,'hide']] })]);
+  assert.equal(old.rows[0].visibleMinutes, 0.2);
+  assert.equal(old.rows[0].visits, '');
+  assert.equal(old.rows[0].menuMinutes, '');
+  assert.equal(old.rows[0].refused, '');
+});
+
+test('screen and outcome reporting rejects raw control labels and never emits outside a run', async () => {
+  const { playSignals } = await import('../experiments/exile/frontier/signals.js');
+  const events = [];
+  const obs = playSignals({event:(type,data) => events.push([type,data])});
+  obs.screen('pause'); obs.took('study', true);
+  obs.begin();
+  obs.screen(null); obs.screen('talk'); obs.screen('talk');
+  obs.screen('SECRET'); obs.mark('sell item SECRET'); obs.took('SECRET', true);
+  obs.took('constructor', false); obs.took('toString', true); obs.took(['deal'], true);
+  obs.took('choice', true); obs.took('contract', false); obs.took('contract', false);
+  obs.screen('skills'); obs.mark('skillVisit'); obs.took('study', true); obs.screen(null); obs.end();
+  obs.screen('party'); obs.mark('skillHint'); obs.took('contract', false);
+  assert.deepEqual(events, [
+    ['screen',{page:'talk'}],['action',{kind:'choice'}],['refused',{kind:'contract'}],
+    ['screen',{page:'skills'}], ['step',{step:'skillVisit'}],['action',{kind:'study'}], ['screen',{page:'field'}]
+  ]);
+  obs.begin(); obs.took('contract', false);
+  assert.equal(events.length, 8);
+  obs.took('provision',true);
+  obs.took('provision SECRET',false);
+  obs.took({kind:'provision',key:'SECRET',site:'SECRET'},true);
+  assert.deepEqual(events.slice(8), [['action',{kind:'provision'}]]);
+});
+
+test('version two records stay in Alder, including a partial run with no starting state',()=>{
+  const {rows,all}=report([
+    record('partial','2.0.0',{part:0,outcome:null}),
+    record('return','2.0.0',{start:{renderer:'three'},summary:{renderer:'unity'}}),
+    record('denied','2.0.1',{start:{renderer:'SECRET'},summary:{renderer:'SECRET'}})
+  ]);
+  assert.equal(rows.length,3);
+  assert.ok(rows.every(r=>r.edition==='Alder Valley'));
+  assert.deepEqual(rows.map(r=>r.build).sort(),['2.0.0','2.0.0','2.0.1']);
+  assert.equal(rows.find(r=>r.firstRenderer==='three').lastRenderer,'unity');
+  assert.doesNotMatch(all,/SECRET/);
+});
+
+test('a renderer change records one fixed label and never the graphics exception',async()=>{
+  const {playSignals}=await import('../experiments/exile/frontier/signals.js');
+  const events=[],s=playSignals({event:(type,data)=>events.push([type,data])});
+  const web={engine:'three'},unity={engine:'unity'},lost={engine:'three',unity:{reason:'SECRET'}};
+  s.picture(unity);s.begin(web);
+  for(const view of [unity,unity,lost,lost,{atlas:true},{atlas:true}])s.picture(view);
+  s.end();s.picture(unity);
+  assert.deepEqual(events,[
+    ['step',{step:'unityReady'}],['step',{step:'unityUnavailable'}],['step',{step:'mapFallback'}],
+  ]);
+});
+
+test('renderer timings keep complete, stable, visible field intervals separate from interactions',()=>{
+  const start={mode:'party',renderer:'three',screens:1};
+  const samples=[10000,20000,30000,40000,50000,60000].map((t,i)=>[t,'fps',15+i,23+i,50+i,540]);
+  samples.splice(4,0,[42000,'hide'],[48000,'show']);
+  const events=[
+    {type:'screen',t:10300,data:{page:'market'}},
+    {type:'step',t:10600,data:{step:'unityReady'}},
+    {type:'screen',t:11200,data:{page:'field'}},
+    {type:'step',t:31600,data:{step:'mapFallback'}},
+  ];
+  const data={start,summary:{renderer:'map'},trace:samples,events};
+  const r=report([record('field','2.0.0',data),record('dropped','2.0.0',{...data,truncated:true})]);
+  for(const s of [r.text,r.page]){
+    assert.match(s,/market\s+2\s+2\s+0\s+0\s+1\s+1/);
+    assert.match(s,/party\s+three\s+1\s+1\s+15\s+23\s+50/);
+    assert.match(s,/party\s+unity\s+1\s+1\s+17\s+25\s+52/);
+    assert.match(s,/party\s+map\s+1\s+1\s+20\s+28\s+55/);
+  }
+  const bad=report([record('damaged','2.0.0',{start,trace:[
+    [10000,'fps',21,18,90,300],[20000,'fps',1,1,'SECRET',15],[30000,'fps',4,7,89,-200],
+  ]})]);
+  assert.doesNotMatch(bad.all,/SECRET|Stable field intervals/);
+});

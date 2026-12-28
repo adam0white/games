@@ -36,6 +36,14 @@ try{
   };
   const press=(id,v)=>click('button[data-do="'+id+'"]'+(v?'[data-value="'+v+'"]':''));
   const pageUrl=origin+'/exile/?debug=1&labRunSource=agent';
+  // A fresh seed creates a second renderer. The first HUD draw runs before
+  // the new map's frame(), and may already try to project a raised marker.
+  await page.goto(pageUrl+'&atlas=1');
+  await press('new');await press('title','world');await press('difficulty','hearth');
+  await page.locator('#seed').fill('11');await press('begin');
+  assert.deepEqual(errors,[]);
+  await page.locator('#hud [data-do=use]').filter({hasText:'Mara'}).waitFor();
+  assert.equal(await page.evaluate(()=>__exile.w.seed),11);
   await page.goto(pageUrl);
   await press('new');
   assert(await page.evaluate(()=>window.rejected&&window.__exile.view.atlas));
@@ -62,6 +70,18 @@ try{
     const c=document.getElementById('scene').getContext('2d');
     const options={yaw:.1,pitch:.18,mode:'follow',zoom:1};
     const people=structuredClone(w);
+    // The same frame must lose both the pawn and the portrait, even if a
+    // conversation still names its previous speaker during a room update.
+    const frame=(world,speaker)=>{
+      view.frame(world,world.players[p.id],{...options,speaker});
+      return new Uint32Array(c.getImageData(0,0,c.canvas.width,c.canvas.height).data.buffer);
+    };
+    const changed=(a,b)=>a.some((pixel,i)=>pixel!==b[i]);
+    const closed={...people,deceased:['mara']};
+    const living=frame(people),speaking=frame(people,'mara');
+    const empty=frame(closed),stale=frame(closed,'mara');
+    if(!changed(living,empty)||!changed(living,speaking)||changed(empty,stale))
+      throw Error('Atlas did not remove the closed post and its portrait');
     const rows={};
     const render=(label,where)=>{
       const q=people.players[p.id];Object.assign(q,{x:where.x,z:where.z});
@@ -103,7 +123,7 @@ try{
   assert.ok(Math.min(...Object.values(spots))>25,'empty map '+JSON.stringify(spots));
   await press('exit');
   await page.locator('#startPanel [data-do=continue]').first().waitFor();
-  await page.goto(pageUrl+'&gpu=on');
+  await page.goto(pageUrl+'&gpu=on&renderer=three');
   await press('continue');
   await page.locator('#objective').filter({hasText:'The last sowing'}).waitFor();
   await page.waitForFunction(()=>__exile.view.renderer?.info.render.triangles>500);
@@ -112,6 +132,26 @@ try{
     return [Math.hypot(p.x-x,p.z-z)>1.9,p.story.opening,view.actors.get(p.id).visible,view.camera.position.distanceTo(view.actors.get(p.id).position)<7];
   },start);
   assert.deepEqual(resumed,[true,'grain',true,true]);
+  await page.evaluate(async()=>{
+    const {view,w,p,quality}=window.__exile;
+    const {residentSpot,caravanAt}=await import('/exile/frontier/economy.js');
+    const {carrierSpot,marker}=await import('/exile/frontier/wayfarers.js');
+    const carrier=w.carriers[0];
+    for(const [id,point] of [['mara',residentSpot(w,'mara')],[marker(carrier.trade),carrierSpot(w,carrier)],
+        ['lev',residentSpot(w,'lev')],['drover',caravanAt(w)]]){
+      const world=structuredClone(w),q=world.players[p.id],actor=id==='drover'?'caravan':id;
+      Object.assign(q,{x:point.x-2,z:point.z+2});
+      const options={quality,speaker:id,talkFrame:'close',line:'Hello',paused:true};
+      view.reset();view.frame(world,q,options);
+      if(!view.actors.get(actor)?.visible)throw Error('Missing living '+id);
+      if(id==='lev'||id==='drover')world.ensemble[id]={...world.ensemble[id],deceased:true};
+      else world.deceased=[id];
+      view.frame(world,q,options);
+      if(view.actors.get(actor)?.visible||view.talking||view.camera.userData.speakerDistance)
+        throw Error('The view still shows '+id+' after a confirmed loss');
+    }
+    view.reset();view.frame(w,p,{quality});
+  });
   assert.deepEqual(errors,[]);
   console.log(engine,'PASS no WebGL, movement, 11 map scenes and a return to 3D with the same decision and position',spots);
 }finally{await browser.close();}

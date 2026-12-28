@@ -16,7 +16,7 @@ import { pathToQuay } from '../workers/exile/path-to-quay.mjs';
 function party(t) {
   const w = createWorld({ seed: 4, difficulty: 'hearth' });
   const a = addPlayer(w, 'p1'), b = addPlayer(w, 'p2');
-  const original = globalThis.document, pane = { dataset: {}, querySelector: () => ({ scrollTop: 0 }) };
+  const original = globalThis.document, pane = { dataset: {}, querySelectorAll: () => [], querySelector: () => ({ scrollTop: 0 }) };
   globalThis.document = { getElementById: () => pane };
   t.after(() => {
     if (original) globalThis.document = original;

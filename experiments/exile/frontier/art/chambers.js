@@ -129,7 +129,42 @@ function dial(ctx,a) {
   });
 }
 
+// A line over a stone drain within reach of the seated worker. The cork
+// dips during the task. The drain stays when the worker leaves.
+function eelLine(ctx,a) {
+  const x=a.atX+.56*Math.cos(a.yaw)+.36*Math.sin(a.yaw);
+  const z=a.atZ-.56*Math.sin(a.yaw)+.36*Math.cos(a.yaw);
+  const y=height(ctx.p,x,z),rise=height(ctx.p,a.atX,a.atZ)-y;
+  const {g,lit}=ctx.cell(x,z);
+  g.place(x,y,z,a.yaw,()=>{
+    g.loft(shadow,[[-.14,.275,.275],[.128,.304,.304]],10);
+    g.loft(0x1d636d,[[.128,.249,.249],[.137,.247,.247]],10);
+    for(let k=0;k<10;k++){
+      const t=k*TAU/10;
+      g.place(.279*Math.sin(t),0,.279*Math.cos(t),t,()=>{
+        g.box(tint(stone,.8+.14*(k%3)),0,.038,0,.169,.27,.078);
+      });
+    }
+    g.beam(oak,[-.165,-.03,-.212],[-.165,.581+rise,-.212],.053,.053,6);
+    g.beam(oak,[-.214,.501+rise,-.282],[.043,.641+rise,.037],.042,.042,6,.58);
+    g.beam(cord,[-.165,.435+rise,-.212],[-.165,.501+rise,-.212],.069,.069,7);
+    g.beam(linen,[.043,.641+rise,.037],[.038,.118,.044],.009,.009,5);
+  });
+  lit.place(x,y,z,a.yaw,()=>{
+    for(const s of [-1,1])lit.beam(0x67a795,[s*.116,.143,0],[s*.093,.143,.071],.012,.011);
+  });
+  const cork=new Form();
+  cork.oval(0xce4c25,.038,.169,.044,.042,.067,.042,7,4);
+  cork.beam(linen,[.038,.173,.044],[.038,.198,.044],.087,.087,7,.891);
+  const float=ctx.add(cork,'Refuge · eel line',x,y,z,a.yaw);
+  ctx.update((t,active,px,pz,reduced)=>{
+    float.visible=!active.worker;
+    float.position.y=y+(reduced||active.workerPose!=='fish'?0:.019*Math.sin(t*6.8)-.01);
+  });
+}
+
 function patient(ctx,a) {
+  eelLine(ctx,a);
   const x=a.atX,z=a.atZ,y=height(ctx.p,x,z);
   const {g}=ctx.cell(x,z);
   const worker=person(ctx.p.site==='mine'?
@@ -141,7 +176,7 @@ function patient(ctx,a) {
   ctx.group.add(worker);
   g.place(x,y,z,a.yaw,()=>{
     g.oval(0x75554c,0,-.019,0,.502,.11,.571,9,4);
-    pick(g,.274,.055,-.36,.8);
+    pick(g,.542,.055,-.35,.46);
     g.beam(oak,[-.396,-.216,.094],[-.428,1.491,.048],.079,.074,7);
     g.box(hinge,-.462,1.461,.107,.092,.095,.483);
     g.beam(cord,[-.48,1.478,.322],[-.48,1.298,.322],.027,.031,6);
@@ -152,6 +187,9 @@ function patient(ctx,a) {
     worker.visible=!active[a.id]&&(px-x)**2+(pz-z)**2<26**2;
     if(!worker.visible)return;
     state.time=t;
+    state.action=active.workerPose==='sleep'?'doze':'sit';
+    state.calling=active.workerPose==='signal';
+    state.checkingLine=active.workerPose==='fish';
     animate(worker,state);
   });
 }

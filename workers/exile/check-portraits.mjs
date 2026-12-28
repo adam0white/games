@@ -28,7 +28,18 @@ try{
     const sample=document.createElement('canvas'),read=sample.getContext('2d',{willReadFrequently:true});
     sample.width=sample.height=294;
     const rows=[];
+    let drift;
     try{
+      // The first HF shift can arrive just after Talk. The speaker is
+      // already standing while the last visible assignment is still rest.
+      function eyeLine(task){
+        w.residents.mara.task=task;
+        view.frame(w,p,{speaker:'mara',line:'Seven sacks.',talkFrame:'medium',
+          quality:'full',look:'river',paused:true,reduced:true,dt:1/30});
+        const {x,y,z}=view.actors.get('mara').getObjectByName('socket').getWorldPosition(new Vector3());
+        return view.project(x,y,z).y;
+      }
+      drift=Math.abs(eyeLine('rest')-eyeLine('haul'));
       for(const look of ['river','north','ember'])for(let skin=0;skin<6;skin++){
         p.look={...p.look,style:'braid',sex:'female',face:3,hair:1,skin};
         view.reset();
@@ -46,14 +57,17 @@ try{
           nearWhite:red.filter(v=>v>250).length});
       }
     }finally{view.dispose();}
-    return rows;
+    return {rows,drift};
   });
   assert.deepEqual(errors,[]);
-  console.table(results);
-  for(const [i,row] of results.entries()){
+  const {rows,drift}=results;
+  assert.ok(drift<5,'a new shift displaced the standing speaker by '+drift.toFixed(1)+' px');
+  console.log(engine,'shift change moved the eye line by',drift.toFixed(2),'px');
+  console.table(rows);
+  for(const [i,row] of rows.entries()){
     const label=row.look+' complexion '+row.skin;
     assert.ok(row.p95<250&&row.nearWhite<100,'retain detail in highlights · '+label);
     assert.ok(row.median>68&&row.p95-row.median>3,'readable modelling · '+label);
-    if(row.skin)assert.ok(results[i-1].median>row.median+3,'distinct from previous complexion · '+label);
+    if(row.skin)assert.ok(rows[i-1].median>row.median+3,'distinct from previous complexion · '+label);
   }
 }finally{await browser.close();}

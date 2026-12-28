@@ -35,7 +35,7 @@ export function opening() {
         'The guild takes the wheels and the case. You spread the barley on the cart bed. Mara turns it by hand until it dries.', { reward: { grain: 4 }, xp: 8 }),
       option('cart', 'Save Mara’s cart', 'Keep the fee and spare boards. Ride back to camp free.',
         'The guild takes the load. You fix the broken wheel. Mara taps the seat beside her. “Going home? That’s yours.”', { reward: { coin: 3, wood: 2 }, xp: 8 }),
-      option('case', 'Keep the sealed case', 'Take the king’s order to Sefa at the toll fort.',
+      option('case', 'Keep the sealed case', 'Take the king’s order to Safiye at the toll fort.',
         'You lay the papers on the cart bed. One line in your father’s hand reads “Open the mill gate. Let the low fields take the water.”', { xp: 8 }),
     ]);
 }
@@ -116,13 +116,13 @@ export function bread(s, c) {
         'The crews swear they carried thirteen families. The keep accepts their tally.')] : []),
     ]);
   if (d.count === 'names' && !d.roll) return story('roll', 'sefa', 'Where the road ends',
-    'Take Mara’s petition to Sefa at the fort.',
+    'Take Mara’s petition to Safiye at the fort.',
     'The old form wants a chimney count. If I put down zero, tomorrow some clerk will write “vacant”. What should I put instead?',
     [
       option('wheels', 'Write “two wheels”', 'Give the carters a legal address.',
-        'Sefa sprinkles sand on the ink. The next name on the roll belongs to a boat.'),
+        'Safiye sprinkles sand on the ink. The next name on the roll belongs to a boat.'),
       option('pages', 'Give them their own book', 'Buy a travel pass for every household.',
-        'Sefa copies the list for the mill. The carters pay you for the binding.', { cost: { wood: a }, reward: { coin: 3 } }),
+        'Safiye copies the list for the mill. The carters pay you for the binding.', { cost: { wood: a }, reward: { coin: 3 } }),
     ]);
   if (d.count === 'marks' && !d.roll) return story('roll', 'tam', 'The shape of a meal',
     'Take wood, stone or iron to Tam for ration tokens.',
@@ -280,16 +280,16 @@ export function crown(s, c) {
   const d = s.decisions, a = load(c, 0), b = load(c, 2), sealed = s.opening === 'case';
   const story = (...args) => mission('crown', ...args);
   if (!d.file) return story('file', 'sefa', 'A charge in red ink',
-    sealed ? 'Show Sefa the king’s order at Toll Fort.' : 'Speak to Sefa through the grille at the toll fort.',
+    sealed ? 'Show Safiye the king’s order.' : 'Speak to Safiye through the grille.',
     'Varric swore you killed your father at the mill gate before dusk. I watched him sign the charge. Now the guards won’t let me out.' +
     (sealed ? ' Is that the king’s case?' : ' Who ordered the gate opened?'),
     [
       ...(sealed ? [option('order', 'Show the king’s order', 'Go straight to the witness at Bell Ferry.',
-        '“That’s his hand. He chose to flood the farms.” Sefa points to a second line. “Ring the bell at midnight.”', { xp: 15 })] : []),
+        '“That’s his hand. He chose to flood the farms.” Safiye points to a second line. “Ring the bell at midnight.”', { xp: 15 })] : []),
       option('key', 'Find the other key', 'Question the smith at Cinder Mine.',
-        'Sefa points to the bill for two keys in the old king’s name. “Ask Tam who took the second.”'),
+        'Safiye points to the bill for two keys in the old king’s name. “Ask Tam who took the second.”'),
       option('grain', 'Follow the grain shipment', 'Question Mara at camp.',
-        'Sefa passes a waybill through the grille. “This load left the keep before the rain. Ask the driver.”'),
+        'Safiye passes a waybill through the grille. “This load left the keep before the rain. Ask the driver.”'),
     ]);
   if (d.file === 'key' && !d.proof) return story('proof', 'tam', 'Two keys',
     'Ask Tam who carried the second key.',
@@ -334,17 +334,17 @@ export function crown(s, c) {
         'Ren signs his name beside Ivo’s. The two men agree on the hour.', { xp: 12 }),
     ]);
   if (!d.testimony) return story('testimony', 'sefa', 'Outside the grille',
-    'Free Sefa with a public petition, supplies or an escort.',
+    'Free Safiye with a public petition, supplies or an escort.',
     'He was alive at midnight. That breaks the charge. Now get me out of here. I won’t put the guards’ names in the book. They have families down there too.',
     [
       option('petition', 'Have the crews petition for her', 'Deliver the order under a public seal.',
-        'The watch captain reads the signatures. He unlocks the grille and gives Sefa her own key.', {
+        'The watch captain reads the signatures. He unlocks the grille and gives Safiye her own key.', {
           disabled: d.midnight === 'crews' || d.midnight === 'rescue' || d.proof === 'press' || s.endings.bread || s.endings.river
             ? '' : 'Finish the mill or ferry agreement for signatures.' }),
       option('bond', 'Post the clerk’s bond', 'Leave the guard a surety in coin.',
-        'Sefa walks out with her book. She stays at the fort to hear claims from the families.', { cost: { coin: 2 * b } }),
+        'Safiye walks out with her book. She stays at the fort to hear claims from the families.', { cost: { coin: 2 * b } }),
       option('pass', 'Trade for a travel pass', 'Feed the watch while a magistrate hears her case.',
-        'Sefa comes out holding a travel pass. “I’ll take my desk outside. Let them come to me.”', {
+        'Safiye comes out holding a travel pass. “I’ll take my desk outside. Let them come to me.”', {
           cost: hard(c) ? { grain: b, wood: a } : { grain: a } }),
       ...(battle(c) ? [option('escort', 'Offer an armed escort', 'The guards know your work on the road.',
         'The guard admits he saw you fight. “She can leave. Keep your people out of this yard.”', {
@@ -377,7 +377,7 @@ export function crown(s, c) {
     'Decide who answers for the flood at Stonemere Keep.',
     'The charge is struck. Your name is clear. Shall I tell the town what our father did? They saved this keep from the water. They might burn it themselves.',
     [
-      finish('assembly', 'Give the families a public hearing', 'Sefa reads the order aloud. Mara asks who will pay for the first house. Varric raises his hand.'),
+      finish('assembly', 'Give the families a public hearing', 'Safiye reads the order aloud. Mara asks who will pay for the first house. Varric raises his hand.'),
       finish('compact', 'Keep him on the throne for reparations', 'Varric turns the tolls over to the families. The two of you finish your tea in silence.', {
         reward: { coin: 4 } }),
       finish('reign', 'Accept a crown the town can recall', 'Varric takes off the crown. You swear your oath on the steps, where the whole town can hear.', {

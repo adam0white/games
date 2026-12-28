@@ -1,7 +1,9 @@
 // A resident may agree to pay for a delivery. The player can negotiate, walk
 // away, complete it in person, or break their word. The stall sets real money
 // aside on signature. Only a completed delivery counts as trade.
+import { gone, unavailable } from './absence.js';
 import { speak, negotiationAt, readExperience } from '../hf/residents.js';
+import { bereave } from './story/friends.js';
 import { noteMarket } from './story/inquest.js';
 import { deliveryStock, residentSpot, residentTime, response, encounter } from './economy.js';
 import { event, pass, fail } from './mechanics.js';
@@ -23,18 +25,38 @@ function record(w,p,q,result){
     event(w,'coin',p,'Agreement kept · '+q.held+' crowns',p.id);
   }else if(signed(q)){
     w.market[q.site].coin+=q.held;
+    if(result==='interrupted'){
+      event(w,'talk',p,q.name+' was still resting at dawn. Agreement cancelled. No trust lost.',p.id);
+      return;
+    }
     const broken=result==='late';
     encounter(w,p,q.npc,broken?-.82:-.22);
     event(w,'talk',p,q.name+(broken?' waited until dawn. Your delivery never came.':' will ask someone else.'),p.id);
   }
 }
+// A household cannot owe a delivery to a closed post. Release escrow
+// once at the committed boundary without a breach or relationship change.
+export function closePost(w,id){
+  for(const p of Object.values(w.players)){
+    bereave(p.story,id,w.day);
+    const q=p.pact;
+    if(q?.npc!==id)continue;
+    if(q.held)w.market[q.site].coin+=q.held;
+    p.lastPact={who:q.name,day:w.day,kind:'closed',key:q.key,units:q.units,amount:q.held};
+    p.pact=null;
+  }
+}
 export function expirePacts(w){
   for(const p of Object.values(w.players)){
     const q=p.pact;
-    if(q&&q.due<=w.day)record(w,p,q,signed(q)?'late':'unsigned');
+    if(!q||q.due>w.day)continue;
+    // Only a confirmed pause excuses a missed handoff. Sleep, travel and
+    // the player's own absence do not close the post.
+    record(w,p,q,!signed(q)?'unsigned':unavailable(w,q.npc)?'interrupted':'late');
   }
 }
 export function openWork(w,p,npc) {
+  if(gone(w,npc))return null;
   const r=response(w,p,npc);
   if(!r||p.pact||p.orders.includes(closed(npc,w.day))||w.trial)return null;
   const place=w.market[r.site],stock=place[r.need];
@@ -53,6 +75,7 @@ export function contractGoal(w,p) {
   return {site:q.site,point:residentSpot(w,q.npc),title:q.name+' · '+(q.held||q.wage)+' crowns',text};
 }
 export function negotiate(w,p,a,closeEnough){
+  if(gone(w,a.npc))return fail('This post has closed.');
   const q=p.pact;
   // Withdrawal may be sent back from the journal. Nothing else is remote.
   if(q&&a.id===q.serial&&a.npc===q.npc&&a.action==='release'){
@@ -60,7 +83,8 @@ export function negotiate(w,p,a,closeEnough){
       q.log=speak(q.log,p.id,w.tick,'decline',{kind:'refuse',offer:offered(q).id});
     }
     record(w,p,q,signed(q)?'withdrawn':'unsigned');
-    return pass(signed(q)?'The purse goes back. You gave notice in time.':'You pass the work to another traveller.');
+    return pass(signed(q)?'The purse goes back. You gave notice in time.':'You pass the work to another traveller.',
+      {receipt:true,title:signed(q)?'Notice given':'Offer declined'});
   }
   if(!closeEnough||w.trial)return fail('Speak to the resident in person outside a challenge.');
   if(a.action==='read'){
@@ -92,7 +116,8 @@ export function negotiate(w,p,a,closeEnough){
     }
     p.bag[q.key]-=q.units;p.bag.coin=payment;
     record(w,p,q,'kept');
-    return pass(q.name+' takes the '+GOODS[q.key].name.toLowerCase()+'. You receive '+q.held+' crowns.');
+    return pass(q.name+' takes the '+GOODS[q.key].name.toLowerCase()+'. You receive '+q.held+' crowns.',
+      {receipt:true,title:'Delivery received'});
   }
   if(signed(q)||!['sign','raise'].includes(a.action))return fail('Read the current offer.');
   const higher=a.action==='raise',price=higher?q.raise:q.wage;

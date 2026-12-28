@@ -43,11 +43,14 @@ const cleave=[
   [-.112,.412,.788,.071,.055,.239,.611,.223,.199,.097],
   [-.053,-.046,.491,.831,.31,.127,.682,.389,.212,.133],
 ];
+// Send the point toward the centre line from outside the elbow. A long
+// shaft needs room behind the hand throughout wind-up and recovery.
+export const pole = new Set(['staff','spear','rod']);
 const thrust=[
-  [-.339,-.013,.152,.226,-.164,.09,0,.04,0,.016],
+  [-.363,.038,.263,.119,-.095,.024,0,.04,0,.016],
   [-.449,.245,-.223,1.337,.222,.104,-.924,-.035,-.063,.141],
-  [-.175,.352,.888,1.513,.068,.043,.745,.218,.267,.124],
-  [-.155,.291,.635,1.692,.025,.113,.723,.198,.236,.127],
+  [-.346,.305,.878,1.405,.197,.031,.745,.218,.267,.124],
+  [-.362,.353,.739,1.289,.221,.015,.723,.198,.236,.127],
 ];
 const jab=[
   guard,
@@ -68,7 +71,8 @@ function ease(t){return t*t*(3-2*t);}
 // blade moving at full speed when it crosses the target.
 export function stroke(out,weapon,combo,phase,work,returning=false,brand=false) {
   const heavy=work||weapon==='hammer'||weapon==='pick'||weapon==='maul';
-  const path=brand?pitch:returning?backhand:heavy?hew:weapon==='spear'?thrust:weapon==='dagger'&&combo!==2?jab:
+  const path=brand?pitch:heavy?hew:pole.has(weapon)?thrust:returning?backhand:
+    weapon==='dagger'&&combo!==2?jab:
     combo===2?returnCut:combo===3||weapon==='axe'?cleave:cut;
   let a=0,b=0,c=0;
   if(phase<.237){

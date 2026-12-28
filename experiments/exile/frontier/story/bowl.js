@@ -119,7 +119,7 @@ function lead(s, b) {
     case 'petition': return ['home', 'A cook asks for a hearing. Look for the Fifteenth Bowl at your household chest.'];
     case 'shelf': return ['home', 'The papers are safe. Take them out of the household chest whenever you want.'];
     case 'book': return [b.writer, 'Ask ' + person(s, b.writer).name + ' for the relief book kept by ' + author(s, b) + '.'];
-    case 'cross': return [null, 'Take the packet at Long Quay. At ' + station(b).island + ', follow the path to the station. Copy the three slips.'];
+    case 'cross': return [null, 'Take the free ferry at Long Quay. At ' + station(b).island + ', follow the path to the station. Copy the three slips.'];
     case 'match': return ['sefa', 'Compare the slips at the toll fort. The household book shows ' + label(b) + '.'];
     case 'permission': return ['sefa', 'Agree with the clerk how to record the watch. The worker decides whether to sign.'];
     case 'hearing': return ['varric', 'Take the correction to the steward. Decide who pays for the next watch.'];

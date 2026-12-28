@@ -8,6 +8,7 @@ const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'pa
 const site=new URL(process.argv[2]||'http://127.0.0.1:4563');
 assert(['127.0.0.1','localhost'].includes(site.hostname));
 const versions={};
+const overnight=process.argv.includes('--overnight');
 async function check(engine,bytes){
   const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium',args:['--enable-gpu','--enable-webgl']}:{});
   try{
@@ -16,7 +17,7 @@ async function check(engine,bytes){
     const errors=[];
     page.setDefaultTimeout(25000);
     page.on('pageerror',e=>errors.push(e.message));
-    await page.route('**/*',r=>r.request().url().startsWith(site.origin+'/')?r.continue():r.fulfill({status:204}));
+    await page.route(/^https?:/,r=>r.request().url().startsWith(site.origin+'/')?r.continue():r.fulfill({status:204}));
     const click=async(id,value)=>page.locator('[data-do="'+id+'"]'+(value?'[data-value="'+value+'"]':'')).filter({visible:true}).first().click();
     await page.goto(site.origin+'/exile/?labRunSource=agent');
     if(!bytes){
@@ -27,10 +28,16 @@ async function check(engine,bytes){
       await click('begin');
       await page.locator('#hud [data-do=use]').filter({hasText:'Mara'}).waitFor();
       await page.keyboard.press('t');
+      await page.locator('#panel[data-page="camp"]').waitFor();
       await click('panel','market');
       await click('panel','prices');
       await click('loadRoute');
       await page.locator('#panel').waitFor({state:'hidden'});
+      if(overnight){
+        await click('panel','pause');await click('panel','camp');
+        await page.getByRole('button',{name:'Rest until dawn'}).click();
+        await page.waitForFunction(()=>document.querySelector('#panel').hidden,undefined,{timeout:60000});
+      }
     }else{
       await click('title','slots');
       const put=async file=>page.setInputFiles('#householdFile',{name:'house.json',mimeType:'application/json',buffer:file});
@@ -42,14 +49,19 @@ async function check(engine,bytes){
       await put(bytes);
       await click('adopt','1');
     }
-    await page.locator('#hud').waitFor({state:'visible'});
+    await page.locator('#hud').waitFor({state:'visible',timeout:overnight?60000:25000});
     await page.keyboard.press('Escape');
+    await page.locator('details.gameFile summary').click();
     const [receipt]=await Promise.all([page.waitForEvent('download'),click('export')]);
     const raw=await buffer(await receipt.createReadStream());
     const w=JSON.parse(JSON.parse(raw).body);
+    assert.equal(w.version,10);
+    assert.equal(w.day,overnight?2:1);
+    assert.doesNotMatch(raw.toString(),/alder-people|alder-ensemble|run-copy|"digest"/);
     assert.equal(w.seed,3);
     assert.equal(w.difficulty,'hearth');
-    assert.equal(w.players.p1.bought['camp/grain'],4);
+    if(overnight)assert.equal(w.players.p1.bought['camp/grain'],undefined);
+    else assert.equal(w.players.p1.bought['camp/grain'],4);
     assert.equal(w.players.p1.bag.coin,3);
     assert.equal(w.carriers.length,6);
     if(bytes){

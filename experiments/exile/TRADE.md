@@ -2,12 +2,12 @@
 
 ## A day of trade
 
-Open **Market → Price book** at a stall. Up to three suggestions use the current stock,
+Open **Trade → Trade routes** at a stall. Up to three suggestions use the current stock,
 purse and skill bonuses. The route may include a ford. Buying the load transfers goods to your pack, pays the source
 stall and sets a bearing. At the destination, open Market to compare the paid cost and
 the current bid. No sale happens until you accept. A route at a loss is possible.
-The goods stay in your pack if you change course. Directions and the last price comparison
-belong to the current visit. A save retains your actual goods, money and daily purchases.
+The goods stay in your pack if you change course. A save keeps your open load, its original estimate,
+partial sales and actual payments. Spending cargo on another action ends the comparison.
 
 A load holds one to six units. The stall reprices each unit in order. The entire purchase
 fails if a price changes, an item sells out, the till empties or the day changes. A sale
@@ -18,12 +18,89 @@ who already held enough can deliver and replenish. The restriction ends at dawn.
 
 Households cook a meal when food is available, maintain fires or tools and consume
 their local product. Winter, floods and construction change the amounts. Other hands
-gather from local resources. The quay contributes up to twelve crowns per stall at
-dawn until its till reaches 650. These are explicit inputs and outputs to an open
-economy. A trade transfers goods and money, with each unit appearing on the tally
+gather from local resources. Under 650 crowns the stall retains at most six crowns
+for a served breakfast and six prorated to work completed. Above that reserve it
+can pay workers up to twelve crowns for actual goods gathered. These household
+and labour budgets sit outside the tracked purses. See the [revision 9 controls](ALMANAC.md)
+for operating costs, actual kitchen deliveries and the Marsh Bell reserve. A trade transfers goods and money, with each unit appearing on the tally
 before the next. Worker decisions precede meetings. Each workshop trades its own
 stock and spends its own money. The first arrival gets the first bid, whether players
 stay up or sleep.
+
+### A trade through a reload · 2026-12-28
+
+In a 320 × 568 Chromium guest session, The road seed `974701947` offered
+three timber at Greywood Camp for 12 crowns. **Buy & mark** spent 12 of
+15 crowns and increased the pack from four timber to seven. After 17 m,
+**Menu → Save & quit**, reload and **Continue** kept the same load and the
+remaining 26 m. **Open market** at Bell Ferry offered 18. Accepting left
+21 crowns and four timber in the pack. The stall balance fell from 260 to
+242. The receipt and the balance survived reopening. The nearby conversation
+with Ivo offered work independent of this sale.
+
+A second guest run followed the compass, continued on the map after the
+automatic switch from 3D and earned the same six crowns. These runs used
+the ordinary controls. A later arrival can get a different bid. For an
+example of a delivery that depends on a bridge, see the [third winter](ALMANAC.md#three-years-on-the-revised-rules).
+
+### One sack and the price of rope · 2026-12-28
+
+On **Hearth**, seed `258`, open Map, choose Lambing Hill and use **Follow
+road**. Sprint with Shift and W. Press R to face each new marker. The
+[guest check](../../workers/exile/check-hill.mjs) reached the market before 09:00.
+Sell the starting salve and buy five barley. After Oda takes breakfast,
+**Journal → News** warns that one shift will have to stop. Keep the
+barley or use **Local stall** to sell one back for two crowns.
+
+| At 10:03 | Your crowns | Barley at stall | Flatbread at stall | Rope at stall | Cost of one rope |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Keep all five | 18 | 7 | 5 | 4 | 19 |
+| Sell one back | 20 | 6 | 5 | 7 | 16 |
+
+[Lev bakes first](hf/ENSEMBLE.md#why-taking-one-more-matters). With that
+extra barley, Dena can use two and still leave six in reserve. Her three
+coils of rope lower the price for the next buyer. Keeping the grain
+leaves you one crown short. Selling the sack lets you buy a coil and
+leave with four crowns.
+
+## Sending one item with the wagon
+
+Approach the wagon on its outward trip. Read **Send 1** for the good
+and the promised payment. The buyer sets aside the crowns when you
+hand over the item. The first shipper can earn an extra crown if the
+drover checked the lashings and the stall can afford it.
+
+Check **Journal → News** or **Market → Why prices change**. The next
+stop changes as the wagon travels. Anyone can bring a rope to King’s
+Ford before 01:00 if high water strands the wagon. If it turns back,
+your item returns to your pack when the wagon gets home. The buyer
+keeps the money. The sender’s **News** shows the actual payment or the returned item
+until the second dawn after arrival. The stall and other travellers see the route and
+public cargo. The game keeps at most one personal wagon receipt per traveller.
+The controls in `scripts/exile-prices.test.mjs` send wool in both conditions, restore
+the household, check the pack and crowns, and inspect a second traveller’s updates.
+
+## Helping with a shift
+
+In revision 10, [Dena and Lev](hf/ENSEMBLE.md) can use the same barley.
+Open **Trade → Market** at their stall. The line above the table names the
+shortage and time. **Why prices change** shows what each shift needs,
+the reserve and the last direct food withdrawal by the local worker today.
+Watch **Journal → News** for what actually arrived.
+
+If one sale would cover the shortage, the stall can offer the exact lot
+at its current bid. It checks your pack, signed goods, other tracked loads,
+the till, the remaining time and the price. Another traveller can fill the
+gap first, even at the same price. The host rejects the stale shortcut and
+leaves both purses alone. The ordinary trade table stays open. Selling
+goods never guarantees who will use them.
+
+Workers also fetch supplies in person. At the home stall, the local
+report changes from a planned collection to the goods actually carried
+back. It names the source once a delivery arrives. The stall's dawn
+report includes money from the households or wages paid to local
+hands. A travelling workshop can give a separate account of the sale,
+lodging, repairs and supper at its last stop.
 
 ## Test registered December 27
 
@@ -91,7 +168,7 @@ plus refusals after help in each setting. Require the reserve after each
 grant and identical reloaded state. A winter buyer must count the amount
 spent on barley. This experiment does not require a shop to buy back timber.
 
-## Results on the final rule
+## Results on the 27 December rule
 
 All nine 90-day settings met the registered work, trade and reload bounds.
 Each includes 720 resident-days. Across the nine settings, 3,822 were productive

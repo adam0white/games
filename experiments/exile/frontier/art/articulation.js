@@ -1,0 +1,159 @@
+import { sat, lerp, random, TAU } from './forms.js';
+const ease = t => sat(t) ** 2 * (3-2*sat(t));
+
+// Give each person a stable pace, blink interval and favoured side. The
+// rhythm follows a successor's identity even if they inherit the same role.
+function voice(p){
+  const rand=random((p.identity??p.seed)+'/voice');
+  return {pace:.873+.279*rand(),force:.82+.18*rand(),period:3.53+1.65*rand(),
+    side:Math.sign(p.likeness?.slant)||1,phase:TAU*rand()};
+}
+
+// Silent English dialogue. Encode contacts, rounded vowels, spread vowels
+// and glides once per line. This is an estimate from spelling. No recording
+// or text leaves the game. A contact must last long enough to be seen on a
+// slow device. Adjacent vowels can run together without a reset to rest.
+const readings=new Map(Object.entries({
+  a:'uh',i:'ai',ill:'ail',im:'aim',id:'aid',ive:'aiv',are:'ar',you:'yoo',your:'yor',youre:'yor',could:'kud',would:'wud',should:'shud',
+  one:'wun',ones:'wuns',once:'wuns',two:'too',to:'too',do:'doo',who:'hoo',of:'uv',off:'of',
+  some:'sum',come:'kum',son:'sun',love:'luv',brother:'bruther',other:'uther',blood:'blud',
+  water:'wawter',again:'agen',said:'sed',says:'sez',have:'hav',give:'giv',live:'liv',
+  through:'throo',enough:'enuf',rough:'ruf',cough:'kof',though:'tho',tough:'tuf',hour:'our',
+  shoes:'shooz',work:'werk',word:'werd',wore:'wor',wool:'wul',people:'peepul',build:'bild',
+  eye:'i',eyes:'iz',mine:'main',find:'faind',kind:'kaind',child:'chaild',blind:'blaind',bread:'bred',friend:'frend',head:'hed',ready:'redy',
+  laugh:'laf',half:'haf',world:'werld',bought:'bawt',brought:'brawt',knew:'noo',debt:'det',
+  here:'heer',there:'thair',where:'wair',why:'wai',my:'mai',by:'bai',we:'wee',me:'mee',be:'bee',
+}));
+function sounds(word){
+  const plain=word.replace(/['’]/g,'');
+  const text=readings.get(plain)??plain.replace(/ph/g,'f').replace(/igh/g,'ai')
+    .replace(/mb$/,'m').replace(/([aeiouy][^aeiouy])ed$/,'$1d')
+    .replace(/i([^aeiouy])e(s?)$/,'ai$1$2').replace(/([aeouy][^aeiouy])e(s?)$/,'$1$2');
+  return text.replace(/^y(?=[aeiou])/,'').match(/[bmp]+|[fv]+|[aeiouy]+|w|[^bmpfvaeiouyw]+/g)||[];
+}
+function phrasing(line,p,v){
+  const rand=random(p.seed+'/'+line);
+  const keys=[],accents=[];
+  let time=0,next=0;
+  function key(duration,open=0,lip=0,seal=0,bite=0){
+    time+=duration*v.pace;
+    keys.push({time,open,lip,seal,bite});
+  }
+  key(0);
+  key(.065+.037*rand());
+  for(const word of line.toLowerCase().match(/[a-z]+(?:['’][a-z]+)*|\d+|[.?!,;:—–…]+/g)||[]){
+    if(/^[.?!,;:—–…]/.test(word)){
+      key(.102);
+      key((/[.?!…]/.test(word)?.319:.147)+.067*rand());
+      next=time;
+      continue;
+    }
+    const pace=.882+.218*rand();
+    const units=sounds(word);
+    for(const unit of units){
+      if(/^[bmp]/.test(unit)){
+        key(.065*pace,0,0,1);
+        key(unit[0]==='m'?.104:.079,0,0,1);
+      }else if(/^[fv]/.test(unit)){
+        key(.071*pace,.123,-.52,0,1);
+        key(.078*pace,.15,-.58,0,1);
+      }else if(unit==='w'){
+        key(.079*pace,.246,.98);
+      }else if(/^[aeiouy0-9]/.test(unit)){
+        const glide=/^(ai|ou|oi)/.test(unit);
+        const round=/^(o|au)/.test(unit),spread=/^[eiy]/.test(unit)&&!glide;
+        const strong=time>=next;
+        const pressure=(strong?.929:.787)+.066*rand();
+        const open=pressure*(round?.836:spread?.635:1);
+        const lip=round?.989:spread?-.941:-.215;
+        key(.089*pace,open,lip);
+        if(strong){
+          accents.push({time,strength:.65+.35*rand()});
+          next=time+.619+.531*rand();
+        }
+        key((strong?.101:.074)*pace,open*.962,lip);
+        if(glide)key(.081*pace,open*.58,unit==='ou'?.98:-.83);
+      }else key(.064*pace,.213,-.108);
+    }
+    key(.043*pace,/^[bmp]/.test(units.at(-1))?0:.136);
+  }
+  key(.104);
+  // A nod can accompany each stressed vowel. A reach needs a longer
+  // preparation and return. Leave brief replies to the face alone.
+  const gestures=[];
+  let last=0;
+  for(const beat of accents){
+    if(beat.time-last<(beat.strength>.8?1.86:2.98))continue;
+    gestures.push(beat);
+    last=beat.time;
+  }
+  return {keys,accents,gestures};
+}
+
+// Sample absolute times so a skipped frame or a preview scrub cannot move
+// a phrase boundary. No strings are processed in the frame loop.
+function after(keys,time){
+  let lo=0,hi=keys.length;
+  while(lo<hi){
+    const mid=(lo+hi)>>>1;
+    if(keys[mid].time<=time)lo=mid+1;
+    else hi=mid;
+  }
+  return lo;
+}
+
+export function delivery(a,state){
+  const {p}=a,v=a.voice??=voice(p);
+  const {time=0,start=0,line}=state.utterance??state;
+  if(line!==v.line){
+    v.release=v.gesture||0;
+    v.line=line;
+    v.phrase=typeof line==='string'?phrasing(line,p,v):null;
+  }
+  v.open=v.lip=v.seal=v.bite=v.accent=v.nod=v.gesture=v.blink=v.x=v.y=v.turn=0;
+  v.active=false;
+  if(state.reduced)return v;
+  if(v.phrase){
+    const {keys,accents,gestures}=v.phrase,t=time-start;
+    const right=after(keys,t);
+    if(right&&right<keys.length){
+      const u=keys[right-1],w=keys[right],f=ease((t-u.time)/(w.time-u.time));
+      v.active=true;
+      v.seal=lerp(u.seal,w.seal,f);
+      v.bite=lerp(u.bite,w.bite,f);
+      v.open=v.force*lerp(u.open,w.open,f);
+      v.lip=lerp(u.lip,w.lip,f);
+    }
+    const beat=accents[after(accents,t+.237)-1];
+    if(beat){
+      const d=t-beat.time;
+      v.accent=beat.strength*ease((d+.237)/.194)*ease((.399-d)/.412);
+      v.nod=beat.strength*ease((d+.074)/.219)*ease((.414-d)/.269);
+    }
+    // Keep the position of an interrupted gesture through the first frame
+    // of the reply. After the last stroke, the hands settle to listen.
+    const stroke=gestures[after(gestures,t+.46)-1];
+    if(stroke){
+      const d=t-stroke.time;
+      v.gesture=stroke.strength*ease((d+.46)/.46)*ease((.68-d)/.605);
+    }else if(v.release)v.gesture=v.release*ease(1-t/.44);
+  }
+  // The eyes keep their own clock across lines. Vary the fixation and
+  // move the eyes first, then the head. Occasionally follow a glance
+  // with a second half blink. Always open a conversation with eyes up.
+  const cycle=Math.floor(time/v.period),phase=v.phase+cycle*2.39996;
+  const local=time-cycle*v.period;
+  const blink=local-v.period*(.563+.171*Math.sin(phase));
+  const first=1-ease((Math.abs(blink)-.018)/(blink<0?.074:.127));
+  const second=Math.cos(phase*1.47)>.774?.728*(1-ease(Math.abs(blink-.294)/.092)):0;
+  v.blink=Math.max(first,second);
+  const side=Math.cos(phase)<0?-1:1;
+  const shift=local-.318-.16*Math.sin(1.317*phase);
+  const fix=ease(shift/.083)*ease((.94-shift)/.106);
+  const glance=blink+.212,hold=.42+.14*Math.sin(phase*1.937);
+  const away=ease(glance/.087)*ease((hold-glance)/.108);
+  v.turn=side*ease((glance-.077)/.18)*ease((hold+.098-glance)/.21);
+  v.x=side*(.00107*away-.000345*fix);
+  v.y=(state.mood==='concern'?-.000764:-.00041)*away+.000132*fix;
+  return v;
+}

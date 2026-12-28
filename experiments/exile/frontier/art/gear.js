@@ -1,6 +1,7 @@
 import { tint, mix, TAU, weight } from './forms.js';
 import { brass, dark, leather, linen, iron, steel, cord, wood } from './cloth.js';
 import { punch, selected } from './insignia.js';
+import { pole } from './swing.js';
 import { cinderWeight } from './fittings.js';
 
 // A pale gull at the fork of the river. The broken chevron repeats on shields,
@@ -15,12 +16,14 @@ export function badge(g, c, at) {
 
 const gripX = .252, h = .806, z0 = .016;
 export const hand = [gripX, h, z0];
+export const hasBlade=p=>p.weapon==='sword'||p.weapon==='dagger';
+export const pommelZ=p=>p.weapon==='dagger'?-.107:p.variant==='longsword'?-.211:-.154;
 
 function blade(g,p,j) {
   const x=-gripX, dagger=p.weapon==='dagger',m=p.maker;
   const river=!dagger&&p.variant==='longsword', sabre=!dagger&&p.variant==='sabre';
   const len=dagger?.459:river?1.21:sabre?1.14:1.046;
-  const tang=river?-.211:dagger?-.107:-.154;
+  const tang=pommelZ(p);
   const half=dagger?.026:river?.049:sabre?.038:.040;
   const gilded=river||sabre, metal=p.role==='raider'?iron:brass;
   const guard=dagger?.084:river?.173:.142;
@@ -114,7 +117,7 @@ function blade(g,p,j) {
 
 function haft(g, p) {
   const x = -gripX, type = p.weapon, m=p.maker;
-  if (type === 'staff' || type === 'spear' || type === 'rod') {
+  if (pole.has(type)) {
     const size = type === 'staff' ? 1.12 : 1.38;
     const bottom=type==='staff'?.911:.744;
     g.beam(wood,[x,h-bottom+.008,z0],[x,h+size,z0],.042,.042,8,type==='rod' ? .17 : .83);
@@ -220,6 +223,29 @@ function bow(g, p, j) {
   }
 }
 
+// Each pair of leather loops shares its centreline with the weapon.
+// Allow for the axe head and its metal bindings above the upper loop.
+function harness(x,z,tilt,loops) {
+  return {x,y:.199,z,tilt,up:Math.cos(tilt),side:Math.sin(tilt),loops};
+}
+const longSling=harness(.198,-.238,.526,[-.086,.127]);
+const shortSling=harness(.224,-.216,.483,[-.145,.001]);
+export const slingFor=weapon=>weapon==='axe'?shortSling:pole.has(weapon)?longSling:null;
+
+function straps(g,{x,y,z,up,side,loops}) {
+  const at=(along,across,depth)=>[gripX+depth,h+y+up*along-side*across,z0+z+side*along+up*across];
+  for(const along of loops){
+    let edge=[at(along-.014,-.035,.092),at(along+.014,-.035,.092)];
+    for(let i=0;i<=7;i++){
+      const a=Math.PI*(i/6-.5),w=i===7?.035:.032*Math.sin(a),d=i===7?.092:x+.032*Math.cos(a);
+      const next=[at(along-.014,w,d),at(along+.014,w,d)];
+      g.face(i===3||i===4?leather:dark,[...edge,next[1],next[0]]);
+      edge=next;
+    }
+    g.detail(()=>g.oval(brass,...at(along,0,x+.034),.005,.009,.009,6,3));
+  }
+}
+
 function buckler(g,p) {
   const x=gripX+.102,y=1.005,paint=p.color,n=24,m=p.armorer;
   const black=0x242b31, pale=0xefe4c4;
@@ -312,5 +338,7 @@ export function equipment(g, p, j) {
   if (p.shield && p.weapon !== 'bow') {
     g.bind = j.shield;
     buckler(g,p);
+    const sling=slingFor(p.weapon);
+    if(sling)straps(g,sling);
   }
 }

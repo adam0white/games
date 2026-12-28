@@ -3,8 +3,8 @@
 // follow the final profile in appearance.js.
 import { count, encoded, streetCount, streetEncoded } from './facial-surface.js';
 import { hash, sat, lerp, mix, tint, weight } from './forms.js';
-import { dark } from './cloth.js';
 import { features, streetFeatures } from './features.js';
+import { carve, midface } from './midface.js';
 import { unpack, projection } from './sculpture.js';
 
 function fade(t){
@@ -17,8 +17,7 @@ function band(c,r){
 
 // The masks are independent of the actor. Compute them once for each
 // Blender surface. Use positions, rather than vertex order, at both LODs.
-function model(count,encoded){
-  const data=unpack(count,encoded);
+function model(data){
   data.relief=projection(data,q=>[q.x,q.y,q.z],1.568,.01,18,.071,1);
   for(const row of data.rows){
     const {x,y,z}=row;
@@ -54,10 +53,19 @@ function model(count,encoded){
     // Preserve a rounded vermilion border at the corners, with a small
     // dip between the two peaks of the upper lip.
     const bow=mouth*(band(x-.0075,.008)-band(x,.006)*.6);
-    const shade=1.04-.179*fade((1.631-y)/.085)-.33*orbit*(.56+.44*fade((x-.008)/.02))
+    // Larger colour fields read at conversation distance. Keep the
+    // capillary flush under both cheeks, across the bridge and ears.
+    const apple=front*band(x-.046,.04)*band(y-1.64,.028);
+    const temple=front*band(x-.071,.032)*band(y-1.673,.054);
+    const muzzle=front*band(x,.059)*band(y-1.595,.03);
+    const mandible=front*fade((1.611-y)/.037);
+    const outline=fade((x-.049)/.047);
+    const root=front*band(x-.018,.012)*band(y-1.675,.023);
+    const shade=1.04-.179*fade((1.631-y)/.085)-.419*orbit*(.56+.44*fade((x-.008)/.02))-.142*root
       -.185*fade((.042-z)/.081)-.174*bridge*fade((1.634-y)/.012)
-      -.17*band(y-1.584,.008)*band(x,.034)*front+.064*arch;
-    Object.assign(row,{side,cheek,chin,bridge,grin,orbit,cheekPad,hollow,chinPad,groove,
+      -.196*band(y-1.584,.008)*band(x,.034)*front+.147*arch-.144*temple-.102*outline
+      +.084*front*band(x,.044)*band(y-1.696,.025);
+    Object.assign(row,{front,apple,temple,mandible,muzzle,outline,side,cheek,chin,bridge,grin,orbit,cheekPad,hollow,chinPad,groove,
       underEye,tip,philtrum,corner,drop,arch,mouth,bow,shade,radix,wing,columella,nostril,noseBase,
       jawAngle,cleft,alarFold,lowerLip,topLip,chinFold,philtralRidge,
       wide:fade((1.622-y)/.055),smile:grin*fade(x/.027),
@@ -65,59 +73,75 @@ function model(count,encoded){
   }
   return data;
 }
-const detailed=model(count,encoded),street=model(streetCount,streetEncoded);
+const detailed=model(carve(unpack(count,encoded))),street=model(unpack(streetCount,streetEncoded));
 
 export function portrait(g,p,j,tier='portrait'){
   const data=tier==='portrait'?detailed:street;
-  const first=g.xyz.length/3,age=fade((p.age-28)/49),style=p.emphasis;
+  const first=g.xyz.length/3,age=fade((p.age-24)/44);
   const face=p.likeness;
   const sideBias=hash(p.seed+'/expression')/4294967296-.5;
   // Work in linear colour relative to the traveller's own complexion.
   // A fixed pink swatch used to wash out very dark skin.
   const [red,green,blue]=tint(p.skin,1);
-  const skin=[red,green,blue];
-  const blush=[red*1.14,green*.61,blue*.74];
-  const lip=[red*.862+.018,green*((p.female?.492:.611)-.061*style),blue*.711+.007];
-  const brow=mix(p.hair,dark,p.age>40?.76:.46);
-  const mouth=mix(0x401f1e,p.skin,.081);
+  const skin=[red*1.039,green*1.044,blue*1.142];
+  const blush=[red*1.169,green*.534,blue*.827];
+  const lip=[red*.944+.014,green*(p.female?.513:.636),blue*.911+.007];
+  const brow=mix(p.hair,0x1b1119,p.age>45?.746:.589);
+  const mouth=mix(0x250f18,p.skin,.025);
   const scalp=p.style==='shaved'?mix(p.skin,brow,.476):null;
-  const lower=tint(lip,1.124),upper=tint(lip,.819);
-  const jaw=p.jaw*(p.female?.872:.958);
-  const volume=(p.female?.0026:.0012)+.0033*style-.0021*age+.001*face.malar;
-  const fullness=p.lipHeight*(p.female?1.044:.985)+.103*style;
+  const underLip=mix(lip,skin,.61);
+  const jaw=p.jaw*(p.female?.893:.963);
+  const volume=(p.female?.0017:.0007)-.0014-.0026*age+.00066*face.malar;
+  const fullness=p.lipHeight*(p.female?.924:.877);
   for(const row of data.rows){
     const {x,y,z,slot,cheek,side,wide,grin,bridge,orbitShift,chin,smile,
       cheekPad,hollow,chinPad,arch,groove,underEye,tip,philtrum,corner,drop,bow}=row;
     const adjust=(p.cheek-1)*cheek*side+(jaw-1)*wide*side;
-    const X=x*(1+adjust*(1-grin)+grin*.747*(p.lipWidth/.0307-1)+bridge*.812*(p.noseWidth-1)
-      -style*.052*wide*side)+orbitShift*(p.eyes-1)+.0045*row.jawAngle*face.angle
-      +.001*row.wing*face.wing;
+    const contour=.0035*row.jawAngle*(.11+1.39*face.angle)-.00314*row.outline*cheek
+      +row.outline*wide*(age*.0038);
+    const boneWidth=1+adjust*(1-grin)+grin*.738*(p.lipWidth/.0307-1)+bridge*.67*(p.noseWidth-1);
+    const X=x*boneWidth+orbitShift*(p.eyes-1)+contour+.00082*row.wing*face.wing;
     const seam=band(y-1.5964,.0035)*row.mouth;
-    const Y=y+chin*p.chin+grin*(y-1.597)*(fullness-1)-seam*(y-1.5964)*.314+smile*(p.smile+.0011+.0014*style)
-      +.00065*bow*face.cupid*(1-.81*seam)+.00059*seam*band(x,.0058)-.0015*age*cheekPad+.001*face.turn*row.noseBase-.0011*row.columella;
-    const Z=z+bridge*(p.nose-1)*.094+volume*cheekPad-hollow*(.00169+.0019*age-.002*style)
-      +chinPad*((p.female?.0012:.0023)+.001*face.chin)-groove*(.00117+.00219*age)
-      -.00154*row.chinFold-((face.cleft??face.mark==='cleft')?.00216:0)*row.cleft
-      +.001*face.ridge*row.radix+.00311*row.wing-.00194*row.nostril+.00166*row.columella-.00251*row.alarFold
-      +.00083*row.philtralRidge+.00079*row.lowerLip+.00047*row.topLip
-      +.00097*underEye-.0009*philtrum+tip*(.00233-.0045*style)
-      +(slot===1?.00058:slot===3?.00034:slot===2?-.00048:0)*row.mouth;
-    let colour=skin,shade=row.shade-(.074+.194*age)*underEye+.084*cheekPad-(.051+.19*age)*groove
-      -.097*corner-.185*row.nostril+.141*row.wing+.079*row.tip-.182*row.alarFold-.071*philtrum-.081*row.chinFold;
+    const Y=y+chin*p.chin+grin*(y-1.597)*(fullness-1)-seam*(y-1.5964)*.314+smile*(p.smile+.00021-.0012*age)
+      +.00065*bow*face.cupid*(1-.81*seam)+.00059*seam*band(x,.0058)-.0046*age*row.apple
+      +(.00091*face.turn-.00121*age-.00073)*row.noseBase-.0011*row.columella;
+    const Z=z+bridge*(tier==='distant'?(p.nose-1)*.048-.0052:(p.nose-1)*.094)+volume*cheekPad-hollow*(.00473+.0032*age)
+      -.003*row.temple-.0037*row.outline*row.front+.00141*row.mandible
+      +chinPad*((p.female?.0012:.0023)+.001*face.chin)-groove*(.00181+.00306*age)
+      -.0019*row.chinFold-((face.cleft??face.mark==='cleft')?.00216:0)*row.cleft
+      +(.00131+.00112*face.ridge)*row.radix+.00297*row.wing-.0011*row.nostril+.00166*row.columella-.00117*row.alarFold
+      +.00083*row.philtralRidge+.00128*row.lowerLip+.00072*row.topLip
+      +(age*.00291+.00071)*underEye-.00076*philtrum+tip*.00216
+      -.0006*row.mouth;
+    const glow=age*.381;
+    const tinting=row.apple*(p.female?.651:.458)*(.673-glow)+.263*tip
+      +.23*row.wing+.14*underEye+.183*row.orbit+.172*bridge;
+    let colour=skin,shade=row.shade-(.137+.328*age)*underEye+.147*cheekPad-(.071+.347*age)*groove
+      -.154*corner-.144*row.nostril+.21*row.wing+.183*row.tip-.196*row.alarFold-.145*philtrum-.045*row.chinFold;
+    shade*=1-(p.hat==='none'?.186:.319)*fade((y-1.684)/.049)*row.front;
+    shade*=1-(p.beard?.484:0)*row.mandible;
+    shade*=1-.072*row.mandible-(.154+.146*age)*hollow;
     if(!slot)shade*=1+.026*Math.sin(1318*x+942*y)*Math.cos(1459*y);
     if(slot&&data===street){
       // At a distance, indicate a crease. The close guild version fits
       // a separate curved edge over these much larger triangles.
       if(slot===2)colour=mix(skin,mouth,tier==='street'?.13:.58);
     }else if(slot){
-      colour=slot===2?mouth:slot===1?lower:upper;
-      shade=slot===2?.804:slot===1?.891+.176*band(y-1.593,.003):.96-.104*corner;
+      colour=underLip;
+      shade*=slot===2?.81:slot===1?1.006:.964;
     }else if(scalp&&y>row.hairline)colour=scalp;
-    else if(cheekPad||bridge||underEye){
-      colour=mix(skin,blush,cheekPad*((p.female?.373:.306)+.305*style)+.173*bridge+.157*underEye);
+    else{
+      const warm=sat(tinting);
+      const cool=(.148*row.temple+.23*row.orbit+
+        (p.female?.123:.502)*row.mandible+.154*hollow+.102*row.outline+.111*age*underEye);
+      colour=mix(skin,blush,warm);
+      colour[0]*=1-.389*cool;
+      colour[1]*=1-.225*cool;
+      colour[2]*=1+.351*cool;
     }
     const bone=corner>.017?weight(drop>.5?j.jaw:j.head,j.smile,corner)
-      :drop>.007?weight(j.head,j.jaw,drop):j.head;
+      :drop>.007?weight(j.head,j.jaw,drop)
+      :row.apple>.02?weight(j.head,j.cheek,row.apple):j.head;
     const bias=(.00091*sideBias+.001*face.slant)*smile;
     const id=g.v(X,Y+bias,Z,colour,shade,arch>.01?weight(j.head,j.brow1,arch):bone);
     if(g.sheen)g.sheen[id]=slot===1?14:slot===2?0:5;
@@ -128,9 +152,11 @@ export function portrait(g,p,j,tier='portrait'){
   }
   for(const i of data.index)g.index.push(first+i);
   if(tier==='distant')return;
+  g.tones.push([first,g.xyz.length/3,1]);
   const cast=data.relief(g.xyz,first*3);
-  const depth=(x,y)=>cast(x,y)??.096;
+  const patch=data===detailed?midface(g,p,j,first,detailed,skin,lip,sideBias,age):null;
+  const depth=(x,y,sample)=>(p.quality==='high'&&patch?patch(x,y,sample):cast(x,y,sample)??patch?.(x,y,sample))??.096;
   if(tier==='street')g.detail(()=>streetFeatures(g,p,j,lip,brow,depth));
-  else features(g,p,j,lip,brow,depth);
+  else features(g,p,j,lip,brow,depth,sideBias,age);
   return depth;
 }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addPlayer, command, createWorld, restore } from '../experiments/exile/frontier/simulation.js';
+import { addPlayer, command, createWorld, restore, tick } from '../experiments/exile/frontier/simulation.js';
+import { happenings } from '../experiments/exile/frontier/valley-news.js';
 import { PLACES } from '../experiments/exile/frontier/valley.js';
 import { TRADE_SITES, quote, commission, deliveryStock, lotQuote, caravanAt, freightQuote } from '../experiments/exile/frontier/economy.js';
 import { goods } from '../experiments/exile/frontier/progress.js';
@@ -110,4 +111,99 @@ test('A wagon receipt is visible only to its sender, including on the next compr
   assert.deepEqual(project(w,peer.id).caravan.consignments,[]);
   assert.deepEqual(transmit().caravan.consignments,[]);
   assert.equal(w.caravan.consignments.length,1);
+});
+
+for(const storm of [false,true])test('Wagon delivery stays in the sender’s News through a dawn and reload · '+(storm?'recall':'paid'),()=>{
+  const {w,p}=start(3),peer=addPlayer(w,'p2');
+  if(storm)w.weather='storm';
+  const coins=p.bag.coin;
+  const {x,z}=caravanAt(w);Object.assign(p,{x,z});p.bag.wool++;
+  const wool=p.bag.wool;
+  const offer=freightQuote(w,p);
+  assert.equal(offer.price,11);
+  accept(w,{kind:'freight',...offer});
+  assert(!p.wagonReceipt);
+  const pair=downlink(peer.id),read=receiver();
+  read(JSON.parse(JSON.stringify(pair.state(w))));
+  const reports=(v,id)=>happenings(v,v.players[id]).filter(q=>/wagon/i.test(q.title));
+  for(let i=0;i<5900;i++)tick(w);
+  assert(w.caravan.arrived);
+  const expected=storm?/1 wool.*back in your pack.*no payment/i:/11 crowns.*1 wool/i;
+  const [own]=reports(project(w,p.id),p.id);
+  assert.match(own.text,expected);
+  assert.equal(reports(project(w,p.id),p.id).length,1);
+  assert.equal(p.bag.coin,coins+(storm?0:11));
+  assert.equal(p.bag.wool,wool-(storm?0:1));
+  const publicView=read(JSON.parse(JSON.stringify(pair.state(w))));
+  assert.equal(publicView.players[p.id].wagonReceipt,undefined);
+  assert.doesNotMatch(reports(publicView,peer.id)[0].text,expected);
+  while(w.day===1)tick(w);
+  const loaded=restore(JSON.stringify(w));
+  assert.deepEqual(reports(loaded,p.id),[own]);
+  assert.deepEqual(reports(loaded,peer.id),[]);
+  const receipt=loaded.players[p.id].wagonReceipt;
+  for(const invalid of [{paid:1e6},{paid:-1},{paid:'0'},{key:'grain'},{day:2},{day:0},{who:peer.id}]){
+    loaded.players[p.id].wagonReceipt={...receipt,...invalid};
+    assert.throws(()=>restore(JSON.stringify(loaded)));
+  }
+  loaded.players[p.id].wagonReceipt=receipt;
+  while(loaded.day===2)tick(loaded);
+  assert.deepEqual(reports(loaded,p.id),[]);
+});
+
+test('A private trade receipt survives reload, repricing and a split payment. Only actual proceeds count.',()=>{
+  const {w,p}=start(),peer=addPlayer(w,'p2');
+  const {bill,to,revenue}=merchantRoutes(w,p)[0];
+  // Historical fixture. This is the second stall's offer at departure.
+  assert.deepEqual([bill.site,to,bill.key,bill.amount,bill.price,revenue],['camp','fort','grain',4,12,17]);
+  const buy={...bill,to,estimate:revenue};
+  for(const bad of [{estimate:18},{estimate:'17'},{to:'camp'},{to:'bogus'},{to:2},{side:'sell'}])reject(w,{...buy,...bad});
+  const initial=p.bag.coin;
+  accept(w,buy);
+  assert.equal(p.tradeSlip.estimate,17);
+  assert.equal(project(w,peer.id).players.p1.tradeSlip,undefined);
+  assert.deepEqual(project(w,p.id).players.p1.tradeSlip,p.tradeSlip);
+  move(peer,to);
+  assert(command(w,peer.id,lotQuote(w,peer,to,'grain','sell',3)).ok);
+  move(p,to);
+  reject(w,{kind:'deal',key:'grain',amount:4,side:'sell',price:17,site:to,day:w.day});
+  const first=command(w,p.id,lotQuote(w,p,to,'grain','sell',1));
+  assert(first.ok);
+  assert.equal(first.margin,undefined);
+  const world=restore(JSON.stringify(w)),me=world.players.p1;
+  assert.deepEqual(me.tradeSlip,p.tradeSlip);
+  assert.equal(me.tradeSlip.earned,4);
+  const second=command(world,me.id,lotQuote(world,me,to,'grain','sell',3));
+  assert.equal(second.margin,4);
+  assert.equal(second.margin,me.bag.coin-initial);
+  assert.deepEqual([me.tradeSlip.sold,me.tradeSlip.earned,me.tradeSlip.finished],[4,16,1]);
+  assert.match(happenings(world,me)[0].text,/Paid 12.*Sold for 16.*Profit 4 crowns/);
+  const receipt=structuredClone(me.tradeSlip);
+  assert(command(world,me.id,lotQuote(world,me,to,'grain','sell',1)).ok);
+  assert.deepEqual(restore(JSON.stringify(world)).players.p1.tradeSlip,receipt);
+  for(const change of [{earned:1},{sold:30},{estimate:999},{day:50},{finished:0},{from:to},{key:'coin'}]){
+    me.tradeSlip={...receipt,...change};
+    assert.throws(()=>restore(JSON.stringify(world)));
+  }
+});
+
+test('Spending the cargo retires the estimate even after restocking. Clearing the note leaves inventory alone.',()=>{
+  const {w,p}=start();
+  p.bag.grain=0;
+  const {bill,to,revenue}=merchantRoutes(w,p)[0];
+  accept(w,{...bill,to,estimate:revenue});
+  accept(w,{kind:'use',key:'grain'});
+  assert.equal(restore(JSON.stringify(w)).players.p1.tradeSlip.split,true);
+  p.bag.grain++;
+  p.until=w.tick;
+  move(p,to);
+  const result=command(w,'p1',lotQuote(w,p,to,'grain','sell',bill.amount));
+  assert(result.ok);
+  assert.equal(result.margin,undefined);
+  assert.equal(p.tradeSlip.earned,0);
+  const bag=structuredClone(p.bag);
+  accept(w,{kind:'dropSlip'});
+  assert.deepEqual(p.bag,bag);
+  assert.equal(p.tradeSlip,undefined);
+  reject(w,{kind:'dropSlip'});
 });

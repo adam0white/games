@@ -1,8 +1,11 @@
 // Bearings shown on screen always use true north. A route is advice. The
 // helmsman still has to steer and allow for the moving tide.
 import { ISLANDS, seaAt, canSail, tideLevel } from './tidewater.js';
-import { seaGoal, seaLife } from './story/straits.js';
+import { seaGoal, seaLife, seaRecord } from './story/straits.js';
 import { courseFor, dockAt, withinLine, windAt } from './navigation.js';
+import { coastClerk, wakeAt } from './attendance.js';
+import { unavailable } from './absence.js';
+import { clockAt } from './workdays.js';
 import { bearing, distance, deltaAngle } from './valley.js';
 import { seaRoute } from './sea-chart.js';
 import { icon, esc } from './icons.js';
@@ -22,10 +25,18 @@ export function seaObjective(w,p){
     text=onCourse?'Tie up and step ashore':p.aboard===p.id?'Steer for the blue pennants':'Hold forward to help row';
   }else if(here){
     const visited=p.straits?.marks.some(m=>m.site===here.id);
-    const need=p.cargo?.to===here.id||entry.done||visited&&entry.site!==here.id;
+    const book=seaRecord(w,here.id);
+    const clerk=coastClerk(here.id),wake=clerk&&wakeAt(w,clerk);
+    // Both staffed stations can hear all five accounts. Keep a local
+    // hearing in reach even when the chart chose the other landing.
+    // An heir seeking the bowl receipts still needs the named island.
+    const hearing=clerk&&coastClerk(entry.site)&&!p.straits?.ending&&p.straits?.marks.length===5;
+    const need=p.cargo?.to===here.id||entry.done||visited&&!hearing&&entry.site!==here.id;
     point=need?here.dock:here.goal;site=need?to.id:here.id;
     title=need?p.cargo?.to===here.id?'Freight due':'Back to the pier':entry.title;
     text=need?p.cargo?.to===here.id?'Deliver your cargo at the pier':dockAt(p)?'Choose a boat or take a crate':'Sail for '+to.name:
+      book?'Read '+book:unavailable(w,clerk)?(clerk==='maud'?'Maud':'Soren')+' is resting':
+      wake?'Try '+(clerk==='maud'?'Maud':'Soren')+' around '+clockAt(w,wake):
       here.id==='roads'?'Speak to Maud':here.id==='arch'?'Find Soren at the wreck':'Follow the path to the station';
   }else{
     point=to.dock;site=to.id;title=entry.title;text=entry.text;

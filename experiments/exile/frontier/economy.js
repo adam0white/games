@@ -1,8 +1,16 @@
+import { gone, unavailable } from './absence.js';
+import { stockKitchens } from './road-kitchens.js';
 // A hamlet spends only its own stock and crowns. A caravan physically transfers
 // goods. Price differences follow shortages, production and the state of the road.
+import { host } from '../hf/roles.js';
+import { bellWord } from './marsh-bell.js';
+import { hasEnsemble, driverPremium, bookDriver, settleDriver } from './attendance.js';
 import { householdDemand } from './market-needs.js';
+import { shifts } from './shifts.js';
 import { visitSpot, resolveVisit, appeal } from './errands.js';
-import { matchAppointments, comparePlans, practiceConsensus, experienceTerms, newExperience, readExperience, rememberExperience } from '../hf/residents.js';
+import { advanceField, fieldWords } from './village-fields.js';
+import { clearPast, protectTime, visitAfter, handover, shift, toMs, workTime, hourTicks, pulse, nextPulse, clockAt } from './workdays.js';
+import { considerWork, matchAppointments, comparePlans, practiceConsensus, experienceTerms, newExperience, readExperience, rememberExperience } from '../hf/residents.js';
 import { noteMarket, noteWagon } from './story/inquest.js';
 import { CAST, benefits, cast } from './story/index.js';
 import { transfer } from './orbs.js';
@@ -50,7 +58,8 @@ export function quote(w,p,site,k,delta=0) {
 }
 // Orders pay for incoming supplies. Set aside net purchases made from
 // this very stall today until they are sold back or a new day begins.
-export const deliveryStock=(p,site,key)=>Math.max(0,p.bag[key]-(p.bought[site+'/'+key]||0));
+const localPurchases=(p,site,key,delta=0)=>Math.max(0,(p.bought[site+'/'+key]||0)+delta);
+export const deliveryStock=(p,site,key)=>Math.max(0,p.bag[key]-localPurchases(p,site,key));
 export const LOAD_LIMIT=6;
 export function lotQuote(w,p,site,key,side,amount){
   if(!Number.isInteger(amount)||amount<1||amount>LOAD_LIMIT||!['buy','sell'].includes(side)||
@@ -62,20 +71,92 @@ export function lotQuote(w,p,site,key,side,amount){
   if(to.coin<price||!Number.isSafeInteger(from.coin+price)||!Number.isSafeInteger(to[key]+amount))return null;
   return {kind:'deal',site,day:w.day,key,side,price,amount};
 }
-export function deal(w,p,site,{key,side,price,amount=1,site:expected,day}) {
+// A trade run is the traveller’s own stock. The other stall reserves nothing.
+// Quote every unit at the stock it would actually encounter.
+export function resale(w,p,site,key,amount){
+  if(!TRADE_SITES.includes(site)||!goods.includes(key)||!Number.isInteger(amount)||amount<1||amount>LOAD_LIMIT)return null;
+  let total=0;
+  for(let i=0;i<amount;i++)total+=quote(w,p,site,key,i).sell;
+  return total<=w.market[site].coin?total:null;
+}
+export function validSlip(w,p){
+  const s=p.tradeSlip;
+  if(s===undefined)return true;
+  return !!s&&TRADE_SITES.includes(s.from)&&TRADE_SITES.includes(s.to)&&s.from!==s.to&&goods.includes(s.key)&&
+    ['day','amount','price','estimate','sold','earned'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0)&&
+    s.day>=1&&s.day<=w.day&&s.amount>=1&&s.amount<=LOAD_LIMIT&&s.sold<=s.amount&&
+    s.price>0&&s.price<s.estimate&&s.estimate<=s.amount*startingPrice(s.key)*3&&
+    s.earned>=s.sold&&s.earned<=s.sold*startingPrice(s.key)*3&&
+    (s.finished===undefined?s.sold<s.amount:s.sold===s.amount&&Number.isSafeInteger(s.finished)&&s.finished>=s.day&&s.finished<=w.day)&&
+    (s.split===undefined||s.split===true);
+}
+export function openSlip(p){
+  const s=p.tradeSlip;
+  return s&&!s.finished&&!s.split?s:null;
+}
+// The purchase cost describes this lot only. Stop reporting a profit if
+// something else used its remaining stock, even if it is later replenished.
+export function reconcileSlip(p){
+  const s=openSlip(p);
+  if(s&&p.bag[s.key]<s.amount-s.sold)s.split=true;
+}
+function spareLot(w,p,site,key,amount){
+  const slip=openSlip(p),job=p.pact;
+  const left=p.bag[key]-amount;
+  // Count a sale at the load's destination toward its remaining units.
+  // The signed job must still have its own eligible stock after this sale.
+  const load=slip?.key===key?Math.max(0,slip.amount-slip.sold-(slip.to===site?amount:0)):0;
+  const promised=job?.held&&job.key===key?job.units:0;
+  if(left<load+promised)return;
+  if(promised){
+    const local=localPurchases(p,job.site,key,site===job.site?-amount:0);
+    if(left-local<promised)return;
+  }
+  return lotQuote(w,p,site,key,'sell',amount);
+}
+// Prefer the whole shortage. Only offer a smaller lot when it fully
+// funds the earlier shift. Keep its second deadline on the quote so a
+// changed order cannot turn a partial sale into a complete one.
+export function restockQuote(w,p,site,work=shifts(w,site)){
+  if(!work?.sale)return;
+  const {key,amount,at,early,later}=work.sale;
+  const q=spareLot(w,p,site,key,amount);
+  if(q)return {...q,shift:at};
+  const first=early&&spareLot(w,p,site,key,early);
+  if(first)return {...first,shift:at,later};
+}
+export function deal(w,p,site,{key,side,price,amount=1,site:expected,day,to,estimate,shift:deadline,later}) {
   if((amount!==1||expected!==undefined||day!==undefined)&&(site!==expected||day!==w.day))
     return 'This quote is for a different stall or day.';
   const lot=lotQuote(w,p,site,key,side,amount);
   if(!lot)return 'Check the stall, supplies and available crowns.';
   if(lot.price!==price)return 'The price changed. Read the board again.';
-  const market=w.market[site],buy=side==='buy',from=buy?market:p.bag,to=buy?p.bag:market;
+  if(deadline!==undefined||later!==undefined){
+    const current=restockQuote(w,p,site);
+    if(!current||site!==expected||day!==w.day||side!=='sell'||current.shift!==deadline||
+      current.key!==key||current.amount!==amount||current.later!==later)return 'The shift changed. Check what the stall needs now.';
+  }
+  const market=w.market[site],buy=side==='buy',from=buy?market:p.bag,dest=buy?p.bag:market;
+  const slip=openSlip(p),planning=to!==undefined||estimate!==undefined;
+  if(planning){
+    if(slip)return 'A load is already in your pack.';
+    if(!buy||to===site||expected!==site||estimate<=price||!Number.isSafeInteger(estimate)||
+      resale(w,p,to,key,amount)!==estimate)return 'The other stall changed its offer. Check the route again.';
+  }
   const k=site+'/'+key;
-  const local=Math.max(0,(p.bought[k]||0)+(buy?amount:-amount));
+  const local=localPurchases(p,site,key,buy?amount:-amount);
   if(!Number.isSafeInteger(local))return 'This trade is too large.';
   if(local)p.bought[k]=local;else delete p.bought[k];
-  from.coin+=price;to.coin-=price;
+  if(planning)p.tradeSlip={from:site,to,key,day,amount,price,estimate,sold:0,earned:0};
+  if(slip&&!buy&&site===slip.to&&key===slip.key){
+    const units=Math.min(amount,slip.amount-slip.sold);
+    slip.earned+=resale(w,p,site,key,units);
+    slip.sold+=units;
+    if(slip.sold===slip.amount)slip.finished=w.day;
+  }
+  from.coin+=price;dest.coin-=price;
   for(let i=0;i<amount;i++){
-    from[key]--;to[key]++;
+    from[key]--;dest[key]++;
     noteMarket(w,site,key,buy?-1:1,'trade');
   }
   p.stats.trade+=amount;
@@ -145,7 +226,7 @@ export function acceptTrade(w,p,site,id){
   w.offers=w.offers.filter(o=>o.id!==id);
 }
 
-const climate = (w,site) => {
+export const climate = (w,site) => {
   const m=w.market[site],winter=w.season==='winter',storm=w.weather==='storm';
   return {
     thermal:clamp((winter?-.75:w.season==='summer'?.36:-.1)-(storm?.18:0)-PLACES[site].elevation/160+(w.built.house?.1:0),-1,1),
@@ -174,18 +255,21 @@ import { keySpot } from './key-sites.js';
 export function residentSpot(w,id){
   const guest=speaker(w,id);
   if(guest)return {...keySpot(guest.site,id),id,site:guest.site};
-  return visitSpot(w,id);
+  return w.postTraffic?.[id]?.point||visitSpot(w,id);
 }
 function experience(w,id,event){
   const r=w.residents[id];
-  r.life=rememberExperience(r.life,residentTime(w),id+'-'+(++w.serial),event);
+  const evidence=id+'-'+(++w.serial);
+  r.life=rememberExperience(r.life,residentTime(w),evidence,event);
+  host(w)?.hear?.(id,evidence,event);
 }
 export function encounter(w,p,id,help,control=0,repaired=0) {
+  if(gone(w,id))return;
   experience(w,id,{kind:'encounter',other:p.id,help,control,repaired});
 }
 const actionLabel={haul:'Hauling timber',fish:'Mending nets',mill:'Grinding barley',smelt:'Working the furnace',
   fletch:'Binding feathers',trade:'Receiving cargo',shear:'Shearing sheep',gather:'Drying herbs',rest:'Resting',seek:'Fetching provisions'};
-export function response(w,p,id) {
+function postReading(w,p,id) {
   if(!Object.hasOwn(roster,id))return null;
   const r=w.residents[id],at=residentTime(w),state=readExperience(r.life,at);
   const [product,need,job,label]=roster[id];
@@ -197,25 +281,37 @@ export function response(w,p,id) {
   const custom=practiceConsensus(state,'share');
   const news=custom.standing==='shared'?(custom.forCount?'The other houses are lending too.':'The other houses are holding their stock.'):
     custom.standing==='contested'?'Some houses lend. Others need every sack.':'';
-  const trip=r.task==='seek'?(r.pickup?'We brought '+GOODS[need].name.toLowerCase()+' back from '+PLACES[r.pickup].name+'.':'No stall could spare the '+GOODS[need].name.toLowerCase()+'.'):'';
-  const word=[trip,news].filter(Boolean).join(' ');
-  const marginFull=.05+.13*custom.support+terms.rapport+terms.load+terms.skill+terms.caution-.24*state.strain-(w.market[place][need]<4?.1:0);
+  const trip=r.task==='seek'&&!r.restUntil?(r.pickup?'We brought '+GOODS[need].name.toLowerCase()+' back from '+PLACES[r.pickup].name+'.':'No stall could spare the '+GOODS[need].name.toLowerCase()+'.'):'';
+  const shiftNews=r.finish?'I’ll finish at '+clockAt(w,r.finish)+' if the '+GOODS[need].name.toLowerCase()+' holds out.':'';
+  const field=fieldWords(w,r);
+  const late=r.deferred?.day===w.day?(r.deferred.units?
+    'I came back and finished '+r.deferred.units+' '+GOODS[product].name.toLowerCase()+'.':
+    'The last '+GOODS[need].name.toLowerCase()+' was gone by the time I finished.'):'';
+  const word=[field||trip,shiftNews||late,id==='ren'&&bellWord(w)||news].filter(Boolean).join(' ');
+  const retryAt=w.postTraffic?.[id]?.retryAt??visitAfter(w,r);
+  // One quarter-hour to check a request and hand over goods. The job
+  // supplies the person's skill. Sharing has its own purpose and history.
+  const ask=yard=>considerWork(state,{
+    requester:p.id,actionId:'share',place,effort:yard?.1:.65,focus:yard?.08:.42,risk:yard?0:w.flood,
+    benefit:clamp(.25+(yard?.04:.13)*custom.support+terms.skill,0,1),outsideOption:.275,
+    cost:(yard?.08:.24)*state.strain+(!yard&&w.market[place][need]<4?.1:0),
+    durationMs:toMs(handover),availableMs:retryAt?0:toMs(handover)
+  });
+  const full=ask(false);
   // A regular helper can collect a single spare unit from the yard. Nobody
   // takes a second shift or a river crossing to hand over goods already here.
   const stock=w.market[place][product];
   const regular=(grievance?.goodwill||0)>=1/3;
-  let margin=marginFull;
-  if(regular&&stock>6&&w.market[place][need]>=4&&marginFull<.075){
-    const yard=experienceTerms(state,{actionId:job,target:p.id,effort:.1,focus:.08});
-    margin=Math.max(margin,.05+.04*custom.support+yard.rapport+yard.load+yard.skill-.08*state.strain);
-  }
+  const yard=regular&&stock>6&&w.market[place][need]>=4&&full.decision!=='accept'?ask(true):null;
+  const margin=Math.max(full.margin,yard?.margin??-Infinity)+.075;
   const available=stock>0;
   const reserve=w.season==='winter'?4:3;
   const pressed=(grievance?.pressure||0)>.4;
-  const agrees=!met&&stock>reserve&&!pressed&&r.task!=='rest'&&margin>=.075;
-  const units=agrees?Math.min(stock-reserve,marginFull>=.075?2:1):0;
+  const agrees=!met&&stock>reserve&&!pressed&&(full.decision==='accept'||yard?.decision==='accept');
+  const units=agrees?Math.min(stock-reserve,full.decision==='accept'?2:1):0;
   const voice=cast(p.story).find(n=>n.id===id);
-  const reason=met?'We’ve already settled up today.':r.task==='rest'?'I’m done for today. Try me after dawn.':
+  const reason=met?'We’ve already settled up today.':retryAt?
+    (retryAt>=w.day*w.dayLength?'I’m done for today. Try me after dawn.':'Try me again at '+clockAt(w,retryAt)+'.'):
     pressed?'I asked you to stop. Give me a day.':
     !available?'The last of our '+GOODS[product].name.toLowerCase()+' is gone. Try after dawn.':
     stock<=reserve?'I need the last '+stock+' for the house. Try after dawn.':
@@ -223,12 +319,28 @@ export function response(w,p,id) {
     agrees?'I can spare a little before I head out.':
     p.helped.includes(id)?'You’ve helped us today. Thank you. I still need what’s left for my own people.':
     'Help me with the '+GOODS[need].name.toLowerCase()+' first. I have my own people to feed.';
-  return {name:voice.name,id,site:place,need,product,label,word,agrees,units,met,available,reason,task:actionLabel[r.task],margin,
+  return {name:voice.name,id,site:place,need,product,label,word,agrees,units,met,available,reason,task:r.field&&w.tick>=r.field.depart?'Gathering barley':actionLabel[r.task],margin,retryAt,
     favoured:(grievance?.goodwill||0)>.05,
     strain:state.strain>.48?'Spent':state.strain>.21?'Tired':'Steady',
     concern:grievance?.grievance>.35?'Wary of you':state.vigilance>.53?'Watching the river':state.isolation>.46?'Missing company':'At ease'};
 }
+export function response(w,p,id){
+  const reply=postReading(w,p,id),activity=w.postTraffic?.[id];
+  if(!reply||!activity)return reply;
+  reply.task=activity.label;
+  reply.strain=activity.sign||'Steady';
+  if(activity.point||activity.report)reply.word=activity.report;
+  else if(activity.supplied)reply.word='I brought 1 '+GOODS[reply.need].name.toLowerCase()+' back from '+PLACES[activity.supplied].name+'.';
+  if(activity.point||activity.action==='sleep'){
+    reply.agrees=false;reply.units=0;
+    reply.reason='Please ask me when I’m back at the stall.';
+  }else if(reply.retryAt&&activity.action==='rest')reply.reason='I’m on a break. Try a little later.';
+  return reply;
+}
 export function requestHelp(w,p,id,method){
+  if(gone(w,id))return {error:'This post has closed.'};
+  const activity=w.postTraffic?.[id];
+  if(activity?.point||activity?.action==='sleep')return {error:'Wait for them to return to the stall.'};
   const q=response(w,p,id),r=w.residents[id];
   if(!q||q.met)return {error:'One favour a day.'};
   if(method==='pass'&&appeal(w,p,id)){
@@ -243,11 +355,17 @@ export function requestHelp(w,p,id,method){
     p.helped.push(id);
     if(w.visits?.[id])resolveVisit(w,id);
     encounter(w,p,id,1,0,skill(p,'host')?1:.78);
+    // The missing input has arrived. Ask for a fresh decision at the next
+    // pulse, once the conversation ends. Nobody has promised this shift.
+    const visit=w.visits[id],start=nextPulse(visit?visit.leave+visit.duration:w.tick+1);
+    if(!host(w)&&r.task==='seek'&&!(r.field?.end>w.tick)&&!r.pickup&&!r.contribution&&start+shift<=w.tick-w.dayTime+14*hourTicks)
+      r.restUntil=start;
     gain(p,4,'care');p.stats.rescue++;
     return {message:q.name+' accepts the '+GOODS[q.need].name.toLowerCase()+'. '+response(w,p,id).reason};
   }
   if(method!=='ask')return {error:'Choose how to help.'};
   if(!q.available)return {error:'The last lot has gone to market.'};
+  if(q.retryAt)return {message:q.name+' · “'+q.reason+'”'};
   if(!q.agrees){
     if(r.pressed.includes(p.id)&&!p.helped.includes(id)){
       encounter(w,p,id,-.18,.46);
@@ -266,7 +384,19 @@ export function requestHelp(w,p,id,method){
   return {message:q.name+' shares '+units+' '+GOODS[q.product].name.toLowerCase()+'.'};
 }
 
-function planWork(w,c) {
+function settleShift(w,c) {
+  const r=w.residents[c.id],m=w.market[c.site],[product,need,job]=roster[c.id];
+  const deferred=!!r.finish;
+  delete r.finish;
+  if(m[need]>0){
+    m[need]--;r.contribution=2+Number(w.built.bridge>0);
+    m[product]+=r.contribution;
+  }else r.task='rest';
+  if(deferred)r.deferred={day:w.day,units:r.contribution};
+  experience(w,c.id,{kind:'practice',action:job,outcome:r.contribution?1:0,difficulty:.6,danger:w.flood});
+}
+
+function planWork(w,c,later=false) {
   const r=w.residents[c.id],m=w.market[c.site];
   const [product,need,job]=roster[c.id];
   const state=readExperience(r.life,residentTime(w));
@@ -283,26 +413,64 @@ function planWork(w,c) {
     ],
     outsideOption:.07+state.sleepLoss*.3,
   });
-  const chosen=route.selected?.steps[0]?.id||'rest';
-  r.task=chosen;
-  r.contribution=0;
-  if(chosen===job){
-    m[need]--;
-    const units=2+Number(w.built.bridge>0);
-    m[product]+=units;r.contribution=units;
-    experience(w,c.id,{kind:'practice',action:job,outcome:1,difficulty:.6,danger:w.flood});
+  if(!later){
+    clearPast(w,r);
+    if(r.harvest?.day<w.day-1)delete r.harvest;
+    if(r.deferred?.day<w.day-1)delete r.deferred;
+    // After an actual working day and a succession of poor nights, keep
+    // the first hour free. Reconsider the work when the hour has passed.
+    if(r.contribution&&state.sleepLoss>.28&&state.strain>.3)
+      protectTime(w,c.id,{from:w.tick,until:w.tick+hourTicks,priority:'rest'});
   }
-  r.pickup=null;
-  experience(w,c.id,{kind:'conditions',conditions:{...climate(w,c.site),workload:chosen==='rest'?.04:.58}});
-  r.grants=[];r.pressed=[];
+  r.task=route.selected?.steps[0]?.id||'rest';
+  r.contribution=0;r.restUntil=0;r.pickup=null;
+  if(!later){r.grants=[];r.pressed=[];}
+  if(r.task!=='rest'){
+    const duration=r.task===job?shift:hourTicks;
+    const until=w.tick-w.dayTime+14*hourTicks;
+    const next=until>w.tick?workTime(w,r,w.tick,duration,until,true).next:null;
+    if(next!==w.tick){
+      r.task='rest';
+      if(next&&nextPulse(next)+duration<=until)r.restUntil=nextPulse(next);
+    }else if(r.task===job){
+      // Preserve the ordinary dawn batch. A deferred shift needs real
+      // elapsed time and another stock check before it can produce goods.
+      if(later)r.finish=w.tick+duration;
+      else settleShift(w,c);
+    }
+  }
+  experience(w,c.id,{kind:'conditions',conditions:{...climate(w,c.site),workload:r.task==='rest'?.04:.58}});
+}
+
+export function stepPosts(w){
+  if(w.tick%pulse)return;
+  let seek;
+  for(const c of WORKERS){
+    const r=w.residents[c.id];
+    if(r.restUntil===w.tick){
+      planWork(w,c,true);
+      if(r.task==='seek')(seek??=[]).push(c);
+    }
+    if(r.finish===w.tick)settleShift(w,c);
+    if(r.field&&advanceField(w,c,r))experience(w,c.id,{
+      kind:'practice',action:'glean',outcome:r.harvest.stored?1:0,difficulty:.65,danger:w.flood
+    });
+  }
+  if(seek)collectSupplies(w,seek);
 }
 // Collection happens after production so the first entry in the roster has no
 // first claim. A market hosts a single pickup. Each side may leave a name out.
-export function collectSupplies(w){
-  const seeking=CAST.filter(c=>w.residents[c.id].task==='seek'&&!w.market[c.site][roster[c.id][1]]);
+export function collectSupplies(w,candidates=CAST){
+  const seeking=candidates.filter(c=>w.residents[c.id].task==='seek'&&!w.residents[c.id].pickup&&!w.market[c.site][roster[c.id][1]]);
   if(!seeking.length)return [];
-  const hosts=TRADE_SITES.map(site=>({site,worker:CAST.find(c=>c.site===site)}))
-    .filter(h=>!h.worker||!['rest','seek'].includes(w.residents[h.worker.id].task));
+  const taken=CAST.map(c=>w.residents[c.id].pickup);
+  const hosts=TRADE_SITES.filter(site=>!taken.includes(site)).map(site=>({site,worker:CAST.find(c=>c.site===site)}))
+    .filter(h=>{
+      if(!h.worker)return true;
+      const r=w.residents[h.worker.id];
+      return !['rest','seek'].includes(r.task)&&!w.visits[h.worker.id]&&
+        workTime(w,r,w.tick,hourTicks,w.day*w.dayLength,true).next===w.tick;
+    });
   const goodsFor=c=>roster[c.id][1];
   const open=h=>w.market[h.site];
   const travel=(a,b)=>distance(PLACES[a],PLACES[b]);
@@ -345,27 +513,35 @@ export function dawnMarkets(w){
       m.grain-=grain;m.wood-=wood;
       noteMarket(w,site,'grain',-grain,'storm');noteMarket(w,site,'wood',-wood,'storm');
     }
-    // External commerce at the quay supplies a bounded float.
-    if(m.coin<650)m.coin=Math.min(650,m.coin+12);
+    // Household receipts or wages paid to today's local hands.
+    m.coin+=w.consumption[site].local??0;
   }
-  if(w.halls.mine.rescued&&w.market.mine.iron<48)w.market.mine.iron++;
-  if(w.halls.ruins.rescued&&w.market.crossing.rope<48)w.market.crossing.rope++;
-  for(const c of CAST)planWork(w,c);
-  collectSupplies(w);
+  // A rescued worker in the full simulation delivers after a completed
+  // shift. The original day-based worlds keep their single dawn delivery.
+  if(!hasEnsemble(w)){
+    if(w.halls.mine.rescued&&w.market.mine.iron<48)w.market.mine.iron++;
+    if(w.halls.ruins.rescued&&w.market.crossing.rope<48)w.market.crossing.rope++;
+  }
+  if(!host(w)){
+    for(const c of CAST)planWork(w,c);
+    collectSupplies(w);
+  }
   for(const o of [...w.offers])if(o.until<=w.day)cancelOffer(w,w.players[o.owner],o.id);
+  if(host(w))stockKitchens(w);
   if(w.built.granary)w.stores.grain=Math.min(16,w.stores.grain+w.built.granary*2);
-  w.caravan=newCaravan(w);noteWagon(w);
+  w.caravan=newCaravan(w);
+  if(!w.caravan.arrived)noteWagon(w);
 }
-// One surveyed pair of routes, independent of terrain tessellation. Cargo moves
-// at a constant speed over the length of each trip. A bridge saves the detour
-// to King's Ford. A hired return trip uses the same road in reverse.
+// The wagon goes back along the same surveyed road. A bridge saves the detour
+// to King's Ford. On the long road the last landmark before delivery is the rest stop.
 const routes=new Map();
 function road(ids){
   const key=ids.join('>');
   if(routes.has(key))return routes.get(key);
   const legs=[];
-  let length=0,ford=0;
+  let length=0,ford=0,stop=0;
   for(let i=1;i<ids.length;i++){
+    if(i===ids.length-1)stop=length;
     const from=PLACES[ids[i-1]],to=PLACES[ids[i]];
     const way=PATHS.find(a=>a.includes(from)&&a.includes(to));
     let j=way.indexOf(from);
@@ -377,30 +553,71 @@ function road(ids){
       if(b.id==='falls')ford=length;
     }
   }
-  const track={legs,length,ford:ford/length};
+  const track={legs,length,ford:ford/length,stop:stop/length};
   routes.set(key,track);
   return track;
+}
+const wagonLoad=day=>day%2?'wool':'grain';
+const freightRate=(key,trained)=>Math.ceil(startingPrice(key)*(trained?2.5:1.75));
+export function validFreight(day,price){
+  // A traveller can learn Caravan after loading. The driver can add one crown.
+  const key=wagonLoad(day);
+  return [false,true].some(trained=>{
+    const rate=freightRate(key,trained);
+    return price===rate||price===rate+1;
+  });
+}
+export function validWagonReceipt(w,p){
+  const r=p.wagonReceipt;
+  if(r===undefined)return true;
+  const stopped=r?.closed===true||r?.resting===true;
+  return !!r&&(stopped?r.paid===0&&Object.keys(r).length===4:
+    r.closed===undefined&&r.resting===undefined&&Object.keys(r).length===3)&&
+    Number.isSafeInteger(r.day)&&r.day>=1&&r.day<=w.day&&
+    r.key===wagonLoad(r.day)&&(r.paid===0||validFreight(r.day,r.paid))&&
+    (r.day<w.day||w.caravan.arrived&&w.caravan.recalled===(r.paid===0)&&r.resting===w.caravan.resting);
 }
 export function newCaravan(w){
   const west=w.day%2===1;
   const route=['hill','camp','crossing',...(w.built.bridge?[]:['falls','fort']),'mill'];
   if(!west)route.reverse();
-  const key=west?'wool':'grain',from=w.market[route[0]],count=Math.min(5,from[key]);
+  const key=wagonLoad(w.day);
+  if(gone(w,'drover'))return {route,key,count:0,arrived:true,rigged:false,recalled:false,consignments:[]};
+  const from=w.market[route[0]],count=Math.min(5,from[key]);
   from[key]-=count;
   return {route,key,count,arrived:false,rigged:false,recalled:false,consignments:[]};
 }
 // At 01:00 the driver must turn for home. Even on the longer approach the
 // horse can cover the remaining ground by dawn at under 3 m/s.
 const turnAt=17/24,finishAt=.98;
+// 18:00–03:00 at the penultimate landmark. Keep the same 05:07 arrival.
+// Derive the stop from the booked route even if a bridge opens today.
+const parkAt=10/24,leaveAt=19/24,deliverAt=.88;
 export function caravanAt(w){
   const c=w.caravan,track=road(c.route),time=w.dayTime/w.dayLength;
-  const usual=clamp((time-.065)/(track.ford?.815:.52),0,1);
+  const long=w.version>=10&&!!track.ford;
+  let pace=1/(track.ford?.815:.52),usual=clamp((time-.065)/(track.ford?.815:.52),0,1);
+  if(long){
+    if(time<parkAt){
+      pace=track.stop/(parkAt-.065);
+      usual=Math.max(0,(time-.065)*pace);
+    }else if(time<=leaveAt){
+      pace=0;usual=track.stop;
+    }else{
+      pace=(1-track.stop)/(deliverAt-leaveAt);
+      usual=time>=deliverAt?1:track.stop+(time-leaveAt)*pace;
+    }
+  }
   // Floodwater strands an unrigged wagon at the ford. A rope from any
   // traveller frees it. If it misses the last crossing, the owner recalls it.
   const high=track.ford&&w.weather==='storm'&&!w.built.levee&&!c.rigged&&c.released===undefined;
   const returning=!!(c.returning||(high||c.waiting&&c.released===undefined)&&time>=turnAt);
   const stranded=!!high&&!returning&&usual>=track.ford;
-  const restart=returning?turnAt:c.released;
+  // Allow one half-hour to secure the load after a rescue. The driver
+  // can wake before the cart moves. Never miss the 01:00 crossing.
+  const restart=returning?turnAt:c.released!==undefined&&long?Math.min(turnAt,c.released+1/48):c.released;
+  const securing=long&&restart!==undefined&&time<restart;
+  const planned=long&&!high&&!c.waiting&&restart===undefined&&time<=leaveAt;
   const after=returning?-track.ford:1-track.ford;
   let t=stranded||c.waiting?track.ford:usual;
   if(restart!==undefined){
@@ -409,22 +626,28 @@ export function caravanAt(w){
   const leg=track.legs.find(d=>d.at+d.meters>=t*track.length)||track.legs.at(-1);
   const {a,b}=leg,u=clamp((t*track.length-leg.at)/leg.meters,0,1);
   return {x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,angle:Math.atan2(b.x-a.x,b.z-a.z)+(returning?Math.PI:0),
-    speed:t<=0||t>=1||stranded?0:track.length/(w.dayLength/HZ)*
-      (restart===undefined?1/(track.ford?.815:.52):Math.abs(after)/(finishAt-restart)),
+    ...(planned?{halt:{site:c.route.at(-2),from:parkAt*w.dayLength,until:leaveAt*w.dayLength,now:time>=parkAt}}:{}),
+    ...(stranded&&long?{recall:turnAt*w.dayLength}:{}),
+    ...(securing?{securing:Math.round(restart*w.dayLength)}:{}),
+    speed:t<=0||t>=1||stranded||securing?0:track.length/(w.dayLength/HZ)*
+      (restart===undefined?pace:Math.abs(after)/(finishAt-restart)),
     travel:(returning?track.ford*2-t:t)*track.length,t,to:returning?leg.from:leg.to,stranded,returning};
 }
-export function freightQuote(w,p){
+export function freightQuote(w,p,authority=false){
   const c=w.caravan;
-  if(c.arrived)return null;
+  if(c.arrived||gone(w,'drover')||unavailable(w,'drover'))return null;
   const pos=caravanAt(w);
   if(distance(pos,p)>5||pos.returning||pos.t>=1)return null;
   if(pos.stranded)return {id:w.day,method:'rig',label:'Free the wagon · 1 rope'};
   if(c.consignments.some(o=>o.id===p.id))return null;
-  const price=Math.ceil(startingPrice(c.key)*(skill(p,'caravan')?2.5:1.75));
-  return {id:w.day,method:'ship',key:c.key,price,label:'Send 1 '+GOODS[c.key].name.toLowerCase()+' · '+price+' crowns on delivery'};
+  const base=freightRate(c.key,skill(p,'caravan'));
+  const extra=driverPremium(w,base,authority),price=base+extra;
+  const leaves=pos.halt?.now?' · leaves '+clockAt(w,pos.halt.until):'';
+  return {id:w.day,method:'ship',key:c.key,price,...(extra?{extra}:{}),label:(leaves?'Load 1 ':'Send 1 ')+GOODS[c.key].name.toLowerCase()+' · '+price+' crowns on delivery'+
+    (extra?' including 1 for checked lashings':'')+leaves};
 }
 export function freight(w,p,a){
-  const job=freightQuote(w,p),c=w.caravan;
+  const job=freightQuote(w,p,true),c=w.caravan;
   if(!job||a.id!==job.id||a.method!==job.method)return 'Catch the wagon and check today’s offer.';
   if(a.method==='rig'){
     if(!p.bag.rope)return 'Bring a rope to get the cart through.';
@@ -438,6 +661,7 @@ export function freight(w,p,a){
   if(destination.coin<job.price)return 'The buyer is out of crowns.';
   p.bag[job.key]--;destination.coin-=job.price;
   c.consignments.push({id:p.id,price:job.price});
+  if(job.extra)bookDriver(w);
 }
 // The driver brings word of lending along the route. Only a house that
 // actually lent or stopped production for want of supplies is reported.
@@ -470,9 +694,21 @@ export function advanceCaravan(w){
     c.returning=true;
     if(where.t>0)return;
   }else if(where.t<1)return;
+  return settleWagon(w,c,where.returning,false);
+}
+
+// Restore each loaded item and each buyer's reserve once. Do this at the
+// committed interruption, even if a seller has disconnected. A temporary
+// cancellation affects this booking only. The next departure is at dawn.
+export function closeWagon(w,resting=false){
+  if(w.caravan.arrived)return;
+  if(resting)w.caravan.resting=true;
+  return settleWagon(w,w.caravan,true,!resting);
+}
+function settleWagon(w,c,returning,closed){
   const source=w.market[c.route[0]],market=w.market[c.route.at(-1)];
   c.arrived=true;
-  c.recalled=where.returning;
+  c.recalled=returning;
   if(c.recalled)source[c.key]+=c.count;
   else{
     exchangeNews(w,c);
@@ -482,6 +718,8 @@ export function advanceCaravan(w){
   }
   for(const {id,price} of c.consignments){
     const seller=w.players[id];
+    seller.wagonReceipt={day:w.day,key:c.key,paid:c.recalled?0:price,
+      ...closed?{closed:true}:c.resting?{resting:true}:{}};
     if(c.recalled){
       market.coin+=price;seller.bag[c.key]++;
     }else{
@@ -489,6 +727,7 @@ export function advanceCaravan(w){
       seller.stats.trade++;seller.stats.passiveTrade++;gain(seller,6,'ship');
     }
   }
+  if(c.consignments.length)settleDriver(w);
   noteWagon(w);
   c.consignments=[];
   return true;

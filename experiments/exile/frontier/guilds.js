@@ -1,5 +1,11 @@
 // The posts and their patterns are fixed. Each valley supplies its own
 // craftspeople, roads and prices. A household remembers who taught it.
+import { roll } from './valley.js';
+
+export function workshopName(seed,id){
+  const names=GUILDS[id].names;
+  return names[Math.floor(roll(seed,id,'name')*names.length)];
+}
 export const GUILDS={
   joiner:{
     site:'camp',role:'Joiner',color:'#9d522e',sex:'female',names:['Tamsin','Cora','Senna','Lisbet'],
