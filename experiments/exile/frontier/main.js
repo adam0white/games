@@ -702,10 +702,10 @@ function toggleFace(){
   redraw(false);
   el('turns').querySelector('[data-value=focus]').focus({preventScroll:true});
 }
-function choose(id,v,b){
+function choose(id,v,b,click){
   if(starting)return;
   audio.unlock();
-  if(['title','panel','close','new','continue','topic'].includes(id))audio.cue('page');
+  if(['title','panel','kitchens','close','new','continue','topic'].includes(id))audio.cue('page');
   if(id==='retry3d'&&app.slowDisplay){
     mapOnly=app.slowDisplay=false;retryLight=true;
     viewSeed=null;quality='light';scale=.8;
@@ -792,6 +792,17 @@ function choose(id,v,b){
     case 'camera':camera();break;
     case 'field':void fieldAction(app,v,page);break;
     case 'panel':page(v);break;
+    case 'kitchens':{
+      // Never let a second tap on the news link give away food.
+      page('market',{giftTap:{at:click.timeStamp,x:click.clientX,y:click.clientY}});
+      const shelf=el('panel').querySelector('[data-fold=kitchens]');
+      if(shelf){
+        shelf.open=true;
+        shelf.querySelector('summary').focus({preventScroll:true});
+        shelf.scrollIntoView({block:'start'});
+      }
+      break;
+    }
     case 'close':page(null);break;
     case 'place':page('map',{selected:v});break;
     case 'tradeMap':page('map',{layer:'trade',good:v});signals.mark('tradeMap');break;
@@ -925,7 +936,7 @@ document.addEventListener('click',e=>{
     if(last&&e.timeStamp-last.at<320&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<18)return;
     if(!busyAction&&b.closest('.kitchenGifts'))app.panel.giftTap={at:e.timeStamp,x:e.clientX,y:e.clientY};
   }
-  choose(b.dataset.do,b.dataset.value,b);
+  choose(b.dataset.do,b.dataset.value,b,e);
 });
 el('veil').addEventListener('click',()=>page(null));
 el('panel').addEventListener('change',e=>{

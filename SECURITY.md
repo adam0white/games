@@ -12,9 +12,10 @@ by one person; expect an acknowledgement within a week. There is no bug bounty.
 
 ## Scope
 
-- The site at https://play.adamwhite.work and the Worker that serves it (`src/`).
-- The Workers in `workers/`, including the multiplayer rooms for Crumbwar, Haul and Cinderhill and the shared
-  boards in `workers/lab-ai`.
+- The site at https://pocketpicnic.party, its previous address https://play.adamwhite.work and the Worker
+  that serves both (`src/`).
+- The Workers in `workers/`, including the multiplayer rooms for Exile, Crumbwar, Haul and Cinderhill
+  and the shared boards in `workers/lab-ai`.
 - This repository's GitHub Actions workflows.
 
 Out of scope: code under `archive/` (not built or served), Cloudflare's own infrastructure, and findings that

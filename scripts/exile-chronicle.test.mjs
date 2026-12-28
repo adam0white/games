@@ -73,6 +73,7 @@ test('History shows public hardship in a year without a single building or inven
   assert.ok(validYears(w,TRADE_SITES));
   assert.deepEqual(w.years.map(q=>q.year),[98,99,100]);
   assert.match(worldHistory(w),/Year 100.*16 mornings/);
+  assert.match(worldHistory(w),/Every stall served breakfast/);
   assert.doesNotMatch(worldHistory(w),/missed|turned back/);
 });
 test('Unobserved weather stays unknown. News is read-only, consistent across a room and useful when cold.',()=>{
