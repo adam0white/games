@@ -1578,6 +1578,26 @@ const GAMES = {
     await page.waitForSelector('#begin');
     assert.ok(await page.isHidden('#place'), 'the welcome is shown once, even before play');
     assert.equal(await page.evaluate(() => localStorage.getItem('intern:run:v3')), old);
+    // Scene shortcuts are an in-game convenience for existing testers.
+    // A local fixture stands in for the marker set after Access opens.
+    for (const tester of [false, true, false]) {
+      await page.evaluate(active => active ? localStorage.setItem('notes.k', 'access') : localStorage.removeItem('notes.k'), tester);
+      await page.click('#settings');
+      await page.waitForSelector('#preferences');
+      assert.equal(await page.locator('#sceneTests').count(), Number(tester));
+      if (tester) {
+        await page.locator('#sceneTests summary').click();
+        const links = await page.locator('#sceneTests a').evaluateAll(a => a.map(link => link.pathname));
+        assert.equal(new Set(links).size, 8);
+        for (const path of links) {
+          assert.match(path, /^\/fox\/jobs\/[a-z]+\/demo\.html$/);
+          const response = await page.request.get(base + path);
+          assert.ok(response.ok(), path);
+          assert.match(response.headers()['content-type'], /html/);
+        }
+      }
+      await page.click('#back');
+    }
     const before = await page.innerText('body');
     await page.click('#begin');
     await page.waitForSelector('#stage[data-scene="play"] canvas');
@@ -5801,12 +5821,16 @@ GAMES.exile = async page => {
   await page.locator('#seed').fill('87201');
   await touch('button[data-do=begin]');
   await until(page, () => document.querySelector('#hud [data-do=use]')?.innerText.includes('Mara'), 'first conversation', 25000);
+  const chapter=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('exile:alder:story')));
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results')).exile.last), 'started');
+  assert.equal(await chapter(), null, 'opening a valley is not a story decision');
   assert.equal(await page.locator('#stick').isVisible(), true);
   assert.equal(await page.locator('[data-hold=strike]').count(), 0, 'combat stays out of Hearth');
   await touch('#actions [data-do=use]');
   assert.match(await page.locator('#panel .speech').innerText(), /father’s seal/);
   await touch('#panel .choices button:first-child');
+  await until(page, () => document.querySelector('#panel [data-do=reply]'), 'accepted claim', 10000);
+  assert.equal(await chapter(), 'choice', 'the accepted claim earns Story credit');
   await touch('#panel [data-do=close]');
   assert.match(await page.locator('#objective').innerText(), /The last sowing/);
   await touch('#quick [data-value=map]');
@@ -5815,8 +5839,10 @@ GAMES.exile = async page => {
   await touch('#quick [data-value=pause]');
   await touch('#panel [data-do=exit]');
   await open();
+  await page.evaluate(()=>localStorage.removeItem('exile:alder:story'));
   await touch('button[data-do=continue]');
   await until(page, () => document.querySelector('#objective')?.innerText.includes('The last sowing'), 'restored campaign', 25000);
+  assert.equal(await chapter(), 'choice', 'restoring a household can recover Story credit');
   await touch('#quick [data-value=pack]');
   assert.match(await page.locator('#panel').innerText(), /[Bb]arley × 7/);
 };

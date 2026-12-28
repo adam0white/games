@@ -3,7 +3,7 @@
 import { MAIN, STORY, slugOf } from '../experiments/catalog.js';
 import { SMALL, LEFT } from '../small/catalog.js';
 import { clubs } from '../kit/club.js';
-import { earnedGames, playedAll, RESULTS, STREAK, STORY_KEYS } from './played.js';
+import { earnedGames, playedAll, RESULTS, STREAK, STORY_KEYS, storyProgress } from './played.js';
 import { visitRun } from './badge-chip.js';
 import { dailyCounts } from './badge-dailies.js';
 import { halilEnded } from './badge-halil.js';
@@ -16,6 +16,7 @@ const object = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 // Save formats as in played.js. Rope's "over" ends a climb, season.over ends the story
 // (rope/src/sim/season.ts). Watch saves a volume at the close (watch/src/watch/worker.ts).
 export const storyEnd = {
+  exile: mark => mark === 'charter',
   glance: s => s?.run?.state?.phase === 'end',
   murmur: s => (s?.host ?? s?.state ?? s)?.phase === 'end',
   pass: s => (s?.record?.host ?? s?.host ?? s)?.state?.phase === 'end',
@@ -52,9 +53,14 @@ export function badges(store, now, { progress = [], endings = [], lang = 'en', e
   // Murmur keeps Dilan's finished week across restarts (campaign/call/save.ts, bothFinished).
   const calls = json(store, 'murmur-finished-v1')?.calls;
   const dilan = Number.isSafeInteger(calls) && calls >= 0;
-  // A finished week is also a story begun, even after a new save replaced the one the sticker reads.
-  const begun = played(stories) + (dilan && stories.includes('murmur') && !stickers.has('murmur') ? 1 : 0);
-  const finished = dilan || halilEnded(json(store, 'murmur-halil-v1')) || stories.some(slug => endings.includes(slug) || count(results[slug]?.runs) ||
+  // Exile's timed trials earn a sticker. Only the local campaign mark or
+  // explicit story progress can count toward the two reading badges.
+  const begun = stories.filter(slug => {
+    if (slug === 'exile') return progress.includes(slug) || endings.includes(slug) ||
+      STORY_KEYS[slug].some(key => storyProgress[slug](json(store, key)));
+    return stickers.has(slug) || (slug === 'murmur' && dilan);
+  }).length;
+  const finished = dilan || halilEnded(json(store, 'murmur-halil-v1')) || stories.some(slug => endings.includes(slug) || (slug !== 'exile' && count(results[slug]?.runs)) ||
     STORY_KEYS[slug]?.some(key => storyEnd[slug](json(store, key))));
   let member = false;
   try { member = clubs({ readJson: k => json(store, k) }).length > 0; } catch { /* malformed club */ }

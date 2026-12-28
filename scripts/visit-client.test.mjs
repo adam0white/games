@@ -8,10 +8,12 @@ import { SOURCES, pageOf, sourceOf } from '../src/visit.mjs';
 
 const SOURCE = readFileSync(new URL('../experiments/kit/visit.js', import.meta.url), 'utf8');
 
-async function beacon({ path, search = '', gpc = false, source = SOURCE }) {
-  const sent = [];
+async function beacon({ path, search = '', gpc = false, source = SOURCE, press, off = false, trusted = true, type = 'click', button = 0 }) {
+  const sent = [], listeners = {};
   const globals = {
-    window: globalThis, innerWidth: 400, document: { referrer: 'https://news.ycombinator.com/item?id=1' },
+    window: globalThis, innerWidth: 400, document: { referrer: 'https://news.ycombinator.com/item?id=1',
+      addEventListener: (name, fn) => { listeners[name] = fn; } },
+    localStorage: { getItem(key) { assert.equal(key, 'hf-lab-recording-off'); return off ? '1' : null; } },
     location: { hostname: 'play.adamwhite.work', pathname: path, search },
     navigator: { globalPrivacyControl: gpc, doNotTrack: null, webdriver: false, sendBeacon: (url, body) => { sent.push([url, body, {}]); return true; } },
     fetch: async (url, { body, ...options }) => { sent.push([url, body, options]); },
@@ -19,6 +21,8 @@ async function beacon({ path, search = '', gpc = false, source = SOURCE }) {
   for (const [k, value] of Object.entries(globals)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   delete globalThis.__visitSent;
   await import(`data:text/javascript;base64,${Buffer.from(source + `\n//${Math.random()}`).toString('base64')}`);
+  if (press) listeners[type]?.({ type, isTrusted: trusted, button,
+    target: { closest: () => ({ dataset: { interest: press }, href: '/notes/?private_data' }) } });
   return sent.map(([url, body, options]) => [url, Object.fromEntries(new URLSearchParams(body)), options]);
 }
 
@@ -62,4 +66,23 @@ test('known bad case: the old beacon sent the full path and the raw token', asyn
   const old = SOURCE.replace("p: first ? `/${first}/` : '/', ref, src, d", "p: location.pathname, ref, src: raw, d");
   assert.notEqual(old, SOURCE);
   await assert.rejects(() => check(old), /first segment/);
+});
+
+test('Notes counts only deliberate link use, before navigation, separately from a Party visit', async () => {
+  for (const [path, press] of [['/party/', 'party-notes'], ['/', 'settings-notes'], ['/party/notes/', 'tester-notes']]) {
+    const visits = await beacon({ path });
+    assert.equal(visits.length, +(press !== 'tester-notes'));
+    for (const [type, button] of [['click', 0], ['auxclick', 1]]) {
+      const sent = await beacon({ path, press, type, button });
+      assert.deepEqual(sent, [...visits, ['/r', { interest: press }, {
+        method: 'POST', keepalive: true, referrerPolicy: 'no-referrer', credentials: 'omit',
+      }]]);
+    }
+    for (const change of [{ trusted: false }, { off: true }, { type: 'auxclick', button: 2 }, { press: 'email' }]) {
+      assert.deepEqual(await beacon({ path, press, ...change }), visits);
+    }
+    for (const change of [{ gpc: true }, { search: '?labRunSource=agent' }]) {
+      assert.deepEqual(await beacon({ path, press, ...change }), []);
+    }
+  }
 });

@@ -9,6 +9,16 @@ export const privacyHref = lang => lang === 'tr' ? '/about/#gizlilik' : '/about/
 export const visitRead = key => { try { return sessionStorage.getItem(key); } catch { return null; } };
 export const visitWrite = (key, value) => { try { sessionStorage.setItem(key, value); } catch { /* the page still works */ } };
 
+// On a room change, give the destination a chance to paint its first real frame before the browser starts the
+// crossfade. Release the static page after a short wait if the entry module or one of its imports is slow.
+// Browsers without render blocking continue to draw as usual. Direct visits have no transition to wait for.
+const entries = globalThis.document?.querySelectorAll?.('script[blocking="render"]');
+if (entries?.length) {
+  const release = () => { for (const entry of entries) entry.removeAttribute('blocking'); };
+  if (document.referrer && new URL(document.referrer).origin === location.origin) setTimeout(release, 200);
+  else release();
+}
+
 // The head and the room read the same selection, before either draws a card.
 export function picnicSelection(search, state, read = visitRead) {
   const query = new URLSearchParams(search);

@@ -67,8 +67,9 @@ async function build(opts) {
     const rec = el('div', 'set-row set-rec');
     (recorder ??= lab('small', { trace: false, lang: opts.lang })).toggle(rec); body.append(rec);
   } catch { /* no recording row */ }
-  // About, Privacy and the feed: the rooms have no footer of their own.
+  // Public Notes and site links. The private feedback threads have a separate address.
   const foot = el('p', 'sheet-foot'), tr = two(opts.lang()) === 'tr';
+  if (opts.notes) { const a = el('a', '', t('notes')); a.href = opts.notes(); a.dataset.interest = 'settings-notes'; foot.append(a); }
   for (const [key, href] of [['about', '/about/'], ['privacy', '/about/' + (tr ? '#gizlilik' : '#privacy')], ['follow', '/feed.xml']]) { const a = el('a', '', t(key)); a.href = href; foot.append(a); }
   body.append(foot);
   d.append(head, body); document.body.append(d);

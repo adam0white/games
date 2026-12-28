@@ -1,5 +1,29 @@
 # The root page (all games)
 
+## 2026-12-28 — Two rows, room navigation and saves
+
+Exile appears in Story, Solo and With a friend. A successful story choice
+sets a local mark for Once upon a time. A charter completes a campaign
+for The last page. A timed trial shares the win counter but cannot
+complete a campaign. Neither the badge reader nor account sync needs
+to read the full resident simulation.
+
+The full Picnic catalogue uses two rows of nine in its existing order. Short filters can use one row. The initial layout
+keeps every game visible, with targets 44 px high and one ninth of the screen wide below 396 px. Up and Down move
+between rows. Keep the selected title the same weight as its neighbours. At 1024 px a heavier “Know Each Other” wrapped
+and pushed the bottom edge off screen. The `games strip` check in `../kit/check/pages.mjs` exercises that case.
+
+Each room keeps its own address and native links. During a room change the entry modules can hold first paint while
+they draw the page. `site.js` releases that hold after 200 ms if a module stalls. The room bar stays usable, and direct
+visits need no wait for a transition. A tap on the current room keeps the page. Returning to Picnic from another room
+restores the List offset for the selected filter. Explicit links and browser history keep control of their own positions.
+The `rooms` check covers Back, tab changes, English and Turkish, and the public experiments link in Party and Settings.
+
+On `/you/`, checking the account leaves newer saves waiting for the player to choose. Browser saves support file
+backup without sign-in. A failed read offers a retry. An unsupported save stays visible with its limits. The account
+check in `../kit/check/account.mjs` verifies an Alder Valley household and its backup by file and through
+the local account Worker. The original Unity campaign, field album, Story mark, party reminder and private party access stay in the browser.
+
 ## 2026-12-22 — Title, mark and install
 
 - **Title.** The owner picked from five looks and asked for all of them together: lighter, raised ember (4), a slow firefly drift (5), mint “party” (3) and the breathing ember (2). One name in every language. PR 1110.

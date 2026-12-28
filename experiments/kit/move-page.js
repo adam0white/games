@@ -237,7 +237,7 @@ async function names() {
 }
 async function unsupportedSaves(slugs) {
   const titles = Object.fromEntries(MAIN.map(([path, title, , facts]) => [slugOf(path), (tr && facts?.trTitle) || title]));
-  const named = { unity: 'Exile', hearsay: 'Hearsay', goodhands: 'Good Hands', commonstead: 'Commonstead',
+  const named = { unity: tr ? 'Exile · İlk Unity sürümü' : 'Exile · Original Unity campaign', hearsay: 'Hearsay', goodhands: 'Good Hands', commonstead: 'Commonstead',
     neighbours: 'Neighbours', smallworks: 'Small Works', valley: 'Valley', warren: 'The Warren', ...await names(), ...titles };
   return T.unsupported([...new Set(slugs.map(slug => named[slug] ?? T.other))].join(', '));
 }

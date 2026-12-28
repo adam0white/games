@@ -51,3 +51,17 @@ button:disabled { opacity: .5; }
 #games-list { position: absolute; z-index: 2; left: .6em; right: .6em; top: 100%; margin-top: .3em; overflow-x: auto; display: grid; grid-template-rows: auto auto; grid-auto-flow: column; justify-content: start; gap: .45em; padding: .6em; -webkit-overflow-scrolling: touch; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px #0008; }
 #games-list a { white-space: nowrap; text-align: center; padding: .45em .8em; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); font-size: .95em; text-decoration: none; }
 #games-list a.fresh { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* Keep private drafts and recording state open when browsing games. */
+#pages { display: flex; flex: none; gap: 1.3em; padding-inline: 1em; border-bottom: 1px solid var(--line); }
+#pages > * { display: inline-flex; align-items: center; min-height: 44px; font-size: .92em; font-weight: 600; color: var(--soft); text-decoration: none; border-bottom: 3px solid transparent; }
+#pages [aria-current], #pages a:hover { color: var(--accent); border-color: currentColor; }
+#games > summary { display: flex; align-items: center; min-height: 44px; }
+@media (max-height: 430px) {
+  header { padding-block: 0; }
+  #pages { position: absolute; top: 0; right: 1em; left: 1em; height: 44px; justify-content: center; pointer-events: none; border: 0; }
+  #pages > * { pointer-events: auto; }
+}
+@media (max-width: 740px) and (max-height: 430px) {
+  #pages { position: static; justify-content: flex-start; }
+}

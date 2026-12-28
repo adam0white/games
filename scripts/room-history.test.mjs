@@ -39,6 +39,7 @@ class Element {
   append(...nodes) { for (const node of nodes) { if (node instanceof Element) node.parent = this; this.children.push(node); } }
   prepend(...nodes) { this.children.unshift(...nodes); }
   after(node) { this.nextElementSibling = node; }
+  before(node) { this.previousElementSibling = node; }
   replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); }
   replaceWith(node) { node.parent = this.parent; this.parent.children[this.parent.children.indexOf(this)] = node; }

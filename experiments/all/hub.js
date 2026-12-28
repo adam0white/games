@@ -18,13 +18,13 @@ import { MAIN, slugOf } from '/experiments/catalog.js';
 import { SMALL, playersOf as pocketPlayers } from '/small/catalog.js';
 import { settings } from '/kit/settings.js';
 import { words } from '/kit/i18n.js';
-import { rooms } from '/all/rooms.js';
+import { rooms, ROOMS } from '/all/rooms.js';
 import { rememberLanguage, unsavedLanguage, withLang } from '../today/dailies.js';
 import { PREVIEWS, LARGE, FACTS } from '/all/facts.js';
 import { read, readJson, writeJson } from '/kit/save.js';
 import { iconUrl } from './icons.js';
 import { badgeChip, rememberVisits } from './badge-chip.js';
-import { picnicSelection, siteName, visitWrite } from './site.js';
+import { picnicSelection, siteName, visitRead, visitWrite } from './site.js';
 import { picnicStore, ROW, playedAll, openedNext, seenNext, streakNext, localDay, OPENED, SEEN, STREAK } from './played.js';
 
 const W = words({
@@ -130,7 +130,7 @@ const playersOf = game => {
   if (p.includes('same-phone')) parts.push(t('pPhone'));
   if (p.includes('friend-link')) parts.push(t('pFriends'));
   if (p.includes('online')) parts.push(t('pOnline'));
-  if (game.keys) parts.push(t('keysOk'));
+  if (game.keys && fine.matches) parts.push(t('keysOk'));
   if (tr() && game.enOnly) parts.push(t('enOnly'));
   return parts;
 };
@@ -292,7 +292,8 @@ function heat(card) {
 }
 
 // ---------- the two looks ----------
-const NEEDS_3D = new Set(['kitchen', 'cinderhill', 'exile']);
+// Exile can also play on its survey map without WebGL.
+const NEEDS_3D = new Set(['kitchen', 'cinderhill']);
 let graphics3D;
 function canDraw3D() {
   try {
@@ -342,9 +343,16 @@ const LOOKS = {
     const stage = el('div', 'slidebox'); stage.append(slide(list[at]));
     const said = el('p', 'said'); said.setAttribute('role', 'status');
     const dots = el('div', 'dots'); dots.setAttribute('role', 'group'); dots.setAttribute('aria-label', t('others'));
-    // The picks share the screen's width (hub.css .dots). Only a list too long for that scrolls sideways: the pick of the game showing is kept inside it.
-    const reveal = () => { const d = dots.querySelectorAll('.dot')[at]; if (!d || dots.scrollWidth <= dots.clientWidth) return; const left = d.offsetLeft - dots.offsetLeft; if (left < dots.scrollLeft) dots.scrollLeft = left; else if (left + d.offsetWidth > dots.scrollLeft + dots.clientWidth) dots.scrollLeft = left + d.offsetWidth - dots.clientWidth; };
-    const mark = () => { dots.querySelectorAll('.dot').forEach((d, i) => { d.setAttribute('aria-pressed', String(i === at)); d.tabIndex = i === at ? 0 : -1; }); reveal(); };
+    const mark = () => { dots.querySelectorAll('.dot').forEach((d, i) => { d.setAttribute('aria-pressed', String(i === at)); d.tabIndex = i === at ? 0 : -1; }); };
+    const reveal = () => {
+      if (dots.scrollWidth <= dots.clientWidth) return;
+      const target = dots.querySelector('[aria-pressed=true]');
+      if (!target) return;
+      const strip = dots.getBoundingClientRect(), pick = target.getBoundingClientRect();
+      if (pick.left < strip.left || pick.right > strip.right) {
+        dots.scrollLeft += pick.left + pick.width / 2 - strip.left - strip.width / 2;
+      }
+    };
     const show = (i, manual) => {
       i = (i + list.length) % list.length; clearTimeout(timer); if (manual) { autoTurn = false; dropEarly(); }
       if (i === at) { if (manual) keepFeatured(); return; }
@@ -352,7 +360,7 @@ const LOOKS = {
       at = i; featured = list[at].slug; keepFeatured(); const next = slide(list[at]), old = stage.firstChild.querySelector('.shot');
       if (old === live) play(null); watch.unobserve(old); seen.delete(old); stage.firstChild.replaceWith(next);
       const s = next.querySelector('.shot[data-loop]'); if (s) watch.observe(s);
-      mark(); markPlayed();
+      mark(); markPlayed(); reveal();
       if (inCard) next.focus({ preventScroll: true });
       else if (inDots) dots.querySelector('[tabindex="0"]').focus({ preventScroll: true });
       if (manual) said.textContent = t('showing', { name: nameOf(list[at]) });
@@ -360,17 +368,16 @@ const LOOKS = {
     };
     // The strip: a small picture of each game the filter shows (the game's initial where it has none), so a filter
     // changes what is on the screen even when the game showing is in it.
-    // More games than fit in one row of a phone: two or three even rows there (hub.css .two), one row from 700 px.
-    if (list.length > 8) {
-      dots.classList.add('two');
-      dots.style.setProperty('--cols', Math.ceil(list.length / Math.ceil(list.length / 8)));
-    }
+    // Fill the first row from the catalogue, then the second. A short filter fits in one.
+    const columns = list.length > 8 ? Math.ceil(list.length / 2) : list.length;
+    dots.style.setProperty('--cols', columns);
     list.forEach((g, i) => {
       const d = el('button', 'dot'); d.type = 'button'; d.dataset.slug = g.slug; d.setAttribute('aria-label', t('show', { name: nameOf(g) }));
       const th = el('span', 'thumb'); th.setAttribute('aria-hidden', 'true');
       const icon = iconUrl(g.slug);
       if (icon) th.style.backgroundImage = `url(${icon})`; else th.textContent = initialOf(g);
-      d.append(th); d.addEventListener('click', () => show(i, true)); dots.append(d);
+      d.title = nameOf(g);
+      d.append(th, el('span', 'pick-name', nameOf(g))); d.addEventListener('click', () => show(i, true)); dots.append(d);
     });
     mark();
     const arrow = (cls, key, step) => { const b = el('button', `turn ${cls}`); b.type = 'button'; b.setAttribute('aria-label', t(key)); b.addEventListener('click', () => show(at + step, true)); return b; };
@@ -396,7 +403,10 @@ const LOOKS = {
     wrap.addEventListener('focusin', () => hold(true));
     wrap.addEventListener('focusout', e => { if (!wrap.contains(e.relatedTarget)) hold(wrap.matches(':hover') && fine.matches); });
     wrap.addEventListener('keydown', e => {
-      const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: list.length - 1 }[e.key]; if (to == null || e.altKey || e.ctrlKey || e.metaKey) return;
+      const row = dots.contains(e.target) && columns < list.length;
+      const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: list.length - 1,
+        ArrowUp: row && at >= columns ? at - columns : null, ArrowDown: row && at + columns < list.length ? at + columns : null }[e.key];
+      if (to == null || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault(); show(to, true);
     });
     // A sideways swipe on a touch screen turns the game; the tap that would follow it does not open the game.
@@ -419,6 +429,7 @@ const LOOKS = {
     // phone the words under the picture get the room of the tallest game's words (measured once per drawing), so the
     // dots do not move when the game turns, and the picture gets the rest.
     const fit = () => {
+      reveal();
       const top = wrap.getBoundingClientRect().top + scrollY; let below = 0;
       wrap.style.removeProperty('--text');
       if (!roomy.matches) {
@@ -469,7 +480,6 @@ function drawWho() {
 function drawCount() {
   const n = shown().length;
   $('count').textContent = t(who === 'all' ? 'countAll' : 'countSome', { n, all: games.length });
-  $('badgeGames').textContent = $('count').textContent;
 }
 // A short fade of the count and the games after a filter press (none where the device asks for less motion: hub.css).
 function flash() { for (const e of [$('count'), $('main')]) { e.classList.remove('fresh'); void e.offsetWidth; e.classList.add('fresh'); } }
@@ -512,6 +522,16 @@ function draw() {
 // is blocked or unreadable, gets the page as it was: #cont stays hidden and takes no room.
 const store = picnicStore(read, readJson);
 const book = badgeChip({ store, lang: W.lang, t });
+// Keep one control and its accessible badge count across rotations.
+const compact = matchMedia('(max-width: 899px)');
+function placeBadges() {
+  const chip = $('badgeChip'), focused = document.activeElement === chip;
+  if (compact.matches) $('acct').before(chip);
+  else $('cont').after(chip);
+  if (focused) chip.focus({ preventScroll: true });
+}
+placeBadges();
+compact.addEventListener('change', placeBadges);
 // Every game the page can name, main games first, then the small games, in catalog order.
 const smallOnly = new Set(SMALL.filter(s => !games.some(g => g.slug === s.slug)).map(s => s.slug));
 const known = [...games.map(g => ({ slug: g.slug })), ...SMALL.filter(s => smallOnly.has(s.slug)).map(s => ({ slug: s.slug }))];
@@ -536,6 +556,7 @@ function drawCont() {
   if (!list || !row) return;
   try { everPlayed = playedAll(store, known, Date.now(), storiesPlayed); } catch { everPlayed = []; }
   playedSlugs = new Set(everPlayed.map(g => g.slug)); markPlayed();
+  const left = list.scrollLeft;
   list.replaceChildren();
   for (const { slug } of everPlayed.slice(0, ROW)) {
     const main = games.find(g => g.slug === slug), small = main ? null : SMALL.find(s => s.slug === slug);
@@ -548,6 +569,7 @@ function drawCont() {
     list.append(a);
   }
   row.hidden = !list.children.length;
+  list.scrollLeft = left;
   contMore();
   const day = $('contDay'); if (day) { day.textContent = run >= 2 ? t('inARow', { n: run }) : ''; day.hidden = run < 2; }
 }
@@ -616,6 +638,15 @@ const room = rooms({ room: 'games', lang: W.lang, pick: code => {
   address(); text();
 }, motion: { on: () => !still(), toggle: () => $('motion').click() } });
 noteVisit(); text();
+// A fresh visit from another tab in the room bar should resume the List. Leave explicit links, reloads and Back
+// to the browser. Only the scroll offset for this filter lives in sessionStorage, alongside the remembered game.
+const listPosition = () => 'hub:picnic:scroll:' + who;
+addEventListener('pagehide', () => { if (val('look') === 'list') visitWrite(listPosition(), scrollY); });
+if (val('look') === 'list' && !selection.explicitWho && !selection.explicitGame && !location.hash && document.referrer
+  && performance.getEntriesByType?.('navigation')[0]?.type === 'navigate') {
+  const from = new URL(document.referrer), y = Number(visitRead(listPosition()));
+  if (from.origin === location.origin && Object.values(ROOMS).includes(from.pathname) && y > 0) scrollTo(0, y);
+}
 // rooms.js handles language changes on Back.
 addEventListener('pageshow', e => {
   if (!e.persisted) return;

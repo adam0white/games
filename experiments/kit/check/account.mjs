@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { createHandler } from '../../../src/worker.mjs';
+import { decodeBody } from '../account-sync.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const SITE = 'https://pocketpicnic.party';
@@ -65,14 +66,48 @@ async function serve(context) {
   await context.route('https://static.cloudflareinsights.com/**', route => route.fulfill({ status: 204, body: '' }));
 }
 
-// The local D1 the dev server writes (wrangler --persist-to): row counts per table.
-async function dbCounts() {
+// Read the local D1 the dev server writes (wrangler --persist-to).
+async function readDb(read) {
   const dir = join(process.env.ACCOUNT_DB, 'v3/d1/miniflare-D1DatabaseObject');
   const file = (await readdir(dir)).find(f => f.endsWith('.sqlite') && f !== 'metadata.sqlite');
   const db = new DatabaseSync(join(dir, file), { readOnly: true });
-  try { return Object.fromEntries(['accounts', 'credentials', 'sessions', 'groups'].map(t => [t, db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n])); }
+  try { return read(db); }
   finally { db.close(); }
 }
+const dbCounts = () => readDb(db => Object.fromEntries(['accounts', 'credentials', 'sessions', 'groups'].map(t => [t, db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n])));
+
+// Use Exile's own writer, fallback reader and album. An omitted database on the second device alone would not prove
+// privacy. Bringing in a save can skip an uploaded database that was never opened on this device. Inspect the copies too.
+const writeHousehold = page => page.evaluate(async () => {
+  const { createWorld, addPlayer, tick } = await import('/exile/frontier/simulation.js');
+  const { newSave } = await import('/exile/frontier/archive.js');
+  const { access } = await import('/exile/frontier/plates.js');
+  const world = createWorld({ seed: 87201 }), save = newSave(1);
+  addPlayer(world, 'p1');
+  for (let i = 0; i < 300; i++) {
+    tick(world, {});
+    if (i === 99 || i === 299) { const error = save(world); if (error) throw new Error(error); }
+  }
+  localStorage.setItem('exile:alder:lastParty', 'fixture');
+  localStorage.setItem('exile:alder:story', JSON.stringify('choice'));
+  const image = new Blob(['local fixture']);
+  await access('keep', { image, thumb: image });
+  return (await access('list')).length === 1;
+});
+const restoredHousehold = page => page.evaluate(async () => {
+  const { loadSlot } = await import('/exile/frontier/archive.js');
+  const key = 'exile:alder:slot-1', current = localStorage.getItem(key), first = loadSlot(1);
+  if (!current || first?.w.seed !== 87201 || first.w.tick !== 300 || first.backup) return false;
+  if (localStorage.getItem('exile:alder:story') !== null) return false;
+  if (localStorage.getItem('exile:alder:lastParty') !== null || (await indexedDB.databases()).some(d => ['exile:field-album:v1', 'exile:alder:residents'].includes(d.name))) return false;
+  try {
+    localStorage.setItem(key, 'interrupted write');
+    const older = loadSlot(1);
+    return older?.backup && older.w.seed === 87201 && older.w.tick === 100;
+  } finally { localStorage.setItem(key, current); }
+});
+const householdOnly = copy => Object.keys(copy.indexedDB).length === 0
+  && Object.keys(copy.localStorage).sort().join() === 'exile:alder:slot-1,exile:alder:slot-1-previous';
 
 // Makes every session's last passkey use old, as five minutes passing would (the dev server's clock cannot be moved), so
 // the next delete or passkey change must ask for the passkey again.
@@ -137,10 +172,21 @@ async function passkeyRun(name, engine, kind, results) {
     // 1. Browser A: a guest with saves opens /you/, sees the guest view and has made no account request; creates an account.
     const A = await device();
     await A.page.goto(`${SITE}/kit/i18n.js`);
+    step('A has an Alder Valley household with a backup and one private photograph', await writeHousehold(A.page));
     await seed(A.page, { 'lantern-night': '6', 'lantern-bank': '240', 'lantern-start': '1', 'kitchen-save': '{"day":3}', 'kit:music': '0', 'hub:opened': '{"lantern":1}', 'hf-lab-player': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'hf-lab-kit-queue': '[{"g":"vine"}]' }, { cast: 'a', turn: 12 });
     step('a guest on /you/ sees the guest view', (await openYou(A.page)).view === 'guest');
     step('a guest made no request to /account-api/', A.context.accountCalls.length === 0);
     step('a guest has no cookie', (await A.context.cookies()).length === 0);
+    const download = A.page.waitForEvent('download');
+    await A.page.click('#local-games [data-slug="exile"] .local-backup');
+    const file = await (await download).path();
+    step('the Exile file holds only the household and its fallback', householdOnly(JSON.parse(await readFile(file, 'utf8'))));
+    const guest = await device();
+    await openYou(guest.page);
+    await guest.page.locator('#save-file').setInputFiles(file);
+    await guest.page.waitForSelector('#local-games [data-slug="exile"]');
+    step('a fresh guest can load the household and its backup from the file without an account', await restoredHousehold(guest.page) && !guest.context.accountCalls.length);
+    await guest.context.close();
     await A.page.click('#create'); await settled(A.page);
     const a1 = await A.page.evaluate(() => window.youState());
     step(`A created an account (view ${a1.view}, sent ${a1.last?.sent}, status "${await A.page.textContent('#status')}", calls ${A.context.accountCalls.join(', ')})`, a1.view === 'account' && a1.last.sent.includes('lantern') && a1.last.sent.includes('smallworks'));
@@ -148,7 +194,11 @@ async function passkeyRun(name, engine, kind, results) {
     step('A has the session cookie: __Host-acct, HttpOnly, Secure, SameSite=Strict, path /', cookies.length === 1 && cookies[0].name === '__Host-acct' && cookies[0].httpOnly && cookies[0].secure && cookies[0].sameSite === 'Strict' && cookies[0].path === '/');
     const afterCreate = await dbCounts();
     step(`the server holds one account, one passkey, one session and A's groups (${JSON.stringify(afterCreate)})`, afterCreate.accounts === 1 && afterCreate.credentials === 1 && afterCreate.sessions === 1 && afterCreate.groups >= 3);
+    step('the account distinguishes Alder Valley from the local Unity campaign and private party access',
+      await A.page.isVisible('#unity') && /Alder Valley.*field album.*private party access.*Unity/.test(await A.page.textContent('#unity')));
     step('the page lists the kept games', (await A.page.locator('#games li').count()) >= 3);
+    const uploaded = await readDb(db => db.prepare('SELECT body FROM "groups" WHERE slug = ?').get('exile'));
+    step('the account copy omits the HF household, party reminder, Story mark and album', uploaded && householdOnly(await decodeBody(uploaded.body)));
 
     // 2. Browser B, another device: its own small save and a Lantern visit with no play; the same passkey (copied
     //    between virtual authenticators, as a synced passkey would be). It signs in and A's saves arrive.
@@ -163,11 +213,17 @@ async function passkeyRun(name, engine, kind, results) {
     const b0 = await B.page.evaluate(() => window.youState());
     step(`B signed in; no game of the account's is written until B asks, only the site's settings (waiting ${b0.last?.waiting}, taken ${b0.last?.taken})`, b0.view === 'account' && b0.last.taken.every(g => g === 'site') && b0.last.waiting.includes('lantern') && (await storage(B.page))['lantern-night'] === undefined);
     step('the page asks to close other tabs of those games first', await B.page.isVisible('#waiting') && /Close any other tabs/.test(await B.page.textContent('#waiting')));
+    step('B has no household until the player brings it in', b0.last.waiting.includes('exile') && !(await storage(B.page))['exile:alder:slot-1']);
+    const recheck = B.context.accountCalls.length;
+    await B.page.click('#check'); await settled(B.page);
+    step('Check again reads the account and leaves the household waiting', B.context.accountCalls.slice(recheck).includes('GET /account-api/state')
+      && await B.page.isVisible('#bring') && !(await storage(B.page))['exile:alder:slot-1']);
     await B.page.click('#bring'); await settled(B.page);
     const b1 = await B.page.evaluate(() => window.youState());
     const bs = await storage(B.page);
     step(`B brought A's games in (taken ${b1.last?.taken}, conflicts ${b1.last?.conflicts?.length})`, b1.view === 'account' && b1.last.conflicts.length === 0 && b1.last.taken.includes('lantern'));
     step('B has A\'s Lantern night, kitchen save and settings', bs['lantern-night'] === '6' && bs['kitchen-save'] === '{"day":3}' && bs['kit:music'] === '0');
+    step('B can load the household and its backup without A’s party reminder or field album', b1.last.taken.includes('exile') && await restoredHousehold(B.page));
     // B never opened Small Works here, so its database does not exist: it is not created (the game's own open at its
     // version could then fail), and the page says to open the game once first.
     const names = () => B.page.evaluate(async () => (await indexedDB.databases()).map(d => d.name));
@@ -390,11 +446,15 @@ async function passkeyRun(name, engine, kind, results) {
     // A stale confirmation: the first press asks for the passkey (a confirm) and stops; the second press adds. Safari
     // may allow one WebAuthn call per press, so the two are never chained under one.
     await staleConfirm();
+    await B.page.bringToFront();
     const before5 = B.context.accountCalls.length;
     await B.page.click('#add'); await settled(B.page);
     step(`add with a stale sign-in: the first press confirms and asks for a second (status "${await B.page.textContent('#status')}")`, /Confirmed. Press again to finish/.test(await B.page.textContent('#status')) && B.context.accountCalls.slice(before5).includes('POST /account-api/confirm/verify') && !B.context.accountCalls.slice(before5).includes('POST /account-api/passkey/verify'));
     await B.page.click('#add'); await settled(B.page);
-    step('adding a passkey where this account already has one says so', /already has a passkey/.test(await B.page.textContent('#status')));
+    const duplicate = await B.page.textContent('#status');
+    step(`adding a passkey where this account already has one says so (status "${duplicate}")`, /already has a passkey/.test(duplicate)
+      && !B.context.accountCalls.slice(before5).includes('POST /account-api/passkey/verify')
+      && (await dbCounts()).credentials === 1);
     await B.auth.remove(credentials[0]);
     await B.page.click('#add'); await settled(B.page);
     step('B added a second passkey', (await B.page.evaluate(() => window.youState().last.passkeys)) === 2);
@@ -456,7 +516,12 @@ async function guestRun(name, engine, results) {
     const page = await context.newPage();
     const errors = []; page.on('pageerror', e => errors.push(String(e)));
     page.on('console', m => { if (/CSP violation|Content Security Policy/.test(m.text())) errors.push(m.text()); });
-    for (const path of ['/', '/you/', '/kitchen/', '/you/?lang=tr']) { await page.goto(`${SITE}${path}`, { waitUntil: 'load' }); await page.waitForTimeout(800); }
+    for (const path of ['/', '/you/', '/kitchen/', '/you/?lang=tr']) {
+      await page.goto(`${SITE}${path}`, { waitUntil: 'load' });
+      // Leaving while a texture is still loading can report that cancelled request as a WebKit page error.
+      if (path === '/kitchen/') await page.waitForFunction(() => !!window.kitchenState?.());
+      await page.waitForTimeout(800);
+    }
     step('a guest browser asks the account server nothing', context.accountCalls.length === 0);
     step('a guest browser has no cookie', (await context.cookies()).length === 0);
     const view = await page.evaluate(() => window.youState().view);

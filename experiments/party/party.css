@@ -1,4 +1,7 @@
 /* The Party room (/party/): one screen of what is current, over today.css (its tables, clubs, river and news). */
+.party-page .day-head { align-items: center; }
+.party-page main .notes-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-block: -6px; color: #9ad1c4; font: 600 14px/1.2 var(--sans); text-underline-offset: 3px; }
+.party-page main .notes-link:hover { color: var(--paper); }
 /* The newest news: rows with a picture, as many as the room that is left can show whole. */
 .just { flex: 1 1 96px !important; display: flex; flex-direction: column; min-height: 96px; }
 .just-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; } .just-head h2 { margin: 0; font: 600 15px/1.2 var(--sans); letter-spacing: 0; text-transform: none; color: var(--amber); }

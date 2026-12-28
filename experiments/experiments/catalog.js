@@ -22,7 +22,7 @@ export const MAIN = [
   ['/kitchen/', 'Sky Kitchen', 'Catch falling food on a tray and cook it to fill your guests’ orders.', { players: ['solo'] }],
   ['/haul/', 'Haul', 'Split your ants between gathering sugar and pulling the cracker home.', { players: ['solo', 'friend-link', 'online'] }], // Practice against a bot, Invite a friend, Find a rival and Ranked
   ['/cinderhill/', 'Cinderhill', 'Dig a nest and lay trails to food to help your colony outlast a rival.', { players: ['solo', 'friend-link'] }],
-  ['/exile/', 'Exile', 'Ride with up to five friends. Rebuild the bridge and decide who rules.', { players: ['solo', 'friend-link'] }],
+  ['/exile/', 'Exile', 'Ride with up to five friends. Rebuild the bridge and decide who rules.', { story: true, players: ['solo', 'friend-link'] }],
   ['/crumbwar/', 'Crumbwar', 'Eat food to grow, then hunt smaller ants and dodge the bigger ones.', { players: ['friend-link', 'online'] }], // Classic, Feast and Rush share room links
   ['/defence/', 'Body Defense', 'Grow immune cells and signal them to defend five sites in the body.', { players: ['solo'], trTitle: 'Vücut Savunması' }],
   ['/fox/', 'The Fox Ate the Moon', 'Tell a tale with a paper moon and use the applause to grow a theatre.', { players: ['solo'] }],
@@ -55,7 +55,9 @@ export const EXPERIMENTS = [
 export const TRIALS = [
 ];
 
-// Pages reachable by address or redirect that are absent from the public game lists.
+// Pages outside the home tabs. Public standalone games also appear under
+// Notes → Experiments. The archive utility stays a footer link. Tester-only
+// shortcuts belong to their own games, outside these three lists.
 export const UNLISTED = [
   ['/saves/', 'Archived game saves', 'Export the saves from games that have closed.'],
   ['/nighttrain/', 'The Night Train', 'Build a railway by night with four gangs who remember your word.'],

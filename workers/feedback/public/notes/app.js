@@ -13,7 +13,7 @@
     tr: {
       title: 'Oyun notları',
       game: 'Hangi oyun?', general: 'Genel / başka bir şey', placeholder: 'Notunu yaz…',
-      send: 'Gönder', mic: '🎤', games: 'Oyunlar', fresh: 'yeni', lab: 'Deneyler', stop: 'Bitir ve gönder', cancel: 'Vazgeç',
+      send: 'Gönder', mic: '🎤', games: 'Oyunlar', fresh: 'yeni', experiments: 'Deneyler', tester: 'Testçi notları', stop: 'Bitir ve gönder', cancel: 'Vazgeç',
       earlier: 'Önceki mesajlar', empty: 'Henüz not yok. İlk notunu gönder!', sending: 'Gönderiliyor…', working: 'Ses yazıya çevriliyor…',
       voice: 'Sesli not', failedVoice: 'Sesli not alındı, ama yazıya çevrilemedi. Kaydın bizde, tekrar deneyeceğiz.',
       badAudio: 'Kayıt gönderilemedi. Üç dakikadan kısa yeni bir kayıt yap veya notunu yaz.',
@@ -25,7 +25,7 @@
     en: {
       title: 'Game notes',
       game: 'Which game?', general: 'General / something else', placeholder: 'Write a note…',
-      send: 'Send', mic: '🎤', games: 'Games', fresh: 'new', lab: 'Lab experiments', stop: 'Stop and send', cancel: 'Cancel',
+      send: 'Send', mic: '🎤', games: 'Games', fresh: 'new', experiments: 'Experiments', tester: 'Tester notes', stop: 'Stop and send', cancel: 'Cancel',
       earlier: 'Earlier messages', empty: 'No notes yet. Send the first one!', sending: 'Sending…', working: 'Turning speech into text…',
       voice: 'Voice note', failedVoice: 'Voice note received, but we could not turn it into text. We kept the recording and will retry.',
       badAudio: 'Recording not sent. Record a new note under three minutes or type your note.',
@@ -64,6 +64,9 @@
     document.documentElement.lang = lang;
     document.title = t.title;
     $('title').textContent = t.title;
+    $('experiments').textContent = t.experiments;
+    $('experiments').href = '/party/notes/?lang=' + (lang === 'tr' ? 'tr' : 'en');
+    $('tester').textContent = t.tester;
     $('game').setAttribute('aria-label', t.game);
     $('text').placeholder = t.placeholder;
     $('send').textContent = t.send;
@@ -88,7 +91,7 @@
     const fresh = FRESH.filter(slug => !tried.has(slug)).length;
     $('games-summary').textContent = `🎮 ${t.games}${fresh ? ` · ${fresh} ${t.fresh}` : ''}`;
     $('games-summary').classList.toggle('fresh', fresh > 0);
-    $('games-list').replaceChildren(...[...GAMES, ['lab', t.lab]].map(([slug, name]) => {
+    $('games-list').replaceChildren(...GAMES.map(([slug, name]) => {
       const link = document.createElement('a');
       link.href = `/${slug}/`;
       link.target = '_blank';

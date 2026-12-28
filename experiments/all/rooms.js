@@ -25,7 +25,7 @@ const WORDS = {
     onlineOnly: 'Playing with others online, scoreboards and clubs need a connection.',
     stored: 'This site uses about {size} MB on this device.', copiedPages: 'Game pages on this device',
     checking: 'Checking copies…', noCopies: 'No games copied yet.', copiesUnavailable: 'Can’t check copies right now.',
-    about: 'About', privacy: 'Privacy', follow: 'Follow (feed)' },
+    about: 'About', privacy: 'Privacy', follow: 'Follow (feed)', notes: 'Notes · Experiments' },
   // The rooms' names and "Party" (2026-12-16): this Turkish has not been read by a native speaker.
   tr: { games: 'piknik', small: 'cep', today: 'günlük', party: 'parti', rooms: 'Odalar', left: '{n} oyun kaldı', allDone: 'hepsi oynandı, yeni oyunlara {in}', inH: '{n}sa', inM: '{n}dk', fresh: 'yeni bir şey var',
     settings: 'Ayarlar', close: 'Kapat', setLang: 'Dil', setMotion: 'Hareketli önizlemeler', setMotionNote: 'Piknik sayfasındaki kısa döngüler.',
@@ -36,7 +36,7 @@ const WORDS = {
     onlineOnly: 'Başkalarıyla çevrimiçi oynamak, puan tabloları ve kulüpler için internet bağlantısı gerekir.',
     stored: 'Bu site cihazında yaklaşık {size} MB yer kullanıyor.', copiedPages: 'Bu cihazdaki oyun sayfaları',
     checking: 'Kopyalar kontrol ediliyor…', noCopies: 'Henüz oyun kopyalanmadı.', copiesUnavailable: 'Kopyalar şu anda kontrol edilemiyor.',
-    about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)' },
+    about: 'Hakkında', privacy: 'Gizlilik', follow: 'Takip et (akış)', notes: 'Notlar · Deneyler' },
 };
 export const ROOMS = { small: '/small/', games: '/', today: '/today/', party: '/party/' };
 // When this browser last opened Party: a time in ms. Nothing else about the visit is kept.
@@ -50,6 +50,15 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
   const top = topBar({ lang, pick });
   const bar = $('rooms'), tabs = [...(bar?.querySelectorAll('a') ?? [])];
   const badges = Object.fromEntries(tabs.filter(a => a.querySelector('.rmark')).map(a => [a.dataset.room, a]));
+  const active = tabs.find(a => a.dataset.room === room);
+  if (active) {
+    const line = document.createElement('span');
+    line.className = 'room-line'; line.setAttribute('aria-hidden', 'true'); active.append(line);
+    // A tap on the current room keeps the page and the player's place. Modified presses still open its link.
+    active.addEventListener('click', e => {
+      if (!e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) e.preventDefault();
+    });
+  }
   const gear = $('gear');
   if (gear) { gear.innerHTML = GEAR; gear.hidden = false; gear.setAttribute('aria-haspopup', 'dialog'); }
   function draw() {
@@ -101,7 +110,7 @@ export function rooms({ room, lang, pick, motion = null, closed = () => {} }) {
   const moving = motion ?? { on: () => (stored() ? stored() !== 'still' : !calm()), toggle: () => write('all:set:previews', moving.on() ? 'still' : 'moving') };
   async function openSettings() {
     const { openSettings: open } = await import('/all/extras.js');
-    return open({ lang, t, pickLang: code => { pick(code); document.dispatchEvent(new Event('top:lang')); }, ask: top.ask, askWord: top.askWord, motion: moving,
+    return open({ lang, t, notes: () => withLang('/party/notes/', two()), pickLang: code => { pick(code); document.dispatchEvent(new Event('top:lang')); }, ask: top.ask, askWord: top.askWord, motion: moving,
       closed: () => { if (location.hash === '#settings') { try { history.replaceState(history.state, '', location.pathname + location.search); } catch {} } closed(); } });
   }
   const asked = () => { if (location.hash === '#settings') openSettings().catch(() => {}); };

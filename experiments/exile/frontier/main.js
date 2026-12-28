@@ -7,7 +7,7 @@ import { settings } from '../../kit/settings.js';
 import { lab } from '../../kit/lab.js';
 import { hubLink, homePlay, homeResult } from '../../kit/home.js';
 import { musicOn, setMusic } from '../../kit/audio.js';
-import { read, write } from '../../kit/save.js';
+import { read, write, readJson, writeJson } from '../../kit/save.js';
 import { featureKeys, featuresOf } from './faces.js';
 import { appearance, createWorld, addPlayer, tick, command } from './simulation.js';
 import { HZ, busy, DIFFICULTIES } from './mechanics.js';
@@ -217,6 +217,13 @@ function finish(outcome){
   activeRun=false;
   if(!test)rec.end(outcome,report());
 }
+// Two possible labels for Pocket Picnic's local Story badges. A timed
+// challenge is also a win, but only a charter ends a campaign.
+function storyBadge(charter){
+  if(test)return;
+  const key='exile:alder:story',was=readJson(key);
+  if(was!=='charter'&&(charter||was!=='choice'))writeJson(key,charter?'charter':'choice');
+}
 function milestone(outcome){
   if(!test)homeResult('exile','won');
   rec.event('milestone',{outcome,...report()});
@@ -231,6 +238,7 @@ function play(w,id,slot){
   playing=true;starting=false;activeRun=true;
   if(!test){
     homePlay('exile');
+    if(p.stats.charters||p.story.opening)storyBadge(p.stats.charters>0);
     rec.start({...prefs.snapshot(),music:musicOn()?'1':'0',mode:app.room?'party':'solo',difficulty:w.difficulty});
   }
   document.body.classList.remove('opening');
@@ -397,6 +405,7 @@ async function perform(action,to=null){
       return;
     }
     if(result.ending)milestone('charter');
+    if(kind==='choice'||result.ending)storyBadge(!!result.ending);
     if(!['strike','roll','mount','cancel'].includes(kind)){
       rec.event('action',{kind});
       if(!app.room)save();

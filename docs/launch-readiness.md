@@ -196,7 +196,13 @@ plus retries. At 2 runs: about 8 invocations, so **20,000 visitors at half playi
 
 ## Visit count (new)
 
-`/r` writes one Analytics Engine point per page load (`src/visit.mjs`, dataset `play_visits`). Read it with
+For Notes, `node scripts/referrals.mjs --days 7` shows three click counts below visits. `party-notes` and
+`settings-notes` open the public Experiments cards. `tester-notes` follows the link from there to Access.
+These are clicks, not people, access decisions, sign-ins or consent to contact. The `interest` index holds only
+one fixed label per click. Exclude it from visit totals (`index1 = 'visit'`). The card page itself skips the
+ordinary Party visit. Recording off, GPC, DNT, agent runs, local hosts and portals skip click counts.
+
+`/r` writes one Analytics Engine point per counted page load (`src/visit.mjs`, dataset `play_visits`). Read it with
 `node scripts/referrals.mjs` (`--days`, `--from/--to`, `--src`, `--json`). The Wrangler sign-in token could read the
 Analytics Engine SQL API on 2026-11-30. Analytics Engine limits on Free (from memory): 100,000 data points a day.
 

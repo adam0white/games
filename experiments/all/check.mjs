@@ -40,7 +40,7 @@ class Element extends EventTarget {
   getBoundingClientRect() { return { top: 0 }; }
 }
 
-async function page(search = '', saves = {}, state = null) {
+async function page(search = '', saves = {}, state = null, pointer = 'fine') {
   const elements = new Map(), timers = new Map(), requests = [], window = {};
   const document = Object.assign(new EventTarget(), { createElement: tag => Object.assign(new Element(), { tag }), documentElement: {}, head: new Element(), body: new Element() });
   document.getElementById = id => { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); };
@@ -54,7 +54,7 @@ async function page(search = '', saves = {}, state = null) {
     localStorage: { getItem: k => saves[k] ?? null, setItem: (k, v) => { saves[k] = String(v); } },
     location, history,
     innerHeight: 800, scrollY: 0, getComputedStyle: () => ({ marginTop: '0' }), addEventListener() {}, removeEventListener() {}, cancelAnimationFrame() {},
-    performance: { now: () => 0, getEntriesByType: () => [] }, matchMedia: q => q.includes('700px') ? media : new EventTarget(),
+    performance: { now: () => 0, getEntriesByType: () => [] }, matchMedia: q => q.includes('700px') || (pointer === 'fine' && q.includes('pointer: fine')) ? media : new EventTarget(),
     IntersectionObserver: class { observe() {} disconnect() {} unobserve() {} },
     ResizeObserver: class { observe() {} disconnect() {} },
     setTimeout: fn => { const id = Symbol(); timers.set(id, fn); return id; }, setInterval: () => 0,
@@ -162,6 +162,7 @@ const existingFilters = {
 };
 const renderedSlugs = (p, selector) => p.get('main').querySelectorAll(selector).map(e => e.dataset.slug).join(',');
 const storyGames = [
+  ['exile', 'Exile'],
   ['murmur', 'The Two Voices'],
   ['stairwell', 'The Stairwell'],
   ['watch', 'The Night Watch'],
@@ -183,8 +184,19 @@ test('the original filters keep their exact game order and count text in both lo
   }
 });
 
-test('the Story address shows only the six story games in both looks', async () => {
-  for (const [lang, label, count, tag] of [['en', 'Story', '6 of 18 games', 'A voice in a head'], ['tr', 'Hikâye', '18 oyundan 6 tanesi', 'Zihindeki ses']]) {
+test('the Exile card mentions the optional keyboard on a desktop and keeps touch devices clear', async () => {
+  for (const [lang, tag] of [['en', 'Keyboard'], ['tr', 'Klavye']]) {
+    for (const pointer of ['fine', 'coarse']) {
+      const p = await page('?who=story&lang=' + lang, {}, null, pointer);
+      const labels = p.get('main').querySelector('.slide').querySelector('.ways').querySelectorAll('span');
+      assert.ok(labels.length >= 2);
+      assert.equal(labels.some(node => node.textContent.includes(tag)), pointer === 'fine', lang + ' / ' + pointer);
+    }
+  }
+});
+
+test('the Story address shows all seven story games in both looks', async () => {
+  for (const [lang, label, count, tag] of [['en', 'Story', '7 of 18 games', '3D adventure'], ['tr', 'Hikâye', '18 oyundan 7 tanesi', '3B macera']]) {
     const p = await page(lang === 'en' ? '?who=story' : '?who=story&lang=tr');
     const buttons = p.get('who').children;
     assert.deepEqual(buttons.map(b => b.dataset.who), ['all', 'solo', 'friend', 'online', 'story']);
@@ -195,10 +207,10 @@ test('the Story address shows only the six story games in both looks', async () 
     assert.equal(p.get('also').hidden, true);
     assert.equal(renderedSlugs(p, '.dot'), storyGames.map(([slug]) => slug).join(','));
     const first = p.get('main').querySelector('.slide');
-    assert.equal(first.dataset.slug, 'murmur');
+    assert.equal(first.dataset.slug, 'exile');
     assert.equal(first.querySelector('.initial'), undefined);
-    assert.equal(first.querySelector('.shot').dataset.loop, '/all/previews/murmur-loop.webp');
-    assert.equal(p.get('main').querySelector('.dot').querySelector('.thumb').style.backgroundImage, `url(${iconUrl('murmur')})`);
+    assert.equal(first.querySelector('.shot').dataset.loop, '/all/previews/exile-loop.webp');
+    assert.equal(p.get('main').querySelector('.dot').querySelector('.thumb').style.backgroundImage, `url(${iconUrl('exile')})`);
     p.fire(p.get('view'), 'click');
     const cards = p.get('main').querySelectorAll('.game');
     assert.deepEqual(cards.map(card => [card.dataset.slug, card.querySelector('.name').textContent]), storyGames);
