@@ -255,17 +255,22 @@ address in each process.
 ```sh
 for engine in chromium webkit firefox
 do
-  for check in desktop household sections
+  for check in desktop household sections rider atlas-art
   do
     PLAYWRIGHT=$PWD/lab node workers/exile/check-"$check".mjs "$engine" http://127.0.0.1:4564
   done
 done
 for engine in chromium webkit
 do
+  PLAYWRIGHT=$PWD/lab node scripts/check-exile-live-nearby.mjs "$engine"
   PLAYWRIGHT=$PWD/lab node workers/exile/check-unity.mjs "$engine" http://127.0.0.1:4564
   PLAYWRIGHT=$PWD/lab node workers/exile/check-unity-contacts.mjs "$engine" http://127.0.0.1:4564
   PLAYWRIGHT=$PWD/lab node workers/exile/check-unity-actors.mjs "$engine" http://127.0.0.1:4564
   PLAYWRIGHT=$PWD/lab node workers/exile/check-reentry.mjs "$engine" http://127.0.0.1:4564
+done
+for renderer in unity three
+do
+  PLAYWRIGHT=$PWD/lab node workers/exile/check-pass-camera.mjs "$renderer" http://127.0.0.1:4564
 done
 PLAYWRIGHT=$PWD/lab node workers/exile/check-transfer.mjs http://127.0.0.1:4564
 ```

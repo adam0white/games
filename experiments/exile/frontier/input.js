@@ -3,14 +3,16 @@ import { follow } from '../../kit/feel.js';
 import { onControl } from '../../kit/pause.js';
 import { deltaAngle, bearing, clamp } from './valley.js';
 import { canRepeatStrike, recoveryBuffer } from './combat-input.js';
-import { pickTarget, trackable } from './sight.js';
+import { pickTarget, trackable, lockReason } from './sight.js';
+import { stepNearby } from './field-list.js';
+import { roadBearing } from './bearing.js';
 
 export const MAP_SCALES={follow:'Travel',high:'Survey',eyes:'Close'};
 export const CAMERAS={follow:'Third person',high:'High trail',eyes:'First person'};
 export const BINDINGS=[
   ['Move','W A S D or arrows'],['Look','Drag or move in mouse look'],['Mouse look','Y · Esc to release'],
-  ['Interact','E or click the prompt'],['Next interaction','Q'],['Choose a reply','Press its number'],['Run','Shift or push the stick to the edge'],
-  ['Face your marker','R'],['Mount or dismount','G'],['Whistle for horse','H'],['Roll','Space'],['Strike or loose an arrow','Left click or J'],
+  ['Interact','E or click the prompt'],['Next interaction','Q · on the map, cycle nearby people and places'],['Choose a reply','Press its number'],['Run','Shift or push the stick to the edge'],
+  ['Face your marker','R · hold forward to follow a road'],['Mount or dismount','G'],['Whistle for horse','H'],['Roll','Space'],['Strike or loose an arrow','Left click or J'],
   ['Guard or aim','Right button or K'],['Face a foe','Tab or tap a foe · drag to release'],['Switch sword and bow','F'],
   ['Eat or heal','1 for food · 2 for salve'],['View','C · wheel to zoom'],['Map','M'],['Journal','N'],
   ['Pack','B'],['Craft','V'],['Skills','I'],['Camp','T'],['Party','P'],['Field album','O'],['Pause or back','Esc'],
@@ -19,30 +21,31 @@ const map={KeyM:'map',KeyB:'pack',KeyN:'journal',KeyV:'craft',KeyI:'skills',KeyT
 export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,settings,unlock,snapshot,canFire}){
   const down=new Set(),area=document.getElementById('touchArea'),disk=document.getElementById('stick');
   const pad=stick(area,{when:enabled,reach:44,leash:64,dead:.13});
-  const held=new Map(),buffer=recoveryBuffer();
+  const held=new Map(),buffer=recoveryBuffer(),road=roadBearing();
   let yaw=.85,pitch=.17,zoom=1,drag=null,lastLook=0,forwardSince=0,target=null;
   const clear=()=>{
-    down.clear();held.clear();pad.drop();drag=null;target=null;forwardSince=0;buffer.clear();
+    down.clear();held.clear();pad.drop();road.release();drag=null;target=null;forwardSince=0;buffer.clear();
     disk.style.cssText='';disk.firstElementChild.style.transform='';
     if(document.pointerLockElement===canvas)document.exitPointerLock();
   };
   const setYaw=value=>{yaw=deltaAngle(0,value);};
   const moveLook=(dx,dy,touch)=>{
     if(!enabled()||!dx&&!dy)return;
-    target=null;
+    road.release();target=null;
     const gain=+settings.get('gain')*(touch?.0065:.0043);
     setYaw(yaw+dx*gain);
     pitch=clamp(pitch+dy*gain*(settings.get('invert')==='1'?-1:1),-.72,1.23);
     lastLook=performance.now();
   };
   function lock(tap){
-    if(target&&!tap){target=null;return;}
+    if(target&&!tap){road.release();target=null;return;}
     const app=snapshot();
     const id=pickTarget(app,yaw,canvas.getBoundingClientRect(),tap);
-    if(id)target=id===target?null:id;
-    else if(!tap)app.notify('No foe in clear view.',1450);
+    if(id){road.release();target=id===target?null:id;}
+    else if(!tap)app.notify(lockReason(app,yaw),2550);
   }
   function press(kind){
+    road.release();
     if(!canFire())return;
     const {w,p}=snapshot(),angle=kind==='roll'?directionYaw():yaw;
     if(!buffer.press(w,p,kind,angle,performance.now()/1000))fire(kind,angle);
@@ -54,9 +57,19 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
     if(e.code==='Escape'){if(!e.repeat)menu();return;}
     if(onControl(e))return;
     if(!enabled()){
-      if(e.repeat||e.shiftKey||e.defaultPrevented||!/^[1-9]$/.test(e.key)||snapshot().panel?.page!=='talk'||!canFire())return;
-      const panel=document.getElementById('panel');
-      if(e.target!==document.body&&!e.target.closest?.('#panel'))return;
+      if(e.repeat||e.shiftKey||e.defaultPrevented||!canFire())return;
+      const panel=document.getElementById('panel'),current=snapshot().panel;
+      if(!current||current.settling||panel.hidden||e.target!==document.body&&!e.target.closest?.('#panel'))return;
+      if(current.page==='map'&&e.code==='KeyQ'){
+        if(stepNearby(panel))e.preventDefault();
+        return;
+      }
+      if(panel.dataset.layout==='folio'&&Object.hasOwn(map,e.code)){
+        e.preventDefault();
+        if(current.page!==map[e.code])page(map[e.code]);
+        return;
+      }
+      if(current.page!=='talk'||!/^[1-9]$/.test(e.key))return;
       const choice=panel.querySelectorAll('.choices button[data-do=act]')[Number(e.key)-1];
       if(choice&&!choice.disabled&&choice.getClientRects().length){
         e.preventDefault();choice.click();
@@ -86,7 +99,10 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
       case 'Tab':lock();break;
     }
   });
-  window.addEventListener('keyup',e=>down.delete(e.code));
+  window.addEventListener('keyup',e=>{
+    down.delete(e.code);
+    if((e.code==='KeyW'||e.code==='ArrowUp')&&!down.has('KeyW')&&!down.has('ArrowUp'))road.release();
+  });
   window.addEventListener('blur',clear);
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
   canvas.addEventListener('wheel',e=>{if(enabled()){e.preventDefault();zoom=clamp(zoom+e.deltaY*.0014,.57,1.95);}},{passive:false});
@@ -166,8 +182,25 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
     return Math.hypot(d.x,d.z)>.05?yaw+Math.atan2(d.x,-d.z):yaw;
   }
   function read(w,p,dt,bow){
-    if(!enabled()){buffer.clear();target=null;return {yaw};}
+    if(!enabled()){buffer.clear();target=null;road.release();return {yaw};}
     const d=direction(),aim=down.has('KeyK')||down.has('MouseGuard')||active('guard');
+    const turn=road.steer(d,performance.now(),aim||target||p.aboard||p.health<=0||p.swimming);
+    let course;
+    if(turn){
+      d.x=0;
+      if(turn.blocked)snapshot().notify('Deep water · Dismount before swimming.',4800);
+      if(turn.stop)d.z=0;
+      else{
+        // A safe path can change by a few degrees at each update near a
+        // wall. Steer precisely, but keep the view still during the first
+        // few strides. A sharp turn on the stairs always moves the camera.
+        course=bearing(p,turn.point);
+        const angle=deltaAngle(yaw,course);
+        if(Math.abs(angle)>.15||forwardSince&&performance.now()-forwardSince>450){
+          setYaw(yaw+follow(0,angle,dt,10));
+        }
+      }
+    }
     if(p.aboard){
       target=null;
       if(!drag&&performance.now()-lastLook>900&&(Math.abs(d.x)>.08||Math.abs(d.z)>.08||p.speed>.05))
@@ -183,7 +216,7 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
     const forward=d.z<-.4&&Math.abs(d.x)<.15;
     if(!forward||p.aboard)forwardSince=0;
     else if(!forwardSince)forwardSince=performance.now();
-    if(forward&&!target&&!aim&&settings.get('follow')==='1'&&!drag&&performance.now()-Math.max(lastLook,forwardSince)>1100){
+    if(forward&&!turn&&!target&&!aim&&settings.get('follow')==='1'&&!drag&&performance.now()-Math.max(lastLook,forwardSince)>1100){
       setYaw(yaw+follow(0,deltaAngle(yaw,p.yaw),dt,1.4));
     }
     const touch=pad.touch;
@@ -197,9 +230,11 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
     const sprint=down.has('ShiftLeft')||down.has('ShiftRight')||!!touch&&Math.hypot(d.x,d.z)>.98;
     if(p.aboard)return {x:d.x,z:d.z,yaw,block:aim,sprint};
     const repeat=down.has('KeyJ')||down.has('MouseFire')||active('strike');
-    return {x:d.x*Math.cos(yaw)-d.z*Math.sin(yaw),z:d.x*Math.sin(yaw)+d.z*Math.cos(yaw),yaw,
+    const heading=course??yaw;
+    return {x:d.x*Math.cos(heading)-d.z*Math.sin(heading),z:d.x*Math.sin(heading)+d.z*Math.cos(heading),yaw,
       sprint,block:aim&&!bow,aim:!!target||aim,attack:repeat&&!next&&canFire()&&canRepeatStrike(w,p)};
   }
-  return {read,clear,get yaw(){return yaw;},get pitch(){return pitch;},get zoom(){return zoom;},get target(){return target;},
-    align(value){setYaw(value);pitch=.17;zoom=1;target=null;buffer.clear();},focus(point,p){lastLook=performance.now();setYaw(bearing(p,point));target=null;}};
+  return {read,clear,lock,get yaw(){return yaw;},get pitch(){return pitch;},get zoom(){return zoom;},get target(){return target;},
+    align(value){road.release();setYaw(value);pitch=.17;zoom=1;target=null;buffer.clear();},
+    focus(point,p,read){road.face(point,read);lastLook=performance.now();setYaw(bearing(p,point));target=null;}};
 }

@@ -11,7 +11,7 @@ const allowed=new Set([
   ...'lab settings save pause drag zoom keys'.split(' ').map(id=>'../kit/'+id+'.js'),
   ...('scenes guide sim balances hands performance storage compact traces profile sets kitchen '+
     'take jobs/moon/lesson jobs/moon/theatre cast/light3d jobs/index cast/index auditorium '+
-    'navigation controls comfort sound progress thread frame unlock paper moments text receipt')
+    'navigation controls comfort sound progress thread frame unlock paper moments text')
     .split(' ').map(id=>'./'+id+'.js')
 ]);
 function imports(source,main=false){
@@ -57,9 +57,11 @@ for(const file of seen.keys())assert.doesNotMatch(file,/applause|scene-art|vendo
 const {roster,ensureJob,companySize}=await import('./jobs/index.js');
 assert.deepEqual([...roster.keys()],[1]);assert.equal(companySize(),9);
 assert.equal(globalThis.foxPerf,undefined);
+assert.ok(!seen.has('fox/receipt.js'), 'Activity labels and receipts wait for Play');
 assert.ok(!seen.has('fox/jobs/moon/c.js'), 'Moon lighting waits for the first frame');
 p.idle();
 await p.warm();
+assert.ok([...loaded].some(s=>s.endsWith('/fox/receipt.js')), 'Play loads the activity labels for the first result');
 assert.ok([...loaded].some(s=>s.endsWith('/jobs/moon/c.js')), 'look C loads the Moon renderer with the lighting');
 assert.equal(roster.size,1);
 assert.ok(![...loaded].some(s=>/applause|scene-art/.test(s)));

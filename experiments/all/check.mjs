@@ -196,7 +196,7 @@ test('the Exile card mentions the optional keyboard on a desktop and keeps touch
 });
 
 test('the Story address shows all seven story games in both looks', async () => {
-  for (const [lang, label, count, tag] of [['en', 'Story', '7 of 18 games', '3D adventure'], ['tr', 'Hikâye', '18 oyundan 7 tanesi', '3B macera']]) {
+  for (const [lang, label, count, tag] of [['en', 'Story', '7 of 18 games', '3D or map'], ['tr', 'Hikâye', '18 oyundan 7 tanesi', '3B veya harita']]) {
     const p = await page(lang === 'en' ? '?who=story' : '?who=story&lang=tr');
     const buttons = p.get('who').children;
     assert.deepEqual(buttons.map(b => b.dataset.who), ['all', 'solo', 'friend', 'online', 'story']);

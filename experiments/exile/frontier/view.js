@@ -25,7 +25,7 @@ import { carrierSpot, marker, wayfarer, workshopAsleep } from './wayfarers.js';
 import { localCast } from './residents.js';
 import { landscape } from './land.js';
 import { atmosphere } from './sky.js';
-import { NEEDLE_BEACON, needleView, needleOccludes } from './needle.js';
+import { NEEDLE_BEACON, needleView, needleOccludes, needleFloor } from './needle.js';
 import { needle } from './art/needle.js';
 import { jays } from './art/jays.js';
 import { seasons } from './art/seasons.js';
@@ -219,6 +219,16 @@ function settlements(scene,seed){
   }
   return {update,clearBanners,dispose(){for(const b of buildings.values())dispose(b);}};
 }
+// A level shoulder camera can look through the higher rail at a bend.
+// Take the steeper downhill grade on either side of the traveller, with
+// a metre of run in the direction of view. Ignore open air off the stair.
+function descentAngle(p,yaw){
+  const h=needleFloor(p.x,p.z,NaN);
+  if(!Number.isFinite(h))return 0;
+  const dx=Math.sin(yaw),dz=-Math.cos(yaw);
+  const ahead=needleFloor(p.x+dx,p.z+dz,h),behind=needleFloor(p.x-dx,p.z-dz,h);
+  return Math.atan(Math.max(0,h-ahead,behind-h));
+}
 // Pull the lens in along the view ray. Trees stay planted during harvesting.
 function clearance(w,focus,candidate){
   const dx=candidate.x-focus.x,dy=candidate.y-focus.y,dz=candidate.z-focus.z;
@@ -338,7 +348,7 @@ function buildView(canvas,seed,quality,attributes,engine){
   const temp=new T.Vector3(),focus=new T.Vector3(),candidate=new T.Vector3();
   const ready=new Set();
   let glass=null;
-  let width=0,height=0,ratio=0,lens=1,bowPull=0,worldTime=0,clock=0,snapped=false;
+  let width=0,height=0,ratio=0,lens=1,bowPull=0,descent=0,worldTime=0,clock=0,snapped=false;
   let speaker=null,speechTime=0,talking=false;
   const utterance={line:null,start:0,time:0};
   function resize(quality,scale,portraitDetail){
@@ -593,7 +603,12 @@ function buildView(canvas,seed,quality,attributes,engine){
       stacked?2.38:Math.max(2.25,.604*pane);
     const overhead=!conversation&&opts.mode==='high',eyes=!conversation&&opts.mode==='eyes';
     let yaw=close?-conversation.rotation.y+.127:conversation?bearing(p,conversation.position)+.12:selfie?p.yaw+Math.PI+.22:opts.yaw;
-    const pitch=close?.031:conversation?.055:overhead?.96:selfie?.07:portrait&&opts.intro?.29:opts.pitch;
+    let pitch=close?.031:conversation?.055:overhead?.96:selfie?.07:portrait&&opts.intro?.29:opts.pitch;
+    const following=opts.mode==='follow'&&!conversation&&!selfie&&!opts.intro&&!opts.aim;
+    const angle=following?descentAngle(hp,yaw):0;
+    descent=following&&snapped&&!opts.reduced?descent+(angle-descent)*ease(10,dt):angle;
+    // Preserve deliberate looks up or straight down and the aiming axis.
+    if(descent>.001)pitch+=descent*clamp(1-Math.abs(pitch-.17),0,1);
     // Guarding and strafing share the aim input. Keep both flanks in view.
     // Bow users with reduced motion keep the sight at their chosen zoom.
     const canZoom=!opts.reduced&&!conversation&&!selfie&&!overhead&&!sea&&!p.swimming&&p.health>0;

@@ -80,6 +80,8 @@ export const FOLLOW = [
   { slug: 'fixit', href: '/fixit/', en: 'Fix-It Stall', tr: 'Tamir Tezgâhı' },
   { slug: 'duel', href: '/duel/', en: 'Thumb Duel', tr: 'Thumb Duel' },
   { slug: 'crumbwar', href: '/crumbwar/', en: 'Crumbwar', tr: 'Crumbwar' }, // joined the friend filter 2026-12-22; no shared table code, both phones open the game
+  // Exile invites use #party from a hosted world. Both phones start at the game menu.
+  { slug: 'exile', href: '/exile/', en: 'Exile', tr: 'Exile' },
 ];
 export const followIndex = slug => FOLLOW.findIndex(x => x.slug === slug);
 export const followName = i => (FOLLOW[i] ? FOLLOW[i][lang()] ?? FOLLOW[i].en : '');

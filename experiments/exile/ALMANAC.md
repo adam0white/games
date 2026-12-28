@@ -279,6 +279,41 @@ The untouched [ordinary-clock study](hf/ENSEMBLE.md#continuing-a-synthetic-study
 used HF 5.1.3 and six 16-day batches, 576,000 ticks in all. All 96
 dawns reopened identically. The trace begins `e63f99df2eed8928`.
 
+### Should stalls share their last four portions?
+
+Keep four of each food at the stall. We tried lowering that floor to two
+for a single dawn whenever the road kitchens had refused a meal the day
+before, the pot was still empty after granary overflow, and no shelf held
+more than four. The cap stayed at two donations per stall. The rule
+could apply again the next morning.
+
+We kept six travellers online without commands on Road. Each pair
+started from the same dawn 81 save. Seed 1 was the holdout. We required
+more people alive and upright at dawns 97 and 113, with no additional
+deaths or increase in missed breakfasts at any stall over the 32 days.
+Both pairs first differed at dawn 93. Weather matched within each pair.
+
+| Seed | Reserve rule | Alive at dawn 113 | Of those, down | Meals served | Missed stall breakfasts | Paid deliveries | Post output |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 461 | Keep four | 22 | 0 | 93 | 107 | 59 | 48 |
+| 461 | Emergency two | 24 | 5 | 129 | 106 | 59 | 42 |
+| 1 | Keep four | 21 | 4 | 104 | 112 | 13 | 54 |
+| 1 | Emergency two | 22 | 4 | 124 | 98 | 22 | 52 |
+
+The trial served more meals in both valleys. On seed 461, 19 people
+were upright at the end, down from 22. The keep and marsh each missed
+two more breakfasts. On seed 1, the keep missed 8 instead of 22, while
+Toll Fort missed 29 instead of 26. A valley total can hide a local shortage.
+
+To repeat the comparison, use the [ordinary clock](hf/ENSEMBLE.md#continuing-a-synthetic-study)
+at `60fbc3bf` with `EXILE_STUDY_LIVES=1` and `EXILE_STUDY_FOOD=1`.
+Run seven 16-day batches per seed. Branch from batch five and change
+only the four-unit comparison in [the donation loop](frontier/road-kitchens.js)
+under the conditions above. The seven-year trace prefixes in table order
+are `15bc4574ea01b6a4`, `5c4a1a2f458778d6`, `2fdd152724a16c55` and
+`151da6ea985b8fee`. These runs measure the simulation. They do not
+measure server capacity or how players would respond.
+
 ## Revision 9 rules and results on 28 December
 
 The eight posts use HF 5.1 for experience, strain, an approach to work,

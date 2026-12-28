@@ -12,6 +12,7 @@ import { travelTime } from './journey.js';
 import { direction } from './chart.js';
 import { nav } from './folio.js';
 import { shifts } from './shifts.js';
+import { nearbyList } from './field-list.js';
 
 const markets=new Set(TRADE_SITES);
 const metrics={sell:'Sell',buy:'Buy',stock:'Stock'};
@@ -141,5 +142,5 @@ export function overland({w,p,pin},m){
     '<canvas id="atlas" aria-label="Alder Valley, north up. Select a place here or from the list."></canvas>'+
     '<div class="mapKey"><span>50 m · '+travelTime(p,50)+' on foot</span>'+scale(p,m)+'</div></div>'+
     '<article class="mapStop">'+tools(m)+destination+journey(p,m)+lead+(trade?goodsDetail(w,p,m):'')+
-    mapButtons(w,p,pin,m)+footer+'</article></div>';
+    mapButtons(w,p,pin,m)+(trade?'':nearbyList(w,p))+footer+'</article></div>';
 }

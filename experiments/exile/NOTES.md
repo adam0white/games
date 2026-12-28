@@ -1,5 +1,14 @@
 # Exile · The Medieval Hunt
 
+## Alder Valley 2.0.1 · 2026-12-28
+
+- **Follow road** and **Buy & mark** steer through bends while the traveller holds forward. R or **Face** resumes guidance. **Direct** sets a bearing. A mounted traveller following a road stops before a deep crossing.
+- On the road a passing maker can call out about a load, a lesson or a morning spent gathering. Stop nearby to talk. The same maker calls at most once a day during a ride. You choose whether to buy or join the walk.
+- The live map shows walls, animal silhouettes, cliffs, water depth and the stair to the survey bell. After ringing the bell, follow the turns back to the fire. The 3D cameras lift over the rails.
+- Food and warmth have numbers and warnings. A fall shows its cause and the cart fare. The first solo morning allows up to 24 seconds to read the next task after Mara and again on a safe arrival. Moving or acting resumes time. Iron oath and parties keep their ordinary clock.
+- **Journal → History** can show a letter from a neighbour who spoke to you yesterday. A visit opens their Personal conversation. The invitation expires when you answer or at the next dawn. Empty worlds stay paused.
+- **Options** shows the running build and renderer. M, N, B, I, V and T switch journal pages. On the map, Q cycles through nearby people and places. Enter turns to face the selection.
+
 ## Alder Valley 2.0 · 2026-12-28
 
 Every non-player human on the map uses the [HF 5.1.3 actor host](hf/KERNEL.md).
@@ -59,7 +68,7 @@ The cast has independent work, pressure, refusal and recovery. In a shortage a r
 
 A season lasts four game days. Tides, floods, cold, hunger, fire, crops, boar raids, jay caches and the wagon all advance while the world is active. The storm can stop the wagon at the ford. A crew can rig a rope or get its goods back. Three timed challenges cover a flood rescue, a mounted relay and a fight for the cart. Block a thrown torch while carrying a shield, or repair the damage with timber. Captains signal a second swing. Parrying the first stops the second.
 
-Use H to whistle and G to mount nearby. The horse approaches on foot. Follow road highlights a surveyed route on the map, with a warning for high water. Set bearing points directly at the destination. R faces the camera toward the marker. Cinder Deep, Eastwatch and the survey at Needle Gate each give a household one orb. A fitting changes the physical piece. Selling it passes its benefit, wear, origin and four most recent bills of sale to another player.
+Use H to whistle and G to mount nearby. The horse approaches on foot. Follow road highlights a surveyed route on the map, with a warning for high water. Direct points at the destination. R faces the marker and resumes a marked road. Cinder Deep, Eastwatch and the survey at Needle Gate each give a household one orb. A fitting changes the physical piece. Selling it passes its benefit, wear, origin and four most recent bills of sale to another player.
 
 The new exterior, interiors, ships, characters, animals and motion live in `frontier/`. The original Unity campaign appears only in [Notes → Experiments](../party/notes/index.html) at `convoy.html`. Its assets, controls and records are separate. The purchase total for this rebuild is $0.
 
@@ -160,6 +169,7 @@ Run these commands from the games root. The browser check uses the local same-or
 - `node lab/scripts/suite-lock.ts -- node --test workers/exile/test/` runs a workerd restart, six seats and competing payments. Set `EXILE_ROAD=1 EXILE_SAIL=1` to include three nights on the road and the at-sea restart.
 - `PLAYWRIGHT=$PWD/lab node workers/exile/check-browser.mjs` joins through the UI in two browser contexts on the [local server](../../workers/exile/README.md#local-checks).
 - `PLAYWRIGHT=$PWD/lab node experiments/kit/check/phone.mjs exile chromium` checks the touch layout. Substitute `webkit` for the second engine.
+- `PLAYWRIGHT=$PWD/lab node workers/exile/check-rider.mjs chromium http://127.0.0.1:4564` checks mobile controls, the survey descent, a fall and the first letter. Use the same arguments with `check-atlas-art.mjs` for terrain and animal checks. Both support WebKit.
 - The [desktop and save transfer checks](../../workers/exile/README.md#local-checks) exercise real controls, downloads and imports in fresh browser contexts.
 
 ## Original campaign · convoy.html

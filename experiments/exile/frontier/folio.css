@@ -50,6 +50,7 @@ button .itemLabel{white-space:normal}
 .a11y{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
 .subTabs,.subTitle{border-bottom:1px solid var(--rim);padding:0 var(--pad);flex:none;gap:1.45rem;min-height:3.7rem;font-weight:600}
 .subTabs button{min-height:3.65rem;border:none;border-radius:0;border-bottom:2px solid transparent;padding:.72rem .18rem .55rem;font-size:.98rem;color:var(--muted)}
+.subTabs button.hasLetter svg{display:block;color:var(--gold)}
 .subTabs button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
 .folioBody button:focus-visible,.folioNav button:focus-visible{outline-offset:-2px}
 .where{gap:.45rem;padding:.8rem var(--pad);color:var(--muted);border-top:1px solid var(--rim);font-size:.9rem;background:#06141a2b}
@@ -512,6 +513,7 @@ details.gameFile{color:var(--muted);font-size:.9rem}
 .remember{padding:.3rem .83rem;margin:.4rem 0}
 .remember summary span{display:inline-block;color:var(--soft);margin-right:.85rem;font-size:.9rem}
 .remember p{margin:.23rem 0 .74rem}
+.letter summary b{display:inline-block;font-weight:600}
 @media(max-width:660px){
   .newsDeck{display:flex;flex-direction:column;gap:.62rem}
   .newsDeck .dispatch,.newsDeck .dispatch:first-child{padding:.84rem}
@@ -566,3 +568,7 @@ details.gameFile{color:var(--muted);font-size:.9rem}
 #panel .practiceList button{padding:.63rem;gap:.5rem}
 #panel .practice{max-width:37rem;margin:auto}
 #panel[data-page=help] .practice h3{margin-top:.25rem;font-size:1.55rem}
+
+.surroundings>div{display:grid;gap:5px}
+.surroundings button{width:100%;text-align:left;justify-content:flex-start}
+.surroundings small{margin-left:auto;color:var(--gold);white-space:nowrap}

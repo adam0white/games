@@ -31,7 +31,7 @@ import { populate, combatStep, requestDuel, rollAway, strike } from './combat.js
 import { aidTrial, propose, stepTrials, trialFlood } from './challenges.js';
 import { WORKS, GOODS, equip, gain, makeGear, study, knows, give } from './progress.js';
 import { reconcileSlip, listGear, freight, acceptTrade, advanceCaravan, cancelOffer, dawnMarkets, stepPosts, deal, fulfil, newCaravan, newMarkets, newResidents, offerTrade } from './economy.js';
-import { askResident, nearby, build, danger, farm, findCache, gather, journey, make, reel, repair, research, salvage, shear, storyChoice, tend, use, workStep } from './life.js';
+import { askResident, nearby, build, danger, recoverySeconds, farm, findCache, gather, journey, make, reel, repair, research, salvage, shear, storyChoice, tend, use, workStep } from './life.js';
 
 export const REVISION=9;
 export const FULL_REVISION=10;
@@ -220,7 +220,12 @@ export function restStatus(w,p){
 }
 function sleep(w,p,pending){
   const valid=q=>sheltered(w,q)&&!q.mounted&&q.health>0&&!danger(w,q)&&!busy(w,q);
-  if(w.trial||!valid(p))return fail('Find shelter on foot, away from danger, outside a challenge.');
+  if(w.trial)return fail('Finish the challenge before resting.');
+  if(p.mounted)return fail('Dismount to rest.');
+  if(!sheltered(w,p))return fail('Find shelter to rest.');
+  const seconds=recoverySeconds(w,p);
+  if(seconds)return fail('Just hurt · Return to play for '+seconds+'s before resting.');
+  if(!valid(p))return fail('Get clear of danger to rest.');
   p.ready=null;p.sleepUntil=w.tick+30*HZ;
   const party=players(w);
   if(!party.every(q=>valid(q)&&q.sleepUntil>w.tick)){

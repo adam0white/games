@@ -7,6 +7,7 @@ import { available, level, xpAt } from './progress.js';
 import { clockText, difficulty, players } from './mechanics.js';
 import { screenButton } from './screen.js';
 import { outlook } from './valley-news.js';
+import { dawnLetter } from './dawn-letter.js';
 import { valleyStamp } from './panorama.js';
 
 export const pages={
@@ -56,6 +57,9 @@ export function frame(app,title,body){
     if(valley&&(id==='trade'||id==='places'))return btn('mapLayer',mapNames[id],{
       value:id,active:page==='map'&&id===(app.panel.layer||'places'),
     });
+    const mail=id==='history'&&dawnLetter(app.w,app.p);
+    if(mail)return btn('panel','History',{value:id,active:page===id,icon:'letter',size:16,css:'hasLetter',
+      title:'History · Letter from '+mail.name});
     const shared=id==='offers'||id==='party';
     return btn('panel',esc(valley?mapNames[id]:pages[id][1]),{
       value:id,active:page===id,icon:shared?'party':null,title:shared?'Multiplayer · '+pages[id][1]:'',
@@ -79,8 +83,8 @@ export function today(app){
   const year=1+Math.floor((w.day-1)/16);
   const goal=currentGoal(w,p,app.pin,app.roomMark);
   const n=available(p);
-  const current=goal?featured(goal.trade&&goal.here?'market':goal.companion?'party':goal.route||goal.sea||goal.indoor?'map':goal.trial?'trials':goal.carrier?'workshops':goal.tech?'tech':'journal',
-    'star','Following',goal.title,goal.text):'';
+  const current=goal?featured(goal.trade&&goal.here?'market':goal.companion?'party':goal.route&&!goal.npc||goal.sea||goal.indoor?'map':goal.trial?'trials':goal.carrier?'workshops':goal.tech?'tech':'journal',
+    'star',!p.stats.charters&&!w.built.bridge&&w.day<=3?'Rebuild the bridge and decide who rules':'Following',goal.title,goal.text):'';
   const spot=p.aboard?nav('crew'):nav('camp');
   const warning=app.solo?.problem;
   const back=room?'Leave party':warning?'Quit…':'Save & quit';
@@ -94,7 +98,7 @@ export function today(app){
     '<div class="todayTools">'+screenButton(app.touch)+nav('options')+
     btn('exit',back,{icon:'leave'})+btn('close','Resume',{icon:'go',css:'mainBtn'})+'</div>'+
     '<details class="gameFile"'+(warning?' open':'')+'><summary>'+esc(difficulty(w).name)+(room?' · World details':app.solo?' · Household files':' · Save files & account')+'</summary>'+
-    '<p>Valley seed '+w.seed+'. '+(warning?esc(warning):room?'The server keeps this private party for 30 days. Return on this browser.':
+    '<p>Day starts at 08:00 · 4 days per season</p><p>Valley seed '+w.seed+'. '+(warning?esc(warning):room?'The server keeps this private party for 30 days. Return on this browser.':
       'This household saves on this device. Export a copy to keep a separate backup.')+'</p>'+
     (!room?'<div class="line">'+btn('save','Save now',{icon:'save'})+btn('export','Export file',{icon:'book'})+
       (!app.solo&&!globalThis.window?.PORTAL?'<a href="/you/" target="_blank" rel="noopener">Account saves ↗</a>':'')+'</div>':'')+'</details>';

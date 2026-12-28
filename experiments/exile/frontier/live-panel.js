@@ -61,9 +61,9 @@ export function panelStateKey(w,p,page,panel={}){
         p.bag,page==='talk'&&atSea(p.x)?rest():null,w.treaty,w.built,w.tech,w.trial?.id,w.inquest?.serial,w.market[siteAt(p)],w.marks,w.bellAt,
         Object.values(w.players).map(q=>[q.id,q.title,q.story.generation])];break;
     case 'outlook':case 'pause':
-      key=[work(),reports(),w.kitchens,w.market[siteAt(p)],w.market[p.tradeSlip?.to],p.pact,p.tradeSlip,w.marshBell,bell(),w.annals?.length,w.crop,wagonKey(w,p),w.trial?.id,w.bellAt,p.health<=0,p.hunger<28,p.warmth<24,
+      key=[work(),reports(),page==='outlook'?visits():null,w.kitchens,w.market[siteAt(p)],w.market[p.tradeSlip?.to],p.pact,p.tradeSlip,w.marshBell,bell(),w.annals?.length,w.crop,wagonKey(w,p),w.trial?.id,w.bellAt,p.health<=0,p.hunger<28,p.warmth<24,
         loads(),Object.values(w.residents).map(r=>[r.finish,r.field?.end,r.field?.depart>w.tick,r.field?.found,r.harvest?.day])];break;
-    case 'history':key=[w.annals?.length,w.marshBell?.phase,w.halls.mine.rescued,w.halls.ruins.rescued];break;
+    case 'history':key=[visits(),w.annals?.length,w.marshBell?.phase,w.halls.mine.rescued,w.halls.ruins.rescued];break;
     case 'trials':
       key=[seats(),players(w).map(q=>[trialStart(q),secondsLeft(w,q.ready?.until||0)]),
         p.sleepUntil>w.tick,w.trial?.id,w.trial?.saved,w.trial?.wave,w.trial?.step,w.trial?.integrity,

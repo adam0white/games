@@ -248,8 +248,9 @@ export function findCache(w,p,id){
   const loot={coin:3,glass:1};
   give(p.bag,loot);event(w,'idea',p,formatGoods(loot),p.id);return pass(findClue(id));
 }
+export const recoverySeconds=(w,p)=>Math.max(0,Math.ceil((p.hitAt+3*HZ-w.tick)/HZ));
 export function danger(w,p){
-  return p.duel||chargeNear(w,p)||w.enemies.some(e=>e.health>0&&distance(p,e)<14&&!unavailable(w,e.id))||w.tick-p.hitAt<3*HZ;
+  return p.duel||chargeNear(w,p)||w.enemies.some(e=>e.health>0&&distance(p,e)<14&&!unavailable(w,e.id))||recoverySeconds(w,p)>0;
 }
 export function travelCost(w,p,to){
   if(!knownSites.has(to)||!siteAt(p)||siteAt(p)===to||!p.visited.includes(to))return null;

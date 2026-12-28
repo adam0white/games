@@ -1,5 +1,6 @@
 // One stroke width, round joins, no Unicode pictographs or remote fonts.
 const paths={
+ letter:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM3 6l9 7 9-7',
  landscape:'M4 6h16q2 0 2 2v8q0 2-2 2H4q-2 0-2-2V8q0-2 2-2ZM18.5 10v4M6 15l4-5 4 5Z',
  icons:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  list:'M4 5h1M4 12h1M4 19h1M9 5h12M9 12h12M9 19h12',
@@ -8,6 +9,8 @@ const paths={
  pack:'M5 9a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v9a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM9 4V3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M5 10q7 3 14 0M12 10v4M8 21v-5h8v5',
  map:'m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17M5 9l1 2m11 4 2-3',
  book:'M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15M6 8h2m-2 4h2m8-4h2m-2 4h2',
+ bow:'M4 3q17 9 0 18V3Zm-2 9h20m-4-4 4 4-4 4',
+ target:'M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16ZM2 12h6m8 0h6M12 2v6m0 8v6',
  sword:'M4 20 19 5l2-2-1 5L9 19M5 13l6 6M3 18l3 3',
  duel:'M3 3l4 1 13 15m-6-2 5-5m2-9-4 1L4 19m6-2-5-5',
  shield:'M12 2 3 6v5q0 6 9 11 9-5 9-11V6zM12 5v12',

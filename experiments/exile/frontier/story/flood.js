@@ -29,7 +29,7 @@ const bind = (c, scene) => c.settlement ? { ...scene, settlement: c.settlement }
 export function opening() {
   return mission('opening', 'rope', 'mara', 'Seven sacks',
     'Ask Mara by the fire what to keep from the wreck.',
-    'Your brother Varric says you killed the king. See the gull in that wax? Your father’s seal. I hauled this out of the flood. The guild allows one claim. I owe him. You pick.',
+    'Your brother Varric says you killed your father, the king. I hauled this out of the flood. See the gull in the wax? Your father’s seal. One claim by guild law. You pick.',
     [
       option('grain', 'Claim all seven sacks', 'Three for the camp stall. Four for your pack.',
         'The guild takes the wheels and the case. You spread the barley on the cart bed. Mara turns it by hand until it dries.', { reward: { grain: 4 }, xp: 8 }),
@@ -280,8 +280,8 @@ export function crown(s, c) {
   const d = s.decisions, a = load(c, 0), b = load(c, 2), sealed = s.opening === 'case';
   const story = (...args) => mission('crown', ...args);
   if (!d.file) return story('file', 'sefa', 'A charge in red ink',
-    sealed ? 'Show Safiye the king’s order.' : 'Speak to Safiye through the grille.',
-    'Varric swore you killed your father at the mill gate before dusk. I watched him sign the charge. Now the guards won’t let me out.' +
+    sealed ? 'Show Safiye the king’s order.' : 'Find Safiye on the road at Toll Fort.',
+    'Varric swore you killed your father at the mill gate before dusk. I watched him sign the charge. They let me walk the yard. One step past the toll gate and they take my book.' +
     (sealed ? ' Is that the king’s case?' : ' Who ordered the gate opened?'),
     [
       ...(sealed ? [option('order', 'Show the king’s order', 'Go straight to the witness at Bell Ferry.',
@@ -289,7 +289,7 @@ export function crown(s, c) {
       option('key', 'Find the other key', 'Question the smith at Cinder Mine.',
         'Safiye points to the bill for two keys in the old king’s name. “Ask Tam who took the second.”'),
       option('grain', 'Follow the grain shipment', 'Question Mara at camp.',
-        'Safiye passes a waybill through the grille. “This load left the keep before the rain. Ask the driver.”'),
+        'Safiye slips a waybill under your cuff. “This load left the keep before the rain. Ask the driver.”'),
     ]);
   if (d.file === 'key' && !d.proof) return story('proof', 'tam', 'Two keys',
     'Ask Tam who carried the second key.',
@@ -333,18 +333,18 @@ export function crown(s, c) {
       option('grave', 'Leave the ring at the grave', 'Take a signed account instead.',
         'Ren signs his name beside Ivo’s. The two men agree on the hour.', { xp: 12 }),
     ]);
-  if (!d.testimony) return story('testimony', 'sefa', 'Outside the grille',
+  if (!d.testimony) return story('testimony', 'sefa', 'The toll gate',
     'Free Safiye with a public petition, supplies or an escort.',
     'He was alive at midnight. That breaks the charge. Now get me out of here. I won’t put the guards’ names in the book. They have families down there too.',
     [
       option('petition', 'Have the crews petition for her', 'Deliver the order under a public seal.',
-        'The watch captain reads the signatures. He unlocks the grille and gives Safiye her own key.', {
+        'The watch captain reads the signatures. He strikes Safiye’s name off the guard list and waves her through.', {
           disabled: d.midnight === 'crews' || d.midnight === 'rescue' || d.proof === 'press' || s.endings.bread || s.endings.river
             ? '' : 'Finish the mill or ferry agreement for signatures.' }),
       option('bond', 'Post the clerk’s bond', 'Leave the guard a surety in coin.',
-        'Safiye walks out with her book. She stays at the fort to hear claims from the families.', { cost: { coin: 2 * b } }),
+        'Safiye walks through the gate, then turns back. “I’ve still got three families to hear.”', { cost: { coin: 2 * b } }),
       option('pass', 'Trade for a travel pass', 'Feed the watch while a magistrate hears her case.',
-        'Safiye comes out holding a travel pass. “I’ll take my desk outside. Let them come to me.”', {
+        'Safiye folds her pass into the toll book. “I’ll take my desk outside. Let them come to me.”', {
           cost: hard(c) ? { grain: b, wood: a } : { grain: a } }),
       ...(battle(c) ? [option('escort', 'Offer an armed escort', 'The guards know your work on the road.',
         'The guard admits he saw you fight. “She can leave. Keep your people out of this yard.”', {
