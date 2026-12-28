@@ -98,7 +98,7 @@ export function closeDue(w, h, through) {
     // the references needed for a negative receipt, never the authority.
     if (r.active) {
       const { action, activityId, start } = r.active;
-      r.unfinished = { action, activityId, start };
+      r.unfinished = { id: r.active.id, action, activityId, start };
       r.active = null;
     }
     delete r.need;

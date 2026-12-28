@@ -4,6 +4,8 @@ import { createWorld, addPlayer, tick, command, restore } from '../experiments/e
 import { attach, checkpoint, prime } from '../experiments/exile/hf/kernel.js';
 import { openValley, forSeat, reopen, snapshot } from '../experiments/exile/hf/host.js';
 import { ensemble } from '../experiments/exile/hf/ensemble.js';
+import { books, resolve } from '../experiments/exile/hf/ensemble-work.js';
+import { DAY, HOUR, townsfolk } from '../experiments/exile/hf/ensemble-cast.js';
 import { inspect } from '../experiments/exile/hf/engine.js';
 import { onDuty, watch } from '../experiments/exile/frontier/attendance.js';
 import { caravanAt, freightQuote, lotQuote, response } from '../experiments/exile/frontier/economy.js';
@@ -16,6 +18,34 @@ import { project } from '../experiments/exile/frontier/protocol.js';
 import { renderPanel } from '../experiments/exile/frontier/panels.js';
 import { byWorker, interactions, nearby } from '../experiments/exile/frontier/life.js';
 import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
+
+test('after an early waking Lev can return to bed without starting a second full night',()=>{
+  const w=createWorld({seed:1,difficulty:'road',full:true});
+  const actors=new Map(townsfolk(w).map(c=>[c.id,c]));
+  const row={version:0,meals:1,active:null},h={revision:0,rows:{lev:row}};
+  const offer=time=>{
+    books(w,actors.get('lev'),row,DAY+time);
+    return row.recipes.find(a=>a.action==='sleep');
+  };
+  const receipt=(stage,a,time,frame=h)=>resolve(w,actors,frame,{person:'lev',id:stage,stage,activityId:'back',
+    offerRevision:row.version,offerId:a.id,boundaryAt:DAY+time});
+  assert.equal(offer(3*HOUR),undefined);
+  row.longNight=true;
+  const night=offer(3*HOUR-1);
+  assert.equal(night.duration,8.5*HOUR);
+  assert.equal(receipt('start',night,3*HOUR).disposition,'rejected');
+  const short=offer(3*HOUR);
+  assert.equal(short.duration,90*60000);
+  assert.equal(receipt('start',short,6*HOUR,structuredClone(h)).disposition,'rejected');
+  assert.equal(row.active,null);
+  const begin=6*HOUR-1,end=begin+short.duration;
+  assert.equal(receipt('start',short,begin).disposition,'accepted');
+  assert.equal(offer(7*HOUR).duration,short.duration);
+  assert.equal(receipt('finish',short,end).disposition,'completed');
+  assert.equal(offer(end),undefined);
+  assert.equal(row.meals,1);
+  assert.ok(row.recipes.some(a=>a.action==='rest'));
+});
 
 const publicRoles=['dena','lev','maud','soren','ferrin','sedge','drover'];
 function start(w,saved){

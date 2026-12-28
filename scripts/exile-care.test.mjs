@@ -8,7 +8,7 @@ import { marker, purchase, validRoads } from '../experiments/exile/frontier/wayf
 import { protectTime } from '../experiments/exile/frontier/workdays.js';
 import { createRun, createPerson, step, inspect, restoreRunCopy, exportRunCopy } from '../experiments/exile/hf/engine.js';
 import { author, specification, source, time } from '../experiments/exile/hf/people-cast.js';
-import { crew } from '../experiments/exile/hf/people-roads.js';
+import { crew, refreshRoad } from '../experiments/exile/hf/people-roads.js';
 import { before, begin } from '../experiments/exile/hf/people-session.js';
 import { resolve } from '../experiments/exile/hf/people-world.js';
 import { closeDue, endings } from '../experiments/exile/hf/people-care.js';
@@ -68,7 +68,7 @@ test('A prepaid order lost in transit returns only its protected fee and stops t
   c.trip={to,hire:{fee,price:spent}};
   p.trek={trade:c.trade};
   c.holds=[[40,125,'care']];
-  row.active={action:'road',activityId:'walk',start:at-100};
+  row.active={id:'road',action:'road',activityId:'walk',start:at-100};
   h.endings={[id]:at};
   const prior=stateRevision(w);
   closeDue(w,h,at);
@@ -83,8 +83,42 @@ test('A prepaid order lost in transit returns only its protected fee and stops t
   assert(validRoads(w,true));
   const reply=resolve(w,h,{id:'late',person:id,stage:'finish',activityId:'walk',boundaryAt:at+1});
   assert.equal(reply.disposition,'failed');
+  assert.equal(reply.outcome.offerId,'road');
   assert(!row.unfinished);
   assert.equal(reply.outcome.actual.material,undefined);
+});
+
+test('A traveller dies mid-rest. HF accepts the closing receipt before and after a reload.',()=>{
+  const w=createWorld({full:true,difficulty:'hearth',seed:461}),c=crew(w)[0],id=c.id;
+  const run=must(createRun(specification(w.seed,[c],true)));
+  const person=author(w.seed,c,false,true);
+  Object.assign(person.state.body,{health:.0003,satiety:0,hydration:0});
+  must(createPerson(run,person));
+  const row={version:0,unavailable:true},h={live:true,crew:[id],posts:{[id]:row},revision:0};
+  const at=time(w),offers=refreshRoad(w,h,id,at);
+  assert.deepEqual(offers.offers.map(o=>o.actionId),['rest']);
+  const until=at+offers.offers[0].durationMs;
+  const next=(actor,request,state)=>must(step(actor,{until,inputs:[{
+    id:'receipt:'+request.id,source,at:request.boundaryAt,kind:'action.resolved',payload:resolve(w,state,request),
+  }]}));
+  const first=must(step(run,{until,inputs:[{id:'rest',source,at,kind:'offers.received',payload:offers}]}));
+  const [start]=first.boundary.requests;
+  assert.equal(start.stage,'start');
+  const end=next(run,start,h);
+  const [finish]=end.boundary.requests;
+  assert.equal(finish.stage,'finish');
+  endings(h,end.events);
+  assert(h.endings[id]<finish.boundaryAt);
+  closeDue(w,h,finish.boundaryAt);
+  assert(row.deceased&&!row.active);
+  assert.equal(row.unfinished.id,start.offerId);
+  const saved=JSON.parse(JSON.stringify({copy:exportRunCopy(run,{recent:true}),h,finish}));
+  const result=next(run,finish,h);
+  assert.equal(result.boundary.type,'until');
+  assert(!row.unfinished);
+  const reopened=must(restoreRunCopy(saved.copy));
+  assert.deepEqual(next(reopened,saved.finish,saved.h),result);
+  assert(!saved.h.posts[id].unfinished);
 });
 
 function critical(){

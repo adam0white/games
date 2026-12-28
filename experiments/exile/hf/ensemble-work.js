@@ -77,6 +77,15 @@ function possible(w,c,r,a){
   }
 }
 
+// Hunger or a break can end sleep at the two-hour review. Before six,
+// a tired civilian can go back to bed and still be up by 07:30.
+function civilianSleep(r,time){
+  if(r.active?.action==='sleep')return r.active.duration;
+  const hour=time%DAY/HOUR;
+  if(hour>=21||hour<3)return (r.longNight?8.5:7)*HOUR;
+  return r.longNight&&hour<6?1.5*HOUR:0;
+}
+
 function choices(w,c,r,time){
   const site=location(w,c),hour=time%DAY/HOUR;
   const list=[];
@@ -100,6 +109,9 @@ function choices(w,c,r,time){
       if(r.active?.action==='sleep')add('sleep',r.active.duration/HOUR,{sleep:.8});
       else if((hour>=(pos.stranded?17.5:19.5)||hour<3||r.meals>=2&&left<=8.5*HOUR)&&left>=HOUR/2)
         add('sleep',Math.min(8.5,left/HOUR),{sleep:.8});
+    }else if(!driver&&!c.kind){
+      const duration=civilianSleep(r,time);
+      if(duration)add('sleep',duration/HOUR,{sleep:.8});
     }else if(hour>=21||hour<3||r.active?.action==='sleep')add('sleep',driver||r.longNight?8.5:7,{sleep:.8});
     if(r.urge)add('stepout',.25,{},{voidsBladder:true});
     const food=meal(w,c,r,site);
@@ -225,7 +237,10 @@ export function resolve(w,actors,h,q){
   if(stage==='start'){
     if(r.active)throw Error('Another activity is still running.');
     const a=q.offerRevision===r.version&&r.recipes.find(a=>a.id===q.offerId);
-    if(!a||!possible(w,c,r,a))return {...p,disposition:'rejected'};
+    // HF can answer after the offer window closes. Keep an accepted sleep
+    // intact, but reject a stale start and let HF choose from fresh offers.
+    if(!a||!possible(w,c,r,a)||a.action==='sleep'&&!c.kind&&c.job!=='check'&&
+      a.duration!==civilianSleep(r,at))return {...p,disposition:'rejected'};
     r.active={...a,activityId,start:at};
     p.disposition='accepted';
   }else{

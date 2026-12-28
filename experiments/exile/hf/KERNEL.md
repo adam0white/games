@@ -129,6 +129,41 @@ can still eat if it can finish before the books close at 08:00. When loading
 a save, Exile checks the arrival balance before that meal, then keeps the
 remaining coins.
 
+### A second chance to sleep
+
+On Road seed 1 at dawn 49, before this change, Lev had reached 48 hours
+of accumulated sleep debt. He had slept six hours that night. His seven
+most recent nights all ended around 03:09. In a replay hunger let him
+wake to use the toilet. He could drink and rest, but the next offer to
+sleep came at 21:00.
+
+Between 03:00 and 06:00, a tired civilian can now choose another 90
+minutes in bed. The [host](ensemble-work.js) uses the same threshold
+as for a longer night, more than four hours of debt. HF can choose
+another activity instead. The host checks the window again at the
+actual start. A sleep accepted at 05:59 can finish at 07:29. The driver
+and armed groups keep their own schedules.
+
+On 28 December we replayed Lev alone from the earlier dawn using the
+HF 5.1.3 observer fork. A player bought barley at 08:00, leaving one
+measure at Lambing Hill. Selling one back at 15:36 let Lev finish
+supper at 16:37. With other buyers absent and weather fixed, we
+measured the following outcomes.
+
+| Supper | Return offered | Sleep, hours | Sleep pressure at dawn | Debt, hours |
+| --- | --- | ---: | ---: | ---: |
+| Missed | No | 6 | 0.509 | 48.000 |
+| Missed | Yes | 9 | 0.274 | 47.977 |
+| Eaten | Either | 8.5 | 0.327 | 47.984 |
+
+Without supper, Lev chose sleep from 03:39 to 05:09 and again until
+06:39. His health and hunger at dawn stayed the same. With eight
+measures of barley available the next morning he finished baking at
+10:39, half an hour earlier. All four trials consumed two measures
+and produced two loaves. In a running valley other buyers can take
+the grain. The [boundary test](../../../scripts/exile-ensemble.test.mjs)
+covers the offer and acceptance times.
+
 ### A night on the wagon
 
 The [wagon](../frontier/economy.js) running via the ford now stops from
