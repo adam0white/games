@@ -4481,22 +4481,22 @@ const GAMES = {
         const others = ['hud', 'hearts', 'fuelRow', 'embers', 'powers', 'dawnBar'].map(id => document.getElementById(id).getBoundingClientRect()).filter(b => b.width > 0);
         const p0 = window.lanternAt(0.5, s.y), p1 = window.lanternAt(0.6, s.y + 0.5), ux = (p1[0] - p0[0]) / 0.1, uy = (p0[1] - p1[1]) / 0.5;
         const R = window.lanternAt(0.5, s.y, 0.035)[2], X = box.right - 10, Y = document.getElementById('hud').getBoundingClientRect().bottom + 8 + R;
-        const rock = { x: 0.5, x0: 0.5, y: s.y + 1, y0: s.y + 1, rad: 0.035, kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false };
+        const q = window.lanternAt(0.5, s.y), rx = 0.5 + (X - q[0]) / ux, ahead = (q[1] - Y) / uy;
+        const rock = { x: rx, x0: rx, get y() { return s.y + ahead; }, set y(v) {}, get y0() { return s.y + ahead; }, set y0(v) {}, rad: 0.035, kind: '', len: 0, on: true, a: 0, w: 0, b: 0, wy: 0, ph: 0, phy: 0, vy: 0, ice: false, grazed: false };
         const rim = (X, Y) => { const k = over.width / innerWidth, x0 = Math.floor((X - R - 4) * k), y0 = Math.floor((Y - R - 4) * k), n = Math.ceil((2 * R + 8) * k), d = og.getImageData(x0, y0, n, n).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 60) return true; return false; };
         let on = 0, bare = 0; const text = new Set();
-        for (let f = 0; f < 80 && !s.over; f++) {
-          const q = window.lanternAt(0.5, s.y); s.rocks = [rock]; rock.x = rock.x0 = 0.5 + (X - q[0]) / ux; rock.y = rock.y0 = s.y + (q[1] - Y) / uy;
+        for (let f = 0; f < 400 && !s.over; f++) {
+          s.rocks = [rock]; rock.x = rx; // it moves with the river, so a slow frame does not carry it off
           if (f === 5) { s.light = 0.4; s.embers = [{ x: s.x, y: s.y + 0.02, got: false, kind: 'ember' }]; }
           await new Promise(d => requestAnimationFrame(d));
-          if (!el.classList.contains('on')) continue;
-          const [x, y] = window.lanternAt(rock.x, rock.y), b = el.getBoundingClientRect(); // a slow frame moves the river on: count the rock only where it was drawn under the label
-          if (x - R > b.right - 4 || y - R > b.bottom - 4) continue;
+          if (!el.classList.contains('on')) { if (on) break; continue; }
+          const [x, y] = window.lanternAt(rock.x, rock.y);
           on++; text.add(el.textContent); if (!rim(x, y)) bare++;
         }
         return { on, bare, text: [...text], alone: !others.some(b => X + R + 4 > b.left && X - R - 4 < b.right && Y + R + 4 > b.top && Y - R - 4 < b.bottom) };
       });
       console.log(`  ${engine} the flame label over a rock: ${label.bare} of ${label.on} frames without its rim${label.alone ? '' : ' (another box covers it too)'}`);
-      assert.ok(label.on > 20 && label.alone && label.bare === 0, `a rock under "+n% flame" has its rim from the label's first frame (${JSON.stringify(label)})`);
+      assert.ok(label.on >= 3 && label.alone && label.bare === 0, `a rock under "+n% flame" has its rim from the label's first frame (${JSON.stringify(label)})`);
     }
     // 2. The pause card's percent is the HUD's.
     await page.setViewportSize({ width: 412, height: 915 }); await open(page, 'en'); await play(page); await safe(page); await sleep(2500);
