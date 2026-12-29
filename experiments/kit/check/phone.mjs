@@ -4095,7 +4095,17 @@ const GAMES = {
     };
     const menuUp = () => until(page, () => window.lanternState?.().screen === 'menu', 'menu');
     const focused = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
-    const end = () => page.evaluate(() => { const g = window.lanternSpark?.(), s = g?.s ?? window.lanternSim(); Object.assign(s, { light: 0.0001, warm: 0, hearts: 0, extra: 30, safe: 0 }); s.y += 1; });
+    const end = () => page.evaluate(async () => {
+      const g = window.lanternSpark?.(), s = g?.s ?? window.lanternSim();
+      // Spark relights the flame every tick. Cross this night's finish on
+      // the next step instead of waiting for a random collision (seed 91109040).
+      if (g?.s && window.lanternMode()?.id === 'spark') {
+        const { GOAL } = await import('/lantern/sim.js?v=27');
+        s.bonus = g.cf.length * GOAL - s.y;
+        return;
+      }
+      Object.assign(s, { light: 0.0001, warm: 0, hearts: 0, extra: 30, safe: 0 }); s.y += 1;
+    });
     const ended = what => until(page, () => window.lanternState().screen === 'card' && !window.lanternState().playing, what, 20000);
     // 1. Menu on a mode's end screen goes to Lantern's menu: it went back two history entries, to the page before Lantern (about:blank).
     for (const id of ['tide', 'spark', 'duet', 'endless', 'tower']) {
