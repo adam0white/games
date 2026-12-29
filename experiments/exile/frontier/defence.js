@@ -6,6 +6,8 @@ import { carriesShield, hand, skill } from './progress.js';
 
 export const GUARD_ARC=1.21;
 export const guarding=(p,angle)=>p.block&&Math.abs(deltaAngle(p.yaw,angle))<GUARD_ARC;
+export const parryAt=(p,tick)=>tick-p.guardSince<=(skill(p,'parry')?6:3);
+export const guardCost=(p,damage)=>damage*(skill(p,'veteran')?.44:.9);
 const gravity=9.8/(HZ*HZ);
 export const catchRadius=1.22;
 const landing=(s,h)=>s.y<=h+2.33&&s.dy<0&&inFootprint(s.x,s.z,GRAIN_CART,.035);
@@ -98,7 +100,13 @@ export function warning(w,p){
     // If both arrive together, show and sound the heavier strike once.
     if(at<w.tick||best&&(at>best.at||at===best.at&&damage<=impact))return;
     impact=damage;
-    best={title,at,yaw,facing,covered:facing&&guarding(p,yaw),actor:windup?.id,kind:windup?.kind};
+    // Check the current reserve. A drawn bow gives the release tick, not
+    // contact. Wait for the arrow in flight. A shield catches a torch even
+    // when the catch exhausts its bearer.
+    const raised=facing&&guarding(p,yaw);
+    const lowStamina=raised&&damage>0&&windup?.kind!=='archer'&&
+      !parryAt(p,at)&&p.stamina<guardCost(p,damage);
+    best={title,at,yaw,facing,covered:raised&&!lowStamina,lowStamina,actor:windup?.id,kind:windup?.kind};
   }
   for(const s of w.shots)if(s.brand&&distance(s,p)<16){
     const shield=carriesShield(hand(p).kind);

@@ -1,9 +1,26 @@
+// A book can cost time in a party. Save only the destination and the
+// rider's last position. Never carry a movement key or a stale waypoint.
+export function roadBookmark({p,pin},goal){
+  if(!goal?.route||!goal.site||goal.here||goal.stop||goal.trial||goal.companion||goal.carrier||
+    p.health<=0||p.swimming||p.aboard)return null;
+  const {site,npc,door}=goal;
+  const {id,x,z,mounted}=p;
+  return {id,x,z,mounted,pin,site,npc,door};
+}
+export function sameRoad(before,after){
+  return !!(before&&after&&before.id===after.id&&before.mounted===after.mounted&&before.pin===after.pin&&
+    before.site===after.site&&before.npc===after.npc&&before.door===after.door&&
+    Math.hypot(before.x-after.x,before.z-after.z)<3);
+}
+
 // R only steers while the rider supplies forward input. The next bend can
 // change when a road floods, so take a new reading from the accepted world.
 // At the end of the route release forward before walking beyond the marker.
 export function roadBearing(){
-  let resolve=null,moving=false,arrived=false,next=0,point=null;
-  function release(){resolve=null;moving=arrived=false;next=0;point=null;}
+  let resolve=null,arrived=false,next=0,point=null;
+  function release(){resolve=null;arrived=false;next=0;point=null;}
+  // The rider may stop at a bend. Recheck it on the very next stride.
+  function pause(){if(arrived)release();else next=0;}
   function face(first,read){
     release();
     if(read){point=first;resolve=read;}
@@ -12,10 +29,9 @@ export function roadBearing(){
     if(!resolve)return null;
     if(interrupt||Math.abs(d.x)>.22||d.z>0){release();return null;}
     if(d.z>=-.08){
-      if(moving)release();
+      pause();
       return null;
     }
-    moving=true;
     let blocked=false;
     if(!arrived&&now>=next){
       const goal=resolve();
@@ -26,5 +42,5 @@ export function roadBearing(){
     }
     return {stop:arrived,blocked,point};
   }
-  return {face,release,steer};
+  return {face,pause,release,steer,get active(){return !!resolve&&!arrived;}};
 }

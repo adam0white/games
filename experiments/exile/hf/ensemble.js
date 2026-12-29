@@ -217,7 +217,7 @@ function visible(w,c,r){
   const asleep=a==='sleep'&&(!cart||r.asleep&&!cart.speed&&!cart.securing);
   const supper=a==='eat'&&seaman(c)&&r.active.item;
   const work=obsolete?null:supper==='rope'?['register','Mending a net · 1 rope for supper']:
-    supper==='salve'?['sound','Treating a fisher · 1 salve for supper']:label[a];
+    supper==='salve'?['sound','Treating a fisher · 1 medicine for supper']:label[a];
   const rest=a==='rest'||!work&&r.asleep||trapped(w,c);
   const ready=!!r.ready&&(seaman(c)?w.ports[site].coin>0:!w.caravan.consignments.length&&!w.caravan.arrived);
   const status=cart&&asleep?'Asleep':work?.[1]??(ready?seaman(c)?'Berth ready':'Lashings checked':

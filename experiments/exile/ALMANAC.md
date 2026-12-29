@@ -49,6 +49,33 @@ At each dawn the host reopens a private copy and compares the result with
 the running valley. The seats receive only the public consequences.
 Counts of health and hunger below come from synthetic actors.
 
+### Eight years on HF 5.1.3 · 2026-12-29
+
+Two Road valleys ran for 128 days each with six connected seats and no
+traveller commands. Each one reopened at all 128 dawns. These controls
+used build `bad8c4a2d849` of the HF modules. The last count is at dawn
+129. The first loss is the first dawn with someone missing, so the
+loss could have occurred during the preceding day.
+
+| Seed | First loss | Posts alive out of 8 | Workshop owners alive out of 6 | Other people alive out of 13 | Missed breakfasts out of 1,152 | Paid stops |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 89 | 6 | 1 | 13 | 318 | 285 |
+| 461 | 94 | 5 | 4 | 13 | 324 | 346 |
+
+All misses came from four kitchens. On seeds 1 and 461, the mine
+missed 106 and 94 breakfasts, the marsh 86 and 83, the Keep 69 and 84
+and the fort 57 and 63. Counts alone cannot tell us why someone died.
+A kitchen may run dry while a worker eats from their own supplies.
+A surviving worker can be too weak to open a stall.
+
+To repeat, run the [six-seat study](hf/ENSEMBLE.md#continuing-a-synthetic-study)
+for eight consecutive 16-day blocks per seed. Set `EXILE_STUDY_LIVES=1`
+and `EXILE_STUDY_FOOD=1` for every block. Check continuity with
+`scripts/exile-market-month.mjs --years`. Sum `market.missed.length`
+and `market.paid` across the 128 daily rows. Compare the four groups in
+`lives` with their opening counts. These are simulated worlds advancing
+at 20 ticks per game second. Leaving a real party empty pauses it.
+
 ### Where food gets stuck
 
 The first 16 days of seed 1 on HF 5.1.2 closed with 124 units of barley,

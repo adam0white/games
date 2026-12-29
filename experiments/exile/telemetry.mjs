@@ -6,7 +6,7 @@
 // --fetch=DAYS downloads only Exile's records for the last DAYS days from the lab's private bucket (hf-lab) into the
 // folder, with Wrangler and your own Cloudflare login, and keeps them, so a later run downloads only what is new.
 // Without --fetch the folder is read as it is; a human-framework `.lab-inbox` (from `npm run lab:inbox`) works too.
-// --agents includes bot and agent runs. --csv=FILE writes one row per run or between-run event.
+// --agents includes bot and agent runs. --csv=FILE writes runs, between-run events and anonymous tutorial totals.
 // --html=FILE writes the same tables and a map of Convoy paths and falls.
 // See CONVOY.md under "Play records".
 import { execFileSync } from 'node:child_process';
@@ -15,6 +15,7 @@ import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { observePlay, playReport } from '../../scripts/exile-play.mjs';
 import { joinRuns } from '../../scripts/lab-join.mjs';
+import { rideStages, rideStageKey } from './frontier/signals.js';
 
 const args = process.argv.slice(2), dir = args.find(a => !a.startsWith('--'));
 const opt = n => args.find(a => a.startsWith(`--${n}=`))?.slice(n.length + 3);
@@ -45,21 +46,25 @@ if (days > 0) {
 
 // Keep all copies and numbered parts together before asking the kit to join.
 // A hidden part may carry the only start or the only indication of autoplay.
-const runs = [], between = [], groups = new Map();
+const runs = [], between = [], groups = new Map(), betweenGroups = new Map();
 const isAgent = r => r.runSource === 'agent' || r.data.start?.bot === true || r.data.sofar?.start?.bot === true;
 let files = []; try { files = readdirSync(join(dir, 'linked')).filter(f => f.includes('-exile-') && f.endsWith('.json')); } catch {}
 for (const f of files) {
   let records; try { records = JSON.parse(readFileSync(join(dir, 'linked', f), 'utf8')); } catch { continue; }
   for (const r of Array.isArray(records) ? records : [records]) {
     if (r?.game !== 'exile' || r.kind !== 'run' || r.data?.format !== 'kit-lab/1') continue;
-    if (r.data.outcome === 'between-runs') {
-      if (agents || !isAgent(r)) between.push(r);
-      continue;
-    }
+    const destination = r.data.outcome === 'between-runs' ? betweenGroups : groups;
     const key = JSON.stringify([r.player, r.runId]);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(r);
+    if (!destination.has(key)) destination.set(key, []);
+    destination.get(key).push(r);
   }
+}
+// Each between-run event has its own run ID. Copies of that envelope
+// must count once, even when a second copy supplies its agent label.
+for (const copies of betweenGroups.values()) {
+  const agent = copies.some(isAgent);
+  if (agent && !agents) continue;
+  between.push(agent ? {...copies[0], runSource: 'agent'} : copies[0]);
 }
 for (const parts of groups.values()) {
   const agent = parts.some(isAgent);
@@ -84,7 +89,8 @@ function edition(r) {
       options.look.includes(start?.look) || options.touch.includes(start?.touch) ||
       summary?.places != null || summary?.charters != null || summary?.generation != null) return ALDER;
   if (summary?.phase != null || events.some(e => e?.type === 'snap')) return CONVOY;
-  return events.some(e => ['action', 'milestone', 'setting'].includes(e?.type)) ? ALDER : CONVOY;
+  return events.some(e => ['action', 'milestone', 'setting'].includes(e?.type) ||
+    e?.type === 'ride' && rideStageKey(e.data?.stage)) ? ALDER : CONVOY;
 }
 function common(r) {
   const { started, ended } = r.data;
@@ -101,7 +107,7 @@ function common(r) {
 const toggle = ['0', '1'];
 const options = {
   talkFrame: ['close', 'medium'], learning: ['tree', 'list'], camera: ['follow', 'high', 'eyes'], look: ['river', 'north', 'ember'],
-  mapScale: ['follow', 'high', 'eyes'], quality: ['auto', 'full', 'light', 'high'], packView: ['icons', 'list'], motion: ['full', 'reduced'], scale: ['1', '1.18'], touch: ['auto', 'on', 'off'],
+  mapScale: ['follow', 'high', 'eyes'], quality: ['auto', 'full', 'light', 'high'], packView: ['icons', 'list', 'paid'], motion: ['full', 'reduced'], scale: ['1', '1.18'], touch: ['auto', 'on', 'off'],
   sound: toggle, stereo: toggle, music: toggle, gain: ['.65', '1', '1.55'], invert: toggle, follow: toggle, hints: toggle, warnings: toggle,
 };
 const convoyOptions = { ...options, camera: ['follow', 'mouse', 'fixed'], look: ['a', 'b', 'c', 'd'] };
@@ -143,7 +149,8 @@ function alderRun(r) {
 
 const outside = between.flatMap(r => {
   const { edition, when, who, _started } = common(r);
-  return (r.data.events ?? []).map(e => {
+  // Tutorial events appear only in the aggregate table, even in CSV.
+  return (r.data.events ?? []).filter(e => e?.type !== 'ride').map(e => {
     const event = allowed(['setting', 'loaded', 'loadFailed', 'pageError', 'error', 'between-dropped'], e?.type) ||
       (edition === CONVOY && typeof e?.type === 'string' ? e.type : 'other');
     return { edition, record: 'between-runs', when, who, _started, build: versionOf(r), outcome: 'between-runs', event,
@@ -152,6 +159,27 @@ const outside = between.flatMap(r => {
   });
 });
 const journeys = runs.filter(r => edition(r) === ALDER).map(alderRun);
+
+const tutorial = [];
+for (const [context, records] of [['title', between], ['in-game', runs]]) {
+  const counts = new Map();
+  for (const r of records) {
+    if (edition(r) !== ALDER) continue;
+    const who = isAgent(r) ? 'agent' : 'unattributed';
+    for (const event of r.data.events ?? []) {
+      const stage = event?.type === 'ride' && rideStageKey(event.data?.stage);
+      if (!stage) continue;
+      const key = who + '/' + stage;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  for (const who of ['unattributed', 'agent']) {
+    for (const stage of rideStages) {
+      const events = counts.get(who + '/' + stage);
+      if (events) tutorial.push({ edition: ALDER, record: 'tutorial-total', context, who, stage, events });
+    }
+  }
+}
 
 const PHASES = ['Camp', 'Raid', 'Free', 'Judge', 'Won', 'Lost'];
 const rows = runs.filter(r => edition(r) === CONVOY).map(r => {
@@ -190,7 +218,8 @@ const n = rows.length, out = [];
 const loaded = outside.filter(e => e.event === 'loaded').length, loadFailed = outside.filter(e => e.event === 'loadFailed').length;
 const players = new Set(runs.map(r => r.player).filter(Boolean));
 const total = (n, label) => n + ' ' + label + (n === 1 ? '' : 's');
-out.push(['Exile play records', total(runs.length, 'run'), total(players.size, 'distinct player ID'), total(outside.length, 'event') + ' outside a run'].join(' · '));
+const titleTutorialEvents = tutorial.filter(row => row.context === 'title').reduce((sum, row) => sum + row.events, 0);
+out.push(['Exile play records', total(runs.length, 'run'), total(players.size, 'distinct player ID'), total(outside.length + titleTutorialEvents, 'event') + ' outside a run'].join(' · '));
 out.push('Missing source labels mean unattributed activity. ' + (agents ? 'Agent runs included.' : 'Agent runs excluded.'));
 if (loaded || loadFailed) out.push('Recorded page loads · ' + loaded + ' finished · ' + loadFailed + ' failed');
 if (!runs.length) out.push('No runs yet. Use --fetch=7 to download records. Agent runs need --agents.');
@@ -227,6 +256,11 @@ for (const game of [ALDER, CONVOY]) {
   out.push('\n' + game + ' · outside a run');
   out.push(table(['event', 'times'], count(events, e => e.event + (e._detail ? ' ' + e._detail : ''))));
   changes(game + ' settings between runs', events.filter(e => e.event === 'setting'));
+}
+if (tutorial.length) {
+  out.push('\nMara’s errand · recorded stage events');
+  out.push('Retries can add another occurrence of a stage. Consent and missing records can limit coverage.');
+  out.push(table(['context', 'source', 'stage', 'events'], tutorial.map(row => [row.context, row.who, row.stage, row.events])));
 }
 
 if (n) {
@@ -268,7 +302,7 @@ const csv = opt('csv');
 if (csv) {
   // Convoy and Alder have different metrics. Include every public column,
   // even when the first record belongs to the other game or has no run.
-  const all = [...rows, ...journeys, ...outside].sort((a, b) => a._started - b._started);
+  const all = [...rows, ...journeys, ...outside].sort((a, b) => a._started - b._started).concat(tutorial);
   const fields = new Set(['edition', 'record', 'when', 'who', 'build', 'outcome']);
   for (const row of all) for (const key of Object.keys(row)) if (!key.startsWith('_')) fields.add(key);
   const pub = [...fields];

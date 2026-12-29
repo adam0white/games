@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addPlayer, command, createWorld, tick } from '../experiments/exile/frontier/simulation.js';
-import { context, interactions, nearby } from '../experiments/exile/frontier/life.js';
+import { context, interactions, nearby, travelCost } from '../experiments/exile/frontier/life.js';
 import { roadVoice } from '../experiments/exile/frontier/road-voices.js';
 import { carrierSpot } from '../experiments/exile/frontier/wayfarers.js';
 import { HZ, intent, moveHero } from '../experiments/exile/frontier/mechanics.js';
@@ -125,7 +125,7 @@ test('Barley Mill hands the road to Nell before she comes within speaking distan
 
 // Keep forward held once, exactly as the keyboard controller does. The first
 // turn, the settlement edge and the final obstruction are one continuous trip.
-function walkToContact({w,p,draw},pin,npc){
+function walkToContact({w,p,draw},pin,npc,pauseEvery=0){
   const read=()=>guide.currentGoal(w,p,pin);
   const steering=roadBearing(),first=read(),rider=p.mounted;
   assert.ok(first.route);
@@ -133,6 +133,10 @@ function walkToContact({w,p,draw},pin,npc){
   assert.equal(steering.steer({x:0,z:0},0),null,'facing the marker alone never moves the traveller');
   const limit=(first.meters/(rider?5:2)+10)*HZ;
   for(let i=0;i<limit;i++){
+    if(pauseEvery&&i&&i%pauseEvery===0){
+      assert.equal(steering.steer({x:0,z:0},(i-.5)*1000/HZ),null);
+      assert.equal(steering.active,true);
+    }
     const next=steering.steer({x:0,z:-1},i*1000/HZ);
     if(next.stop){
       assert.ok(nearby(w,p,npc),'stopped at '+[p.x,p.z]+' before reaching '+npc);
@@ -147,6 +151,27 @@ function walkToContact({w,p,draw},pin,npc){
   }
   assert.fail('did not finish the approach to '+npc+' at '+[p.x,p.z]+' in seed '+w.seed);
 }
+test('Mara names what goes into the pack, stays at camp and changes the return fare',()=>{
+  for(const key of ['grain','cart']){
+    const w=createWorld({seed:7,difficulty:'road'}),p=addPlayer(w,'p1');
+    const {grain,wood,coin}=p.bag,camp=w.market.camp.grain;
+    const q=conversation(w,p,'mara',context(w,p),'opening').choices.find(c=>c.key===key);
+    assert.ok(command(w,p.id,{kind:'choice',npc:'mara',choice:q.id}).ok);
+    const gains=[p.bag.grain-grain,w.market.camp.grain-camp,p.bag.coin-coin,p.bag.wood-wood];
+    if(key==='cart'){
+      assert.match(q.detail,/3 crowns.*2 timber.*Free cart to camp from any town/);
+      assert.deepEqual(gains,[0,0,3,2]);
+    }else{
+      assert.match(q.detail,/4 barley.*3 for the camp stall/);
+      assert.deepEqual(gains,[4,3,0,0]);
+    }
+    for(const site of ['hill','mill','fort','marsh']){
+      move(p,PLACES[site]);
+      assert.equal(travelCost(w,p,'camp').coin===0,key==='cart');
+    }
+  }
+});
+
 test('All three replies to Mara offer a road to the next contact and keep the journal openable',t=>{
   for(const opening of ['cart','grain','case'])for(const riding of [false,true]){
     const run=session(t,opening),{nodes,act,draw}=run;
@@ -157,6 +182,14 @@ test('All three replies to Mara offer a road to the next contact and keep the jo
     walkToContact(run,null,opening==='case'?'sefa':'nell');
   }
 });
+test('A rider can stop and resume at the ford without losing the road to Safiye',t=>{
+  for(const seed of [3104153668,4125105482]){
+    const run=session(t,'case',seed);
+    run.act({kind:'mount'});
+    walkToContact(run,null,'sefa',17);
+  }
+});
+
 test('The final stretch to Nell clears the inn and mill by road and by tracked quest',t=>{
   const angle=19*Math.PI/12;
   const starts=[[39,-15,7],[66,-27,3],[49+17*Math.cos(angle),-27+17*Math.sin(angle),7]];
@@ -224,6 +257,38 @@ test('Route hints respect the player setting, touch controls and the reading pau
   assert.doesNotMatch(nodes.actions.innerHTML,/to follow/);
 });
 
+test('Facing the first road leaves only the forward instruction until steering is cancelled',t=>{
+  const {w,p,app,draw,nodes}=session(t);
+  const road=roadBearing(),read=()=>guide.currentGoal(w,p,null);
+  app.control={yaw:0,get following(){return road.active;}};
+  app.settings.get=k=>k==='hints'?'1':'0';
+  app.clockHeld=true;
+  app.reading={};
+  road.face(read().point,read);
+  app.touch=true;draw();
+  assert.match(nodes.objective.innerHTML,/Push the stick up/);
+  assert.doesNotMatch(nodes.objective.innerHTML,/Tap Face/);
+  assert.match(nodes.objective.innerHTML,/data-value="journal".*Barley Mill/);
+  assert.match(nodes.location.innerHTML,/Paused/);
+  app.touch=false;draw();
+  assert.match(nodes.objective.innerHTML,/Hold W to follow/);
+  assert.doesNotMatch(nodes.objective.innerHTML,/Press R/);
+  app.clockHeld=false;draw();
+  assert.doesNotMatch(nodes.actions.innerHTML,/Face marker/);
+  assert.match(nodes.actions.innerHTML,/Hold.*W.*to follow/);
+  p.warmth=2;draw();
+  assert.match(nodes.popup.innerHTML,/Freezing/);
+  assert.doesNotMatch(nodes.actions.innerHTML,/to follow/);
+  p.warmth=90;
+  road.steer({x:1,z:0},0);
+  draw();
+  assert.match(nodes.actions.innerHTML,/Face marker/);
+  road.face(read().point,read);
+  app.room={};app.reading=null;p.sleepUntil=w.tick+30*HZ;draw();
+  assert.match(nodes.location.innerHTML,/Rest 1\/1/);
+  assert.match(nodes.actions.innerHTML,/Face marker/);
+});
+
 test('Cinder Deep is named, prompts dismount first, then entry, without losing Tam',t=>{
   const {w,p,app,draw,act}=session(t);
   move(p,DOORS.mine);p.mounted=true;
@@ -281,6 +346,35 @@ test('If an appeal ends between the last frame and E, never open a different con
   assert.equal(hud.selected().npc,'nell');
 });
 
+test('A pinned survey faces the instrument after dismount. Q still offers the horse until the rider walks away',t=>{
+  const {w,p,app,hud,draw,nodes,act}=session(t,'grain',41580450);
+  app.settings.get=k=>k==='hints'?'1':'0';
+  for(const [site,x,z,target] of [['falls',-19,-106,'flood notch'],['summit',-56,-141,'beacon']]){
+    move(p,{x,z});p.mounted=true;
+    assert.equal(draw('survey').label,'Dismount · Survey');
+    act({kind:'mount'});
+    assert.equal(draw().label,'Face the '+target);
+    assert.match(nodes.actions.innerHTML,/Hold.*W.*to walk/);
+    assert.doesNotMatch(nodes.actions.innerHTML,/Mount/);
+    assert.equal(command(w,p.id,{kind:'survey',id:site}).ok,false,'too far to read');
+    hud.cycle();
+    assert.equal(hud.selected().label,'Mount horse');
+    hud.cycle();
+    assert.equal(hud.selected().kind,'orient');
+    move(p,PLACES[site]);
+    assert.equal(hud.selected(),null,'a stale Face tap cannot take a reading');
+    assert.equal(hud.selected().id,site);
+    act({kind:'survey',id:site});
+    while(w.tick<p.until)tick(w);
+  }
+  assert.equal(draw().label,'Face the stair');
+  hud.cycle();
+  assert.equal(hud.selected().kind,'cache');
+  const q=addPlayer(w,'p2');
+  move(q,p);q.health=0;
+  assert.equal(draw().kind,'tend');
+});
+
 test('A flood reading cannot take a chosen route or displace a marked load',t=>{
   const {w,p,draw}=session(t);
   move(p,PLACES.falls);
@@ -307,6 +401,61 @@ test('The survey guides the return from the bell. A direct pin warns of the drop
   assert.equal(direct.point,PLACES.camp);
   assert.equal(direct.place,'Steep drop','landscape keeps the warning when the body is folded');
   assert.match(direct.text,/stairs/i);
+});
+
+test('The road arrow turns with the view even when the next bend is behind the camera',t=>{
+  const {app,p,draw,nodes}=session(t,'case',87201);
+  // The surveyed road north of Bell Ferry runs due north. Toll Fort is
+  // northeast of here. The arrow must use the road, even with no projection.
+  move(p,{x:-27,z:-27});
+  app.view.project=()=>({visible:false});
+  for(const degrees of [0,45,-45,90,-90,165,-165]){
+    app.control.yaw=-degrees*Math.PI/180;
+    draw('road-fort');
+    assert.match(nodes.compass.innerHTML,/class="roadArrow"/);
+    assert.ok(nodes.compass.innerHTML.includes('rotate('+degrees+' '));
+    assert.match(nodes.compass.attributes['aria-label'],/Next marker north\./);
+  }
+});
+
+test('A road marker disappears at the town boundary and resumes on exit without a turn',t=>{
+  for(const mounted of [false,true]){
+    const {p,act,draw,hud,nodes,app}=session(t,'case',87201);
+    if(mounted)act({kind:'mount'});
+    move(p,{x:-12,z:-10.001});
+    draw('road-fort');
+    assert.match(nodes.compass.innerHTML,/roadArrow/);
+    assert.doesNotMatch(nodes.pinOverlay.innerHTML,/waypoint/);
+    // Cross the boundary between ordinary HUD updates. The bearing rounds
+    // to the same value on both sides and cannot invalidate the cache.
+    p.z=-9.999;hud.draw(1);
+    assert.equal(siteAt(p),'crossing');
+    assert.doesNotMatch(nodes.compass.innerHTML,/roadArrow|<b /);
+    p.z=-10.001;hud.draw(2);
+    assert.match(nodes.compass.innerHTML,/roadArrow/);
+    assert.equal(app.pin,'road-fort');
+    assert.equal(p.mounted,mounted);
+  }
+});
+
+test('Road guidance keeps real contacts, direct pins and the dismount warning',t=>{
+  const {w,p,draw,nodes,act}=session(t,'grain',87201);
+  act({kind:'mount'});
+  draw('road-mill');
+  assert.doesNotMatch(nodes.compass.innerHTML,/roadArrow|<b /);
+  assert.doesNotMatch(nodes.pinOverlay.innerHTML,/waypoint/);
+  draw('mill');
+  assert.match(nodes.pinOverlay.innerHTML,/waypoint/);
+  move(p,{x:49,z:-13});
+  draw('road-mill');
+  assert.doesNotMatch(nodes.compass.innerHTML,/roadArrow/);
+  assert.match(nodes.pinOverlay.innerHTML,/◆ Nell/);
+  move(p,PLACES.falls);
+  draw('road-fort');
+  assert.match(nodes.compass.innerHTML,/roadArrow/);
+  w.flood=.96;
+  assert.match(draw().label,/Dismount · Deep water/);
+  assert.doesNotMatch(nodes.compass.innerHTML,/roadArrow/);
 });
 
 test('The compass exposes one heading and one bearing, with east and west on the right sides',t=>{

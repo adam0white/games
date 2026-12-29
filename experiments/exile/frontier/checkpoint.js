@@ -16,6 +16,7 @@ import { atSea } from './tidewater.js';
 import { validFleet } from './navigation.js';
 import { validTreaty } from './story/treaty.js';
 import { validPact } from './contracts.js';
+import { validPurchase } from './purchases.js';
 import { validSounders } from './sounder.js';
 import { validInquest } from './story/inquest.js';
 import { CAST, cast, journal, validHousehold } from './story/index.js';
@@ -63,11 +64,14 @@ function traveller(w,p,id,appearance){
   check(/^p[1-6]$/.test(id)&&p.id===id&&text(p.title)&&typeof p.online==='boolean'&&(coords(p)||atSea(p.x)&&finite(p.x)&&finite(p.z))&&coords(p.horse));
   check(p.recovering===undefined||p.recovering===true);
   check(nat(p.horseDue)&&(!p.horseDue||!p.mounted)&&(p.horsePath===undefined||list(p.horsePath,20)&&p.horsePath.every(coords)));
+  check(p.horseDetour===undefined||p.horseDetour===true&&p.horseDue>0);
   check(finite(p.wetness)&&p.wetness>=0&&p.wetness<=1);
   check(fields(p,['health','stamina','hunger','warmth'],n=>finite(n)&&n>=0&&n<=100)&&fields(p,['yaw','speed','until','since'],finite));
   check(record(p.look)&&Object.entries(appearance(p.look)).every(([k,v])=>v===p.look[k]));
   check(count(p.bag)&&nat(p.xp)&&record(p.practice)&&record(p.stats)&&record(p.records)&&record(p.worn));
   check(validSlip(w,p)&&validWagonReceipt(w,p));
+  if(p.purchases!==undefined)check(record(p.purchases)&&Object.entries(p.purchases).every(([key,r])=>
+    key!=='coin'&&owns(GOODS,key)&&record(r)&&Object.keys(r).length===2&&validPurchase(r)));
   check(record(p.bought)&&Object.entries(p.bought).every(([key,n])=>{
     const [site,item,...rest]=key.split('/');
     return !rest.length&&TRADE_SITES.includes(site)&&item!=='coin'&&owns(GOODS,item)&&nat(n)&&n>0;
@@ -130,6 +134,8 @@ export function parseWorld(raw,revision,appearance,fullRevision=revision){
   for(const id of ['summit','falls']){
     const m=w.marks[id];
     check(m===null?w.bellAt<0:record(m)&&nat(m.at)&&m.at<=(w.bellAt<0?w.tick:w.bellAt)&&owns(w.players,m.by));
+    // Older marks have no depth. The ford bed is 39 cm below low water, with up to 95 cm of flood.
+    if(m&&Object.hasOwn(m,'cm'))check(id==='falls'&&nat(m.cm)&&m.cm>=39&&m.cm<=134);
   }
   for(const [,p] of team)for(const [id,r] of Object.entries(p.records)){
     check(owns(TRIALS,id)&&record(r)&&nat(r.wins)&&r.wins>0&&finite(r.best)&&r.best>0&&

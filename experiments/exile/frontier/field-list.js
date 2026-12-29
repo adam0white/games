@@ -1,4 +1,5 @@
-import { distance, bearing, hallAt, DOORS } from './valley.js';
+import { distance, bearing, hallAt, siteAt, inFootprint, BARLEY_FIELD, DOORS, INNS } from './valley.js';
+import { roadStep, steering } from './road-step.js';
 import { localCast } from './residents.js';
 import { residentSpot } from './economy.js';
 import { carrierSpot, wayfarer, marker } from './wayfarers.js';
@@ -10,9 +11,25 @@ import { ISLANDS, atSea } from './tidewater.js';
 import { seaPeople } from './story/straits.js';
 import { NEEDLE_BELL } from './needle.js';
 import { button, esc } from './icons.js';
+import { illustrate } from './goods-art.js';
 
 const headings=['north','northeast','east','southeast','south','southwest','west','northwest'];
 export const headingName=angle=>headings[(8+Math.round(angle*4/Math.PI)%8)%8];
+
+export function fieldReading(p){
+  const point=BARLEY_FIELD,d=distance(p,point),here=inFootprint(p.x,p.z,point,0);
+  return {id:'field',name:'Barley field',point,d,place:here?'here':Math.round(d)+' m '+headingName(bearing(p,point)),here};
+}
+
+// The south tent blocks a direct walk from the household chest. Guide
+// forward input around it and stop just inside the rows.
+export function fieldRoute(w,p,touch=false){
+  if(!w.built.field||hallAt(p.x)||atSea(p.x))return null;
+  const meters=distance(p,BARLEY_FIELD);
+  const point=meters>25?steering(w,[p,BARLEY_FIELD],p.mounted,false):roadStep(w,p,BARLEY_FIELD);
+  return {route:true,title:'Barley field',text:'Look for the gold stalk on the blue sign.',
+    place:touch?'Push the stick up':'',point,meters,here:meters<2.15||distance(p,point)<.01};
+}
 
 // Projected points only. Recheck a live party before facing a speaker who
 // may have just left. Do not reveal an enemy behind a wall or offer a hit.
@@ -35,6 +52,9 @@ export function nearbyReadings(w,p){
     for(const c of localCast(p.story,w))resident(c.id,c.name,residentSpot(w,c.id));
     for(const c of w.carriers)resident(marker(c.trade),wayfarer(w.seed,c.trade).name,carrierSpot(w,c));
     for(const q of Object.values(DOORS))if(q.id!=='inn'||w.built.house)add('door-'+q.id,HALLS[q.id].name,q,'Entrance');
+    const step=INNS[siteAt(p)];
+    if(step)add('inn-'+step.site,'Inn door',step,'Warm up',32);
+    if(w.built.field&&siteAt(p)==='camp')rows.push(fieldReading(p));
     if(!p.mounted)add('horse','Horse',p.horse);
     add('bell','Survey bell',NEEDLE_BELL);
   }
@@ -46,7 +66,7 @@ export function nearbyReadings(w,p){
 }
 
 const label=({name,reason})=>name+(reason?' · '+reason:'');
-const title=({name,reason,place})=>'Face '+name+(reason?', '+reason:'')+', '+place;
+const title=({id,name,reason,place,here})=>(id==='field'&&!here?'Find ':'Face ')+name+(reason?', '+reason:'')+', '+place;
 const rowButton=row=>button('faceNearby','<span>'+esc(label(row))+'</span><small>'+row.place+'</small>',{
   value:row.id,title:title(row),icon:'compass',
 });
@@ -70,14 +90,14 @@ export function syncNearby(w,p,host){
     let el=old.get(row.id);
     if(!el){
       box.insertAdjacentHTML('beforeend',rowButton(row));
-      el=box.lastElementChild;
+      el=box.lastElementChild;illustrate(el);
     }else{
       old.delete(row.id);
       const next=title(row);
       if(el.title!==next){
         el.title=next;
         el.setAttribute('aria-label',next);
-        el.querySelector('span').textContent=label(row);
+        const name=el.querySelector('span');name.textContent=label(row);illustrate(name);
         el.querySelector('small').textContent=row.place;
       }
     }
@@ -90,12 +110,14 @@ export function syncNearby(w,p,host){
   for(const el of old.values())el.remove();
   if(list.hidden!==empty)list.hidden=empty;
 }
-export function stepNearby(panel){
+export function stepNearby(panel,step=1){
   const list=panel.querySelector('details[data-fold=nearby]');
   if(!list)return false;
   const rows=[...list.querySelectorAll('button')];
   if(!rows.length)return false;
   list.open=true;
-  rows[(rows.indexOf(document.activeElement)+1)%rows.length].focus();
+  const i=rows.indexOf(document.activeElement);
+  const start=i<0&&step<0?0:i;
+  rows[(start+step+rows.length)%rows.length].focus();
   return true;
 }

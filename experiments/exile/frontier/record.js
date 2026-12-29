@@ -4,6 +4,7 @@
 import { fnv1a } from '../../kit/seed.js';
 import { appearance, FULL_REVISION, restore } from './simulation.js';
 import { intent, DAY_LENGTH } from './mechanics.js';
+import { MAX_FILE } from './checkpoint.js';
 
 const format='alder-journey/1';
 export const MAX_JOURNEY=16*1024*1024;
@@ -50,13 +51,37 @@ export function exported(w,record){
   return raw;
 }
 
-export function readJourney(raw){
+// Only the solo file importer can ask for a provisional repair. A checksum
+// detects accidental damage. It cannot substitute for replaying the decisions.
+export function readJourney(raw,{recover=false}={}){
   if(typeof raw!=='string'||raw.length>MAX_JOURNEY)invalid();
   const file=JSON.parse(raw);
   if(file?.format!==format)return null;
   const {body,steps,sum}=file;
-  if(typeof body!=='string'||typeof steps!=='string'||sum!==stamp(body,steps))invalid();
-  const w=restore(body),record=JSON.parse(steps);
+  if(typeof body!=='string'||body.length>MAX_FILE||typeof steps!=='string')invalid();
+  const checksum=sum!==stamp(body,steps);
+  if(checksum&&!recover)invalid();
+  let w,notices=false,wording=false;
+  try{w=restore(body);}
+  catch(error){
+    if(!recover)throw error;
+    // Only display fields can be provisionally filled for validation. Never
+    // supply a history row or its NPC, generation or day. The placeholder
+    // stays in the claim and only the fresh replay may reach the cabinet.
+    const source=JSON.parse(body);
+    if(!source?.players?.p1)throw error;
+    if(source.events==null){source.events=[];notices=true;}
+    const rows=source.players.p1.story?.history;
+    if(Array.isArray(rows)&&rows.length<=24)for(const row of rows){
+      if(!row||typeof row!=='object'||Array.isArray(row))throw error;
+      for(const key of ['title','speaker','text']){
+        if(row[key]==null||row[key]===''){row[key]='?';wording=true;}
+      }
+    }
+    if(!notices&&!wording)throw error;
+    w=restore(JSON.stringify(source));
+  }
+  const record=JSON.parse(steps);
   if(w.version!==FULL_REVISION||Object.keys(w.players).length!==1||!w.players.p1?.online||
     !record?.look||!Array.isArray(record.moves)||!within(w,record.moves.length))invalid();
   let ticks=0;
@@ -73,7 +98,8 @@ export function readJourney(raw){
       if(ticks>w.tick)invalid();
     }
   }
-  return {w,record:{look:appearance(record.look),moves:record.moves}};
+  return {w,record:{look:appearance(record.look),moves:record.moves},
+    ...(checksum||notices||wording?{damage:{checksum,notices,wording}}:{})};
 }
 
 // Browsers can differ at the last bits of sin/cos. Require the same keys,

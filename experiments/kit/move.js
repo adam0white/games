@@ -46,6 +46,7 @@ export const isNew = origin => origin === NEW;
 
 /** Keys that never travel, in either mode. */
 export const NEVER = [
+  /^exile:alder:prices:/, // this device's market notebook, separate for each household
   /^exile:alder:(?:residents|story)$/, // native households and this browser's Story progress
   /^exile:field-album:/, /^exile:alder:lastParty$/, // private photos and this browser's party reminder
   /feedback-name/i, // a name typed for feedback travels only when it lives in a game's own save

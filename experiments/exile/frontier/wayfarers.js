@@ -6,6 +6,7 @@ import { GUILDS, TRADES, workshopName } from './guilds.js';
 import { PLACES, distance, blocked, depth, ground, bank, roll, clamp } from './valley.js';
 import { GOODS, goods, RECIPES, gain } from './progress.js';
 import { TRADE_SITES, quote } from './economy.js';
+import { recordPurchase } from './purchases.js';
 import { HZ, event, pass, fail } from './mechanics.js';
 import { itinerary } from './roadbook.js';
 import { noteMarket } from './story/inquest.js';
@@ -469,6 +470,7 @@ export function joinRoad(w,p,a){
     return fail('That lot changed. Read the offer again.');
   if(p.bag.coin<q.price)return fail('You need '+q.price+' crowns.');
   const key=c.key;
+  if(!recordPurchase(p,key,1,q.price))return fail('This trade is too large.');
   p.bag.coin-=q.price;c.coin+=q.price;c.earnings+=q.price;
   p.bag[key]++;c.count--;c.sales++;
   host(w)?.sold?.(c,key,q.price);

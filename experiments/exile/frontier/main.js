@@ -1,17 +1,27 @@
 // The browser owns presentation and local input. Online worlds advance only in
 // the room. Offline worlds run the same rules here, at a fixed rate.
 import { playZoom } from '../../kit/zoom.js';
+import { onLeave } from '../../kit/pause.js';
 import { drag } from '../../kit/drag.js';
 import { fieldAction, takePicture, clearFilm } from './album.js';
 import { settings } from '../../kit/settings.js';
-import { BUILD, playSignals, rendererName } from './signals.js';
+import { firstRide } from './ride.js';
+import { firstParry } from './parry-lesson.js';
+import { guardRideExit } from './ride-exit.js';
+import { BUILD, playSignals, rendererName, rideSignals } from './signals.js';
 import { lab } from '../../kit/lab.js';
 import { words } from '../../kit/i18n.js';
 import { relief } from './provisions.js';
-import { nearbyReadings } from './field-list.js';
+import { fieldReading, fieldRoute, nearbyReadings } from './field-list.js';
 import { firstDay } from './first-day.js';
+import { finishingWork } from './folio.js';
+import { danger } from './life.js';
+import { wagonChase, paceWagon } from './catch-wagon.js';
+import { startOffer, passingVisit, wagonOrder, visitEnded } from './driver.js';
+import { roadBookmark, sameRoad } from './bearing.js';
 import { storyText } from './story/flood.js';
-import { actionFeedback, recoveryText } from './field-notices.js';
+import { actionFeedback, horseStatus, mountHint, recoveryText } from './field-notices.js';
+import { spoils } from './aftermath.js';
 import { toggleScreen, watchScreen } from './screen.js';
 import { hubLink, homePlay, homeResult } from '../../kit/home.js';
 import { musicOn, setMusic } from '../../kit/audio.js';
@@ -19,24 +29,28 @@ import { read, write, readJson, writeJson } from '../../kit/save.js';
 import { featureKeys, featuresOf } from './faces.js';
 import { appearance, createWorld, addPlayer, tick, command } from './simulation.js';
 import { HZ, busy, DIFFICULTIES } from './mechanics.js';
-import { distance, clamp, bearing, PLACES, hallAt, siteAt } from './valley.js';
+import { distance, clamp, bearing, PLACES, BARLEY_FIELD, hallAt, siteAt } from './valley.js';
 import { ORBS, orbFor } from './orbs.js';
 import { closeLesson, practise } from './lessons.js';
-import { installGoods } from './goods-art.js';
-import { hand, itemSpec, level, available } from './progress.js';
+import { illustrate, installGoods } from './goods-art.js';
+import { GOODS, hand, itemSpec, level, available, skillMilestone } from './progress.js';
 import { fieldGoal } from './sounder.js';
 import { makeView } from './view.js';
 import { autoQuality, displayPace, stopUnity } from './unity/display.js';
 import { cues } from './cues.js';
 import { LOOKS } from './land.js';
-import { controls, CAMERAS, MAP_SCALES } from './input.js';
+import { controls, CAMERAS, MAP_SCALES, panelKeys } from './input.js';
 import { edition, front } from './front.js';
 import { bearingGoal, currentGoal, dashboard, pinnedMission, pinAfterStop, restorePin } from './wayfinding.js';
-import { renderPanel, syncPanelReadings } from './panels.js';
+import { readingPlace, renderPanel, syncPanelReadings } from './panels.js';
+import { batches } from './make-here.js';
+import { notebook, partyCopy } from './notebook.js';
+import { recordedBid } from './price-book.js';
 import { panelStateKey } from './live-panel.js';
+import { panelFocus } from './panel-focus.js';
 import { SLOTS, newSave, savedGames, loadSlot, download, downloadBlob, importFile } from './archive.js';
-import { households } from './households.js';
-import { Household } from './household-client.js';
+import { households, householdCopy } from './households.js';
+import { Household, approveImport } from './household-client.js';
 import { MAX_JOURNEY, readJourney } from './record.js';
 import { RoomClient, enterRoom, cleanCode, shareUrl, inviteCode } from './room.js';
 import { ROOM_PATTERN } from './protocol.js';
@@ -51,6 +65,9 @@ if(!el('stopImport')){
       document.head.append(Object.assign(document.createElement('link'),{rel:'stylesheet',href}));
   }
   document.body.append(Object.assign(document.createElement('button'),{id:'stopImport',type:'button',hidden:true}));
+}
+if(!document.head.querySelector('link[href="./frontier/ride.css"]')){
+  document.head.append(Object.assign(document.createElement('link'),{rel:'stylesheet',href:'./frontier/ride.css'}));
 }
 const scene=el('scene'),params=new URLSearchParams(location.search);
 const test=params.get('debug')==='1'&&(navigator.webdriver||['127.0.0.1','localhost'].includes(location.hostname));
@@ -68,10 +85,11 @@ document.documentElement.lang='en';
 el('privacy').lang=lang();
 const rec=lab('exile',{version:BUILD,trace:false,lang});
 const signals=playSignals(rec);
+const markRide=test?()=>{}:rideSignals(rec);
 const choice=(values,def)=>({values,def});
 const toggle=def=>choice(['0','1'],def);
 const prefs=settings('exile',{
-  packView:choice(['icons','list'],'icons'),
+  packView:choice(['icons','list','paid'],'icons'),
   talkFrame:choice(['close','medium'],'medium'),learning:choice(['tree','list'],'tree'),camera:choice(Object.keys(CAMERAS),'follow'),mapScale:choice(Object.keys(MAP_SCALES),'follow'),look:choice(Object.keys(LOOKS),'river'),
   quality:choice(['auto','full','high','light'],'auto'),motion:choice(['full','reduced'],matchMedia('(prefers-reduced-motion: reduce)').matches?'reduced':'full'),
   scale:choice(['1','1.18'],'1'),sound:toggle('1'),stereo:toggle('1'),gain:choice(['.65','1','1.55'],'1'),
@@ -97,16 +115,45 @@ const app={
 let playing=false,starting=false,lost=false,failed=false,quality='full',scale=1,viewSeed=null;
 let autosave=0,saveError='',lastEvent=0,trialAt=-1,prev=0,elapsed=0,wait=0,epoch=0,alertTimer=0;
 let busyAction=false,rememberFocus=null,renderDue=0,activeRun=false;
-const enabled=()=>playing&&!starting&&!app.panel&&!lost&&!document.hidden&&(!app.room||app.room.online);
+let ride=null,afterWork=null;
+const enabled=()=>!starting&&!lost&&!document.hidden&&(ride?ride.enabled:playing&&!app.panel&&(!app.room||app.room.online));
+const chase=app.chase=wagonChase(app);
 const control=app.control=controls({canvas:scene,enabled,fire,page,cycle,interact,view:camera,menu,settings:prefs,unlock:audio.unlock,
-  snapshot:()=>app,canFire:()=>!busyAction});
+  snapshot:()=>app,canFire:()=>!ride&&!busyAction,ride:()=>ride,takeControl:()=>{afterWork=null;chase.cancel();}});
 const hud=dashboard(app);
 const status=(node,msg)=>{node.textContent=msg;node.hidden=!msg;};
-function notify(msg,ms=2550){
+// Keep receipts off the navigation and action buttons. The panel may be
+// rebuilt by a trade, so measure its final position at the next paint.
+function placeReceipt(){
+  const alert=el('alert'),host=el('panel');
+  alert.classList.remove('receipt');
+  if(!app.panel||alert.hidden||host.hidden)return;
+  const card=host.getBoundingClientRect();
+  let x=card.left,width=card.width,y=card.bottom;
+  if(host.dataset.layout==='talk'){
+    if(card.left>innerWidth*.25){x=12;width=card.left-24;y=innerHeight-16;}
+    else y=card.top-5;
+    if(y<76)return;
+  }else{
+    const slot=host.querySelector('.where:not(:has(button))');
+    const r=slot?.getBoundingClientRect();
+    const footer=r?.height?r:host.querySelector('.folioBody')?.getBoundingClientRect();
+    if(!footer?.width)return;
+    x=footer.left;width=footer.width;y=footer.bottom;
+  }
+  alert.style.setProperty('--receipt-x',x+width/2+'px');
+  alert.style.setProperty('--receipt-width',width+'px');
+  alert.style.setProperty('--receipt-bottom',Math.max(0,innerHeight-y)+'px');
+  alert.classList.add('receipt');
+}
+function notify(msg,ms=2550,sighting=false){
   if(!msg)return;
   const node=el('alert');
+  node.classList.toggle('sighting',sighting);
+  node.classList.toggle('battle',!app.panel&&app.awardUntil+500>performance.now());
   clearTimeout(alertTimer);
-  status(node,msg);
+  status(node,msg);illustrate(node);
+  if(app.panel)requestAnimationFrame(placeReceipt);
   alertTimer=setTimeout(()=>status(node,''),ms);
 }
 function applySettings(){
@@ -121,11 +168,15 @@ function applySettings(){
   scale=1;
   renderDue=0;
 }
+let zoomHint=-1;
 function camera(){
   const map=app.view?.atlas,key=map?'mapScale':'camera';
   const names=map?MAP_SCALES:CAMERAS,modes=Object.keys(names);
   const id=modes[(modes.indexOf(prefs.get(key))+1)%modes.length];
-  prefs.set(key,id);app.view?.reset();notify(names[id],1350);
+  prefs.set(key,id);app.view?.reset();
+  if(!map&&app.touch&&id==='follow'&&zoomHint!==epoch){
+    zoomHint=epoch;notify(names[id]+' · Pinch to zoom',2600);
+  }else notify(names[id],1350);
 }
 function panelState(fromField=false){
   document.body.classList.toggle('reading',!!app.panel);
@@ -149,20 +200,34 @@ function showPanel(){
   renderDue=0;
 }
 function page(name,extra={}){
+  afterWork=null;chase.cancel('');
   if(!playing)return;
+  const bookmark=()=>roadBookmark(app,currentGoal(app.w,app.p,app.pin,app.roomMark));
+  const road=app.panel?app.panel.road:control.followingRoad?bookmark():null;
   control.clear();app.solo?.clearMotion();app.aim=false;
-  if(name){clearTimeout(alertTimer);status(el('alert'),'');}
+  if(name){app.awardUntil=0;clearTimeout(alertTimer);status(el('alert'),'');}
   app.blockedSince=null;app.blockedRoute=false;app.blockedUntil=0;
   if(app.panel?.page==='ferry'&&!app.panel.boarded)signals.mark('packetBack');
   closeLesson(app,signals);
   if(name==='ferry')signals.mark('packetInfo');
   if(name==='outlook'&&app.panel?.page!==name)signals.mark('readNews');
   const fromField=!app.panel;
-  app.panel=name?{page:name,...extra}:null;
-  signals.screen(name);
+  if(name==='talk'&&extra.npc)Object.assign(extra,passingVisit(app.w,app.p,extra.npc));
+  app.panel=name?{page:name,road,...extra}:null;
+  if(road&&!name&&enabled()&&!danger(app.w,app.p)&&sameRoad(road,bookmark()))faceGoal();
+  signals.screen(name,!!extra.afterWork);
   if(name==='skills'&&available(app.p)>0)signals.mark('skillVisit');
   panelState(fromField);
   if(!name){scene.focus({preventScroll:true});hud.draw(performance.now(),true);}
+}
+function watchWork(project,receipt){
+  const {panel,p}=app;
+  const back={name:panel.page,until:p.until,receipt,options:{
+    category:panel.category,item:panel.item,detail:panel.detail,road:panel.road,
+    afterWork:readingPlace(el('panel'),project),
+  }};
+  // Don't resume a road during the short field animation.
+  panel.road=null;page(null);afterWork=back;
 }
 function menu(){
   if(starting){
@@ -171,6 +236,7 @@ function menu(){
     return;
   }
   if(playing){
+    if(chase.cancel())return;
     if(document.pointerLockElement===scene){control.clear();return;}
     page(app.panel?null:'pause');
   }else if(title.step!=='landing'){
@@ -183,17 +249,15 @@ function panelKey(){
   return app.room&&app.panel?panelStateKey(app.w,app.p,app.panel.page,app.panel):'';
 }
 function syncPartyPanel(){
+  // A live bid can change while choosing an item. The picker only selects
+  // a name. Refresh the underlying quote as soon as the picker closes.
+  if(el('panel').querySelector('.goodsDialog[open]'))return;
   if(app.panel.drawn===panelKey())return syncPanelReadings(app,el('panel'));
   // A companion can buy or post while I am editing a price. Preserve the
   // unfinished offer, including its selection, across the new receipt.
   const host=el('panel'),active=host.contains(document.activeElement)?document.activeElement:null;
   const before=Array.from(host.querySelectorAll('input,select'),n=>[n.id,n.value,n===active]);
   redraw();
-  if(active?.dataset.do){
-    const match=Array.from(host.querySelectorAll('button[data-do]')).find(b=>
-      b.dataset.do===active.dataset.do&&b.dataset.value===active.dataset.value);
-    (match||host.querySelector('#heading'))?.focus({preventScroll:true});
-  }
   for(const [id,value,focused] of before){
     const n=el(id);
     if(!n||n.tagName==='SELECT'&&![...n.options].some(o=>o.value===value))continue;
@@ -204,7 +268,9 @@ function syncPartyPanel(){
 function redraw(keep=true){
   if(playing){
     if(app.panel?.settling)return;
+    const restore=keep&&app.panel?panelFocus(el('panel')):null;
     renderPanel(app,keep);
+    restore?.();
     if(app.panel)app.panel.drawn=panelKey();
     if(!app.panel)hud.draw(performance.now(),true);
   }else{
@@ -311,15 +377,15 @@ function milestone(outcome){
   if(!test)homeResult('exile','won');
   if(!test)rec.event('milestone',{outcome,...report()});
 }
-function play(w,id,slot,localSlot=slot,resume=false){
+function play(w,id,slot,localSlot=slot,resume=false,priceCopy){
   prepareView(w);
-  const p=w.players[id];
-  Object.assign(app,{w,p,save:slot?newSave(slot):null,pinSlot:localSlot||null,fall:null,returnFare:null,
-    reading:firstDay(w,p,!!app.room),clockHeld:false,
+  const p=w.players[id],book=notebook(w,p,app.room?'party':localSlot,resume,priceCopy);
+  Object.assign(app,{w,p,save:slot?newSave(slot,book.pricesSaved):null,pinSlot:localSlot||null,fall:null,returnFare:null,
+    reading:firstDay(w,p,!!app.room),clockHeld:false,fieldMs:0,
     pin:resume?restorePin(w,p,localSlot):p.tradeSlip&&!p.tradeSlip.finished&&!p.tradeSlip.split?'road-'+p.tradeSlip.to:null,
-    roomMark:null,panel:null,aim:false,choices:[],cycleIndex:0});
+    roomMark:null,panel:null,aim:false,choices:[],cycleIndex:0,...book});
   audio.reset();lastEvent=w.seq;trialAt=p.lastTrial?.at??-1;
-  control.clear();control.align(p.yaw);hud.reset();
+  app.awardUntil=0;control.clear();control.align(p.yaw);hud.reset();
   prev=0;elapsed=0;renderDue=0;saveError='';wait=0;busyAction=false;
   playing=true;starting=false;activeRun=true;
   if(!test){
@@ -349,7 +415,10 @@ async function leave(force=false){
   }else if(playing&&!force&&!save(true)){
     if(!confirm('Saving failed. Leave this household without saving? Choose Cancel to keep playing or export it.'))return;
   }
-  epoch++;control.clear();starting=false;
+  // A household worker can fail while the guide owns the screen. Unwind
+  // its input surface before rebuilding the title or it can cover Continue.
+  ride?.close();
+  epoch++;afterWork=null;chase.cancel('');control.clear();starting=false;
   closeLesson(app,signals);
   finish('left');
   app.room?.close();app.room=null;app.save=null;
@@ -392,18 +461,19 @@ async function readHousehold(file){
     if(file.size>MAX_JOURNEY)throw new Error('This file is too large.');
     const raw=await file.text();
     if(playing||title.step!=='slots'||ticket!==epoch)return;
-    const data=readJourney(raw);
+    const data=readJourney(raw,{recover:true});
     if(data){title.imported=data.w;title.file=raw;}
     else {title.imported=importFile(raw);title.file=null;}
     app.saves=slots();
     openTitle('import');
   }catch{
-    if(ticket===epoch)notify('Choose a complete household file exported by this edition of Exile.',6500);
+    if(ticket===epoch)notify(file.size>MAX_JOURNEY?'This file is too large.':
+      'This file is incomplete or invalid. Choose a solo household export.',6500);
   }
 }
 function startSolo(slot,loaded){
   const saved=app.saves.find(g=>g.slot===slot);
-  if(!fixture&&(!loaded||loaded.full||loaded.imported&&title.file))return playHousehold(slot,saved,loaded);
+  if(loaded?.imported&&title.file||!fixture&&(!loaded||loaded.full))return playHousehold(slot,saved,loaded);
   if(saved?.full)return notify('Import an earlier edition into an empty household.');
   if(!SLOTS.includes(slot)||loadSlot(slot)?.revision!==(loaded?.revision??saved?.revision)){
     openTitle('slots');
@@ -413,13 +483,13 @@ function startSolo(slot,loaded){
   title.imported=null;
   const w=loaded?.w||createWorld({seed:title.seed,difficulty:title.difficulty});
   if(!loaded)addPlayer(w,'p1',title.look);
-  play(w,'p1',slot,slot,!!loaded&&!loaded.imported&&!loaded.backup);
+  const resume=!!loaded&&!loaded.imported&&!loaded.backup;
+  play(w,'p1',slot,slot,resume,resume?loaded.revision:undefined);
   if(loaded?.backup)notify('Recovered the last readable backup.');
 }
 async function playHousehold(slot,saved,loaded){
   if(starting||playing||!SLOTS.includes(slot))return;
   const file=loaded?.imported?title.file:null;
-  if(file&&saved&&!confirm('Replace '+saved.name+' in household '+slot+' with this file?'))return;
   const ticket=++epoch,previous=document.activeElement;
   starting=true;el('opening').inert=true;
   const cancel=el('stopImport');
@@ -431,6 +501,7 @@ async function playHousehold(slot,saved,loaded){
     if(ticket!==epoch)return;
     if(head){
       localSlots=[head,...localSlots.filter(q=>q.slot!==slot)];
+      if(app.solo===session)app.pricesSaved(head.priceCopy);
       if(saveError)signals.mark('saveRecovered');
       saveError='';
     }else if(problem&&playing){
@@ -472,12 +543,22 @@ async function playHousehold(slot,saved,loaded){
       session.close(file?'Import cancelled. No save was replaced.':'Opening cancelled.');
     };
     cancel.focus({preventScroll:true});
-    const {world,backup,problem}=await session.open({slot,load:!!loaded&&!file,file,revision:saved?.full?saved.revision:undefined,
-      seed:title.seed,difficulty:title.difficulty,look:title.look},finishImport);
+    const {world,backup,problem,head}=await session.open({slot,load:!!loaded&&!file,file,revision:saved?.full?saved.revision:undefined,
+      seed:title.seed,difficulty:title.difficulty,look:title.look},async repair=>{
+        finishImport();progress('');
+        const accepted=await approveImport(slot,saved,repair);
+        if(!accepted||ticket!==epoch||session.closed)return false;
+        // Committing a full household hides an early-edition slot. The
+        // worker cannot see its current copy or backup in localStorage.
+        if(!saved?.full&&loadSlot(slot)?.revision!==saved?.revision)
+          throw Error('Household '+slot+' changed during import. No save was replaced. Choose the file again.');
+        return true;
+      });
     if(epoch!==ticket){session.close();return;}
     app.solo=session;session.problem='';
     title.imported=null;title.file=null;
-    play(world,'p1',null,slot,!!loaded&&!file&&!backup);
+    const resume=!!loaded&&!file&&!backup;
+    play(world,'p1',null,slot,resume,householdCopy(resume?saved:head));
     if(problem)savedResult(null,problem);
     if(backup)notify('Recovered the last readable backup.');
   }catch(error){
@@ -510,13 +591,16 @@ async function party(op){
   };
   try{
     const joined=await enterRoom(op,{look:title.look,code:title.code,seed:title.seed,difficulty:title.difficulty});
+    const priceCopy=await partyCopy(joined.selector);
     if(epoch!==ticket)return;
     const room=app.room=new RoomClient(joined,{
       ready(w,id){
         if(epoch!==ticket)return;
         write(lastKey,'1');app.lastRoom=true;
         if(!playing){
-          play(w,id);
+          // A code or invitation can reopen the same seat. Its selector
+          // distinguishes that traveller from a new one on the same seed.
+          play(w,id,null,null,op!=='new',priceCopy);
           if(op==='new')page('party');
         }else{
           app.w=w;app.p=w.players[id];control.clear();app.view.reset();
@@ -535,7 +619,7 @@ async function party(op){
       },
       lost(){
         if(epoch!==ticket)return;
-        signals.mark('lostSeat');control.clear();status(el('reconnect'),'Reconnecting to the valley…');
+        signals.mark('lostSeat');chase.cancel('');control.clear();status(el('reconnect'),'Reconnecting to the valley…');
       },broken
     });
     // The page can go into the background while the join request runs.
@@ -562,14 +646,29 @@ function begin(){
   if(title.mode==='host')return party('new');
   startSolo(title.slot);
 }
-function cycle(){
+function cycle(step){
   if(!enabled())return;
-  hud.cycle();
+  hud.cycle(step);
 }
-function interact(){
+function meetDriver(day,caught=false){
+  const offer=startOffer(app.w,app.p,day);
+  if(offer){
+    if(caught)signals.mark('caughtWagon');
+    page('talk',offer);
+  }
+  else notify('The wagon has moved on.');
+}
+function interact(click){
   if(!enabled())return;
   const a=hud.selected();
   if(!a)return;
+  if(a.kind==='catchWagon')return chase.start(a);
+  if(a.kind==='stopWagon')return chase.cancel();
+  if(a.kind==='page'&&a.page==='freight'){
+    guardRideExit(click);return meetDriver(a.id);
+  }
+  if(a.kind==='greetDog')return app.view.dog.greet(a.gate);
+  if(a.kind==='plate')return notify(a.text,5700);
   if(a.kind==='orient')return fire('orient');
   if(a.kind==='passage')return page('ferry');
   if(a.kind==='workshop')return page('talk',{npc:'carrier-'+a.id,trade:a.id});
@@ -591,13 +690,19 @@ function faceGoal(direct=null){
   if(!goal)return notify('Choose a place on the map.');
   const follow=goal.route&&!goal.here&&!p.aboard?
     ()=>pin===app.pin?currentGoal(app.w,app.p,pin,app.roomMark):null:null;
-  control.focus(goal.point,p,follow);
+  control.focus(goal.point,p,follow,true);
 }
 function fire(kind,yaw=control.yaw){
   if(!enabled())return;
+  chase.cancel('');
   const p=app.p;
-  if(kind==='orient')return faceGoal();
+  if(kind==='orient'){
+    const field=control.following&&!control.followingRoad&&app.fieldRoute?.();
+    if(field)return control.focus(field.point,p,app.fieldRoute);
+    return faceGoal();
+  }
   if(kind==='lock')return control.lock();
+  if(kind==='whistle'&&p.horseDue)return notify(horseStatus(p));
   if(kind==='food'||kind==='salve'){
     return perform({kind:'use',key:relief(p,kind)});
   }
@@ -612,11 +717,11 @@ function fire(kind,yaw=control.yaw){
 }
 async function perform(action,to=null){
   if(!playing||busyAction||starting)return;
+  afterWork=null;chase.cancel('');
   const version=epoch,prior=app.panel,route=app.p.tradeSlip?.to;
   let receipt='';
   const {kind}=action;
   const departure=kind==='travel'?siteAt(app.p):null;
-  const giftFocus=kind==='provision'&&document.activeElement?.matches('.kitchenGifts button:focus-visible');
   const wasTracking=!!app.p.story.trail;
   busyAction=true;
   try{
@@ -652,7 +757,7 @@ async function perform(action,to=null){
         }
         notify('Load bought · Follow the road to '+PLACES[to].name+'.',3700);
       }
-      if(kind==='deal'&&Number.isFinite(result.margin))signals.mark('delivered');
+      if((kind==='deal'||kind==='order')&&Number.isFinite(result.margin))signals.mark('delivered');
       if(kind==='dropSlip'&&(app.pin==='road-'+route||app.pin===route))app.pin=null;
       if(kind==='contract'&&app.p.pact?.held)app.pin='agreement';
       if(kind==='contract'&&!app.p.pact&&app.pin==='agreement')app.pin=null;
@@ -663,11 +768,21 @@ async function perform(action,to=null){
       if(kind==='road'&&action.action==='leave'&&app.pin==='carrier-'+action.id)app.pin=null;
       if(kind==='wild'&&action.action==='watch'&&app.pin===action.id)app.pin=fieldGoal(app.w,app.p)?.point.id||null;
       const feedback=actionFeedback(action,result,app.p,app.touch);
-      const keep=kind==='use'||kind==='craft';
-      if(feedback&&!keep&&(kind!=='contract'||!app.p.pact))notify(feedback,action.id==='worker'||kind==='survey'||kind==='wild'||kind==='contract'?7500:2950);
+      const keep=kind==='use'||kind==='craft'||kind==='survey';
+      if(kind==='freight'&&prior?.wagon){
+        if(app.panel===prior)page(null);
+        const job=prior.wagon;
+        notify(job.method==='rig'?'Rope secured. The driver can cross now.':
+          'Sent 1 '+GOODS[job.key].name.toLowerCase()+' · '+job.price+' crowns on delivery',3900);
+        return;
+      }
+      if(feedback&&!keep&&(kind!=='contract'||!app.p.pact))notify(feedback,action.id==='worker'||kind==='wild'||kind==='contract'?7500:2950);
       if(kind==='station'&&app.roomMark===action.id)app.roomMark=null;
       if(prior&&app.panel===prior){
-        if(busy(app.w,app.p)||kind==='road'&&action.action==='learn'||['trial','duel','travel','rest','rise','sail','join','land','packet','passage','tow','helm','hold','course'].includes(kind))page(null);
+        if(busy(app.w,app.p)&&['build','farm','marshBell','feed','use','tend','orchard','shear'].includes(kind))
+          watchWork(kind==='build'?action.id:undefined,kind==='use'?feedback:null);
+        else if(kind==='wild'&&action.action==='hang'&&busy(app.w,app.p))watchWork();
+        else if(busy(app.w,app.p)||kind==='road'&&action.action==='learn'||['trial','duel','travel','rest','rise','warm','sail','join','land','packet','passage','tow','helm','hold','course'].includes(kind))page(null);
         else redraw(kind!=='contract');
       }
       if(keep)receipt=feedback;
@@ -680,16 +795,14 @@ async function perform(action,to=null){
       if(mark)control.focus(mark.point,app.p);
     }
     hud.draw(performance.now(),true);
-    if(receipt)notify(receipt,4800);
+    if(receipt&&kind==='survey'){
+      const skill=app.p.banner?.at===app.p.xp&&skillMilestone(app.p);
+      if(skill)receipt+=' · '+skill+' · Skills';
+      notify(receipt,7500,action.id==='summit');
+      if(result.surveyEvent)app.surveyReceipt={epoch,player:app.p.id,seq:result.surveyEvent};
+    }else if(receipt)notify(receipt,4800);
   }finally{
     if(epoch===version)busyAction=false;
-    // A new quote replaces the pressed button. Keep keyboard focus on
-    // that food, never its neighbour, when the last portion is given.
-    if(giftFocus&&prior===app.panel&&document.activeElement===document.body){
-      const shelf=el('panel').querySelector('[data-fold=kitchens]');
-      const same=Array.from(shelf?.querySelectorAll('button')||[]).find(n=>JSON.parse(n.dataset.value).key===action.key);
-      (same||shelf?.querySelector('summary'))?.focus({preventScroll:true});
-    }
   }
 }
 function events(){
@@ -711,14 +824,34 @@ function events(){
       app.fall=null;app.roomMark=null;control.align(p.yaw);app.view.reset();
       continue;
     }
+    if(e.kind==='mount'&&e.text==='Your horse is here.'&&e.actor===p.id){
+      if(!app.panel&&!p.mounted)notify(mountHint(app.touch));
+      continue;
+    }
     if(e.kind==='lesson'&&e.text&&e.actor===p.id){
       if(!p.trek&&app.pin?.startsWith('carrier-'))app.pin=null;
       if(!app.panel)notify(e.text,6800);
       continue;
     }
+    if(!app.panel&&e.actor===p.id&&e.kind==='build'&&e.text&&w.built.field===1&&
+        e.x===BARLEY_FIELD.x&&e.z===BARLEY_FIELD.z){
+      const field=fieldReading(p);
+      notify('Barley field · '+field.place+(field.here?' · Inspect to sow':' · Town → Find field'),5400);
+      continue;
+    }
+    // Keep the reader’s receipt after the public bell sounds.
+    const receipt=app.surveyReceipt;
+    if(receipt?.epoch===epoch&&receipt.player===p.id&&receipt.seq===e.seq)continue;
     if(e.text&&audible&&!app.panel)notify(e.kind==='discover'?'Discovered · '+e.text:storyText(e.text));
     if(e.kind==='travel'&&e.actor===p.id){
       app.roomMark=null;control.align(p.yaw);app.view.reset();
+    }
+  }
+  if(!app.panel&&p.health>0){
+    const award=spoils(w.events,p.id,lastEvent);
+    if(award){
+      app.awardUntil=performance.now()+3000;
+      notify(award,4200);
     }
   }
   lastEvent=w.seq;
@@ -732,9 +865,35 @@ function toggleFace(){
   redraw(false);
   el('turns').querySelector('[data-value=focus]').focus({preventScroll:true});
 }
+function startPractice(run=firstRide){
+  if(ride||starting||app.room||lost||busyAction||app.lesson)return;
+  if(playing?app.panel?.page!=='help'||app.panel?.settling:!['landing','help'].includes(title.step))return;
+  clearTimeout(alertTimer);status(el('alert'),'');
+  if(playing)signals.screen('lesson');
+  ride=run(app,{inGame:playing,audio,mark:markRide,prepare:prepareView,leave(done){
+    ride=null;prev=0;renderDue=0;budget=[];
+    prepareView(app.w);
+    if(playing){
+      if(done)page(null);
+      else signals.screen('help');
+    }else if(done){
+      openTitle('landing');
+      if(!app.saves.length)chooseOwner('solo',1);
+    }
+  }});
+}
 function choose(id,v,b,click){
   if(starting)return;
   audio.unlock();
+  if(ride){
+    if(id==='ride'&&b?.closest('#ride')&&b.isConnected){
+      ride.choose(v,click);
+      if(!ride)guardRideExit(click);
+    }
+    return;
+  }
+  if(id==='ride'&&v==='start')return startPractice();
+  if(id==='ride'&&v==='guard')return startPractice(firstParry);
   if(['title','panel','kitchens','close','new','continue','topic'].includes(id))audio.cue('page');
   if(id==='retry3d'&&app.slowDisplay){
     mapOnly=app.slowDisplay=false;retryLight=true;
@@ -823,21 +982,29 @@ function choose(id,v,b,click){
         void practise(app,'bread',redraw,signals);
       }
       break;
-    case 'use':interact();break;
-    case 'cycle':cycle();break;
+    case 'use':interact(click);break;
+    case 'previous':cycle(-1);break;
+    case 'cycle':cycle(1);break;
     case 'fire':fire(v);break;
     case 'camera':camera();break;
     case 'field':void fieldAction(app,v,page);break;
-    case 'panel':page(v);break;
+    case 'panel':page(v,v==='family'&&app.panel?.page==='talk'?{fromTalk:app.panel.npc}:{});break;
     case 'kitchens':{
       // Never let a second tap on the news link give away food.
-      page('market',{giftTap:{at:click.timeStamp,x:click.clientX,y:click.clientY}});
+      page('market',{lastTap:{at:click.timeStamp,x:click.clientX,y:click.clientY}});
       const shelf=el('panel').querySelector('[data-fold=kitchens]');
       if(shelf){
         shelf.open=true;
         shelf.querySelector('summary').focus({preventScroll:true});
         shelf.scrollIntoView({block:'start'});
       }
+      break;
+    }
+    case 'finishWork':{
+      // The player explicitly resumes. Reopen the same page on the
+      // accepted tick. No command, purchase or quote is queued.
+      if(!app.panel||!finishingWork(app))break;
+      watchWork();
       break;
     }
     case 'close':page(null);break;
@@ -857,6 +1024,7 @@ function choose(id,v,b,click){
     case 'meet':page('talk',{npc:'carrier-'+v,trade:v});break;
     case 'workshop':page('workshops',{trade:v||''});break;
     case 'researchLink':page('tech',{detail:v});break;
+    case 'recipeLink':page('craft',{item:v,lastTap:{at:click.timeStamp,x:click.clientX,y:click.clientY}});break;
     case 'compare':page('prices',{good:v});break;
     case 'item':
     case 'goods':{
@@ -865,10 +1033,6 @@ function choose(id,v,b,click){
       redraw(id==='item');
       const node=el('panel');
       node.querySelector('[data-do='+id+'][aria-pressed=true]')?.focus({preventScroll:true});
-      if(id==='item'){
-        const detail=node.querySelector('.packItem'),scroll=node.querySelector('.scroll');
-        if(detail?.getBoundingClientRect().top<scroll.getBoundingClientRect().top)scroll.scrollTop=0;
-      }
       break;
     }
     case 'talk':page('talk',{npc:v});break;
@@ -889,6 +1053,12 @@ function choose(id,v,b,click){
       const q=nearbyReadings(app.w,app.p).find(row=>row.id===v);
       if(!q){redraw();notify('No longer nearby.');break;}
       page(null);
+      if(q.id==='field'&&!q.here){
+        app.fieldRoute=()=>fieldRoute(app.w,app.p,app.touch);
+        control.focus(app.fieldRoute().point,app.p,app.fieldRoute);
+        hud.draw(performance.now(),true);
+        break;
+      }
       if(q.d>=.5)control.focus(q.point,app.p);
       notify(q.name+' · '+q.place);
       break;
@@ -904,8 +1074,27 @@ function choose(id,v,b,click){
       if(goal?.point&&!goal.here)faceGoal(Object.hasOwn(PLACES,v)?goal:null);
       notify(goal?.label?(goal.here?'Tracking · ':'Bearing set · ')+goal.label:'Following your journal.');break;
     }
-    case 'loadRoute':{const {bill,to,revenue}=JSON.parse(v);perform({...bill,to,estimate:revenue},to);break;}
+    case 'loadRoute':{
+      const {bill,to,revenue}=JSON.parse(v);
+      if(recordedBid(app.seenPrices,bill,to,revenue))perform({...bill,to,estimate:revenue},to);
+      else{redraw();notify('This load no longer matches your price notes. Check the amount and bid.');}
+      break;
+    }
     case 'dismissLoad':perform({kind:'dropSlip'});break;
+    case 'makeHere':{
+      const {id,need,site}=JSON.parse(v);
+      if(batches(app.w,app.p,need,site).some(option=>option.id===id)){
+        signals.mark('craftHere');perform({kind:'craft',id});
+      }
+      else{redraw();notify('Your supplies changed. Check the cost again.');}
+      break;
+    }
+    case 'sendWagon':{
+      const order=wagonOrder(app);
+      if(order){guardRideExit(click);perform(order);}
+      else if(app.panel?.wagon){redraw();notify('Check the offer again.');}
+      break;
+    }
     case 'act':perform(JSON.parse(v));break;
     case 'fit':{
       const item=app.p.gear.find(q=>q.id===v);
@@ -936,8 +1125,7 @@ function choose(id,v,b,click){
       app.panel.detail=v;redraw();
       const tab=el('panel').querySelector('.studyNode[aria-pressed=true]');
       tab?.focus({preventScroll:true});
-      if(el('studyCard')&&el('studyCard').getBoundingClientRect().top>=el('panel').getBoundingClientRect().bottom-80)
-        el('studyCard').scrollIntoView({block:'nearest'});
+      tab?.scrollIntoView({block:'nearest'});
       break;
     }
     case 'likeness':{
@@ -971,20 +1159,70 @@ function choose(id,v,b,click){
       break;
   }
 }
+// A sliver of a price can peek out under the heading or above the
+// footer. Use that first tap to reveal the row, never to spend money.
+function revealPrice(button){
+  const table=button.closest('.stall'),scroll=table?.closest('.scroll');
+  if(!scroll)return false;
+  const top=Math.max(scroll.getBoundingClientRect().top,table.tHead.getBoundingClientRect().bottom);
+  const bottom=scroll.getBoundingClientRect().bottom;
+  const label=button.closest('tr').querySelector('.compare').getBoundingClientRect();
+  const price=button.getBoundingClientRect();
+  const a=Math.min(label.top,price.top),b=Math.max(label.bottom,price.bottom);
+  if(a>=top-1&&b<=bottom+1)return false;
+  scroll.scrollTop+=(a+b-top-bottom)/2;
+  table.querySelector('.reviewPrice')?.classList.remove('reviewPrice');
+  button.classList.add('reviewPrice');
+  button.focus({preventScroll:true});
+  signals.mark('priceCheck');
+  notify('Check the price, then press again.',2300);
+  return true;
+}
+// A quick redraw can put a new action or even a native disclosure under
+// the second tap. Stop it before the new target responds. Keyboard clicks
+// and deliberate taps elsewhere are unaffected.
+el('panel').addEventListener('click',e=>{
+  if(!app.panel)return;
+  const last=app.panel.lastTap;
+  if(e.detail&&last&&e.timeStamp-last.at<360&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<24){
+    e.preventDefault();e.stopImmediatePropagation();return;
+  }
+  const b=e.target.closest('button[data-do]');
+  // The price is part of the Learn button. Show both lines before spending.
+  if(e.detail&&b?.matches('.learnAction:enabled')){
+    const area=b.closest('[data-pane],.scroll').getBoundingClientRect(),box=b.getBoundingClientRect();
+    if(box.height<=area.height&&(box.top<area.top-1||box.bottom>area.bottom+1)){
+      b.scrollIntoView({block:'center'});
+      b.focus({preventScroll:true});
+      notify('Check the cost, then press again.',2300);
+      app.panel.lastTap={at:e.timeStamp,x:e.clientX,y:e.clientY};
+      e.preventDefault();e.stopImmediatePropagation();return;
+    }
+  }
+  if(b&&!b.disabled&&b.matches('.stall .buy,.stall .sell')){
+    if(revealPrice(b)){
+      app.panel.lastTap={at:e.timeStamp,x:e.clientX,y:e.clientY};
+      e.preventDefault();e.stopImmediatePropagation();return;
+    }
+    if(el('panel').querySelector('.reviewPrice')){
+      clearTimeout(alertTimer);status(el('alert'),'');
+    }
+  }
+  if(!e.detail)return;
+  if(!busyAction&&b&&!b.disabled&&b.closest('.kitchenGifts,.makeHere,.request,.recipeGrid,.jobTerms,.giftActions,.learnAction'))
+    app.panel.lastTap={at:e.timeStamp,x:e.clientX,y:e.clientY};
+},true);
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-do]');
   if(!b||b.disabled)return;
-  // A fast save can put a new quote or a different stall action under
-  // the second tap. A repeat at that spot belongs to the first gift.
-  if(app.panel?.page==='market'){
-    const last=app.panel.giftTap;
-    if(last&&e.timeStamp-last.at<320&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<18)return;
-    if(!busyAction&&b.closest('.kitchenGifts'))app.panel.giftTap={at:e.timeStamp,x:e.clientX,y:e.clientY};
-  }
+  if(b.dataset.do==='close'&&app.panel?.wagon)guardRideExit(e);
   choose(b.dataset.do,b.dataset.value,b,e);
 });
 el('veil').addEventListener('click',()=>page(null));
 el('panel').addEventListener('change',e=>{
+  if(app.panel?.page==='offers'&&['giveItem','wantItem'].includes(e.target.id)){
+    app.panel[e.target.id]=e.target.value;
+  }
   if(e.target.id==='pricedGood'&&app.panel?.page==='prices'){
     app.panel.good=e.target.value;redraw(false);el('pricedGood')?.focus({preventScroll:true});
   }
@@ -1006,21 +1244,35 @@ el('opening').addEventListener('change',e=>{
 el('opening').addEventListener('keydown',e=>{
   if(e.key==='Enter'&&['code','seed'].includes(e.target.id)&&!starting){e.preventDefault();begin();}
 });
-el('panel').addEventListener('keydown',e=>{
-  if(e.repeat&&e.key==='Enter'&&e.target.closest('[data-fold=kitchens]'))e.preventDefault();
-  if(e.key!=='Tab')return;
-  // A collapsed disclosure still has a focusable summary. Its controls
-  // appear in querySelectorAll even though Tab cannot reach them.
-  const active=[...el('panel').querySelectorAll('button:enabled,a[href],summary,select:enabled,input:enabled,textarea:enabled,[tabindex]')]
-    .filter(n=>n.tabIndex>=0&&!n.closest('[inert],[hidden]')&&(n.checkVisibility?.({visibilityProperty:true})??n.getClientRects().length));
-  if(!active.length)return;
-  const from=e.shiftKey?active[0]:active.at(-1);
-  if(from===e.target){e.preventDefault();(e.shiftKey?active.at(-1):active[0]).focus();}
-});
+el('panel').addEventListener('keydown',panelKeys);
 function step(now,dt){
   const {p,w,room}=app;
   const packet=control.read(w,p,dt,hand(p).kind==='bow');
   app.aim=!!packet.aim;
+  if(chase.step(packet,now))return meetDriver(w.day,true);
+  const visit=app.panel;
+  if((visit?.wagon||visit?.passing)&&!visit.settling&&!busyAction&&(!room||room.online)){
+    const seconds=Math.ceil(visit.seconds);
+    const why=visitEnded(app,dt);
+    const moved=room&&visit.wagon&&!why&&!paceWagon(w,p,packet);
+    if(why||moved){
+      if(visit.wagon&&visit.seconds===0)signals.mark('wagonExpired');
+      page(null);notify(why||'You left the wagon.');return;
+    }
+    if(Math.ceil(visit.seconds)!==seconds){
+      const timer=el('panel').querySelector('.roadTime');
+      if(timer){timer.hidden=false;timer.textContent='Leaving in '+Math.ceil(visit.seconds)+'s';}
+    }
+  }
+  if(afterWork){
+    if(packet.x||packet.z||packet.aim||packet.attack||packet.block||p.health<=0||danger(w,p)||p.until>afterWork.until)afterWork=null;
+    else if(!busy(w,p)){
+      const {name,options,receipt}=afterWork;
+      page(name,options);
+      if(receipt)notify(receipt,3100);
+      return;
+    }
+  }
   if(Object.hasOwn(PLACES,app.pin)&&p.health>0&&!busy(w,p)&&p.speed<.05&&
     (Math.abs(packet.x)>.4||Math.abs(packet.z)>.4)&&!packet.block&&!packet.aim){
     app.blockedSince??=now;
@@ -1036,7 +1288,10 @@ function step(now,dt){
     fire('strike',packet.yaw);
   }
   if(app.reading&&!room&&!app.panel&&!starting&&!busyAction){
-    const hold=app.reading.pause(w,p,packet,now);
+    // Only active time in the field counts against the first-day reading
+    // allowance. Reading the guide or practising never spends it.
+    app.fieldMs+=dt*1000;
+    const hold=app.reading.pause(w,p,packet,app.fieldMs);
     if(hold&&!app.clockHeld)app.solo?.clearMotion();
     app.clockHeld=hold;
     if(hold){events();return;}
@@ -1068,7 +1323,7 @@ function observeDisplay(dt){
   if(app.view.engine==='unity'||starting){pace(0);return;}
   const state=pace(dt);
   if(state==='ready')allowUnity=true;
-  if(state!=='slow'||app.panel)return;
+  if(state!=='slow'||app.panel&&!ride)return;
   budget=[];
   if(quality!=='light'||scale>.8){
     quality='light';scale=.78;startedAt=performance.now();
@@ -1100,8 +1355,8 @@ function sceneFrame(now,dt){
     dt,allowUnity,yaw:sample?bearing(p,PLACES.hill)+turn:intro?.97+turn:control.yaw,pitch:sample?.12:intro?.07:control.pitch,zoom:intro?.87:control.zoom,
     mode:intro?'follow':prefs.get(view.atlas?'mapScale':'camera'),look:prefs.get('look'),talkFrame:panel?.frame??prefs.get('talkFrame'),quality,scale,reduced,
     hoof:!intro&&!panel?audio.hoof:null,
-    intro,paused,portrait,angle:title.angle,detail:title.detail,speaker:panel?.npc,mood:panel?.mood,line:panel?.line,aim:app.aim,locked:control.target,
-    portraitDetail:prefs.get('quality')==='auto'&&scale===1&&(portrait||!!(paused&&panel.npc)),
+    intro,paused,portrait,angle:title.angle,detail:title.detail,speaker:panel?.npc,wagon:panel?.wagon,mood:panel?.mood,line:panel?.line,aim:app.aim,locked:control.target,
+    portraitDetail:prefs.get('quality')==='auto'&&scale===1&&(portrait||!!(paused&&(panel.npc||panel.wagon))),
     ...(panel?.page==='finder'?panel.lens:null)
   });
   if(activeRun&&!test)signals.picture(view);
@@ -1123,6 +1378,17 @@ function draw(now){
   const dt=prev?clamp((now-prev)*.001,0,.25):0;
   prev=now;
   observeDisplay(dt);
+  if(ride){
+    const active=ride.enabled;
+    if(!active&&now<renderDue)return;
+    if(active)measure(dt,now);
+    const interval=active?0:1000/30;
+    const delta=active||!renderDue?dt:Math.min(.105,(now-renderDue+interval)*.001);
+    renderDue=now+interval;
+    ride.frame(now,delta,{quality,allowUnity,scale,look:prefs.get('look'),talkFrame:prefs.get('talkFrame'),
+      reduced:prefs.get('motion')==='reduced'});
+    return;
+  }
   if(playing)step(now,dt);
   if(now<renderDue)return;
   const intro=!playing,paused=!!app.panel&&!app.room;
@@ -1133,6 +1399,8 @@ function draw(now){
   sceneFrame(now,Math.min(delta,.105));
 }
 function visibility(){
+  afterWork=null;chase.cancel('');
+  if(app.panel)app.panel.road=null;
   control.clear();app.solo?.clearMotion();prev=0;renderDue=0;budget=[];
   if(document.hidden){
     save();audio.hold();app.room?.pause(true);
@@ -1142,16 +1410,23 @@ function visibility(){
   }
 }
 document.addEventListener('visibilitychange',visibility);
+// A visible window can lose keyboard and pointer capture. Stop the solo
+// clock before a held guard drops. Private rooms keep their shared clock.
+onLeave(()=>{
+  if(!playing||app.room||app.panel||starting||ride||lost||document.hidden)return;
+  page('pause');
+});
 window.addEventListener('pagehide',e=>{
   save();
   if(!e.persisted){finish('left');app.room?.close();}
 });
-window.addEventListener('resize',()=>{renderDue=0;});
+window.addEventListener('resize',()=>{renderDue=0;if(app.panel)requestAnimationFrame(placeReceipt);});
 coarse.addEventListener?.('change',applySettings);
 function useMap(slow){
   mapOnly=true;viewSeed=null;app.slowDisplay=slow;
-  prepareView(app.w);
+  prepareView(ride?.world||app.w);
   stopUnity();
+  if(ride)return;
   if(playing)hud.reset();
   if(playing||title.step==='landing'||title.step==='options')redraw();
   if(playing)notify(slow?'Slow 3D · Switched to the live map.':'Switched to the live map.',4000);
@@ -1165,7 +1440,7 @@ function resumePicture(){
 scene.addEventListener('webglcontextlost',e=>{
   e.preventDefault();
   if(mapOnly||lost)return;
-  lost=true;save();app.room?.pause(true);control.clear();app.solo?.clearMotion();
+  lost=true;chase.cancel('');save();app.room?.pause(true);control.clear();app.solo?.clearMotion();
   status(el('reconnect'),'Restoring the picture…');
   restoreTimer=setTimeout(()=>{
     if(!lost)return;
@@ -1179,7 +1454,7 @@ scene.addEventListener('webglcontextrestored',()=>{
 
 async function boot(){
   if(!fixture)try{localSlots=await households();}catch{}
-  playZoom({surface:'#scene,#touchArea,#touchButtons'});
+  playZoom({surface:'#scene,#touchArea,#touchButtons',tapControls:'#atlas,#rideBook .mapPlate canvas'});
   applySettings();
   installGoods();
   watchScreen();
@@ -1193,6 +1468,7 @@ async function boot(){
   if(trade)void practise(app,'barley',redraw,signals);
   sceneFrame(performance.now(),.016);
   el('loading').hidden=true;
+  if(!invited&&title.step==='landing'&&params.get('lesson')==='ride')startPractice();
   if(test)window.__exile={
     get playing(){return playing;},get ready(){return !starting&&(!app.room||app.room.online);},
     get quality(){return quality;},get scale(){return scale;},

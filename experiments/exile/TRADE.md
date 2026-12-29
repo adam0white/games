@@ -2,15 +2,25 @@
 
 ## A day of trade
 
-Open **Trade → Trade routes** at a stall. Up to three suggestions use the current stock,
-purse and skill bonuses. The route may include a ford. Buying the load transfers goods to your pack, pays the source
+Open **Trade** at a stall to copy its posted prices and stock. The map and price
+list show live prices only where you stand. If you read a local quote there, you
+copy that item alone. A **?** on the map means you have no price for the item.
+Choosing a distant stall only marks a destination or shows your last dated note.
+**Best** compares a price here with your best recorded price elsewhere. After
+your first purchase, **Above** and **Below** compare it with your average cost per unit.
+
+Visit at least two stalls and open **Trade → Trade routes**. Up to three estimates
+use your purse, the local asking prices and the last bids you copied elsewhere.
+The route may include a ford. Buying the load transfers goods to your pack, pays the source
 stall and sets a bearing. At the destination, open Market to compare the paid cost and
 the current bid. No sale happens until you accept. A route at a loss is possible.
 The goods stay in your pack if you change course. A save keeps your open load, its original estimate,
 partial sales and actual payments. Spending cargo on another action ends the comparison.
 
-A load holds one to six units. The stall reprices each unit in order. The entire purchase
-fails if a price changes, an item sells out, the till empties or the day changes. A sale
+A load holds one to six units. The stall reprices each unit in order. Your notes
+keep the total bid for each quantity the buyer could afford then. Buying fails
+if the local quote changes, the stall sells out, you lack crowns or the day changes.
+The buyer can run out of money before you arrive. A sale
 pays less than the lowest price for buying that unit back after the sale, including
 a fully trained trader with three household trade benefits. A delivery premium applies
 only to the portion of your pack above today's net purchases from that stall. A player
@@ -27,7 +37,24 @@ before the next. Worker decisions precede meetings. Each workshop trades its own
 stock and spends its own money. The first arrival gets the first bid, whether players
 stay up or sleep.
 
+### What a save keeps
+
+Continue on the same device to keep the price notes for that household. A new
+household, a backup restore or a file import starts with an empty notebook.
+A party notebook follows the same seat in this browser, whether you return
+from the title, enter a code or open an invitation. **Pack → Prices paid**
+uses crowns spent divided by units bought across the household’s recorded
+purchases. Gathering, gifts and goods already held on upgrade have no
+assumed price. An open load still carries its original estimate and date. The game checks the
+dated bid against your note before you buy. The simulation checks your local
+purchase and pays the actual bid when you sell. Older recordings still check
+the destination bid at departure. See the [map and replay checks](../../scripts/exile-trade-map.test.mjs)
+and the [browser checks](../../workers/exile/check-seen-prices.mjs).
+
 ### A trade through a reload · 2026-12-28
+
+This run predates personal price notes. To plan this load today, first copy
+the board at Bell Ferry and return to Greywood Camp.
 
 In a 320 × 568 Chromium guest session, The road seed `974701947` offered
 three timber at Greywood Camp for 12 crowns. **Buy & mark** spent 12 of
@@ -65,9 +92,12 @@ leave with four crowns.
 
 ## Sending one item with the wagon
 
-Approach the wagon on its outward trip. Read **Send 1** for the good
-and the promised payment. The buyer sets aside the crowns when you
-hand over the item. The first shipper can earn an extra crown if the
+Choose **Catch wagon** within 20 metres of an outbound wagon.
+You run or ride to the driver. Steer to stop. You can also approach
+by hand. While moving, the driver offers up to 20 seconds to decide.
+A different price ends the offer. You can ask again.
+Only **Send 1** hands over an item. The buyer sets aside the crowns
+at that point. The first shipper can earn an extra crown if the
 drover checked the lashings and the stall can afford it.
 
 Check **Journal → News** or **Market → Why prices change**. The next

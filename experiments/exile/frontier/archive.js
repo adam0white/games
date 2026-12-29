@@ -45,7 +45,7 @@ export function savedGames(){
     slot:n,when,revision,backup,name:p.title,level:level(p),difficulty:w.difficulty,day:w.day,seed:w.seed,generation:p.story.generation
   }));
 }
-export function newSave(n){
+export function newSave(n,written){
   if(!SLOTS.includes(n))throw new Error('Choose a household.');
   const storage=key(n);
   let expected=read(storage);
@@ -57,9 +57,10 @@ export function newSave(n){
     if(current&&when-backupAt>60000&&load(n)){
       if(write(storage+'-previous',current))backupAt=when;
     }
-    const raw=JSON.stringify({when,...pack(w)});
+    const file=pack(w),raw=JSON.stringify({when,...file});
     if(!write(storage,raw))return 'No space for a local save. Keep this tab open or export your world.';
     expected=raw;
+    written?.(when+'-'+file.sum);
     return '';
   };
 }

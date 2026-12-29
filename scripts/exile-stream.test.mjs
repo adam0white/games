@@ -80,6 +80,45 @@ test('Every movement frame respects the public fields of a companion',()=>{
   assert.equal(view.players.p1.stamina,me.stamina);
 });
 
+test('Guard timing stays private on full and sparse frames. Older readers skip the final value',()=>{
+  const w=createWorld({seed:42}),p=addPlayer(w,'p1'),friend=addPlayer(w,'p2');
+  const stream=downlink(p.id),apply=receiver();
+  friend.guardSince=43210;
+  const initial=message(stream.state(w));
+  const head=apply(initial);
+  assert.equal(head.players.p1.guardSince,0);
+  assert.ok(!('guardSince' in head.players.p2));
+  // Version 10's original reader stops at brand. A trailing value must
+  // not shift a field, even on a sparse frame carrying only changed bits.
+  const oldKeys='x z yaw speed health stamina block swimming sailing climb aboard mounted horse motion since until attack counterUntil hitAt sheared contactPhase wetness paired returning brand'.split(' ');
+  const guardBit=1<<oldKeys.length;
+  for(const at of [7,19]){
+    w.tick=at;p.block=true;p.guardSince=at;p.stamina=35-at;
+    const frame=message(stream.frame(w));
+    const row=frame.rows.find(([id])=>id===p.id);
+    assert.ok(row[1]&guardBit);
+    assert.equal(row.at(-1),at);
+    assert.ok(!frame.rows.flat().includes(friend.guardSince));
+    if(at===19)assert.deepEqual(row,[p.id,guardBit|1<<5,16,19]);
+    const seat=apply(frame).players.p1;
+    assert.equal(seat.guardSince,at);
+    let i=2;
+    oldKeys.forEach((key,index)=>{
+      if(row[1]&(1<<index))assert.deepEqual(row[i++],seat[key]);
+    });
+    assert.equal(i,row.length-1);
+    // An older sender leaves the last known start intact.
+    const old=message(head);
+    old.players.p1.guardSince=3;
+    applyMotion(old,{...frame,rows:[[p.id,row[1]^guardBit,...row.slice(2,-1)]]});
+    assert.equal(old.players.p1.guardSince,3);
+    assert.equal(old.players.p1.stamina,p.stamina);
+  }
+  const refresh=apply(message(stream.state(w)));
+  assert.equal(refresh.players.p1.guardSince,19);
+  assert.ok(!('guardSince' in refresh.players.p2));
+});
+
 test('Dropped reference state requires a fresh snapshot. Motion never damages the saved reference',()=>{
   const w=createWorld(),p=addPlayer(w,'p1'),stream=downlink(p.id),apply=receiver();
   const head=apply(message(stream.state(w,true)));

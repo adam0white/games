@@ -1,6 +1,7 @@
 import { mouth } from './mouth.js';
 import * as THREE from '../../../kitchen/vendor/r187/three.module.js';
 import { sat, lerp, TAU } from './forms.js';
+import { offer } from './feeding.js';
 import { delivery } from './articulation.js';
 import { motion } from './rig.js';
 import { arms, grip, legs, reach } from './ik.js';
@@ -21,7 +22,7 @@ const ease = t => sat(t) ** 2 * (3-2*sat(t));
 const curve = (t, rise, fall) => ease(t/rise) * ease((1-t)/(1-fall));
 const aliases = { doze:'sit', dodge:'roll', harvest:'work', chop:'work', mine:'work', dead:'fall', attack:'strike', crouch:'kneel' };
 const beats = { strike:.71, bow:1.14, work:1.12, hit:.44, fall:1.04, parry:.44, roll:.72, gather:1.33 };
-const quiet = new Set(['sit','doze','sleep','swim','climb','carry','fish','gather','kneel','talk','ride','roll','helm','deck']);
+const quiet = new Set(['sit','doze','sleep','swim','climb','carry','fish','feed','gather','kneel','talk','ride','roll','helm','deck']);
 const twoHands = new Set(['pick','hammer','maul']);
 const offset=new THREE.Euler(0,0,0,'YXZ');
 const torso=new THREE.Quaternion();
@@ -295,7 +296,7 @@ export function pose(a,state) {
   b.chest.rotation.set(-.023+.016*breath,-.20*swing,.018*swing);
   b.neck.rotation.set(-.017-.10*move,.018*sway,.004*breath);
   b.head.rotation.set(.020+.022*sway-.10*run,.070*Math.sin(t*.70)*(1-move)+.134*swing,.025*Math.sin(t*.92));
-  const speaking=state.dialogue&&(act==='talk'||act==='walk')?delivery(a,state):null;
+  const speaking=state.dialogue&&(act==='talk'||act==='walk'||state.driving&&act==='sit')?delivery(a,state):null;
   if(!speaking&&a.voice){
     a.voice=null;
     b.smile.rotation.z=0;
@@ -512,7 +513,7 @@ export function pose(a,state) {
     root.rotation.set(.024+rocking,.02*Math.sin(t),0);
     b.spine.rotation.set(.075,0,0);
     b.chest.rotation.set(.021+rocking,.046*Math.sin(t*.7),0);
-    b.head.rotation.set(.051,.194*Math.sin(t*.618),-.034*sway);
+    b.head.rotation.set(.051+.024*accent,speaking?-.18+.024*(speaking.turn||0):.194*Math.sin(t*.618),-.034*sway);
     for(const s of [-1,1]){
       legs(b,s,-1.526,1.382,.024,.18);
       if(state.checking&&s===1){
@@ -549,6 +550,8 @@ export function pose(a,state) {
       reach(b,1,.191,.51,.209,.92,-.62,.034);
       b.jaw.rotation.x+=.08+.069*breath;
     }
+  } else if(act==='feed'){
+    offer(b,phase);
   } else if (act==='carry') {
     b.spine.rotation.x=-.079;
     // The load sits against the pelvis. Solve the shoulders against the
@@ -611,7 +614,7 @@ export function pose(a,state) {
       if(chilled>.18)reach(b,1,-.162,.224,.199,1,-.527,-.311);
     }
   }
-  if(free&&(act==='idle'||act==='talk')){
+  if(free&&(act==='idle'||act==='talk'||act==='feed')){
     if(act==='talk')root.position.y=.918+.00101*breath;
     restFeet(b,p.figure.stance,lead);
   }

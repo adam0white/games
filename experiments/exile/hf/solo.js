@@ -2,18 +2,25 @@
 // authorizes trades or writes both sides of a resident checkpoint. The
 // renderer supplies discrete controls and receives a public view of seat 1.
 import { forSeat } from './host.js';
-import { barleyPractice } from './barley.js';
+import { barleyPractice, errand } from './barley.js';
 import { cabinet } from './cabinet.js';
 import { NO_STORAGE } from '../frontier/households.js';
 import { settle, move, choose, replay } from './playback.js';
 import { allMoves, rowCount } from './sections.js';
 import { readJourney, checkLength, exported } from '../frontier/record.js';
 
-let session,files,unsavedSlot,lesson,queue=Promise.resolve(),failed=false;
+let session,files,unsavedSlot,lesson,queue=Promise.resolve(),failed=false,live=false;
 const picture=()=>forSeat(session.w,'p1');
 const progress=label=>async(tick,end)=>{
   postMessage({type:'progress',label,percent:Math.min(99,Math.floor(100*tick/Math.max(end,1)))});
-  await new Promise(resolve=>setTimeout(resolve,0));
+  // Give pending Worker messages an event-loop turn without charging a
+  // nested timer delay for every 125 simulated ticks. Commands stay queued.
+  await new Promise(resolve=>{
+    if(typeof MessageChannel==='undefined')return setTimeout(resolve,0);
+    const {port1,port2}=new MessageChannel();
+    port1.onmessage=()=>{port1.close();port2.close();resolve();};
+    port2.postMessage(null);
+  });
 };
 const readError=error=>error?.name==='QuotaExceededError'?'Storage full. Export your household before leaving.':
   error?.message||'Could not save on this device. Export your household before leaving.';
@@ -32,14 +39,19 @@ async function save(){
   catch(error){return {problem:readError(error)};}
 }
 async function handle({type,data}){
-  if(type==='ready')return {ready:true};
+  if(type==='ready')return {ready:true,householdReplay:2};
+  if(type==='barley'||type==='errand'){
+    // Reject a misrouted lesson without closing a live household. A
+    // prepared import stays provisional until its commit succeeds.
+    if(live)return {error:'Practice could not open. Your household is still active.',failed:false};
+    if(session)throw Error('Household import in progress.');
+    lesson??={type,step:type==='barley'?barleyPractice():errand()};
+    if(type!==lesson.type)throw Error('Already practising.');
+    return {moment:lesson.step(data)};
+  }
   if(type==='copy'&&!session&&!lesson){
     const {session:source,backup}=await cabinet(data.slot,data.revision,true);
     return {file:await transfer(source),day:source.w.day,backup};
-  }
-  if(type==='barley'&&!session){
-    lesson??=barleyPractice();
-    return {moment:lesson(data)};
   }
   if(type==='open'&&!lesson){
     if(session)throw Error('Already playing.');
@@ -51,20 +63,30 @@ async function handle({type,data}){
     }
     if(load)session=files.session;
     else if(file){
-      session=await replay(readJourney(file),progress('Restoring household'));
+      const options={recover:true};
+      const journey=readJourney(file,options);
+      if(!journey)throw Error('Choose a solo household file.');
+      session=await replay(journey,progress('Restoring household'),options);
       // The client can cancel while we replay. Only a subsequent request
       // from the still-live importer may replace a slot.
-      return {prepared:true};
+      return {prepared:true,repair:session.repair};
     }else session=settle(data);
     const stored=!files?{problem:NO_STORAGE}:load&&!files.backup?{}:await save();
     if(stored.problem&&(load||revision||!['Storage full.',NO_STORAGE].some(text=>stored.problem.startsWith(text))))
       throw Error(stored.problem);
+    live=true;
     return {world:picture(),backup:files?.backup,...stored};
   }
   if(!session)throw Error('Choose a household.');
+  // A queued action or save must never bypass review of a prepared file.
+  if(!live&&(type!=='commit'||session.repair&&data?.acceptRepair!==true))
+    throw Error('Import not confirmed. No save was replaced.');
   if(type==='commit'){
+    if(live)throw Error('This household is already open.');
     const stored=await save();
     if(stored.problem&&stored.problem!==NO_STORAGE)throw Error(stored.problem);
+    delete session.repair;
+    live=true;
     return {world:picture(),...stored};
   }
   if(type==='advance'){

@@ -116,7 +116,7 @@ export function negotiate(w,p,a,closeEnough){
     }
     p.bag[q.key]-=q.units;p.bag.coin=payment;
     record(w,p,q,'kept');
-    return pass(q.name+' takes the '+GOODS[q.key].name.toLowerCase()+'. You receive '+q.held+' crowns.',
+    return pass(q.name+' takes '+bundle(q)+'. You receive '+q.held+' crowns.',
       {receipt:true,title:'Delivery received'});
   }
   if(signed(q)||!['sign','raise'].includes(a.action))return fail('Read the current offer.');

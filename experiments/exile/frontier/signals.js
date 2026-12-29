@@ -8,21 +8,37 @@ export const screenNames = [
 ];
 export const actions = [
   'rise','reel','whistle','tend','enter','leave','survey','station','trial','aid','contract','choice','help',
-  'gather','use','shear','cache','travel','rest','claim','build','marshBell','farm','wild','orchard','research','mill','craft',
+  'gather','use','feed','shear','cache','travel','rest','warm','claim','build','marshBell','farm','wild','orchard','research','mill','craft',
   'repair','salvage','study','equip','freight','deal','dropSlip','order','road','fit','list','post','withdraw','accept',
   'passage','course','join','land','tow','hold','offerHelm','helm','straits','quaytrade','packet','sail','duel','provision'
 ];
 export const steps = [
   'pin','route','load','delivered','skillHint','skillVisit','claimLesson','finishLesson','leaveLesson',
   'replayLesson','tradeMap','readNews','followNews','packetInfo','packetBack','saveFailed','saveRecovered','lostSeat','backIn',
-  'unityReady','unityUnavailable','mapFallback'
+  'unityReady','unityUnavailable','mapFallback','priceCheck','craftHere','caughtWagon','wagonExpired'
 ];
-export const BUILD = '2.0.1';
+export const rideStages = Object.freeze(['start','met','mounted','arrived','traded','direct','shortcut','finished','retry','left','failed','skip','offRoad',
+  'view-pause','view-journal','view-map','view-pack','view-market','view-prices','view-outlook','view-skills']);
+export const BUILD = '2.1.0';
 export const rendererName = view => view?.atlas ? 'map' : view?.engine === 'unity' ? 'unity' : 'three';
 const fixed = (keys,value) => keys.includes(value) ? value : null;
 export const screenKey = name => fixed(screenNames,name);
 export const actionKey = kind => fixed(actions,kind);
 export const stepKey = step => fixed(steps,step);
+export const rideStageKey = stage => fixed(rideStages,stage);
+
+// Mara’s errand can be entered from the title or from a paused household.
+// The kit chooses the envelope and checks consent when each event occurs.
+// Suppress adjacent duplicates, but allow a stage again after a retry.
+export function rideSignals(kit){
+  let previous=null;
+  return stage=>{
+    const key=rideStageKey(stage);
+    if(!key||key===previous)return;
+    previous=key;
+    kit.event('ride',{stage:key});
+  };
+}
 
 // The screen signal changes only on navigation. Repainting prices, stories or
 // live invitations must not turn a single view into dozens of visits.
@@ -56,11 +72,11 @@ export function playSignals(kit){
         unavailable=true;this.mark('unityUnavailable');
       }
     },
-    screen(name){
+    screen(name,resumed=false){
       const key=screenKey(name??'field');
       if(!visible||!key||key===visible)return;
       visible=key;
-      kit.event('screen',{page:key});
+      kit.event('screen',resumed===true&&key!=='field'?{page:key,resumed:true}:{page:key});
     },
     took(kind,ok){
       if(!visible||!actionKey(kind))return;

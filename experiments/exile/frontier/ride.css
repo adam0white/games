@@ -1,0 +1,355 @@
+@import url("./ride-skills.css");
+@import url("./sparring.css");
+
+/* The lesson uses the same drawing surface, stick and words as a journey.
+   Keep the middle of the frame free for faces, forks and the road marker. */
+button.rideLink{border-color:#68958f;background:linear-gradient(110deg,#16383dF2,#122933e8)}
+.rideLink small{font-weight:400;color:#c5e6de;opacity:1;margin-top:2px}
+#ride{
+  position:fixed;inset:0;z-index:7;isolation:isolate;pointer-events:none;
+  background:linear-gradient(#06121a6b,transparent 20%,transparent 78%,#06121a82);
+  --hgap:5px;
+}
+#ride:not(.inField){
+  pointer-events:auto;background:linear-gradient(90deg,transparent,#08132016 35%,#09162082);
+}
+#ride button,#ride #touchArea,.errandSheet{pointer-events:auto}
+#ride :where(.errandGame) button{min-height:46px}
+#ride .errandNav{
+  position:absolute;z-index:2;top:var(--top);right:var(--right);left:var(--left);
+  display:flex;align-items:start;pointer-events:none;
+}
+.errandNav button{justify-self:start;background:#0b1c25e8;color:var(--ivory);border-color:#f2d3916e}
+#ride button.errandSkip{position:absolute;top:var(--top);left:calc(var(--left) + 106px);
+  background:#091c26e8;font-size:.88rem;color:var(--ivory);padding:.34rem .72rem}
+.errandPin,.errandAnchor,.errandPrompt>strong{
+  background:#081a22ec;color:var(--ivory);text-shadow:0 1px 3px #000;box-shadow:0 3px 9px #040a1250;
+}
+.errandCue{position:absolute;bottom:calc(var(--bottom) + 2.2vh);left:50%;transform:translateX(-50%)}
+.errandPrompt{display:grid;justify-items:center;gap:.52rem;min-width:max-content}
+.errandPrompt>strong{padding:.75rem 1.2rem;border-radius:5px;font-size:1rem;font-weight:550;color:var(--ivory)}
+.errandPrompt .errandAct{font-size:1.06rem;min-width:11rem;min-height:54px!important;box-shadow:0 4px 12px #01101c6b}
+.errandPrompt kbd,.errandAnswers kbd{font:inherit;font-size:.9rem;line-height:1.28;padding:.14rem .45rem;color:inherit;border:1px solid currentColor;border-radius:4px;background:#07152026}
+.errandAnswers .mainBtn kbd,.errandAct kbd{background:#fff3}
+.errandPin,.errandAnchor{
+  position:absolute;left:0;top:0;display:flex;align-items:center;justify-content:center;gap:.5rem;
+  white-space:nowrap;border-radius:5px;padding:.32rem .78rem;font-size:.91rem;font-weight:610;
+}
+.errandPin{will-change:transform}
+.errandPin:empty{width:0;height:0;padding:0;box-shadow:none}
+.errandPin:after{position:absolute;top:calc(100% + 4px);content:"";width:11px;height:11px;
+  background:var(--gold);transform:rotate(45deg);border:2px solid #102630;box-shadow:0 0 0 1px var(--gold),1px 4px 6px #0005}
+.errandAnchor{left:50%;transform:translateX(-50%);top:calc(var(--top) + 3.9rem);color:var(--gold);font-variant-numeric:tabular-nums}
+.errandSheet{
+  position:absolute;inset:calc(var(--top) + 5.5rem) max(var(--right),4vw) var(--bottom) auto;
+  width:min(33rem,49vw);display:flex;flex-direction:column;justify-content:center;justify-content:safe center;
+  padding:4px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  scrollbar-color:var(--brass) transparent;outline:none;
+}
+.errandCard,.errandMenu,.errandWait{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;position:relative;
+  background:linear-gradient(120deg,#162f39fa,#091b24fc);
+  border:1px solid #d5c29073;border-radius:8px;padding:clamp(16px,2.4vw,32px);
+  box-shadow:0 10px 30px #0011194a;
+}
+.errandCard h2{padding-bottom:.75rem;border-bottom:1px solid var(--rule)}
+.errandCard .speech{font-size:1.41rem;line-height:1.34;text-wrap:pretty}
+.errandAnswers{display:grid;gap:.58rem}
+.errandAnswers button{display:flex;justify-content:flex-start;min-width:0;gap:.72rem;min-height:51px;text-align:left;font-size:1rem}
+.errandAnswers button span{min-width:0}
+#ride[data-stage=result] .errandAnswers{grid-template-columns:repeat(2,minmax(0,1fr))}
+#ride[data-stage=result] .errandAnswers button{justify-content:center;text-align:center;gap:.46rem}
+#ride[data-stage=result] .errandAnswers [data-value=chapter2]{grid-column:1/-1}
+.errandAnswers:has(.errandFeed){grid-template-columns:repeat(2,minmax(0,1fr))}
+.errandAnswers:has(.errandFeed) .mainBtn{grid-column:1/-1}
+.errandAnswers:has(.errandFeed) button:not(.mainBtn){justify-content:center;gap:.4rem;padding-inline:.25rem;text-align:center}
+@media(max-width:385px),(max-height:400px){
+  .errandAnswers:has(.errandFeed) button:not(.mainBtn) svg{display:none}
+}
+.errandAnswers button:only-child,.errandAnswers .mainBtn{justify-content:center}
+.errandGift,.errandOffer,.errandPocket,.errandOutput>span,.errandFooter{
+  display:flex;align-items:center;gap:.36rem;flex-wrap:wrap;color:var(--muted)
+}
+.errandGift.delivery{column-gap:.84rem;row-gap:.22rem}
+.errandGift.delivery>span{white-space:nowrap}
+.errandGood{display:inline-flex;align-items:center;gap:.23rem;line-height:1.3;vertical-align:middle;white-space:nowrap}
+.errandGood svg{flex-shrink:0;display:inline-block;width:1.34rem;height:1.34rem}
+.errandPocket{gap:.4rem .88rem;padding:.33rem .72rem;font-size:.94rem;min-width:0}
+.errandPocket b{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;margin-right:auto}
+.errandReport{padding:.55rem .72rem;gap:.72rem;font-weight:400;background:#263f45}
+.errandOutput{display:grid;gap:.48rem;flex:1}
+.errandOutput>span{justify-content:space-between;color:var(--ivory)}
+.errandOutput b{color:var(--gold)}
+.otherRun{display:flex;gap:1rem;align-items:center;font-size:.95rem;color:#e4d7b8}
+.otherRun .errandGood:first-child{margin-left:auto}
+.errandShelf{display:grid;gap:.46rem}
+.errandShelf b{color:var(--gold);font-weight:560}
+.stockStrip{display:flex;gap:.6rem}
+.stockGroup{flex:2;min-width:max-content;text-align:center;color:#b7e3dd;font-size:.88rem}
+.stockGroup:first-child{flex:6;color:var(--gold)}
+.stockRow{display:flex;gap:4px;margin-block:.24rem}
+.stockRow i{flex:1;background:currentColor;border-radius:2px;height:.65rem}
+.stockRow .short{background:#662e1c66;border:1px dashed #f6ad83}
+.srShelf{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#ride[data-stage=parts],#ride[data-stage=loading],#ride[data-stage=error]{background:#04121d86}
+#ride:is([data-stage=parts],[data-stage=loading],[data-stage=error]) .errandSheet{right:50%;transform:translateX(50%);width:min(29rem,96vw)}
+.errandMenu .currentLesson{border-color:var(--brass)}
+.errandFooter{justify-content:space-between}
+.errandWait{text-align:center;color:var(--gold);font:1.28rem var(--display)}
+.touch #ride .errandCue{left:auto;right:calc(var(--right) + 16px);bottom:calc(var(--bottom) + 32px);transform:none}
+.touch #ride .errandAct{min-width:8rem}
+.touch #ride #touchArea{width:43%}
+/* Carry the same directional cue into play. It disappears as soon
+   as a turn, an arrival or a blocked road releases the bearing. */
+.touch :is(#ride,#hud)[data-forward=true] #stick:before{
+  content:"";position:absolute;top:-24px;left:calc(50% - 8px);width:16px;height:16px;
+  transform:rotate(-45deg);border-top:3px solid var(--gold);border-right:3px solid var(--gold);
+  filter:drop-shadow(0 1px 2px #191819);pointer-events:none;
+}
+@media (max-height:490px) and (orientation:landscape){
+  .touch #hud[data-forward=true] #stick:before{top:8px}
+}
+@media (max-width:840px),(max-height:570px){
+  .errandNav button{padding:.46rem .72rem;font-size:.9rem;gap:.3rem}
+  .errandAnchor{top:calc(var(--top) + 4.2rem)}
+  .errandSheet{inset:calc(var(--top) + 3.7rem) var(--right) var(--bottom) auto;width:55vw}
+  .errandAnswers button{font-size:.94rem}
+  #ride[data-stage=result] .errandAnswers button{padding:.42rem .5rem}
+  #ride[data-stage=result] .errandAnswers button:not([data-value=chapter2]) svg{display:none}
+  .errandCard,.errandMenu{padding:1rem;gap:.72rem}
+  .errandCard .speech{font-size:1.19rem}
+  .errandCard h2{padding-bottom:.53rem}
+}
+@media (orientation:portrait) and (max-width:680px){
+  #ride:not(.inField){background:linear-gradient(180deg,transparent 23%,#02101b70 60%,#02101b94)}
+  .errandSheet{inset:23% var(--right) var(--bottom) var(--left);width:auto;justify-content:end;justify-content:safe end}
+  #ride:is([data-stage=parts],[data-stage=loading],[data-stage=error]) .errandSheet{top:calc(var(--top) + 4rem);left:auto;justify-content:safe center}
+  .errandNav button{padding-inline:.62rem}
+  .errandPrompt>strong{font-size:.95rem;padding:.66rem .8rem}
+  .touch #ride .errandCue{right:var(--right);bottom:calc(var(--bottom) + 36px)}
+  .errandPin,.errandAnchor{font-size:.84rem;padding:.28rem .58rem}
+  .errandPocket{gap:.42rem}
+  .errandCard{gap:.68rem}
+  .errandCard .speech{font-size:1.22rem}
+  .errandMenu h2{font-size:1.55rem}
+  .errandAnswers button{font-size:.92rem;padding-inline:.7rem}
+  .errandGood{gap:.14rem}
+}
+@media (max-height:540px) and (orientation:landscape){
+  #ride:not(.inField) .errandNav{display:flex;justify-content:space-between;right:calc(55vw + var(--right) + 10px)}
+  #ride:not(.inField,[data-stage=parts],[data-stage=loading],[data-stage=error]) .errandSheet{top:var(--top)}
+  .errandCard,.errandMenu{padding:.76rem;gap:.48rem}
+  .errandAnswers{gap:.4rem}
+  .errandCard .speech{font-size:1.04rem;line-height:1.24}
+  .errandPocket{padding:.24rem .52rem;font-size:.86rem}
+  .errandCard h2{padding-bottom:0;border:0}
+  .errandOutput{grid-template-columns:1.23fr 1fr}
+  .otherRun{font-size:.86rem}
+  .errandMenu h2{font-size:1.35rem}
+  #ride .errandMenu .heroBtn{min-height:44px;padding:.32rem .64rem;font-size:1rem}
+  .errandShelf{gap:.2rem}
+  .errandReport{padding:.38rem .46rem;font-size:.86rem;gap:.32rem}
+  .errandOutput{gap:.32rem}
+  .errandOutput .errandGood svg{width:1.18rem;height:1.18rem}
+  .errandOutput>span{justify-content:center;gap:.38rem}
+  .errandAnchor{top:calc(var(--top) + 3.8rem)}
+}
+@media (max-width:390px){
+  .errandNav button svg{display:none}
+  .errandNav button{min-width:54px;padding-inline:.48rem}
+  .errandAct{font-size:.96rem}
+  .stockGroup{font-size:.8rem}
+  .stockStrip{gap:.32rem}
+  .otherRun{font-size:.86rem}
+}
+@media (orientation:portrait) and (max-height:680px){
+  .errandCard{padding:.81rem;gap:.50rem}
+  .errandCard .speech{font-size:1.1rem;line-height:1.27}
+  .errandCard h2{padding-bottom:.4rem}
+  .errandReport{padding:.38rem .72rem}
+  .errandAnswers{gap:.44rem}
+}
+@media (orientation:landscape) and (max-height:360px){
+  .errandCard,.errandMenu{padding:.57rem;gap:.3rem}
+  #ride[data-stage=result] .errandAnswers button{padding:.25rem .35rem}
+  #ride .errandAnswers button,#ride .errandFooter button{min-height:44px;padding-block:.32rem}
+  .errandSheet{width:58vw}
+  .errandMenu .small{font-size:.86rem}
+  .errandShelf .stockRow{margin-block:.08rem}
+  .errandAnswers{gap:.34rem}
+  #ride:not(.inField) .errandNav{right:calc(58vw + var(--right) + 10px)}
+}
+#ride[data-stage=parts] .errandSheet{top:var(--top)}
+
+/* Use the live six-button bar. An empty position stays in its column and
+   has no hit target, focus stop or label until the player needs it. */
+#ride #quick{z-index:2}
+#ride #quick .emptySlot{min-width:3.76rem}
+#ride #quick .newShortcut{animation:revealShortcut 3.1s ease-out}
+@keyframes revealShortcut{
+  0%,58%{border-color:var(--gold);background:#244347;box-shadow:inset 0 -2px var(--gold)}
+}
+#rideBook{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  border:1px solid;box-shadow:0 20px 110px #030b10ba;pointer-events:auto}
+#ride:has(#rideBook:not([hidden])){pointer-events:auto;background:#06141ab0}
+#rideBook .folioNav{padding-block:.75rem}
+#rideBook .mapPlate canvas{display:block;width:100%;aspect-ratio:1;border:1px solid var(--rim);cursor:pointer}
+#rideBook .scroll:has(.landMap){container-type:size;scrollbar-gutter:auto;gap:0}
+#rideBook .mapStop>button{justify-content:start}
+#rideBook .mapStop>button b,#rideBook .mapStop>button small{margin-left:auto;color:var(--gold)}
+#rideBook .mapStop>button[aria-pressed=true]{border-color:var(--cool)}
+#rideBook .arrowSelf{display:inline-block;width:14px;height:14px}
+#rideBook .rideRoute{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+#rideBook .rideRoute button{flex:1;white-space:nowrap}
+#rideBook .mapDeal h3{justify-content:flex-start}
+#rideBook .mapDeal h3 strong{margin-left:auto}
+@media(max-width:1230px),(max-height:620px){
+  #ride #quick .emptySlot{min-width:clamp(46px,5.1vw,56px)}
+}
+@media(max-width:930px){
+  #ride{--hgap:4px}
+}
+@media(max-width:773px){
+  #ride #quick .emptySlot{min-width:clamp(46px,7.6vw,56px)}
+}
+@media(max-width:720px){
+  #rideBook .folioNav{grid-template-columns:repeat(auto-fit,minmax(0,1fr));padding:0}
+  #rideBook .folioNav button{font-size:clamp(10px,3vw,13px)}
+  #rideBook .myPurse{line-height:1.08}
+}
+@media(max-width:610px) and (min-height:491px),(max-width:480px){
+  #ride #quick{background:none;border-color:transparent;pointer-events:none}
+  #ride #quick .emptySlot{min-width:0;flex:1;padding:0 2px}
+  #ride #quick button{background:#0b1c25ed;border-color:#e4cc9b4d}
+  #ride:not([data-stage=loading],[data-stage=error],[data-stage=blocked],[data-stage=lost]) .errandNav{display:none}
+  #ride .errandNav{width:calc((100vw - var(--left) - var(--right)) / 6)}
+  #ride .errandNav button{min-width:0;width:100%;padding:0;font-size:.83rem;min-height:50px}
+  #ride .errandNav button svg{display:none}
+  #ride button.errandSkip{top:calc(var(--top) + 59px);left:var(--left)}
+  #ride[data-stage=homeward] .errandAnchor{left:auto;right:var(--right);transform:none}
+}
+@media(max-height:540px) and (orientation:landscape){
+  #ride:not(.inField) #quick{top:auto;left:var(--left);bottom:var(--bottom);right:calc(55vw + var(--right) + 10px);
+    display:grid;grid-template-columns:repeat(3,1fr)}
+  #ride:not(.inField) #quick button{width:100%}
+  #ride .errandSkip{left:calc(var(--left) + 79px)}
+  #rideBook .folioNav{padding-block:0;gap:0}
+  #rideBook .folioNav button{min-height:44px;padding-block:.23rem;gap:.2rem}
+  #rideBook .mapStop{gap:.48rem}
+  #rideBook .scroll:has(.landMap){padding-block:.55rem}
+  #rideBook .landMap{grid-template-columns:minmax(0,min(43%,max(136px,100cqh))) minmax(0,1fr)}
+  #rideBook .where{display:none}
+}
+@media(max-width:655px) and (min-height:501px),(max-width:509px){
+  #rideBook .landMap{grid-template-columns:1fr}
+  #rideBook .mapPlate{width:min(100%,max(145px,100cqh - 12.25rem));justify-self:center}
+  #rideBook .mapStop{gap:.49rem}
+}
+@media(max-width:390px){
+  #ride .errandPocket{gap:.35rem;padding-inline:.45rem;flex-wrap:nowrap;font-size:.85rem}
+  #ride .errandPocket>svg:first-child{display:none}
+}
+
+/* Move the portrait camera's image below the toolbar for conversations.
+   Field projection stays untouched, including the horse and road pins. */
+@media (orientation:portrait) and (max-width:680px){
+  body:has(#ride:is([data-stage=mara],[data-stage=offer],[data-stage=choice],[data-stage=result],[data-stage=home])) :is(#scene,#alderCanvas,#mapCanvas){
+    translate:0 calc(var(--top) + 56px);
+  }
+}
+
+/* Keep decisions in view even on a short landscape screen. */
+.rideStall,.rideStall>div,.rideQuotes{display:grid;gap:.84rem;align-content:start}
+.rideStall>div>button{justify-self:start}
+.rideStall .mapDeal h3>.itemLabel{white-space:normal}
+#rideBook .errandMenu{background:none;box-shadow:none;padding:0;border:0;align-self:center;width:min(100%,32rem)}
+#rideBook .errandMenu h2{font-size:1.72rem}
+#rideBook .errandMenu .heroBtn{min-height:50px;padding:.55rem .96rem}
+#rideBook .errandMenu .currentLesson{background:#aa904024}
+#rideBook .errandAnswers{width:100%}
+#rideBook .errandAnswers button{font-size:.98rem}
+#rideBook .errandAnswers button:hover{border-color:var(--brass)}
+#rideBook .subTabs:has(button:only-child),#rideBook .folioNav:has(button:only-child){display:none}
+#rideBook .folioNav:has(button:only-child)+.folioBody{grid-column:1/-1;grid-row:2}
+#rideBook .folioNav button,#rideBook .subTabs button,#rideBook .packTools button{min-width:44px;min-height:44px}
+#rideBook .packTools{flex-wrap:wrap}
+#rideBook .packTools>div{min-width:0}
+#rideBook .packTools>div:last-child{margin-left:auto}
+#rideBook .mapPlate{align-self:center}
+#rideBook .packItem .earmarked{line-height:1.1}
+#rideBook .scroll .locationTitle{column-gap:.4rem}
+#rideBook .supplies.icons{grid-template-columns:repeat(auto-fit,minmax(20%,1fr))}
+#rideBook .packLayout{gap:.76rem}
+#rideBook .packItem{gap:.45rem}
+#rideBook .scroll{gap:.82rem}
+#rideBook .scroll:has(.landMap){padding-block:.64rem}
+#rideBook .scroll:has(.landMap) .landMap{flex:auto}
+@media(max-width:655px) and (min-height:501px),(max-width:509px){
+  #rideBook .mapPlate{width:min(100%,max(126px,100cqh - 13.8rem))}
+  #rideBook .mapStop{align-self:start;gap:.4rem}
+  #rideBook .mapStop button{min-height:44px;padding-block:.41rem}
+}
+@media(max-height:540px) and (orientation:landscape){
+  #ride .errandPocket{gap:.46rem;flex-wrap:nowrap;padding:.25rem .43rem}
+  #ride .errandPocket>svg:first-child{display:none}
+  #rideBook .errandMenu{gap:.44rem;width:100%}
+  #rideBook .errandMenu h2{font-size:1.32rem}
+  #rideBook .errandMenu .heroBtn{font-size:.94rem;padding:.34rem .62rem;min-height:44px}
+  #rideBook .errandMenu p{display:none}
+  #rideBook .scroll{padding:.5rem .74rem;gap:.5rem}
+  #rideBook .scroll:has(.landMap){padding:.4rem .7rem}
+  #rideBook .mapStop{gap:.34rem}
+  #rideBook .mapStop button{padding:.38rem .64rem;min-height:44px}
+  #rideBook .landMap{grid-template-columns:minmax(8rem,min(39%,100cqh)) minmax(0,1fr);gap:1rem}
+  #rideBook .mapDeal{padding:.5rem .62rem;gap:.34rem}
+  #rideBook .rideQuotes{gap:.65rem}
+  #rideBook .locationTitle h3{font-size:1.22rem}
+  #rideBook .supplies.icons{grid-template-columns:repeat(3,1fr)}
+  #rideBook .packLayout{gap:.6rem}
+  #rideBook .packItem{position:static}
+  #rideBook .packItem .packLead>.itemIcon{width:2rem;height:2rem}
+}
+@media(max-height:480px) and (min-width:530px){
+  .rideStall{grid-template-columns:1fr 1fr;gap:1.05rem}
+  .rideStall>div,.rideStall .errandAnswers{gap:.44rem}
+  #rideBook .rideStall .errandAnswers button{min-height:44px;padding:.38rem .58rem}
+  .rideStall>div>button{justify-self:stretch}
+  #rideBook .coinUnit{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .rideStall .mapQuotes dd{font-size:.88rem}
+  .rideStall p{font-size:.92rem}
+}
+@media(max-height:590px) and (orientation:portrait){
+  #rideBook .scroll:has(.rideStall){padding:.46rem .6rem}
+  .rideStall p,.rideStall .locationTitle span{font-size:.9rem}
+  .rideStall,.rideStall>div,.rideStall .errandAnswers{gap:.46rem}
+  #rideBook .rideStall .errandAnswers button{min-height:44px;padding:.46rem .6rem}
+  .rideStall .mapDeal{padding:.62rem .72rem;gap:.4rem}
+}
+@media(max-height:410px) and (orientation:landscape){
+  #rideBook .scroll{gap:.33rem;padding-block:.38rem}
+  #rideBook .errandMenu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.46rem}
+  #rideBook .errandMenu h2,#rideBook .errandMenu .errandFooter{grid-column:1/-1}
+  #rideBook .errandMenu .heroBtn{padding:.25rem .34rem;gap:.35rem}
+  #rideBook .errandMenu .heroBtn>svg:last-child{display:none}
+  #rideBook .mapStop{gap:3px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #rideBook .mapHere,#rideBook .rideRoute{grid-column:1/-1}
+  #rideBook .rideRoute{gap:.54rem}
+  #rideBook .mapStop>button{padding:.23rem .32rem;flex-direction:column;justify-content:center;gap:.06rem;font-size:.85rem}
+  #rideBook .mapStop>button :is(small,b){margin:0;font-size:.8rem}
+  #rideBook .mapStop>button svg{display:none}
+  #rideBook .scroll .mapDeal h3{font-size:1.08rem;gap:.4rem}
+  #rideBook .rideQuotes{grid-template-columns:repeat(auto-fit,minmax(min(100%,15.6rem),1fr))}
+  #rideBook .mapQuotes dd{font-size:.87rem}
+}
+@media(max-height:355px) and (orientation:landscape){
+  #rideBook .scroll:has(.landMap){padding:.18rem .72rem}
+  .rideStall>div,.rideStall .errandAnswers{gap:.22rem}
+  .rideStall p{font-size:.84rem}
+  .rideStall .locationTitle span{display:none}
+  #rideBook .rideStall .mapDeal{padding:.3rem .5rem}
+  #rideBook .rideStall>div>button{padding-block:.32rem}
+  #rideBook .mapStop{font-size:.88rem}
+  #rideBook .landMap{grid-template-columns:minmax(0,min(38%,100cqh)) minmax(0,1fr)}
+  #rideBook .folioStatus{min-height:44px}
+  #rideBook .folioStatus button{min-height:44px}
+}

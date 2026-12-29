@@ -428,8 +428,12 @@ function moveHerd(actor,state) {
   if(horse){actor.group.userData.hooves=contacts;holdReins(actor,state,rider);}
   if(kind==='horse'||kind==='boar')weathering(actor,state);
   if(kind==='dog') {
+    const listening=action==='listen'||action==='gate';
+    const bow=transition(actor,'bow',action==='bow',dt,.28);
+    const ears=transition(actor,'ears',listening,dt,.3);
+    const gate=transition(actor,'gate',action==='gate',dt,.21);
     const sniff=transition(actor,'sniff',action==='sniff',dt,.31);
-    const seat=transition(actor,'seat',action==='sit',dt,.338);
+    const seat=transition(actor,'seat',action==='sit'||listening,dt,.338);
     const bark=transition(actor,'bark',action==='bark',dt,.176);
     const wag=lerp(Math.sin(t*8.642),Math.sin(t*15.5),bark);
     b.tail.rotation.set(lerp(.321+.159*Math.sin(t*8),.688,seat),.79*wag,0);
@@ -442,15 +446,41 @@ function moveHerd(actor,state) {
     b.head.rotation.y=lerp(b.head.rotation.y,.489*Math.sin(t*3.264),sniff);
     b.neck.position.z+=.104*sniff;
     b.neck.rotation.x=lerp(b.neck.rotation.x,-.17-.11*Math.sin(t*13),bark);
+    if(bow>0) {
+      // Play bow. Keep the hind paws planted and reach forward with
+      // both front paws as the shoulders drop.
+      const pitch=.53*bow,c=Math.cos(pitch),s=Math.sin(pitch);
+      b.root.position.y-=.112*bow;
+      b.root.rotation.x=pitch;
+      b.head.rotation.x-=.7*bow;
+      b.tail.rotation.y=lerp(b.tail.rotation.y,1.04*Math.sin(t*16),bow);
+      for(const leg of legs){
+        const z=leg.z*c+(leg.y-data.origin)*s;
+        const y=b.root.position.y+(leg.y-data.origin)*c-leg.z*s;
+        solveLeg(leg,leg.h+(leg.front?.27*bow:0)-z,y-leg.f,0);
+        leg.hip.rotation.x-=pitch;
+      }
+    }
     if(seat>0) {
       b.root.position.y=lerp(b.root.position.y,.347,seat);
-      b.root.rotation.x=-.705*seat;
+      b.root.rotation.x=lerp(b.root.rotation.x,-.705,seat);
       b.neck.rotation.x=lerp(b.neck.rotation.x,.52,seat);
       b.head.rotation.x=lerp(b.head.rotation.x,.175,seat);
       for(const leg of legs) {
         leg.hip.rotation.x=lerp(leg.hip.rotation.x,leg.front?.50:1.398,seat);
         leg.knee.rotation.x=lerp(leg.knee.rotation.x,leg.front?0:-1.913,seat);
         leg.foot.rotation.x=lerp(leg.foot.rotation.x,leg.front?.205:1.220,seat);
+      }
+    }
+    if(ears>0){
+      b.head.rotation.x-=.43*ears;
+      b.head.rotation.z=lerp(b.head.rotation.z,-.51+.87*gate,ears);
+      b.jaw.rotation.x=lerp(b.jaw.rotation.x,.24*(1-gate),ears);
+      for(const side of [-1,1]){
+        const ear=b['ear'+side];
+        const perk=side===1?ears:gate;
+        ear.rotation.z=lerp(ear.rotation.z,side*(perk*.99-.54),ears);
+        ear.rotation.x=lerp(ear.rotation.x,-.41,ears);
       }
     }
   }

@@ -11,7 +11,7 @@ import { chambers } from './chambers.js';
 import { hearthRoom } from './hearth.js';
 import { atmosphereDetails } from './air.js';
 
-function cutaway(base,focus) {
+export function cutaway(base,focus) {
   const material=base.clone();
   material.customProgramCacheKey=()=> 'exile-cutaway-v1';
   material.onBeforeCompile=shader=>{

@@ -229,7 +229,7 @@ test('Mid-action restore and uninterrupted play reach identical worlds. Invalid 
   assert.equal(JSON.stringify(other),JSON.stringify(w));
 });
 
-test('a returning cart cannot spread word of lending to a distant mill',()=>{
+test('a returning cart cannot spread word of sharing to a distant mill',()=>{
   for(const arrived of [true,false]){
     const {w,p}=game('hearth',3);
     w.residents.oda.grants.push('p1');
@@ -245,7 +245,8 @@ test('a returning cart cannot spread word of lending to a distant mill',()=>{
     assert.equal(w.caravan.recalled,!arrived);
     const heard=response(w,p,'nell');
     if(arrived){
-      assert.match(heard.word,/lending/);
+      assert.match(heard.word,/The other houses are sharing too/);
+      assert.doesNotMatch(heard.word,/lend|loan/);
       assert.ok(heard.margin>waiting.margin);
     }else assert.deepEqual(heard,waiting);
     assert.deepEqual(response(w,p,'ren'),uninvolved);

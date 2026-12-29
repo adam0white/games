@@ -26,21 +26,24 @@ const stamp=day=>'Year '+(Math.floor((day-1)/16)+1)+' · Day '+day;
 function incoming(w,p,c){
   if(!c.trip||c.trip.hire?.bell||c.trip.forage||c.count<=0||!c.key||arrivalTick(c.trip)<=w.tick)return;
   const site=c.trip.to;
+  // A kitchen hire is a public dispatch. An ordinary trader's arrival
+  // belongs on the receiving stall's board, even if we carry the same goods.
+  const close=siteAt(p)===site;
+  if(!close&&!c.trip.hire)return;
   const name=wayfarer(w.seed,c.trade).name;
   const item=good(c.key);
   const load=p.tradeSlip;
-  const rival=load&&!load.finished&&!load.split&&load.to===site&&load.key===c.key;
-  const close=siteAt(p)===site;
+  const rival=close&&load&&!load.finished&&!load.split&&load.to===site&&load.key===c.key;
   const when=arrivalTime(w,c.trip);
   const headline=name+(c.trip.late?' is waiting at ':' is bound for ')+place(site);
   const change=rival?'Your buyer may lower the bid.':close?'Check the local bid before selling.':'';
-  if(rival||c.trip.hire||close)return {
+  return {
     weight:rival?94:c.trip.hire?74:40,when:when?(c.trip.late?'Delayed until ':'Due ')+when:'Journey paused',title:headline,
     text:c.trip.late?(c.trip.hire?'The kitchen can collect its '+c.count+' '+item+' at the door.':
       (c.count+' '+item+' still unsold. '+change).trim()):
       c.trip.hire?name+' is bringing '+c.count+' '+item+' for the kitchen.':
       (c.count+' '+item+' on board. '+change).trim(),
-    target:rival?panel('prices','Check bid'):destination(site),
+    target:rival?panel('market','Local stall'):destination(site),
   };
 }
 
@@ -87,9 +90,8 @@ export function outlook(w,p){
   }
   else if(local?.until)add(51,'At '+place(here),local.title,local.line,panel('market','Local stall'));
   if(load&&load.to!==here){
-    const trade=shifts(w,load.to,load.key);
-    if(trade?.until)add(91,'At '+place(load.to)+(trade.when?' · '+trade.when:''),trade.title,
-      trade.warning?trade.reason:trade.line,panel('prices','Check bid'));
+    add(69,'Day '+(load.notedDay??load.day)+' bid',place(load.to)+' · '+good(load.key),
+      'You noted '+load.estimate+' crowns for '+load.amount+'. Check the new bid on arrival.',panel('prices','View load'));
   }
   const bell=bellNews(w,p);
   if(bell)add(w.marshBell.phase===3?81:52,'Reed Marsh',bell.title,bell.text,here==='marsh'?camp:destination('marsh'));

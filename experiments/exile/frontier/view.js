@@ -2,12 +2,14 @@ import * as T from '../../kitchen/vendor/r187/three.module.js';
 import { atlas } from './atlas.js';
 import { unityView } from './unity/display.js';
 import { lensPass } from './lens.js';
+import { cameraDistance, limitZoom } from './camera-motion.js';
 import { travellerModel, featureKeys } from './faces.js';
 import { bellAppearance } from './marsh-bell.js';
 import { millPower } from './millrace.js';
 import { challengeStage } from './challenge-stage.js';
 import { person, animal, setGear, animate, dispose, prop } from './art/index.js';
 import { motion } from './art/rig.js';
+import { feeding } from './art/feeding.js';
 import { faceListener } from './art/pose.js';
 import { waters, sloop } from './art/waters.js';
 import { atSea, seaBlocked, seaFloor, ISLANDS, SLOOP_SEATS, tideLevel } from './tidewater.js';
@@ -18,7 +20,8 @@ import { seaPeople } from './story/straits.js';
 import { habitats } from './art/habitats.js';
 import { fauna } from './art/fauna.js';
 import { effects } from './art/effects.js';
-import { interior } from './art/interior.js';
+import { interior, cutaway } from './art/interior.js';
+import { paint } from './art/forms.js';
 import { plan } from './interior.js';
 import { activeStations } from './vaults.js';
 import { carrierSpot, marker, wayfarer, workshopAsleep } from './wayfarers.js';
@@ -30,9 +33,10 @@ import { needle } from './art/needle.js';
 import { jays } from './art/jays.js';
 import { seasons } from './art/seasons.js';
 import { wilderness } from './wild.js';
-import { hallAt, OFFSETS, BUILDINGS, activeBuildings, PLACES, DECK, BRIDGE_LENGTH, bearing, blocked, distance, deltaAngle, floorAt, ground, bank, present, waterLevel, inFootprint, clamp, geography } from './valley.js';
+import { hallAt, OFFSETS, BUILDINGS, activeBuildings, PLACES, DECK, BRIDGE_LENGTH, bearing, blocked, distance, deltaAngle, floorAt, ground, bank, present, waterLevel, inFootprint, clamp, ramp, geography } from './valley.js';
 import { busy, peaceful, players, HZ } from './mechanics.js';
 import { odaLamb } from './combat.js';
+import { fallen, presentFoe } from './aftermath.js';
 import { residentSpot, caravanAt } from './economy.js';
 import { hand, carriesShield, armorOf, equipped } from './progress.js';
 
@@ -41,7 +45,7 @@ const stationPose=duty=>duty?.action==='sleep'?'doze':duty?.action;
 const actionOf=(w,p)=>{
   if(!p.health)return 'fall';
   if(busy(w,p))return p.motion==='sight'?'gather':p.motion;
-  if(p.sailing)return 'sit';
+  if(p.sailing||p.motion==='warm')return 'sit';
   if(p.swimming)return 'swim';
   if(p.mounted)return 'ride';
   if(p.block)return 'block';
@@ -157,6 +161,8 @@ function inShot(camera,focus,point,radius){
 }
 function settlements(scene,seed){
   const buildings=new Map();
+  const target=new T.Vector3(),section=cutaway(paint,target),restore=new Map();
+  let span=0;
   const fires=[],banners=[];
   for(const b of BUILDINGS){
     const y=b.kind==='bridge'?DECK:ground(b.x,b.z,seed);
@@ -165,6 +171,10 @@ function settlements(scene,seed){
   }
   let nearest=null;
   function update(w,p,time,quality,opening,reduced,dt){
+    // Recheck every frame, including turns in place and camera changes.
+    for(const [mesh,material] of restore)mesh.material=material;
+    restore.clear();span=0;
+    target.y=p.y+.32;
     nearest=null;let min=11;
     for(const q of fires){
       const d=distance(p,q);
@@ -217,7 +227,24 @@ function settlements(scene,seed){
       if(flag?.visible&&inShot(camera,focus,flag.position,.68))flag.visible=false;
     }
   }
-  return {update,clearBanners,dispose(){for(const b of buildings.values())dispose(b);}};
+  function reveal(b,focus,candidate){
+    // The indoor shader opens a wedge with half-width .574 + .71*depth.
+    // Extend it past the traveller until the whole footprint fits inside
+    // the wedge, leaving the foundation and its shadow instead of roof slivers.
+    const reach=2.5*Math.hypot(b.width,b.depth);
+    if(reach>span){
+      span=reach;
+      const t=span/distance(focus,candidate);
+      target.x=focus.x+(focus.x-candidate.x)*t;
+      target.z=focus.z+(focus.z-candidate.z)*t;
+    }
+    buildings.get(b.id)?.traverse(o=>{
+      if(!o.isMesh)return;
+      restore.set(o,o.material);
+      o.material=section;
+    });
+  }
+  return {update,reveal,clearBanners,dispose(){section.dispose();for(const b of buildings.values())dispose(b);}};
 }
 // A level shoulder camera can look through the higher rail at a bend.
 // Take the steeper downhill grade on either side of the traveller, with
@@ -229,25 +256,82 @@ function descentAngle(p,yaw){
   const ahead=needleFloor(p.x+dx,p.z+dz,h),behind=needleFloor(p.x-dx,p.z-dz,h);
   return Math.atan(Math.max(0,h-ahead,behind-h));
 }
+// At shoulder height a level view stretches to the horizon. Looking
+// down, let the view widen to include the path around the traveller.
+export function trailDistance(mounted,portrait,pitch,zoom){
+  return ((mounted?6.4:4.82)+3.9*ramp(.42,1.23,pitch))*(portrait?1.33:1)*zoom;
+}
+const trunkRadius=q=>.39*q.scale+.21;
+const trunkAt=(q,point)=>point.y<q.y+8.3*q.scale&&distance(q,point)<trunkRadius(q);
+const insideTree=(w,point)=>geography(w.seed).near(point.x,point.z,2).some(q=>
+  q.kind==='wood'&&!(w.regrow[q.key]>w.tick)&&trunkAt(q,point));
+// A trunk alongside the horse can enter the foliage cutaway without
+// blocking the rider. Pass it on the rider's side, keeping the full arm.
+export function treeShift(w,p,yaw,trail,side,previous,dt){
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  const trees=side&&trail>0?geography(w.seed).near(p.x,p.z,trail+8):[];
+  let shift=0;
+  for(const n of trees){
+    if(n.kind!=='wood'||w.regrow[n.key]>w.tick)continue;
+    const x=n.x-p.x,z=n.z-p.z,across=x*c+z*s,back=z*c-x*s;
+    const gap=Math.abs(across),sign=Math.sign(across);
+    if(gap<.65||back< -7||back>trail+1)continue;
+    // Match the sightline shader's radius and shoulder weight at the
+    // trunk's depth. Leave space for the bark and broken branches.
+    const u=1-clamp(back/trail,0,1);
+    const edge=(gap-(1.431-.563*u)-.52*n.scale)/(1-.71*u);
+    const near=ramp(-7,0,back)*ramp(-1,0,trail-back)*ramp(.65,1.1,gap);
+    const need=near*clamp(sign*side-edge,0,sign*side+1.1);
+    if(need>Math.abs(shift))shift=sign*need;
+  }
+  // A fast turn can take the trunk across the entire frame at once.
+  const step=3.6*Math.min(dt,.05);
+  return previous+clamp(shift-previous,-step,step);
+}
 // Pull the lens in along the view ray. Trees stay planted during harvesting.
-function clearance(w,focus,candidate){
+export function clearance(w,focus,candidate,traveller,reveal,reach=0){
+  // The candidate is over the shoulder. Retract toward the body so
+  // the side offset shrinks with distance, keeping the traveller in frame.
+  // Use this same origin for the collision test and the camera lerp.
+  if(traveller){focus.x=traveller.x;focus.z=traveller.z;}
   const dx=candidate.x-focus.x,dy=candidate.y-focus.y,dz=candidate.z-focus.z;
   const length=Math.hypot(dx,dy,dz);
+  const steep=traveller&&dy>length*.55;
   const nearby=activeBuildings(w).filter(b=>present(w,b)&&!b.passable&&distance(b,focus)<length+13);
-  const trees=geography(w.seed).near(focus.x,focus.z,length+3).filter(q=>q.kind==='wood'&&!(w.regrow[q.key]>w.tick));
+  // Use the cutaway when turning past a tree already inside the orbit.
+  // A lens approaching a trunk from either side still stops short of it.
+  const trees=geography(w.seed).near(focus.x,focus.z,length+3).filter(q=>{
+    if(q.kind!=='wood'||w.regrow[q.key]>w.tick)return false;
+    if(!traveller||trunkAt(q,candidate))return true;
+    const d=distance(q,focus);
+    return !steep&&d>2.4&&d>reach;
+  });
   const steps=Math.ceil(length/.29);
   for(let i=2;i<=steps;i++){
     const u=i/steps;
     const x=focus.x+dx*u,y=focus.y+dy*u,z=focus.z+dz*u;
     if(floorAt(w,x,z)+.26>y||needleOccludes(x,y,z))return Math.max(.08,(i-1)/steps);
-    for(const b of nearby){
-      if(inFootprint(x,z,b,.33)&&y<ground(b.x,b.z,w.seed)+b.height+.18)return Math.max(.08,(i-1)/steps);
+    for(let j=nearby.length-1;j>=0;j--){
+      const b=nearby[j];
+      if(!inFootprint(x,z,b,.33)||y>=ground(b.x,b.z,w.seed)+b.height+.18)continue;
+      if(!reveal)return Math.max(.08,(i-1)/steps);
+      reveal(b,focus,candidate);
+      nearby.splice(j,1);
     }
     for(const tree of trees){
       const d2=(tree.x-x)**2+(tree.z-z)**2;
       const localY=(y-tree.y)/tree.scale;
-      const collision=localY>1.87&&localY<7.5?2.67:.39;
-      if(localY<8.3&&d2<(collision*tree.scale+.21)**2)return Math.max(.08,(i-1)/steps);
+      // The foliage shader parts branches in front of the player. A
+      // crown can span the entire road at saddle height. Keep the trunk.
+      const collision=!traveller&&localY>1.87&&localY<7.5?2.67:.39;
+      const radius=collision*tree.scale+.21;
+      if(localY>=8.3||d2>=radius*radius)continue;
+      if(!traveller)return Math.max(.08,(i-1)/steps);
+      // Use the near intersection with the trunk. Rounding back to a
+      // sample would jitter as the zoom changes the sample spacing.
+      const run=dx*dx+dz*dz,tx=tree.x-focus.x,tz=tree.z-focus.z;
+      const edge=Math.sqrt(Math.max(0,radius*radius*run-(tx*dz-tz*dx)**2));
+      return Math.max(.08,(tx*dx+tz*dz-edge)/Math.max(run,.001)-.01/length);
     }
   }
   return 1;
@@ -287,6 +371,7 @@ export function makeView(canvas,seed,{quality='full',map=false,engine='three'}={
   canvas.addEventListener('webglcontextrestored',restore);
   return {
     get talking(){return live?.talking??false;},
+    get dog(){return live?.dog;},
     get unity(){return live?.unity;},
     get engine(){return live?.unity?.active?'unity':'three';},
     capture(callback){if(live?.unity?.active)live.unity.capture(callback);else callback(canvas);},
@@ -349,6 +434,7 @@ function buildView(canvas,seed,quality,attributes,engine){
   const ready=new Set();
   let glass=null;
   let width=0,height=0,ratio=0,lens=1,bowPull=0,meleePan=0,descent=0,worldTime=0,clock=0,snapped=false;
+  let lastMode='',arm=0,slide=0;
   let speaker=null,speechTime=0,talking=false;
   const utterance={line:null,start:0,time:0};
   function resize(quality,scale,portraitDetail){
@@ -406,7 +492,7 @@ function buildView(canvas,seed,quality,attributes,engine){
       const seat=hull.userData.crew.indexOf(p.id);
       hull.localToWorld(hero.position.set(...(SLOOP_SEATS[seat]||SLOOP_SEATS[0])));
       hero.quaternion.copy(hull.quaternion);
-      hero.userData.onDeck=true;
+      hero.userData.onDeck=true;hero.userData.meal=null;
       animate(hero,{ground:w,time:worldTime,dt,speed:0,action:!p.health?'fall':seat===0?'helm':'deck',
          turn:w.ships[p.aboard].turn,heel:hull.rotation.z,drawn:false,sailing:true,reduced:opts.reduced,health:p.health,wetness:p.wetness});
       return hero;
@@ -415,26 +501,45 @@ function buildView(canvas,seed,quality,attributes,engine){
       hero.rotation.set(0,normalYaw(p.yaw),0);hero.userData.onDeck=false;hero.userData.new=true;
     }
     const turning=local&&opts.portrait;
-    const orientation=normalYaw(p.yaw)+(turning?opts.angle||0:0);
-    pose(hero,p,actorHeight(w,p),orientation,dt,turning||!snapped);
+    const lesson=local&&Number.isFinite(opts.feeding);
     const motion=actionOf(w,p);
-    const phase=clamp((w.tick-p.since)/(p.health>0?p.until-p.since||1:18),0,1);
-    animate(hero,{ground:w,time:worldTime,dt,speed:p.speed,action:motion,phase,mounted:p.mounted,reduced:opts.reduced,
+    const elapsed=lesson?opts.feeding*HZ:w.tick-p.since;
+    const phase=clamp(elapsed/(p.health>0?p.until-p.since||1:18),0,1);
+    let meal=null;
+    if(motion==='feed'){
+      const prior=hero.userData.meal;
+      const start=prior&&prior.since===p.since?prior.facing:actors.get('horse'+p.id)?.userData.facing;
+      meal=feeding(p,phase,lesson,opts.reduced,start);
+    }
+    hero.userData.meal=meal;
+    const still=meal&&opts.reduced;
+    const time=still?0:lesson?worldTime+opts.feeding:worldTime;
+    const orientation=normalYaw(meal?.yaw??p.yaw)+(turning?opts.angle||0:0);
+    pose(hero,p,actorHeight(w,p),orientation,dt,turning||lesson||still||!snapped);
+    const step=still?undefined:dt;
+    animate(hero,{ground:w,time,dt:step,speed:p.speed,action:motion,phase:meal?.t??phase,mounted:p.mounted,reduced:opts.reduced,
       fitting:turning?(opts.detail?'head':'body'):null,
-      drawn:p.block||!!p.attack||!!p.duel||!!(local&&opts.aim),combo:p.combo,contactPhase:p.contactPhase,
+      drawn:!meal&&(p.block||!!p.attack||!!p.duel||!!(local&&opts.aim)),combo:p.combo,contactPhase:p.contactPhase,
       health:p.health,stamina:p.stamina,warmth:p.warmth,wetness:p.wetness,sailing:p.sailing,nibble:p.work?.nibble<=w.tick,aiming:!!(local&&opts.aim)});
     if(!p.mounted&&!p.swimming){
       shadows.add(hero);
-      if(local&&motion==='idle')shadows.boots(hero,unity?.active);
+      if(local&&(motion==='idle'||meal))shadows.boots(hero,unity?.active);
     }
     if(distance(p.horse,opts.origin)<50){
       const mount=subject('horse'+p.id,()=>animal('horse',{seed:p.id}));
+      // Stay facing the grain until the horse next travels. A dismounted
+      // horse has no saved yaw to return to when the action ends.
+      if(meal)mount.userData.facing=meal.horse;
+      else if(p.mounted||p.horseDue||distance(mount.position,p.horse)>.1)mount.userData.facing=undefined;
       if(p.mounted){mount.position.copy(hero.position);mount.rotation.y=hero.rotation.y;}
-      else pose(mount,p.horse,Math.max(floorAt(w,p.horse.x,p.horse.z),waterLevel(w)-.97),
-        p.horse.yaw==null?2.16:normalYaw(p.horse.yaw),dt);
-      animate(mount,{ground:w,time:worldTime,dt,speed:p.mounted?p.speed:p.horseDue?p.horse.speed||0:0,
+      else {
+        const yaw=normalYaw(mount.userData.facing??p.horse.yaw??Math.PI-2.16);
+        pose(mount,p.horse,Math.max(floorAt(w,p.horse.x,p.horse.z),waterLevel(w)-.97),yaw,dt,lesson||still);
+      }
+      animate(mount,{ground:w,time,dt:step,action:meal?.action,
+        speed:p.mounted?p.speed:p.horseDue?p.horse.speed||0:meal?.pace||0,
         mounted:p.mounted,rider:p.mounted?hero:null,reduced:opts.reduced});
-      if(mount.userData.hooves&&opts.hoof)opts.hoof(w,opts.origin,mount.position,opts.yaw,mount.userData.hooves);
+      if(!meal&&mount.userData.hooves&&opts.hoof)opts.hoof(w,opts.origin,mount.position,opts.yaw,mount.userData.hooves);
       shadows.add(mount,2.1,3.66);
     }
     if(p.sailing){
@@ -508,14 +613,13 @@ function buildView(canvas,seed,quality,attributes,engine){
       shadows.resident(npc,d,w,unity?.active);
     }
     for(const e of w.enemies){
-      if(distance(p,e)>55||!e.health&&w.tick>e.until+HZ*1.6)continue;
-      if(gone(w,e.id))continue;
+      if(distance(p,e)>55||!presentFoe(w,e))continue;
       const obj=subject(e.id,()=>e.kind==='wolf'?animal('wolf',{seed:e.id}):person({seed:e.id,role:e.kind,quality:opts.quality}),e.kind==='wolf'?e.id:e.id+opts.model);
       pose(obj,e,floorAt(w,e.x,e.z),normalYaw(e.yaw),dt);
       const motion=actionOf(w,e),duty=motion==='idle'?onDuty(w,e.id):null;
       const action=stationPose(duty)??motion;
-      const phase=clamp((w.tick-e.since)/(e.until-e.since||1),0,1);
-      animate(obj,{action,reduced:opts.reduced,speed:e.speed,drawn:action!=='doze'&&action!=='sit'&&duty?.task!=='rise',phase,contactPhase:e.contactPhase,time:worldTime,dt,
+      const phase=e.health?clamp((w.tick-e.since)/(e.until-e.since||1),0,1):fallen(w,e,opts.reduced);
+      animate(obj,{action,reduced:opts.reduced,speed:e.speed,drawn:action!=='doze'&&action!=='sit'&&duty?.task!=='rise',phase,contactPhase:e.contactPhase,time:e.health?worldTime:e.since/HZ+phase,dt,
         returning:!!e.returning,paired:!!e.paired,brand:!!e.brand,block:!!e.block});shadows.add(obj);
     }
     if(hall)return;
@@ -527,7 +631,9 @@ function buildView(canvas,seed,quality,attributes,engine){
       animate(obj,{time:worldTime,dt,reduced:opts.reduced,speed:a.speed,action:a.speed?(a.speed>4?'run':'walk'):greet?'nuzzle':'graze',sheared:a.sheared>w.day});
       shadows.add(obj,1.35,2.2);
     }
-    if(w.caravan.arrived||gone(w,'drover'))return;
+    // The practice valley waits at dawn until the rider reaches Oda.
+    // The departing wagon would stand over her stall for that entire ride.
+    if(opts.practice||w.caravan.arrived||gone(w,'drover'))return;
     const caravan=caravanAt(w);
     if(distance(caravan,p)<75){
       const cart=subject('caravan',()=>prop('cart',{seed:'auger',freight:true}));
@@ -536,7 +642,9 @@ function buildView(canvas,seed,quality,attributes,engine){
       const x=caravan.x+2.85*Math.sin(cart.rotation.y),z=caravan.z+2.85*Math.cos(cart.rotation.y);
       const grade=clamp(Math.atan2(floorAt(w,x,z)-y,2.85),-.48,.48);
       const driver=onDuty(w,'drover');
+      const talk=speaker==='caravan';
       animate(cart,{time:worldTime,dt,reduced:opts.reduced,grade,speed:caravan.speed,
+        dialogue:talk,voiceTime:speechTime,utterance:talk?utterance:null,
         travel:caravan.travel,action:stationPose(driver),checking:driver?.task==='lash'});
       shadows.add(cart,2.8,4.4);
       shadows.add(cart.userData.hoofprint,1.72,3.16);
@@ -549,6 +657,7 @@ function buildView(canvas,seed,quality,attributes,engine){
       if(unity)ratio=0;
     }
     const dt=clamp(options.dt??.016,0,.105),opts={quality,look:'river',yaw:p.yaw,pitch:.24,zoom:1,mode:'follow',scale:1,...options,origin:p};
+    if(opts.wagon)opts.speaker='caravan';
     const sparse=opts.quality==='light';
     opts.model=opts.quality==='high'?'|high':'';
     resize(opts.quality,opts.scale,opts.portraitDetail);
@@ -584,10 +693,14 @@ function buildView(canvas,seed,quality,attributes,engine){
       if(clock-obj.userData.seen>24){dispose(obj);actors.delete(key);}
     }
     const portrait=width<height;
+    const mealShot=hero.userData.meal?.lesson;
     const selfie=opts.portrait,conversation=opts.speaker&&ready.has(opts.speaker)?actors.get(opts.speaker):null;
     // Match the reading pane's breakpoints. Narrow portrait phones leave
     // the top 28% clear. On wider screens the speaker sits beside the text.
-    talking=!!(conversation&&motion(conversation)?.voice?.active);
+    // The drover sits inside the rig. Keep the horse and wheels on world
+    // time while the drover speaks, even when reading pauses solo play.
+    const driver=conversation&&opts.wagon?motion(conversation)?.driver:null;
+    talking=!!(conversation&&motion(driver||conversation)?.voice?.active);
     const close=conversation&&opts.talkFrame==='close';
     const stacked=width<=height&&width<=680;
     const mediumPhone=conversation&&stacked&&!close;
@@ -602,17 +715,27 @@ function buildView(canvas,seed,quality,attributes,engine){
     const talkDistance=close?stature*(stacked?2.363:Math.max(1.43,.427*pane)):
       stacked?2.38:Math.max(2.25,.604*pane);
     const overhead=!conversation&&opts.mode==='high',eyes=!conversation&&opts.mode==='eyes';
-    let yaw=close?-conversation.rotation.y+.127:conversation?bearing(p,conversation.position)+.12:selfie?p.yaw+Math.PI+.22:opts.yaw;
+    const usingSight=p.motion==='sight'&&busy(w,p)&&!conversation&&!selfie&&p.health>0&&!hall;
+    const travel=!mealShot&&!conversation&&!selfie&&!opts.intro&&!eyes&&!usingSight;
+    const moving=travel&&snapped&&lastMode===opts.mode;
+    lastMode=travel?opts.mode:'';
+    let yaw=driver?-conversation.rotation.y+.51:close?-conversation.rotation.y+.127:conversation?bearing(p,conversation.position)+.12:selfie?p.yaw+Math.PI+.22:opts.yaw;
     let pitch=close?.031:conversation?.055:overhead?.96:selfie?.07:portrait&&opts.intro?.29:opts.pitch;
-    const following=opts.mode==='follow'&&!conversation&&!selfie&&!opts.intro&&!opts.aim;
-    const angle=following?descentAngle(hp,yaw):0;
-    descent=following&&snapped&&!opts.reduced?descent+(angle-descent)*ease(10,dt):angle;
-    // Preserve deliberate looks up or straight down and the aiming axis.
-    if(descent>.001)pitch+=descent*clamp(1-Math.abs(pitch-.17),0,1);
     // Guarding and strafing share the aim input. Keep both flanks in view.
     // Bow users with reduced motion keep the sight at their chosen zoom.
     const canZoom=!opts.reduced&&!conversation&&!selfie&&!overhead&&!sea&&!p.swimming&&p.health>0;
     const aiming=canZoom&&!!opts.aim&&!peaceful(w)&&hand(p).kind==='bow';
+    const following=!mealShot&&opts.mode==='follow'&&!conversation&&!selfie&&!opts.intro&&!aiming;
+    // Frame both people on the final approach without steering the horse.
+    // Look over the other shoulder for Oda, left of the caravan horse.
+    const approach=following&&p.mounted&&opts.approach&&!opts.reduced?
+      (1-ramp(5,15,distance(hp,opts.approach)))*Math.max(0,Math.cos(bearing(hp,opts.approach)-yaw)):0;
+    const left=opts.approach?.id==='oda';
+    yaw+=(left?.42:-.42)*approach;
+    const angle=following?descentAngle(hp,yaw):0;
+    descent=following&&snapped&&!opts.reduced?descent+(angle-descent)*ease(10,dt):angle;
+    // Preserve deliberate looks up or straight down and the aiming axis.
+    if(descent>.001)pitch+=descent*clamp(1-Math.abs(pitch-.17),0,1);
     bowPull=canZoom&&snapped?bowPull+(Number(aiming)-bowPull)*ease(14,dt):Number(aiming);
     // Swing the camera beside the two fighters at arm’s reach. Facing,
     // movement and the guard arc still use the traveller’s actual bearing.
@@ -625,28 +748,53 @@ function buildView(canvas,seed,quality,attributes,engine){
       yaw-=meleePan*(compact?.49:portrait?.42:.22);
       pitch+=meleePan*Math.max(0,(compact?.27:portrait?.45:.32)-pitch);
     }
-    const normal=(hall&&!sea?3.81:p.mounted?6.4:4.82)*(portrait?1.33:1)*opts.zoom;
+    const lookDown=following&&!hall&&!p.swimming&&!opts.practice;
+    // A flick can cross the whole orbit in one frame. Leave normal drags,
+    // aim and the authoritative direction of travel alone.
+    if(moving&&!aiming&&!opts.locked&&!opts.practice&&!opts.reduced){
+      const turn=Math.min(.24,dt*8),previous=-camera.rotation.y;
+      const delta=deltaAngle(previous,yaw);
+      if(Math.abs(delta)>turn)yaw=previous+Math.sign(delta)*turn;
+      pitch=clamp(pitch,-camera.rotation.x-turn,-camera.rotation.x+turn);
+    }
+    const zoom=limitZoom(opts.zoom,portrait);
+    const normal=hall&&!sea?3.81*(portrait?1.33:1)*zoom:
+      trailDistance(p.mounted,portrait,lookDown?pitch:0,zoom);
     const shoulder=normal+Math.min(0,(portrait?4.28:3.14)-normal)*bowPull;
-    const targetDist=conversation?talkDistance:overhead?afloat?27:15:eyes?.035:selfie?portraitDistance:afloat?(portrait?15.4:11.8)*opts.zoom:shoulder;
+    // Only the practice epilogue cuts to the side. Use the room above
+    // the card on a phone or to its left on a wide screen.
+    if(mealShot){yaw=.127;pitch=.254;}
+    const desired=mealShot?6.2:conversation?talkDistance:overhead?afloat?27:15:eyes?.035:selfie?portraitDistance:afloat?(portrait?15.4:11.8)*zoom:shoulder;
+    const previous=arm*lens;
+    const targetDist=arm=moving?cameraDistance(arm,desired,dt):desired;
     const trail=targetDist*Math.cos(pitch);
     const body=p.mounted?1.01:p.swimming&&!p.sailing?.52:0;
     const center=eyes?1.66:selfie?portraitHeight:overhead?.2:afloat?1.64:1.39;
-    const side=portrait?.63:hall&&!sea?1.18:.95;
+    const side=(portrait?.63:hall&&!sea?1.18:.95)*(left?1-2*approach:1);
     const offset=eyes||overhead&&afloat?0:afloat?(portrait?1.17:1.56):selfie?0:opts.intro?(portrait?-.23:-1.35):side+(.62-side)*bowPull;
-    focus.set(hp.x+offset*Math.cos(yaw),hp.y+center+body,hp.z+offset*Math.sin(yaw));
+    // Give the arrival shot priority once it crosses to Oda's shoulder.
+    slide=following&&p.mounted&&!sea&&!hall&&!usingSight?treeShift(w,hp,yaw,trail,approach>=.5?0:offset,slide,dt):0;
+    focus.set(hp.x+(offset-slide)*Math.cos(yaw),hp.y+center+body,hp.z+(offset-slide)*Math.sin(yaw));
     if(p.swimming&&!p.sailing)focus.y=waterLevel(w)+.52;
+    if(mealShot)focus.set(hp.x-1.21,hp.y+.96,hp.z-.22);
     if(conversation){
       focus.copy(conversation.position);
-      const eye=(close||mediumPhone)&&conversation.getObjectByName('socket');
+      const eye=(driver||close||mediumPhone)&&(driver||conversation).getObjectByName('socket');
       // A fixed chest height cut the hair off taller speakers on phones.
       // Leave headroom for a crown and space below for hands and tools.
-      if(eye)focus.y=eye.getWorldPosition(temp).y-(mediumPhone?.336:stacked?0:.154)*stature;
+      if(driver&&eye){
+        eye.getWorldPosition(focus);
+        focus.y-=stacked?.19:.278;
+      }else if(eye)focus.y=eye.getWorldPosition(temp).y-(mediumPhone?.336:stacked?0:.154)*stature;
       // A resting resident can stand to talk before the next shift starts.
       else focus.y+=motion(conversation)?.last==='sit'?1.18:1.42;
     }
     candidate.set(focus.x-trail*Math.sin(yaw),focus.y+targetDist*Math.sin(pitch),focus.z+trail*Math.cos(yaw));
-    let limit=eyes?1:sea?coastClearance(w,focus,candidate):hall?1:clearance(w,focus,candidate);
-    if(close&&limit<.82){
+    const highTrail=overhead&&!selfie&&!mealShot&&!opts.intro;
+    const reveal=highTrail||following&&(!p.mounted||!opts.practice);
+    let limit=eyes?1:sea?coastClearance(w,focus,candidate):hall?1:
+      clearance(w,focus,candidate,following||highTrail?hp:null,reveal?buildings.reveal:null,moving?previous*Math.cos(pitch):0);
+    if((close||driver)&&limit<.82){
       // Try the other shoulder before moving the camera into the face.
       const initial=yaw;
       for(const turn of [-.34,.38,-.74,.69]){
@@ -657,26 +805,43 @@ function buildView(canvas,seed,quality,attributes,engine){
         if(limit>=.82)break;
       }
     }
-    lens=limit<lens||!snapped||selfie||conversation?limit:lens+(limit-lens)*ease(5,dt);
+    // A solid obstacle must stop the camera immediately. As it clears,
+    // the combined zoom and recovery travel at the same bounded rate.
+    lens=moving&&previous<targetDist*limit?
+      Math.min(limit,cameraDistance(previous,Math.max(targetDist,desired)*limit,dt)/targetDist):limit;
     camera.position.lerpVectors(focus,candidate,lens);
+    // A clear destination can still put an intermediate frame inside
+    // a trunk when springing back from a wall or a low angle.
+    if(!hall&&(following||highTrail)){
+      while(limit-lens>.001&&insideTree(w,camera.position)){
+        // Cross only the obstructing trunk, never jump to full extension.
+        lens=Math.min(limit,lens+.12/targetDist);
+        camera.position.lerpVectors(focus,candidate,lens);
+      }
+    }
     camera.position.y=Math.max(camera.position.y,sea?tideLevel(w)+.28:hall?-Infinity:waterLevel(w)+.26,floorAt(w,camera.position.x,camera.position.z)+.23);
     if(conversation){
-      faceListener(conversation,camera.position);
+      faceListener(driver||conversation,camera.position);
       if(!hall)buildings.clearBanners(camera.position,focus);
     }
-    const usingSight=p.motion==='sight'&&busy(w,p)&&!conversation&&!selfie&&p.health>0&&!hall;
-    const aperture=close?Math.tan(19*Math.PI/180):mediumPhone?Math.tan(32*Math.PI/180)*stature:0;
+    camera.userData.surveying=usingSight;
+    const freeWidth=stacked?1:width<=840||height<=570?.40:clamp(.96-520/width,.45,.58);
+    const aperture=mealShot?Math.max(2.54,2.91*height/(width*freeWidth))/targetDist:close?Math.tan(19*Math.PI/180):mediumPhone?Math.tan(32*Math.PI/180)*stature:0;
     const goalFov=aperture?360/Math.PI*Math.atan(aperture/Math.max(.61,lens)):
       usingSight?33:aiming?(portrait?50:42):conversation?42:selfie?38:portrait?63:overhead?49:57;
     const focal=selfie&&!inspect?(stacked?.59:height<=450?.744:.804):Number.isFinite(opts.focal)?clamp(opts.focal,1,2.8):1;
     if(Math.abs(camera.fov-goalFov)>.03||camera.zoom!==focal){
       camera.zoom=focal;
-      camera.fov+=(goalFov-camera.fov)*(snapped&&!opts.reduced&&!conversation&&!usingSight?ease(12,dt):1);
+      camera.fov+=(goalFov-camera.fov)*(snapped&&!opts.reduced&&!conversation&&!usingSight&&!mealShot?ease(12,dt):1);
       camera.updateProjectionMatrix();
     }
     // Shift the frustum so the actor stays undistorted beside the words.
-    if(conversation)camera.setViewOffset(width,height,width*shift,stacked?height*(close?.346:.294):0,width,height);
+    if(mealShot)camera.setViewOffset(width,height,width*(1-freeWidth)/2,stacked?124:0,width,height);
+    else if(conversation)camera.setViewOffset(width,height,width*shift,stacked?height*(close?.346:.294):0,width,height);
     else if(selfie)camera.setViewOffset(width,height,stacked?0:-width*.265,stacked?height*.34:0,width,height);
+    // Project the saddle to its usual spot while the lens passes a tree.
+    // Retraction scales both the slide and the distance by the same factor.
+    else if(slide)camera.setViewOffset(width,height,.5*height*camera.projectionMatrix.elements[5]*slide/targetDist,0,width,height);
     else if(camera.view?.enabled)camera.clearViewOffset();
     camera.rotation.set(-pitch,yaw*-1,0,'YXZ');
     camera.userData.speakerDistance=close?targetDist*lens:0;
@@ -761,5 +926,5 @@ function buildView(canvas,seed,quality,attributes,engine){
     for(const system of [ports,seaSky,seaShadows,year,birds,pass,trails,visitors,course,fx,outsideShadows,buildings,wild,land,sky,indoorFx,indoorShadows])system?.dispose();
     glass?.dispose();renderer?.dispose();unity?.dispose();
   }
-  return {frame,project,get talking(){return talking;},dispose:empty,get renderer(){return renderer;},get unity(){return unity;},camera,actors,reset(){snapped=false;lens=1;speaker=null;utterance.line=null;}};
+  return {frame,project,get dog(){return hall?null:visitors.dog;},get talking(){return talking;},dispose:empty,get renderer(){return renderer;},get unity(){return unity;},camera,actors,reset(){snapped=false;lens=1;speaker=null;utterance.line=null;}};
 }

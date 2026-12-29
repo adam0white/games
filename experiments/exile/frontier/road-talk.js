@@ -1,3 +1,4 @@
+import { timeLeft } from './driver.js';
 import { button as btn, esc, symbol } from './icons.js';
 import { PLACES } from './valley.js';
 import { GUILDS } from './guilds.js';
@@ -88,7 +89,7 @@ const collecting={
   tam:'My apprentice can judge a hot rivet by the colour. He still can’t tell when a trout is done.',
   sefa:'The watch asked for barley. Someone put a little drawing of a loaf beside each name.',
   varric:'I need iron for the gate. Yesterday I had to lift the whole thing to let a hen through.',
-  oda:'I’ve a dozen good shearers and one pot of salve would do us all.',
+  oda:'I’ve a dozen good shearers and one pot of medicine would do us all.',
   ren:'Wool for the splints. A hard edge can keep a patient awake all night.',
 };
 export function passingTalk({w,panel,room},who,close){
@@ -106,7 +107,7 @@ export function passingTalk({w,panel,room},who,close){
     'Give me a moment. I still have the walk home.';
   panel.mood='attentive';
   return '<div class="dialogTop"><div class="kicker">'+esc(who.name+' · '+who.role)+'</div>'+
-    symbol('close','x','End conversation')+'</div>'+heading(q.label||'On the road')+line(words)+
+    (panel.passing?timeLeft(panel):'')+symbol('close','x','End conversation')+'</div>'+heading(q.label||'On the road')+line(words)+
     hint('For work or deliveries, wait at '+place+' until '+who.name+' gets back.'+(room?' Time passes online.':''))+leave;
 }
 export function roadTalk({w,p,panel,room}){

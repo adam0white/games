@@ -1,0 +1,15 @@
+.rideSkills{display:grid;gap:1rem;width:min(100%,35rem);align-self:center}
+.rideSkills .planHead>span{display:flex}
+.rideSkills .studyRow{--badge:0px;--count:2}
+.rideSkills .studyCard{position:static}
+.rideSkills .studyNode{justify-content:center;text-align:center}
+.rideSkills .planActions .already{margin:0;padding:0;border:0;color:var(--cool)}
+@media(max-height:500px) and (orientation:landscape){
+  #rideBook[data-page=skills] .scroll{padding-block:.38rem}
+  .rideSkills{width:100%;grid-template-columns:1fr 1fr;align-items:center;gap:.54rem 1rem}
+  .rideSkills .studyCard{grid-column:2;grid-row:1/3;padding:.62rem}
+  .rideSkills .studyCard h2{font-size:1.18rem;margin:0 0 .22rem}
+  .rideSkills .studyCard p{line-height:1.24;font-size:.9rem}
+  .rideSkills .planActions{margin-top:.42rem}
+  .rideSkills .planActions button{font-size:.88rem;padding:.4rem}
+}

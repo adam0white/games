@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, addPlayer, tick, command, restore } from '../experiments/exile/frontier/simulation.js';
-import { bearing, distance, depth, blocked, GRAIN_CART, PLACES } from '../experiments/exile/frontier/valley.js';
+import { bearing, distance, depth, blocked, floorAt, GRAIN_CART, PLACES } from '../experiments/exile/frontier/valley.js';
 import { spawnFoe } from '../experiments/exile/frontier/combat.js';
 import { canThrow, warning } from '../experiments/exile/frontier/defence.js';
 import { makeGear } from '../experiments/exile/frontier/progress.js';
@@ -57,6 +57,50 @@ test('A declared pair of swings lands twice, a timed parry interrupts it, wrong 
     else assert.ok(p.health<hp);
   }
   assert.equal(stand.p.health,back.p.health);
+});
+test('The captain’s first swing distinguishes low reserves, a paid block, a parry and a missed guard',()=>{
+  for(const [skills,age,stamina,outcome] of [
+    [[],17,5,'low'],[[],17,80,'block'],[['parry','draw','veteran'],17,12,'block'],
+    [[],3,5,'parry'],[[],4,5,'low'],[['parry'],6,5,'parry'],[['parry'],7,5,'low'],[[],17,5,'away'],
+  ]){
+    const {w,p,e}=faceOff(),impact=e.attack.at;
+    p.skills.push(...skills);
+    const yaw=outcome==='away'?Math.PI:0;
+    run(w,impact-age-1-w.tick);
+    p.stamina=stamina;p.yaw=yaw;
+    const input={block:true,yaw};
+    run(w,age,input);
+    assert.equal(w.tick,impact-1);
+    assert.equal(impact-p.guardSince,age);
+    assert.ok(p.block);
+    const cue=warning(w,p);
+    assert.equal(cue.lowStamina,outcome==='low');
+    assert.equal(cue.covered,outcome==='block'||outcome==='parry');
+    const reserve=p.stamina;
+    run(w,1,input);
+    assert.equal(p.health===100,cue.covered);
+    assert.equal(p.stamina===0,cue.lowStamina);
+    assert.equal(p.counterUntil>w.tick,outcome==='parry');
+    if(outcome==='block'){
+      const spent=skills.includes('veteran')?10.12:20.7;
+      assert.ok(Math.abs(p.stamina-(reserve+.1-spent))<1e-9);
+    }
+  }
+});
+test('A bow draw gives a release time. Only a flying arrow can give a guard cost at contact',()=>{
+  const {w,p,e}=faceOff();
+  e.kind='archer';e.attack.damage=10;
+  p.block=true;p.stamina=5;p.guardSince=0;
+  assert.equal(warning(w,p).lowStamina,false);
+  w.enemies=[];
+  w.shots.push({hostile:true,owner:e.id,x:p.x,z:p.z-4.3,y:floorAt(w,p.x,p.z)+1,
+    damage:10,yaw:Math.PI,dx:0,dy:0,dz:.8,until:10});
+  const cue=warning(w,p);
+  assert.equal(cue.title,'Arrow');
+  assert.ok(cue.lowStamina&&!cue.covered);
+  run(w,cue.at-w.tick,{block:true,yaw:0});
+  assert.ok(p.health<100);
+  assert.equal(p.stamina,0);
 });
 test('Captains expose their flank while guarding. Axes break guard from the front',()=>{
   const taken=[];

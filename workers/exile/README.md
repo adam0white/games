@@ -115,9 +115,11 @@ Use **Household files → Export file** to move a solo game. Treat it as private
 It contains the world, initial appearance and the sequence of changes to movement
 and actions. It contains no private HF run, room ticket or raw keystrokes.
 The receiving [worker](../../experiments/exile/hf/solo.js) checks the file, replays the decisions,
-compares the result and commits only after the import completes. A cancelled or
-different replay leaves the destination alone. Replaying long games can take
-time. Limits for file transfers are 16 MiB, 600,000 rows and 2,000 game days.
+compares the result and commits only after the import completes. It can
+rebuild a broken checksum or damaged display records from the replay.
+The review lists the proposed repairs and the last verified tick. A cancelled
+review, a different balance or a different market leaves the destination alone.
+Replaying long games can take time. Limits for file transfers are 16 MiB, 600,000 rows and 2,000 game days.
 The browser's trusted save can continue beyond them.
 
 Revision 10 replay compares journal entries, signals and recovery events,
@@ -149,6 +151,8 @@ Reproduce the two measurements with `check-household.mjs` and
 If compression fails, another save can retry at the same tick. [Section tests](../../scripts/exile-sections.test.mjs) cover the failure and recovery.
 
 ## Cached pages
+
+The 2.1 client checks the worker’s replay support before sending a slot number. A 2.0.1 worker cannot record a purchase total or advance the new horse route. On a stale reply, reload the page. The new worker can open the earlier game. Older action histories retain their original route and start tracking costs only on the first new purchase.
 
 The [builder](../../scripts/exile-bundle.mjs) includes each HF file’s
 content hash in its import URL. Both the display and solo worker must
@@ -268,7 +272,7 @@ address in each process.
 ```sh
 for engine in chromium webkit firefox
 do
-  for check in desktop household sections rider atlas-art
+  for check in desktop household sections rider atlas-art actions seen-prices repeat-order panel-focus
   do
     PLAYWRIGHT=$PWD/lab node workers/exile/check-"$check".mjs "$engine" http://127.0.0.1:4564
   done
@@ -288,6 +292,37 @@ done
 PLAYWRIGHT=$PWD/lab node workers/exile/check-transfer.mjs http://127.0.0.1:4564
 ```
 
+### Tutorial, stalls and the road
+
+The following browser checks use disposable contexts. Run them in sequence.
+For the last two checks use the local Worker. Its assets and socket route must
+share an origin. Never point the fixtures at a live household.
+
+```sh
+export PLAYWRIGHT=$PWD/lab
+site=http://127.0.0.1:4564
+for check in tutorial ride-signals price-edges item-art reference import-recovery work-return paused-work skill-limit
+do
+  node "workers/exile/check-$check.mjs" chromium "$site"
+done
+for check in ride ride-book crossing horse make-here sparring driver aftermath
+do
+  node "workers/exile/check-$check.mjs" chromium "$site" unity keyboard
+  node "workers/exile/check-$check.mjs" webkit "$site" map touch
+done
+node workers/exile/check-driver-party.mjs "$site" unity
+node workers/exile/check-party-prices.mjs chromium "$site"
+```
+
+The [tutorial check](check-tutorial.mjs) fills all three slots before practice.
+The [driver check](check-driver-party.mjs) puts two travellers beside the
+same wagon. The second player has to accept a changed price. The
+[notebook check](check-party-prices.mjs) rejoins a seat by invitation.
+See [combat checks](../../experiments/exile/FEEL.md#local-checks) for input,
+health, drops and interrupted guards.
+
+### Household checks
+
 The reentry check requires the local Worker above. It hides the tab while the
 new or returning seat waits for admission. It also backgrounds a real socket
 before the browser emits `open`. It checks that the unfinished connection
@@ -302,10 +337,19 @@ clearance against the skinned mesh while riding, guarding, striking and rolling.
 
 Each fresh desktop context must open in third person, move the actor, cycle through
 the other two cameras, return to third person, make an opening decision and
-recover it after reload. The transfer control buys a load at Greywood, downloads
-the save, rejects a damaged copy in a second engine and admits the original.
+recover it after reload. The transfer control buys four barley at Greywood and
+downloads the save. A second engine rejects a truncated file, offers recovery
+for a stale checksum and admits the original after the player cancels recovery.
 It repeats in both directions between Chromium and WebKit and checks the
 inventory, market, story and course. A WebKit run does not certify iPhone Safari.
+
+The actions check cycles nearby choices without spending anything. The price
+checks cover copying a posted board, reading a visible local quote, replacing
+old prices and keeping new households separate. Repeat-order checks a second
+press without moving the pointer. Panel-focus walks to Bell Ferry, copies its
+prices, walks back and checks both changed and accepted loads. The
+[map and replay checks](../../scripts/exile-trade-map.test.mjs) also export
+and replay a first purchase carrying a dated bid.
 
 The ordinary party browser check intercepts the two test guests’ optional Lab requests.
 On loopback it uses the kit’s local test switch. It decodes the gzip bodies and requires
@@ -360,6 +404,9 @@ PLAYWRIGHT=$PWD/lab node workers/exile/check-browser.mjs https://pocketpicnic.pa
 Compare status with the uploaded version and the page revision. Verify two-way settlement and
 reload through the rendered UI. Keep the destructive restart and capacity fixtures local. On a
 first-deploy failure remove the Exile API route to halt new connections while preserving room
-storage and the local game. On a later code regression restore the recorded compatible Worker
-version and verify status, room entry and the page again. Keep the original namespace and
+storage and the local game. On a later code regression restore a compatible Worker and verify status,
+room entry and the page again. For the 2.1 transition keep the 2.1 simulation
+and solo worker when reverting a screen. A 2.0.1 authority can leave an
+unfinished horse route or stale purchase totals in a newer save. If the
+authority itself regresses, patch forward from the compatible version. Keep the original namespace and
 migration. Never delete the class or its saved worlds to revert code.

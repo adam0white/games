@@ -156,7 +156,7 @@ export function books(w,c,r,time){
     if(method==='bread')send('body.received','bread',{receipt:{type:'consumed',actionReceipt:'rescue:'+person,received:{food:.72}}});
     if(method==='salve'&&r.bruise)send('body.received','salve',{receipt:{type:'treated',injuryId:'refuge',quality:.92,actionReceipt:'rescue:'+person}});
     const helped=method==='bread'?'A traveller shared bread before we left.':
-      method==='salve'?'A traveller brought salve and helped me out.':'A traveller showed me the way out.';
+      method==='salve'?'A traveller brought medicine and helped me out.':'A traveller showed me the way out.';
     send('observation.received','rescue',{percepts:[
       witness('rescue:'+person,time,'rescue','saw',.85,helped),
     ]});

@@ -1,11 +1,13 @@
+@import url("./goods-picker.css");
 /* The clock, name and balance stay fixed as the player moves between sections. */
 .itemLabel{display:inline;white-space:nowrap;font-variant-numeric:tabular-nums}
 .itemIcon{display:inline-block!important;width:1.34em;height:1.34em;margin:0 .2em 0 0;vertical-align:-.31em;filter:drop-shadow(0 .06em .06em #0004)}
 button .itemLabel{white-space:normal}
+.speech .itemIcon,.cycleText .itemIcon,.itemLabel .itemIcon{width:1.16em;height:1.16em;vertical-align:-.22em;margin-right:.13em}
 .who b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .who small{margin-left:auto}
 .who span{white-space:nowrap;color:var(--gold);font-size:.84rem}
-#panel[data-layout=folio]{
+:is(#panel,#rideBook)[data-layout=folio]{
   --deep:#0c1b24;--nav:#132832;--paper:#172f37;--cool:#99d4bf;--soft:#bed2cd;--rim:#d8c39138;
   --pad:clamp(16px,2.25vw,32px);
   display:grid;grid-template-columns:11.2rem minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
@@ -52,10 +54,11 @@ button .itemLabel{white-space:normal}
 .subTabs button{min-height:3.65rem;border:none;border-radius:0;border-bottom:2px solid transparent;padding:.72rem .18rem .55rem;font-size:.98rem;color:var(--muted)}
 .subTabs button.hasLetter svg{display:block;color:var(--gold)}
 .subTabs button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
-.folioBody button:focus-visible,.folioNav button:focus-visible{outline-offset:-2px}
+.folioBody button:not(.mainBtn):focus-visible,.folioNav button:focus-visible{outline-offset:-2px}
 .where{gap:.45rem;padding:.8rem var(--pad);color:var(--muted);border-top:1px solid var(--rim);font-size:.9rem;background:#06141a2b}
 .where>span:nth-of-type(2){margin-left:auto}
 .where svg{color:var(--cool)}
+.where [data-do=finishWork]{margin-left:auto;font-size:.9rem;padding:.38rem .72rem;min-height:44px}
 .clockLive,.tipLive{color:var(--cool);margin-left:auto;font-size:.92rem}
 .vista{isolation:isolate;position:relative;min-height:9.78rem;display:flex;align-items:center;padding:1.24rem 1.55rem;border:1px solid #e6c79054;background:#142931;overflow:hidden;border-radius:5px;color:#fff2d8}
 .vista .panorama{width:71%;height:100%;position:absolute;right:0;top:0;z-index:-2}
@@ -87,7 +90,7 @@ details.gameFile{color:var(--muted);font-size:.9rem}
 #panel[data-page=pause] .scroll{gap:.75rem;padding-bottom:.99rem}
 #panel[data-page=pause] .scroll:has(.tipLive){gap:.5rem}
 @media(max-width:1000px),(max-height:660px){
-  #panel[data-layout=folio]{grid-template-columns:9.5rem minmax(0,1fr)}
+  :is(#panel,#rideBook)[data-layout=folio]{grid-template-columns:9.5rem minmax(0,1fr)}
   .folioNav button{padding-left:.92rem;gap:.45rem}
   .folioStatus{padding:.38rem .85rem;gap:1rem}
   .folioStatus>img{margin-right:-.36rem}
@@ -108,7 +111,7 @@ details.gameFile{color:var(--muted);font-size:.9rem}
   .todayTools button.mainBtn{padding-inline:.64rem}
 }
 @media(max-width:720px){
-  #panel[data-layout=folio]{
+  :is(#panel,#rideBook)[data-layout=folio]{
     --pad:1rem;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
     width:min(100% - 14px,100% - env(safe-area-inset-left) - env(safe-area-inset-right) - 12px);
     height:min(100% - 16px,100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
@@ -193,6 +196,8 @@ details.gameFile{color:var(--muted);font-size:.9rem}
 .locationTitle h3{font-size:1.55rem;margin:0}
 .request{padding:.83rem 1rem;background:#829c8621;border-left:2px solid var(--cool)}
 .request button{flex-shrink:0}
+.request strong>span{display:inline-block}
+.locationTitle .orderDone{font-size:.86rem;color:#d0e2be}
 .request small{margin-top:.18rem}
 .request button:disabled{opacity:.91;color:var(--soft);border-color:transparent;background:none}
 .marketNews summary,.receipt summary{cursor:pointer}
@@ -207,13 +212,40 @@ details.gameFile{color:var(--muted);font-size:.9rem}
 .stockFilters{display:flex;gap:.28rem;border-block:1px solid var(--rim);padding:.34rem 0}
 .stockFilters button{flex:auto;border-color:transparent;font-size:.92rem;min-height:41px;padding:.56rem .22rem;background:none;color:var(--soft)}
 .stockFilters button[aria-pressed=true]{background:#eece831a;color:var(--gold);border-color:var(--rim)}
-.stall{border-collapse:collapse;border-spacing:0;width:100%;font-variant-numeric:tabular-nums;text-align:center}
+.row.localQuote{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
+.row.unknownQuote{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.unknownQuote button{padding-inline:.6rem}
+.marketQuote:not(.localQuote)>div{flex:1 1 16rem}
+.quoteStock{color:var(--muted);font-size:.88rem;white-space:nowrap}
+.paidAverage{display:block;line-height:1.64rem;font-variant-numeric:tabular-nums}
+.seenAt{display:flex;align-items:center;gap:.3rem;white-space:nowrap;font-size:.85rem}
+.seenAt>span{overflow:hidden;text-overflow:ellipsis}
+.paidGap{color:var(--cool);font-weight:600;white-space:nowrap}
+.marketQuote .paidGap{margin-inline:.14rem}
+.compareLots{display:grid;grid-template-columns:1fr 1fr 1.65fr;gap:.37rem}
+.compareLots button{padding-inline:.24rem;min-width:0;line-height:1.2;font-variant-numeric:tabular-nums}
+.compareLots button:first-child{background:#25465b}
+.compareLots button:not(:first-child){background:#35746945;color:#cef1db}
+.compareLots button:enabled:hover{background:#305962}
+.stall{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums;text-align:center}
 .stall th{font-weight:500}
 .stall th,.stall td{padding:.28rem .38rem;border-bottom:1px solid var(--rim)}
-.stall thead th{color:var(--soft);font-size:.9rem;padding-block:.55rem}
+.stall thead th{color:var(--soft);font-size:.9rem;padding-block:0;line-height:1.38rem;white-space:nowrap;border-bottom:none}
 .stall th:first-child{text-align:left;padding-left:0}
 .stall button{width:100%;min-height:42px;padding:.34rem .56rem}
 .stall button.sell{background:#35746945;color:#cef1db}
+/* Keep the next tap over the same order when the first comparison appears. */
+.stall:not(:has(.paidCue)) thead th{transform:translateY(.6rem)}
+.stall .paidKey td{padding:0;height:1.2rem;color:var(--cool);font-size:.8rem;line-height:1.16}
+.stall button:is(.buy,.sell){min-height:max(44px,2.84rem);min-width:44px;white-space:nowrap;padding-inline:.18rem}
+.stall button:has(.paidCue){position:relative}
+.stall button:has(.paidCue)>span{transform:translateY(-.48rem)}
+.paidCue{
+  position:absolute;inset:auto 0 .19rem;line-height:1.13;font-size:.81rem;
+  font-weight:600;color:var(--gold);container-type:inline-size
+}
+.paidCue::first-letter{text-transform:uppercase}
+@container(width < 5.35rem){.paidCue span{display:none}}
 .stall .compare{padding-inline:0 .12rem;justify-content:flex-start;border:none;background:none;color:inherit}
 .stall .compare .itemIcon{width:1.8rem;height:1.8rem;margin-right:.64rem;vertical-align:middle}
 .stall .compare>svg{margin-left:auto;color:var(--muted);opacity:.7}
@@ -223,15 +255,17 @@ details.gameFile{color:var(--muted);font-size:.9rem}
 .stall td:nth-last-child(-n+2){width:18%}
 .stall button:disabled{opacity:.52;border-color:transparent;background:none}
 #panel[data-page=market] .scroll{gap:.67rem}
-.stall thead{position:sticky;top:-1.3rem;background:var(--paper);z-index:1;box-shadow:0 1px var(--rim)}
-@media(max-width:840px),(max-height:570px){.stall thead{top:-1rem}}
-@media(max-height:705px){.stall thead{top:-.77rem}}
-@media(max-height:500px){.stall thead{top:-.7rem}}
-.comparePick select,.mapGood select,.mapPlace select{height:max(44px,2.65rem)}
-.comparePick select{flex:1;max-width:18rem}
+#panel[data-page=market] .scroll:has(.stall){padding-top:0;scroll-padding-top:3.3rem}
+#panel[data-page=market] .scroll:has(.stall)>:first-child{margin-top:clamp(.68rem,2.4vh,1.3rem)}
+.stall thead{position:sticky;top:0;background:var(--nav,#132832);z-index:2;box-shadow:0 1px var(--rim)}
+.stall .paidKey td{border-bottom:none}
+.stall tr:has(.reviewPrice){background:#d1b36421}
+.stall button.reviewPrice{outline:2px solid var(--gold);outline-offset:-2px}
+.comparePick :is(select,.goodsPick),.mapGood :is(select,.goodsPick),.mapPlace select{height:max(44px,2.65rem)}
+.comparePick :is(select,.goodsPick){flex:1;max-width:18rem}
 @media(max-width:410px){
   .comparePick label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
-  .comparePick select{padding-inline:.49rem}
+  .comparePick :is(select,.goodsPick){padding-inline:.49rem}
   .comparePick button{padding-inline:.65rem}
 }
 .tradeRun,.receipt{border-block-start:1px solid var(--rim);padding-top:1rem}
@@ -264,6 +298,10 @@ details.gameFile{color:var(--muted);font-size:.9rem}
 }
 @media(max-width:370px){
   .stall{font-size:.93rem}
+  .seenAt{font-size:.8rem}
+  .stall thead th{font-size:.8rem}
+  .stall th,.stall td{padding-inline:.1rem}
+  .stall button:is(.buy,.sell){padding-inline:0}
   .stall .itemLabel{font-size:.88rem}
   .stall button .itemIcon{width:1.08rem;height:1.08rem}
   .stall button{padding:.34rem .16rem}
@@ -301,8 +339,9 @@ details.gameFile{color:var(--muted);font-size:.9rem}
 #panel[data-page=pack] .scroll{gap:1.05rem;padding-top:.78rem}
 .packTools,.packTools>div{display:flex;gap:.25rem;align-items:center}
 .packTools{
-  justify-content:space-between;border-bottom:1px solid var(--rim);padding-bottom:.55rem
+  justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--rim);padding-bottom:.55rem
 }
+.packTools>div:last-child{margin-left:auto}
 .packTools button{
   border:1px solid transparent;min-height:44px;padding:.43rem .7rem;
   gap:.48rem;font-size:.94rem;color:var(--soft);background:transparent
@@ -318,23 +357,28 @@ details.gameFile{color:var(--muted);font-size:.9rem}
   background:#112630;position:relative;line-height:1.22;font-size:.92rem
 }
 .supplies button b{font-size:.82rem;color:var(--gold);font-variant-numeric:tabular-nums}
-.supplies .itemIcon{width:2.66rem;height:2.66rem;margin:0}
+.supplies button>.itemIcon{width:2.66rem;height:2.66rem;margin:0}
 .supplies.icons{grid-template-columns:repeat(4,minmax(0,1fr))}
 .supplies.icons button{flex-direction:column;justify-content:center;min-height:6.12rem;padding:.42rem .12rem .4rem}
 .supplies.icons span{font-size:.85rem}
 .supplies.icons small{display:none}
 .supplies.list{gap:.35rem}
 .supplies.list button{gap:.88rem;padding:.5rem .77rem;text-align:left;justify-content:flex-start}
-.supplies.list .itemIcon{width:2rem;height:2rem}
-.supplies.list button span{flex:1}
+.supplies.list button>.itemIcon{width:2rem;height:2rem}
+.supplies.list button>span{flex:1}
 .supplies.list small{display:block;color:var(--soft);font-weight:420;font-size:.86rem;margin-top:.18rem}
+.packLayout .supplies button.warmMeal{
+  grid-column:1/-1;flex-direction:row;justify-content:flex-start;text-align:left;
+  min-height:3rem;padding:.53rem .72rem;gap:.65rem;color:var(--gold);border-color:#d5b27099
+}
+.supplies .warmMeal small{display:block;font-size:.85rem;color:var(--soft);font-weight:420;margin-top:.15rem}
 .packItem{
   position:sticky;top:0;display:grid;gap:.85rem;padding:1.05rem;
   border:1px solid var(--rim);border-radius:6px;
   background:radial-gradient(ellipse at top left,#304445,#11252e 79%);line-height:1.4
 }
 .packLead{display:flex;align-items:center;gap:.8rem}
-.packLead .itemIcon{width:3.7rem;height:3.7rem;margin:0;flex:none}
+.packLead>.itemIcon{width:3.7rem;height:3.7rem;margin:0;flex:none}
 .packLead h3{margin:0;font:1.37rem var(--display);color:var(--gold)}
 .packLead h3 b{font:560 .94rem var(--sans)}
 .packItem p{margin:0}
@@ -357,14 +401,14 @@ details.gameFile{color:var(--muted);font-size:.9rem}
   .packTools button{padding:.4rem .5rem}
   .packItem{position:relative;grid-row:1;gap:.48rem;grid-template-columns:1fr auto;align-items:center}
   .packLead{gap:.56rem}
-  .packLead .itemIcon{width:2.56rem;height:2.56rem}
+  .packLead>.itemIcon{width:2.56rem;height:2.56rem}
   .packItem .small,.packItem .earmarked,.packItem .bid,.packItem .line{grid-column:1/-1}
   .packItem .small,.packItem .bid{line-height:1.25}
   .packLead h3{font-size:1.2rem}
   .packItem .line button{min-height:44px}
   .supplies.icons{grid-template-columns:repeat(auto-fill,minmax(min(21.5%,5.1rem),1fr));gap:.42rem}
   .supplies.icons button{min-height:5.72rem;font-size:.88rem;padding:.31rem .14rem;gap:.22rem}
-  .supplies.icons .itemIcon{width:2.2rem;height:2.2rem}
+  .supplies.icons button>.itemIcon{width:2.2rem;height:2.2rem}
   #panel[data-page=pack] .scroll{gap:.72rem;padding-top:.5rem}
   .packTools{padding-bottom:.48rem}
   .packTools>div:first-child{flex:auto}
@@ -379,12 +423,28 @@ details.gameFile{color:var(--muted);font-size:.9rem}
 @media(max-height:490px) and (orientation:landscape){
   .packLayout{gap:.64rem;grid-template-columns:minmax(0,1.3fr) minmax(12rem,1fr);align-items:start}
   .packItem{position:sticky;grid-column:2;grid-row:1;grid-template-columns:auto;gap:.56rem}
-  .packLead .itemIcon{width:2.5rem;height:2.5rem}
+  .packLead>.itemIcon{width:2.5rem;height:2.5rem}
   .packItem .line button{padding-inline:.55rem}
   #panel[data-page=pack] .scroll{gap:.61rem;padding-top:.32rem}
   .packTools{padding-bottom:.32rem}
   .supplies.icons{grid-template-columns:repeat(auto-fill,minmax(63px,1fr))}
   .supplies.icons button{min-height:70px;padding:.38rem .08rem}
+}
+
+/* Keep the selected item in reach while browsing the last rows of a full pack. */
+#panel[data-page=pack] .scroll:has(.packLayout){overflow:hidden;scrollbar-gutter:auto;padding-bottom:.52rem}
+#panel .packLayout{min-height:0;flex:1;grid-template-rows:minmax(0,1fr)}
+#panel .packLayout>[data-pane]{
+  min-height:0;max-height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;align-content:start
+}
+#panel .packLayout>[data-pane]:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#panel .packItem{position:relative;top:auto}
+#panel .supplies button[data-do=bakeLesson]{grid-column:1/-1;min-height:44px;flex-direction:row}
+@media(max-width:655px) and (orientation:portrait){
+  #panel .packLayout{grid-template-rows:minmax(0,45fr) minmax(0,55fr)}
+}
+@media(max-height:510px) and (orientation:landscape){
+  #panel[data-page=pack] .where:not(:has(button)){display:none}
 }
 
 /* Land map. A second layer carries funded bids, shop stock and trade routes. */
@@ -401,7 +461,7 @@ details.gameFile{color:var(--muted);font-size:.9rem}
 .mapTypes button[aria-pressed=true]{color:var(--gold);background:#2a464d;border-color:#bcaa7757}
 .mapGood{margin-right:auto}
 .mapGood .itemIcon{margin:0;font-size:1.25rem}
-.mapGood select{min-height:44px;max-width:14rem}
+.mapGood :is(select,.goodsPick){min-height:46px;max-width:14rem}
 .landMap{display:grid;grid-template-columns:minmax(0,min(57%,100cqh - 2.5rem)) minmax(0,1fr);align-items:start;gap:1.55rem}
 .mapPlate{position:sticky;top:0;min-width:0}
 .mapPlate #atlas{border:1px solid var(--rim);border-radius:3px;box-shadow:0 1px 7px #0818236b;cursor:pointer}
@@ -459,8 +519,8 @@ details.gameFile{color:var(--muted);font-size:.9rem}
   .mapTypes,.mapGood{flex:1}
   .mapGood{justify-content:start}
   .mapTypes button{flex:1;padding-inline:.54rem}
-  .mapGood select{width:auto;max-width:49vw;font-size:.91rem;padding:.4rem}
-  .mapGood:has(+.mapTypes) select{field-sizing:content;min-width:6.5rem}
+  .mapGood :is(select,.goodsPick){width:auto;max-width:49vw;font-size:.91rem;padding:.4rem}
+  .mapGood:has(+.mapTypes) :is(select,.goodsPick){field-sizing:content;min-width:6.5rem}
   .mapGood .itemIcon{font-size:1.06rem}
   .mapPlate{width:100%;max-width:min(406px,max(264px,100dvh - 35rem));margin:auto}
   #panel[data-page=map] .scroll:has(.landMap){gap:.56rem;padding-top:.38rem}
@@ -473,15 +533,15 @@ details.gameFile{color:var(--muted);font-size:.9rem}
   .mapQuotes dd{font-size:.88rem}
   .mapPlace select{font-size:1.16rem}
   .mapTypes button svg{display:none}
-  .mapGood select{max-width:10rem;font-size:.9rem}
+  .mapGood :is(select,.goodsPick){max-width:10rem;font-size:.9rem}
   .mapStop{gap:.54rem}
   .mapPlate{position:relative}
 }
 @media(max-width:365px){
   .mapSwitch .mapTypes button svg{display:none}
   .mapSwitch .mapTypes button{padding-inline:.56rem}
-  .mapGood select{max-width:50vw}
-  .mapGood:has(+.mapTypes) select{padding-inline:.23rem}
+  .mapGood :is(select,.goodsPick){max-width:50vw}
+  .mapGood:has(+.mapTypes) :is(select,.goodsPick){padding-inline:.23rem}
 }
 
 /* The first story carries the next decision. Receipts and old letters stay brief. */

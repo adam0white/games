@@ -31,7 +31,7 @@ import { populate, combatStep, requestDuel, rollAway, strike } from './combat.js
 import { aidTrial, propose, stepTrials, trialFlood } from './challenges.js';
 import { WORKS, GOODS, equip, gain, makeGear, study, knows, give } from './progress.js';
 import { reconcileSlip, listGear, freight, acceptTrade, advanceCaravan, cancelOffer, dawnMarkets, stepPosts, deal, fulfil, newCaravan, newMarkets, newResidents, offerTrade } from './economy.js';
-import { askResident, nearby, build, danger, recoverySeconds, farm, findCache, gather, journey, make, reel, repair, research, salvage, shear, storyChoice, tend, use, workStep } from './life.js';
+import { askResident, nearby, build, danger, recoverySeconds, farm, feedHorse, findCache, gather, journey, make, reel, repair, research, salvage, shear, storyChoice, tend, use, warm, warmMeal, warmSeat, workStep } from './life.js';
 
 export const REVISION=9;
 export const FULL_REVISION=10;
@@ -114,6 +114,7 @@ export function connect(w,id,online){
   if(p.online===online)return true;
   p.online=online;p.speed=0;p.block=false;p.invite=p.ready=null;p.sleepUntil=0;
   if(!online){
+    if(p.motion==='warm')p.motion='';
     if(p.aboard)castOff(w,p);
     if(p.duel&&w.players[p.duel])w.players[p.duel].duel='';
     p.duel='';p.work=p.attack=null;
@@ -236,13 +237,15 @@ function sleep(w,p,pending){
   if(pending){pending.night=night;return null;}
   return night.finish();
 }
+export const restFood=w=>w.difficulty==='hearth'?0:w.built.house?10:18;
 function wake(w,party){
   w.shots=[];w.fires=[];
   for(const e of w.enemies){e.attack=null;Object.assign(e,e.home);e.speed=0;e.until=0;}
   for(const q of party){
+    if(q.motion==='warm')q.motion='';
     q.stamina=100;q.warmth=100;q.wetness=0;q.ready=null;q.invite=null;
-    const hungry=w.difficulty!=='hearth';
-    if(hungry)q.hunger=Math.max(1,q.hunger-(w.built.house?10:18));
+    const cost=restFood(w);
+    if(cost)q.hunger=Math.max(1,q.hunger-cost);
     q.health=Math.min(100,q.health+26+w.built.house*12+w.built.clinic*8);
   }
   dawn(w);
@@ -291,6 +294,11 @@ function dispatch(w,p,a,pending){
   }
   if(a.kind==='duel'&&a.id==='leave')return requestDuel(w,p,a.id);
   if(busy(w,p))return fail('Finish your action first.');
+  if(a.warmMeal===true){
+    const quote=warmMeal(w,p);
+    if(!quote||!Object.entries(quote.action).every(([k,v])=>a[k]===v))
+      return fail('Check your warmth and spare supplies again.');
+  }
   if(a.kind==='passage')return cross(w,p,danger(w,p));
   if(a.kind==='contract'&&a.action==='release')return negotiate(w,p,a,false);
   if(a.kind==='dropSlip'){
@@ -304,7 +312,7 @@ function dispatch(w,p,a,pending){
   switch(a.kind){
     case 'enter':return enter(w,p,a.id);
     case 'leave':return leave(w,p);
-    case 'survey':return survey(w,p,a.id);
+    case 'survey':return survey(w,p,a.id,w.version===FULL_REVISION&&!a.measure);
     case 'station':return workStation(w,p,a.id,a.method);
     case 'strike':return strike(w,p,a);
     case 'roll':return rollAway(w,p,a);
@@ -332,7 +340,9 @@ function dispatch(w,p,a,pending){
       return result;
     }
     case 'gather':return gather(w,p,a.key);
+    case 'feed':return feedHorse(w,p,a.grain);
     case 'use':return use(w,p,a.key);
+    case 'warm':return warm(w,p,a.id);
     case 'shear':return shear(w,p,a.id);
     case 'cache':return findCache(w,p,a.id);
     case 'travel':return journey(w,p,a.id);
@@ -358,9 +368,12 @@ function dispatch(w,p,a,pending){
     case 'study':return transaction(w,p,'idea',study(p,a.id),'Talent learned.');
     case 'equip':return transaction(w,p,'equip',equip(p,a.id),'');
     case 'freight':return transaction(w,p,'cargo',freight(w,p,a),a.method==='rig'?'The wagon is moving.':'Loaded. Payment on arrival. If the ford closes, you get your goods back.');
-    case 'deal':{
-      const pending=p.tradeSlip&&!p.tradeSlip.finished;
-      const result=transaction(w,p,'coin',deal(w,p,site,a),'');
+    case 'order':case 'deal':{
+      const pending=p.tradeSlip&&!p.tradeSlip.finished,before=p.bag.coin;
+      const result=a.kind==='order'?
+        transaction(w,p,'coin',fulfil(w,p,site,a.id,a.load),'Order fulfilled.'):
+        transaction(w,p,'coin',deal(w,p,site,a),'');
+      if(result.ok&&a.kind==='order')result.message='Order fulfilled · +'+(p.bag.coin-before)+' crowns';
       if(result.ok&&pending&&p.tradeSlip?.finished){
         const {earned,price}=p.tradeSlip;
         result.margin=earned-price;
@@ -368,7 +381,6 @@ function dispatch(w,p,a,pending){
       }
       return result;
     }
-    case 'order':return transaction(w,p,'coin',fulfil(w,p,site,a.id),'Order fulfilled.');
     case 'road':{
       if(a.action!=='leave'&&actors?.sleeping?.(a.id))return fail('Wait until the traveller wakes.');
       const r=joinRoad(w,p,a);
@@ -392,6 +404,7 @@ export function command(w,id,a){
   return completed(w,p,a,dispatch(w,p,a));
 }
 function completed(w,p,a,result){
+  if(result.ok&&p.motion==='warm'&&a.kind!=='warm'&&a.kind!=='rest')p.motion='';
   if(result.ok&&p.recovering&&a.kind!=='rise')delete p.recovering;
   if(result.ok&&p.tradeSlip)reconcileSlip(p);
   return result;
@@ -432,6 +445,7 @@ export function tick(w,inputs={}){
         event(w,'discover',p,PLACES[site].name,p.id);
       }
     }
+    if(p.motion==='warm'&&!warmSeat(w,p))p.motion='';
     maintain(w,p);
     if(p.tradeSlip)reconcileSlip(p);
     if(p.aboard&&!atSea(p.x))releaseSeat(w,p);

@@ -8,6 +8,7 @@ import { carrierSpot, marker } from './wayfarers.js';
 import { gone } from './absence.js';
 import { caravanAt } from './economy.js';
 
+export const NEEDLE_GATE={...NEEDLE_BELL,id:'survey',name:'Needle Gate'};
 const paperInk='#c8c5a4',boundary='#294455';
 const water=[21,87,107],land=[39,66,68],high=[90,105,98];
 const green='#8cbd9b',textInk='#f1e7cc',halo='#102831';
@@ -106,6 +107,7 @@ const marks={
   ruins:'M-4 5v-9l3 1v-3h5V5Zm4-8v3M-6 5H6',
   harbour:'M0-2v-4a2 2 0 1 0 .1 0V6M-4-2h8M-6 1q1 5 6 5t6-5',
   hollow:'M-6-5l4 3h4l4-3v6L0 6-6 1Zm3 5 1 1m4 0 1-1',
+  survey:'M-6 4H6Q4 2 4-1a4 4 0 0 0-8 0Q-4 2-6 4ZM0-5v-2M-1 6h2',
   falls:'M-6-4Q-1-4-1 1v3M0-4q4 0 4 4M-6 4q3-2 6 0t6 0',
 };
 // The bend between the ferry and camp is short. Keep their names on
@@ -113,12 +115,12 @@ const marks={
 const labels={
   camp:['Greywood',-15,-3,'right'],crossing:['Ferry',15,1,'left'],mill:['Mill',0,-20],
   mine:['Mine',0,-21],fort:['Fort',16,4,'left'],keep:['Keep',0,-21],hill:['Hill',0,22],
-  marsh:['Marsh',0,22],summit:['Greyspine',0,-21],woods:['Darkwood',0,-20],
-  ruins:['Eastwatch',0,21],harbour:['Quay',0,21],hollow:['Fox Hollow',-1,-19],falls:['Ford',-14,-2,'right'],
+  marsh:['Marsh',0,22],summit:['Greyspine',-14,-6,'right'],survey:['Needle Gate',14,-8,'left'],woods:['Darkwood',0,-20],
+  ruins:['Eastwatch',0,21],harbour:['Quay',0,21],hollow:['Fox Hollow',-1,-19],falls:['King’s Ford',-14,-10,'right'],
 };
 function landmark(c,s,m,goal,size,small){
   const x=coord(s.x),y=coord(s.z),sel=m.selected===s.id,pin=s.id===goal?.site;
-  const [short,dx,dy,align='center']=labels[s.id];
+  const [short,dx,dy,align='center']=m.inset?[labels[s.id][0],0,s.z<m.inset.z?-23:23]:labels[s.id];
   const text=s.id==='marsh'&&m.bell?'Marsh Bell':small?short:s.name;
   const value=m.values[s.id];
   const active=sel||pin;
@@ -138,16 +140,19 @@ function landmark(c,s,m,goal,size,small){
   c.textAlign=align;
   c.font=(active?'bold ':'600 ')+size+'px system-ui';
   const tw=c.measureText(text).width,margin=8;
+  const left=m.inset?coord(m.inset.x)-m.inset.span/2:0;
+  const right=m.inset?left+m.inset.span:side;
   const l=align==='left'?0:align==='right'?tw:tw/2;
   const extra=align==='left'?r-7:align==='right'?7-r:0;
-  const tx=clamp(x+dx+extra,margin+l,side-margin-tw+l),ty=y+dy;
+  const tx=clamp(x+dx+extra,left+margin+l,right-margin-tw+l),ty=y+dy;
   c.lineWidth=3;c.strokeStyle=halo;c.strokeText(text,tx,ty);c.fillStyle=textInk;c.fillText(text,tx,ty);
   return {x,y,id:s.id,left:tx-l,right:tx-l+tw,ty};
 }
 
 function moving(c,w,p,mark,m){
   const {trade}=m;
-  if(!trade){
+  // Only the two village stalls are interactive on the practice inset.
+  if(!trade&&!m.inset){
     for(const carrier of w.carriers){
       if(gone(w,marker(carrier.trade)))continue;
       const q=carrierSpot(w,carrier),r=carrier.trade===mark?.carrier?5:3;
@@ -180,27 +185,32 @@ export function atlas(canvas,w,p,mark,m,choose){
   if(!canvas)return;
   if(lastKey!==w.seed||!paper)drawBase(w.seed);
   canvas.width=canvas.height=side*density;
-  const c=canvas.getContext('2d',{alpha:false});c.drawImage(paper,0,0);
-  c.scale(density,density);c.textAlign='center';c.lineJoin=c.lineCap='round';
+  const c=canvas.getContext('2d',{alpha:false});
+  // For a local route the drawing and the tap targets must use the same
+  // square in world metres. Keep the normal full-valley projection exact.
+  const {x=0,z=0,span=side}=m.inset||{},left=coord(x)-span/2,top=coord(z)-span/2;
+  const scale=canvas.width/span;
+  c.drawImage(paper,left*density,top*density,span*density,span*density,0,0,canvas.width,canvas.height);
+  c.scale(scale,scale);c.translate(-left,-top);
+  c.textAlign='center';c.lineJoin=c.lineCap='round';
   c.textBaseline='middle';
-  if(!m.trade){
-    line(c,NEEDLE_ROUTE,w.bellAt<0?paperInk:track,1.2);
-    circle(c,coord(NEEDLE_BELL.x),coord(NEEDLE_BELL.z),3,halo,paperInk);
-  }
+  const gate=!m.trade&&!m.inset;
+  if(gate)line(c,NEEDLE_ROUTE,w.bellAt<0?paperInk:track,1.2);
   const route=m.route;
   if(route){
     line(c,route.points,halo,4.7);c.setLineDash([6,3.8]);
     line(c,route.points,route.water?.swim?waterRoute:track,2.45);c.setLineDash([]);
   }
   const css=canvas.getBoundingClientRect().width||420;
-  const font=clamp(11*side/css,10.7,15);
-  const hit=m.sites.map(q=>landmark(c,q,m,mark,font,css<454));
+  const font=clamp(11*span/css,m.inset?7:10.7,15);
+  const hit=m.sites.map(q=>landmark(c,q,m,mark,font,css<(m.inset?210:454)));
+  if(gate)hit.push(landmark(c,NEEDLE_GATE,m,mark,font,false));
   moving(c,w,p,mark,m);
   canvas.onclick=e=>{
-    const b=canvas.getBoundingClientRect(),x=(e.clientX-b.left)*side/b.width,y=(e.clientY-b.top)*side/b.height;
+    const b=canvas.getBoundingClientRect(),x=left+(e.clientX-b.left)*span/b.width,y=top+(e.clientY-b.top)*span/b.height;
     const near=hit.map(q=>({id:q.id,d:Math.min(Math.hypot(q.x-x,q.y-y),Math.hypot(clamp(x,q.left,q.right)-x,q.ty-y)+6)}))
       .sort((a,b)=>a.d-b.d)[0];
-    if(near&&near.d<=Math.max(14,22*side/b.width))choose(near.id);
+    if(near&&near.d<=Math.max(14,22*span/b.width))choose(near.id);
   };
 }
 export function direction(from,to){

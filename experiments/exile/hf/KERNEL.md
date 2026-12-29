@@ -18,6 +18,12 @@ relative and an animal do not become full HF people through these runs.
 Exile still supplies dialogue, missions, family history, routes, combat and
 prices. An offer lists only opportunities the host has authored.
 
+## What a traveller knows
+
+Residents get their own local observations. A traveller learns prices by reading a stall or a quote. A dated bid in the [notebook](../frontier/notebook.js) can suggest a destination. Only the host can transfer goods or pay the current price. A party shares the stall. Each traveller keeps a separate record of purchases. Public notices can identify a shortage before anyone has visited it.
+
+[Mara’s errand and The fifth bundle](ENSEMBLE.md) use the same HF host in a disposable solo worker. Practice can run alongside a paused household. Its inputs have no access to that household or a party.
+
 ## One shift
 
 1. Exile knows how much food a stall can spare, whether the player has

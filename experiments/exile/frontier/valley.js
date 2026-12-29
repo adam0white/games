@@ -168,6 +168,7 @@ function row(site,kind,x,z,angle=0,props={}){
   BUILDINGS.push(item);
 }
 for(const [build,[site,x,z,angle]] of Object.entries(PLOTS))row(site,build,x,z,angle,{build});
+export const BARLEY_FIELD=BUILDINGS.find(b=>b.build==='field');
 row('camp','campfire',-34,23);
 row('camp','cart',-31.8,20,-.58);
 export const GRAIN_CART=BUILDINGS.at(-1);
@@ -237,6 +238,19 @@ export const DOORS=Object.fromEntries(['house','mine','ruins'].map(kind=>{
   const site=kind==='house'?'inn':kind;
   return [site,{id:site,x:b.x+d*Math.sin(b.angle),z:b.z+d*Math.cos(b.angle),yaw:-b.angle+Math.PI,site:b.site}];
 }));
+// The three tankard signs mark outdoor thresholds. DOORS.inn leads to the
+// separate Longhouse interior at camp. Buildings face local +Z.
+export const INNS=Object.fromEntries(BUILDINGS.filter(b=>b.kind==='inn').map(b=>{
+  const s=Math.sin(b.angle),c=Math.cos(b.angle),d=b.depth/2+1.18;
+  return [b.site,{site:b.site,x:b.x+d*s,z:b.z+d*c,s,c}];
+}));
+export function innDoor(p){
+  const step=INNS[siteAt(p)];
+  if(!step)return null;
+  const {s,c}=step,dx=p.x-step.x,dz=p.z-step.z;
+  const front=dx*s+dz*c+1.18;
+  return front>=0&&front<=2.3&&Math.abs(dx*c-dz*s)<=1.5?step:null;
+}
 export function present(w,b){return !b.build||b.kind==='bridge'||w.built[b.build]>0}
 export function inFootprint(x,z,b,margin=.38){
   const dx=x-b.x,dz=z-b.z;

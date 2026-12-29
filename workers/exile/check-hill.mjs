@@ -56,7 +56,7 @@ async function play(sell){
   await page.keyboard.up('w');await page.keyboard.up('Shift');
   await click('panel','market');
   assert.match(await location.textContent(),/08:.*Lambing Hill/s);
-  await deal('sell','Salve');
+  await deal('sell','Medicine');
   for(let i=0;i<5;i++)await deal('buy','Barley');
   assert.match(await report(),/Paused 18 crowns/);await close();
   const warning=await news(/09:0[1-9]/);

@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, addPlayer, command, tick, restore } from '../experiments/exile/frontier/simulation.js';
-import { PLACES, findSpace } from '../experiments/exile/frontier/valley.js';
-import { trialGoal } from '../experiments/exile/frontier/challenges.js';
+import { PLACES, findSpace, distance, bearing } from '../experiments/exile/frontier/valley.js';
+import { trialGoal, trialNotice } from '../experiments/exile/frontier/challenges.js';
 import { HZ } from '../experiments/exile/frontier/mechanics.js';
+import { exported, readJourney } from '../experiments/exile/frontier/record.js';
+import { settle, move, choose, replay } from '../experiments/exile/hf/playback.js';
 
 function at(w,p,site){
   const {x,z}=PLACES[site];
@@ -19,6 +21,41 @@ function next(w,p){
   act(w,p,'aid',{action:g.action});
 }
 const pause=w=>restore(JSON.stringify(w));
+
+test('A 2.0 ferry award replays exactly and shows the blue flag',async()=>{
+  const s=settle({seed:17,difficulty:'hearth'}),p=s.w.players.p1;
+  const ride=(x,z,within=.84)=>{
+    const target={x,z};
+    while(distance(p,target)>within){
+      assert(s.w.tick<400,'Could not reach the ferry in time');
+      const d=distance(p,target);
+      move(s,1,{x:(x-p.x)/d,z:(z-p.z)/d,yaw:bearing(p,target),sprint:true});
+    }
+  };
+  const doAction=async a=>assert((await choose(s,a)).ok);
+  await doAction({kind:'mount'});
+  ride(-34,24);ride(-28,24);ride(-24,13);
+  await doAction({kind:'trial',id:'ferry'});
+  for(let trip=0;trip<4;trip++){
+    if(trip){ride(-27.6,23.7);ride(-24,13);}
+    ride(-12,0,5.35);await doAction({kind:'aid',action:'load'});
+    ride(-24,13);ride(-27.6,23.7);ride(-34,23,5.35);
+    await doAction({kind:'aid',action:'unload'});
+  }
+  move(s,1,{});
+  // The exact 6b6501df receipt for this route, including the rounded time.
+  assert.equal(p.lastTrial.reason,'12.1 s · Blue pennant earned.');
+  const file=readJourney(exported(s.w,s.record));
+  const restored=await replay(file,async()=>{});
+  assert.equal(restored.w.players.p1.lastTrial.reason,p.lastTrial.reason);
+  assert.equal(trialNotice(restored.w.players.p1.lastTrial),'Salvage at Bell Ferry · 12.1 s · Blue flag earned.');
+  file.w.players.p1.lastTrial.reason='12.1 s · Gold pennant earned.';
+  await assert.rejects(replay(file,async()=>{}),/replay differs/);
+  const recovered=await replay(file,async()=>{},{recover:true});
+  assert.deepEqual(recovered.repair.items,['challenge message']);
+  assert.deepEqual(recovered.w.players.p1.lastTrial,p.lastTrial);
+  assert.deepEqual(recovered.w.players.p1.records,p.records);
+});
 
 test('replaying a rescue improves the record without creating another shipment',()=>{
   const w=createWorld({seed:7}),p=addPlayer(w,'p1');

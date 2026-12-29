@@ -6,22 +6,39 @@ import { canRepeatStrike, recoveryBuffer } from './combat-input.js';
 import { pickTarget, trackable, lockReason } from './sight.js';
 import { stepNearby } from './field-list.js';
 import { roadBearing } from './bearing.js';
+import { limitZoom } from './camera-motion.js';
 
 export const MAP_SCALES={follow:'Travel',high:'Survey',eyes:'Close'};
 export const CAMERAS={follow:'Third person',high:'High trail',eyes:'First person'};
+const turnKeys='Hold comma or period';
 export const BINDINGS=[
-  ['Move','W A S D or arrows'],['Look','Drag or move in mouse look'],['Mouse look','Y · Esc to release'],
-  ['Interact','E or click the prompt'],['Next interaction','Q · on the map, cycle nearby people and places'],['Choose a reply','Press its number'],['Run','Shift or push the stick to the edge'],
+  ['Move','W A S D or arrows'],['Look','Drag or move in mouse look'],['Turn left or right',turnKeys],['Mouse look','Y · Esc to release'],
+  ['Interact','E or click the prompt'],['Next interaction','Q · also in Nearby on the map'],
+  ['Previous interaction','Shift+Q · also in Nearby on the map'],['Choose a reply','Press its number'],['Run','Shift or push the stick to the edge'],
   ['Face your marker','R · hold forward to follow a road'],['Mount or dismount','G'],['Whistle for horse','H'],['Roll','Space'],['Strike or loose an arrow','Left click or J'],
   ['Guard or aim','Right button or K'],['Face a foe','Tab or tap a foe · drag to release'],['Switch sword and bow','F'],
-  ['Eat or heal','1 for food · 2 for salve'],['View','C · wheel to zoom'],['Map','M'],['Journal','N'],
+  ['Eat or heal','1 for food · 2 for medicine'],['View','C'],['Third-person zoom','Pinch or use the wheel'],['Map','M'],['Journal','N'],
   ['Pack','B'],['Craft','V'],['Skills','I'],['Camp','T'],['Party','P'],['Field album','O'],['Pause or back','Esc'],
 ];
 const map={KeyM:'map',KeyB:'pack',KeyN:'journal',KeyV:'craft',KeyI:'skills',KeyT:'camp',KeyP:'party',KeyO:'album',Slash:'help'};
-export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,settings,unlock,snapshot,canFire}){
+const turnRadiansPerSecond=Math.PI;
+export function panelKeys(e){
+  if(e.key!=='Tab')return;
+  // A collapsed disclosure still has a focusable summary. Its controls
+  // appear in querySelectorAll even though Tab cannot reach them.
+  const active=[...e.currentTarget.querySelectorAll('button:enabled,a[href],summary,select:enabled,input:enabled,textarea:enabled,[tabindex]')]
+    .filter(n=>n.tabIndex>=0&&!n.closest('[inert],[hidden]')&&(n.checkVisibility?.({visibilityProperty:true})??n.getClientRects().length));
+  if(!active.length)return;
+  const from=e.shiftKey?active[0]:active.at(-1);
+  if(from===e.target){e.preventDefault();(e.shiftKey?active.at(-1):active[0]).focus({focusVisible:true});}
+}
+
+export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,settings,unlock,snapshot,canFire,ride=()=>null,takeControl=()=>{}}){
   const down=new Set(),area=document.getElementById('touchArea'),disk=document.getElementById('stick');
   const pad=stick(area,{when:enabled,reach:44,leash:64,dead:.13});
+  area?.addEventListener('pointerdown',()=>{if(enabled())takeControl();});
   const held=new Map(),buffer=recoveryBuffer(),road=roadBearing();
+  let pinnedRoad=false;
   let yaw=.85,pitch=.17,zoom=1,drag=null,lastLook=0,forwardSince=0,target=null;
   const clear=()=>{
     down.clear();held.clear();pad.drop();road.release();drag=null;target=null;forwardSince=0;buffer.clear();
@@ -29,20 +46,24 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
     if(document.pointerLockElement===canvas)document.exitPointerLock();
   };
   const setYaw=value=>{yaw=deltaAngle(0,value);};
-  const moveLook=(dx,dy,touch)=>{
-    if(!enabled()||!dx&&!dy)return;
+  const manualTurn=angle=>{
     road.release();target=null;
-    const gain=+settings.get('gain')*(touch?.0065:.0043);
-    setYaw(yaw+dx*gain);
-    pitch=clamp(pitch+dy*gain*(settings.get('invert')==='1'?-1:1),-.72,1.23);
+    setYaw(yaw+angle);
     lastLook=performance.now();
   };
-  function lock(tap){
+  const moveLook=(dx,dy,touch)=>{
+    if(!enabled()||!dx&&!dy)return;
+    const gain=+settings.get('gain')*(touch?.0065:.0043);
+    manualTurn(dx*gain);
+    pitch=clamp(pitch+dy*gain*(settings.get('invert')==='1'?-1:1),-.72,1.23);
+  };
+  function lock(tap,turnHint){
+    if(ride())return;
     if(target&&!tap){road.release();target=null;return;}
     const app=snapshot();
     const id=pickTarget(app,yaw,canvas.getBoundingClientRect(),tap);
     if(id){road.release();target=id===target?null:id;}
-    else if(!tap)app.notify(lockReason(app,yaw),2550);
+    else if(!tap)app.notify(lockReason(app,yaw,turnHint),2550);
   }
   function press(kind){
     road.release();
@@ -51,19 +72,33 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
     if(!buffer.press(w,p,kind,angle,performance.now()/1000))fire(kind,angle);
   }
   const active=k=>[...held.values()].includes(k);
-  const heldCodes=new Set(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','KeyA','KeyD','KeyS','KeyW','KeyK','KeyJ','ShiftLeft','ShiftRight']);
+  const heldCodes=new Set(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','KeyA','KeyD','KeyS','KeyW','Comma','Period','KeyK','KeyJ','ShiftLeft','ShiftRight']);
   window.addEventListener('keydown',e=>{
     if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
+    // One press can close a panel and put focus on the button underneath.
+    if(e.repeat&&e.key==='Enter'&&e.target.closest?.('button,[data-fold=kitchens]')){
+      e.preventDefault();return;
+    }
+    if(ride()){
+      if(onControl(e)||document.hidden)return;
+      if(!heldCodes.has(e.code)||['KeyJ','KeyK'].includes(e.code)){
+        if(e.code!=='Tab'&&!['Enter','Space'].includes(e.code))e.preventDefault();
+        if(!e.repeat)unlock();
+        ride().key(e);return;
+      }
+      if(!enabled())return;
+    }
     if(e.code==='Escape'){if(!e.repeat)menu();return;}
     if(onControl(e))return;
     if(!enabled()){
-      if(e.repeat||e.shiftKey||e.defaultPrevented||!canFire())return;
+      if(e.repeat||e.defaultPrevented||!canFire())return;
       const panel=document.getElementById('panel'),current=snapshot().panel;
       if(!current||current.settling||panel.hidden||e.target!==document.body&&!e.target.closest?.('#panel'))return;
       if(current.page==='map'&&e.code==='KeyQ'){
-        if(stepNearby(panel))e.preventDefault();
+        if(stepNearby(panel,e.shiftKey?-1:1))e.preventDefault();
         return;
       }
+      if(e.shiftKey)return;
       if(panel.dataset.layout==='folio'&&Object.hasOwn(map,e.code)){
         e.preventDefault();
         if(current.page!==map[e.code])page(map[e.code]);
@@ -77,14 +112,16 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
       return;
     }
     if(e.code==='Tab'&&(e.shiftKey||e.target.closest?.('button,a,[role=button]')))return;
-    if(e.code==='Tab'||heldCodes.has(e.code)||e.code==='Space')e.preventDefault();
+    if(e.code==='Tab'||heldCodes.has(e.code)||e.code==='Space'||e.code==='Comma'||e.code==='Period')e.preventDefault();
     if(e.repeat)return;
     unlock();
+    // A quick movement tap can end between two animation frames.
+    if(heldCodes.has(e.code)&&!e.code.startsWith('Shift'))takeControl();
     down.add(e.code);
     if(map[e.code]){page(map[e.code]);return;}
     switch(e.code){
       case 'KeyE':interact();break;
-      case 'KeyQ':cycle();break;
+      case 'KeyQ':cycle(e.shiftKey?-1:1);break;
       case 'KeyR':fire('orient');break;
       case 'KeyH':fire('whistle');break;
       case 'KeyG':fire('mount');break;
@@ -96,16 +133,24 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
       case 'KeyJ':press('strike');break;
       case 'Digit1':fire('food');break;
       case 'Digit2':fire('salve');break;
-      case 'Tab':lock();break;
+      case 'Tab':lock(null,turnKeys);break;
     }
   });
   window.addEventListener('keyup',e=>{
     down.delete(e.code);
-    if((e.code==='KeyW'||e.code==='ArrowUp')&&!down.has('KeyW')&&!down.has('ArrowUp'))road.release();
+    if((e.code==='KeyW'||e.code==='ArrowUp')&&!down.has('KeyW')&&!down.has('ArrowUp'))road.pause();
   });
   window.addEventListener('blur',clear);
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
-  canvas.addEventListener('wheel',e=>{if(enabled()){e.preventDefault();zoom=clamp(zoom+e.deltaY*.0014,.57,1.95);}},{passive:false});
+  const zoomable=()=>ride()||settings.get('camera')==='follow'||snapshot().view?.atlas;
+  const portrait=()=>canvas.clientWidth<canvas.clientHeight&&!snapshot().view?.atlas;
+  canvas.addEventListener('wheel',e=>{
+    if(!enabled())return;
+    e.preventDefault();
+    if(!zoomable())return;
+    const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1);
+    zoom=limitZoom(zoom+pixels*.0014,portrait());
+  },{passive:false});
   // A second mouse button changes pointermove.buttons. There is no second
   // pointerdown until both are up. Let the player shoot while holding aim.
   function mouseButtons(e){
@@ -124,14 +169,32 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
     }
   }
   canvas.addEventListener('pointerdown',e=>{
-    if(!enabled()||drag)return;
-    const mouse=e.pointerType==='mouse';
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,mouse,at:performance.now()};
-    if(mouse)mouseButtons(e);
+    if(!enabled())return;
+    if(drag){
+      // Both fingers must start on the scene. Stick and combat touches
+      // have their own capture and never become part of the pinch.
+      if(!drag.touch||drag.pinch||e.pointerType!=='touch'||!zoomable())return;
+      drag.moved=true;
+      drag.pinch={id:e.pointerId,x:e.clientX,y:e.clientY,span:Math.max(24,Math.hypot(drag.x-e.clientX,drag.y-e.clientY))};
+    }else{
+      const mouse=e.pointerType==='mouse';
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,mouse,touch:e.pointerType==='touch',at:performance.now()};
+      if(mouse)mouseButtons(e);
+    }
     try{canvas.setPointerCapture(e.pointerId);}catch{}
   });
   canvas.addEventListener('pointermove',e=>{
-    if(!drag||e.pointerId!==drag.id||!enabled())return;
+    if(!drag||!enabled())return;
+    if(drag.pinch){
+      const other=drag.pinch,point=e.pointerId===drag.id?drag:e.pointerId===other.id?other:null;
+      if(!point)return;
+      point.x=e.clientX;point.y=e.clientY;
+      const span=Math.max(24,Math.hypot(drag.x-other.x,drag.y-other.y));
+      zoom=limitZoom(zoom*other.span/span,portrait());
+      other.span=span;lastLook=performance.now();
+      return;
+    }
+    if(e.pointerId!==drag.id)return;
     if(drag.mouse)mouseButtons(e);
     if(document.pointerLockElement===canvas)return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
@@ -146,6 +209,7 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
     const control=held.get(e.pointerId);
     if(e.type!=='pointerup'&&(control||drag?.id===e.pointerId))buffer.clear();
     if(control)held.delete(e.pointerId);
+    if(drag?.pinch&&(drag.id===e.pointerId||drag.pinch.id===e.pointerId)){drag=null;return;}
     if(!drag||e.pointerId!==drag.id)return;
     if(e.type==='pointerup'&&enabled()){
       if(drag.mouse)mouseButtons(e);
@@ -163,7 +227,9 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
   buttons.addEventListener('pointerdown',e=>{
     const b=e.target.closest('button[data-hold]');if(!b||!enabled())return;
     e.preventDefault();unlock();const action=b.dataset.hold;
-    held.set(e.pointerId,action);try{b.setPointerCapture(e.pointerId);}catch{}
+    // Call changes to Mount when the horse arrives. The buttons are
+    // replaced together, so keep capture on their persistent parent.
+    held.set(e.pointerId,action);try{buttons.setPointerCapture(e.pointerId);}catch{}
     if(action==='strike'||action==='roll')press(action);
     if(action==='guard')buffer.clear();
   });
@@ -183,6 +249,8 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
   }
   function read(w,p,dt,bow){
     if(!enabled()){buffer.clear();target=null;road.release();return {yaw};}
+    const pan=Number(down.has('Period'))-Number(down.has('Comma'));
+    if(pan)manualTurn(pan*turnRadiansPerSecond*dt*settings.get('gain'));
     const d=direction(),aim=down.has('KeyK')||down.has('MouseGuard')||active('guard');
     const turn=road.steer(d,performance.now(),aim||target||p.aboard||p.health<=0||p.swimming);
     let course;
@@ -235,6 +303,18 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
       sprint,block:aim&&!bow,aim:!!target||aim,attack:repeat&&!next&&canFire()&&canRepeatStrike(w,p)};
   }
   return {read,clear,lock,get yaw(){return yaw;},get pitch(){return pitch;},get zoom(){return zoom;},get target(){return target;},
+    get following(){return road.active;},
+    get followingRoad(){return pinnedRoad&&road.active;},
+    borrow(){
+      const before={yaw,pitch,zoom};
+      clear();
+      return ()=>{clear();({yaw,pitch,zoom}=before);};
+    },
     align(value){road.release();setYaw(value);pitch=.17;zoom=1;target=null;buffer.clear();},
-    focus(point,p,read){road.face(point,read);lastLook=performance.now();setYaw(bearing(p,point));target=null;}};
+    focus(point,p,read,fromMarker=false){
+      // Only routes to the HUD marker can be recovered from that marker.
+      // Nearby landmarks can borrow steering without changing the quest.
+      pinnedRoad=fromMarker;
+      road.face(point,read);lastLook=performance.now();setYaw(bearing(p,point));target=null;
+    }};
 }

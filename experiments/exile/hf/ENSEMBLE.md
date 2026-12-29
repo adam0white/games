@@ -1,12 +1,18 @@
 # A morning at Lambing Hill
 
+[Mara’s errand](https://pocketpicnic.party/exile/?lesson=ride) lets you ride to the stall. [The fifth bundle](https://pocketpicnic.party/exile/?lesson=barley) takes you straight to the trade. Both run the same [morning](barley.js) in a separate household worker. The errand starts you with 20 crowns and no barley. Buy four and keep five crowns. Buy five and keep one crown, or sell the spare back and keep three.
+
+The practice clock follows the market decisions. You can take as long as you like on the ride. The worker walks the fixed route once, so Dena and Lev have the same start whether you rode straight there or stopped to read. Oda’s withdrawal, the price of each sack and the two shifts all use the ordinary rules. The promise to Mara belongs to the tutorial. Delivering the four sacks changes your practice pack, never the camp stall or Mara’s needs.
+
+## Try it in a campaign
+
 Choose **Hearth** and valley **258**. Follow the road southwest from
 Greywood Camp to Lambing Hill immediately. The control sprinted between
 road points, leaving about four and a half seconds of live time after it
 entered the market at 08:38. Opening a menu pauses solo play. Other
 players can still trade in a shared valley.
 
-1. Open **Trade → Market**. Sell the starting salve for 22 crowns. You
+1. Open **Trade → Market**. Sell the starting medicine for 22 crowns. You
    now have 37 crowns. Buy four or five barley before 09:00.
 2. Close the market. At 09:00, Oda takes one barley for breakfast.
    Open **Why prices change** to see the withdrawal. With five purchases,

@@ -104,8 +104,9 @@ export function observePlay(d) {
       if (at === null) clock = null;
       close(at);
       if (page !== 'field') {
-        const row = screens.get(page) ?? { visits: 0, used: 0, short: 0, ms: 0 };
+        const row = screens.get(page) ?? { visits: 0, used: 0, short: 0, ms: 0, resumed: 0 };
         row.visits++;
+        if(e.data.resumed===true)row.resumed++;
         visits++;
         screens.set(page, row);
         opened = { page, at, used: false, row };
@@ -149,9 +150,10 @@ export function playReport(rows, table) {
   };
   for (const { _reading: { screens: visits, failures: blocked, steps: progress, timed } } of current) {
     for (const [page,v] of visits) {
-      const r = screens.get(page) ?? { runs: 0, opens: 0, returned: 0, use: 0, quick: 0, seen: 0, ms: 0 };
+      const r = screens.get(page) ?? { runs: 0, opens: 0, returned: 0, use: 0, quick: 0, seen: 0, ms: 0, resumed: 0 };
       r.runs++; r.opens += v.visits; r.use += v.used;
-      if (v.visits > 1) r.returned++;
+      r.resumed += v.resumed;
+      if (v.visits - v.resumed > 1) r.returned++;
       if (timed) { r.seen += v.visits; r.quick += v.short; r.ms += v.ms; }
       screens.set(page, r);
     }
@@ -159,11 +161,11 @@ export function playReport(rows, table) {
     group(steps, progress);
   }
   const out = ['\nNavigation · ' + current.length + ' measured runs',
-    'Returning means opening the same screen again. Used means an accepted action or a follow-up such as setting a bearing.',
+    'Returning means opening the same screen again. Automatic returns after work count toward opens and time only once per visit and never trigger returning. Used means an accepted action or a follow-up such as setting a bearing.',
     'Short means under two visible seconds without a recorded follow-up. Only complete timed visits count there. Check the screen before inferring why.'];
-  if (screens.size) out.push(table(['screen','runs','opens','returning runs','used','timed','short','visible s'],
+  if (screens.size) out.push(table(['screen','runs','opens','returning runs','used','timed','short','visible s','automatic'],
     [...screens].sort((a,b) => b[1].runs - a[1].runs).map(([key, r]) =>
-      [key, r.runs, r.opens, r.returned, r.use, r.seen, r.seen ? r.quick : '', r.seen ? Math.round(r.ms / 1000) : ''])));
+      [key, r.runs, r.opens, r.returned, r.use, r.seen, r.seen ? r.quick : '', r.seen ? Math.round(r.ms / 1000) : '', r.resumed])));
   for (const [label, data] of [['Refused actions', failures], ['Progress', steps]]) {
     if (data.size) out.push('\n' + label + ' · rapid repeats within two seconds count once',
       table(['step','runs','events'], [...data].map(([key, pair]) => [key, ...pair])));

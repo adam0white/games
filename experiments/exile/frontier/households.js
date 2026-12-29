@@ -6,6 +6,13 @@ const rows='copies';
 const stale=()=>Error('Another tab saved this household. Return to the title to load its latest day.');
 export const NO_STORAGE='Storage unavailable. Export your household before leaving.';
 
+// Before the first save after an update, all tabs must agree on the
+// notebook. The first 48 bits of the existing revision UUID are random.
+export function householdCopy(head){
+  if(Number.isSafeInteger(head?.priceCopy))return head.priceCopy;
+  if(typeof head?.revision==='string')return parseInt(head.revision.replaceAll('-','').slice(0,12),16);
+}
+
 let opening;
 function open(){
   if(opening)return opening;

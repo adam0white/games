@@ -863,11 +863,15 @@ test('Unity\'s /idbfs is not kept in the account', async () => {
   assert.equal(accountGroup('exile:alder:residents'), null);
   assert.equal(accountGroup('exile:alder:lastParty'), null);
   assert.equal(accountGroup('exile:alder:story'), null);
+  assert.equal(accountGroup('exile:alder:prices:1'), null);
+  assert.equal(accountGroup('exile:alder:prices:party'), null);
   for (const mode of ['same-browser', 'another-device']) {
     assert.equal(travels('exile:field-album:v1', mode), false);
     assert.equal(travels('exile:alder:residents', mode), false);
     assert.equal(travels('exile:alder:lastParty', mode), false);
     assert.equal(travels('exile:alder:story', mode), false);
+    assert.equal(travels('exile:alder:prices:1', mode), false);
+    assert.equal(travels('exile:alder:prices:party', mode), false);
   }
   assert.deepEqual(Object.keys(splitBundle({ localStorage: {}, indexedDB: { '/idbfs': { version: 21, stores: {} }, UnityCache: { version: 1, stores: {} } } })), ['db-unitycache']);
 });

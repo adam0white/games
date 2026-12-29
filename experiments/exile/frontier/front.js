@@ -1,4 +1,5 @@
 import { DIFFICULTIES, peaceful } from './mechanics.js';
+import { MAX_LEVEL } from './progress.js';
 import { atSea } from './tidewater.js';
 import { PLACES, hallAt, siteAt } from './valley.js';
 import { currentGoal } from './wayfinding.js';
@@ -13,6 +14,7 @@ import { button as btn, symbol, icon, esc } from './icons.js';
 import { LOOKS } from './land.js';
 import { CAMERAS, MAP_SCALES, BINDINGS } from './input.js';
 import { practiceView } from './lessons.js';
+import { rideLink } from './ride-copy.js';
 import { illustrate } from './goods-art.js';
 import { screenButton } from './screen.js';
 import { musicOn } from '../../kit/audio.js';
@@ -77,10 +79,12 @@ export function fieldGuide(app){
   const controls='<dl class="controls">'+BINDINGS.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>';
   const fold=(name,body)=>'<details class="guide"><summary>'+name+'</summary>'+body+'</details>';
   return nextStep(app)+
-    '<div class="kicker">Practice · Separate valley</div>'+practiceView()+
-    fold('Controls','<p>On touchscreens, push farther to run. Use the arrow beside an action to cycle.</p>'+controls)+
-    fold('Roads and rivers','<p>Choose Follow road. Press R or tap Face, then hold forward. Steer to leave the route. Red means a swim.</p>'+
+    (app.room?'':rideLink())+'<div class="kicker">Quick lessons'+(app.room?' · Separate valley':'')+'</div>'+practiceView(null,!calm&&!app.room)+
+    fold('Controls','<p>On touchscreens, push farther to run. Use the arrows to select an action. Tap the middle button to do it.</p>'+controls)+
+    fold('Roads and rivers','<p>Choose Set route, then hold forward. Steer to leave the road. R or Face resumes guidance. Red means a swim.</p>'+
       '<p>At Long Quay take the free packet to South Roads. At the wheel, hold forward to sail and release to stop. Land at a striped pier.</p>')+
+    fold('Trade and price notes','<p>Open Trade at a stall to copy the whole board. Away from the stall, you see the last prices you noted there. A ? means you have no price for that item.</p>'+
+      '<p>Best means this price beats the others in your notes. After you buy an item, compare prices with your average cost instead. Load estimates use past bids. Check the new bid when you arrive.</p>')+
     (calm?'':fold('Guard and recover','<p>Face the amber arc. Guard just before the blow, then strike. If you fall, a companion can help you up. After nine seconds you return to camp with your gear and fewer crowns.</p>'))+
     fold('Time','<p>Days start at 08:00. Each season lasts four days. Solo menus pause the valley.</p>')+
     fold('Multiplayer','<p>Up to six people share markets, inventions and buildings. Everyone online must agree to rest or start a challenge.'+(calm?'':' Duels require both players.')+'</p>');
@@ -92,7 +96,7 @@ function heading(title,back='landing'){
 }
 const choice=(action,label,ic,value,primary=false,extra='')=>btn(action,'<span>'+label+extra+'</span>'+icon('next',15),{icon:ic,value,css:'heroBtn'+(primary?' mainBtn':'')});
 function slotLine(q){
-  return esc(q.name)+' · '+DIFFICULTIES[q.difficulty].name+' · Day '+q.day+' · Level '+q.level;
+  return esc(q.name)+' · '+DIFFICULTIES[q.difficulty].name+' · Day '+q.day+' · Level '+Math.min(q.level,MAX_LEVEL);
 }
 const deck=(label,text,iconName)=>'<div class="outlook">'+icon(iconName,24)+'<div><b>'+label+'</b><span>'+text+'</span></div></div>';
 const swatch=n=>typeof n==='number'?'#'+n.toString(16).padStart(6,'0'):n;
@@ -198,21 +202,22 @@ export function front(app){
         '<p class="small">Enter the ten characters from your host. If this browser already has a seat, you’ll return as your saved traveller, including their face.</p>';
       break;
     case 'options':html=heading('Options')+preferences(app);break;
-    case 'help':html=heading('How to play')+fieldGuide(app);break;
+    case 'help':html=heading('Field guide')+fieldGuide(app);break;
     default:
       html=logo+'<div class="primary">'+
         (last?choice('continue','Continue','go',last.slot,true,'<small>'+slotLine(last)+'</small>'):'')+
         (open?choice('new',last?'New household':'Begin your exile','fire',open,!last):'')+
+        rideLink()+
         (!window.PORTAL?choice('title','Play with friends','party','party'):'')+
         choice('title','Households','home','slots')+'</div>'+
-        '<div class="homeTools">'+btn('title','Options',{value:'options',icon:'settings'})+btn('title','How to play',{value:'help',icon:'book'})+'</div>'+screenButton(app.touch,true);
+        '<div class="homeTools">'+btn('title','Options',{value:'options',icon:'settings'})+btn('title','Field guide',{value:'help',icon:'book'})+'</div>'+screenButton(app.touch,true);
       caption=deck('Greywood Camp',app.view?.atlas?'Alder Valley · Live map':'Alder Valley','compass');
   }
   const start=document.getElementById('startPanel');
   const keepAdvanced=t.step==='options'&&start.querySelector('details[open][data-fold=advanced]');
   start.innerHTML=html;
   if(keepAdvanced)start.querySelector('[data-fold=advanced]').open=true;
-  if(t.step==='help')illustrate(start);
+  illustrate(start);
   document.getElementById('turns').innerHTML=t.step==='origin'?
     symbol('turn','back','Turn traveller left','left')+
     btn('turn',t.detail?'Outfit':'Face',{icon:'eye',value:'focus',title:t.detail?'See the outfit':'See the face'})+

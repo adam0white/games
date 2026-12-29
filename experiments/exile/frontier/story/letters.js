@@ -3,6 +3,7 @@
 import { fnv1a } from '../../../kit/seed.js';
 import { person, SITES } from './people.js';
 import { ENDINGS, hard, option, topic } from './scenes.js';
+import { storyText } from './flood.js';
 
 const records = {
   mara: {
@@ -121,7 +122,7 @@ export function readLetter(s, c) {
         respond('file', 'Keep a reply in the book', 'Close the errand here.', foot), close,
       ]);
   }
-  const last = { reply, work: work[1], supply: supply[2] }[l.answer];
+  const last = { reply, work: work[1], supply: storyText(supply[2]) }[l.answer];
   return topic('home', 'readLetter', 'home', 'Household', l.from + ' · ' + title,
     last ? letter + ' ' + last : letter, last ? [close] : [
       ...(!l.carry ? [option('carry', 'Take the note to ' + post.name, 'Visit ' + SITES[post.site] + ' or reply from home later.',

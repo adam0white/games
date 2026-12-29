@@ -44,6 +44,37 @@ function actions(html,kind){
 const place=(p,{x,z})=>Object.assign(p,{x,z});
 const ship=(p,act)=>{place(p,PLACES.harbour);act({kind:'passage'},p);};
 
+test('Sleeping Nell points toward the inn. Only a traveller at its door can warm up and wait',t=>{
+  const {w,p,open,act}=game(t,'winter');
+  w.tick=w.dayTime=4340;
+  w.postTraffic={nell:{action:'sleep',retryAt:5250}};
+  place(p,PLACES.mill);
+  Object.assign(p,{warmth:0,hitAt:w.tick,health:98.4});
+  const visit=()=>open('talk',{npc:'nell'});
+  const away=visit().html();
+  assert.match(away,/Nell is asleep.*05:00.*Face inn door/);
+  assert.deepEqual(actions(away,'warm'),[]);
+  place(p,{x:45.25,z:-23.63});
+  const at=visit(),before=at.key(),text=at.html();
+  assert.match(text,/Warm up and wait.*08:00.*18 food/);
+  assert.deepEqual(actions(text,'rest'),[]);
+  const [sit]=actions(text,'warm');
+  assert.deepEqual(sit,{kind:'warm',id:'mill'});
+  act(sit);
+  at.update();
+  assert.notEqual(at.key(),before);
+  const seated=at.key();
+  for(let i=0;i<3*HZ;i++)tick(w);
+  at.update();
+  assert.notEqual(at.key(),seated);
+  const after=at.html();
+  assert.match(after,/Warming at the inn/);
+  assert.deepEqual(actions(after,'rest'),[{kind:'rest'}]);
+  act(actions(after,'rest')[0]);
+  assert.match(visit().html(),/Rest · 1\/2.*Withdraw/);
+  assert.equal(w.day,1);
+});
+
 test('the floor plan and journal notice a friend’s bell and rescue before another shift starts',t=>{
   const {w,p,q,open,act}=game(t);
   p.story.opening='cart';
@@ -168,6 +199,32 @@ test('the workshop list follows a real departure without changing the order unde
   assert.notEqual(view.key(),key);
   assert.match(view.html(),/Walking to Bell Ferry/);
   assert.deepEqual(view.app.panel.roster,order);
+});
+
+test('workshop receipts stay with the traveller. The roster can still give directions',t=>{
+  const {p,open}=game(t);
+  place(p,PLACES.fort);
+  const trade='joiner',view=open('workshops',{trade});
+  const {w,p:me}=view.app,c=w.carriers.find(q=>q.trade===trade);
+  c.receipt={day:1,site:'crossing',key:'wood',units:3,earned:18,lodging:2,
+    repair:{price:7,key:'iron'},supper:{price:5,key:'grain'}};
+  const privateDetails=/I sold|for a bed|hinge pin|supper cost/;
+  const before=view.html(),key=view.key();
+  assert.match(before,/Find · /);
+  assert.doesNotMatch(before,privateDetails);
+  c.sales++;c.receipt.earned++;
+  assert.equal(view.key(),key,'a distant sale cannot force a refresh');
+  assert.equal(view.html(),before);
+  const at=carrierSpot(w,c);
+  place(me,at);
+  const nearby=view.key();
+  assert.notEqual(nearby,key);
+  assert.match(view.html(),/I sold 3 timber at Bell Ferry for 19 crowns.*for a bed.*hinge pin.*supper cost 5 crowns/);
+  c.receipt.supper.price++;
+  assert.notEqual(view.key(),nearby);
+  assert.match(view.html(),/supper cost 6 crowns/);
+  place(me,{x:at.x+6.1,z:at.z});
+  assert.doesNotMatch(view.html(),privateDetails);
 });
 
 test('an open workshop quote refreshes if a fresh load has the same price and quantity',t=>{
@@ -308,7 +365,7 @@ test('a land sale note can be cleared on a ship without losing the load or chang
   for(const page of ['prices','market']){
     const html=open(page).html();
     assert.match(html,/Chart South Roads/);
-    assert.match(html,/Stop tracking/);assert.doesNotMatch(html,/Follow road/);
+    assert.match(html,/Stop tracking/);assert.doesNotMatch(html,/Follow road|Set route/);
   }
   act({kind:'dropSlip'});
   assert.equal(p.tradeSlip,undefined);assert.deepEqual(p.bag,before);

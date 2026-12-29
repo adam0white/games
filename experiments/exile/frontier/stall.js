@@ -1,18 +1,20 @@
-// All prices are quotes from the same stall logic used by the room. These
-// pages never reserve a buyer's cash or move goods between settlements.
+// Live quotes only at the local stall. A copied board never reserves a
+// buyer's cash or moves goods between settlements.
 import { button as btn, icon, esc } from './icons.js';
 import { itemIcon } from './goods-art.js';
+import { makeHere } from './make-here.js';
 import { PLACES, siteAt, distance, hallAt } from './valley.js';
 import { atSea } from './tidewater.js';
 import { GOODS, goods, knows } from './progress.js';
-import { TRADE_SITES, commission, deliveryStock, openSlip, lotQuote, restockQuote, quote, resale, LOAD_LIMIT } from './economy.js';
+import { TRADE_SITES, commission, deliveryStock, orderLoad, openSlip, lotQuote, restockQuote, quote, LOAD_LIMIT } from './economy.js';
 import { localWork } from './market-needs.js';
 import { localErrand, wagonReport } from './market-traffic.js';
 import { shifts, supplyHint, withdrawal } from './shifts.js';
 import { FULL_REVISION } from './simulation.js';
 import { capacity, giftsOpen, received, shortage } from './road-kitchens.js';
 import { meals } from './marsh-bell.js';
-import { priceBook, merchantRoutes } from './price-book.js';
+import { priceBook, rememberedRoutes } from './price-book.js';
+import { averagePaid, paidComparison, paidLine, seenComparison } from './paid-price.js';
 import { itinerary } from './roadbook.js';
 import { routeTime } from './journey.js';
 import { goodsIn } from './provisions.js';
@@ -30,45 +32,64 @@ function note(w,p,here){
   if(!slip)return '';
   const {from,to,key,amount,price,estimate,sold,earned,finished,split}=slip;
   const left=amount-sold;
+  const byOrder=slip.ordered?' · '+slip.ordered+' by order':'';
   const close=btn('dismissLoad',finished||split?'Dismiss':'Stop tracking',{css:'faint'});
   const title=amount+' '+label(key)+' · '+esc(PLACES[from].name)+' → '+esc(PLACES[to].name);
   if(finished)return '<details class="receipt complete"><summary>'+icon('check',18)+' Sold · '+margin(earned-price)+'</summary>'+
-    '<p>Day '+finished+' · '+title+'</p>'+info('Paid '+price+'. Expected '+estimate+'. Sold for '+purse(earned)+'.')+close+'</details>';
+    '<p>Day '+finished+' · '+title+'</p>'+info('Paid '+price+'. Expected '+estimate+'. Sold for '+purse(earned)+byOrder+'.')+close+'</details>';
   if(split)return '<details class="receipt"><summary>Load split · '+title+'</summary>'+
-    info('You used or traded some of this load elsewhere. The original profit estimate no longer applies.')+close+'</details>';
-  const bid=resale(w,p,to,key,left);
-  const quote=bid!==null?'Sell '+left+' now for '+purse(bid)+' · '+margin(earned+bid-price):'The buyer can’t afford the rest yet.';
+    info('The load changed before the last sale. Profit tracking stopped.')+close+'</details>';
   const sale=here===to&&lotQuote(w,p,here,key,'sell',left);
+  const offer=sale?'Current bid for '+left+' · '+purse(sale.price):'No full bid for the rest of this load.';
   const back=atSea(p.x)?btn('place','Chart South Roads',{value:'roads',icon:'compass'}):
-    hallAt(p.x)?nav('map','Show the exit'):direction(to,'Follow road');
+    hallAt(p.x)?nav('map','Show the exit'):direction(to,'Set route');
   return '<article class="receipt"><div class="kicker">Your load'+(here===to?' · Arrived':'')+'</div>'+
-    '<b>'+title+'</b>'+info('Paid '+price+' · Expected '+estimate+(sold?' · Sold '+sold+' for '+earned:'')+'.')+
-    info(here===to?quote:bid===null?quote:'If you arrive now · '+margin(earned+bid-price))+
+    '<b>'+title+'</b>'+info('Paid '+price+' · Day '+(slip.notedDay??slip.day)+' bid '+estimate+(sold?' · Sold '+sold+' for '+earned+byOrder:'')+'.')+
+    info(here===to?offer:'Check the new bid when you arrive.')+
     (atSea(p.x)?info('Take the free ferry from South Roads to Long Quay.'):'')+
-    '<div class="line">'+(sale?action(sale,'Sell '+left+' for '+bid,{icon:'coin',css:'mainBtn'}):
+    '<div class="line">'+(sale?action(sale,'Sell '+left+' for '+sale.price,{icon:'coin',css:'mainBtn'}):
       here===to?'':back)+close+'</div></article>';
 }
 
 const categories={all:'All',own:'In pack',food:'Food & care',work:'Materials'};
-function stallTable(w,p,site,category){
+function stallTable(w,p,site,category,seenPrices){
   const keys=goods.filter(k=>goodsIn(k,category,p));
   const filters=Object.entries(categories).map(([id,name])=>btn('goods',name,{value:id,active:category===id})).join('');
   const head='<div class="stockFilters" role="group" aria-label="Show goods">'+filters+'</div>';
   if(!keys.length)return head+info('No goods in your pack. Select All to see the stall.');
+  let paidCue=false,seenCue=false;
   const table=keys.map(k=>{
-    const q=quote(w,p,site,k),name=label(k);
+    const q=quote(w,p,site,k),name=label(k),paid=p.purchases?.[k];
+    const gap=paid?paidComparison(paid,q):seenComparison(seenPrices,k,site,q,p.bag);
     const deal=(side,text,reason)=>{
       const price=q[side];
+      let cue='',detail=reason;
+      if(!reason&&gap?.side===side){
+        const {source,difference,direction}=gap;
+        if(source){
+          seenCue=true;
+          cue='<small class="paidCue">Best<span> · '+difference+(side==='buy'?' less':' more')+'</span></small>';
+          detail=difference+' '+direction+(side==='buy'?' lowest ask':' highest bid')+' in your notes · '+
+            PLACES[source.site].name+' · Day '+source.day+' · '+purse(source[side]);
+        }else{
+          paidCue=true;
+          cue='<small class="paidCue"><span>'+difference+' </span>'+direction+'</small>';
+          detail=difference+' '+direction+' your household’s average paid · '+averagePaid(paid);
+        }
+      }
       return action({kind:'deal',site,day:w.day,key:k,side,price},
-        '<span data-plain>'+itemIcon('coin')+price+'</span>',{
-          title:text+' 1 '+name+' for '+purse(price)+(reason?' · '+reason:''),disabled:!!reason,css:side});
+        '<span data-plain>'+itemIcon('coin')+price+'</span>'+cue,{
+          title:text+' 1 '+name+' for '+purse(price)+(detail?' · '+detail:''),disabled:!!reason,css:side});
     };
     const buy=!q.stock?'Sold out':q.buy>p.bag.coin?'Need '+purse(q.buy-p.bag.coin)+' more':'';
     const sell=!p.bag[k]?'None in your pack':q.sell>q.coin?'The stall is short of money':'';
     return '<tr><th scope="row">'+btn('compare',name+icon('next',13),{value:k,title:'Compare '+name+' prices',css:'compare'})+'</th>'+
       '<td>'+q.stock+'</td><td>'+p.bag[k]+'</td><td>'+deal('buy','Buy',buy)+'</td><td>'+deal('sell','Sell',sell)+'</td></tr>';
   }).join('');
-  return head+'<table class="stall"><thead><tr><th>Compare</th><th>Stall</th><th>Pack</th><th>Buy 1</th><th>Sell 1</th></tr></thead><tbody>'+table+'</tbody></table>';
+  const legend=seenCue?(paidCue?'Best noted · Above / below paid average':'Best · Beats other stalls in your notes'):
+    paidCue?'Below / above your average paid per item':'';
+  return head+'<table class="stall"><thead><tr><th>Compare</th><th>Stall</th><th>Pack</th><th>Buy 1</th><th>Sell 1</th></tr>'+
+    '<tr class="paidKey"><td colspan="5">'+legend+'</td></tr></thead><tbody>'+table+'</tbody></table>';
 }
 
 function dawnNews(w,site,q){
@@ -94,12 +115,15 @@ function board(w,p,site,order){
   const sale=work?.sale&&restockQuote(w,p,site,work);
   const notice=sale?'<div class="line apart">'+info(work.line)+
     action(sale,'Sell '+sale.amount+' '+label(sale.key).toLowerCase()+' for '+purse(sale.price))+'</div>':work?info(work.line):'';
-  const deliver=order.done?'Filled':short?'Have '+stock+'/'+order.amount:m.coin<order.reward?'No funds':'Deliver';
-  const job=order.done?'Order filled today':'Give '+order.amount+' '+label(order.key)+' · Earn '+purse(order.reward);
-  const wage=action({kind:'order',id:order.id},deliver,{disabled:order.done||short||m.coin<order.reward});
-  return '<div class="request"><div><strong>'+job+'</strong>'+
-    (order.done?'':'<small>From your pack · '+(short?stock+' eligible':p.bag[order.key]+' → '+(p.bag[order.key]-order.amount))+'. Purchases here today don’t count.</small>')+'</div>'+wage+'</div>'+
-    notice+
+  const funded=m.coin>=order.reward,load=orderLoad(p,order),own=p.bag[order.key];
+  const job='Give '+order.amount+' '+label(order.key).toLowerCase()+' · <span>Earn '+purse(order.reward)+'</span>';
+  const source=short?'In pack · '+own+' · Need '+(order.amount-stock)+' more':
+    load?'From your load · '+load+' → '+(load-order.amount):'From your pack · '+own+' → '+(own-order.amount);
+  const local=short&&own>stock?'<small>'+stock+(stock===1?' counts.':' count.')+' Purchases here today don’t count.</small>':'';
+  const wage=action({kind:'order',id:order.id,load},funded?'Deliver':'No funds',{disabled:short||!funded});
+  const request=order.done?'':'<div class="request"><div><strong>'+job+'</strong><small>'+source+'</small>'+
+    local+'</div>'+wage+'</div>'+(short&&funded?makeHere(w,p,{[order.key]:order.amount},site):'');
+  return request+notice+
     '<details class="marketNews" data-fold="prices"><summary>Why prices change · Stall has '+purse(m.coin)+'</summary>'+
     (taken?info(taken):'')+(work?work.text.filter(line=>line!==work.line).map(info).join(''):'')+
     (errand?info(errand.text):'')+
@@ -113,7 +137,7 @@ function nearest(w,p){
   if(atSea(p.x))return info('You’re on the Straits. Trade at a quay, or return to the valley for land markets.')+nav('quay');
   if(hallAt(p.x))return info('Return to daylight to follow a road to a stall.')+nav('map','Show the exit');
   const sites=TRADE_SITES.slice().sort((a,b)=>distance(PLACES[a],p)-distance(PLACES[b],p)).slice(0,3);
-  return '<h3>Nearest markets</h3>'+info('You can compare prices anywhere. Walk to a settlement to buy and sell.')+
+  return '<h3>Nearest markets</h3>'+info('Open a stall to copy its prices. Compare your notes anywhere.')+
     sites.map(site=>{
       const route=itinerary(w,p,site);
       return '<div class="row"><div><b>'+esc(PLACES[site].name)+'</b>'+(route?'<small>'+routeTime(p,route.meters)+'</small>':'')+'</div>'+direction(site)+'</div>';
@@ -131,48 +155,65 @@ function kitchens(w,p,site){
     info('One gift feeds one person. Stalls share spare food at dawn.')+choices+'</details>';
 }
 
-export function marketPage({w,p,panel}){
+export function marketPage({w,p,panel,seenPrices}){
   const here=siteAt(p),order=commission(w,p,here);
   const lead=note(w,p,here);
   if(!order)return lead+nearest(w,p);
-  return lead+'<div class="locationTitle"><h3>'+esc(PLACES[here].name)+'</h3><span>'+icon('marker',15)+' Local stall</span></div>'+
-    kitchens(w,p,here)+board(w,p,here,order)+stallTable(w,p,here,panel.category||'all');
+  const done=order.done?'<span class="orderDone">'+icon('check',16)+' Order filled today</span>':'';
+  return lead+'<div class="locationTitle"><h3>'+esc(PLACES[here].name)+'</h3>'+done+'<span>'+icon('marker',15)+' Board copied · Day '+w.day+'</span></div>'+
+    kitchens(w,p,here)+board(w,p,here,order)+stallTable(w,p,here,panel.category||'all',seenPrices);
 }
 
-function compare(w,p,key){
+function compare(w,p,key,seenPrices){
+  const paid=p.purchases?.[key],quotes=priceBook(w,p,key,seenPrices);
+  const local=quotes.find(q=>q.here);
+  const seen=!paid&&local&&seenComparison(seenPrices,key,local.site,local,p.bag);
   return '<div class="locationTitle"><h3>'+label(key)+'</h3><span>In pack · '+p.bag[key]+'</span></div>'+
-    info('Prices per unit. Only the local stall can trade with you.')+
-    priceBook(w,p,key).map(({site,here,open,bidding,buy,sell,stock})=>{
-      const rates=(open?'Buy '+buy:'Sold out')+' · '+(bidding?'Sell '+sell:'No buyer')+' · Stock '+stock;
+    '<p class="small">Open a stall to copy its prices.'+paidLine(paid,seen)+'</p>'+
+    quotes.map(q=>{
+      const {site,here,open,bidding,buy,sell,stock}=q;
+      const mark=atSea(p.x)||hallAt(p.x)?'':direction(site);
+      if(q.unknown)return '<div class="row marketQuote unknownQuote"><div><b>'+esc(PLACES[site].name)+'</b><small>No price noted</small></div>'+mark+'</div>';
+      const gap=here&&seen||paidComparison(paid,q);
+      const cue=side=>gap?.side===side?' <span class="paidGap">('+gap.difference+' '+gap.direction+')</span>':'';
+      const rates=(open?'Buy '+buy+cue('buy'):'Sold out')+' · '+(bidding?'Sell '+sell+cue('sell'):'No buyer');
       const buyOne=here&&lotQuote(w,p,site,key,'buy',1);
       const sellOne=here&&lotQuote(w,p,site,key,'sell',1);
       const size=Math.min(LOAD_LIMIT,p.bag[key]);
       const several=here&&size>1&&lotQuote(w,p,site,key,'sell',size);
       const hint=here&&w.version===FULL_REVISION&&supplyHint(w,site,key);
-      return '<div class="row"><div><b>'+esc(PLACES[site].name)+(here?' · Here':'')+'</b><small>'+rates+'</small>'+
-        (hint?'<small>'+esc(hint)+'</small>':'')+'</div><div class="line">'+(here?
-        (buyOne?action(buyOne,'Buy 1'):'')+(sellOne?action(sellOne,'Sell 1'):'')+
-        (several?action(several,'Sell '+size+' for '+several.price):''):
-        atSea(p.x)||hallAt(p.x)?'':direction(site))+'</div></div>';
+      // Keep each side in its own column when an extra sale appears or
+      // the player can no longer afford another unit under the pointer.
+      const offer=(q,text,why)=>q?action(q,text,{title:text+' '+GOODS[key].name+' for '+purse(q.price)}):
+        btn('unavailable',text,{disabled:true,title:text+' · '+why});
+      const controls=here?'<div class="compareLots">'+
+        offer(buyOne,'Buy 1',open?'Not enough crowns':'Sold out')+
+        offer(sellOne,'Sell 1',p.bag[key]?'Not enough crowns at the stall':'None in your pack')+
+        (several?action(several,'Sell '+size+' for '+several.price):'')+'</div>':
+        mark;
+      return '<div class="row marketQuote'+(here?' localQuote':'')+'"><div><b>'+esc(PLACES[site].name)+(here?' · Here':'')+'</b>'+
+        '<span class="quoteStock"> · '+(here?'':'Noted Day '+q.day+' · ')+'Stock '+stock+'</span>'+
+        '<small'+(here?' data-local-price="'+key+'"':'')+'>'+rates+'</small>'+
+        (hint?'<small>'+esc(hint)+'</small>':'')+'</div>'+controls+'</div>';
     }).join('');
 }
-export function pricePage({w,p,panel}){
+export function pricePage({w,p,panel,seenPrices}){
   const here=siteAt(p),key=panel.good||'';
-  const header='<div class="comparePick"><label for="pricedGood">Compare</label><select id="pricedGood"><option value="">Profitable routes</option>'+
+  const header='<div class="comparePick"><label for="pricedGood">Compare</label><select id="pricedGood" data-goods="Compare prices"><option value="">Load estimates</option>'+
     goods.map(k=>'<option value="'+k+'"'+(key===k?' selected':'')+'>'+label(k)+'</option>').join('')+
     '</select>'+(atSea(p.x)||hallAt(p.x)?'':btn('tradeMap','Map',{value:key,icon:'map'}))+'</div>'+note(w,p,here);
-  if(key)return header+compare(w,p,key);
+  if(key)return header+compare(w,p,key,seenPrices);
   if(!TRADE_SITES.includes(here))return header+nearest(w,p);
   if(openSlip(p))return header+info('Your goods stay in your pack if you stop tracking. Sell at the destination or stop tracking to plan another load.');
-  const plan=merchantRoutes(w,p);
-  if(!plan.length)return header+info('No profitable load fits your purse here. Try selling supplies or comparing a good.');
-  return header+info('Carry the load yourself. Bids can change.')+
-    plan.map(({bill,to,meters,note,revenue,profit,incoming})=>{
-      const traffic=incoming?' · '+incoming+' more on the way':'';
+  const plan=rememberedRoutes(w,p,seenPrices);
+  if(!plan.length)return header+info('No load fits your notes and purse here. Visit another stall and open Trade to copy its prices.')+
+    btn('compare','Compare barley',{value:'grain',icon:'grain'});
+  return header+info('Based on bids in your notes. Prices can change before you arrive.')+
+    plan.map(({bill,to,meters,note,revenue,profit})=>{
       return '<article class="tradeRun"><div class="locationTitle"><h3>'+esc(PLACES[to].name)+'</h3><b>Est. +'+purse(profit)+'</b></div>'+
-        '<p>'+bill.amount+' '+label(bill.key)+' · Pay '+bill.price+' here · Sell for '+revenue+' there</p>'+
+        '<p>'+bill.amount+' '+label(bill.key)+' · Pay '+bill.price+' here · Day '+bill.notedDay+' bid '+revenue+'</p>'+
         info(routeTime(p,meters))+
-        info(note+traffic)+
+        info(note)+
         '<div class="line">'+btn('loadRoute','Buy & mark · '+bill.price,{value:JSON.stringify({bill,to,revenue}),icon:'basket',css:'mainBtn'})+
         direction(to,'Mark road')+'</div></article>';
     }).join('');

@@ -22,9 +22,22 @@ function client(t) {
 
 async function ready(session, queue) {
   assert.deepEqual(queue.map(q => q.type), ['ready']);
-  session.worker.onmessage({ data: { id: queue.shift().id, ready: true } });
+  session.worker.onmessage({ data: { id: queue.shift().id, ready: true, householdReplay: 2 } });
   await new Promise(resolve => setImmediate(resolve));
 }
+
+test('a cached worker without purchase and horse replay support gets no household or save request', async t => {
+  const { session, queue } = client(t);
+  const opening = assert.rejects(session.open({ slot: 1, load: true }), /reload/i);
+  const saving = session.save();
+  assert.deepEqual(queue.map(q => q.type), ['ready']);
+  session.worker.onmessage({ data: { id: queue.shift().id, ready: true } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(queue, []);
+  await opening;
+  assert.equal(await saving, false);
+  assert.equal(session.closed, true);
+});
 
 test('a lost worker startup times out without ever sending a slot write, even on a late reply', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -56,6 +69,35 @@ test('a delayed worker can replay and commit without a startup deadline', async 
   assert.equal(session.closed, false);
   session.worker.onmessage({ data: { id: queue.shift().id, world: { tick: 77 } } });
   assert.equal((await opening).world.tick, 77);
+});
+
+test('The client waits for explicit repair approval and closes without a write on cancel',async t=>{
+  for(const answer of [false,undefined,true]){
+    const {session,queue}=client(t);
+    const repair={items:['file checksum'],day:1,tick:4,time:'08:00'};
+    let decide;
+    const opening=session.open({slot:1,file:'damaged'},offer=>{
+      assert.deepEqual(offer,repair);
+      return new Promise(resolve=>{decide=resolve;});
+    });
+    await ready(session,queue);
+    session.worker.onmessage({data:{id:queue.shift().id,prepared:true,repair}});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(queue.length,0);
+    decide(answer);
+    if(!answer){
+      await assert.rejects(opening,/cancelled/);
+      assert.ok(session.closed);
+      assert.equal(queue.length,0);
+    }else{
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(queue.length,1);
+      assert.equal(queue[0].type,'commit');
+      assert.equal(queue[0].data.acceptRepair,true);
+      session.worker.onmessage({data:{id:queue.shift().id,world:{tick:4}}});
+      assert.equal((await opening).world.tick,4);
+    }
+  }
 });
 
 // Hold a real movement packet until the test chooses to acknowledge it.

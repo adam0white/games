@@ -155,11 +155,32 @@ function soundingLine(g,j){
 
 function skein(g,j) {
   tool(g,j,1,()=>{
-    g.oval(linen,0,.028,.074,.083,.081,.091,8,5);
-    for(let i=0;i<4;i++)g.beam(tint(linen,.87+i*.05),[-.047+i*.036,-.045,.093],[-.021+i*.031,.089,.078],.081,.079,6);
-    g.beam(berry,[0,.022,.091],[0,-.244,.163],.013,.013,5);
-    g.beam(wood,[0,-.177,.143],[0,-.382,.153],.019,.019,6);
-    g.beam(0x875734,[0,-.321,.152],[0,-.269,.151],.116,.115,7,.91);
+    // Lay two sets of strands across the ball. Tuck each end into the wool.
+    const x=.017,y=.093,z=.058,wool=0xf6e7ce;
+    g.oval(linen,x,y,z,.067,.073,.058,8,5);
+    g.detail(()=>{
+      for(const s of [-1,1])for(const row of [-.02,0,.02]){
+        for(let i=0;i<=5;i++){
+          const a=(i/5-.5)*Math.PI;
+          for(const edge of [-.01,.01]){
+            const v=row+edge,r=Math.sqrt(1-(v/.066)**2);
+            const u=(i===0||i===5 ? .059 : .069)*r*Math.sin(a);
+            const d=(s>0?.064:.072)*r*Math.cos(a);
+            const k=g.v(x+.76*u-.64*s*v,y+.69*s*u+.79*v,z+d,wool,edge<0?.39:1.22);
+            if(i&&edge>0)g.quad(k-3,k-1,k,k-2);
+          }
+        }
+      }
+    });
+    // One surface keeps the thread, spindle and whorl connected at a distance.
+    g.loft(wood,[[-.35,.006,.006],[-.302,.011,.011],[-.286,.045,.045],
+      [-.266,.049,.049],[-.252,.014,.014],[-.245,.026,.026],
+      [-.224,.023,.023],[-.148,.004,.004],[.075,.004,.004]],6,(v,i)=>{
+      v[0]+=.036;
+      v[2]+=.075;
+      if(i===2)v[5]=leather;
+      if(i>4)v[5]=wool;
+    });
   });
 }
 

@@ -6,6 +6,7 @@ import { fnv1a } from '../../kit/seed.js';
 import { ISLANDS } from './tidewater.js';
 import { seaLife } from './story/straits.js';
 import { GOODS, gain, skill } from './progress.js';
+import { recordPurchase } from './purchases.js';
 import { event, pass, fail } from './mechanics.js';
 import { distance } from './valley.js';
 
@@ -61,6 +62,7 @@ export function settlePort(w,p,id,a){
     if(!item||!item.n)return fail('Sold out. More cargo arrives tomorrow.');
     if(a.price!==item.price)return fail('The price has changed. Check the stall again.');
     if(p.bag.coin<item.price)return fail('You need '+item.price+' crowns.');
+    if(!recordPurchase(p,item.key,1,item.price))return fail('This trade is too large.');
     here.stock[item.key]--;here.coin+=item.price;p.bag.coin-=item.price;p.bag[item.key]++;p.stats.trade++;
     event(w,'coin',p,'',p.id);
     return pass(GOODS[item.key].name+' · paid '+item.price+' crowns.');

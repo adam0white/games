@@ -13,11 +13,12 @@ async function check(engine,bytes){
   const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium',args:['--enable-gpu','--enable-webgl']}:{});
   try{
     versions[engine]=browser.version();
-    const page=await browser.newPage({viewport:{width:1000,height:720},acceptDownloads:true});
+    const page=await browser.newPage({viewport:{width:1000,height:720},acceptDownloads:true,serviceWorkers:'block'});
     const errors=[];
     page.setDefaultTimeout(25000);
     page.on('pageerror',e=>errors.push(e.message));
-    await page.route(/^https?:/,r=>r.request().url().startsWith(site.origin+'/')?r.continue():r.fulfill({status:204}));
+    await page.route(/^https?:/,r=>r.request().method()==='GET'&&r.request().url().startsWith(site.origin+'/')?r.continue():r.fulfill({status:204}));
+    await page.routeWebSocket('**/*',s=>s.close());
     const click=async(id,value)=>page.locator('[data-do="'+id+'"]'+(value?'[data-value="'+value+'"]':'')).filter({visible:true}).first().click();
     await page.goto(site.origin+'/exile/?labRunSource=agent');
     if(!bytes){
@@ -30,8 +31,15 @@ async function check(engine,bytes){
       await page.keyboard.press('t');
       await page.locator('#panel[data-page="camp"]').waitFor();
       await click('panel','market');
-      await click('panel','prices');
-      await click('loadRoute');
+      // A new household knows no distant buyer. Buy the same four
+      // measures at the local stall, waiting for each accepted order.
+      const barley=page.locator('.stall tr').filter({has:page.locator('[data-value=grain]')});
+      const held=Number(await barley.locator('td:nth-child(3)').innerText());
+      for(let n=1;n<=4;n++){
+        await barley.locator('.buy').click();
+        await barley.locator('td:nth-child(3)').filter({hasText:new RegExp('^'+(held+n)+'$')}).waitFor();
+      }
+      await page.keyboard.press('Escape');
       await page.locator('#panel').waitFor({state:'hidden'});
       if(overnight){
         await click('panel','pause');await click('panel','camp');
@@ -41,11 +49,21 @@ async function check(engine,bytes){
     }else{
       await click('title','slots');
       const put=async file=>page.setInputFiles('#householdFile',{name:'house.json',mimeType:'application/json',buffer:file});
-      const broken=JSON.parse(bytes);
-      broken.body+=' ';
-      await put(Buffer.from(JSON.stringify(broken)));
-      await page.locator('#alert').filter({hasText:'complete household'}).waitFor();
+      // A truncated file has no complete journey to check. Whitespace alone
+      // invalidates the checksum, but its decisions still replay exactly.
+      await put(bytes.subarray(0,-2));
+      await page.locator('#alert').filter({hasText:'incomplete or invalid'}).waitFor();
       assert.equal(await page.locator('button[data-do=adopt]').count(),0);
+      const stale=JSON.parse(bytes);
+      stale.body+=' ';
+      await put(Buffer.from(JSON.stringify(stale)));
+      await click('adopt','1');
+      const review=page.locator('dialog.importReview[open]');
+      await review.waitFor({timeout:overnight?60000:25000});
+      assert.match(await review.innerText(),/file checksum/);
+      await review.locator('button[value="cancel"]').click();
+      await page.locator('#alert').filter({hasText:'Import cancelled'}).waitFor();
+      assert.equal(await page.locator('button[data-do=continue]').count(),0);
       await put(bytes);
       await click('adopt','1');
     }
@@ -79,5 +97,5 @@ async function check(engine,bytes){
 for(const [from,to] of [['chromium','webkit'],['webkit','chromium']]){
   const source=await check(from);
   const result=await check(to,source);
-  console.log(JSON.stringify({from,to,versions,bytes:[source.length,result.length],rejectedDamaged:true,restored:true}));
+  console.log(JSON.stringify({from,to,versions,bytes:[source.length,result.length],rejectedTruncated:true,offeredRepair:true,restored:true}));
 }
