@@ -18,7 +18,7 @@ export const FACTS = {
   'ant-promotion': { focus: 50, facts: ['animals52', 'quick'], tr: 'Karınca olarak başla, zayıf hayvanları ye ve hangi türe dönüşeceğini seç.' },
   kitchen: { focus: 45, facts: ['cart', 'thumb'], keys: true, tr: 'Düşen yiyecekleri tepsiyle yakala ve konukların siparişlerini pişir.' },
   cinderhill: { focus: 50, facts: ['rts', 'campaign'], enOnly: true, tr: 'Yuva kaz, yiyeceğe koku izi bırak ve kolonini rakibinden uzun yaşat.' },
-  exile: { focus: 45, facts: ['adventure3d'], keys: true, enOnly: true, tr: 'Beş arkadaşınla at sür, köprüyü onar ve kimin yöneteceğine karar ver.' },
+  exile: { focus: 45, facts: ['valleyRpg'], keys: true, enOnly: true, tr: 'En çok beş arkadaşınla at sür, köprüyü onar ve yeni lideri seç.' },
   haul: { focus: 40, facts: ['duel45', 'ranked'], bot: true, tr: 'Karıncaların bir kısmıyla şeker topla, kalanlarla krakeri yuvaya çek.' },
   crumbwar: { focus: 50, facts: ['bots', 'modes3'], play: '/crumbwar/feast/', tr: 'Yiyecek toplayıp büyü, küçük karıncaları avla ve büyüklerden uzak dur.' },
   defence: { focus: 42, facts: ['towerDefense', 'storyCampaign'], tr: 'Bağışıklık hücrelerini çoğalt, bedenin beş yerini korumaya çağır.' },

@@ -49,7 +49,7 @@ import {migratePosition,holdToCommit} from './navigation.js';
 import { cards, motions, linkId, remembered, visitors, waiting, incidental, migrate } from './unlock.js';
 
 import { words as W } from './text.js';
-import { receipt, startLabel, practiceSeconds } from './receipt.js';
+let startLabel, practiceSeconds;
 // Only Moon appears on a new title. Wait for earlier recordings before
 // unpacking a saved book. Never treat a module failure as a corrupt book.
 let graph, practiceLoop, passage, offer, fly, practice, transfer, performanceCopy, copyTicks, debutTicks, answerAt, duet;
@@ -61,10 +61,10 @@ function loadPlay(){
   return tools ??= Promise.all([
     import('./trace.js'),import('./drill.js'),import('./passage.js'),import('./stall.js'),
     import('./practice.js'),import('./transfer.js'),import('./copy.js'),import('./coach.js'),
-    import('./thread.js'),import('./moments.js'),import('./house.js')
+    import('./thread.js'),import('./moments.js'),import('./house.js'),import('./receipt.js')
   ]).then(modules=>{
     [{graph},{practiceLoop},{passage},{offer,fly},{practice},{transfer},
-      {performanceCopy,copyTicks,debutTicks,answerAt,duet},coaching,{edges,measure},{paperStage},{house}]=modules;
+      {performanceCopy,copyTicks,debutTicks,answerAt,duet},coaching,{edges,measure},{paperStage},{house},{startLabel,practiceSeconds}]=modules;
   }).catch(error=>{tools=null;throw error;});
 }
 function idle(fn){

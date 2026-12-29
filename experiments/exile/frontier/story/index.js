@@ -4,7 +4,7 @@
 import { paper } from './records.js';
 import { CAST, person } from './people.js';
 import { CAMPAIGNS, ENDINGS, topic } from './scenes.js';
-import { opening, bread, river, crown } from './flood.js';
+import { opening, bread, river, crown, storyText } from './flood.js';
 import { favour, personal, relationship } from './friends.js';
 import { handLetter, letterEntry } from './letters.js';
 import { invitation, upcoming } from './invitations.js';
@@ -60,7 +60,7 @@ function pending(s, c) {
 export function journal(s, ctx = {}) {
   const c = context(s, ctx);
   const out = pending(s, c).map(q => ({
-    id: q.id, title: q.title, text: q.objective, npc: q.npc, site: siteOf(q.npc), done: false, campaign: q.label,
+    id: q.id, title: storyText(q.title), text: q.objective, npc: q.npc, site: siteOf(q.npc), done: false, campaign: q.label,
   }));
   const route = trailEntry(s, c);
   if (route) out.unshift(route);
@@ -131,7 +131,7 @@ function quote(s, q, o, c) {
   if (q.settlement) terms.push(q.settlement);
   if (q.paper) terms.push(q.paper);
   const id = [s.turn, q.npc, q.stage, o.key, ...Object.entries(cost).map(([k, n]) => k + n), ...terms].join('.');
-  return { id, key: o.key, label: o.label, detail: o.detail, cost, reward, xp, disabled };
+  return { id, key: o.key, label: storyText(o.label), detail: o.detail, cost, reward, xp, disabled };
 }
 
 export function dialogue(s, npc, ctx = {}, topicId) {
@@ -141,7 +141,7 @@ export function dialogue(s, npc, ctx = {}, topicId) {
   const scene = list.find(q => q.id === topicId) || list[0];
   if (!scene) return null;
   return {
-    title: scene.title, speaker: scene.record ? person(s, npc).name + ' · Record' : npc === 'home' ? 'Household' : person(s, npc).name,
+    title: storyText(scene.title), speaker: scene.record ? person(s, npc).name + ' · Record' : npc === 'home' ? 'Household' : person(s, npc).name,
     text: scene.text, topic: scene.id, topics: list.map(({ id, label }) => ({ id, label })),
     choices: scene.choices.map(o => quote(s, scene, o, c)),
   };
@@ -184,7 +184,7 @@ export function choose(s, npc, choiceId, ctx = {}) {
       if (q.stage === 'drill' || q.stage === 'secondDrill') {
         kind = { light: 'smoke', riders: 'horn', bell: 'bell' }[s.decisions.alarm];
       }
-      const result = { ok: true, title, message: o.message, cost: offer.cost, reward: offer.reward, xp: offer.xp,
+      const result = { ok: true, title: storyText(title), message: storyText(o.message), cost: offer.cost, reward: offer.reward, xp: offer.xp,
         topic: q.id, campaign: q.campaign ? q.id : null, ending: o.ending || null };
       if (kind) result.signal = { site: ctx.site, kind, text: title };
       return result;
@@ -194,5 +194,5 @@ export function choose(s, npc, choiceId, ctx = {}) {
 }
 
 export function timeline(s) {
-  return s.history.map(row => ({ ...row }));
+  return s.history.map(row => ({ ...row, title: storyText(row.title), text: storyText(row.text) }));
 }

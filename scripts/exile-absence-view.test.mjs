@@ -158,3 +158,17 @@ test('a lost worker makes no supply promise. Historical recalls keep their actua
   assert.match(lost.text,/drover died/);
   assert.match(lost.text,/1 wool.*pack.*No payment/);
 });
+
+test('the keep names the current authority after the king returns the seal',()=>{
+  const {w,p}=start();
+  for(const crown of ['compact','reign','assembly']){
+    p.story.endings.crown=crown;
+    const note=placeNote(w,p,PLACES.keep);
+    assert.equal(note.includes('holds court'),crown==='compact');
+    if(crown==='reign')assert.match(note,/oath/);
+    if(crown==='assembly')assert.match(note,/speakers/);
+  }
+  p.story.generation++;
+  p.story.endings={};
+  assert.doesNotMatch(placeNote(w,p,PLACES.keep),/brother/);
+});

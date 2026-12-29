@@ -150,16 +150,18 @@ export function suffer(w,p,amount,cause){
   perform(w,p,'fall',9);
   event(w,'fall',p,p.title+' fell to '+cause+'. Give aid or return to camp.',p.id);
 }
+export const cartFare=(w,p)=>Math.min(p.bag.coin,Math.floor(p.bag.coin*(w.difficulty==='iron'?.18:.06)));
 export function rise(w,p,rescuer=null){
   if(p.health>0)return;
   if(!rescuer){
     Object.assign(p,findSpace(w,SPAWN.x,SPAWN.z));
-    const lost=Math.min(p.bag.coin,Math.floor(p.bag.coin*(w.difficulty==='iron'?.18:.06)));
+    const lost=cartFare(w,p);
     p.bag.coin-=lost;w.market.camp.coin+=lost;
     p.hunger=Math.max(44,p.hunger);p.warmth=Math.max(55,p.warmth);
     // A carter who brought you home will not keep charging an absent player.
     // Shelter suspends food loss and cold only. It confers no protection in combat.
     p.recovering=true;
+    // Revision 10 household files include the complete recovery event.
     event(w,'recover',p,'Back at camp · '+lost+' crowns. Resting until you move or act.',p.id);
   }else{
     rescuer.stats.rescue++;gain(rescuer,7,'care');

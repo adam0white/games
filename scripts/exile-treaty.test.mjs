@@ -889,3 +889,24 @@ test('An heir carries a sealed crate through a second survey and trades a real i
   assert.equal(p.stats.shipments,3);
   assert.equal(p.stats.kills+p.stats.falls+p.stats.duels,0);
 });
+
+test('staking dry plots gives the families a choice of land, not a settled tenancy',()=>{
+  const w=valley(),p=w.players.p1;
+  const ask=()=>conversation(w,p,'oda',here(w,p,'oda'),'treaty');
+  const row=(id,who=p)=>entries(w,who,here(w,who,'oda')).find(q=>q.id===id);
+  const original=ask().text;
+  for(const [npc,key] of [['ivo','light'],['ren','wood'],['ivo','three'],['oda','plots'],['ivo','reeds']]){
+    const option=conversation(w,p,npc,here(w,p,npc),'river').choices.find(o=>o.key===key);
+    assert.ok(option&&!option.disabled,npc+' · '+key);
+    commit(w,p,{npc,...option});
+    if(key==='plots')assert.match(ask().text,/stakes/);
+  }
+  assert.match(row('river').text,/plots/);
+  assert.match(row('treaty').text,/plots/);
+  assert.doesNotMatch(row('treaty',w.players.p2).text,/plots/);
+  assert.notEqual(ask().text,original);
+  assert.equal(settlement(w).stage,'waiting');
+  act(w,p,'oda','farm');
+  assert.equal(w.treaty.start,w.day);
+  assert.match(row('treaty').text,/Feed/);
+});

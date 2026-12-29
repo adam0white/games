@@ -253,8 +253,13 @@ function workAt(w, npc) {
   return jobOrder.find(id => work[id].host === npc && (id === 'table' || w.day > t.start) && unresolved(t, id));
 }
 
+// The river charter sets aside land. Only the shared vote assigns homes.
+const highPlots = p => p.story.decisions.land === 'plots' || p.story.endings.river === 'reeds';
+
 function progress(w, p) {
   const t = w.treaty;
+  if (!t && highPlots(p)) return { npc: 'oda', optional: true,
+    text: 'The hill plots are marked. Thirteen families still need leases or a berth at Long Quay. Ask ' + who(p, 'oda') + ' to start the four days.' };
   if (!t) return { npc: 'oda', text: 'At Lambing Hill thirteen families have four days to find a place. Ask ' +
     who(p, 'oda') + ' when you’re ready to start.', optional: true };
   const m = t.members[p.id];
@@ -390,7 +395,8 @@ function hearing(w, p, npc) {
       });
     }
     return scene(!t ?
-      'In four dawns I need the barn for lambing. Dena speaks for six households, Lev for seven. Work alone or share the jobs. Pick a crew now. Vote on Day ' +
+      (highPlots(p) ? 'Those stakes mark the plots. Nobody’s signed a lease yet. ' : '') +
+      'In four dawns I need the barn for lambing. Dena speaks for six households, Lev for seven. Pick a crew. Vote on Day ' +
         (w.day + 3) + '. The families leave at dawn on Day ' + (w.day + 4) + ' if no place is ready.' :
       'We decide at dawn on Day ' + (t.start + 4) + '. Pick a crew to help. You can still vote for another plan. ' + overview(t));
   }

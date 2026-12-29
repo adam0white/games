@@ -6,6 +6,7 @@ import { project } from '../experiments/exile/frontier/protocol.js';
 import { travellerModel } from '../experiments/exile/frontier/faces.js';
 import { person, animate, dispose } from '../experiments/exile/frontier/art/index.js';
 import { costume } from '../experiments/exile/frontier/art/cloth.js';
+import { localCast } from '../experiments/exile/frontier/residents.js';
 
 const settings={name:2,sex:'female',face:3,pattern:7,skin:4,hair:3,style:'braid',
   eyeShade:4,browCut:3,eyeCut:2,noseCut:4,lipCut:2,jawCut:4,detailMark:4};
@@ -93,4 +94,18 @@ test('a blink covers both pupils even where the lid cuts and skull shapes differ
       }
     }finally{dispose(actor);}
   }
+});
+
+test('Varric can hand over his crown without changing his face or body',()=>{
+  const look=crown=>costume(localCast({seed:41,generation:1,endings:{crown},decisions:{}}).find(c=>c.id==='varric'));
+  const king=look(null);
+  assert.equal(king.hat,'crown');
+  for(const end of ['assembly','reign']){
+    const brother=look(end);
+    assert.equal(brother.role,'brother');
+    assert.equal(brother.hat,'none');
+    for(const key of ['style','hair','skin','beard','iris','height','build','phaseOffset','eyes','jaw','nose','cheek','brow'])
+      assert.equal(brother[key],king[key],key);
+  }
+  assert.equal(look('compact').hat,'crown');
 });

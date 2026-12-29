@@ -46,7 +46,7 @@ function detail(w,p,k){
     '<p class="small">'+icon('marker',15)+' '+esc(source[k]||item.hint)+'</p></article>';
 }
 
-export function packPage({w,p,panel,settings}){
+export function packPage({w,p,panel,settings,room}){
   const category=panel.category||'all';
   const held=goods.filter(k=>p.bag[k]>0&&goodsIn(k,category,p));
   const mode=settings?.get('packView')==='list'?'list':'icons';
@@ -59,7 +59,9 @@ export function packPage({w,p,panel,settings}){
   }).join('');
   const head='<div class="packTools"><div role="group" aria-label="Filter supplies">'+choices+'</div>'+
     '<div role="group" aria-label="Inventory view">'+tools+'</div></div>';
-  if(!held.length)return head+'<div><p class="small">'+(category==='all'?'Your pack is empty. Gather supplies or visit a market.':'Nothing here yet.')+'</p>'+
+  const lesson=!room&&w.day<=3&&p.hunger<60&&settings?.get('hints')==='1'&&['food','all'].includes(category)?
+    button('bakeLesson','Practice · Bread for two',{icon:'grain'}):'';
+  if(!held.length)return head+lesson+'<div><p class="small">'+(category==='all'?'Your pack is empty. Gather supplies or visit a market.':'Nothing here yet.')+'</p>'+
     button('panel','Find a market',{icon:'basket',value:'market'})+'</div>';
   const tiles=held.map(k=>{
     const item=GOODS[k],n=p.bag[k],brief=provision(p,k);
@@ -69,5 +71,5 @@ export function packPage({w,p,panel,settings}){
     });
   }).join('');
   return head+'<div class="packLayout"><div class="supplies '+mode+'" role="group" aria-label="Supplies" data-plain>'+tiles+
-    '</div>'+detail(w,p,current)+'</div>';
+    '</div>'+detail(w,p,current)+'</div>'+lesson;
 }

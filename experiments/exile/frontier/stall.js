@@ -95,10 +95,10 @@ function board(w,p,site,order){
   const notice=sale?'<div class="line apart">'+info(work.line)+
     action(sale,'Sell '+sale.amount+' '+label(sale.key).toLowerCase()+' for '+purse(sale.price))+'</div>':work?info(work.line):'';
   const deliver=order.done?'Filled':short?'Have '+stock+'/'+order.amount:m.coin<order.reward?'No funds':'Deliver';
-  const job=order.done?'Order filled today':'Bring '+order.amount+' '+label(order.key)+' · '+purse(order.reward);
+  const job=order.done?'Order filled today':'Give '+order.amount+' '+label(order.key)+' · Earn '+purse(order.reward);
   const wage=action({kind:'order',id:order.id},deliver,{disabled:order.done||short||m.coin<order.reward});
   return '<div class="request"><div><strong>'+job+'</strong>'+
-    (order.done?'':'<small>Today’s order · Bring outside goods.</small>')+'</div>'+wage+'</div>'+
+    (order.done?'':'<small>From your pack · '+(short?stock+' eligible':p.bag[order.key]+' → '+(p.bag[order.key]-order.amount))+'. Purchases here today don’t count.</small>')+'</div>'+wage+'</div>'+
     notice+
     '<details class="marketNews" data-fold="prices"><summary>Why prices change · Stall has '+purse(m.coin)+'</summary>'+
     (taken?info(taken):'')+(work?work.text.filter(line=>line!==work.line).map(info).join(''):'')+

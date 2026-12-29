@@ -68,7 +68,7 @@ export function tree(app){
       'Requires '+index[entry.parent].name:personal?'Earn a point':'Gather materials';
     const cls='studyNode '+mode+(plan.steps.includes(id)?' planned':'');
     const title=entry.name+' · '+state;
-    const label='<span class="degree">'+(done?icon('check',16):labels[depth])+'</span><span data-plain>'+esc(entry.name).replace(/^(Counter|Water|Steel|Stone|Bell|Bloom)/,'$1&shy;')+'</span>';
+    const label='<span class="degree">'+(done?'<b aria-hidden="true">✓</b>':labels[depth])+'</span><span data-plain>'+esc(entry.name).replace(/^(Counter|Water|Steel|Stone|Bell|Bloom)/,'$1&shy;')+'</span>';
     const kids=Object.keys(index).filter(k=>index[k].parent===id);
     return '<div class="studyFork">'+button('inspect',label,{value:id,css:cls,active,title})+
       (kids.length?'<div class="studyKids">'+kids.map(k=>node(k,depth+1)).join('')+'</div>':'')+'</div>';

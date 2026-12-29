@@ -765,7 +765,8 @@ await line('13. other games: the pointer grows each set, none, one line, a card,
   assert.match(main, /k = g\.sets \+ Math\.min\(2, prefs\.games\)/, 'grows with sets and games');
 });
 await line('13. follow: the game list keeps its order (the index goes over the table), every game is in the site catalogs with the same address, a room code round-trips, an unknown game is ignored', async () => {
-  const want = ['lantern', 'haul', 'cinderhill', 'pitch', 'fixit', 'duel'];
+  const want = ['lantern', 'haul', 'cinderhill', 'pitch', 'fixit', 'duel', 'crumbwar', 'exile'];
+  assert.ok(X.FOLLOW.length <= net.GO_GAMES, 'a follow index is outside the table range');
   assert.deepEqual(X.FOLLOW.slice(0, want.length).map(f => f.slug), want, 'FOLLOW was reordered');
   const two = await realExtra.gamesForTwo();
   for (const g of two) assert.ok(X.FOLLOW.some(f => f.slug === g.slug && f.href === g.href), `${g.slug} ${g.href} is not in FOLLOW`);
@@ -775,6 +776,12 @@ await line('13. follow: the game list keeps its order (the index goes over the t
   const run = await pairPlay({ seed: 71, players: P, answer, fns, M: net, more: seat => (seat ? { go: { game: 3, room: 'KQWX' } } : { go: { game: 1, room: '' } }) });
   assert.deepEqual([run.views[0].go[1].game, run.views[0].go[1].room, run.views[1].go[0].game, run.views[1].go[0].room], [3, 'KQWX', 1, '']);
   const t = { code: CODE, game: run.table.game, seed: run.table.seed };
+  const exile = net.readLog([...run.table.log, [0, net.GO, X.followIndex('exile'), 0]], t, run.bots[1].key).go[0];
+  assert.deepEqual([exile.game, exile.room], [7, '']);
+  const landing = new URL(X.followHref(exile.game, 'KQWX'), 'https://example.test/');
+  assert.equal(landing.pathname, '/exile/');
+  assert.equal(landing.searchParams.get('src'), 'friend');
+  assert.ok(!landing.searchParams.has('room') && !landing.hash, 'Exile creates its own private world invitations');
   assert.equal(net.readLog([...run.table.log, [0, net.GO, 99, 0]], t, run.bots[0].key).go[0].game, 1, 'an unknown game index was taken');
 });
 await line('13. club: offered from the second game together until the pair has one; its code crosses the table sealed (a stranger reads nothing, the table holds no code)', async () => {

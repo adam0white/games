@@ -1,4 +1,4 @@
-# Exile 2.0 · Alder Valley
+# Exile 2.0.1 · Alder Valley
 
 [**Play Exile**](https://pocketpicnic.party/exile/) · [Try one trade](https://pocketpicnic.party/exile/?lesson=barley) · [Browse Pocket Picnic Party](https://pocketpicnic.party/)
 
@@ -16,11 +16,19 @@ Talk to Mara by the fire. **Journal → News** shows who needs help. **Map → T
 | Interact | E | Tap the action |
 | Next action | Q | Tap the arrow beside the action |
 | Map or journal | M or N | Tap Map or Journal |
-| Call or mount a horse | H or G | Tap the horse button |
+| Call or mount a horse | H or G | Call or Mount |
+| Follow the road to a marker | R, then hold W | Face, then push the stick forward |
+| Find someone nearby | M, then Q to cycle and Enter to face | Map → Nearby |
+| Eat or use salve | 1 or 2 | Eat or Heal |
+| Switch weapon or face a foe | F or Tab | Bow or Sword, Foe |
+
+**Buy & mark** and **Follow road** set your heading. Hold forward to follow the bends. You can stop, turn or take a shortcut at any time. A red crossing means a swim. Dismount first.
+
+After a night at Greywood, check **Journal → History**. Mara can write back about what you saved. Open the letter and visit her before the next dawn.
 
 Choose **Hearth** or **Long winter** to play without combat. In Long winter you’ll need to carry food and keep warm. For a shared world, choose **Play with friends**. Each traveller has a private pack and journal. A party of up to six shares the market, public works and the effects of its decisions.
 
-Solo households stay in this browser. Choose **Households → Export** before moving to another device. A private party pauses when the last traveller leaves. Return in the same browser to reclaim your seat. The server retires a world after 30 days without a visit.
+Solo households stay in this browser. From the title, choose **Households → Export** before moving to another device. A private party pauses when the last traveller leaves. Return in the same browser to reclaim your seat. The server retires a world after 30 days without a visit.
 
 ## Trace one decision
 

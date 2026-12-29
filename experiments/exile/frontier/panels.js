@@ -1,6 +1,7 @@
 import { button as btn, icon, symbol, esc, key } from './icons.js';
 import { PLACES, siteAt, distance, bearing } from './valley.js';
 import { activeSite, currentGoal, missionPin } from './wayfinding.js';
+import { nearbyList, syncNearby } from './field-list.js';
 import { surveyGoal, weatherFor } from './survey.js';
 import { TRIALS, trialQuote, trialGoal, trialStart, trialBlock, secondsLeft } from './challenges.js';
 import { conversation, entries as missions, speaker } from './story/treaty.js';
@@ -16,6 +17,7 @@ import { context, farmState, repairCost, nearby, byWorker, byRecord } from './li
 import { HZ, peaceful, players, clockText } from './mechanics.js';
 import { marshBellPanel } from './bell-house.js';
 import { newsPage, worldHistory } from './valley-news.js';
+import { dawnLetter } from './dawn-letter.js';
 import { frame, pages, nav, today } from './folio.js';
 import { packPage } from './inventory.js';
 import { illustrate } from './goods-art.js';
@@ -99,7 +101,12 @@ export function syncPanelReadings(app,host){
   };
   set('time[data-clock]',clockText(w));
   if(atSea(p.x))set('[data-location]',activeSite(w,p));
-  if(panel.page!=='map'||!atSea(p.x)||w.tick-panel.chartTick<HZ/2)return;
+  if(panel.page!=='map')return;
+  if(panel.nearbyTick==null||w.tick<panel.nearbyTick||w.tick-panel.nearbyTick>=HZ/4){
+    panel.nearbyTick=w.tick;
+    syncNearby(w,p,host);
+  }
+  if(!atSea(p.x)||w.tick-panel.chartTick<HZ/2)return;
   set('[data-bearing]',courseLine(p,ISLANDS[panel.selected]||courseFor(w,p)));
   set('[data-wind]',windLine(w,p));
   drawSea(app,host);
@@ -229,9 +236,9 @@ function soundingPage(app){
     '<div class="line">'+nav('map','Chart')+(rest?'':restButton(w,p))+btn('close','Leave',{icon:'go'})+'</div>';
 }
 function chartPage(app,reading){
-  if(atSea(app.p.x))return crossingPage(app);
+  if(atSea(app.p.x))return crossingPage(app)+nearbyList(app.w,app.p);
   const indoors=hallAt(app.p.x);
-  if(indoors)return insideChart(app,indoors);
+  if(indoors)return insideChart(app,indoors)+nearbyList(app.w,app.p);
   return overland(app,reading);
 }
 function forecast(w){
@@ -316,7 +323,7 @@ function journalPage(app){
   }
   const head=(trialGoal(w,p)?nav('trials','Challenge in progress'):'')+workPage(w,p,null)+
     (sea?seaEntry(w,p):'')+(lead?entry(lead):'');
-  if(!p.story.opening&&!sea)return head+'<div class="line">'+nav('help','Practise')+nav('outlook','Valley news')+'</div>';
+  if(!p.story.opening&&!sea)return head+'<div class="line">'+nav('help','How to play')+nav('outlook','Valley news')+'</div>';
   // Put someone standing in front of you above a distant main quest.
   const following=active.filter(q=>q!==lead);
   const nearbyEntries=following.filter(local);
@@ -366,9 +373,20 @@ function familyPage(app){
       '<div class="line">'+jump(q.site)+(unavailable(w,q.id)?hint('Resting · try later'):nearby(w,p,q.id)?btn('talk','Visit',{value:q.id}):'')+'</div></div></article>').join('')+
     (f.lineage.length?heading('Lineage')+f.lineage.map(g=>row('Generation '+g.generation,g.name+' ('+g.age+')'+(g.partner?(g.late?' and the late ':' and ')+g.partner+' ('+g.partnerAge+')':'')+' · succeeded by '+g.heir)).join(''):'');
 }
+function morningPost(w,p){
+  const note=dawnLetter(w,p);
+  if(!note)return '';
+  const {day,npc,name,site,subject,body}=note;
+  const visit=nearby(w,p,npc)
+    ? btn('personal','Talk to '+esc(name)+' · Personal',{icon:'talk',value:npc})
+    : jump(site,'Find '+name+' at '+PLACES[site].name+' · Personal');
+  return '<details class="remember letter" data-fold="letter-'+day+'-'+esc(npc)+'"><summary><span>'+
+    icon('letter',16)+' Day '+day+' · From '+esc(name)+'</span><b>'+esc(subject)+'</b></summary><p>'+
+    esc(body)+'</p><div class="line">'+visit+'</div></details>';
+}
 function historyPage(app){
-  const {p}=app;
-  return worldHistory(app.w,p)+'<h3>Your story</h3>'+
+  const {w,p}=app;
+  return morningPost(w,p)+worldHistory(w,p)+'<h3>Your story</h3>'+
     (timeline(p.story).map((q,i)=>'<details class="remember" data-fold="memory-'+i+'"'+(i===0?' open':'')+'><summary><span>'+
       (p.story.generation>1?'Generation '+q.generation+' · ':'')+'Day '+q.day+' · '+esc(q.speaker)+'</span>'+esc(q.title)+'</summary><p>'+esc(q.text)+'</p></details>').join('')||hint(gone(app.w,'mara')?'Read the cart ledger by the fire.':'Meet Mara at the fire to begin.'))+
     (p.lastPact?hint('Last agreement · Day '+p.lastPact.day+' · '+esc(p.lastPact.who)+' · '+
@@ -428,7 +446,7 @@ function talkPage(app){
     const next=t.topic==='home'?(p.story.legacy?.letter?.open?'Read letter':'Household book'):'Keep talking';
     return head+'<h2 id="heading">'+esc(t.title||d.speaker)+'</h2>'+(wake||t.receipt?'<p>':'<p class="speech">')+esc(t.message)+'</p>'+
       (reward||t.xp?hint([reward,t.xp?'+'+t.xp+' XP':''].filter(Boolean).join(' · ')):'')+
-      '<div class="line">'+(wake?'':btn('reply',next,{icon:t.topic==='home'?'book':'talk'}))+(t.topic==='opening'?nav('help','Practise'):nav('journal','Journal'))+btn('close','Leave',{css:'mainBtn',icon:'go'})+'</div>';
+      '<div class="line">'+(wake?'':btn('reply',next,{icon:t.topic==='home'?'book':'talk'}))+(t.topic==='opening'?nav('help','How to play'):nav('journal','Journal'))+btn('close','Leave',{css:'mainBtn',icon:'go'})+'</div>';
   }
   const help=topic==='assistance'&&r;
   const topics=[...d.topics,...r?[{id:'assistance',label:'Work'}]:[]].filter(q=>!allowed||allowed.includes(q.id));
@@ -600,7 +618,7 @@ function techPage(app){
     }).join('');
 }
 function restButton(w,p,label='Rest until dawn'){
-  if(!sheltered(w,p))return atSea(p.x)?nav('map','Find a station'):jump('camp','Return to camp');
+  if(!sheltered(w,p))return atSea(p.x)?nav('map','Find a station'):jump('camp','Show camp on map');
   return act({kind:'rest'},label,{icon:'bed',disabled:!!w.trial||p.mounted||p.health<=0});
 }
 function restNotice(w,p,r){
@@ -675,7 +693,7 @@ function publicWorks(app,here){
 }
 function trialsPage(app){
   const {w,p}=app,g=trialGoal(w,p),block=trialBlock(w,p);
-  const start=atSea(p.x)?jump('roads','Chart South Roads'):hallAt(p.x)?nav('map','Show the exit'):jump('camp','Start from Greywood');
+  const start=atSea(p.x)?jump('roads','Chart South Roads'):hallAt(p.x)?nav('map','Show the exit'):jump('camp','Show Greywood on map');
   return (g?row(TRIALS[g.id].name,g.text,jump(g.site)):'')+
     (p.sleepUntil>w.tick?hint('Joining a challenge withdraws your request to rest.'):'')+
     (block?hint(block)+(!trialStart(p)?start:''):hint((players(w).length>1?'Everyone online must join here within 45 seconds. ':'')+

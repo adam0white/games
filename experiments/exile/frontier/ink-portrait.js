@@ -3,10 +3,10 @@
 import { BufferAttribute, BufferGeometry, Color, Vector3 } from '../../kitchen/vendor/r187/three.module.js';
 import { person, animate, dispose } from './art/index.js';
 
-function pose(profile,mood,tie){
+function pose(profile,mood,tie,sleeping){
   const actor=person(profile);
   try{
-    animate(actor,{action:mood?'talk':'idle',dialogue:!!mood,mood,tie,time:.6,reduced:true});
+    animate(actor,{action:sleeping?'doze':mood?'talk':'idle',dialogue:!sleeping&&!!mood,mood,tie,time:.6,reduced:true});
     actor.updateMatrixWorld(true);
     const mesh=actor.children[0];
     mesh.skeleton.update();
@@ -24,7 +24,7 @@ function pose(profile,mood,tie){
     geo.setIndex(new BufferAttribute(index.array.slice(start,start+count),1));
     geo.computeVertexNormals();
     const eye=actor.getObjectByName('socket').getWorldPosition(v);
-    return {xyz,pigment,ids:geo.index.array,normal:geo.attributes.normal.array,eye:eye.y,x:eye.x,z:eye.z,
+    return {xyz,pigment,sleeping,ids:geo.index.array,normal:geo.attributes.normal.array,eye:eye.y,x:eye.x,z:eye.z,
       screen:new Float32Array(xyz.length),lit:new Uint8Array(xyz.length)};
   }finally{dispose(actor);}
 }
@@ -38,7 +38,9 @@ function display(linear){
 function project(model,yaw,n,face){
   const {xyz,pigment,normal,screen,lit}=model;
   const bust=face==='bust';
-  const high=bust?n/.405:face?768:309,centre=bust?model.eye-.028:face?model.eye-.184:.92;
+  // Frame the seated figure, including a lowered hat brim, even in close view.
+  const high=model.sleeping?(face?394:309):bust?n/.405:face?768:309;
+  const centre=model.sleeping?.53:bust?model.eye-.028:face?model.eye-.184:.92;
   const cos=Math.cos(yaw),sin=Math.sin(yaw);
   const offset=bust?model.x*cos+model.z*sin:0;
   if(!levels)levels=Uint8Array.from({length:4096},(_,i)=>{
@@ -94,9 +96,9 @@ export function paintedPortrait(size=640){
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=size;
   let model,key,last,image,depth;
-  function draw(ctx,profile,angle,face,x,y,size,mood,tie){
-    const next=JSON.stringify([profile,mood,tie]);
-    if(next!==key){model=pose(profile,mood,tie);key=next;last=null;}
+  function draw(ctx,profile,angle,face,x,y,size,mood,tie,sleeping=false){
+    const next=JSON.stringify([profile,mood,tie,sleeping]);
+    if(next!==key){model=pose(profile,mood,tie,sleeping);key=next;last=null;}
     const yaw=Math.round((.22+angle)*60)/60;
     if(!last||yaw!==last.yaw||face!==last.face){
       const target=canvas.getContext('2d');

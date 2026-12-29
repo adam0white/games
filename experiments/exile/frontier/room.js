@@ -121,7 +121,9 @@ export class RoomClient {
     if(!this.online||!this.active)return Promise.resolve({ok:false,message:'Waiting for the party.'});
     return new Promise(resolve=>{
       this.acks.set(++this.n,{resolve,at:performance.now()});
-      if(!this.send({type:'act',seq:this.n,action}))this.endRequests();
+      const packet={type:'act',seq:this.n,action};
+      if(action?.kind==='rest')packet.day=this.space.day;
+      if(!this.send(packet))this.endRequests();
     });
   }
   pause(value){

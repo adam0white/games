@@ -16,14 +16,17 @@ import { practiceView } from './lessons.js';
 import { illustrate } from './goods-art.js';
 import { screenButton } from './screen.js';
 import { musicOn } from '../../kit/audio.js';
+import { BUILD, rendererName } from './signals.js';
 export const opt=(value,name,extra={})=>btn('setting',esc(name),{...extra,value});
 export const pair=(label,control)=>'<div class="pair"><b>'+label+'</b><div class="line">'+control+'</div></div>';
 export const join=(...a)=>a.filter(Boolean).join('');
+const screens={three:'Three.js',unity:'Unity',map:'Live map'};
+export const edition=view=>'Exile '+BUILD+' · '+screens[rendererName(view)];
 export function preferences(app){
   const set=app.settings;
   const row=(id,label,choices)=>pair(label,Object.entries(choices).map(([v,name])=>opt(id+'|'+v,name,{active:set.get(id)===v})).join(''));
   const yn={0:'Off',1:'On'};
-  return screenButton(app.touch)+'<h3>Picture</h3>'+
+  return screenButton(app.touch)+'<h3>Picture</h3><p class="edition">'+edition(app.view)+'</p>'+
     (app.view?.atlas?row('mapScale','Map scale',MAP_SCALES)+(app.slowDisplay?btn('retry3d','Try light 3D'):''):row('camera','Camera',CAMERAS))+row('look','Light',Object.fromEntries(Object.entries(LOOKS).map(([id,o])=>[id,o.name])))+
     (app.view?.atlas?'':row('quality','Detail',{auto:'Auto',light:'Light',full:'Standard',high:'High'})+
       row('talkFrame','Conversation',{close:'Close',medium:'Medium'}))+
@@ -62,7 +65,7 @@ function nextStep(app){
   if(goal?.record&&siteAt(p)===site)return line(goal.text,touch?
     'Walk to the diamond. Tap “Read the record”.':'Walk to the diamond. Press E when “Read the record” appears.');
   const route=itinerary(w,p,site);
-  if(route)return line('Reach '+PLACES[site].name,'Route · '+routeTime(p,route.meters)+
+  if(route)return line('Reach '+PLACES[site].name,(touch?'Tap Face, then hold forward. ':'Press R, then hold W. ')+routeTime(p,route.meters)+
     (route.water?.swim?' · Dismount to swim.':''),btn('place','See route',{value:site,icon:'map'}));
   if(goal)return line(goal.title,goal.text);
   return line('Choose a direction','Look for work or a neighbour who needs a hand.',link('outlook','Read the news','clock'));
@@ -74,11 +77,12 @@ export function fieldGuide(app){
   const controls='<dl class="controls">'+BINDINGS.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>';
   const fold=(name,body)=>'<details class="guide"><summary>'+name+'</summary>'+body+'</details>';
   return nextStep(app)+
-    '<div class="kicker">Practise · Separate valley</div>'+practiceView()+
+    '<div class="kicker">Practice · Separate valley</div>'+practiceView()+
     fold('Controls','<p>On touchscreens, push farther to run. Use the arrow beside an action to cycle.</p>'+controls)+
-    fold('Roads and rivers','<p>Pick a place on the map. Follow road finds a crossing. Red means a swim.</p>'+
+    fold('Roads and rivers','<p>Choose Follow road. Press R or tap Face, then hold forward. Steer to leave the route. Red means a swim.</p>'+
       '<p>At Long Quay take the free packet to South Roads. At the wheel, hold forward to sail and release to stop. Land at a striped pier.</p>')+
     (calm?'':fold('Guard and recover','<p>Face the amber arc. Guard just before the blow, then strike. If you fall, a companion can help you up. After nine seconds you return to camp with your gear and fewer crowns.</p>'))+
+    fold('Time','<p>Days start at 08:00. Each season lasts four days. Solo menus pause the valley.</p>')+
     fold('Multiplayer','<p>Up to six people share markets, inventions and buildings. Everyone online must agree to rest or start a challenge.'+(calm?'':' Duels require both players.')+'</p>');
 }
 const subtitle='<div class="subtitle"><i></i>The Medieval Hunt<i></i></div>';

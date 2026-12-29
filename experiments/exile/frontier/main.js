@@ -4,9 +4,14 @@ import { playZoom } from '../../kit/zoom.js';
 import { drag } from '../../kit/drag.js';
 import { fieldAction, takePicture, clearFilm } from './album.js';
 import { settings } from '../../kit/settings.js';
-import { playSignals, rendererName } from './signals.js';
+import { BUILD, playSignals, rendererName } from './signals.js';
 import { lab } from '../../kit/lab.js';
+import { words } from '../../kit/i18n.js';
 import { relief } from './provisions.js';
+import { nearbyReadings } from './field-list.js';
+import { firstDay } from './first-day.js';
+import { storyText } from './story/flood.js';
+import { actionFeedback, recoveryText } from './field-notices.js';
 import { toggleScreen, watchScreen } from './screen.js';
 import { hubLink, homePlay, homeResult } from '../../kit/home.js';
 import { musicOn, setMusic } from '../../kit/audio.js';
@@ -14,21 +19,19 @@ import { read, write, readJson, writeJson } from '../../kit/save.js';
 import { featureKeys, featuresOf } from './faces.js';
 import { appearance, createWorld, addPlayer, tick, command } from './simulation.js';
 import { HZ, busy, DIFFICULTIES } from './mechanics.js';
-import { distance, clamp, bearing, PLACES, DOORS, hallAt, siteAt } from './valley.js';
+import { distance, clamp, bearing, PLACES, hallAt, siteAt } from './valley.js';
 import { ORBS, orbFor } from './orbs.js';
 import { closeLesson, practise } from './lessons.js';
 import { installGoods } from './goods-art.js';
 import { hand, itemSpec, level, available } from './progress.js';
-import { contractGoal } from './contracts.js';
 import { fieldGoal } from './sounder.js';
-import { surveyGoal } from './survey.js';
 import { makeView } from './view.js';
 import { autoQuality, displayPace, stopUnity } from './unity/display.js';
 import { cues } from './cues.js';
 import { LOOKS } from './land.js';
 import { controls, CAMERAS, MAP_SCALES } from './input.js';
-import { front } from './front.js';
-import { currentGoal, dashboard, pinnedMission, pinAfterStop } from './wayfinding.js';
+import { edition, front } from './front.js';
+import { bearingGoal, currentGoal, dashboard, pinnedMission, pinAfterStop, restorePin } from './wayfinding.js';
 import { renderPanel, syncPanelReadings } from './panels.js';
 import { panelStateKey } from './live-panel.js';
 import { SLOTS, newSave, savedGames, loadSlot, download, downloadBlob, importFile } from './archive.js';
@@ -59,7 +62,11 @@ const invited=window.PORTAL?'':inviteCode(location.href);
 if(invited)history.replaceState(history.state,'',location.pathname+location.search);
 // Automatic key or button traces could expose an invitation or a private
 // conversation. Screen and action names come from closed lists.
-const rec=lab('exile',{version:'2.0.0',trace:false});
+const {lang}=words({en:{},tr:{}});
+// The notice follows Pocket Picnic. The game text is still English.
+document.documentElement.lang='en';
+el('privacy').lang=lang();
+const rec=lab('exile',{version:BUILD,trace:false,lang});
 const signals=playSignals(rec);
 const choice=(values,def)=>({values,def});
 const toggle=def=>choice(['0','1'],def);
@@ -145,6 +152,7 @@ function page(name,extra={}){
   if(!playing)return;
   control.clear();app.solo?.clearMotion();app.aim=false;
   if(name){clearTimeout(alertTimer);status(el('alert'),'');}
+  app.blockedSince=null;app.blockedRoute=false;app.blockedUntil=0;
   if(app.panel?.page==='ferry'&&!app.panel.boarded)signals.mark('packetBack');
   closeLesson(app,signals);
   if(name==='ferry')signals.mark('packetInfo');
@@ -303,10 +311,13 @@ function milestone(outcome){
   if(!test)homeResult('exile','won');
   if(!test)rec.event('milestone',{outcome,...report()});
 }
-function play(w,id,slot){
+function play(w,id,slot,localSlot=slot,resume=false){
   prepareView(w);
   const p=w.players[id];
-  Object.assign(app,{w,p,save:slot?newSave(slot):null,pin:p.tradeSlip&&!p.tradeSlip.finished&&!p.tradeSlip.split?'road-'+p.tradeSlip.to:null,roomMark:null,panel:null,aim:false,choices:[],cycleIndex:0});
+  Object.assign(app,{w,p,save:slot?newSave(slot):null,pinSlot:localSlot||null,fall:null,returnFare:null,
+    reading:firstDay(w,p,!!app.room),clockHeld:false,
+    pin:resume?restorePin(w,p,localSlot):p.tradeSlip&&!p.tradeSlip.finished&&!p.tradeSlip.split?'road-'+p.tradeSlip.to:null,
+    roomMark:null,panel:null,aim:false,choices:[],cycleIndex:0});
   audio.reset();lastEvent=w.seq;trialAt=p.lastTrial?.at??-1;
   control.clear();control.align(p.yaw);hud.reset();
   prev=0;elapsed=0;renderDue=0;saveError='';wait=0;busyAction=false;
@@ -402,7 +413,7 @@ function startSolo(slot,loaded){
   title.imported=null;
   const w=loaded?.w||createWorld({seed:title.seed,difficulty:title.difficulty});
   if(!loaded)addPlayer(w,'p1',title.look);
-  play(w,'p1',slot);
+  play(w,'p1',slot,slot,!!loaded&&!loaded.imported&&!loaded.backup);
   if(loaded?.backup)notify('Recovered the last readable backup.');
 }
 async function playHousehold(slot,saved,loaded){
@@ -466,7 +477,7 @@ async function playHousehold(slot,saved,loaded){
     if(epoch!==ticket){session.close();return;}
     app.solo=session;session.problem='';
     title.imported=null;title.file=null;
-    play(world,'p1');
+    play(world,'p1',null,slot,!!loaded&&!file&&!backup);
     if(problem)savedResult(null,problem);
     if(backup)notify('Recovered the last readable backup.');
   }catch(error){
@@ -553,15 +564,13 @@ function begin(){
 }
 function cycle(){
   if(!enabled())return;
-  hud.refresh();
-  app.cycleIndex=(app.cycleIndex+1)%Math.max(1,app.choices.length);
-  hud.draw(performance.now(),true);
+  hud.cycle();
 }
 function interact(){
   if(!enabled())return;
-  hud.refresh();
-  const a=app.choices[app.cycleIndex];
+  const a=hud.selected();
   if(!a)return;
+  if(a.kind==='orient')return fire('orient');
   if(a.kind==='passage')return page('ferry');
   if(a.kind==='workshop')return page('talk',{npc:'carrier-'+a.id,trade:a.id});
   if(a.kind==='sound')return page('talk',{island:a.id,npc:a.id==='roads'?'maud':a.id==='arch'?'soren':null});
@@ -574,14 +583,21 @@ function interact(){
   const {point,label,rank,ready,...intent}=a;
   perform(intent);
 }
+// The map and load receipt both offer to follow a road. Arm that bearing
+// after closing the panel, which clears held input. A direct pin only turns.
+function faceGoal(direct=null){
+  const {w,p,pin,roomMark}=app;
+  const goal=direct||currentGoal(w,p,pin,roomMark);
+  if(!goal)return notify('Choose a place on the map.');
+  const follow=goal.route&&!goal.here&&!p.aboard?
+    ()=>pin===app.pin?currentGoal(app.w,app.p,pin,app.roomMark):null:null;
+  control.focus(goal.point,p,follow);
+}
 function fire(kind,yaw=control.yaw){
   if(!enabled())return;
   const p=app.p;
-  if(kind==='orient'){
-    const goal=currentGoal(app.w,p,app.pin,app.roomMark);
-    if(!goal)return notify('Choose a place on the map.');
-    return control.focus(goal.point,p);
-  }
+  if(kind==='orient')return faceGoal();
+  if(kind==='lock')return control.lock();
   if(kind==='food'||kind==='salve'){
     return perform({kind:'use',key:relief(p,kind)});
   }
@@ -597,6 +613,7 @@ function fire(kind,yaw=control.yaw){
 async function perform(action,to=null){
   if(!playing||busyAction||starting)return;
   const version=epoch,prior=app.panel,route=app.p.tradeSlip?.to;
+  let receipt='';
   const {kind}=action;
   const departure=kind==='travel'?siteAt(app.p):null;
   const giftFocus=kind==='provision'&&document.activeElement?.matches('.kitchenGifts button:focus-visible');
@@ -608,10 +625,11 @@ async function perform(action,to=null){
     if(version!==epoch)return;
     if(!result.ok){
       signals.took(kind,false);
-      audio.cue('refuse');notify(result.message);
+      audio.cue('refuse');notify(actionFeedback(action,result,app.p,app.touch),4100);
       if(prior&&app.panel===prior)redraw();
       return;
     }
+    app.reading?.resume();app.clockHeld=false;
     const trackTrail=kind==='choice'&&result.topic==='trail'&&!wasTracking&&!!app.p.story.trail;
     app.pin=pinAfterStop(app.p,app.pin,kind,{departure,trackTrail});
     if(kind==='passage'&&prior?.page==='ferry')prior.boarded=true;
@@ -629,9 +647,8 @@ async function perform(action,to=null){
         signals.mark('load');
         app.pin='road-'+to;
         if(app.panel===prior){
-          const next=currentGoal(app.w,app.p,app.pin);
-          if(next)control.focus(next.point,app.p);
           page(null);
+          faceGoal();
         }
         notify('Load bought · Follow the road to '+PLACES[to].name+'.',3700);
       }
@@ -639,19 +656,21 @@ async function perform(action,to=null){
       if(kind==='dropSlip'&&(app.pin==='road-'+route||app.pin===route))app.pin=null;
       if(kind==='contract'&&app.p.pact?.held)app.pin='agreement';
       if(kind==='contract'&&!app.p.pact&&app.pin==='agreement')app.pin=null;
-      if(kind==='survey')app.pin='survey';
       if(kind==='road'&&action.action==='answer'&&prior?.page==='talk'&&app.panel===prior){
         prior.topic='thread';redraw(false);return;
       }
       if(kind==='road'&&action.action==='learn')app.pin='carrier-'+action.id;
       if(kind==='road'&&action.action==='leave'&&app.pin==='carrier-'+action.id)app.pin=null;
       if(kind==='wild'&&action.action==='watch'&&app.pin===action.id)app.pin=fieldGoal(app.w,app.p)?.point.id||null;
-      if(result.message&&(kind!=='contract'||!app.p.pact))notify(result.message,action.id==='worker'||kind==='survey'||kind==='wild'||kind==='contract'?7500:2950);
+      const feedback=actionFeedback(action,result,app.p,app.touch);
+      const keep=kind==='use'||kind==='craft';
+      if(feedback&&!keep&&(kind!=='contract'||!app.p.pact))notify(feedback,action.id==='worker'||kind==='survey'||kind==='wild'||kind==='contract'?7500:2950);
       if(kind==='station'&&app.roomMark===action.id)app.roomMark=null;
       if(prior&&app.panel===prior){
         if(busy(app.w,app.p)||kind==='road'&&action.action==='learn'||['trial','duel','travel','rest','rise','sail','join','land','packet','passage','tow','helm','hold','course'].includes(kind))page(null);
         else redraw(kind!=='contract');
       }
+      if(keep)receipt=feedback;
     }
     if(['enter','leave','travel','rise','sail','land','packet','passage','join','tow','helm'].includes(kind)){
       app.roomMark=null;
@@ -661,6 +680,7 @@ async function perform(action,to=null){
       if(mark)control.focus(mark.point,app.p);
     }
     hud.draw(performance.now(),true);
+    if(receipt)notify(receipt,4800);
   }finally{
     if(epoch===version)busyAction=false;
     // A new quote replaces the pressed button. Keep keyboard focus on
@@ -681,13 +701,23 @@ function events(){
     const audible=!e.actor||e.actor===p.id||d<=18;
     if(audible)audio.cue(e.kind,e.actor===p.id||!e.actor?1:clamp(1-d/20,.12,1),p,e,control.yaw);
     if(e.kind==='hit'&&d<30)hud.hit(e);
+    if(e.actor===p.id&&e.kind==='fall'){
+      app.fall=e.text.split('. ')[0]+'.';
+      app.returnFare=null;
+      continue;
+    }
+    if(e.actor===p.id&&e.kind==='recover'){
+      app.returnFare={text:recoveryText(e.text),until:w.tick+HZ*7};
+      app.fall=null;app.roomMark=null;control.align(p.yaw);app.view.reset();
+      continue;
+    }
     if(e.kind==='lesson'&&e.text&&e.actor===p.id){
       if(!p.trek&&app.pin?.startsWith('carrier-'))app.pin=null;
       if(!app.panel)notify(e.text,6800);
       continue;
     }
-    if(e.text&&audible&&!app.panel)notify(e.kind==='discover'?'Discovered · '+e.text:e.text);
-    if((e.kind==='travel'||e.kind==='recover')&&e.actor===p.id){
+    if(e.text&&audible&&!app.panel)notify(e.kind==='discover'?'Discovered · '+e.text:storyText(e.text));
+    if(e.kind==='travel'&&e.actor===p.id){
       app.roomMark=null;control.align(p.yaw);app.view.reset();
     }
   }
@@ -786,6 +816,13 @@ function choose(id,v,b,click){
     return;
   }
   switch(id){
+    case 'flow':app.reading?.resume();app.clockHeld=false;hud.draw(performance.now(),true);break;
+    case 'bakeLesson':
+      if(!app.room&&app.panel?.page==='pack'){
+        page('help');
+        void practise(app,'bread',redraw,signals);
+      }
+      break;
     case 'use':interact();break;
     case 'cycle':cycle();break;
     case 'fire':fire(v);break;
@@ -841,23 +878,31 @@ function choose(id,v,b,click){
       page('talk',{npc:task.npc,topic:task.topic||task.id});break;
     }
     case 'table':page('talk',{npc:v,topic:'table'});break;
+    case 'personal':page('talk',{npc:v,topic:'personal'});break;
     case 'roomMark':{
       app.roomMark=v||'';
       page(null);
       hud.draw(performance.now(),true);
       break;
     }
+    case 'faceNearby':{
+      const q=nearbyReadings(app.w,app.p).find(row=>row.id===v);
+      if(!q){redraw();notify('No longer nearby.');break;}
+      page(null);
+      if(q.d>=.5)control.focus(q.point,app.p);
+      notify(q.name+' · '+q.place);
+      break;
+    }
     case 'pin':case 'track':{
       app.pin=v||null;
       if(app.pin)signals.mark(id==='track'?'route':'pin');
-      const survey=v==='agreement'?contractGoal(app.w,app.p):v==='survey'?surveyGoal(app.w,app.p):v.startsWith('sow')?fieldGoal(app.w,app.p,v):null;
-      const goal=id==='track'||v==='paddock'||v.startsWith('task-')||v.startsWith('road-')||v.startsWith('carrier-')||v.startsWith('learn-')?currentGoal(app.w,app.p,v):survey;
-      const point=goal?{...goal.point,name:goal.title}:PLACES[v]||DOORS[v.slice(5)]||app.w.players[v];
+      const goal=bearingGoal(app.w,app.p,v);
       if(hallAt(app.p.x)){
         app.roomMark='exit';page(null);notify('First follow the route to the exit.');break;
       }
-      if(point&&!goal?.here)control.focus(point,app.p);
-      page(null);notify(goal?.here?'Tracking · '+goal.title:point?'Bearing set · '+(point.name||point.title):'Following your journal.');break;
+      page(null);
+      if(goal?.point&&!goal.here)faceGoal(Object.hasOwn(PLACES,v)?goal:null);
+      notify(goal?.label?(goal.here?'Tracking · ':'Bearing set · ')+goal.label:'Following your journal.');break;
     }
     case 'loadRoute':{const {bill,to,revenue}=JSON.parse(v);perform({...bill,to,estimate:revenue},to);break;}
     case 'dismissLoad':perform({kind:'dropSlip'});break;
@@ -964,7 +1009,10 @@ el('opening').addEventListener('keydown',e=>{
 el('panel').addEventListener('keydown',e=>{
   if(e.repeat&&e.key==='Enter'&&e.target.closest('[data-fold=kitchens]'))e.preventDefault();
   if(e.key!=='Tab')return;
-  const active=[...el('panel').querySelectorAll('button:enabled,a[href],select,input')];
+  // A collapsed disclosure still has a focusable summary. Its controls
+  // appear in querySelectorAll even though Tab cannot reach them.
+  const active=[...el('panel').querySelectorAll('button:enabled,a[href],summary,select:enabled,input:enabled,textarea:enabled,[tabindex]')]
+    .filter(n=>n.tabIndex>=0&&!n.closest('[inert],[hidden]')&&(n.checkVisibility?.({visibilityProperty:true})??n.getClientRects().length));
   if(!active.length)return;
   const from=e.shiftKey?active[0]:active.at(-1);
   if(from===e.target){e.preventDefault();(e.shiftKey?active.at(-1):active[0]).focus();}
@@ -973,9 +1021,26 @@ function step(now,dt){
   const {p,w,room}=app;
   const packet=control.read(w,p,dt,hand(p).kind==='bow');
   app.aim=!!packet.aim;
+  if(Object.hasOwn(PLACES,app.pin)&&p.health>0&&!busy(w,p)&&p.speed<.05&&
+    (Math.abs(packet.x)>.4||Math.abs(packet.z)>.4)&&!packet.block&&!packet.aim){
+    app.blockedSince??=now;
+    if(now-app.blockedSince>800)app.blockedUntil=now+3000;
+  }else{
+    app.blockedSince=null;
+    if(p.speed>=.05||!Object.hasOwn(PLACES,app.pin))app.blockedUntil=0;
+  }
+  // Keep the way out legible when the player lets go of the stick.
+  app.blockedRoute=now<app.blockedUntil;
   if(packet.attack&&now>=wait&&!busyAction){
     wait=now+200;
     fire('strike',packet.yaw);
+  }
+  if(app.reading&&!room&&!app.panel&&!starting&&!busyAction){
+    const hold=app.reading.pause(w,p,packet,now);
+    if(hold&&!app.clockHeld)app.solo?.clearMotion();
+    app.clockHeld=hold;
+    if(hold){events();return;}
+    if(w.day>1)app.reading=null;
   }
   if(room)room.step(packet,now);
   else if(app.solo){
@@ -1035,11 +1100,17 @@ function sceneFrame(now,dt){
     dt,allowUnity,yaw:sample?bearing(p,PLACES.hill)+turn:intro?.97+turn:control.yaw,pitch:sample?.12:intro?.07:control.pitch,zoom:intro?.87:control.zoom,
     mode:intro?'follow':prefs.get(view.atlas?'mapScale':'camera'),look:prefs.get('look'),talkFrame:panel?.frame??prefs.get('talkFrame'),quality,scale,reduced,
     hoof:!intro&&!panel?audio.hoof:null,
-    intro,paused,portrait,angle:title.angle,detail:title.detail,speaker:panel?.npc,mood:panel?.mood,line:panel?.line,aim:app.aim,
+    intro,paused,portrait,angle:title.angle,detail:title.detail,speaker:panel?.npc,mood:panel?.mood,line:panel?.line,aim:app.aim,locked:control.target,
     portraitDetail:prefs.get('quality')==='auto'&&scale===1&&(portrait||!!(paused&&panel.npc)),
     ...(panel?.page==='finder'?panel.lens:null)
   });
   if(activeRun&&!test)signals.picture(view);
+  // A renderer can change with Options open. Leave focus and scroll alone.
+  if((playing?panel?.page:title.step)==='options'){
+    const label=el(playing?'panel':'startPanel').querySelector('.edition');
+    const version=edition(view);
+    if(label&&label.textContent!==version)label.textContent=version;
+  }
   if(panel?.release){
     if(view.capture)view.capture(surface=>{if(app.panel===panel)takePicture(app,surface,page);});
     else takePicture(app,scene,page);

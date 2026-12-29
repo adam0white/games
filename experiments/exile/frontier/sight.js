@@ -1,5 +1,5 @@
 import { bearing, clamp, deltaAngle, distance, floorAt } from './valley.js';
-import { clearPath, strikeAim } from './combat.js';
+import { FOE_NAMES, clearPath, strikeAim } from './combat.js';
 import { hand } from './progress.js';
 import { peaceful } from './mechanics.js';
 import { atSea } from './tidewater.js';
@@ -35,6 +35,26 @@ export function pickTarget({w,p,view},yaw,bounds,tap){
     if(score<best){best=score;id=e.id;}
   }
   return id;
+}
+
+// Only explain a foe the player can see. Don't reveal a hidden spawn.
+export function lockReason({w,p,view},yaw){
+  if(p.health<=0)return 'Get back on your feet first.';
+  if(p.aboard)return 'Leave the boat to fight.';
+  if(p.duel)return 'Face your challenger.';
+  if(peaceful(w))return 'No combat in this valley.';
+  let nearest=null,range=Infinity;
+  for(const e of w.enemies){
+    const d=distance(p,e);
+    if(!(e.health>0)||d>=range||unavailable(w,e.id))continue;
+    const at=view.project(e.x,floorAt(w,e.x,e.z)+(e.kind==='wolf'?.6:1.03),e.z);
+    if(at.visible){nearest=e;range=d;}
+  }
+  if(!nearest)return 'No foe in sight. Turn to look.';
+  const name=FOE_NAMES[nearest.kind]||'Foe';
+  if(range>32)return name+' · Too far. Move within 32 m.';
+  if(Math.abs(deltaAngle(yaw,bearing(p,nearest)))>=Math.PI/2)return name+' · Turn to face it.';
+  return name+' · Blocked. Move around cover.';
 }
 
 // An over-the-shoulder camera looks past the archer. Its screen centre is

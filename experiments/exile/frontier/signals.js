@@ -17,6 +17,7 @@ export const steps = [
   'replayLesson','tradeMap','readNews','followNews','packetInfo','packetBack','saveFailed','saveRecovered','lostSeat','backIn',
   'unityReady','unityUnavailable','mapFallback'
 ];
+export const BUILD = '2.0.1';
 export const rendererName = view => view?.atlas ? 'map' : view?.engine === 'unity' ? 'unity' : 'three';
 const fixed = (keys,value) => keys.includes(value) ? value : null;
 export const screenKey = name => fixed(screenNames,name);
