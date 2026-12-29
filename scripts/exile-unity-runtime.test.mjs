@@ -27,10 +27,12 @@ async function harness(t) {
   const {unityView,stopUnity}=await import('../experiments/exile/frontier/unity/display.js?'+t.name);
   const connect=()=>unityView({after:target=>assert.equal(target,canvas)},T,'full','auto');
   const view=connect();
-  await player.promise;
-  await new Promise(resolve=>setImmediate(resolve));
   const scene=new T.Scene(),camera=new T.PerspectiveCamera();
   const submit=(live=true)=>view.submit(scene,camera,'full',true,live);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(submit(),false,'Three draws while the player starts');
+  await player.promise;
+  await new Promise(resolve=>setImmediate(resolve));
   const draw=(ms,live=true)=>{
     submit(live);
     const bytes=canvas.alder.take();
@@ -76,6 +78,24 @@ test('a stalled player lets Three draw again without another loader',async t=>{
   assert.equal(connect(),null);
 });
 
+test('pulling packets without showing a frame cannot keep Unity active indefinitely',async t=>{
+  const {view,draw,submit,spend,canvas,visible}=await harness(t);
+  draw(16);
+  for(let i=0;i<2;i++){
+    assert(submit());
+    assert(canvas.alder.take());
+    spend(2000);
+  }
+  visible(false);spend(90000);visible(true);
+  for(let i=0;i<3;i++){
+    assert(submit());
+    assert(canvas.alder.take());
+    spend(1600);
+  }
+  assert.equal(submit(),false);
+  assert.match(view.reason,/No render update/);
+});
+
 test('a live map can release a dormant Unity player after the 3D view is gone',async t=>{
   const {view,draw,canvas,stopUnity,connect,quits}=await harness(t);
   draw(16);
@@ -103,4 +123,38 @@ test('judge visible animation frames and start a new sample after a hidden tab',
   assert.equal(pace(.15),'slow');
   for(let i=0;i<7;i++)assert.equal(pace(.15),undefined);
   assert.equal(pace(.15),'slow');
+});
+
+test('paced animation follows real time across screen refresh rates',async()=>{
+  const {frameTimer}=await import('../experiments/exile/frontier/unity/display.js');
+  for(const hz of [59.94,60,75,90,120,144])for(const rate of [15,24,30]){
+    const timer=frameTimer(),frames=[];
+    let prev=0,elapsed=0;
+    for(let i=0;i<10*hz;i++){
+      const now=Math.round(i*10000/hz)/10;
+      const dt=timer.next(now,(now-prev)/1000,1000/rate);
+      prev=now;
+      if(dt==null)continue;
+      frames.push(now);elapsed+=dt;
+    }
+    assert.ok(Math.abs(frames.length-10*rate)<=1,`${hz} Hz at ${rate} fps got ${frames.length} frames`);
+    assert.ok(Math.abs(elapsed*1000-frames.at(-1))<.001);
+    if(hz===60&&rate===30)assert.ok(frames.every((f,i)=>Math.abs(f-i*1000/30)<.1));
+  }
+});
+
+test('opening a menu, returning to live play and waking skip old deadlines',async()=>{
+  const {frameTimer}=await import('../experiments/exile/frontier/unity/display.js');
+  const timer=frameTimer();
+  assert.equal(timer.next(40,.01,800),.01);
+  assert.equal(timer.next(56,.016,800),null);
+  assert.equal(timer.next(72,.016,1000/30),.016);
+  assert.equal(timer.next(88,.016,1000/30),null);
+  assert.equal(timer.next(5225,.25,1000/30),.105);
+  assert.equal(timer.next(5242,.017,1000/30),null);
+  assert.equal(timer.next(5258,.016,0),.016);
+  assert.equal(timer.next(5266,.008,0),.008);
+  assert.equal(timer.next(5274,.008,800),.008);
+  timer.reset();
+  assert.equal(timer.next(5282,0,800),0);
 });

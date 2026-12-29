@@ -155,12 +155,12 @@ export function canInvite(s, id) {
 
 function found(s, c, id) {
   const r = rooms[id], name = person(s, id).name;
-  const sign = (use, cost) => option(use, r[use][0], gain(r, use) + ' until handover. One agreement per household.',
+  const sign = (use, cost) => option(use, r[use][0], gain(r, use) + ' until handover. Maximum rank 3. One agreement per household.',
     name + ' sets ' + r.object + ' between you. “Your heir can ask again. Nobody signs for the next one.”', {
       cost, xp: 0,
       apply: a => { a.table = { post: id, use, day: c.day, route: '', mark: 0, outcome: '', given: false }; },
     });
-  return scene(id, 'tableFound', r.title, r.ask + ' We’ll each own half. Each rank stops at three.', [
+  return scene(id, 'tableFound', r.title, r.ask + ' We’ll each own half. The next holders can choose their own terms.', [
     sign('hire', { wood: 2, rope: 1 }), sign('open', { wood: 1, grain: 2 }),
     option('decline', 'Keep our work separate', 'End this offer. You can still ask another friend.',
       '“Fair enough. My offer to help at the assembly stands.”', { apply: a => { postTie(a, id).tableClosed = true; } }),
@@ -181,7 +181,7 @@ function end(r) {
 }
 
 function trial(s, c, r, elder, next) {
-  return option('joint', 'Ask both to try a shift together', job(s, r) + ' after asking. Give up the six-crown offer.',
+  return option('joint', 'Ask both to try a shift together', job(s, r) + ' after asking. Give up the six-crown offer. Complete the work to offer both benefits for this generation.',
     elder + ' sets ' + r.object + ' on the table. “I’ll come along.” ' + job(s, r) + ', then meet ' + next + ' at ' + SITES[person(s, active(s).post).site] + '.', {
       apply: a => { active(a).route = 'joint'; active(a).mark = count(c.stats, r); },
     });
@@ -210,7 +210,7 @@ function negotiate(s, c) {
   const accept = t.use === r.wants, together = t.route === 'joint';
   const done = Math.min(need(s), count(c.stats, r) - t.mark);
   const reply = accept ? 'I’ll keep those terms if you will.' : 'I won’t sign the old terms.';
-  const keep = option('keep', 'Keep the original promise', '+1 ' + rank(t) + ' for this generation and the next. No cash.',
+  const keep = option('keep', 'Keep the original promise', '+1 ' + rank(t) + ' for this generation and the next. Maximum rank 3. No cash.',
     next.name + ' lays ' + r.object + ' on the deed. “We’ll put this in the book, where the next hand can find it.”', {
       disabled: accept ? '' : next.name + ' declined. Money cannot change that.',
       cost: { wood: 1 }, xp: 18, apply: a => { active(a).outcome = 'keep'; },
@@ -218,7 +218,7 @@ function negotiate(s, c) {
   const choices = [keep];
   if (together) {
     const label = job(s, r) + ' · ' + done + '/' + need(s);
-    choices.push(option('share', 'Agree to the new terms', label + '. ' + gain(r, 'hire') + ' and ' + gain(r, 'open') + ' for this generation.',
+    choices.push(option('share', 'Agree to the new terms', label + '. ' + gain(r, 'hire') + ' and ' + gain(r, 'open') + ' for this generation. Maximum rank 3.',
       old.name + ' and ' + next.name + ' sign on the same line. ' + r.scene, {
         disabled: done < need(s) ? label + '.' : '',
         xp: 18, apply: a => { active(a).outcome = 'share'; },
@@ -230,8 +230,7 @@ function negotiate(s, c) {
       }), trial(s, c, r, old.name, next.name));
   }
   return scene(t.post, together ? 'tableJoint' : 'tableSale', r.title, '“' + r.reason + ' ' + reply + '” ' +
-    (together ? old.name + ' has a suggestion. “' + r.change + '”' : 'The old terms · ' + r[t.use][0] + '.') +
-    ' Each rank stops at three.',
+    (together ? old.name + ' has a suggestion. “' + r.change + '”' : 'The old terms · ' + r[t.use][0] + '.'),
     [...choices, end(r)]);
 }
 

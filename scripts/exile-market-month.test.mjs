@@ -378,6 +378,7 @@ test('Split and uninterrupted synthetic traces match. Refuse a reused copy or th
   assert.throws(()=>resumeControl(file,b,setup),/copy and benchmark output differ/);
   assert.throws(()=>resumeControl(file,a,{...setup,seed:2}),/Different seed/);
   assert.throws(()=>resumeControl(file,a,{...setup,weatherFronts:true}),/Different weatherFronts/);
+  assert.throws(()=>resumeControl(file,a,{...setup,project:'granary'}),/Different first morning/);
   assert.throws(()=>resumeControl(file,undefined,setup),/Give both/);
 });
 

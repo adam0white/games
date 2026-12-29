@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { ride } from './exile-timetable.mjs';
 import { addPlayer, command, connect, createWorld, restore, tick } from '../experiments/exile/frontier/simulation.js';
 import { downlink, receiver } from '../experiments/exile/frontier/stream.js';
 import { context, interactions, nearby, travelCost } from '../experiments/exile/frontier/life.js';
@@ -97,7 +98,7 @@ test('six households can share a season, inherit one seat, disagree and receive 
     const p = actor(id);
     const site = npc === 'home' ? 'camp' : residentSpot(w, npc).site;
     const fare = travelCost(w, p, site);
-    if (fare && p.bag.coin >= fare.coin) send(id, 'travel', { id: site });
+    if (fare && p.bag.coin >= fare.coin) ride(w, p, site);
     walk(w, p, npc);
     const v = client(id), self = v.players[id];
     assert.ok(interactions(v, self).some(i => i.kind === 'talk' && i.npc === npc), 'missing talk · ' + npc);
@@ -164,6 +165,8 @@ test('six households can share a season, inherit one seat, disagree and receive 
   assert.equal(accept(pot).xp, 12);
   stale(otherPot);
   for (const npc of ['dena', 'lev']) pick(a, npc, 'key');
+  // Use the first afternoon for the mill errands while the other crews rest.
+  follow(a, 'bread', 'loan owed names');
   change(f, false);
   tomorrow(2);
 
@@ -172,9 +175,9 @@ test('six households can share a season, inherit one seat, disagree and receive 
   for (const job of [field, seeds, shed]) assert.equal(accept(job).xp, 12);
   pick(e, 'ivo', w.treaty.gale ? 'piles' : 'visit');
   follow(e, 'river', 'riders relay three road spans');
-  send(e, 'travel', { id: 'hill' });
+  ride(w, actor(e), 'hill');
   follow(b, 'bread', 'seed loft names pages seed');
-  follow(a, 'bread', 'loan owed names wheels');
+  follow(a, 'bread', 'wheels');
   pick(a, 'sefa', 'oars');
   follow(a, 'bread', 'commons');
   for (const id of ['wind', 'rider', 'guide']) send(a, 'study', { id });
@@ -208,7 +211,7 @@ test('six households can share a season, inherit one seat, disagree and receive 
   assert.deepEqual({ treaty: w.treaty, inquest: actor(a).inquest }, records);
   assert.ok(visit(a, 'mara').text.includes(founder + ' provided supper.'));
   assert.ok(visit(b, 'mara').text.includes('An earlier household provided supper.'));
-  for (const id of [a, b]) send(id, 'travel', { id: 'hill' });
+  for (const id of [a, b]) ride(w, actor(id), 'hill');
   tomorrow(4);
 
   for (const id of [c, d, e]) change(id, true);

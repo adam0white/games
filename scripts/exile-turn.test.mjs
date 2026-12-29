@@ -53,9 +53,9 @@ test('Two fingers on the scene zoom. The movement stick, a cancelled pinch and m
   globalThis.window=new EventTarget();
   globalThis.document=Object.assign(new EventTarget(),{getElementById:id=>id==='stick'?disk:id==='touchArea'?stick:new EventTarget()});
   t.after(()=>{delete globalThis.window;delete globalThis.document;});
-  let active=true,mode='follow';
-  const control=controls({canvas,enabled:()=>active,canFire:()=>true,snapshot:()=>({view:{}}),
-    settings:{get:key=>key==='camera'?mode:'1'}});
+  let active=true,mode='follow',atlas=false;
+  const control=controls({canvas,enabled:()=>active,canFire:()=>true,snapshot:()=>({view:{atlas}}),
+    settings:{get:key=>key==='camera'?mode:key==='invert'?'0':'1'}});
   const send=(surface,type,id,x=0,y=0)=>surface.dispatchEvent(Object.assign(new Event(type),
     {pointerType:'touch',pointerId:id,clientX:x,clientY:y}));
   const wheel=deltaY=>canvas.dispatchEvent(Object.assign(new Event('wheel',{cancelable:true}),{deltaY}));
@@ -77,8 +77,53 @@ test('Two fingers on the scene zoom. The movement stick, a cancelled pinch and m
   active=false;
   assert.ok(wheel(10000),'the browser keeps its default when a menu is open');
   active=true;
-  for(mode of ['high','eyes']){wheel(10000);assert.equal(control.zoom,1);}
+  const key=(code,flags={})=>window.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{code,...flags}));
+  mode='high';
+  const bearing=control.yaw;
+  send(canvas,'pointerdown',5,60,320);send(canvas,'pointerdown',6,300,320);
+  send(canvas,'pointermove',6,120,320);
+  assert.equal(control.zoom,2);
+  mode='eyes';send(canvas,'pointermove',6,119,320);
+  send(canvas,'pointerdown',7,60,320);send(canvas,'pointerdown',8,300,320);
+  send(canvas,'pointermove',7,220,320);
+  wheel(10000);key('Minus');
+  assert.equal(control.zoom,1);assert.equal(control.yaw,bearing);
+  mode='high';assert.equal(control.zoom,2);
+  wheel(-10000);assert.equal(control.zoom,.86);
+  assert.ok(key('Digit0',{ctrlKey:true}));assert.equal(control.zoom,.86);
+  key('Digit0');assert.equal(control.zoom,1);
+  key('Minus');assert.equal(control.zoom,1.2);
+  key('Equal');assert.equal(control.zoom,1);
+  key('NumpadSubtract');assert.equal(control.zoom,1.2);
+  key('NumpadAdd');assert.equal(control.zoom,1);
+  wheel(10000);
+  atlas=true;assert.equal(control.zoom,1);
+  wheel(10000);assert.equal(control.zoom,1.95);
+  const restore=control.borrow();
+  wheel(-10000);restore();assert.equal(control.zoom,1.95);
+  atlas=false;assert.equal(control.zoom,2);
+  canvas.clientWidth=1000;assert.equal(control.zoom,1.8);
+  control.align(0);assert.equal(control.zoom,1);
+  atlas=true;assert.equal(control.zoom,1);atlas=false;
   mode='follow';canvas.clientWidth=1000;
   wheel(10000);assert.equal(control.zoom,1.95);
   wheel(-10000);assert.equal(control.zoom,.57);
+  const tilt=(id,dy)=>{
+    send(canvas,'pointerdown',id,285,266);send(canvas,'pointermove',id,285,266+dy);
+    send(window,'pointerup',id);
+  };
+  const level=control.pitch;
+  tilt(10,40);const follow=control.pitch;
+  assert.ok(follow>level);
+  control.focus({x:0,z:-2},{x:0,z:0},()=>({route:true,point:{x:1,z:0}}));
+  mode='high';tilt(11,-190);
+  assert.ok(control.following,'an invisible vertical drag must not abandon the road');
+  mode='eyes';assert.equal(control.pitch,level,'High trail left first person facing the sky');
+  tilt(12,-40);const eye=control.pitch;
+  assert.ok(eye<level);
+  atlas=true;assert.equal(control.pitch,level);
+  tilt(13,95);assert.ok(control.pitch>level);
+  atlas=false;assert.equal(control.pitch,eye);
+  mode='follow';assert.equal(control.pitch,follow);
+  control.align(0);assert.equal(control.pitch,level);
 });

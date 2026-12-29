@@ -1,6 +1,6 @@
 import * as T from '../../kitchen/vendor/r187/three.module.js';
 import { atlas } from './atlas.js';
-import { unityView } from './unity/display.js';
+import { unityView, unityFailed } from './unity/display.js';
 import { lensPass } from './lens.js';
 import { cameraDistance, limitZoom } from './camera-motion.js';
 import { travellerModel, featureKeys } from './faces.js';
@@ -33,13 +33,27 @@ import { needle } from './art/needle.js';
 import { jays } from './art/jays.js';
 import { seasons } from './art/seasons.js';
 import { wilderness } from './wild.js';
-import { hallAt, OFFSETS, BUILDINGS, activeBuildings, PLACES, DECK, BRIDGE_LENGTH, bearing, blocked, distance, deltaAngle, floorAt, ground, bank, present, waterLevel, inFootprint, clamp, ramp, geography } from './valley.js';
-import { busy, peaceful, players, HZ } from './mechanics.js';
+import { hallAt, OFFSETS, BUILDINGS, activeBuildings, scaffoldAt, PLACES, DECK, BRIDGE_LENGTH, bearing, blocked, distance, deltaAngle, floorAt, ground, bank, present, waterLevel, inFootprint, clamp, ramp, geography } from './valley.js';
+import { CART_PACE, busy, peaceful, players, HZ } from './mechanics.js';
 import { odaLamb } from './combat.js';
 import { fallen, presentFoe } from './aftermath.js';
 import { residentSpot, caravanAt } from './economy.js';
 import { hand, carriesShield, armorOf, equipped } from './progress.js';
 
+// The road from Lambing Hill is straight for 33 m. Leave the centre
+// clear for riders. Ease back before the bend and inside the village.
+// Use the same line for every viewer, even when time is paused.
+export function hillWagon(cart){
+  if(!cart.speed||cart.to!=='hill'&&cart.to!=='camp')return cart;
+  const d=distance(cart,PLACES.hill);
+  if(d>31)return cart;
+  const lane=m=>1.56*ramp(5,15,m)*ramp(28,18,m);
+  const shift=lane(d),lead=lane(d+(cart.to==='hill'?-2.85:2.85));
+  if(!shift&&!lead)return cart;
+  // Aim the shafts at the draft horse's section of the same curve.
+  return {x:cart.x-Math.cos(cart.angle)*shift,z:cart.z+Math.sin(cart.angle)*shift,
+    angle:cart.angle-Math.atan2(lead-shift,2.85)};
+}
 const ease=(k,dt)=>1-Math.exp(-k*dt);
 const stationPose=duty=>duty?.action==='sleep'?'doze':duty?.action;
 const actionOf=(w,p)=>{
@@ -184,7 +198,7 @@ function settlements(scene,seed){
       const d=distance(p,b),far=['keep','mill','fort','tower','ruins'].includes(b.kind)?179:quality==='light'?64:106;
       let obj=buildings.get(b.id);
       const rank=b.build?w.built[b.build]:1;
-      const open=present(w,b);
+      const frame=scaffoldAt(w,b),open=frame||present(w,b);
       if(!open||d>far){
         if(obj)obj.visible=false;
         continue;
@@ -197,10 +211,10 @@ function settlements(scene,seed){
       const warded=!!crop&&(b.build?!!crop.warded:crop.warded===w.day);
       const power=b.site==='mill'&&(b.kind==='mill'||b.kind==='field'||b.kind==='levee')?millPower(w):undefined;
       const bell=b.build==='clinic'?bellAppearance(w):undefined;
-      const variant=[rank,stage,evidence,rooted,warded,b.families,b.split,power?.rank||0,bell?.stamp].join(':');
+      const variant=[rank,stage,evidence,rooted,warded,b.families,b.split,power?.rank||0,bell?.stamp,frame&&'site'+Object.keys(frame)].join(':');
       if(!obj||obj.userData.variant!==variant){
         if(obj)dispose(obj);
-        obj=prop(b.kind,{seed:b.id,terrainSeed:w.seed,site:b.site,rank,stage,rooted,warded,power,bell,families:b.families,split:b.split,opening:evidence,length:b.kind==='bridge'?BRIDGE_LENGTH:undefined,broken:b.kind==='bridge'&&!rank});
+        obj=prop(b.kind,{seed:b.id,terrainSeed:w.seed,site:b.site,rank,stage,rooted,warded,power,bell,frame,families:b.families,split:b.split,opening:evidence,length:b.kind==='bridge'?BRIDGE_LENGTH:undefined,broken:b.kind==='bridge'&&!rank});
         obj.userData.variant=variant;
         const y=b.kind==='bridge'?DECK:ground(b.x,b.z,seed);
         obj.position.set(b.x,y,b.z);obj.rotation.y=b.angle;
@@ -297,7 +311,7 @@ export function clearance(w,focus,candidate,traveller,reveal,reach=0){
   const dx=candidate.x-focus.x,dy=candidate.y-focus.y,dz=candidate.z-focus.z;
   const length=Math.hypot(dx,dy,dz);
   const steep=traveller&&dy>length*.55;
-  const nearby=activeBuildings(w).filter(b=>present(w,b)&&!b.passable&&distance(b,focus)<length+13);
+  const nearby=activeBuildings(w).filter(b=>!b.passable&&(present(w,b)||w.sites?.[b.build])&&distance(b,focus)<length+13);
   // Use the cutaway when turning past a tree already inside the orbit.
   // A lens approaching a trunk from either side still stops short of it.
   const trees=geography(w.seed).near(focus.x,focus.z,length+3).filter(q=>{
@@ -350,11 +364,13 @@ export function makeView(canvas,seed,{quality='full',map=false,engine='three'}={
   const attributes={antialias:quality!=='light',alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:false};
   let graphics;
   if(!map)try{graphics=canvas.getContext('webgl2',{...attributes,alpha:true});}catch{}
-  if(!graphics){
+  if(!graphics||graphics.isContextLost?.()){
+    // A chosen map must also leave an unused input canvas free for a
+    // later switch to 3D. A browser without WebGL can draw on it directly.
     // Once a canvas owns a WebGL context it can never provide a 2D one,
     // even after loss. Keep the original input surface for gestures and
     // keyboard focus and paint the map on a separate non-interactive layer.
-    if(canvas.getContext('2d',{alpha:false}))return atlas(canvas,gear);
+    if(!map&&canvas.getContext('2d',{alpha:false}))return atlas(canvas,gear);
     const surface=document.createElement('canvas');
     surface.id='mapCanvas';
     surface.setAttribute('aria-hidden','true');
@@ -373,6 +389,7 @@ export function makeView(canvas,seed,{quality='full',map=false,engine='three'}={
     get talking(){return live?.talking??false;},
     get dog(){return live?.dog;},
     get unity(){return live?.unity;},
+    get unityUnavailable(){return engine!=='three'&&unityFailed();},
     get engine(){return live?.unity?.active?'unity':'three';},
     capture(callback){if(live?.unity?.active)live.unity.capture(callback);else callback(canvas);},
     get renderer(){return live?.renderer;},get camera(){return live?.camera;},get actors(){return live?.actors;},
@@ -398,6 +415,11 @@ function buildView(canvas,seed,quality,attributes,engine){
   // In Auto the host checks the first few frames before starting Unity.
   let unity=engine==='auto'?null:unityView(canvas,T,quality,engine);
   let lastQuality=engine==='auto'?null:quality;
+  // A slow connection at startup can recover without any settings change.
+  // Recheck on the next eligible frame, never from a background event.
+  const connection=engine==='auto'?navigator.connection:null;
+  const reconsider=()=>{lastQuality=null;};
+  connection?.addEventListener?.('change',reconsider);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(57,1,.075,510);
   camera.rotation.order='YXZ';
   const sky=atmosphere(scene,seed),land=landscape(scene,seed),wild=wilderness(scene,seed);
@@ -434,13 +456,13 @@ function buildView(canvas,seed,quality,attributes,engine){
   const ready=new Set();
   let glass=null;
   let width=0,height=0,ratio=0,lens=1,bowPull=0,meleePan=0,descent=0,worldTime=0,clock=0,snapped=false;
-  let lastMode='',arm=0,slide=0;
+  let lastMode='',lastZoom=1,arm=0,slide=0;
   let speaker=null,speechTime=0,talking=false;
   const utterance={line:null,start:0,time:0};
   function resize(quality,scale,portraitDetail){
     const x=canvas.clientWidth||1,y=canvas.clientHeight||1;
-    // Solo conversations run at 15 fps and the fitting at 24. Spend a
-    // little of the unused pixel budget on eyelids and hair at phone size.
+    // Solo dialogue targets 30 fps during speech and 15 between lines.
+    // The fitting targets 24. Spend some of that headroom on eyes and hair.
     // Leave manual settings, live parties and adaptive downscaling alone.
     const base=quality==='light'?1.15:quality==='high'?Math.min(2.25,Math.sqrt(3960000/(x*y))):1.85;
     const cap=portraitDetail?Math.max(base,Math.min(1.85,Math.sqrt(880000/(x*y)))):base;
@@ -481,12 +503,31 @@ function buildView(canvas,seed,quality,attributes,engine){
       turn:ship.turn,reefed:ship.sail<.65||w.weather==='storm',deployed:ship.sail>.09,reduced:opts.reduced});
     boat.userData.crew=aboard(w,ship.id).map(q=>q.id);
   }
+  function placeCart(w,p,hero,dt,opts){
+    const cart=subject('cart-'+p.id,()=>prop('cart',{seed:p.id,freight:true,cargo:false,passenger:true,color:parseInt(p.look.color.slice(1),16)}));
+    const y=floorAt(w,p.x,p.z);
+    pose(cart,p,y,normalYaw(p.yaw),dt,!snapped||!hero.userData.onDeck);
+    const x=p.x+2.85*Math.sin(cart.rotation.y),z=p.z+2.85*Math.cos(cart.rotation.y);
+    const grade=clamp(Math.atan2(floorAt(w,x,z)-y,2.85),-.48,.48);
+    animate(cart,{time:worldTime,dt,reduced:opts.reduced,grade,speed:CART_PACE,travel:(w.tick-p.since)*CART_PACE/HZ});
+    shadows.add(cart,2.8,4.4);
+    shadows.add(cart.userData.hoofprint,1.72,3.16);
+    const {bed,horse}=motion(cart);
+    if(!opts.paused&&horse.userData.hooves&&opts.hoof)
+      opts.hoof(w,opts.origin,cart.userData.hoofprint.position,opts.yaw,horse.userData.hooves,horse.userData.hoofFeet);
+    bed.localToWorld(hero.position.set(0,1.18,-1.284));
+    bed.getWorldQuaternion(hero.quaternion);
+    hero.userData.onDeck=true;hero.userData.meal=null;
+    animate(hero,{time:worldTime,dt,speed:0,action:'sit',drawn:false,reduced:opts.reduced,health:p.health,wetness:p.wetness});
+    return hero;
+  }
   function placeHero(w,p,dt,local,opts){
     const subjectId=p.id+'|'+p.look.face+'|'+p.look.sex+'|'+p.story.generation;
     const hero=subject(p.id,()=>person({...gear(p),quality:opts.quality}),subjectId+opts.model);
     const stamp=subjectId+'|'+featureStamp(p.look)+'|'+p.story.age+'|'+p.worn.hand+'|'+p.worn.body+'|'+p.worn.back+'|'+hand(p).kind+'|'+armorOf(p).kind+'|'+p.look.style+'|'+p.look.hair+'|'+p.look.skin+'|'+p.look.beard+'|'+p.look.sex+'|'+p.look.color+
       '|'+(equipped(p,'hand')?.orb?.key||'')+'|'+(equipped(p,'body')?.orb?.key||'')+'|'+(equipped(p,'back')?.orb?.key||'');
     if(hero.userData.gear!==stamp){setGear(hero,gear(p));hero.userData.gear=stamp;}
+    if(p.motion==='cart')return placeCart(w,p,hero,dt,opts);
     const hull=p.aboard&&actors.get('sloop-'+p.aboard);
     if(hull&&ready.has('sloop-'+p.aboard)){
       const seat=hull.userData.crew.indexOf(p.id);
@@ -517,7 +558,13 @@ function buildView(canvas,seed,quality,attributes,engine){
     const orientation=normalYaw(meal?.yaw??p.yaw)+(turning?opts.angle||0:0);
     pose(hero,p,actorHeight(w,p),orientation,dt,turning||lesson||still||!snapped);
     const step=still?undefined:dt;
-    animate(hero,{ground:w,time,dt:step,speed:p.speed,action:motion,phase:meal?.t??phase,mounted:p.mounted,reduced:opts.reduced,
+    const job=motion==='work'&&p.work?.build;
+    if(job){
+      const bench=subject('bench-'+p.id,()=>prop('trestle',{material:p.work.material}),p.work.material);
+      bench.position.copy(hero.position);bench.rotation.y=hero.rotation.y;
+    }
+    const beat=job&&!opts.reduced?(phase*Math.round((p.until-p.since)/HZ))%1:phase;
+    animate(hero,{ground:w,time,dt:step,speed:p.speed,action:motion,phase:meal?.t??beat,mounted:p.mounted,reduced:opts.reduced,
       fitting:turning?(opts.detail?'head':'body'):null,
       drawn:!meal&&(p.block||!!p.attack||!!p.duel||!!(local&&opts.aim)),combo:p.combo,contactPhase:p.contactPhase,
       health:p.health,stamina:p.stamina,warmth:p.warmth,wetness:p.wetness,sailing:p.sailing,nibble:p.work?.nibble<=w.tick,aiming:!!(local&&opts.aim)});
@@ -539,7 +586,7 @@ function buildView(canvas,seed,quality,attributes,engine){
       animate(mount,{ground:w,time,dt:step,action:meal?.action,
         speed:p.mounted?p.speed:p.horseDue?p.horse.speed||0:meal?.pace||0,
         mounted:p.mounted,rider:p.mounted?hero:null,reduced:opts.reduced});
-      if(!meal&&mount.userData.hooves&&opts.hoof)opts.hoof(w,opts.origin,mount.position,opts.yaw,mount.userData.hooves);
+      if(!meal&&mount.userData.hooves&&opts.hoof)opts.hoof(w,opts.origin,mount.position,opts.yaw,mount.userData.hooves,mount.userData.hoofFeet);
       shadows.add(mount,2.1,3.66);
     }
     if(p.sailing){
@@ -637,9 +684,9 @@ function buildView(canvas,seed,quality,attributes,engine){
     const caravan=caravanAt(w);
     if(distance(caravan,p)<75){
       const cart=subject('caravan',()=>prop('cart',{seed:'auger',freight:true}));
-      const y=floorAt(w,caravan.x,caravan.z);
-      pose(cart,caravan,y,caravan.angle,dt);
-      const x=caravan.x+2.85*Math.sin(cart.rotation.y),z=caravan.z+2.85*Math.cos(cart.rotation.y);
+      const line=hillWagon(caravan),y=floorAt(w,line.x,line.z);
+      pose(cart,line,y,line.angle,dt);
+      const x=line.x+2.85*Math.sin(cart.rotation.y),z=line.z+2.85*Math.cos(cart.rotation.y);
       const grade=clamp(Math.atan2(floorAt(w,x,z)-y,2.85),-.48,.48);
       const driver=onDuty(w,'drover');
       const talk=speaker==='caravan';
@@ -651,10 +698,13 @@ function buildView(canvas,seed,quality,attributes,engine){
     }
   }
   function frame(w,p,options){
-    if(options.quality!==lastQuality&&!unity&&options.allowUnity!==false){
+    if(options.quality!==lastQuality&&options.allowUnity!==false){
       lastQuality=options.quality;
-      unity=unityView(canvas,T,options.quality,engine);
-      if(unity)ratio=0;
+      if(unity)unity.reconsider();
+      else{
+        unity=unityView(canvas,T,lastQuality,engine);
+        if(unity)ratio=0;
+      }
     }
     const dt=clamp(options.dt??.016,0,.105),opts={quality,look:'river',yaw:p.yaw,pitch:.24,zoom:1,mode:'follow',scale:1,...options,origin:p};
     if(opts.wagon)opts.speaker='caravan';
@@ -716,7 +766,7 @@ function buildView(canvas,seed,quality,attributes,engine){
       stacked?2.38:Math.max(2.25,.604*pane);
     const overhead=!conversation&&opts.mode==='high',eyes=!conversation&&opts.mode==='eyes';
     const usingSight=p.motion==='sight'&&busy(w,p)&&!conversation&&!selfie&&p.health>0&&!hall;
-    const travel=!mealShot&&!conversation&&!selfie&&!opts.intro&&!eyes&&!usingSight;
+    const travel=!opts.worksite&&!mealShot&&!conversation&&!selfie&&!opts.intro&&!eyes&&!usingSight;
     const moving=travel&&snapped&&lastMode===opts.mode;
     lastMode=travel?opts.mode:'';
     let yaw=driver?-conversation.rotation.y+.51:close?-conversation.rotation.y+.127:conversation?bearing(p,conversation.position)+.12:selfie?p.yaw+Math.PI+.22:opts.yaw;
@@ -757,23 +807,27 @@ function buildView(canvas,seed,quality,attributes,engine){
       if(Math.abs(delta)>turn)yaw=previous+Math.sign(delta)*turn;
       pitch=clamp(pitch,-camera.rotation.x-turn,-camera.rotation.x+turn);
     }
-    const zoom=limitZoom(opts.zoom,portrait);
+    const zoom=limitZoom(opts.zoom,portrait,opts.mode);
     const normal=hall&&!sea?3.81*(portrait?1.33:1)*zoom:
-      trailDistance(p.mounted,portrait,lookDown?pitch:0,zoom);
+      trailDistance(p.mounted||!!p.cart,portrait,lookDown?pitch:0,zoom);
     const shoulder=normal+Math.min(0,(portrait?4.28:3.14)-normal)*bowPull;
     // Only the practice epilogue cuts to the side. Use the room above
     // the card on a phone or to its left on a wide screen.
     if(mealShot){yaw=.127;pitch=.254;}
-    const desired=mealShot?6.2:conversation?talkDistance:overhead?afloat?27:15:eyes?.035:selfie?portraitDistance:afloat?(portrait?15.4:11.8)*zoom:shoulder;
+    const desired=mealShot?6.2:conversation?talkDistance:overhead?(afloat?27:15)*zoom:eyes?.035:selfie?portraitDistance:afloat?(portrait?15.4:11.8)*zoom:shoulder;
     const previous=arm*lens;
-    const targetDist=arm=moving?cameraDistance(arm,desired,dt):desired;
+    // Match the live map for deliberate zooms with reduced motion.
+    // Keep obstacle recovery gradual while travelling at constant zoom.
+    const easeDistance=moving&&(!opts.reduced||lastZoom===zoom);
+    lastZoom=zoom;
+    const targetDist=arm=easeDistance?cameraDistance(arm,desired,dt):desired;
     const trail=targetDist*Math.cos(pitch);
-    const body=p.mounted?1.01:p.swimming&&!p.sailing?.52:0;
+    const body=p.cart?(eyes?-.56:-.32):p.mounted?1.01:p.swimming&&!p.sailing?.52:0;
     const center=eyes?1.66:selfie?portraitHeight:overhead?.2:afloat?1.64:1.39;
     const side=(portrait?.63:hall&&!sea?1.18:.95)*(left?1-2*approach:1);
     const offset=eyes||overhead&&afloat?0:afloat?(portrait?1.17:1.56):selfie?0:opts.intro?(portrait?-.23:-1.35):side+(.62-side)*bowPull;
     // Give the arrival shot priority once it crosses to Oda's shoulder.
-    slide=following&&p.mounted&&!sea&&!hall&&!usingSight?treeShift(w,hp,yaw,trail,approach>=.5?0:offset,slide,dt):0;
+    slide=following&&!p.cart&&p.mounted&&!sea&&!hall&&!usingSight?treeShift(w,hp,yaw,trail,approach>=.5?0:offset,slide,dt):0;
     focus.set(hp.x+(offset-slide)*Math.cos(yaw),hp.y+center+body,hp.z+(offset-slide)*Math.sin(yaw));
     if(p.swimming&&!p.sailing)focus.y=waterLevel(w)+.52;
     if(mealShot)focus.set(hp.x-1.21,hp.y+.96,hp.z-.22);
@@ -792,7 +846,7 @@ function buildView(canvas,seed,quality,attributes,engine){
     candidate.set(focus.x-trail*Math.sin(yaw),focus.y+targetDist*Math.sin(pitch),focus.z+trail*Math.cos(yaw));
     const highTrail=overhead&&!selfie&&!mealShot&&!opts.intro;
     const reveal=highTrail||following&&(!p.mounted||!opts.practice);
-    let limit=eyes?1:sea?coastClearance(w,focus,candidate):hall?1:
+    let limit=eyes||opts.worksite?1:sea?coastClearance(w,focus,candidate):hall?1:
       clearance(w,focus,candidate,following||highTrail?hp:null,reveal?buildings.reveal:null,moving?previous*Math.cos(pitch):0);
     if((close||driver)&&limit<.82){
       // Try the other shoulder before moving the camera into the face.
@@ -807,7 +861,7 @@ function buildView(canvas,seed,quality,attributes,engine){
     }
     // A solid obstacle must stop the camera immediately. As it clears,
     // the combined zoom and recovery travel at the same bounded rate.
-    lens=moving&&previous<targetDist*limit?
+    lens=easeDistance&&previous<targetDist*limit?
       Math.min(limit,cameraDistance(previous,Math.max(targetDist,desired)*limit,dt)/targetDist):limit;
     camera.position.lerpVectors(focus,candidate,lens);
     // A clear destination can still put an intermediate frame inside
@@ -846,6 +900,17 @@ function buildView(canvas,seed,quality,attributes,engine){
     camera.rotation.set(-pitch,yaw*-1,0,'YXZ');
     camera.userData.speakerDistance=close?targetDist*lens:0;
     hero.visible=!eyes&&!conversation&&targetDist*lens>.69;
+    if(opts.worksite){
+      // Frame the workbench and the changing roofline through the last
+      // stroke. No movement, zoom setting or saved bearing is changed.
+      const b=opts.worksite,d=distance(hp,b),a=bearing(hp,b),angle=1.13;
+      const arm=Math.max(13,d*(portrait?2.8:2.03),10*height/width);
+      const y=b.kind==='bridge'?DECK:ground(b.x,b.z,seed),run=arm*Math.cos(angle);
+      focus.set(.44*hp.x+.56*b.x,.44*hp.y+.56*y+1,.44*hp.z+.56*b.z);
+      camera.position.set(focus.x-run*Math.sin(a),focus.y+arm*Math.sin(angle),focus.z+run*Math.cos(a));
+      camera.rotation.set(-angle,-a,0,'YXZ');
+      hero.visible=true;
+    }
     if(usingSight){
       camera.position.set(sight.x,sight.y,sight.z);
       camera.rotation.set(-sight.pitch,-sight.yaw,0,'YXZ');
@@ -920,6 +985,7 @@ function buildView(canvas,seed,quality,attributes,engine){
     return {x:(temp.x+1)*width*.5,y:(1-temp.y)*height*.5,visible:temp.z>=-1&&temp.z<=1&&Math.abs(temp.x)<1&&Math.abs(temp.y)<1};
   }
   function empty(){
+    connection?.removeEventListener?.('change',reconsider);
     for(const actor of actors.values())dispose(actor);
     actors.clear();
     if(shell)dispose(shell);

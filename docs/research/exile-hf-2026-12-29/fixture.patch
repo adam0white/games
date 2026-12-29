@@ -1,0 +1,1464 @@
+diff --git a/base/exile/frontier/cart.js b/frozen/exile/frontier/cart.js
+index e61986b..2b567a2 100644
+--- a/base/exile/frontier/cart.js
++++ b/frozen/exile/frontier/cart.js
+@@ -49 +49 @@ export function cartOffer(w,p,id){
+-  if(p.cart||w.trial||typeof id!=='string'||!Object.hasOwn(PLACES,id)||!p.visited.includes(from)||id===from||!p.visited.includes(id))return null;
++  if(w.lived!==1||p.cart||w.trial||typeof id!=='string'||!Object.hasOwn(PLACES,id)||!p.visited.includes(from)||id===from||!p.visited.includes(id))return null;
+@@ -173 +173 @@ export function validCart(w,p){
+-  if(!c||Object.keys(c).some(k=>!['id','x','z','flood','bridge','fare','paused','help'].includes(k))||
++  if(w.lived!==1||!c||Object.keys(c).some(k=>!['id','x','z','flood','bridge','fare','paused','help'].includes(k))||
+diff --git a/base/exile/frontier/challenges.js b/frozen/exile/frontier/challenges.js
+index 2d0432a..19a6301 100644
+--- a/base/exile/frontier/challenges.js
++++ b/frozen/exile/frontier/challenges.js
+@@ -12 +11,0 @@ import { spawnFoe } from './combat.js';
+-const CAMP_LOSS=3;
+@@ -22 +21 @@ export const secondsLeft=(w,t)=>Math.max(0,Math.ceil((t-w.tick)/HZ));
+-export const trialAction=g=>g.label==='Unload 1 sacks'?'Unload 1 sack':g.label==='Take grain'?'Take barley':g.label;
++export const trialAction=g=>g.label==='Unload 1 sacks'?'Unload 1 sack':g.label;
+@@ -36,4 +35 @@ export function trialQuote(w,p,id){
+-  const risk=id==='relay'?'':w.relief?.day===w.day&&w.relief[id]?
+-    'Camp loss already counted today.':
+-    'The first '+(id==='ferry'?'failed rescue':'defeat')+' each day costs the camp stall up to '+CAMP_LOSS+' barley.';
+-  return {...TRIALS[id],seconds,help,risk,need:7+3*(players(w).length-1)};
++  return {...TRIALS[id],seconds,help,need:7+3*(players(w).length-1)};
+@@ -142 +138 @@ function settle(w,won,reason){
+-      w.market.camp.grain=Math.max(0,w.market.camp.grain-CAMP_LOSS);w.relief[t.id]=true;
++      w.market.camp.grain=Math.max(0,w.market.camp.grain-3);w.relief[t.id]=true;
+diff --git a/base/exile/frontier/combat.js b/frozen/exile/frontier/combat.js
+index edc2772..3a4e3ba 100644
+--- a/base/exile/frontier/combat.js
++++ b/frozen/exile/frontier/combat.js
+@@ -12 +12 @@ import { benefits } from './story/index.js';
+-import { HZ, playing, passenger, pass, fail, difficulty, peaceful, move, suffer, busy, event, perform, difficultyScale } from './mechanics.js';
++import { HZ, playing, pass, fail, difficulty, peaceful, move, suffer, busy, event, perform, difficultyScale } from './mechanics.js';
+@@ -56 +55,0 @@ export function requestDuel(w,p,id){
+-  if(passenger(p)||passenger(q))return fail('Wait until both travellers finish the trip.');
+diff --git a/base/exile/frontier/economy.js b/frozen/exile/frontier/economy.js
+index f05b5af..a80f910 100644
+--- a/base/exile/frontier/economy.js
++++ b/frozen/exile/frontier/economy.js
+@@ -20,2 +20 @@ import { packSize, GOODS, goods, debit, funds, gain, give, skill } from './progr
+-import { HZ, openSlip } from './mechanics.js';
+-export { openSlip };
++import { HZ } from './mechanics.js';
+@@ -106 +104,0 @@ export function validSlip(w,p){
+-    (s.fares===undefined||Number.isSafeInteger(s.fares)&&s.fares>0&&s.fares<=w.tick)&&
+@@ -113,12 +111,3 @@ export function validSlip(w,p){
+-export const loadMargin=(slip,proceeds=slip.earned)=>proceeds-slip.price-(slip.fares||0);
+-export function loadResult(margin,estimate=false){
+-  if(!margin)return estimate?'Break even':'Broke even';
+-  const n=Math.abs(margin);
+-  return (margin>0?'Profit ':'Loss ')+n+(n===1?' crown':' crowns');
+-}
+-// Earlier households did not retain the price of instant rides. Their
+-// receipts can state a goods margin without guessing how the load arrived.
+-export function loadSummary(w,slip){
+-  const n=loadMargin(slip);
+-  return w.lived===1||slip.fares?loadResult(n):
+-    'Goods margin '+(n>0?'+':'')+n+(Math.abs(n)===1?' crown':' crowns');
++export function openSlip(p){
++  const s=p.tradeSlip;
++  return s&&!s.finished&&!s.split?s:null;
+@@ -130,3 +119 @@ export function reconcileSlip(p){
+-  if(!s||p.bag[s.key]>=s.amount-s.sold)return false;
+-  s.split=true;
+-  return true;
++  if(s&&p.bag[s.key]<s.amount-s.sold)s.split=true;
+diff --git a/base/exile/frontier/learning.js b/frozen/exile/frontier/learning.js
+index d9c911c..c1d00a3 100644
+--- a/base/exile/frontier/learning.js
++++ b/frozen/exile/frontier/learning.js
+@@ -3 +3 @@
+-import { canStudy, funds, formatGoods, GOODS, talentIndex, inventions } from './progress.js';
++import { canStudy, funds, GOODS, SKILLS, inventions } from './progress.js';
+@@ -5,3 +5 @@ import { geography, distance, PLACES, siteAt, nearestSite } from './valley.js';
+-import { canSpare, staples } from './economy.js';
+-import { priceBook } from './price-book.js';
+-import { batches } from './make-here.js';
++import { canSpare } from './economy.js';
+@@ -17,0 +16 @@ export function researchLock(w,p,id){
++const talents=Object.fromEntries(SKILLS.map(s=>[s.id,s]));
+@@ -19 +18 @@ export function pathTo(w,p,kind,id){
+-  const personal=kind==='skills',index=personal?talentIndex(p):inventions(w);
++  const personal=kind==='skills',index=personal?talents:inventions(w);
+@@ -43,3 +42,2 @@ export function pathTo(w,p,kind,id){
+-// available, a new traveller uses the same dated information as Trade.
+-// A bearing never reserves goods.
+-export function researchGoal(w,p,id,seenPrices){
++// available, prefer a stall that has stock. A bearing never reserves goods.
++export function researchGoal(w,p,id){
+@@ -58,2 +56 @@ export function researchGoal(w,p,id,seenPrices){
+-    const amount=n+' '+GOODS[k].name.toLowerCase();
+-    best={title,tech,point,site,text:label+' · '+(w.lived===1?'Need '+amount:amount+' left')};
++    best={title,tech,point,site,text:label+' · '+n+' '+GOODS[k].name.toLowerCase()+' left'};
+@@ -74,17 +70,0 @@ export function researchGoal(w,p,id,seenPrices){
+-  if(w.lived===1){
+-    const [batch]=batches(w,p,cost);
+-    if(batch)return {title,tech,here:true,point:p,text:'Make '+formatGoods(batch.yield)+' in Inventions'};
+-    const usual=[];
+-    for(const [key] of missing){
+-      for(const q of priceBook(w,p,key,seenPrices)){
+-        const {site}=q;
+-        if(q.here&&q.stock)return {title,tech,here:true,trade:true,point:p,site,
+-          text:'Local stall · Need '+(cost[key]-p.bag[key])+' '+GOODS[key].name.toLowerCase()};
+-        if(q.stock)offer(key,PLACES[site],(q.trade?'Report Day ':'Noted Day ')+q.day,site);
+-        else if(q.unknown&&staples(site).includes(key))usual.push([key,site]);
+-      }
+-    }
+-    // A stall's usual goods are public, but availability is an open question.
+-    if(!best)for(const [key,site] of usual)offer(key,PLACES[site],'Check the stall',site);
+-    return best||{title,tech,point:p,here:true,text:'Check Trade for new stock'};
+-  }
+diff --git a/base/exile/frontier/life.js b/frozen/exile/frontier/life.js
+index 988e4b2..7603afa 100644
+--- a/base/exile/frontier/life.js
++++ b/frozen/exile/frontier/life.js
+@@ -313,5 +313,4 @@ export function travelCost(w,p,to){
+-  const quote=cartTicket(w,p,to);
+-  return quote&&{coin:quote.fare};
+-}
+-// Only the importer may reproduce a previously accepted instant journey.
+-function historicFare(w,p,to){
++  if(w.lived===1){
++    const quote=cartTicket(w,p,to);
++    return quote&&{coin:quote.fare};
++  }
+@@ -328,2 +327,2 @@ export function cartWait(w,p){
+-export function journey(w,p,id,fare,action,archived){
+-  if(!archived||w.lived===1||action.ticks!==undefined){
++export function journey(w,p,id,fare,action){
++  if(w.lived===1){
+@@ -333 +332 @@ export function journey(w,p,id,fare,action,archived){
+-  const cost=historicFare(w,p,id);
++  const cost=travelCost(w,p,id);
+@@ -353,2 +352,2 @@ export function interactions(w,p){
+-  if(p.health<=0)return p.downUntil-w.tick>HZ?[{label:'Return to camp',kind:'rise',since:p.since}]:[];
+-  if(p.cart)return cartActions(w,p);
++  if(p.health<=0)return [{label:'Return to camp',kind:'rise'}];
++  if(w.lived===1&&p.cart)return cartActions(w,p);
+diff --git a/base/exile/frontier/mechanics.js b/frozen/exile/frontier/mechanics.js
+index 31dba37..56bb744 100644
+--- a/base/exile/frontier/mechanics.js
++++ b/frozen/exile/frontier/mechanics.js
+@@ -3 +3 @@ import { stateChanged } from '../hf/roles.js';
+-import { stride, riverSafety, rainRate } from './training.js';
++import { stride } from './training.js';
+@@ -22,6 +21,0 @@ export const players=w=>Object.values(w.players).filter(p=>p.online);
+-export const crossing=p=>p.motion==='ferry'||p.motion==='tow';
+-// Peers see the motion and due tick, never another player's ticket.
+-export const passenger=p=>p.motion==='cart'||crossing(p);
+-// A fall ends a trip and starts a recovery on the same tick. Hosts need
+-// to commit the first fare even while a second pickup is pending.
+-export const pendingWork=p=>p.health<=0?'pickup':passenger(p)?p.motion:p.work?.build?'building':'';
+@@ -29 +23 @@ export const pendingWork=p=>p.health<=0?'pickup':passenger(p)?p.motion:p.work?.b
+-export const playing=w=>players(w).filter(p=>p.health>0&&!passenger(p));
++export const playing=w=>players(w).filter(p=>p.health>0&&!(w.lived===1&&p.cart));
+@@ -42,21 +35,0 @@ export const busy=(w,p)=>p.until>w.tick;
+-// The same night settlement supplies the preview and the authority's wake-up.
+-export const restFood=(w,house=w.built.house)=>w.difficulty==='hearth'?0:house?10:18;
+-export function restRecovery(w,p){
+-  const cost=restFood(w);
+-  return {hunger:cost?Math.max(1,p.hunger-cost):p.hunger,
+-    health:Math.min(100,p.health+26+w.built.house*12+w.built.clinic*8)};
+-}
+-// A night offers at most eight hours for sleep. In the party preview,
+-// round the upper bound to half hours so a vote stays readable.
+-export const sleepTicks=ticks=>Math.min(ticks,DAY_LENGTH/3);
+-export function restReading(w,p){
+-  const after=restRecovery(w,p);
+-  const reading={food:[Math.ceil(p.hunger),Math.ceil(after.hunger)],
+-    health:[Math.ceil(p.health),Math.ceil(after.health)]};
+-  if(w.lived===1){
+-    const ticks=sleepTicks(w.dayLength-w.dayTime),halfHour=DAY_LENGTH/48;
+-    reading.sleep=ticks<halfHour?0:30*Math.ceil(ticks/halfHour);
+-  }
+-  return reading;
+-}
+-
+@@ -111,5 +84,2 @@ export function moveHero(w,p,input){
+-  const crossingSkill=water>0&&riverSafety(p);
+-  const wading=crossingSkill&&!swimming&&!rider&&skill(p,'veteran');
+-  const stroke=crossingSkill&&swimming&&skill(p,'draw');
+-  const base=travelPace(p,rider)*(wading?1.1:1);
+-  const speed=rolling?9.6:(swimming?(p.sailing?7.4*(stroke?1.05:1):2.65*(stroke?1.1:1)):
++  const base=travelPace(p,rider);
++  const speed=rolling?9.6:(swimming?(p.sailing?7.4:2.65):
+@@ -193 +163 @@ export function suffer(w,p,amount,cause){
+-  if(p.cart)settleCart(w,p);
++  if(w.lived===1&&p.cart)settleCart(w,p);
+@@ -199,4 +168,0 @@ export function suffer(w,p,amount,cause){
+-export function openSlip(p){
+-  const s=p.tradeSlip;
+-  return s&&!s.finished&&!s.split?s:null;
+-}
+@@ -212,4 +177,0 @@ export function settleCart(w,p,at=w.tick){
+-  // Charge the marked load once per leg, including detours. Only the
+-  // amount the driver kept counts. A rescue is a separate expense.
+-  const slip=openSlip(p);
+-  if(slip&&paid)slip.fares=(slip.fares||0)+paid;
+@@ -258 +220 @@ export function maintain(w,p){
+-  const rain=site||sheltered?0:(w.weather==='rain'?.035:w.weather==='storm'?.062:0)*rainRate(p);
++  const rain=site||sheltered?0:w.weather==='rain'?.035:w.weather==='storm'?.062:0;
+@@ -262 +224 @@ export function maintain(w,p){
+-  const dry=((heating||sheltered)?.17:site?.065:w.season==='summer'?.04:.022)*(riverSafety(p)&&skill(p,'parry')?1.25:1);
++  const dry=(heating||sheltered)?.17:site?.065:w.season==='summer'?.04:.022;
+diff --git a/base/exile/frontier/millrace.js b/frozen/exile/frontier/millrace.js
+index 69e15a3..25ea1a8 100644
+--- a/base/exile/frontier/millrace.js
++++ b/frozen/exile/frontier/millrace.js
+@@ -10 +10 @@ export const SLUICES={
+-  mill:['Grind','Use all available shifts for flatbread. The paddocks get rain only.'],
++  mill:['Grind','Use all available shifts for bread. The paddocks get rain only.'],
+diff --git a/base/exile/frontier/navigation.js b/frozen/exile/frontier/navigation.js
+index c306dc9..23c98f4 100644
+--- a/base/exile/frontier/navigation.js
++++ b/frozen/exile/frontier/navigation.js
+@@ -6 +6 @@ import { coastClerk, wakeAt } from './attendance.js';
+-import { host, stateChanged } from '../hf/roles.js';
++import { host } from '../hf/roles.js';
+@@ -13 +13 @@ import { give, gain, debit, knows, skill } from './progress.js';
+-import { DAY_LENGTH, HZ, crossing, event, pass, fail, intent, endHorseCall } from './mechanics.js';
++import { HZ, event, pass, fail, intent, endHorseCall } from './mechanics.js';
+@@ -16,2 +15,0 @@ const piers=Object.values(ISLANDS);
+-export const CROSSING_TICKS=DAY_LENGTH/48; // 30 game minutes
+-const historic=(w,a,archived)=>archived&&w.lived!==1&&a.ticks===undefined;
+@@ -34 +32 @@ export function joinable(w,p){
+-  return Object.values(w.ships).filter(ship=>ship.id!==p.aboard&&w.players[ship.id]?.online&&!crossing(w.players[ship.id])&&
++  return Object.values(w.ships).filter(ship=>ship.id!==p.aboard&&w.players[ship.id]?.online&&
+@@ -110,36 +108 @@ function launch(w,p,i){
+-// A packet runs between separate maps. Keep the traveller on the departure
+-// side until the shared clock reaches the landing, including across saves.
+-function embark(w,p,a){
+-  if(a.ticks!==CROSSING_TICKS)return fail('Check the crossing time and board again.');
+-  if(p.duel)return fail('Finish the bout first.');
+-  const tow=a.kind==='tow';
+-  // The other passengers keep their boat. A tender under tow has no free seats.
+-  if(tow)castOff(w,p);
+-  endHorseCall(p);
+-  p.motion=tow?'tow':'ferry';p.since=w.tick;p.until=w.tick+CROSSING_TICKS;
+-  p.speed=0;p.block=p.climb=false;p.sailing=tow;p.sleepUntil=0;
+-  p.invite=p.ready=p.work=p.attack=null;
+-  return pass();
+-}
+-export function crossingConnection(w,p,online){
+-  if(!crossing(p))return;
+-  if(!online){p.passagePaused=w.tick;return;}
+-  const gap=w.tick-p.passagePaused;
+-  p.since+=gap;p.until+=gap;
+-  delete p.passagePaused;
+-}
+-export function crossingStep(w,p){
+-  if(!crossing(p))return false;
+-  if(!p.online||w.tick<p.until)return true;
+-  const tow=p.motion==='tow';
+-  p.motion='';
+-  if(tow){
+-    const i=ISLANDS[w.ships[p.id].from];
+-    releaseSeat(w,p);foot(w,p,i);
+-    event(w,'travel',p,'Back at '+i.name+'.',p.id);
+-  }else if(atSea(p.x))home(w,p);
+-  else roads(w,p);
+-  stateChanged(w);
+-  return true;
+-}
+-export function cross(w,p,unsafe,a,archived=false){
++export function cross(w,p,unsafe){
+@@ -148,3 +110,0 @@ export function cross(w,p,unsafe,a,archived=false){
+-  return historic(w,a,archived)?roads(w,p):embark(w,p,a);
+-}
+-function roads(w,p){
+@@ -178 +138 @@ export function atStation(w,p,a){
+-export function navigate(w,p,a,archived=false){
++export function navigate(w,p,a){
+@@ -196 +155,0 @@ export function navigate(w,p,a,archived=false){
+-      if(a.kind==='tow'&&!historic(w,a,archived))return embark(w,p,a);
+@@ -222 +181 @@ export function navigate(w,p,a,archived=false){
+-  if(a.kind==='packet'&&i.id==='roads')return historic(w,a,archived)?home(w,p):embark(w,p,a);
++  if(a.kind==='packet'&&i.id==='roads')return home(w,p);
+@@ -238 +197 @@ function steer(w,ship,team,inputs,working){
+-  if(!helm.online||helm.health<=0||crossing(helm)||m.block){
++  if(!helm.online||helm.health<=0||m.block){
+@@ -313,13 +271,0 @@ export function keepDry(w,p){
+-function validCrossing(w,p){
+-  if(!crossing(p))return p.passagePaused===undefined;
+-  const t=p.online?w.tick:p.passagePaused;
+-  if((p.online?p.passagePaused!==undefined:!Number.isSafeInteger(t))||t>w.tick||
+-     !Number.isSafeInteger(p.since)||p.since<0||p.since>t||p.until!==p.since+CROSSING_TICKS||t>=p.until||
+-     p.health<=0||p.speed!==0||p.block||p.mounted||p.swimming||p.duel||p.work||p.attack||p.horseDue||
+-     p.cart||p.ready||p.sleepUntil)return false;
+-  if(p.motion==='tow'){
+-    const s=w.ships[p.id];
+-    return p.aboard===p.id&&!!s&&s.still&&s.speed===0&&s.sail===0&&s.turn===0&&s.offer===null&&aboard(w,p.id).length===1;
+-  }
+-  return p.aboard===null&&!p.sailing&&(atSea(p.x)?dockAt(p)?.id==='roads':siteAt(p)==='harbour');
+-}
+@@ -340 +286 @@ export function validFleet(w){
+-    if(!validCrossing(w,p)||!validStraits(w,p)||!validDocket(w,p)||p.course!==null&&!portId(p.course)||
++    if(!validStraits(w,p)||!validDocket(w,p)||p.course!==null&&!portId(p.course)||
+diff --git a/base/exile/frontier/progress.js b/frozen/exile/frontier/progress.js
+index 8a6517c..611eccd 100644
+--- a/base/exile/frontier/progress.js
++++ b/frozen/exile/frontier/progress.js
+@@ -3 +3 @@
+-import { workmanship, buildTime, practiceLock, riverSafety, safetyName } from './training.js';
++import { workmanship, buildTime, practiceLock } from './training.js';
+@@ -26,5 +26 @@ export const debit=(bag,cost)=>give(bag,cost,-1);
+-export function quantity(key,n){
+-  const name=n===1&&key==='coin'?'crown':n===1&&key==='arrow'?'arrow':(GOODS[key]?.name||key).toLowerCase();
+-  return n+' '+name;
+-}
+-export const formatGoods=price=>Object.entries(price||{}).filter(([,n])=>n).map(([key,n])=>quantity(key,n)).join(' · ');
++export const formatGoods=price=>Object.entries(price||{}).filter(([,n])=>n).map(([key,n])=>n+' '+(GOODS[key]?.name||key).toLowerCase()).join(' · ');
+@@ -65 +61 @@ export const PATHS={
+-    ['glean','Gleaner','Take another unit from a stand of barley or yarrow.'],
++    ['glean','Gleaner','Take another unit from a stand of grain or yarrow.'],
+@@ -77 +73 @@ export const PATHS={
+-    ['guide','Ridge guide','Climb without using stamina. Ride carts for free. Travel still takes time.'],
++    ['guide','Ridge guide','Climb and fast travel without a stamina or fare cost.'],
+@@ -97 +93 @@ export const PATHS={
+-    ['caravan','Caravan master','Earn more for stall orders and wagon deliveries.'],
++    ['caravan','Caravan master','Earn a second commission for every fulfilled order.'],
+@@ -103,10 +98,0 @@ export const SKILLS=Object.entries(PATHS).flatMap(([path,[,entries]])=>entries.m
+-// Branch names and effects vary. Save IDs, order and prerequisites
+-// come from the same rows the study command checks.
+-const original=Object.fromEntries(SKILLS.map(s=>[s.id,s]));
+-const river={...original,
+-  parry:{...original.parry,name:'Dry clothes',desc:'Wet clothes dry 25% faster.'},
+-  draw:{...original.draw,name:'Strong stroke',desc:'Swim 10% faster. Travel 5% faster in the fishing boat.'},
+-  veteran:{...original.veteran,name:'Sure footing',desc:'Wade 10% faster on foot in shallow water.'},
+-};
+-export const talentIndex=p=>riverSafety(p)?river:original;
+-export const pathTitle=(p,id)=>id==='guard'&&riverSafety(p)?safetyName:PATHS[id][0];
+@@ -236,2 +221,0 @@ export const equipped=(p,slot)=>p.gear.find(x=>x.id===p.worn[slot]&&x.wear>0);
+-export const weaponDamage=(spec,grade)=>spec.damage+grade*3;
+-export const bodyArmour=(spec,grade)=>(spec.protection||0)+grade;
+@@ -242 +226 @@ export const hand=p=> {
+-  return {...s,name:item.name,damage:weaponDamage(s,item.grade)};
++  return {...s,name:item.name,damage:s.damage+item.grade*3};
+@@ -248 +232 @@ export const armorOf=p=> {
+-  return {kind:suit?.kind||'cloth',protection:item?bodyArmour(suit,item.grade):0,warmth:(suit?.warmth||0)+(cape?itemSpec(cape).warmth:0)+(item?.orb?.key==='ruins'?10:0)};
++  return {kind:suit?.kind||'cloth',protection:(suit?.protection||0)+(item?.grade||0),warmth:(suit?.warmth||0)+(cape?itemSpec(cape).warmth:0)+(item?.orb?.key==='ruins'?10:0)};
+@@ -285,10 +268,0 @@ export const needsForge=(w,r,site)=>!!r.slot&&['smith','steel'].includes(r.tech)
+-function craftGrade(p,key,draw){
+-  const familiarity=share(p.practice[key]||0,3);
+-  return clamp(Math.floor(1+familiarity*2+workmanship(p)+(skill(p,'temper')?1:0)+draw),1,4);
+-}
+-// One uniform 32-bit roll can cross at most one grade boundary. Show the
+-// attainable outcomes without predicting which serial the next crafter gets.
+-export function possibleGrades(p,key){
+-  const low=craftGrade(p,key,0),high=craftGrade(p,key,1-2**-32);
+-  return low===high?[low]:[low,high];
+-}
+@@ -302 +276,2 @@ export function craft(w,p,key,site){
+-    const grade=craftGrade(p,key,roll(w.seed,w.serial,key));
++    const familiarity=share(p.practice[key]||0,3);
++    const grade=clamp(Math.floor(1+familiarity*2+workmanship(p)+(skill(p,'temper')?1:0)+roll(w.seed,w.serial,key)),1,4);
+diff --git a/base/exile/frontier/protocol.js b/frozen/exile/frontier/protocol.js
+index 593dcca..08baa59 100644
+--- a/base/exile/frontier/protocol.js
++++ b/frozen/exile/frontier/protocol.js
+@@ -11,2 +11,2 @@ export const ROOM_PATTERN=/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/;
+-// The world stays at revision 10. All rooms quote travel times. New
+-// rooms add personal practice and public works completed in stages.
++// The world format stays at 10. New rooms have personal practice,
++// in-progress carts and staged work that a revision 10 client cannot quote.
+@@ -122 +121,0 @@ export function applyMotion(w,msg){
+-  const party=Object.values(w.players);
+@@ -124 +123 @@ export function applyMotion(w,msg){
+-    const q=party.find(p=>p.id===id)||w.enemies.find(e=>e.id===id)||w.herds.find(e=>e.id===id);
++    const q=w.players[id]||w.enemies.find(e=>e.id===id)||w.herds.find(e=>e.id===id);
+diff --git a/base/exile/frontier/simulation.js b/frozen/exile/frontier/simulation.js
+index 6af7008..b75b086 100644
+--- a/base/exile/frontier/simulation.js
++++ b/frozen/exile/frontier/simulation.js
+@@ -17 +17 @@ import { newPorts, restock } from './coast.js';
+-import { navigate, cross, crossingConnection, crossingStep, keepDry, fleet, releaseSeat, castOff, meetingAt } from './navigation.js';
++import { navigate, cross, keepDry, fleet, releaseSeat, castOff, meetingAt } from './navigation.js';
+@@ -21 +21 @@ import { parseWorld } from './checkpoint.js';
+-import { speaker, treatyDawn } from './story/treaty.js';
++import { treatyDawn } from './story/treaty.js';
+@@ -30 +30 @@ import { hallAt, geography, inFootprint, PLACES, SPAWN, blocked, clamp, distance
+-import { DIFFICULTIES, DAY_LENGTH, HZ, busy, crossing, event, fail, intent, maintain, moveHero, mount, whistle, pass, passenger, perform, players, playing, rise, restRecovery } from './mechanics.js';
++import { DIFFICULTIES, DAY_LENGTH, HZ, busy, event, fail, intent, maintain, moveHero, mount, whistle, pass, perform, players, playing, rise } from './mechanics.js';
+@@ -34 +34 @@ import { WORKS, GOODS, equip, gain, makeGear, study, knows, give } from './progr
+-import { loadMargin, loadSummary, reconcileSlip, listGear, freight, acceptTrade, advanceCaravan, cancelOffer, dawnMarkets, stepPosts, deal, fulfil, newCaravan, newMarkets, newResidents, offerTrade } from './economy.js';
++import { reconcileSlip, listGear, freight, acceptTrade, advanceCaravan, cancelOffer, dawnMarkets, stepPosts, deal, fulfil, newCaravan, newMarkets, newResidents, offerTrade } from './economy.js';
+@@ -120,2 +120 @@ export function connect(w,id,online){
+-  if(p.cart)cartConnection(w,p,online);
+-  if(crossing(p))crossingConnection(w,p,online);
++  if(w.lived===1&&p.cart)cartConnection(w,p,online);
+@@ -124 +123 @@ export function connect(w,id,online){
+-    if(p.aboard&&!crossing(p))castOff(w,p);
++    if(p.aboard)castOff(w,p);
+@@ -126 +125 @@ export function connect(w,id,online){
+-    if(w.lived===1&&p.work)p.until=w.tick;
++    if(p.work?.build)p.until=w.tick;
+@@ -128,5 +127,2 @@ export function connect(w,id,online){
+-  }else if(!crossing(p)){
+-    // A passenger resumes at the saved departure point, including at sea.
+-    if(atSea(p.x))keepDry(w,p);
+-    else if(!p.cart&&blocked(w,p.x,p.z,.34))Object.assign(p,findSpace(w,p.x,p.z));
+-  }
++  }else if(atSea(p.x))keepDry(w,p);
++  else if(!p.cart&&blocked(w,p.x,p.z,.34))Object.assign(p,findSpace(w,p.x,p.z));
+@@ -148 +144 @@ function resettle(w){
+-    if(passenger(q))continue;
++    if(w.lived===1&&q.cart)continue;
+@@ -252 +248 @@ function sleep(w,p,pending){
+-export { restFood } from './mechanics.js';
++export const restFood=w=>w.difficulty==='hearth'?0:w.built.house?10:18;
+@@ -259 +255,3 @@ function wake(w,party){
+-    Object.assign(q,restRecovery(w,q));
++    const cost=restFood(w);
++    if(cost)q.hunger=Math.max(1,q.hunger-cost);
++    q.health=Math.min(100,q.health+26+w.built.house*12+w.built.clinic*8);
+@@ -287 +285 @@ function actorsFor(w){
+-function dispatch(w,p,a,pending,archived=false){
++function dispatch(w,p,a,pending){
+@@ -297,11 +295,2 @@ function dispatch(w,p,a,pending,archived=false){
+-    // Only an accepted return in an earlier solo log can skip the wait.
+-    if(archived&&w.lived!==1&&a.since===undefined){
+-      if(p.aboard)releaseSeat(w,p);
+-      rise(w,p);return pass();
+-    }
+-    if(a.since!==p.since)return fail('That fall has ended.');
+-    if(p.downUntil<=w.tick+HZ)return fail('The cart is already coming.');
+-    // Keep the original fall and location. A companion can still help
+-    // until maintain collects the fare at the new deadline.
+-    p.until=p.downUntil=w.tick+HZ;
+-    return pass();
++    if(p.aboard)releaseSeat(w,p);
++    rise(w,p);return pass();
+@@ -309 +298 @@ function dispatch(w,p,a,pending,archived=false){
+-  if(p.cart)return a.kind==='alight'?alight(w,p,a):fail('Get off the cart first.');
++  if(w.lived===1&&p.cart)return a.kind==='alight'?alight(w,p,a):fail('Get off the cart first.');
+@@ -322 +311 @@ function dispatch(w,p,a,pending,archived=false){
+-  if(a.kind==='passage')return cross(w,p,danger(w,p),a,archived);
++  if(a.kind==='passage')return cross(w,p,danger(w,p));
+@@ -331 +320 @@ function dispatch(w,p,a,pending,archived=false){
+-  if(atSea(p.x)&&!['study','equip','use','craft','salvage','tend','withdraw','rest'].includes(a.kind))return navigate(w,p,a,archived);
++  if(atSea(p.x)&&!['study','equip','use','craft','salvage','tend','withdraw','rest'].includes(a.kind))return navigate(w,p,a);
+@@ -369 +358 @@ function dispatch(w,p,a,pending,archived=false){
+-    case 'travel':return journey(w,p,a.id,a.fare,a,archived);
++    case 'travel':return journey(w,p,a.id,a.fare,a);
+@@ -399,3 +388,3 @@ function dispatch(w,p,a,pending,archived=false){
+-        const {earned}=p.tradeSlip;
+-        result.margin=loadMargin(p.tradeSlip);
+-        result.message='Sold for '+earned+(earned===1?' crown':' crowns')+' · '+loadSummary(w,p.tradeSlip)+'.';
++        const {earned,price}=p.tradeSlip;
++        result.margin=earned-price;
++        result.message='Sold for '+earned+' crowns · '+(earned>=price?'Profit '+(earned-price):'Loss '+(price-earned))+'.';
+@@ -419,5 +408 @@ function dispatch(w,p,a,pending,archived=false){
+-// Only the solo replay loop can select an older meaning for an action.
+-// No request field controls that choice. The complete world must match.
+-export function replayCommand(w,a){return applyCommand(w,'p1',a,true);}
+-export function command(w,id,a){return applyCommand(w,id,a,false);}
+-function applyCommand(w,id,a,archived){
++export function command(w,id,a){
+@@ -429,8 +414 @@ function applyCommand(w,id,a,archived){
+-  // Check the cast before consulting attendance, visits or contract records.
+-  // The household chest and treaty guests can speak but never issue jobs.
+-  if(a.kind==='choice'||a.kind==='help'||a.kind==='contract'){
+-    const npc=a.npc;
+-    if(typeof npc!=='string'||(!Object.hasOwn(w.residents,npc)&&
+-      !(a.kind==='choice'&&(npc==='home'||speaker(w,npc)))))return fail('Choose a speaker.');
+-  }
+-  return completed(w,p,a,dispatch(w,p,a,undefined,archived));
++  return completed(w,p,a,dispatch(w,p,a));
+@@ -441 +419 @@ function completed(w,p,a,result){
+-  if(result.ok&&p.tradeSlip&&reconcileSlip(p))result.loadSplit=true;
++  if(result.ok&&p.tradeSlip)reconcileSlip(p);
+@@ -472,5 +450,2 @@ export function tick(w,inputs={}){
+-    if(passenger(p)){
+-      if(p.cart)cartStep(w,p);
+-      else crossingStep(w,p);
+-      if(!passenger(p))actors?.travellers?.landed(p);
+-    }else if(p.health>0&&!p.aboard){
++    if(w.lived===1&&p.cart)cartStep(w,p);
++    else if(p.health>0&&!p.aboard){
+diff --git a/base/exile/frontier/story/assembly.js b/frozen/exile/frontier/story/assembly.js
+index 14a6d56..4fed926 100644
+--- a/base/exile/frontier/story/assembly.js
++++ b/frozen/exile/frontier/story/assembly.js
+@@ -10 +10 @@ const cases = {
+-  commons: ['nell', 'The night shift', 'The river crew comes in after the bakery closes. Last night they went home hungry.',
++  commons: ['nell', 'The night shift', 'The oven closes before the last shift comes off the river. By then even the heels are gone.',
+@@ -34 +34 @@ const cases = {
+-  reign: ['oda', 'A vote in the rain', 'The town is voting on your work as head of the watch. The dock hands can’t leave their posts. Some say you planned it that way.',
++  reign: ['oda', 'A vote in the rain', 'A vote on your term is coming. The dock hands can’t leave their posts to cast a ballot. Some say you planned it that way.',
+@@ -185,2 +184,0 @@ function status(p, c) {
+-const meal = c => hard(c) ? 3 : 2;
+-
+@@ -193,2 +191 @@ export function assemblyEntry(s, c) {
+-  const repair = progress.late && (s.council || first).support ? ' Bring ' + meal(c) + ' barley to keep your support.' : '';
+-  return { id: 'assembly', title, text: progress.text + ' Report to ' + who.name + '.' + repair,
++  return { id: 'assembly', title, text: progress.text + ' Report to ' + who.name + '.',
+@@ -210 +207 @@ function settle(s, c, key, label, outcome, change, extra = {}) {
+-const rules='One shift per harvest, craft, finished building, order or exchange you accept. At a stall, count one shift per item. Travel and rest take none.';
++const rules='Each harvest, craft, finished building or order takes one shift. Trades take one per item. Travel and rest take none.';
+@@ -251 +248 @@ function report(s, c, npc) {
+-    settle(s, c, 'repair', 'Cover the next crew’s meal', 'The next shift eats on your account.', 0, { cost: { grain: meal(c) } }),
++    settle(s, c, 'repair', 'Cover the next crew’s meal', 'The next shift eats on your account.', 0, { cost: { grain: hard(c) ? 3 : 2 } }),
+diff --git a/base/exile/frontier/story/bowl.js b/frozen/exile/frontier/story/bowl.js
+index 6604276..7a3832a 100644
+--- a/base/exile/frontier/story/bowl.js
++++ b/frozen/exile/frontier/story/bowl.js
+@@ -163 +163 @@ function lead(s, b, c) {
+-    case 'sign': return ['varric', 'To sign at the keep · ' + price(b, c, b.policy).caption + ' You can choose again.'];
++    case 'sign': return ['varric', 'Read the terms at the keep. Sign or choose again.'];
+diff --git a/base/exile/frontier/story/coat-islands.js b/frozen/exile/frontier/story/coat-islands.js
+index 1b6972a..c0dc231 100644
+--- a/base/exile/frontier/story/coat-islands.js
++++ b/frozen/exile/frontier/story/coat-islands.js
+@@ -10 +10 @@ const notes = {
+-  light: ['Unpick the splice', 'Learn a mend for free. Later, use 1 rope in Pack to mend your coat or, at full condition when cold, line it for Warmth +25.',
++  light: ['Unpick the splice', 'Mend the coat you wear with 1 rope. At full condition, line it from Pack when cold for Warmth +25.',
+diff --git a/base/exile/frontier/story/coat-post.js b/frozen/exile/frontier/story/coat-post.js
+index 14c038d..4cca2bf 100644
+--- a/base/exile/frontier/story/coat-post.js
++++ b/frozen/exile/frontier/story/coat-post.js
+@@ -49,3 +49 @@ export function offerAt(w, p, site) {
+-    const shift = until ? ' Dena needs 3 wool here, including 2 in reserve. ' +
+-      (n === 4 ? 'This loan may stop her work before ' : 'If stock drops below 3, she may stop before ') +
+-      clockAt(w, until) + '.' : '';
++    const shift = until ? ' Dena’s shift needs at least 3 wool here by ' + clockAt(w, until) + ', including 2 kept in reserve.' : '';
+@@ -54 +52 @@ export function offerAt(w, p, site) {
+-      ' Return 2 wool to this stall. At handover, your successor inherits what you still owe. Until repaid, the crew cannot supply wool for the 3-rope project.',
++      ' Return 2 wool to this stall before handover. If you hand over first, your household still owes 2. Until repaid, the crew cannot supply wool for the 3-rope project.',
+diff --git a/base/exile/frontier/story/coat-scenes.js b/frozen/exile/frontier/story/coat-scenes.js
+index 62e7b70..b18a9dc 100644
+--- a/base/exile/frontier/story/coat-scenes.js
++++ b/frozen/exile/frontier/story/coat-scenes.js
+@@ -8 +8 @@ import { entries as missions, conversation as visit, decide as answer } from './
+-import { balance, coda, coatTitle, dated, passenger, shiftLine, split, witnessed, workSite } from './coat.js';
++import { balance, coda, coatTitle, dated, passenger, shiftLine, witnessed, workSite } from './coat.js';
+@@ -23,3 +23,2 @@ function account(w, p) {
+-  const owing = n ? 'Return ' + n + ' wool at ' + workSite(r.loan.site) + '. Open Trade → Market.' : 'Your house returned 2 wool.';
+-  const partial = n === 2 && split(w, p) ? 'You can return 1 wool at a time.' : '';
+-  return [owing, partial, shiftLine(w, r.loan)].filter(Boolean).join(' ');
++  const owing = n ? 'Return ' + n + ' wool at ' + workSite(r.loan.site) + '.' : 'Your house returned 2 wool.';
++  return [owing, shiftLine(w, r.loan)].filter(Boolean).join(' ');
+@@ -36 +35 @@ function goal(w, p) {
+-    return { npc: 'dena', site, text: 'Ask Dena at ' + workSite(site) + ' about borrowing 2 wool. You can decline.' };
++    return { npc: 'dena', site, text: 'Ask Dena about wool for a coat at ' + workSite(site) + '. Borrowing is optional.' };
+@@ -46,3 +45,2 @@ function goal(w, p) {
+-    text: 'Make rope with Dena at ' + workSite(address(w)) + '. Bring 2 barley and 1 wool.' +
+-      (balance(r) ? '' : ' Dena may supply the wool.') + ' You can choose again at home.' };
+-  const text = r.fire ? 'Choose what to do with the cloth.' : 'The cook counted five at the gate. Six went in.';
++    text: 'Try the line with Dena at ' + workSite(address(w)) + '. You can also choose again at home.' };
++  const text = r.fire ? 'Choose what to do with the cloth.' : 'The miller counted five at the gate. Six went in.';
+@@ -87,2 +85,2 @@ function ending(w, p, npc, site) {
+-    learned ? 'End this chapter. Leave your stitch in the lining. Keep your supplies.' :
+-      'End this chapter with a free lesson. In Pack, mend your coat to 100%. If it’s sound and you’re cold, line it for +25 warmth. Either job costs 1 wool and 1 yarrow.'));
++    learned ? 'Leave your stitch in the lining. Keep your supplies.' :
++      'Mend the coat you wear to 100%. At full condition, line it from Pack when cold for Warmth +25. Either costs 1 wool and 1 yarrow.'));
+@@ -96 +94 @@ function ending(w, p, npc, site) {
+-    'End this chapter. Keep the story. Spend nothing.'));
++    'Keep the story. Spend nothing. End this chapter.'));
+@@ -99,2 +97,2 @@ function ending(w, p, npc, site) {
+-  const bill = 'The palace tailor’s bill reads “Mended one torn pocket.” Underneath, Ivo wrote, “I cut it that way. Two fingers fit through.”';
+-  return { sleeve: 'ash', text: npc === 'dena' ? help : bill + ' What will the next person find?', choices };
++  return { sleeve: 'ash', text: npc === 'dena' ? help : 'A needle, some straw and a fold of cloth. What will the next person find?',
++    choices };
+diff --git a/base/exile/frontier/story/coat-work.js b/frozen/exile/frontier/story/coat-work.js
+index 026c398..33eaeeb 100644
+--- a/base/exile/frontier/story/coat-work.js
++++ b/frozen/exile/frontier/story/coat-work.js
+@@ -32 +32 @@ export function lineOffer(w, p, npc, site) {
+-  const detail = 'End this chapter. ' + aid + 'Rope ' + m.rope + ' → ' + (m.rope + count) + ' now. Anyone can buy it.' + warning;
++  const detail = aid + 'Rope ' + m.rope + ' → ' + (m.rope + count) + ' now. Anyone can buy it.' + warning;
+diff --git a/base/exile/frontier/story/coat.js b/frozen/exile/frontier/story/coat.js
+index 7687997..8e09643 100644
+--- a/base/exile/frontier/story/coat.js
++++ b/frozen/exile/frontier/story/coat.js
+@@ -3 +2,0 @@
+-import { onDuty } from '../attendance.js';
+@@ -54,8 +53,2 @@ export function shiftLine(w, loan) {
+-  const label = 'Day ' + loan.day + ' · ' + workSite(loan.site) + ' · ';
+-  if (result) return label + result;
+-  // An interruption leaves no finish receipt. Dena can take a new job
+-  // at the same stall before the original shift was due to end.
+-  if (w.tick >= loan.until || loan.day !== w.day) return label + 'No finish recorded for this shift.';
+-  const work = onDuty(w, 'dena');
+-  const same = work?.site === loan.site && work.task === 'haul' && work.until === loan.until;
+-  return label + (same ? 'The shift is still open.' : 'This shift ended early.');
++  return 'Day ' + loan.day + ' · ' + workSite(loan.site) + ' · ' +
++    (result || (w.tick < loan.until ? 'The shift is still open.' : 'The shift book ends there.'));
+diff --git a/base/exile/frontier/story/commissions.js b/frozen/exile/frontier/story/commissions.js
+index c8a5d2d..4f6d8c4 100644
+--- a/base/exile/frontier/story/commissions.js
++++ b/frozen/exile/frontier/story/commissions.js
+@@ -5 +4,0 @@ import { person } from './people.js';
+-import { formatGoods } from '../progress.js';
+@@ -91,3 +89,0 @@ const goal = (c, r) => verbs[r.action] + (target(c) === 1 ? ' once' : ' twice');
+-const hireCost = (c, r) => ({ [r.material]: load(c, 0) });
+-const hirePrice = (c, r) => formatGoods(hireCost(c, r));
+-
+@@ -96 +92 @@ function commissionOffer(s, c, r) {
+-  return option('commission', r.offer, r.name + ' · ' + goal(c, r) + ' after accepting, pay ' + hirePrice(c, r) + ' to ' + contact + ', or carry the account without evidence.',
++  return option('commission', r.offer, r.name + ' · ' + goal(c, r) + ' after accepting, bring supplies to ' + contact + ', or carry the account without evidence.',
+@@ -109 +105 @@ export function commission(s, c, id, r, scene) {
+-    return scene('evidence', r.contact, r.name, progress + '. See ' + person(s, r.contact).name + ' with proof, pay ' + hirePrice(c, r) + ' for help or carry the message free.',
++    return scene('evidence', r.contact, r.name, progress + '. Bring proof, supplies or a message to ' + person(s, r.contact).name + '.',
+@@ -113 +109 @@ export function commission(s, c, id, r, scene) {
+-        option('hire', r.hire, 'Earn a concession on one charter. You will choose which after this.', r.hired, { cost: hireCost(c, r) }),
++        option('hire', r.hire, 'Earn a concession on one charter. You will choose which after this.', r.hired, { cost: { [r.material]: load(c, 0) } }),
+diff --git a/base/exile/frontier/story/flood.js b/frozen/exile/frontier/story/flood.js
+index d48415f..6cce360 100644
+--- a/base/exile/frontier/story/flood.js
++++ b/frozen/exile/frontier/story/flood.js
+@@ -66 +66 @@ export function opening() {
+-    'I’m sorry. Your brother Varric says you killed your father, the king. I got three things out of the flood. My cart, seven sacks of barley, and a case with the king’s seal. Pick one of the three. The guild takes the rest.',
++    'I pulled my cart, seven sacks of barley and a sealed case from the flood. The guild says we can keep one and takes the rest. Your brother Varric says you killed your father, the king. The case bears the king’s seal.',
+@@ -68 +68 @@ export function opening() {
+-      option('grain', 'Split the seven sacks', 'Keep 4 barley to eat, sow or sell. Give 3 to the camp stall. The guild takes the cart and case.',
++      option('grain', 'Claim all seven sacks', 'Keep 4 barley to eat, sow or sell. Leave 3 at the camp stall. The guild takes the cart and case.',
+@@ -90,2 +90,2 @@ export function bread(s, c) {
+-      option('loan', 'Borrow from the carters', credit ? 'Keep 1 barley. Ask Mara to deliver the rest for free.' :
+-        `Keep 1 barley now. At camp, pay ${n} crowns or use ${b} timber for delivery. Skip the fee after two trades.`,
++      option('loan', 'Borrow from the carters', credit ? 'Take 1 barley now. Ask Mara to carry the rest without a fee.' :
++        'Take 1 barley now. Settle the delivery fee later with timber, coin or proof of two trades.',
+@@ -96 +95,0 @@ export function bread(s, c) {
+-    const stores = c.built.field || c.built.granary;
+@@ -98,2 +97 @@ export function bread(s, c) {
+-      `Bring Oda ${b} timber for a loft or ${a} barley for bread.` +
+-        (stores ? ' You can also store the seed for free.' : ''),
++      'Ask Oda how to store the seed without crowding the barn.',
+@@ -101 +99 @@ export function bread(s, c) {
+-        'Thirteen families sleep in my barn. The sacks won’t all fit on the high shelf. Where do I put the seed?',
++        'We’ve thirteen families under that roof. You’ll have to put the grain above their heads or give them somewhere else to sleep.',
+@@ -108 +106 @@ export function bread(s, c) {
+-            disabled: stores ? '' : 'Raise a field or granary first.', reward: { grain: 2 } }),
++            disabled: c.built.field || c.built.granary ? '' : 'Raise a field or granary first.', reward: { grain: 2 } }),
+@@ -114 +111,0 @@ export function bread(s, c) {
+-    const healer = c.built.clinic || c.stats.rescue > 0;
+@@ -116,2 +113 @@ export function bread(s, c) {
+-      `Bring Ren ${b} yarrow for the pot, or 1 trout plus ${a} timber.` +
+-        (healer ? ' The healer can deliver meals for free.' : ''),
++      'Bring fish or herbs to Ren for the first meal.',
+@@ -126 +122 @@ export function bread(s, c) {
+-            disabled: healer ? '' : 'Build a clinic or make a rescue.' }),
++            disabled: c.built.clinic || c.stats.rescue > 0 ? '' : 'Build a clinic or make a rescue.' }),
+@@ -128 +123,0 @@ export function bread(s, c) {
+-    const backhaul = c.stats.trade >= 2;
+@@ -130,3 +125 @@ export function bread(s, c) {
+-      credit ? 'Call in the journey Mara owes you.' :
+-        `Settle Nell’s bill with Mara for ${b} timber or ${n} crowns.` +
+-        (backhaul ? ' A return load can cover the fee.' : ''),
++      credit ? 'Call in the journey Mara owes you.' : 'Settle Nell’s freight bill with Mara. Bring wood or coin.',
+@@ -144 +137 @@ export function bread(s, c) {
+-            disabled: backhaul ? '' : 'Make two trades.' }),
++            disabled: c.stats.trade >= 2 ? '' : 'Make two trades.' }),
+@@ -171 +164 @@ export function bread(s, c) {
+-    `Bring Tam ${b} timber, ${b} stone or ${a} iron for ration tokens.`,
++    'Take wood, stone or iron to Tam for ration tokens.',
+@@ -213 +205,0 @@ export function river(s, c) {
+-    const offcuts = c.built.forge || c.stats.craft >= 2;
+@@ -215,2 +207 @@ export function river(s, c) {
+-      `Bring Tam ${a} iron or ${b} stone for the bell.` +
+-        (offcuts ? ' You can also use offcuts for free.' : ''),
++      'Bring stone or iron to Tam. A forge can do the work.',
+@@ -225 +216 @@ export function river(s, c) {
+-            disabled: offcuts ? '' : 'Build a forge or craft twice.' }),
++            disabled: c.built.forge || c.stats.craft >= 2 ? '' : 'Build a forge or craft twice.' }),
+@@ -227 +217,0 @@ export function river(s, c) {
+-    const borrow = c.built.boat || c.stats.fish >= 2;
+@@ -229,2 +219 @@ export function river(s, c) {
+-      `Bring Ren ${a} trout or ${b} timber for signal lamps.` +
+-        (borrow ? ' You can borrow oil for free.' : ''),
++      'Bring fish or wood to Ren for signal lamps.',
+@@ -239 +228 @@ export function river(s, c) {
+-            disabled: borrow ? '' : 'Build a boat or fish twice.' }),
++            disabled: c.built.boat || c.stats.fish >= 2 ? '' : 'Build a boat or fish twice.' }),
+@@ -241 +229,0 @@ export function river(s, c) {
+-    const scout = c.stats.explore >= 5;
+@@ -243,2 +231 @@ export function river(s, c) {
+-      `Bring Oda ${a} barley or ${b} stone for the high path.` +
+-        (scout ? ' You can also draw the route from memory.' : ''),
++      'Help Oda lay a dry route. Bring grain or stone.',
+@@ -252 +239 @@ export function river(s, c) {
+-          'Oda sticks three little flags in your map. High water.', { disabled: scout ? '' : 'Explore five places.' }),
++          'Oda sticks three little flags in your map. High water.', { disabled: c.stats.explore >= 5 ? '' : 'Explore five places.' }),
+@@ -304 +290,0 @@ export function river(s, c) {
+-  const watch = c.built.boat || c.stats.rescue;
+@@ -306,2 +292 @@ export function river(s, c) {
+-    `Bring Ren ${a} yarrow or ${b} timber for the crew.` +
+-      (watch ? ' You can stand watch instead.' : ''),
++    'Bring herbs or wood to Ren. A boat can make the trip.',
+@@ -314 +299 @@ export function river(s, c) {
+-          disabled: watch ? '' : 'Build a boat or make a rescue.' }),
++          disabled: c.built.boat || c.stats.rescue ? '' : 'Build a boat or make a rescue.' }),
+@@ -357,5 +341,0 @@ const displayed = new Map([
+-  ['Borrow from the carters', 'Order barley by cart'],
+-  ['You enter “Borrow from the carters” in the grain roll. The seal goes beside your name.',
+-    'You enter “Order barley by cart” in the grain roll. The seal goes beside your name.'],
+-  ['Oda puts the sacks under cover. She slips you a little sack of early barley.',
+-    'Oda puts the seed under cover. She gives you two sacks of early barley.'],
+@@ -403,2 +382,0 @@ export function storyText(text) {
+-  // An old route receipt names a person who may have died before the visit.
+-  if (text.endsWith(' can take a look at the marks.')) return 'You mark your next stop in the road book.';
+@@ -414,2 +392,2 @@ export function crown(s, c) {
+-    'Varric swore you killed your father at the mill gate before dusk. I saw him sign. If I leave, the guards will take my book. Look here. A bill for two keys and a grain shipment record.' +
+-    (sealed ? ' Is that the king’s case?' : ' Who ordered the gate opened?'),
++    'Varric swore that you killed your father at the mill gate before dusk. I watched him sign the charge. The guards let me walk in the yard. If I pass the toll gate, they’ll take my book.' +
++    (sealed ? ' Is that the king’s case?' : ' Do you know who ordered the gate opened?'),
+@@ -417 +395 @@ export function crown(s, c) {
+-      ...(sealed ? [option('order', 'Show the king’s order', 'Show Safiye the order, then ask Ivo at Bell Ferry about the ferry bell.',
++      ...(sealed ? [option('order', 'Show the king’s order', 'Show Safiye the order, then ask Ivo at Bell Ferry about the warning.',
+@@ -458 +436 @@ export function crown(s, c) {
+-    'Ask Ren at Reed Marsh what he kept from that night.',
++    'Recover the king’s ring from Reed Marsh.',
+@@ -466,3 +443,0 @@ export function crown(s, c) {
+-  const petition = d.midnight === 'crews' || d.midnight === 'rescue' ||
+-    d.proof === 'press' || s.endings.bread || s.endings.river;
+-  const escort = c.stats.kills >= (hard(c) ? 3 : 1);
+@@ -470,4 +445 @@ export function crown(s, c) {
+-    'Free Safiye with ' +
+-      (petition ? 'a petition, ' : '') +
+-      (battle(c) && escort ? 'an escort, ' : '') +
+-      `${2 * b} crowns or a pass (${hard(c) ? `${b} barley and ${a} timber` : `${a} barley`}).`,
++    'Free Safiye with a public petition, supplies or an escort.',
+@@ -478 +450,2 @@ export function crown(s, c) {
+-          disabled: petition ? '' : 'Finish the mill or ferry agreement for signatures.' }),
++          disabled: d.midnight === 'crews' || d.midnight === 'rescue' || d.proof === 'press' || s.endings.bread || s.endings.river
++            ? '' : 'Finish the mill or ferry agreement for signatures.' }),
+@@ -486 +459 @@ export function crown(s, c) {
+-          disabled: escort ? '' : 'Win ' + (hard(c) ? 'three fights.' : 'a fight.') })] : []),
++          disabled: c.stats.kills >= (hard(c) ? 3 : 1) ? '' : 'Win ' + (hard(c) ? 'three fights.' : 'a fight.') })] : []),
+@@ -499 +471,0 @@ export function crown(s, c) {
+-  const charter = s.endings.river || s.endings.bread;
+@@ -501,2 +473 @@ export function crown(s, c) {
+-    `Help the families. Bring Oda ${b} barley` + (c.built.house ? ' or show her the house.' : ` or ${b} timber.`) +
+-      (charter ? ' Your charter also counts.' : ''),
++    'Ask Oda what the families want before you settle with Varric.',
+@@ -507 +478 @@ export function crown(s, c) {
+-          disabled: charter ? '' : 'Finish the mill or ferry agreement.' }),
++          disabled: s.endings.river || s.endings.bread ? '' : 'Finish the mill or ferry agreement.' }),
+@@ -520 +491 @@ export function crown(s, c) {
+-      finish('reign', 'Take the crown and answer to the assembly', 'Varric takes off the crown. You swear your oath on the steps, where the whole town can hear.', {
++      finish('reign', 'Accept a crown the town can recall', 'Varric takes off the crown. You swear your oath on the steps, where the whole town can hear.', {
+diff --git a/base/exile/frontier/story/friends.js b/frozen/exile/frontier/story/friends.js
+index 9973176..8217d85 100644
+--- a/base/exile/frontier/story/friends.js
++++ b/frozen/exile/frontier/story/friends.js
+@@ -1 +0,0 @@
+-import { legacyRank } from './letters.js';
+@@ -3 +2 @@ import { cast, person, SITES, successor, YEARS } from './people.js';
+-import { canInvite, closeTable, postTie, recollection, tableCard } from './table.js';
++import { canInvite, closeTable, recollection, tableCard } from './table.js';
+@@ -314 +313 @@ export function favour(s, c, id) {
+-  const tie = postTie(s, id);
++  const tie = s.ties[id];
+@@ -319 +318 @@ export function favour(s, c, id) {
+-      disabled: ready(c) ? '' : goal + '.', xp: 2, apply: a => { postTie(a, id).help = true; },
++      disabled: ready(c) ? '' : goal + '.', xp: 2, apply: a => { a.ties[id].help = true; },
+@@ -355,10 +353,0 @@ function eligible(s, p) {
+-function recordVisit(s, p, value) {
+-  Object.defineProperty(s.ties, p.id, { value, enumerable: true, writable: true, configurable: true });
+-}
+-
+-function setRelation(s, id, day, state) {
+-  const tie = postTie(s, id);
+-  tie.state = state;
+-  tie.day = day;
+-}
+-
+@@ -366 +355,2 @@ function close(s, id, day, state) {
+-  setRelation(s, id, day, state);
++  s.ties[id].state = state;
++  s.ties[id].day = day;
+@@ -406 +396 @@ export function personal(s, c, id) {
+-  const t = postTie(s, id), name = p.name, day = c.day;
++  const t = s.ties[id], name = p.name, day = c.day;
+@@ -409 +399 @@ export function personal(s, c, id) {
+-    option(String(i), label, '', reply, { xp: 0, apply: a => recordVisit(a, p, { state: 'known', day, first: i }) })));
++    option(String(i), label, '', reply, { xp: 0, apply: a => { a.ties[id] = { state: 'known', day, first: i }; } })));
+@@ -413 +403 @@ export function personal(s, c, id) {
+-      option(String(i), label, '', reply, { xp: 0, apply: a => recordVisit(a, p, { ...t, state: 'friend', answer: i, day }) })));
++      option(String(i), label, '', reply, { xp: 0, apply: a => { a.ties[id] = { ...t, state: 'friend', answer: i, day }; } })));
+@@ -421 +411,2 @@ export function personal(s, c, id) {
+-          setRelation(a, id, day, interested ? 'courting' : 'declined');
++          a.ties[id].state = interested ? 'courting' : 'declined';
++          a.ties[id].day = day;
+@@ -424,2 +415,2 @@ export function personal(s, c, id) {
+-      option('friends', 'Keep it a friendship', 'You won’t court ' + name + ' later.',
+-        memory, { xp: 0, apply: a => setRelation(a, id, day, 'closed') }),
++      option('friends', 'Keep it a friendship', 'Leave romance out of this friendship.',
++        memory, { xp: 0, apply: a => { a.ties[id].state = 'closed'; a.ties[id].day = day; } }),
+@@ -432 +423 @@ export function personal(s, c, id) {
+-      option('no', 'Stay friends', 'End the courtship. No more proposals from ' + name + '.',
++      option('no', 'Stay friends', 'End the courtship.',
+@@ -478,4 +469,2 @@ export function family(s) {
+-    heir: s.heir?.name || '',
+-    legacy: s.legacy?.letter?.answer === 'learn' ? '+1 ' + legacyRank(s.legacy) + ' taught by ' + person(s, s.legacy.letter.npc).name :
+-      s.legacy ? s.legacy.text + ' from ' + s.legacy.from : '',
+-    relic: s.relic?.name || '', table: tableCard(s),
++    heir: s.heir?.name || '', legacy: s.legacy ? s.legacy.text + ' from ' + s.legacy.from : '', relic: s.relic?.name || '',
++    table: tableCard(s),
+diff --git a/base/exile/frontier/story/house.js b/frozen/exile/frontier/story/house.js
+index f275f09..f921282 100644
+--- a/base/exile/frontier/story/house.js
++++ b/frozen/exile/frontier/story/house.js
+@@ -4 +4 @@ import { passNote, reviewNote } from './mill-note.js';
+-import { leaveLetter, legacyRank, letterOption, readLetter } from './letters.js';
++import { leaveLetter, letterOption, readLetter } from './letters.js';
+@@ -15 +15 @@ export function benefits(s) {
+-  if (s.legacy) ranks[legacyRank(s.legacy)] = 1;
++  if (s.legacy) ranks[s.legacy.rank] = 1;
+@@ -40,14 +39,0 @@ export function rankEffect(rank,n=1) {
+-export function lessonTerms(s, c, to) {
+-  const from = s.legacy.rank;
+-  if (c.lived !== 1 || from === to) return null;
+-  const before = benefits(s);
+-  if (before[to] === 3) return null;
+-  const after = benefits({ ...s, legacy: { ...s.legacy, rank: to } });
+-  const shift = key => key + ' ' + before[key] + ' → ' + after[key];
+-  return {
+-    detail: 'Replace your inherited +1 ' + from + ' until handover. ' + shift(from) + ' · ' + shift(to) +
+-      ' · max 3. ' + rankEffect(to) + '.',
+-    stamp: [from, before[from], after[from], to, before[to], after[to]].join('.'),
+-  };
+-}
+-
+@@ -120 +106 @@ export function home(s, c) {
+-  const note = readLetter(s, c, lessonTerms);
++  const note = readLetter(s, c);
+@@ -175 +161 @@ export function home(s, c) {
+-      ...(s.partner ? [appoint('family', 'Nominate ' + child.name + ', your future adult child', child, c)] : []),
++      ...(s.partner ? [appoint('family', 'Pass it to your future adult child', child, c)] : []),
+diff --git a/base/exile/frontier/story/index.js b/frozen/exile/frontier/story/index.js
+index 23cb57c..68a5c22 100644
+--- a/base/exile/frontier/story/index.js
++++ b/frozen/exile/frontier/story/index.js
+@@ -11 +11 @@ import { invitation, upcoming } from './invitations.js';
+-import { home, benefits, rankEffect, lessonTerms } from './house.js';
++import { home, benefits, rankEffect } from './house.js';
+@@ -91,5 +91 @@ function topics(s, npc, c) {
+-    const records = pending(s, c).filter(q => q.npc === npc).map(q => paper(q, s.generation === 1));
+-    // The marks are still on the bell, wheel and anvil at these desks.
+-    const marks = trail(s, c, npc);
+-    if (marks) records.push({ ...marks, record: true });
+-    return records;
++    return pending(s, c).filter(q => q.npc === npc).map(q => paper(q, s.generation === 1));
+@@ -104 +100 @@ function topics(s, npc, c) {
+-    const letter = handLetter(s, c, npc, lessonTerms);
++    const letter = handLetter(s, c, npc);
+@@ -146,2 +141,0 @@ function quote(s, q, o, c) {
+-    if (s.decisions.grant === o.ending) detail += reward.coin ?
+-      '. The crew pays you ' + reward.coin + ' crowns.' : '. The crew covers the cost.';
+diff --git a/base/exile/frontier/story/legacy.js b/frozen/exile/frontier/story/legacy.js
+index 888675b..018eddb 100644
+--- a/base/exile/frontier/story/legacy.js
++++ b/frozen/exile/frontier/story/legacy.js
+@@ -2 +1,0 @@ import { fnv1a } from '../../../kit/seed.js';
+-import { formatGoods } from '../progress.js';
+@@ -92,10 +91 @@ export function legacyMission(id, s, c) {
+-  const scene = (...args) => {
+-    const q = applyCommission(s, c, r, { ...mission(id, ...args), label });
+-    // Quote only this step, after public works and any concession. A full
+-    // pack is never a prerequisite for seeing what a choice will cost.
+-    const prices = new Set(q.choices.filter(o => !o.disabled).map(o => formatGoods(o.cost)));
+-    const optional = prices.delete('');
+-    if (prices.size && q.stage !== 'evidence') q.objective += (optional ? ' Optional · ' : ' Bring ') +
+-      [...prices].join(' or ') + '.';
+-    return q;
+-  };
++  const scene = (...args) => applyCommission(s, c, r, { ...mission(id, ...args), label });
+@@ -117 +107 @@ export function legacyMission(id, s, c) {
+-      ? scene('hands', 'tam', 'The stone yard', 'Ask the smith to make hand mills.', k.mill + ' Who’ll teach a whole valley to dress its own stones?',
++      ? scene('hands', 'tam', 'The stone yard', 'Bring stone or iron to the smith.', k.mill + ' Who’ll teach a whole valley to dress its own stones?',
+@@ -125 +115 @@ export function legacyMission(id, s, c) {
+-      : scene('hands', 'oda', 'Thirty places', 'Help the hill kitchen.',
++      : scene('hands', 'oda', 'Thirty places', 'Bring supplies for the kitchen on the hill.',
+@@ -164 +154 @@ export function legacyMission(id, s, c) {
+-      'Help rescue the crews.', k.cargo + ' Take the cargo first and they’ll lose the light. Take the crews and someone has to pay for the load.',
++      'Bring ' + material + ' or supplies for a rescue.', k.cargo + ' Take the cargo first and they’ll lose the light. Take the crews and someone has to pay for the load.',
+@@ -213 +203 @@ export function legacyMission(id, s, c) {
+-    'Help the families appeal.',
++    'Take grain or wood to the families appealing the decision.',
+@@ -227 +217 @@ export function legacyMission(id, s, c) {
+-      finish('reign', 'Swear the watch oath before the assembly', 'You take the oath. The clerk sets a date for the next vote.', {
++      finish('reign', 'Serve at the people’s pleasure', 'You take the oath. The clerk sets a date for the next vote.', {
+diff --git a/base/exile/frontier/story/letters.js b/frozen/exile/frontier/story/letters.js
+index e047b3c..e921b89 100644
+--- a/base/exile/frontier/story/letters.js
++++ b/frozen/exile/frontier/story/letters.js
+@@ -10 +9,0 @@ const records = {
+-    learn: ['trade', 'Price a return load', 'You draw a step under the seat. On the back the carter writes what each rider paid to get home.'],
+@@ -19 +17,0 @@ const records = {
+-    learn: ['guard', 'Learn to swim with the current', 'You start upstream of the landing. This time the river brings you to the steps.'],
+@@ -28 +25,0 @@ const records = {
+-    learn: ['harvest', 'Learn when to cut barley', 'You bite through a grain of barley. The miller gives you another to try. This one cracks.'],
+@@ -37 +33,0 @@ const records = {
+-    learn: ['craft', 'Cut a nameplate from scrap', 'You cut around the nail holes and stamp the old name into the strip. The smith fixes it above the anvil.'],
+@@ -46 +41,0 @@ const records = {
+-    learn: ['trade', 'Compare prices for a box of pens', 'The clerk adds the cart fee to each offer. You can buy twelve pens here for the price of six from the city.'],
+@@ -55 +49,0 @@ const records = {
+-    learn: ['rest', 'Set up a warm waiting room', 'You sit where the visitors sit. Before the first hearing you’ve moved the bench twice.'],
+@@ -64 +57,0 @@ const records = {
+-    learn: ['craft', 'Make a latch from one iron bar', 'You turn the last inch back on itself. The shepherd lifts the latch with one gloved finger.'],
+@@ -73 +65,0 @@ const records = {
+-    learn: ['harvest', 'Map the yarrow along the path', 'You mark the bends in the path. At each one you find a patch of yarrow.'],
+@@ -113,7 +105 @@ function respond(key, label, detail, message, other = {}) {
+-// Keep the original nomination intact. Only this generation's reply
+-// changes the active rank. Reading the letter again cannot repeat it.
+-export function legacyRank(prior) {
+-  return prior.letter?.answer === 'learn' ? records[prior.letter.npc].learn[0] : prior.rank;
+-}
+-
+-export function readLetter(s, c, preview) {
++export function readLetter(s, c) {
+@@ -139,3 +125 @@ export function readLetter(s, c, preview) {
+-  const [rank, , learned] = records[l.npc].learn;
+-  const last = { reply, work: work[1], supply: storyText(supply[2]), learn: learned }[l.answer];
+-  const lesson = !last && !l.carry && preview(s, c, rank);
++  const last = { reply, work: work[1], supply: storyText(supply[2]) }[l.answer];
+@@ -144,2 +128 @@ export function readLetter(s, c, preview) {
+-      ...(!l.carry ? [option('carry', 'Take the note to ' + post.name, 'Visit ' + SITES[post.site] + ' or reply from home later.' +
+-        (lesson ? ' You can trade your inherited rank for +1 ' + rank + ' there.' : ''),
++      ...(!l.carry ? [option('carry', 'Take the note to ' + post.name, 'Visit ' + SITES[post.site] + ' or reply from home later.',
+@@ -165 +148 @@ export function letterEntry(s, c) {
+-export function handLetter(s, c, npc, preview) {
++export function handLetter(s, c, npc) {
+@@ -168,2 +151 @@ export function handLetter(s, c, npc, preview) {
+-  const { title, answer, work, supply, learn } = records[npc];
+-  const offer = preview(s, c, learn[0]);
++  const { title, answer, work, supply } = records[npc];
+@@ -174 +155,0 @@ export function handLetter(s, c, npc, preview) {
+-    ...(offer ? [respond('learn', learn[1], offer.detail, learn[2], { paper: offer.stamp })] : []),
+diff --git a/base/exile/frontier/story/mill-note.js b/frozen/exile/frontier/story/mill-note.js
+index 195ec85..9f6b9e0 100644
+--- a/base/exile/frontier/story/mill-note.js
++++ b/frozen/exile/frontier/story/mill-note.js
+@@ -18 +18 @@ export function reviewNote(s, blocked) {
+-  return { line: ' You remember the mill. What should ' + s.heir.name + ' know? Leave one note or sign without one.',
++  return { line: ' You’ll play both lives. ' + s.heir.name + ' can take one note. You can also sign without one.',
+diff --git a/base/exile/frontier/story/notch.js b/frozen/exile/frontier/story/notch.js
+index 677d4a5..c2f4ee5 100644
+--- a/base/exile/frontier/story/notch.js
++++ b/frozen/exile/frontier/story/notch.js
+@@ -7 +7 @@ import { canSpare, quote } from '../economy.js';
+-import { formatGoods, recipeQuote } from '../progress.js';
++import { recipeQuote } from '../progress.js';
+@@ -51 +51 @@ export function entries(w, p, ctx) {
+-  const list = missions(w, p, local(w, p, 'oda', ctx));
++  const list = missions(w, p, ctx);
+@@ -56,2 +56 @@ export function entries(w, p, ctx) {
+-      done: false, text: 'Ask about the mill drawing at ' + SITES[r.site] + '. Bring ' +
+-        formatGoods(recipeQuote(w, p, 'bread').cost) + ' or 1 timber.' });
++      done: false, text: 'There’s writing on the back of the mill drawing. Ask at ' + SITES[r.site] + '.' });
+@@ -60 +59 @@ export function entries(w, p, ctx) {
+-      text: r ? page(w, p, r) : 'Read the drawing at home, or bring 7 barley to a village post and ask about Mill door.' });
++      text: r ? page(w, p, r) : 'A child drew the old mill door. Read the note at home, or bring 7 barley to a village stall.' });
+diff --git a/base/exile/frontier/story/records.js b/frozen/exile/frontier/story/records.js
+index e4b0c7f..cc3f7d2 100644
+--- a/base/exile/frontier/story/records.js
++++ b/frozen/exile/frontier/story/records.js
+@@ -14 +14 @@ const papers={
+-const recordName={opening:'the cart ledger',bread:'the grain roll',river:'the flood register',crown:'the court roll',inquest:'the tally book',trail:'the road book'};
++const recordName={opening:'the cart ledger',bread:'the grain roll',river:'the flood register',crown:'the court roll',inquest:'the tally book'};
+@@ -28 +28 @@ const note={
+-  reign:'On the keep steps you swear to answer to the assembly. Nobody moves until you sign.',
++  reign:'On the steps of the keep you swear that the town can call you back. Nobody moves until you sign.',
+diff --git a/base/exile/frontier/story/scenes.js b/frozen/exile/frontier/story/scenes.js
+index 368cf15..d35d180 100644
+--- a/base/exile/frontier/story/scenes.js
++++ b/frozen/exile/frontier/story/scenes.js
+@@ -19 +19 @@ export const ENDINGS = {
+-  reign: { title: 'A crown on loan', text: 'You take the watch oath. With all four votes you can appoint an adviser. Lose the last vote and your adviser steps down.', gain: { guard: 2 } },
++  reign: { title: 'A crown on loan', text: 'You take the watch oath. The valley can send you home by vote at the next high water.', gain: { guard: 2 } },
+diff --git a/base/exile/frontier/story/straits.js b/frozen/exile/frontier/story/straits.js
+index c2cdfa4..4470f7d 100644
+--- a/base/exile/frontier/story/straits.js
++++ b/frozen/exile/frontier/story/straits.js
+@@ -212,3 +212,2 @@ export function seaGoal(w, p) {
+-  const held = named(s, 'roads') === 'bond';
+-  const inherited = s.generation !== p.story.generation && !held ? 'Your household left this inquiry open. ' : '';
+-  const bond = held ? ' Customs still holds your deposit of ' + deposit(w) + ' crowns.' : '';
++  const inherited = s.generation === p.story.generation ? '' : named(s,'roads') === 'bond' ?
++    'Customs still holds your household’s deposit. ' : 'Your household left this inquiry open. ';
+@@ -218 +217 @@ export function seaGoal(w, p) {
+-  return { id: 'straits', site, title: s.prior ? survey : title, done: false, text: inherited + next + bond };
++  return { id: 'straits', site, title: s.prior ? survey : title, done: false, text: inherited + next };
+diff --git a/base/exile/frontier/story/table.js b/frozen/exile/frontier/story/table.js
+index 2e018f2..6a62c6c 100644
+--- a/base/exile/frontier/story/table.js
++++ b/frozen/exile/frontier/story/table.js
+@@ -145,6 +144,0 @@ const owns = t => t && ['keep', 'share'].includes(t.outcome) && !t.given;
+-// A tie belongs to this household and one of the eight posts.
+-export function postTie(s, id) {
+-  const post = CAST.find(p => p.id === id);
+-  return post && Object.getOwnPropertyDescriptor(s.ties, post.id)?.value;
+-}
+-
+@@ -152 +146 @@ export function canInvite(s, id) {
+-  const t = postTie(s, id);
++  const t = s.ties[id];
+@@ -166 +160 @@ function found(s, c, id) {
+-      '“Fair enough. My offer to help at the assembly stands.”', { apply: a => { postTie(a, id).tableClosed = true; } }),
++      '“Fair enough. My offer to help at the assembly stands.”', { apply: a => { a.ties[id].tableClosed = true; } }),
+@@ -175 +169 @@ function signed(s) {
+-      farewell + ' ' + r.alone, { apply: a => { postTie(a, t.post).tableClosed = true; a.table = null; } })]);
++      farewell + ' ' + r.alone, { apply: a => { a.ties[t.post].tableClosed = true; a.table = null; } })]);
+diff --git a/base/exile/frontier/story/trail.js b/frozen/exile/frontier/story/trail.js
+index 77c964d..74b46b2 100644
+--- a/base/exile/frontier/story/trail.js
++++ b/frozen/exile/frontier/story/trail.js
+@@ -40,4 +39,0 @@ export function orchard(c) {
+-const mark = { ivo: 'ferry bell', tam: 'anvils', nell: 'mill wheel' };
+-const closed = (s, c, id) => c.deceased.includes(id) || !!s.memorial?.[id];
+-const inspect = (id, site) => 'Check the ' + mark[id] + ' at ' + SITES[site] + '.';
+-
+@@ -49,2 +45 @@ export function trailEntry(s, c) {
+-    const text = closed(s, c, npc) ? inspect(npc, p.site) : 'Show the six marks to ' + p.name + '.';
+-    return { id: 'trail', title, campaign: 'Trail', text, npc, site: p.site, done: false };
++    return { id: 'trail', title, campaign: 'Trail', text: 'Show the six marks to ' + p.name + '.', npc, site: p.site, done: false };
+@@ -94,5 +89 @@ export function trail(s, c, npc) {
+-    if (t?.npc) {
+-      const p = person(s, t.npc);
+-      const next = closed(s, c, t.npc) ? inspect(t.npc, p.site) : 'Meet ' + p.name + ' at ' + SITES[p.site] + '.';
+-      return scene('route', npc, words(c) + '. ' + next);
+-    }
++    if (t?.npc) return scene('route', npc, words(c) + '. Meet ' + person(s, t.npc).name + ' at ' + SITES[person(s, t.npc).site] + '.');
+@@ -107,3 +98 @@ export function trail(s, c, npc) {
+-        const detail = closed(s, c, id) ? 'Check the ' + mark[id] + '.' : 'Ask ' + p.name + '.';
+-        const reply = c.lived === 1 && closed(s, c, id) ? inspect(id, p.site) : p.name + ' can take a look at the marks.';
+-        return option(id, SITES[p.site], detail, reply, {
++        return option(id, SITES[p.site], 'Ask ' + p.name + '.', p.name + ' can take a look at the marks.', {
+@@ -115 +103,0 @@ export function trail(s, c, npc) {
+-  const record = c.record || closed(s, c, npc);
+@@ -118,4 +106 @@ export function trail(s, c, npc) {
+-    const text = record ? (npc === 'ivo' ? 'A tiny anvil is stamped inside the bell.' :
+-      'A tiny anvil is stamped on the iron band around the mill wheel.') + ' Two words beneath it read “Cinder Mine”.' :
+-      'Our ' + item + ' has a maker’s mark too. See the little anvil? The smith made it up at Cinder Mine.';
+-    return scene('detour', npc, text,
++    return scene('detour', npc, 'Our ' + item + ' has a maker’s mark too. See the little anvil? The smith made it up at Cinder Mine.',
+@@ -129 +114 @@ export function trail(s, c, npc) {
+-      option('new', 'Tap the new one three times', '', record ? 'Nothing moves. You lay the strips in order.' : 'Nothing moves. The smith turns the strips over in order.', {
++      option('new', 'Tap the new one three times', '', 'Nothing moves. The smith turns the strips over in order.', {
+diff --git a/base/exile/frontier/story/treaty.js b/frozen/exile/frontier/story/treaty.js
+index 6008ad0..d310b01 100644
+--- a/base/exile/frontier/story/treaty.js
++++ b/frozen/exile/frontier/story/treaty.js
+@@ -85 +85 @@ const work = {
+-  table: { host: 'mara', label: 'Supper', task: 'Fill the pot with 1 flatbread, 2 barley or 1 trout.',
++  table: { host: 'mara', label: 'Supper', task: 'Fill the pot with bread, barley or trout.',
+@@ -91,2 +91 @@ const work = {
+-  field: { host: 'nell', label: 'Tenancy', task: w => 'Fence the paddock with 2 timber or pay 5 crowns in rent.' +
+-    (w.built.field ? ' You can also share the public field for free.' : ''),
++  field: { host: 'nell', label: 'Tenancy', task: 'Secure the upper field with a fence, rent or a working field.',
+@@ -111,2 +110 @@ const work = {
+-  bench: { host: 'dena', label: 'Workshop', task: w => 'Give Dena 3 timber or 1 iron for a workshop.' +
+-    (w.built.forge ? ' You can also use the public forge for free.' : ''),
++  bench: { host: 'dena', label: 'Workshop', task: 'Give Dena a bench with three timber, one iron or a public forge.',
+@@ -118,2 +116 @@ const work = {
+-  seeds: { host: 'lev', label: 'Seed beds', task: w => 'Bring Lev 2 barley or 1 barley and 1 yarrow.' +
+-    (w.built.granary ? ' You can also use the granary for free.' : ''),
++  seeds: { host: 'lev', label: 'Seed beds', task: 'Help Lev lay seed above the spray. Bring barley and yarrow or two barley.',
+@@ -125,2 +122 @@ const work = {
+-  passage: { host: 'sefa', label: 'Ferry bond', task: (w, m) => 'Secure a weekly crossing with 1 rope or 4 crowns.' +
+-    (m.heard === 3 ? ' The siblings offered a free crossing.' : '') + (w.built.bridge ? ' The bridge cart is free.' : ''),
++  passage: { host: 'sefa', label: 'Ferry bond', task: 'Secure a weekly crossing with rope, four crowns or the public bridge.',
+@@ -278 +274 @@ function progress(w, p) {
+-    if (!t.jobs.table) return { npc: 'oda', text: 'Feed the families. Bring 1 flatbread, 2 barley or 1 trout to the barn.' };
++    if (!t.jobs.table) return { npc: 'oda', text: 'Feed the families. Bring flatbread, trout or two measures of barley to the barn.' };
+@@ -287 +283 @@ function progress(w, p) {
+-    const task = typeof next.task === 'function' ? next.task(w, m) : next.task;
++    const task = typeof next.task === 'function' ? next.task(w) : next.task;
+diff --git a/base/exile/frontier/story/valid.js b/frozen/exile/frontier/story/valid.js
+index 35a9fa4..3eeac7e 100644
+--- a/base/exile/frontier/story/valid.js
++++ b/frozen/exile/frontier/story/valid.js
+@@ -3 +2,0 @@
+-import { legacyRank } from './letters.js';
+@@ -61 +60 @@ function signedBy(prev, id, name) {
+-function transfers(s, holder) {
++function transfers(s) {
+@@ -100,2 +99 @@ function transfers(s, holder) {
+-      !bool(l.friend) || !bool(l.open) || !bool(l.carry) || !['','work','supply','reply','file','learn'].includes(l.answer) ||
+-      (l.answer === 'learn' && (holder && !holder.training || legacyRank(prior) === rank)) ||
++      !bool(l.friend) || !bool(l.open) || !bool(l.carry) || !['','work','supply','reply','file'].includes(l.answer) ||
+@@ -138 +136 @@ export function validHousehold(s, holder) {
+-      !Array.isArray(s.history) || s.history.length > 24 || !transfers(s, holder) || !ties(s) || !validInvitations(s)) return false;
++      !Array.isArray(s.history) || s.history.length > 24 || !transfers(s) || !ties(s) || !validInvitations(s)) return false;
+diff --git a/base/exile/frontier/story/workshops.js b/frozen/exile/frontier/story/workshops.js
+index 0d05521..917a29c 100644
+--- a/base/exile/frontier/story/workshops.js
++++ b/frozen/exile/frontier/story/workshops.js
+@@ -16 +16 @@ const stories={
+-      {reply:'cart',label:'Mount it on the cart for both sisters',tool:'hingeAxe',
++      {reply:'cart',label:'Hang it on the cart',tool:'hingeAxe',
+@@ -117 +117 @@ function effect(w,p,trade,tool){
+-  return when+' · '+item.name+' familiarity +1. May improve quality.'+gate;
++  return when+' · +1 '+item.name+' practice. May raise craft grade.'+gate;
+@@ -127 +127 @@ export function workshopTalk(w,p,c){
+-  const status=p.patterns[id]?RECIPES[q.tool].name+' familiarity +1.':effect(w,p,id,q.tool);
++  const status=p.patterns[id]?'Practised '+RECIPES[q.tool].name+'.':effect(w,p,id,q.tool);
+@@ -139 +138,0 @@ export function applyAdvice(p,trade){
+-  // Saved lesson events keep this wording. Display the pattern bonus in field-notices.
+diff --git a/base/exile/frontier/training.js b/frozen/exile/frontier/training.js
+index b8d23da..59014af 100644
+--- a/base/exile/frontier/training.js
++++ b/frozen/exile/frontier/training.js
+@@ -25,7 +25 @@ export const orderRate = p => p.training ? toward(.87, 1, progress(p, 'trade', 1
+-// Same slots on the private clock and in the family record. Only a new
+-// peaceful household learns river crossings in place of combat.
+-export const riverSafety = p => !!p?.training && (p.story?.difficulty === 'hearth' || p.story?.difficulty === 'winter');
+-export const safetyName = 'River safety';
+-const protection = p => toward(1, .82, progress(p, 'defence', 25));
+-export const guardCost = p => p.training && !riverSafety(p) ? protection(p) : 1;
+-export const rainRate = p => riverSafety(p) ? protection(p) : 1;
++export const guardCost = p => p.training ? toward(1, .82, progress(p, 'defence', 25)) : 1;
+@@ -37 +31 @@ export const healing = p => p.training ? Math.round(toward(0, 9, progress(p, 'ca
+-// has a way forward for a solo player on Hearth.
++// has a way forward for a solo player on Hearth, including Guard.
+@@ -49,7 +42,0 @@ export const duration=n=>n<60?n+' min':Math.floor(n/60)+' h'+(n%60?' '+n%60+' mi
+-export function practiceNeeded(p,id){
+-  if(!p.training||!Object.hasOwn(practice,id))return null;
+-  const [goal,task,...keys]=practice[id];
+-  const action=id==='veteran'&&riverSafety(p)?'Swim or take the fishing boat along the river':task;
+-  const now=keys.reduce((sum,k)=>sum+(p.training.skills[k]?.minutes||0),0);
+-  return now>=goal?null:{now,goal,disciplines:keys.join('+'),label:action+' · '+now+' of '+goal+' min'};
+-}
+@@ -57,2 +44,4 @@ export function practiceLock(p,id){
+-  const requirement=practiceNeeded(p,id);
+-  return requirement?requirement.label+' in the valley':'';
++  if(!p.training||!Object.hasOwn(practice,id))return '';
++  const [goal,action,...keys]=practice[id];
++  const now=keys.reduce((sum,k)=>sum+(p.training.skills[k]?.minutes||0),0);
++  return now>=goal?'':action+' · '+duration(now)+' of '+duration(goal)+' in the valley';
+diff --git a/base/exile/frontier/valley.js b/frozen/exile/frontier/valley.js
+index cbf1ce0..cf116ba 100644
+--- a/base/exile/frontier/valley.js
++++ b/frozen/exile/frontier/valley.js
+@@ -55,6 +55 @@ export function placeNote(w,p,place){
+-    if(p.story.endings.crown==='reign'){
+-      const {support=2,post}=p.story.council||{};
+-      const next=post?'Your adviser serves while you have support.':support===4?
+-        'Choose an adviser at home.':'Win all four votes to appoint an adviser.';
+-      return 'You took the watch oath here. Assembly support '+support+'/4. '+next;
+-    }
++    if(p.story.endings.crown==='reign')return 'You took the watch oath on these steps. The valley can recall you.';
+@@ -64 +59 @@ export function placeNote(w,p,place){
+-  if(place.id==='camp'&&p.story.opening)return w.built.house?'Trade at the stall. Cook or rest in the longhouse.':'Trade, craft and build at camp.';
++  if(place.id==='camp'&&p.story.opening)return w.built.house?'Market stall and longhouse. Store supplies indoors.':'Trade, craft and build at camp.';
+diff --git a/base/exile/frontier/vaults.js b/frozen/exile/frontier/vaults.js
+index eb7f0a0..8c42bbf 100644
+--- a/base/exile/frontier/vaults.js
++++ b/frozen/exile/frontier/vaults.js
+@@ -10 +10 @@ import { gain, give, hand, skill, wear, formatGoods } from './progress.js';
+-import { event, pass, fail, perform, endHorseCall, restReading } from './mechanics.js';
++import { event, pass, fail, perform, endHorseCall } from './mechanics.js';
+@@ -24 +24 @@ const names={rest:'Fire',worker:'Refuge',ore1:'Iron',ore2:'Iron',crystal:'Glass'
+-export const markName=(id,site)=>site==='inn'&&id==='rest'?'Bed':names[id]||'';
++export const markName=id=>names[id]||'';
+@@ -80 +80 @@ export function hallGoal(w,p,marker){
+-  if(find(marker))return step(find(marker),marker==='worker'&&lostWorker(w,site)?'Empty refuge':markName(marker,site));
++  if(find(marker))return step(find(marker),marker==='worker'&&lostWorker(w,site)?'Empty refuge':markName(marker));
+@@ -102 +102 @@ export function hallActions(w,p,add){
+-        if(site==='inn')add({kind:'rest',label:'Sleep to dawn · Food '+restReading(w,p).food.join('→')},at,2);
++        if(site==='inn')add({kind:'rest',label:'Sleep until dawn'},at,2);
+diff --git a/base/exile/frontier/wayfarers.js b/frozen/exile/frontier/wayfarers.js
+index 459058b..2667857 100644
+--- a/base/exile/frontier/wayfarers.js
++++ b/frozen/exile/frontier/wayfarers.js
+@@ -89,12 +88,0 @@ const exposure=TRADES.length*2*DAILY_RECEIPTS;
+-const capacity=(stock,c,k)=>Math.min(loadable(stock,k),c.meal?limit:2);
+-// Each total buys the next whole lot from this stall. No destination bid.
+-export function localLotPrices(w,c,k){
+-  const n=capacity(w.market[c.site],c,k),prices=[];
+-  let spent=0;
+-  for(let j=0;j<n;j++){
+-    spent+=quote(w,null,c.site,k,-j).buy;
+-    if(spent>c.coin)break;
+-    prices.push(spent);
+-  }
+-  return prices;
+-}
+@@ -105 +93 @@ function cargo(w,c,to,k,ahead){
+-  const available=c.count||capacity(stock,c,k);
++  const available=c.count||Math.min(loadable(stock,k),c.meal?limit:2);
+@@ -429,12 +416,0 @@ export const workshopAsleep=(w,trade)=>w.sleeping?.includes(trade)??host(w)?.sle
+-// A booked seller knows what this lot cost. A gathered lot has no
+-// purchase receipt, so use the usual price of the goods instead.
+-// No news from the destination can reprice a conversation on the road.
+-function packPrice(w,c){
+-  if(w.lived===1&&c.trip){
+-    const basis=c.cost||GOODS[c.key].price;
+-    return basis+Math.ceil(basis/4);
+-  }
+-  // Once at a stall, a seller can compare with the bid on that board.
+-  // Earlier households keep their recorded destination bids.
+-  return Math.max(c.cost+1,quote(w,null,c.trip?.to||c.site,c.key).sell+1);
+-}
+@@ -466 +442 @@ export function schedule(w,c,p){
+-  const price=!late&&!paused&&!sleeping&&c.count&&!hire&&!forage?packPrice(w,c):0;
++  const price=!late&&!paused&&!sleeping&&c.count&&!hire&&!forage?Math.max(c.cost+1,quote(w,null,next,c.key).sell+1):0;
+diff --git a/base/exile/hf/host.js b/frozen/exile/hf/host.js
+index f7ebce2..8d2a38e 100644
+--- a/base/exile/hf/host.js
++++ b/frozen/exile/hf/host.js
+@@ -5 +4,0 @@ import { project } from '../frontier/protocol.js';
+-import { passenger } from '../frontier/mechanics.js';
+@@ -14,2 +13,3 @@ export const FORMAT='alder-host/1';
+-// A 2.1 host cannot continue an in-flight passenger or keep a traveller’s
+-// HF clock. An earlier valley at rest keeps its original header.
++// An older owner understands the valley and NPCs but would quietly drop
++// the players' private runs on its next save. Mark only the extended
++// header. Earlier worlds keep their original bytes in both directions.
+@@ -17,2 +17 @@ const withSeats='alder-host/1+travellers';
+-const inTransit='alder-host/1+transit';
+-const header=w=>w.lived?withSeats:Object.values(w.players).some(passenger)?inTransit:FORMAT;
++const header=w=>w.lived?withSeats:FORMAT;
+@@ -35,4 +34 @@ export function forSeat(w,id){
+-  const view=project(w,id);
+-  const pending=host(w).travellers?.pending(id);
+-  if(pending)view.players[id]={...view.players[id],...pending};
+-  return {...view,...activity(w,id),ensemble:extra.activity(w)};
++  return {...project(w,id),...activity(w,id),ensemble:extra.activity(w)};
+@@ -72 +68 @@ export function reopen(saved,load){
+-  if(![FORMAT,withSeats,inTransit].includes(saved?.format)||!saved.post||!saved.extra)throw Error('Incomplete resident records.');
++  if(![FORMAT,withSeats].includes(saved?.format)||!saved.post||!saved.extra)throw Error('Incomplete resident records.');
+diff --git a/base/exile/hf/people-roads.js b/frozen/exile/hf/people-roads.js
+index ddba495..e8e4bda 100644
+--- a/base/exile/hf/people-roads.js
++++ b/frozen/exile/hf/people-roads.js
+@@ -11 +11 @@ import {
+-  wayfarer, marker, plan, purchase, eat, mealQuote, standing, timetable, stallLimit, localLotPrices,
++  wayfarer, marker, plan, purchase, eat, mealQuote, standing, timetable, stallLimit,
+@@ -107,4 +106,0 @@ function meal(w, c) {
+-const offerId = (action, to, key, units, price, bell) =>
+-  [action, to, key, units, price, Number(!!bell)].join('-');
+-const leadValue = q => q.wage - .55 * q.food;
+-
+@@ -124 +120 @@ function cargo(w, c, h, r) {
+-    const id = offerId(action, to, lot?.key, lot?.units, price, lot?.bell);
++    const id = [action, to, lot?.key, lot?.units, price, Number(!!lot?.bell)].join('-');
+@@ -126 +122 @@ function cargo(w, c, h, r) {
+-    if (prospect) expected += leadValue(prospect);
++    if (prospect) expected += prospect.wage - .55 * prospect.food;
+@@ -237 +233,2 @@ function choices(w, h, r, c, at) {
+-    // A refused private purchase can update its own local cost only.
++    // Preserve the board until a change in personal circumstances or
++    // a refused offer brings this workshop back to read it again.
+@@ -322,21 +318,0 @@ export function roadEligible(w, h, person, a, at) {
+-// A changed local ask says nothing about distant stalls. Keep the same
+-// route, quantity, estimated revenue and leads. The next booking still
+-// takes a quarter hour and must pass load() against the live board.
+-function reprice(w, c, r, a) {
+-  if (a.action !== 'lot' || c.count || c.trip || r.loaded) return;
+-  const q = r.offers?.find(o => o.id === a.id);
+-  if (!q || q.depart !== a.depart || w.tick >= q.depart) return;
+-  // Match the stored ID without parsing it or adding checkpoint fields.
+-  const id = (units, price) => offerId('lot', q.to, q.item, units, price, false);
+-  const prices = localLotPrices(w, c, q.item);
+-  const index = prices.findIndex((_, i) => id(i + 1, q.price) === q.id);
+-  if (index < 0) return;
+-  const price = prices[index], next = id(index + 1, price);
+-  if (r.refused.includes(next)) return;
+-  const expected = q.expected + (q.price - price);
+-  // A possible later wage cannot fund the purchase or the planned meal.
+-  if (expected <= (q.prospect ? leadValue(q.prospect) : 0)) return;
+-  if (price + (q.prospect?.food ?? 0) > c.coin) return;
+-  Object.assign(q, { id: next, price, expected });
+-}
+-
+@@ -350 +325,0 @@ export function applyRoad(w, h, person, a, actual) {
+-    if (w.lived === 1) reprice(w, c, r, a);
+diff --git a/base/exile/hf/traveller-cast.js b/frozen/exile/hf/traveller-cast.js
+index ff7d1d4..4699df2 100644
+--- a/base/exile/hf/traveller-cast.js
++++ b/frozen/exile/hf/traveller-cast.js
+@@ -4,3 +4,2 @@
+-import { fnv1a } from '../../kit/seed.js';
+-import { createRun, createPerson, inspect } from './engine.js';
+-import { author, specification, actions, at, DAY, unit } from './ensemble-cast.js';
++import { createRun, createPerson } from './engine.js';
++import { author, specification, actions, at } from './ensemble-cast.js';
+@@ -27,25 +26 @@ export function newTraveller(w, p) {
+-  // The seat stays put. Give each successor their own profile and HF
+-  // draws, even when a later generation uses the same name again.
+-  const generation = p.story.generation;
+-  const origin = generation === 1 ? w : {
+-    tick:w.tick, seed:fnv1a([w.seed,p.id,generation,c.name,c.age].join('|')),
+-  };
+-  return start(origin, c, generation, p.hunger);
+-}
+-
+-// A seat can return to play after a fall. An HF death is final for that
+-// run. Continue the role in a new run at the same private instant. Keep
+-// the raw skill anchors, not the decayed estimates shown to the player.
+-export function returnTraveller(run, h) {
+-  const current = read(inspect(run, {perspective:{kind:'host'}, people:[h.id], select:['current']})).current;
+-  const prior = current.people[h.id];
+-  if (current.at !== h.at || prior.body.alive) throw Error('Invalid traveller return.');
+-  const age = (h.at-prior.life.bornAt)/(365.25*DAY);
+-  const c = {id:h.id, name:prior.name, sex:prior.life.sex, age, job:'line'};
+-  const seed = fnv1a([prior.randomIdentity.origin.runSeed,h.id,h.generation,h.at,'return'].join('|'));
+-  return start({seed, tick:(h.at-at(0))/unit}, c, h.generation, h.food, prior, h.revision);
+-}
+-
+-function start(origin, c, generation, food, prior, revision=0) {
+-  const spec = specification(origin, [c], 'traveller-'+c.id+'-'+generation);
+-  spec.world.revision = revision;
++  const spec = specification(w, [c], 'traveller-'+p.id+'-'+p.story.generation);
+@@ -57 +32 @@ function start(origin, c, generation, food, prior, revision=0) {
+-  const entry = author(origin, c), s = entry.state;
++  const entry = author(w, c), s = entry.state;
+@@ -60,16 +35,5 @@ function start(origin, c, generation, food, prior, revision=0) {
+-  if (prior) {
+-    entry.identity.birthAt = prior.life.bornAt;
+-    s.traits = prior.traits;
+-    s.values = prior.values;
+-    s.needs = prior.needs;
+-    s.skills = d.skills.map(({id}) => ({id, ...prior.skills[id]}));
+-    for (const k of ['satiety','hydration','sleepPressure','sleepDebtHours','fitness','exertion','depletion','bladder'])
+-      s.body[k] = prior.body[k];
+-    s.body.health = .63; // Same recovery fraction as the cart. No change to RPG meters or stock.
+-  } else {
+-    s.skills = d.skills.map(({id}) => ({id, level:novice/1000, practicedMs:0, lastPracticed:at(origin.tick)}));
+-    s.body.satiety = Math.max(.1,Math.min(.91,food/100));
+-    s.body.hydration = .8;
+-    s.body.exertion = 0;
+-    s.body.sleepPressure = .16;
+-  }
++  s.skills = d.skills.map(({id}) => ({id, level:novice/1000, practicedMs:0, lastPracticed:at(w.tick)}));
++  s.body.satiety = Math.max(.1,Math.min(.91,p.hunger/100));
++  s.body.hydration = .8;
++  s.body.exertion = 0;
++  s.body.sleepPressure = .16;
+diff --git a/base/exile/hf/traveller-clock.js b/frozen/exile/hf/traveller-clock.js
+index bddf95a..3589220 100644
+--- a/base/exile/hf/traveller-clock.js
++++ b/frozen/exile/hf/traveller-clock.js
+@@ -5 +5 @@ import { HOUR, source, unit } from './ensemble-cast.js';
+-import { exercises, read, returnTraveller } from './traveller-cast.js';
++import { exercises, read } from './traveller-cast.js';
+@@ -66 +66 @@ export function reflect(s,ticks,key,food,quality){
+-  let active,used=false,died=false;
++  let active,used=false;
+@@ -94 +93,0 @@ export function reflect(s,ticks,key,food,quality){
+-    if(result.events.some(e=>e.person===person&&e.data.kind==='body-change'&&e.data.change.kind==='died'))died=true;
+@@ -98,4 +97 @@ export function reflect(s,ticks,key,food,quality){
+-      if(died){
+-        s.run=returnTraveller(run,h);
+-        h.offered=false;
+-      }else if(h.at>=h.trimAt){trimRun(run);h.trimAt=h.at+6*HOUR;}
++      if(h.at>=h.trimAt){trimRun(run);h.trimAt=h.at+6*HOUR;}
+diff --git a/base/exile/hf/travellers.js b/frozen/exile/hf/travellers.js
+index 1da6623..175452d 100644
+--- a/base/exile/hf/travellers.js
++++ b/frozen/exile/hf/travellers.js
+@@ -5,2 +5 @@ import { at, HOUR, interval, unit } from './ensemble-cast.js';
+-import { disciplines, training, riverSafety } from '../frontier/training.js';
+-import { event, sleepTicks, passenger } from '../frontier/mechanics.js';
++import { disciplines, training } from '../frontier/training.js';
+@@ -18,5 +17,2 @@ const nat=x=>Number.isSafeInteger(x)&&x>=0;
+-// Limit pending requests separately from the work already timed in this
+-// window. An hour lets a single batch cover a talent's practice requirement.
+-const requestLimit=2*interval;
+-const queue=(q,limit)=>q&&typeof q==='object'&&!Array.isArray(q)&&Object.entries(q).every(([k,n])=>
+-  Object.hasOwn(disciplines,k)&&nat(n)&&n>0&&n<=limit);
++const queue=q=>q&&typeof q==='object'&&!Array.isArray(q)&&Object.entries(q).every(([k,n])=>
++  Object.hasOwn(disciplines,k)&&nat(n)&&n>0&&n<=interval);
+@@ -57 +53 @@ function resume(w,p,row){
+-      !queue(h.work,interval)||!queue(h.study,requestLimit))
++      !queue(h.work)||!queue(h.study))
+@@ -99 +95 @@ function night(s,spent,remaining){
+-  const sleep=sleepTicks(spent);
++  const sleep=Math.min(spent,8*HOUR/unit);
+@@ -101,7 +97,6 @@ function night(s,spent,remaining){
+-  // A shelter serves broth for the hours spent there. A short stay
+-  // gets a smaller bowl. Count it toward the normal ration before
+-  // topping up, without creating portable supplies or a second meal.
+-  function portion(ticks){
+-    const food=remaining?remaining+(s.h.food-remaining)*(free+sleep)/spent:0;
+-    const broth=14+5*Math.min(6,ticks*unit/HOUR);
+-    return ration(Math.max(food,broth),1-self(s.run,s.h.id).feeling.hunger);
++  // Spread the actual bill over this night. Check hunger again before
++  // supper. An earlier span may have ended early or HF may have declined it.
++  function portion(){
++    if(!remaining)return 0;
++    const food=remaining+(s.h.food-remaining)*(free+sleep)/spent;
++    return ration(food,1-self(s.run,s.h.id).feeling.hunger);
+@@ -111 +106 @@ function night(s,spent,remaining){
+-    reflect(s,n,'rest',portion(n),0);
++    reflect(s,n,'rest',portion(),0);
+@@ -114 +109 @@ function night(s,spent,remaining){
+-  reflect(s,sleep,'sleep',portion(sleep),0);
++  reflect(s,sleep,'sleep',portion(),0);
+@@ -124,19 +119,2 @@ export function travellers(w,saved){
+-  function practice(p,key,ticks,receipt){
+-    const q=seats.get(p.id).h.study;
+-    const wanted=(q[key]||0)+ticks;
+-    // A prior rest vote did not cover the practice this job adds.
+-    if(p.sleepUntil>w.tick&&q[key]!==requestLimit){
+-      p.sleepUntil=0;
+-      const note='Rest request withdrawn.';
+-      if(receipt)receipt.restWithdrawn=note;
+-      else event(w,'request',p,note,p.id);
+-    }
+-    q[key]=Math.min(requestLimit,wanted);
+-    if(receipt&&wanted>=requestLimit)receipt.practiceFull=true;
+-  }
+-  // Show the current disciplines and whether resting would skip work. Credit
+-  // still comes exclusively from the completed HF receipts.
+-  function pending(id){
+-    const {study,work}=seats.get(id).h;
+-    const pendingPractice=Object.keys({...study,...work}).sort();
+-    return pendingPractice.length?{pendingPractice,...(Object.keys(study).length?{practiceWaiting:true}:{})}:null;
++  function practice(p,key,ticks){
++    assign(seats.get(p.id).h.study,key,ticks);
+@@ -169,3 +146,0 @@ export function travellers(w,saved){
+-  // Landing releases the seat on the last tick of transport. The first
+-  // free tick for practice starts after that tick, as with finishing work.
+-  function landed(p){seats.get(p.id).finishedAt=w.tick;}
+@@ -183,3 +158 @@ export function travellers(w,saved){
+-      // On Hearth neighbourly food is always available, even when
+-      // the traveller stays out after the road provisions run out.
+-      h.spend=ration(w.difficulty==='hearth'?Math.max(15,p.hunger):p.hunger,s.satiety);
++      h.spend=ration(p.hunger,s.satiety);
+@@ -201,3 +174,2 @@ export function travellers(w,saved){
+-    const request=(key,n)=>practice(p,key,n,result);
+-    if(a.kind==='craft'||lesson==='bake'||lesson==='seam')request('bench',36);
+-    if(a.kind==='order'||lesson==='tally'||lesson==='bundle')request('trade',30);
++    if(a.kind==='craft'||lesson==='bake'||lesson==='seam')practice(p,'bench',36);
++    if(a.kind==='order'||lesson==='tally'||lesson==='bundle')practice(p,'trade',30);
+@@ -206,3 +178,3 @@ export function travellers(w,saved){
+-    if(a.kind==='deal')request('trade',12*(a.amount??1));
+-    if(a.kind==='road'&&a.action==='buy')request('trade',12);
+-    if(a.kind==='farm'||a.kind==='shear'||a.kind==='orchard')request('field',22);
++    if(a.kind==='deal')practice(p,'trade',12*(a.amount??1));
++    if(a.kind==='road'&&a.action==='buy')practice(p,'trade',12);
++    if(a.kind==='farm'||a.kind==='shear'||a.kind==='orchard')practice(p,'field',22);
+@@ -210,2 +182,2 @@ export function travellers(w,saved){
+-    if(result.topic==='notch'&&result.portions)request('care',24*result.portions);
+-    if(a.kind==='feed')request('care',65);
++    if(result.topic==='notch'&&result.portions)practice(p,'care',24*result.portions);
++    if(a.kind==='feed')practice(p,'care',65);
+@@ -213 +185 @@ export function travellers(w,saved){
+-      request('care',24);
++      practice(p,'care',24);
+@@ -239 +211 @@ export function travellers(w,saved){
+-        }else if(p.health>0&&!p.work&&!passenger(p)&&s.finishedAt!==w.tick){
++        }else if(p.health>0&&!p.work&&!p.cart&&s.finishedAt!==w.tick){
+@@ -243,11 +215,3 @@ export function travellers(w,saved){
+-            if(!--h.study[next]){
+-              delete h.study[next];
+-              if(!Object.keys(h.study).length)stateChanged(w);
+-            }
+-          }else if(p.speed>.12&&!p.aboard&&!(p.motion==='roll'&&p.until>w.tick)){
+-            // The fishing boat replaces swimming on the river. Coastal
+-            // ships have seats and report active oars and helm above.
+-            if(p.swimming){
+-              if(riverSafety(p))assign(h.work,'defence',1);
+-            }else assign(h.work,p.block&&!riverSafety(p)?'defence':p.mounted?'saddle':'trail',1);
+-          }
++            if(!--h.study[next])delete h.study[next];
++          }else if(p.speed>.12&&!p.swimming&&!p.aboard&&!(p.motion==='roll'&&p.until>w.tick))
++            assign(h.work,p.block?'defence':p.mounted?'saddle':'trail',1);
+@@ -262 +226 @@ export function travellers(w,saved){
+-  return {join,done,practice,pending,gathered,built,landed,sailed,advance,checkpoint(copy=recent){
++  return {join,done,practice,gathered,built,sailed,advance,checkpoint(copy=recent){

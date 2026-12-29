@@ -1,0 +1,465 @@
+{
+  "patch": "4b6a0391663dc4d817496c357ff00661780889a5b43b829016284d2771b3ea3c",
+  "files": {
+    "exile/frontier/absence.js": {
+      "base": "13bb7e307178d43d5aa11bc753e45fee66b100ef23387ea1e83c15423c41d152",
+      "frozen": "13bb7e307178d43d5aa11bc753e45fee66b100ef23387ea1e83c15423c41d152"
+    },
+    "exile/frontier/annals.js": {
+      "base": "15391806a4d0f3d81a55667920cffd0d86e995662958f38738eae6fc3fbf688e",
+      "frozen": "15391806a4d0f3d81a55667920cffd0d86e995662958f38738eae6fc3fbf688e"
+    },
+    "exile/frontier/art/sizes.js": {
+      "base": "5b1f32bd55a18fc708ebbfd7b6ec58e896a782810cc75ddad775f2ec021c9051",
+      "frozen": "5b1f32bd55a18fc708ebbfd7b6ec58e896a782810cc75ddad775f2ec021c9051"
+    },
+    "exile/frontier/attendance.js": {
+      "base": "da6bea47292c74865bfdbc6e48dfd9aa705cbc414e035d86e83e80b3b08245e3",
+      "frozen": "da6bea47292c74865bfdbc6e48dfd9aa705cbc414e035d86e83e80b3b08245e3"
+    },
+    "exile/frontier/boar-sites.js": {
+      "base": "ddc33973c549ff6ccb488c666ba171b217c22a3cf781a66ea3a4cb5bfcdbc2aa",
+      "frozen": "ddc33973c549ff6ccb488c666ba171b217c22a3cf781a66ea3a4cb5bfcdbc2aa"
+    },
+    "exile/frontier/cart.js": {
+      "base": "ddaf986514e826afc99909e288e8defcdec92f695d2a9413c7173ce23eb1f599",
+      "frozen": "23e667261868aae56a21e01ca340c0b5679c1d133e17a61ac2037d397fbda57f"
+    },
+    "exile/frontier/challenges.js": {
+      "base": "2c8dec3dd3e47db7653c61d098f387f5ba3c261acde3e11e0fa9dc09221e5312",
+      "frozen": "7c240519782cef45b86a3f7ea5607be9d71466e3e30eb751101ce3688eda2076"
+    },
+    "exile/frontier/checkpoint.js": {
+      "base": "3a5ff934ba894948f64da9c20ef0ff307d0afd8f3dc213f4e854a746f5dab2cc",
+      "frozen": "3a5ff934ba894948f64da9c20ef0ff307d0afd8f3dc213f4e854a746f5dab2cc"
+    },
+    "exile/frontier/coast.js": {
+      "base": "8256c859c407140486d3b8d6f73e09fd666afa45b7c76af2235b0a2fcf8ef7c5",
+      "frozen": "8256c859c407140486d3b8d6f73e09fd666afa45b7c76af2235b0a2fcf8ef7c5"
+    },
+    "exile/frontier/combat.js": {
+      "base": "335952eea8d7366d8a2ef86d6e3245c7db3d97797c7e19d442854abe59ccf193",
+      "frozen": "6c725225d307d2640d14faa20200ddc1f37b8be48fbc4cab7d9165e9a1cdc157"
+    },
+    "exile/frontier/construction.js": {
+      "base": "23737b5bf65ffcf257d1ddfcbe21a99dc9d52253d7ad8112058d7b240c4ff6b7",
+      "frozen": "23737b5bf65ffcf257d1ddfcbe21a99dc9d52253d7ad8112058d7b240c4ff6b7"
+    },
+    "exile/frontier/contracts.js": {
+      "base": "e42d2de86f8ecb567a031c0582607c031b83a09e3852b1831cb3ef496dcf50bd",
+      "frozen": "e42d2de86f8ecb567a031c0582607c031b83a09e3852b1831cb3ef496dcf50bd"
+    },
+    "exile/frontier/defence.js": {
+      "base": "ba76dd05c020be556259237d78980733a882884b3cf06756497b0abd1db1531f",
+      "frozen": "ba76dd05c020be556259237d78980733a882884b3cf06756497b0abd1db1531f"
+    },
+    "exile/frontier/dispatch.js": {
+      "base": "da5668c042c3499e2625a05a58e201cb96230934bb8e47ae7f07b17d529fead6",
+      "frozen": "da5668c042c3499e2625a05a58e201cb96230934bb8e47ae7f07b17d529fead6"
+    },
+    "exile/frontier/economy.js": {
+      "base": "dc060156fb420ea6f7928e6f07abcb42a63cd83b0f2c3e69bfa5e9de5a09fe88",
+      "frozen": "dd67bd871e54e8ba531b319027877e60af242b1290cc082afd09e95877bdc1ff"
+    },
+    "exile/frontier/errands.js": {
+      "base": "4cdaa1da4e20c4c6d8a8461d1ea4eb937dad4d8249e5cd5effc63223bce5174a",
+      "frozen": "4cdaa1da4e20c4c6d8a8461d1ea4eb937dad4d8249e5cd5effc63223bce5174a"
+    },
+    "exile/frontier/faces.js": {
+      "base": "7393852ceca1233a7dcf2cef30c1d26c5619ad7084d3d8f67d8422e058fd0dbb",
+      "frozen": "7393852ceca1233a7dcf2cef30c1d26c5619ad7084d3d8f67d8422e058fd0dbb"
+    },
+    "exile/frontier/fieldwork.js": {
+      "base": "1bf4dd8131a4b483933ffcdd67e7fe253e56b9a288a601119261784d0b254928",
+      "frozen": "1bf4dd8131a4b483933ffcdd67e7fe253e56b9a288a601119261784d0b254928"
+    },
+    "exile/frontier/guilds.js": {
+      "base": "7faa3e160d315d62c5a9729f5b751ba32a59c16db52c8a069785fee2db1243fb",
+      "frozen": "7faa3e160d315d62c5a9729f5b751ba32a59c16db52c8a069785fee2db1243fb"
+    },
+    "exile/frontier/horse-path.js": {
+      "base": "21b800de26ae35f9976d527dc118c6f2894a693c527aa56c24263f2edc404d2c",
+      "frozen": "21b800de26ae35f9976d527dc118c6f2894a693c527aa56c24263f2edc404d2c"
+    },
+    "exile/frontier/interior.js": {
+      "base": "115a2fc396bc385a37f8fe6e487f75d923c02a6bbdd07323ec0d0c2577f38ab3",
+      "frozen": "115a2fc396bc385a37f8fe6e487f75d923c02a6bbdd07323ec0d0c2577f38ab3"
+    },
+    "exile/frontier/key-sites.js": {
+      "base": "063ae7db2b5b4309ab9e50c5e85ca2107a5fbf73d146241d9d777f4d18c28289",
+      "frozen": "063ae7db2b5b4309ab9e50c5e85ca2107a5fbf73d146241d9d777f4d18c28289"
+    },
+    "exile/frontier/learning.js": {
+      "base": "7cad8aa3e5d2abb8d5eee56ef1233e12bfe91e3ebfdb48aaaaeef092445f2953",
+      "frozen": "94bbc5eee9beae1048e42e0f0708433b9c63b32747daada00b1b5add14db6765"
+    },
+    "exile/frontier/life.js": {
+      "base": "37298ca75577d9daee30a03b3bdf9598ebeee1a107b4a19e4fdf0b893df2b915",
+      "frozen": "2d27420f377c2464c4023607349dc19fcd16ef326f2e7ab5272f4add3753f2fa"
+    },
+    "exile/frontier/market-needs.js": {
+      "base": "ff6e512013d9cfc8b54e29a458db9b984e007e122cd09532da6f7772e13e3fc1",
+      "frozen": "ff6e512013d9cfc8b54e29a458db9b984e007e122cd09532da6f7772e13e3fc1"
+    },
+    "exile/frontier/marsh-bell.js": {
+      "base": "cd824b8051b70b1c9da6ce2d53966850507b2fa4921bfd4b889404f654364d47",
+      "frozen": "cd824b8051b70b1c9da6ce2d53966850507b2fa4921bfd4b889404f654364d47"
+    },
+    "exile/frontier/mechanics.js": {
+      "base": "27b37bd44c1c926dee5018144789a74577aedaaa2c02e39d5c47f31720b52686",
+      "frozen": "bbd0d778ec8d895221d8d7b8f7057b6a284c12ff37413761ddbe3c3df5e38373"
+    },
+    "exile/frontier/millrace.js": {
+      "base": "3e41897817f8066dd2d5ce31454323140a2816b6072c8b08bab383c50faa9a5f",
+      "frozen": "56f4da471cbfe3eeb8c5f4bc22f54411b2e7b2fbb2e725b04df04a83b56ebe2d"
+    },
+    "exile/frontier/nature-flight.js": {
+      "base": "f03880847bbe161324dc89ed474f5f9f7b4b6ddb845e8e1890e457d145871c8e",
+      "frozen": "f03880847bbe161324dc89ed474f5f9f7b4b6ddb845e8e1890e457d145871c8e"
+    },
+    "exile/frontier/nature-jays.js": {
+      "base": "75d83150153a9829503f99d5ff484b61fede5abeb3a8020ba1d20e4831776a92",
+      "frozen": "75d83150153a9829503f99d5ff484b61fede5abeb3a8020ba1d20e4831776a92"
+    },
+    "exile/frontier/nature-sites.js": {
+      "base": "51cb284754b807e2cb6c470c4cc89b004676637eb4ce3bad7254ed0fd81287d1",
+      "frozen": "51cb284754b807e2cb6c470c4cc89b004676637eb4ce3bad7254ed0fd81287d1"
+    },
+    "exile/frontier/navigation.js": {
+      "base": "55b4e45c422c40d9710fc6b239c6eb843d1cbb96482ce95a73a5b26e13b2da1b",
+      "frozen": "e3bdb4aab5967a33d2edffe7bbeb27dd296569446080fb9338c6362f9efc377a"
+    },
+    "exile/frontier/needle.js": {
+      "base": "6bd3dfcca59bb63080e67b9e1b36ee9d5783ca0bf6ae2f8d5e9f43f34d38bdca",
+      "frozen": "6bd3dfcca59bb63080e67b9e1b36ee9d5783ca0bf6ae2f8d5e9f43f34d38bdca"
+    },
+    "exile/frontier/orbs.js": {
+      "base": "2f40d673843e319846831d2ec3e2257d0d77157d8f495c5382b5a4725702789a",
+      "frozen": "2f40d673843e319846831d2ec3e2257d0d77157d8f495c5382b5a4725702789a"
+    },
+    "exile/frontier/progress.js": {
+      "base": "8f28b95b451f6bd4acbb00325c61168f74381d1d5f8b312aeb8270310cf55b88",
+      "frozen": "a10beda735e9ac1a12db2b86d3f7811f7e1e3a114787a05acb1dfe1517129e0a"
+    },
+    "exile/frontier/protocol.js": {
+      "base": "dd2a1e0a9ad8dbc935d1aaf05248b6344982c09c2016ed5f3d6b01505ae12b78",
+      "frozen": "6eec182f12b32d33ce0bc355417bf4ded8b7e0aeb3e0f405aa1ad5a84f24e354"
+    },
+    "exile/frontier/provisions.js": {
+      "base": "c6f36eb2dfcfdca1c2c80e280284e9d4ae4597eaeb9b7c0e2ea40bec4dfcbe8c",
+      "frozen": "c6f36eb2dfcfdca1c2c80e280284e9d4ae4597eaeb9b7c0e2ea40bec4dfcbe8c"
+    },
+    "exile/frontier/purchases.js": {
+      "base": "e3b88f6001123aa8948f243987a26f48808bacc79e1e982d13105b0145f725b7",
+      "frozen": "e3b88f6001123aa8948f243987a26f48808bacc79e1e982d13105b0145f725b7"
+    },
+    "exile/frontier/relief-trade.js": {
+      "base": "a4a89cb8ecb74960fe216e1d9a3f2a3ec117a5395e093da2eddb34393e9de2c9",
+      "frozen": "a4a89cb8ecb74960fe216e1d9a3f2a3ec117a5395e093da2eddb34393e9de2c9"
+    },
+    "exile/frontier/road-kitchens.js": {
+      "base": "c3fe80590cc7d9fdd86ddb3461912f873ec72425b2b316dce900c6caab9b44ae",
+      "frozen": "c3fe80590cc7d9fdd86ddb3461912f873ec72425b2b316dce900c6caab9b44ae"
+    },
+    "exile/frontier/road-pauses.js": {
+      "base": "1337c04d02b1074b4b6291fea69a57904742ba78a619c686d65eaa47ef8f4fc1",
+      "frozen": "1337c04d02b1074b4b6291fea69a57904742ba78a619c686d65eaa47ef8f4fc1"
+    },
+    "exile/frontier/road-step.js": {
+      "base": "37f88c39f9eb825d84fca874fd76355cfd79d725440afc0a592ed7f4bae938ff",
+      "frozen": "37f88c39f9eb825d84fca874fd76355cfd79d725440afc0a592ed7f4bae938ff"
+    },
+    "exile/frontier/road-stops.js": {
+      "base": "c2694f45bef4c7bc5ad6ac3ce4af87f0f78a841e1427bacfd11cd065188e890f",
+      "frozen": "c2694f45bef4c7bc5ad6ac3ce4af87f0f78a841e1427bacfd11cd065188e890f"
+    },
+    "exile/frontier/roadbook.js": {
+      "base": "b820cee59292eaaeb44267fc7a8ceef2b8ae9e8fcc4cca2c64f3a0de8ce38939",
+      "frozen": "b820cee59292eaaeb44267fc7a8ceef2b8ae9e8fcc4cca2c64f3a0de8ce38939"
+    },
+    "exile/frontier/shifts.js": {
+      "base": "664576887c1206cc3052d789b72ab69a3e5e37748d52a7d57d873487a5723dcb",
+      "frozen": "664576887c1206cc3052d789b72ab69a3e5e37748d52a7d57d873487a5723dcb"
+    },
+    "exile/frontier/simulation.js": {
+      "base": "cf19ef9a742c3afe138a139160d82c6ef1d83759bdd029bcb6649045fdc415ad",
+      "frozen": "05c367c67314f788f56551906b581fa73304249e7bc8798cc504ba4d123e4793"
+    },
+    "exile/frontier/sounder.js": {
+      "base": "95ecac23fc253b03ebbe19e8163a94b2bf83a35358d588fd2479b5190f55aae5",
+      "frozen": "95ecac23fc253b03ebbe19e8163a94b2bf83a35358d588fd2479b5190f55aae5"
+    },
+    "exile/frontier/story/assembly.js": {
+      "base": "23fd56435febfc8bb00ca0891c46efb161ef171c21f8d4464d515ad395fd2c7b",
+      "frozen": "30d529a8ea69783223c3b5003c27f43f333b004279d9f0cdb5076cb41ab2bf6d"
+    },
+    "exile/frontier/story/bowl.js": {
+      "base": "f9758f34a4613e441d29ce76ed08052ca7f4ad243f8b744208e17b4eb4745e40",
+      "frozen": "f663b853a577f3bb78c34d927bbdc2105b55842f7169120106f93153510c2071"
+    },
+    "exile/frontier/story/coat-islands.js": {
+      "base": "61df7aefbbb7e482c122a1e2924dea24fb62a0647704e2675f335d1cdbe2e3e7",
+      "frozen": "3088c83cfc69d31054f4c5d71f589fa904d10c64c6f66eb87404f581326b8c26"
+    },
+    "exile/frontier/story/coat-pages.js": {
+      "base": "68942afacb5f502968eeaf4282ba9450cc5c3f25044c98085769ef1c12e77ff5",
+      "frozen": "68942afacb5f502968eeaf4282ba9450cc5c3f25044c98085769ef1c12e77ff5"
+    },
+    "exile/frontier/story/coat-post.js": {
+      "base": "8849e0c3593a7c917567842115f8af72ae95eeadd1ab4805e08a8c55362d3273",
+      "frozen": "fc2f53808d77efdb254dcd579ae29a996ee76cc471a8e152b65e84f6a9688ff8"
+    },
+    "exile/frontier/story/coat-scenes.js": {
+      "base": "eeaef7049e264dff48c0250eaec3e1e7ae4c128c2c99604797a05d74ad39c67b",
+      "frozen": "5e8fb1b1df23d5f03692c77dca300d2ca810e8156eff9ba78702b67a2eae50e3"
+    },
+    "exile/frontier/story/coat-work.js": {
+      "base": "20cef0a98a966c4f4faab02028df1bef10ebc29b86c85c020ec0ef8dba19f791",
+      "frozen": "bfe8c53b6de605c8111c359b1b1ed57338788f6637e5545ab61ce09b719b4fd6"
+    },
+    "exile/frontier/story/coat.js": {
+      "base": "59b6750bc34e966479f06182d500e1282264a5760f8cb5834a7e29a224a4e86e",
+      "frozen": "a776ee06d0c1a7e473aa10f27e572ba764f8db1fa1d2101cef1d61474934a6ae"
+    },
+    "exile/frontier/story/commissions.js": {
+      "base": "afc1079f69101fead5f0dd73e679e0b1f5720a2f402ee6aea10b6dda24881be9",
+      "frozen": "274b2861f72facca6c1fe71789dfa40f620070f7d9a195db5c7d2f338264ad36"
+    },
+    "exile/frontier/story/customs.js": {
+      "base": "42a27f1835d7b16b6ff5f03dd998640f8c6140943c8530e82f1d7dc0172fe751",
+      "frozen": "42a27f1835d7b16b6ff5f03dd998640f8c6140943c8530e82f1d7dc0172fe751"
+    },
+    "exile/frontier/story/flood.js": {
+      "base": "147b4cd5c4d5b9bbff11349bcf013556db4433dbab71f7c177338f1a64236d54",
+      "frozen": "9129bb7d15e599ec120ce60db9b516cb7df0a5b2bced1472257bb8f07a307286"
+    },
+    "exile/frontier/story/friends.js": {
+      "base": "df13fbfecaf1eb7b79e7becf1c2788aad8c7deb1bccfb207baa4cbf67d0ff02e",
+      "frozen": "e5bd8e8f1f7ca37a851a6f94693d846d65526bdb144fa05695ed8f7c32056538"
+    },
+    "exile/frontier/story/house.js": {
+      "base": "47eeb768eca16c33f0534ee316906b09841b5bfc521d718e45e83350bc047be2",
+      "frozen": "eca915fa349056e1ef507592c0c1c22fb2528b2faea34d6a73938a847b80f34f"
+    },
+    "exile/frontier/story/index.js": {
+      "base": "d71e408979ab155282ef0a1ee8edf53493cdddb8498f453e5c2b0e809a16d2d2",
+      "frozen": "45ceca7c9df29cbfdc9810b47a4cebf554e85196596a5e591273d291ec8cb043"
+    },
+    "exile/frontier/story/inquest.js": {
+      "base": "cf57f22febbffc339effea5e13eedf4c130b5f1990f3b721e39f82518973ae5d",
+      "frozen": "cf57f22febbffc339effea5e13eedf4c130b5f1990f3b721e39f82518973ae5d"
+    },
+    "exile/frontier/story/invitations.js": {
+      "base": "14ad7746e27037261bd3118de3ebf50cfaee739ae1d6202d47032768e7463598",
+      "frozen": "14ad7746e27037261bd3118de3ebf50cfaee739ae1d6202d47032768e7463598"
+    },
+    "exile/frontier/story/keepsake.js": {
+      "base": "ee2d97c457c3d6bd72cf02f89e99cf35208ae5f308fe202be0f27f84317b2ca3",
+      "frozen": "ee2d97c457c3d6bd72cf02f89e99cf35208ae5f308fe202be0f27f84317b2ca3"
+    },
+    "exile/frontier/story/legacy.js": {
+      "base": "6df958ab67cc25c8bd671e70bae489e7e95baad9e06dd5ff9584a0e9bb78799e",
+      "frozen": "1dcdf7dc72fedfbc6887c5685b5818b483a05443d5754b4c8968be1d68d75e45"
+    },
+    "exile/frontier/story/letters.js": {
+      "base": "ff44a27ca08e8d2a57f0c13335e38681fcee1b68907f1d99bb99ea38cdc0b836",
+      "frozen": "9481686fe6adcb777a3903086a7e837dd84bbf5e2eef034dab822b836e587543"
+    },
+    "exile/frontier/story/mill-note.js": {
+      "base": "3d7af3b0c3c50f5d24827f303ebe34fb5e33ffe704477360a2fef6f1cb68528d",
+      "frozen": "bb20329b5d6bc31d10d2984c7ba26b679133924ebe692fd2656fd98b7d1c0936"
+    },
+    "exile/frontier/story/notch.js": {
+      "base": "0e9b6d2f0ff7a58c2d7cb0cefc3046955c99a219f8761e5317310b5877840335",
+      "frozen": "ba69e23791b6bab4a0944ae588b3309bdb133f143536c54feeb99afc5a59aa5c"
+    },
+    "exile/frontier/story/people.js": {
+      "base": "1f7a51f087eb5d373b5c74a1a60ad2f438203fa41304f07d122ee87b5f630f91",
+      "frozen": "1f7a51f087eb5d373b5c74a1a60ad2f438203fa41304f07d122ee87b5f630f91"
+    },
+    "exile/frontier/story/records.js": {
+      "base": "68504e2d1a3af64035876b8fe59f3d7971645673a75941f0a6602c0afe136fa6",
+      "frozen": "b9dee9d17d95130d28660342b57a8f372ce25ab8489200c24021f7dbaf48ef72"
+    },
+    "exile/frontier/story/scenes.js": {
+      "base": "eca6505b696552bdd0155e3de015bdff195e2faf1e6e21c8fcd57b883a65183f",
+      "frozen": "fa61b9d3dabd9422617416cea6afe28035fa309111e575e04b094eddd70b26da"
+    },
+    "exile/frontier/story/straits.js": {
+      "base": "e48e0050fc20c2a9e6dddf45925185508e3d426f9f86573477c866c1104ca43f",
+      "frozen": "b8e536051742946e3d2987dc177ee4f027195f939d3454d86b0c59321daef938"
+    },
+    "exile/frontier/story/successors.js": {
+      "base": "5a1e3f694a0fd48faa9d4e9934b34a075cde0f7989153e4c7a96033037104f18",
+      "frozen": "5a1e3f694a0fd48faa9d4e9934b34a075cde0f7989153e4c7a96033037104f18"
+    },
+    "exile/frontier/story/supplies.js": {
+      "base": "c6b3af96c1b1a64197aaeb71923d5d18063e83b256e87ee516231a8e33a16e9b",
+      "frozen": "c6b3af96c1b1a64197aaeb71923d5d18063e83b256e87ee516231a8e33a16e9b"
+    },
+    "exile/frontier/story/table.js": {
+      "base": "7239d359e93692dbcd9fa77f45c3d5bbd4ef5d8b4a90a0bfb2b152a0dfb77622",
+      "frozen": "1d6a7b6769c65a1adbe2a1a917236c81bfa53458a2ba316e09c95458dbc62686"
+    },
+    "exile/frontier/story/trail.js": {
+      "base": "bca3791dc4a976824802ce24e3cce9f5e209f377a8662547d062492341056f0f",
+      "frozen": "bafd4b30f0ee4c3d5bb44238ee39bcc32ae2879d2a630b6aeb5a0d410bd125de"
+    },
+    "exile/frontier/story/treaty.js": {
+      "base": "e212dc3b10b8f3ca1762ccb5fb45ad245f5f915cef541d0fb08a940993346e7d",
+      "frozen": "bf0c6ebb92b8daf17ee82ffb85af0474cf3fb4f8f4ece6f20ee0d7dfd5a00259"
+    },
+    "exile/frontier/story/valid.js": {
+      "base": "4a18ee50365188672c1ef2032791ee87ec04c532b2baaec530c1729a1487e174",
+      "frozen": "9ad85e54ea83814636fc4e8b45f5e59a82a27e40cdc423bfc1b40961d924c90e"
+    },
+    "exile/frontier/story/workshops.js": {
+      "base": "1e25d4186d94a720606ac6cbfe318f93511c95d42dae84e304c4a947f0d57e23",
+      "frozen": "186fcf73e1060645706f5e0994300a493a2d3d3e2e33e7d794bb43c6e6cd1705"
+    },
+    "exile/frontier/survey.js": {
+      "base": "32c006ab6be20e17101d552625de9fe4e0d6b4611774adaac6828d6bc99145c7",
+      "frozen": "32c006ab6be20e17101d552625de9fe4e0d6b4611774adaac6828d6bc99145c7"
+    },
+    "exile/frontier/tidewater.js": {
+      "base": "0288b3904214bfb27b40a91f08d96bba319d5d264af298fc0dd0d99714b79217",
+      "frozen": "0288b3904214bfb27b40a91f08d96bba319d5d264af298fc0dd0d99714b79217"
+    },
+    "exile/frontier/training.js": {
+      "base": "a925c4d1e1157231d78b8c898013ee2e23ba7d50bab2c1c1bf601f16de3bc3df",
+      "frozen": "7874b610d9a8994675586eeb4f557461738b88cf525046982463ab88fe215363"
+    },
+    "exile/frontier/valley.js": {
+      "base": "8c8838feb703295d5eeb3d95ce93a597673623c724d1b7b7cd9fd2e2e8c65319",
+      "frozen": "5c6f3ad353d893e8835c97731659aec3de5e3b88fbc6462431ee3716a9f1420c"
+    },
+    "exile/frontier/vaults.js": {
+      "base": "4a61afc8de01866350136b19384bce29dbd14cdc152ed98991b9779fe0fa86ee",
+      "frozen": "61dad255ad6ce6dddf8a541f44f4acd11c7071449099808a0b703fa2d0096cc3"
+    },
+    "exile/frontier/village-fields.js": {
+      "base": "fe685c0e211f18d7c1a93f97012294a70cbc7d4b78acb89043b1fec58d0b0e81",
+      "frozen": "fe685c0e211f18d7c1a93f97012294a70cbc7d4b78acb89043b1fec58d0b0e81"
+    },
+    "exile/frontier/wayfarers.js": {
+      "base": "83bfe6fc1b96367f42e99924b6999b01f84aecb1c5c009bcc67b68fefb7aa6f2",
+      "frozen": "c6b15fc4924fd79e31bbfd9a52d0a0613238204a56d10f667dcf61881cc9ee8d"
+    },
+    "exile/frontier/workdays.js": {
+      "base": "21a70632b874f26a05368283cf663dcd3c5ca6c8eb5bfca36a4169c21eabc208",
+      "frozen": "21a70632b874f26a05368283cf663dcd3c5ca6c8eb5bfca36a4169c21eabc208"
+    },
+    "exile/frontier/workshop-costs.js": {
+      "base": "46fbb85f6548156805361b116a170cd291fdae223b2099bf5989e8842f495b89",
+      "frozen": "46fbb85f6548156805361b116a170cd291fdae223b2099bf5989e8842f495b89"
+    },
+    "exile/frontier/workshop-life.js": {
+      "base": "6e07d0319ac21511ae8ff1deadf6e44a2f7d30cbd82738c9a4279150c68cd692",
+      "frozen": "6e07d0319ac21511ae8ff1deadf6e44a2f7d30cbd82738c9a4279150c68cd692"
+    },
+    "exile/hf/availability.js": {
+      "base": "8a9ee60d90da1544e0f422a85eb6eb1a060db508a32cfdefa6b824b34585abf0",
+      "frozen": "8a9ee60d90da1544e0f422a85eb6eb1a060db508a32cfdefa6b824b34585abf0"
+    },
+    "exile/hf/engine.js": {
+      "base": "c725292d56daac00dd2b22610e3e174c60c61f0aace630f384da4639f655d181",
+      "frozen": "c725292d56daac00dd2b22610e3e174c60c61f0aace630f384da4639f655d181"
+    },
+    "exile/hf/ensemble-cast.js": {
+      "base": "48ec6cffe66a1806d0fc2be152e118918b6a6d84a3b87e7b22442a0e5532b17d",
+      "frozen": "48ec6cffe66a1806d0fc2be152e118918b6a6d84a3b87e7b22442a0e5532b17d"
+    },
+    "exile/hf/ensemble-watch.js": {
+      "base": "de4126558f14db1ab6fefe1ae940cd6dffdf701e82328a7d41cd7b15279ba8df",
+      "frozen": "de4126558f14db1ab6fefe1ae940cd6dffdf701e82328a7d41cd7b15279ba8df"
+    },
+    "exile/hf/ensemble-work.js": {
+      "base": "4d034c45487eded1189448c310bf4011a802963429c0384433291f96760a9a90",
+      "frozen": "4d034c45487eded1189448c310bf4011a802963429c0384433291f96760a9a90"
+    },
+    "exile/hf/ensemble.js": {
+      "base": "072b0c404c85a48c8ba966261c4cacc72d2997ff7066ccb1eedbe96386e01f75",
+      "frozen": "072b0c404c85a48c8ba966261c4cacc72d2997ff7066ccb1eedbe96386e01f75"
+    },
+    "exile/hf/host.js": {
+      "base": "d996c274fc45d70b9d195a58b2c9ac14ef024211fe5856384e5626e67ea8276e",
+      "frozen": "7a930d169ea85cd95dc78538dac87721a2e9269fac024aae888e1cb72521be8b"
+    },
+    "exile/hf/kernel.js": {
+      "base": "81c311de7d843c3a3d50e0c45f94d49e69db59d65223a78e1638581a3c0d6817",
+      "frozen": "81c311de7d843c3a3d50e0c45f94d49e69db59d65223a78e1638581a3c0d6817"
+    },
+    "exile/hf/occasions.js": {
+      "base": "9eeebc720d979bf6441bccfb303972d22afb13130d2eb1868a7b76497caafee9",
+      "frozen": "9eeebc720d979bf6441bccfb303972d22afb13130d2eb1868a7b76497caafee9"
+    },
+    "exile/hf/people-care.js": {
+      "base": "5bc3089147f33aabf88dba8e10c2e7733385f7fdea56fc21fc159b8ea0a5b0a1",
+      "frozen": "5bc3089147f33aabf88dba8e10c2e7733385f7fdea56fc21fc159b8ea0a5b0a1"
+    },
+    "exile/hf/people-cast.js": {
+      "base": "74cd99a6b4bc6ac6e542e600398c8d7ee948ad60e1164ddb9e1c85223cd68827",
+      "frozen": "74cd99a6b4bc6ac6e542e600398c8d7ee948ad60e1164ddb9e1c85223cd68827"
+    },
+    "exile/hf/people-posts.js": {
+      "base": "96417172d9216617169e99e4e259e725b7c23a1de662a5ac8683c73effd92bd2",
+      "frozen": "96417172d9216617169e99e4e259e725b7c23a1de662a5ac8683c73effd92bd2"
+    },
+    "exile/hf/people-prospects.js": {
+      "base": "fe72dff8317b19ec4bee4bfb312d73d0456ae65dc445d3cc56af18042efa69c9",
+      "frozen": "fe72dff8317b19ec4bee4bfb312d73d0456ae65dc445d3cc56af18042efa69c9"
+    },
+    "exile/hf/people-roads.js": {
+      "base": "28b314ecf687c2014fda65f0d5dbd28d51e456c4d9bceeb27f08ed8fd841da56",
+      "frozen": "b5efc99ee2e0d7e1319ea240ad702c0fbdd112f31e7a74238db898d2d81f3499"
+    },
+    "exile/hf/people-session.js": {
+      "base": "5f84fae3d56d816e47515d9fbedea41ae28c49b5a5cbe0f536871d40d7c67a51",
+      "frozen": "5f84fae3d56d816e47515d9fbedea41ae28c49b5a5cbe0f536871d40d7c67a51"
+    },
+    "exile/hf/people-time.js": {
+      "base": "73998aded7f9fb72c63f56f16d55fc24644af1824e7088e3874c77f5d78dc1cb",
+      "frozen": "73998aded7f9fb72c63f56f16d55fc24644af1824e7088e3874c77f5d78dc1cb"
+    },
+    "exile/hf/people-world.js": {
+      "base": "ea295e12cd5198f06eacc93e31559735300cec7dec065df894c5d9aaad07f85a",
+      "frozen": "ea295e12cd5198f06eacc93e31559735300cec7dec065df894c5d9aaad07f85a"
+    },
+    "exile/hf/relief.js": {
+      "base": "9ec24e83ede17bc191b776ed52130e2d1ca742643e00b0dc4dd1651922d039b6",
+      "frozen": "9ec24e83ede17bc191b776ed52130e2d1ca742643e00b0dc4dd1651922d039b6"
+    },
+    "exile/hf/residents.js": {
+      "base": "4026bd1afb8cfde4127584a7db3105e30dfdcc252472e34b128defa9089e50ef",
+      "frozen": "4026bd1afb8cfde4127584a7db3105e30dfdcc252472e34b128defa9089e50ef"
+    },
+    "exile/hf/roles.js": {
+      "base": "0a988df28082034fee9f25282f1e9eb92dd762334d4f232982feeb32c79f4e57",
+      "frozen": "0a988df28082034fee9f25282f1e9eb92dd762334d4f232982feeb32c79f4e57"
+    },
+    "exile/hf/traveller-cast.js": {
+      "base": "741f8c7308d3c7d074d6c740a88edf10c702e1f6f020355c25a14ff770692332",
+      "frozen": "9bdb849cb2930810c18fbc834f59ed4f56b862f474a7423e971ed6b76f293c8b"
+    },
+    "exile/hf/traveller-clock.js": {
+      "base": "ee6fe64803f6063773f7472bdb30aec324876cf23617c5d67a7aaa00cedff617",
+      "frozen": "7003f963f820e9f3ed8af6a3ada3573529aae6199082a1283e5c85d3332bb638"
+    },
+    "exile/hf/travellers.js": {
+      "base": "ad9acfee6bdd41a5097c48b71e25e6a2e61ce58837b1f76edabb65f63a4c39b1",
+      "frozen": "ba9cd650ffd2eb2046f62a282fee72cddf4a4939dbf4ca1aaa0c403e50f9c504"
+    },
+    "kit/curve.js": {
+      "base": "bfc233cad1b21139b6bc6a90958521434aae2d2c781d65930e999bd11e2cc5c1",
+      "frozen": "bfc233cad1b21139b6bc6a90958521434aae2d2c781d65930e999bd11e2cc5c1"
+    },
+    "kit/econ.js": {
+      "base": "6ccf8bfdcd42ca070ef06689302d7eed9744f7fa9ac7b7d08d87b8ecb2f68ffe",
+      "frozen": "6ccf8bfdcd42ca070ef06689302d7eed9744f7fa9ac7b7d08d87b8ecb2f68ffe"
+    },
+    "kit/seed.js": {
+      "base": "3844ebd2cd6a5165f0cce62bad38cd8d9b2fb3e61903ac1c731fd8fd15e7c20a",
+      "frozen": "3844ebd2cd6a5165f0cce62bad38cd8d9b2fb3e61903ac1c731fd8fd15e7c20a"
+    }
+  }
+}

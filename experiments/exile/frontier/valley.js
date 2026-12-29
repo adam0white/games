@@ -52,11 +52,16 @@ export const SITES_LIST=Object.values(PLACES);
 export function placeNote(w,p,place){
   if(place.id==='keep'){
     if(gone(w,'varric')||p.story.generation>1)return 'The old court overlooks the floodplain.';
-    if(p.story.endings.crown==='reign')return 'You took the watch oath on these steps. The valley can recall you.';
+    if(p.story.endings.crown==='reign'){
+      const {support=2,post}=p.story.council||{};
+      const next=post?'Your adviser serves while you have support.':support===4?
+        'Choose an adviser at home.':'Win all four votes to appoint an adviser.';
+      return 'You took the watch oath here. Assembly support '+support+'/4. '+next;
+    }
     if(p.story.endings.crown==='assembly')return 'Thirteen speakers hear complaints at the keep each week.';
   }
   if(place.id==='crossing'&&w.built.bridge)return 'The bridge is open to riders and walkers.';
-  if(place.id==='camp'&&p.story.opening)return w.built.house?'Market stall and longhouse. Store supplies indoors.':'Trade, craft and build at camp.';
+  if(place.id==='camp'&&p.story.opening)return w.built.house?'Trade at the stall. Cook or rest in the longhouse.':'Trade, craft and build at camp.';
   return place.description;
 }
 export function nearestSite(pos) {
@@ -251,6 +256,11 @@ export function innDoor(p){
   const front=dx*s+dz*c+1.18;
   return front>=0&&front<=2.3&&Math.abs(dx*c-dz*s)<=1.5?step:null;
 }
+const pegs=Object.freeze({});
+export function scaffoldAt(w,b){
+  if(w.lived!==1||!b.build)return;
+  return w.sites?.[b.build]?.done||(Object.values(w.players).some(p=>p.work?.build===b.build)?pegs:null);
+}
 export function present(w,b){return !b.build||b.kind==='bridge'||w.built[b.build]>0}
 export function inFootprint(x,z,b,margin=.38){
   const dx=x-b.x,dz=z-b.z;
@@ -345,7 +355,7 @@ export function blocked(w,x,z,r=.35){
   if(!Number.isFinite(x)||!Number.isFinite(z)||Math.max(Math.abs(x),Math.abs(z))>LIMIT-r)return true;
   if(needleBlocked(x,z,r)||jayBlocked(x,z,r))return true;
   if(w.treaty?.outcome)for(const b of geography(w.seed).keys[w.treaty.outcome])if(inFootprint(x,z,b,r))return true;
-  for(const b of structures(x,z,13))if(present(w,b)&&inFootprint(x,z,b,r))return true;
+  for(const b of structures(x,z,13))if((present(w,b)||w.lived===1&&w.sites?.[b.build])&&inFootprint(x,z,b,r))return true;
   for(const n of geography(w.seed).near(x,z,r+1.3)){
     if((w.regrow[n.key]??0)>w.tick)continue;
     const radius=n.kind==='wood'?.24:n.kind==='stone'||n.kind==='iron'?.58:0;

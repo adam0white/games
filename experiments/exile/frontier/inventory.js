@@ -1,5 +1,6 @@
 import { button, esc, icon } from './icons.js';
 import { canFeedHorse, warmMeal } from './life.js';
+import { linings } from './story/coat-work.js';
 import { itemIcon } from './goods-art.js';
 import { GOODS, goods, formatGoods } from './progress.js';
 import { provision, goodsIn } from './provisions.js';
@@ -9,7 +10,7 @@ import { averagePaid } from './paid-price.js';
 
 const purpose={
   wood:'Build, repair and make tools.',stone:'Build foundations or mend gear.',
-  iron:'Make weapons and armour at a forge.',fish:'Cook with barley and yarrow for two stews.',
+  iron:'Make weapons and armour at a forge.',fish:'Cook with barley and yarrow for two fish stews.',
   rope:'Rig a boat or free a stranded wagon.',wool:'Weave rope or sew a coat.',
   arrow:'Use a bow to fire arrows.',coal:'Fuel the forge and distil yarrow.',
   glass:'Forge a sabre or fit an expedition orb.',
@@ -98,7 +99,9 @@ export function packPage({w,p,panel,settings,room,practice}){
   }).join('');
   const scope=paid?'<p class="small">Household average · Recorded purchases</p>':'';
   const stew=!practice&&category!=='work'?stewButton(w,p):'';
+  const lining=practice?'':linings(w,p).map(q=>button('act','<span>'+esc(q.label)+'<small>'+esc(q.detail)+'</small></span>',
+    {value:JSON.stringify(q.action),icon:'craft',css:'warmMeal'})).join('');
   return head+'<div class="packLayout"><div class="supplies '+(paid?'list':mode)+'" role="group" aria-label="Supplies"'+
-    (practice?'':' data-pane="stock-'+category+'-'+mode+'" tabindex="0"')+'>'+stew+scope+tiles+lesson+
+    (practice?'':' data-pane="stock-'+category+'-'+mode+'" tabindex="0"')+'>'+stew+lining+scope+tiles+lesson+
     '</div>'+detail(w,p,current,practice,paid)+'</div>';
 }

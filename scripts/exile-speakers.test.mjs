@@ -9,14 +9,17 @@ import { canInvite } from '../experiments/exile/frontier/story/table.js';
 import { personal, favour } from '../experiments/exile/frontier/story/friends.js';
 import { conversation } from '../experiments/exile/frontier/story/treaty.js';
 
-test('an unknown speaker changes no seat or resident and a valid conversation still commits', () => {
-  const w = openValley({ seed: 8314, difficulty: 'road' });
+for (const lived of [false, true]) test('an unknown speaker changes no seat or resident before a valid conversation · ' +
+  (lived ? 'personal practice' : 'earlier party'), () => {
+  const w = openValley({ seed: 8314, difficulty: 'road', lived });
   for (let i = 1; i <= MAX_PARTY; i++) addPlayer(w, 'p' + i);
   prime(w);
   const p = w.players.p1;
   const grain = p.bag.grain;
   const choice = conversation(w, p, 'mara', context(w, p), 'opening').choices.find(q => q.key === 'grain').id;
-  const before = JSON.stringify(snapshot(w));
+  const initial = snapshot(w);
+  assert.equal(Object.hasOwn(initial, 'travellers'), lived);
+  const before = JSON.stringify(initial);
   for (const npc of ['__proto__', 'missing-post', false, 1]) {
     for (const action of [{kind: 'choice', choice}, {kind: 'help'}, {kind: 'contract', action: 'read'}, {kind: 'contract', action: 'release'}]) {
       const result = command(w, 'p1', {...action, npc});

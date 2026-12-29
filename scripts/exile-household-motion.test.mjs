@@ -22,7 +22,7 @@ function client(t) {
 
 async function ready(session, queue) {
   assert.deepEqual(queue.map(q => q.type), ['ready']);
-  session.worker.onmessage({ data: { id: queue.shift().id, ready: true, householdReplay: 2 } });
+  session.worker.onmessage({ data: { id: queue.shift().id, ready: true, householdReplay: 3 } });
   await new Promise(resolve => setImmediate(resolve));
 }
 

@@ -107,8 +107,9 @@ function common(r) {
 const toggle = ['0', '1'];
 const options = {
   talkFrame: ['close', 'medium'], learning: ['tree', 'list'], camera: ['follow', 'high', 'eyes'], look: ['river', 'north', 'ember'],
-  mapScale: ['follow', 'high', 'eyes'], quality: ['auto', 'full', 'light', 'high'], packView: ['icons', 'list', 'paid'], motion: ['full', 'reduced'], scale: ['1', '1.18'], touch: ['auto', 'on', 'off'],
+  display: ['auto', 'map'], mapScale: ['follow', 'high', 'eyes'], quality: ['auto', 'full', 'light', 'high'], packView: ['icons', 'list', 'paid'], motion: ['full', 'reduced'], scale: ['1', '1.18'], touch: ['auto', 'on', 'off'],
   sound: toggle, stereo: toggle, music: toggle, gain: ['.65', '1', '1.55'], invert: toggle, follow: toggle, hints: toggle, warnings: toggle,
+  keyboardRun: ['hold', 'toggle'],
 };
 const convoyOptions = { ...options, camera: ['follow', 'mouse', 'fixed'], look: ['a', 'b', 'c', 'd'] };
 const allowed = (values, value) => values.includes(value) ? value : '';

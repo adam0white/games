@@ -28,18 +28,26 @@ try{
     await page.evaluate(scale=>document.documentElement.style.setProperty('--text',scale),scale);
     await page.waitForTimeout(360);
     const report=await page.evaluate(async npc=>{
-      const {bearing}=await import('/exile/frontier/valley.js');
+      const {bearing,floorAt}=await import('/exile/frontier/valley.js');
       const {residentSpot}=await import('/exile/frontier/economy.js');
-      const {control,p,w}=__exile;
+      const {control,p,w,view}=__exile;
       const road=npc!=='mara',heading=bearing(p,residentSpot(w,npc)),blocked=[],visible=[];
       const box=id=>document.getElementById(id).getBoundingClientRect();
-      function read(){
+      function read(facing=false){
         const areas=['objective','location','status','quick','instrument','actions','touchButtons','stick'].map(box);
         if(!road)areas.push(box('compass'));
         for(const label of document.querySelectorAll('#pinOverlay .person'))areas.push(label.getBoundingClientRect());
         const pin=document.querySelector(road?'#compass .roadArrow':'#pinOverlay .quest');
-        if(road&&(!pin||document.querySelector('#pinOverlay .waypoint,#compass b')))
+        if(road&&(document.querySelectorAll('#compass .roadArrow').length!==1||document.querySelector('#pinOverlay .waypoint,#compass b')))
           throw Error('The open road needs one arrow and no projected target.');
+        if(facing&&!road){
+          // A marker that only fits when turning away leaves the contact
+          // unmarked on arrival. Check the projection while facing Mara.
+          const q=residentSpot(w,npc),head=view.project(q.x,floorAt(w,q.x,q.z)+1.83,q.z);
+          const r=pin?.getBoundingClientRect();
+          if(!r||r.width<10||r.height<10||Math.abs((r.left+r.right)/2-head.x)>2||r.bottom>head.y)
+            throw Error('Face Mara to see her marker above her head.');
+        }
         if(!pin)return;
         const {left,right,top,bottom}=pin.getBoundingClientRect();
         if(left<0||right>innerWidth||top<0||bottom>innerHeight||
@@ -51,7 +59,7 @@ try{
       for(const offset of [.75,.62,.52,.34,.23,.14,0,-.12,-.2,-.24,-.32,-.47,-.62,-.7,-.75,...(road?[2.5,-2.5]:[])]){
         control.align(heading+offset);
         await new Promise(resolve=>setTimeout(resolve,145));
-        read();
+        read(offset===0);
       }
       const span=document.querySelector('#objective .range');
       return {blocked,visible,goal:document.querySelector('#objective').innerText,rangeLines:span?.getClientRects().length};

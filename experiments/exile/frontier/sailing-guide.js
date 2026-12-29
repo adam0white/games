@@ -1,7 +1,7 @@
 // Bearings shown on screen always use true north. A route is advice. The
 // helmsman still has to steer and allow for the moving tide.
 import { ISLANDS, seaAt, canSail, tideLevel } from './tidewater.js';
-import { seaGoal, seaLife, seaRecord } from './story/straits.js';
+import { sailingLead, seaLife, seaRecord } from './story/straits.js';
 import { courseFor, dockAt, withinLine, windAt } from './navigation.js';
 import { coastClerk, wakeAt } from './attendance.js';
 import { unavailable } from './absence.js';
@@ -15,7 +15,7 @@ export function seaName(p){
   return p.aboard?withinLine(p)?.name||'The Straits':seaAt(p.x,p.z)?.name||'The shore';
 }
 export function seaObjective(w,p){
-  const entry=seaGoal(w,p),to=courseFor(w,p);
+  const entry=sailingLead(w,p),to=courseFor(w,p);
   const here=seaAt(p.x,p.z);
   let point,site,text,title;
   if(p.aboard){
@@ -31,7 +31,8 @@ export function seaObjective(w,p){
     // hearing in reach even when the chart chose the other landing.
     // An heir seeking the bowl receipts still needs the named island.
     const hearing=clerk&&coastClerk(entry.site)&&!p.straits?.ending&&p.straits?.marks.length===5;
-    const need=p.cargo?.to===here.id||entry.done||visited&&!hearing&&entry.site!==here.id;
+    const leave=entry.course&&to.id!==here.id;
+    const need=leave||p.cargo?.to===here.id||entry.done||visited&&!hearing&&entry.site!==here.id;
     point=need?here.dock:here.goal;site=need?to.id:here.id;
     title=need?p.cargo?.to===here.id?'Freight due':'Back to the pier':entry.title;
     text=need?p.cargo?.to===here.id?'Deliver your cargo at the pier':dockAt(p)?'Choose a boat or take a crate':'Sail for '+to.name:

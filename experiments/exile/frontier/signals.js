@@ -19,7 +19,7 @@ export const steps = [
 ];
 export const rideStages = Object.freeze(['start','met','mounted','arrived','traded','direct','shortcut','finished','retry','left','failed','skip','offRoad',
   'view-pause','view-journal','view-map','view-pack','view-market','view-prices','view-outlook','view-skills']);
-export const BUILD = '2.1.1';
+export const BUILD = '2.2.0';
 export const rendererName = view => view?.atlas ? 'map' : view?.engine === 'unity' ? 'unity' : 'three';
 const fixed = (keys,value) => keys.includes(value) ? value : null;
 export const screenKey = name => fixed(screenNames,name);
@@ -59,16 +59,16 @@ export function playSignals(kit){
       sent.clear();
     },
     end(){visible=null;sent.clear();},
-    picture(view){
+    picture(view,chosenMap=false){
       if(!visible)return;
       const next=rendererName(view);
       if(display!==next){
         if(next==='unity')this.mark('unityReady');
-        if(display&&next==='map')this.mark('mapFallback');
+        if(display&&next==='map'&&!chosenMap)this.mark('mapFallback');
         display=next;
       }
       // Never record an engine error, file path, adapter or browser string.
-      if(!unavailable&&view?.unity?.reason){
+      if(!unavailable&&(view?.unity?.reason||view?.unityUnavailable)){
         unavailable=true;this.mark('unityUnavailable');
       }
     },

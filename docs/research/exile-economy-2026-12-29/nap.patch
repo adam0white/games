@@ -1,0 +1,10 @@
+diff --git a/experiments/exile/hf/people-roads.js b/experiments/exile/hf/people-roads.js
+index e8e4bda29b8c175f934b8d48da7b2b7dc3d06370..1c66182cb75a76cb4acec6177161be0467f36073 100644
+--- a/experiments/exile/hf/people-roads.js
++++ b/experiments/exile/hf/people-roads.js
+@@ -173,0 +174,2 @@
++    if (h.live && r.unavailable && !r.deceased && !t)
++      add('nap', 4 * HOUR, { sleep: .56, rest: .28 });
+@@ -285,0 +288,2 @@
++  if (r.unavailable && a.action === 'nap') return h.live && !c.trip && !r.deceased &&
++    freeFor(w, person, c, at, a.duration);

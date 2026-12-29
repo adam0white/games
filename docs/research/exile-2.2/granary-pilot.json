@@ -1,0 +1,88 @@
+{
+  "cancel": {
+    "trace": "ce7ec088921a26af78dc14acdcf4e671537de9fa707a7aaf33593096fc5bcb24",
+    "seed": 20261229,
+    "firstDeposit": null,
+    "firstLoss": 105,
+    "atDawn": [
+      {
+        "dawn": 97,
+        "alive": 27,
+        "standing": 22,
+        "owners": 5
+      },
+      {
+        "dawn": 113,
+        "alive": 19,
+        "standing": 16,
+        "owners": 0
+      },
+      {
+        "dawn": 129,
+        "alive": 18,
+        "standing": 16,
+        "owners": 0
+      }
+    ],
+    "granary": {
+      "rank": 0,
+      "grain": 0,
+      "sent": 0
+    },
+    "kitchens": {
+      "stock": 4,
+      "served": 305,
+      "short": 128,
+      "fromStalls": 309,
+      "fromGranary": 0,
+      "gifts": 0
+    },
+    "shortDates": 36,
+    "missedBreakfasts": 322,
+    "deliveries": 329,
+    "finalYearDeliveries": 0
+  },
+  "built": {
+    "trace": "7d53dad9d959055145758f15e052dfc161749c14df00d964804df6b5b3aea2a9",
+    "seed": 20261229,
+    "firstDeposit": 25,
+    "firstLoss": null,
+    "atDawn": [
+      {
+        "dawn": 97,
+        "alive": 27,
+        "standing": 27,
+        "owners": 6
+      },
+      {
+        "dawn": 113,
+        "alive": 27,
+        "standing": 27,
+        "owners": 6
+      },
+      {
+        "dawn": 129,
+        "alive": 27,
+        "standing": 22,
+        "owners": 3
+      }
+    ],
+    "granary": {
+      "rank": 1,
+      "grain": 16,
+      "sent": 188
+    },
+    "kitchens": {
+      "stock": 6,
+      "served": 430,
+      "short": 128,
+      "fromStalls": 248,
+      "fromGranary": 188,
+      "gifts": 0
+    },
+    "shortDates": 18,
+    "missedBreakfasts": 308,
+    "deliveries": 346,
+    "finalYearDeliveries": 24
+  }
+}

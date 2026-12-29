@@ -74,8 +74,10 @@ export function collar(g,p,j){
   });
 }
 
-export function pouch(g,p,w){
-  const x=.166*w;
+export const wearsApron=p=>p.role==='smith'||p.role==='miller'||p.role==='healer'||p.role==='boatwright';
+
+export function pouch(g){
+  const x=.146;
   const leatherEdge=tint(leather,.617);
   // A flap folds over the mouth of the purse. The two lower rings
   // turn in at the side seams. Keep the brass fastener on the flap.

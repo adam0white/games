@@ -1,6 +1,6 @@
 // Keep shared accomplishments and the last three years of public observations.
 // Never store a character name, player ID or a private choice here.
-import { TECH, WORKS } from './progress.js';
+import { inventions, WORKS } from './progress.js';
 
 export function recordChange(w,id,rank=0){
   (w.annals??=[]).push([w.day,id,rank]);
@@ -8,6 +8,7 @@ export function recordChange(w,id,rank=0){
 
 export function validAnnals(w){
   if(w.annals===undefined)return true;
+  const TECH=inventions(w);
   if(!Array.isArray(w.annals)||w.annals.length>Object.keys(TECH).length+3*Object.keys(WORKS).length)return false;
   const seen=new Map();
   let last=0;
@@ -27,7 +28,7 @@ export function validAnnals(w){
 
 export function milestones(w){
   return (w.annals||[]).map(([day,id,rank])=>{
-    const {name,text}=(rank?WORKS:TECH)[id];
+    const {name,text}=(rank?WORKS:inventions(w))[id];
     const title=rank?rank>1?name+' reached rank '+rank:name+' built':name+' learned';
     return {day,title,text,id,rank};
   }).reverse();

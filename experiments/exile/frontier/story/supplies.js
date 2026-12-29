@@ -1,0 +1,80 @@
+export const supplies = {
+  commons: {
+    left: ['grain', 'Bake for the late shift', 'The miller keeps the oven hot. A night worker takes the last loaf home for her children.'],
+    right: ['fish', 'Feed the crew at the dock', 'The boat hands eat at the dock. Nobody has to walk home hungry.'],
+    both: 'The boat hands eat at the dock and take warm bread home. One worker saves a heel for the dog.',
+    late: 'The oven closes before the night shift arrives. The workers divide one loaf among themselves.',
+  },
+  seed: {
+    left: ['grain', 'Reseed the low farms', 'The low farms have barley to sow. Their crop will ripen together.'],
+    right: ['wood', 'Shelter the surviving seed', 'A farmer covers the surviving seed with timber. It stays dry for a later sowing.'],
+    both: 'The low farms sow barley and shelter the surviving seed. The farmers have seed left for a later planting.',
+    late: 'Nobody makes the swap. The low farms plant a single crop this year.',
+  },
+  scales: {
+    left: ['stone', 'Check the small scale', 'The smith checks stone weights on the large scale and tests the small one. The next customer gets a full measure.'],
+    right: ['grain', 'Cover the missing flour', 'The miller grinds barley for the shorted customers. The small scale still needs checking.'],
+    both: 'The smith checks the small scale while the miller grinds barley for the shorted customers. A carter takes home the flour she paid for.',
+    late: 'The small scale stays in use. Carters keep paying for flour they do not receive.',
+  },
+  ferries: {
+    left: ['wood', 'Post the freight fares', 'The boat hands post the freight fares on timber at the landing. The merchant reads the price to his bale.'],
+    right: ['fish', 'Feed the boat crew', 'The boat hands eat at the landing while the fare is argued. They can stay to settle it.'],
+    both: 'The boat hands eat and post the freight fares. The merchant pays for the bale and keeps its coat dry.',
+    late: 'The argument holds up the boat. The crew loses a day of paid freight.',
+  },
+  spans: {
+    left: ['stone', 'Mark the road with stone', 'The road crew sinks the stones deep along the safe route. A driver can follow them, and a cook would need a shovel to take one home.'],
+    right: ['wood', 'Post the dangerous bend', 'The road crew drives timber posts deep beside the ditch. Drivers see the turn, and the posts make poor kitchen steps.'],
+    both: 'Sunken stones mark the road and timber posts stand at the bend. A driver passes the ditch without having to guess where the road goes.',
+    late: 'The ditch stays unmarked. Another driver breaks a wheel there.',
+  },
+  reeds: {
+    left: ['fish', 'Feed the new plots', 'A mother on the dry plots has fish to cook tonight. Her garden needs more time.'],
+    right: ['grain', 'Sow the dry ground', 'Families sow barley above the flood line. Their gardens still cannot feed them tonight.'],
+    both: 'Families sow barley above the flood line and cook fish for supper. A child plants a few grains beside the door.',
+    late: 'The new gardens are still bare. The first harvest must feed the new households.',
+  },
+  assembly: {
+    left: ['wood', 'Make room on a bench', 'A carpenter fits a timber bench in the hearing room. The new family sits among the speakers.'],
+    right: ['grain', 'Feed the waiting families', 'The miller makes a meal for the hearing. The new family stays through the long session.'],
+    both: 'The new family sits on the fitted bench and eats at the hearing. Its speaker is still there when the last complaint is called.',
+    late: 'The family waits outside through the hearing. Its complaint goes unheard today.',
+  },
+  compact: {
+    left: ['wood', 'Supply the missing roof', 'The roofers can return to the waiting family. The expensive boots remain unexplained.'],
+    right: ['grain', 'Feed the inquiry crew', 'The people checking the payments eat at their work. A receipt leads them to the missing timber.'],
+    both: 'The roofers return to the waiting family while the inquiry follows the payments. The boots go back.',
+    late: 'The payment remains unexplained. The family puts up a canvas roof.',
+  },
+  reign: {
+    left: ['fish', 'Relieve the dock hands', 'The relief workers eat before taking over at the dock. The hands leave their posts to vote.'],
+    right: ['wood', 'Carry the ballots', 'A carpenter fits a timber ballot box for the dock. The hands vote without leaving their posts.'],
+    both: 'Relief workers take over at the dock and a ballot box reaches the hands on duty. The vote includes the people who could not leave.',
+    late: 'The dock hands miss the vote. The valley must hold it again.',
+  },
+  winter: {
+    left: ['wood', 'Reach from the bank', 'A rescuer extends timber from the bank. The skaters grip it and pull themselves ashore.'],
+    right: ['rope', 'Throw a rescue line', 'A rescuer throws a line from the bank. The skaters hold on while the people ashore pull.'],
+    both: 'The skaters reach the timber and the rescuers pull the dog in with the rope. It shakes water over everyone.',
+    late: 'The rescuers cannot reach the skaters in time. They find their own way home, cold and wet.',
+  },
+  roofs: {
+    left: ['stone', 'Fit the tiles', 'A roofer grinds the tile edges against stone until they fit. The next shower stays outside.'],
+    right: ['wood', 'Cover the gaps', 'A roofer lays timber over the widest gaps. The hall stays dry there until the tiles can be fitted.'],
+    both: 'The roofer fits tiles and covers the remaining gaps with timber. The people in the hall keep their wool dry through the shower.',
+    late: 'Rain gets through the gaps. The hall smells of wet wool for a month.',
+  },
+  fair: {
+    left: ['grain', 'Lead the geese away', 'A carter scatters barley away from the stalls. The auctioneer can be heard again.'],
+    right: ['wood', 'Raise the auctioneer', 'The auctioneer stands on timber above the crowd. Buyers can see whose mouth is moving.'],
+    both: 'The geese follow the barley away and the auctioneer stands above the crowd. One goose still manages to sell twice.',
+    late: 'The geese drown out the bids. Carters leave with loads unsold.',
+  },
+  wash: {
+    left: ['wood', 'Catch the drifting shirts', 'The boat hands use timber poles to draw shirts to the bank. Their owners sort the wet pile.'],
+    right: ['rope', 'Hang a drying line', 'A carter stretches rope along the bank. Recovered shirts have somewhere to dry.'],
+    both: 'The boat hands draw the shirts ashore and hang them on the line. A child finds her father’s shirt by its missing sleeve.',
+    late: 'The washing drifts downstream. Families search the banks for their shirts.',
+  },
+};

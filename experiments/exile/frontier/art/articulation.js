@@ -35,9 +35,9 @@ function phrasing(line,p,v){
   const rand=random(p.seed+'/'+line);
   const keys=[],accents=[];
   let time=0,next=0;
-  function key(duration,open=0,lip=0,seal=0,bite=0){
+  function key(duration,open=0,lip=0,seal=0,bite=0,tongue=0){
     time+=duration*v.pace;
-    keys.push({time,open,lip,seal,bite});
+    keys.push({time,open,lip,seal,bite,tongue});
   }
   key(0);
   key(.065+.037*rand());
@@ -73,11 +73,18 @@ function phrasing(line,p,v){
         }
         key((strong?.101:.074)*pace,open*.962,lip);
         if(glide)key(.081*pace,open*.58,unit==='ou'?.98:-.83);
-      }else key(.064*pace,.213,-.108);
+      }else if(unit.includes('th')){
+        key(.058*pace,.235,-.23,0,0,1);
+        key(.057*pace,.26,-.22,0,0,1);
+      }else key(.064*pace,.213,-.108,0,0,/[lntd]/.test(unit)?.45:0);
     }
     key(.043*pace,/^[bmp]/.test(units.at(-1))?0:.136);
   }
   key(.104);
+  return score(keys,accents);
+}
+
+function score(keys,accents){
   // A nod can accompany each stressed vowel. A reach needs a longer
   // preparation and return. Leave brief replies to the face alone.
   const gestures=[];
@@ -102,27 +109,94 @@ function after(keys,time){
   return lo;
 }
 
+// Optional, authored ARPABET targets. Times are visible centres in seconds
+// on the clip clock. Use 'sil' on both sides of a breath. These are pose
+// targets, not letters or loudness. An unvoiced /p/ must still close the lips.
+const targets=new Map();
+for(const [phones,open,lip=0,seal=0,bite=0,tongue=0] of [
+  ['sil',0],['M B P',0,0,1],['F V',.13,-.44,0,1],
+  ['TH DH',.25,-.23,0,0,1],['T D N L',.28,-.19,0,0,.45],['K G HH',.28,-.19],['S Z',.17,-.58],
+  ['SH CH JH ZH',.25,.48],['Y',.32,-.41],['R',.32,.34],['W',.27,.94],
+  ['IY',.49,-.91],['IH EH EY',.65,-.62],['AE',.86,-.54],
+  ['AA',.98,-.16],['AH',.67,-.13],['ER',.54,.24],
+  ['AO',.78,.78],['OW',.68,.9],['UW UH',.39,.97],
+])for(const phone of phones.split(' '))targets.set(phone,{open,lip,seal,bite,tongue});
+
+function recorded(track){
+  const {duration,cues}=track;
+  if(!Number.isFinite(duration)||duration<=0||!Array.isArray(cues)||!cues.length)return;
+  const quiet=targets.get('sil');
+  const keys=[{time:0,...quiet}],accents=[];
+  let last=0;
+  for(let i=0;i<cues.length;i++){
+    if(!Array.isArray(cues[i]))return;
+    const [time,phone,stress=0]=cues[i],pose=targets.get(phone);
+    if(!pose||!Number.isFinite(time)||!(time>last&&time<duration)||
+       !Number.isFinite(stress)||stress<0||stress>1)return;
+    if(stress)accents.push({time,strength:stress});
+    const next=cues[i+1]?.[0]??duration;
+    if(!Number.isFinite(next)||next<=time)return;
+    // Bound anticipation and release independently. A 70 ms bilabial
+    // plateau is legible even at 15 Hz. Never shorten the next contact.
+    const dwell=pose.seal?.035:pose.bite?.029:pose.tongue===1?.023:pose===quiet?0:.012;
+    const lead=Math.min(dwell,(time-last)*.34);
+    const tail=Math.min(dwell,(next-time)*.34);
+    if(time-last>.26&&pose!==quiet&&keys.at(-1).open===0&&keys.at(-1).seal===0)
+      keys.push({time:time-.14,...quiet});
+    keys.push({time:time-lead,...pose});
+    if(tail)keys.push({time:time+tail,...pose});
+    if(next-time>.26&&pose!==quiet&&(i+1===cues.length||cues[i+1]?.[1]==='sil'))
+      keys.push({time:time+.15,...quiet});
+    last=time;
+  }
+  keys.push({time:duration,...quiet});
+  return score(keys,accents);
+}
+
+// Sample the three keys at t-40 ms, t and t+40 ms on the dialogue
+// clock. An 8 ms bias toward the previous vowel lets the mandible
+// follow the lip margins. Never move a held closure or a contact.
+function jawTravel(previous,current,next){
+  const {open,seal,bite}=current;
+  if(!open||seal||bite)return open;
+  const before=previous?.open??open,after=next?.open??open;
+  const carry=.26*(before-open)+.06*(after-open);
+  return open+Math.min(1,open/.24)*carry;
+}
+function sample(keys,t,force,out){
+  const right=after(keys,t);
+  if(!right||right===keys.length){
+    out.open=out.lip=out.seal=out.bite=out.tongue=0;
+    return false;
+  }
+  const u=keys[right-1],w=keys[right],f=ease((t-u.time)/(w.time-u.time));
+  out.seal=lerp(u.seal,w.seal,f);
+  out.bite=lerp(u.bite,w.bite,f);
+  out.tongue=lerp(u.tongue,w.tongue,f);
+  out.open=force*lerp(u.open,w.open,f);
+  out.lip=lerp(u.lip,w.lip,f);
+  return true;
+}
+
 export function delivery(a,state){
   const {p}=a,v=a.voice??=voice(p);
-  const {time=0,start=0,line}=state.utterance??state;
-  if(line!==v.line){
+  const {time=0,start=0,line,track}=state.utterance??state;
+  if(line!==v.line||track!==v.track){
     v.release=v.gesture||0;
     v.line=line;
-    v.phrase=typeof line==='string'?phrasing(line,p,v):null;
+    v.track=track;
+    v.phrase=typeof line==='string'?(track&&recorded(track))||phrasing(line,p,v):null;
   }
-  v.open=v.lip=v.seal=v.bite=v.accent=v.nod=v.gesture=v.blink=v.x=v.y=v.turn=0;
+  v.jaw=v.tongue=v.open=v.lip=v.seal=v.bite=v.accent=v.nod=v.gesture=v.blink=v.x=v.y=v.turn=0;
   v.active=false;
   if(state.reduced)return v;
   if(v.phrase){
     const {keys,accents,gestures}=v.phrase,t=time-start;
-    const right=after(keys,t);
-    if(right&&right<keys.length){
-      const u=keys[right-1],w=keys[right],f=ease((t-u.time)/(w.time-u.time));
+    if(sample(keys,t,v.force,v)){
       v.active=true;
-      v.seal=lerp(u.seal,w.seal,f);
-      v.bite=lerp(u.bite,w.bite,f);
-      v.open=v.force*lerp(u.open,w.open,f);
-      v.lip=lerp(u.lip,w.lip,f);
+      sample(keys,t-.04,v.force,v.before??={});
+      sample(keys,t+.04,v.force,v.after??={});
+      v.jaw=jawTravel(v.before,v,v.after);
     }
     const beat=accents[after(accents,t+.237)-1];
     if(beat){

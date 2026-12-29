@@ -63,13 +63,13 @@ export function earlyVisit(s, c, npc) {
 export function opening() {
   return mission('opening', 'rope', 'mara', 'Seven sacks',
     'Ask Mara by the fire what to keep from the wreck.',
-    'Your brother Varric says you killed your father, the king. I saved my cart, seven sacks of barley and a case with your father’s seal. Pick one. The guild takes the rest.',
+    'I’m sorry. Your brother Varric says you killed your father, the king. I got three things out of the flood. My cart, seven sacks of barley, and a case with the king’s seal. Pick one of the three. The guild takes the rest.',
     [
-      option('grain', 'Claim all seven sacks', 'Keep 4 barley to eat, sow or sell. Leave 3 for the camp stall.',
+      option('grain', 'Split the seven sacks', 'Keep 4 barley to eat, sow or sell. Give 3 to the camp stall. The guild takes the cart and case.',
         'The guild takes the wheels and the case. You spread the barley on the cart bed. Mara turns it by hand until it dries.', { reward: { grain: 4 }, xp: 8 }),
-      option('cart', 'Save Mara’s cart', 'Get 3 crowns and 2 timber. Free cart to camp from any town.',
+      option('cart', 'Save Mara’s cart', 'Get 3 crowns and 2 timber. Travel free to Greywood Camp from any discovered place. The guild takes the barley and case.',
         'The guild takes the load. You fix the broken wheel. Mara taps the seat beside her. “Going home? That’s yours.”', { reward: { coin: 3, wood: 2 }, xp: 8 }),
-      option('case', 'Keep the sealed case', 'Take evidence to Safiye at Toll Fort.',
+      option('case', 'Keep the sealed case', 'Take your father’s papers as evidence to Safiye at Toll Fort. The guild takes the cart and barley.',
         'You lay the papers on the cart bed. One line in your father’s hand reads “Open the mill gate. Let the low fields take the water.”', { xp: 8 }),
     ]);
 }
@@ -79,88 +79,97 @@ export function bread(s, c) {
   const credit = s.opening === 'cart', town = settled[c.settlement];
   const story = (...args) => mission('bread', ...args);
   if (!d.measure) return story('measure', 'nell', 'The last sowing',
-    credit ? 'Ask Nell at the mill about a free run on Mara’s cart.' : 'Help Nell divide the barley at the mill.',
+    credit ? 'Ask Nell at the mill how to use the barley. Mara owes you a cart journey.' : 'Help Nell divide the barley between food and seed at the mill.',
     (s.opening === 'grain' ? 'Three sacks for Greywood. That helps. ' : 'Guild took all seven sacks, then. ') +
-    'If I grind the seed, we eat. If I keep it dry, we sow. I’ve counted it six times. Still short.',
+    'We can grind this barley for food or save it to plant. I’ve counted six times and there isn’t enough to do both. How should we manage it?',
     [
-      option('seed', 'Set aside seed', 'Find dry space on Lambing Hill.',
+      option('seed', 'Set aside seed', 'Use barley for seed. Ask Oda for dry storage on Lambing Hill.',
         'Nell ties a red thread around the seed. “Oda has a barn up there. Ask her first.”', { cost: { grain: a } }),
-      option('pot', 'Stretch the flour with fish', 'Take the first pot to the marsh.',
+      option('pot', 'Stretch the flour with fish', 'Add trout to the meal. Ask Ren who needs it most.',
         'Nell picks out the hard grains one by one. “Ren knows which doors won’t open for us.”', { cost: { fish: a } }),
-      option('loan', 'Borrow from the carters', credit ? 'Mara owes you a journey.' : 'Pay later in coin, wood or work.',
+      option('loan', 'Borrow from the carters', credit ? 'Keep 1 barley. Ask Mara to deliver the rest for free.' :
+        `Keep 1 barley now. At camp, pay ${n} crowns or use ${b} timber for delivery. Skip the fee after two trades.`,
         'Nell drops a little sack in your palm. “Mara wants a word before we open the rest.”', { reward: { grain: 1 } }),
     ]);
 
   if (!d.supper) {
+    const stores = c.built.field || c.built.granary;
     if (d.measure === 'seed') return bind(c, story('supper', 'oda', town ? 'The lambs come home' : 'The crowded barn',
-      'Secure a dry loft with Oda. Bring timber or barley.',
+      `Bring Oda ${b} timber for a loft or ${a} barley for bread.` +
+        (stores ? ' You can also store the seed for free.' : ''),
       town ? town.barn + ' I’ve got my lambing pen back. How do we keep the lambs out of the seed?' :
-        'We’ve thirteen families under that roof. You’ll have to put the grain above their heads or give them somewhere else to sleep.',
+        'Thirteen families sleep in my barn. The sacks won’t all fit on the high shelf. Where do I put the seed?',
       [
-        option('loft', 'Raise a loft', town ? 'Leave the pen below it.' : 'Keep the barn for the families.',
+        option('loft', 'Raise a loft', town ? 'Store the seed above the lambing pen.' : 'Store the seed above the families’ sleeping space.',
           town ? 'Oda hoists the last sack. A lamb tugs the rope until a few grains fall.' :
             'Oda tests each plank with her heel. Thirteen blankets fit below it.', { cost: { wood: b } }),
-        option('field', 'Use the settlement stores', 'A field or granary has dry bins.',
+        option('field', 'Use the settlement stores', 'Use a field or granary already built. Receive 2 barley.',
           'Oda puts the sacks under cover. She slips you a little sack of early barley.', {
-            disabled: c.built.field || c.built.granary ? '' : 'Raise a field or granary first.', reward: { grain: 2 } }),
-        option('meal', town ? 'Bake for the shepherds' : 'Bake bread for the barn', 'Less seed. Everyone eats tonight.',
+            disabled: stores ? '' : 'Raise a field or granary first.', reward: { grain: 2 } }),
+        option('meal', town ? 'Bake for the shepherds' : 'Bake bread for the barn',
+          town ? 'Use barley to feed the shepherds tonight. Less remains for seed.' : 'Use barley to feed the families tonight. Less remains for seed.',
           town ? 'With the first sack gone, the rest fit on a shelf. Oda takes a hot loaf to each shepherd.' :
             'Under each blanket Oda tucks a heel of warm bread. Someone starts to sing.', { cost: { grain: a } }),
       ]));
+    const healer = c.built.clinic || c.stats.rescue > 0;
     if (d.measure === 'pot') return story('supper', 'ren', 'One more bowl',
-      'Bring fish or herbs to Ren for the first meal.',
+      `Bring Ren ${b} yarrow for the pot, or 1 trout plus ${a} timber.` +
+        (healer ? ' The healer can deliver meals for free.' : ''),
       'Leave that bowl. There’s a woman under the stairs who won’t eat until everyone else has. What can we keep for her?',
       [
-        option('hot', 'Keep the fire lit for her', 'Give her a hot meal in private.',
+        option('hot', 'Keep the fire lit for her', 'Give her a hot meal away from the crowd.',
           'Ren sets a second chair by the fire. You hear them arguing about boats.', { cost: { wood: a, fish: 1 } }),
-        option('herbs', 'Season a second pot', 'Feed the whole dock.',
+        option('herbs', 'Season a second pot', 'Share a seasoned pot with everyone at the dock.',
           'The woman under the stairs asks for the ladle. Soon she is running the kitchen.', { cost: { herb: b } }),
-        option('clinic', 'Send a round with the healer', 'Use a clinic or a practiced rescue route.',
+        option('clinic', 'Send a round with the healer', 'Use a clinic or a completed rescue to bring meals round.',
           'Ren adds a meal to every stop. He leaves an empty bowl on each sill for tomorrow.', {
-            disabled: c.built.clinic || c.stats.rescue > 0 ? '' : 'Build a clinic or make a rescue.' }),
+            disabled: healer ? '' : 'Build a clinic or make a rescue.' }),
       ]);
+    const backhaul = c.stats.trade >= 2;
     return story('supper', 'mara', 'The freight bill',
-      credit ? 'Call in the journey Mara owes you.' : 'Settle Nell’s freight bill with Mara. Bring wood or coin.',
-      credit ? 'My cart would be in pieces without you. Tell me where to put the grain.' :
-        'The guild wants its fee. I want a wheel. They can’t hear us here, so it’s your pick.',
+      credit ? 'Call in the journey Mara owes you.' :
+        `Settle Nell’s bill with Mara for ${b} timber or ${n} crowns.` +
+        (backhaul ? ' A return load can cover the fee.' : ''),
+      credit ? 'You mended my cart. I owe you a journey, and I can use it to carry Nell’s grain.' :
+        'The guild wants a fee to carry Nell’s grain. You can pay them, mend a wheel for them, or arrange a return load. What suits you?',
       [
-        ...(credit ? [option('owed', 'Ask for the promised lift', 'Send grain to the hill.',
+        ...(credit ? [option('owed', 'Ask for the promised lift', 'Mara carries the grain to the hill without a fee.',
           'Mara drives up the hill herself. She knows which way to lean on the bends.')] : []),
         option('wood', 'Fit a wheel to a grain cart', 'The guild takes the repair as payment.',
           'For the first time since the flood, you hear a loaded cart on the road.', { cost: { wood: b } }),
-        option('paid', 'Pay the freight', 'The guild makes a second run.',
+        option('paid', 'Pay the freight', 'The guild makes a second run. You receive 2 barley.',
           'Mara gives you the receipt. There’s a thumbprint beside each of twelve doors.', { cost: { coin: n }, reward: { grain: 2 } }),
-        option('route', 'Find a return load', 'Use two previous trades to vouch for the route.',
+        option('route', 'Find a return load', 'The guild waives the fee if you have made two trades.',
           'Wool out and barley back. With both loads paid for, the guild crosses off the fee.', {
-            disabled: c.stats.trade >= 2 ? '' : 'Make two trades.' }),
+            disabled: backhaul ? '' : 'Make two trades.' }),
       ]);
   }
 
   if (!d.count) return story('count', 'mara', 'The thirteenth door',
     'Compare the ration list with Mara’s route.',
-    (town ? town.roll + ' But the roll goes by where she slept that night. In a cart.' :
-      'Thirteen families. Twelve doors in the book. That’s my family missing. We live in a cart.') +
-      ' No hearth, no door, no bread.',
+    (town ? town.roll + ' The ration roll counts where each family slept on the night of the flood. Mother slept in our cart, so our family is missing.' :
+      'There are thirteen families on my route and only twelve doors in the ration book. My family is missing because we live in a cart.') +
+      ' The clerk counts hearths, so we get no bread. How can we be counted?',
     [
-      option('names', 'Ask for a new roll', 'Take the list to the scribe. Keep a public record.',
+      option('names', 'Ask for a new roll', 'Ask Safiye to put the families’ names on a public ration roll.',
         'Mara spells her mother’s name twice. “Don’t let them file us under livestock again.”'),
-      option('marks', 'Give each family a token', 'Ask the smith to count mouths without publishing names.',
+      option('marks', 'Give each family a token', 'Ask Tam to make tokens without publishing the families’ names.',
         'Mara works a brass button loose. “There. Make yours about this size.”'),
-      ...(s.endings.river ? [option('boat', 'Use the new crossing rolls', 'The boat crews already count passengers.',
+      ...(s.endings.river ? [option('boat', 'Use the new crossing rolls', 'Ask the boat crews to confirm the number of families.',
         'The crews swear they carried thirteen families. The keep accepts their tally.')] : []),
     ]);
   if (d.count === 'names' && !d.roll) return story('roll', 'sefa', 'Where the road ends',
     'Take Mara’s petition to Safiye at the fort.',
-    'The old form wants a chimney count. If I put down zero, tomorrow some clerk will write “vacant”. What should I put instead?',
+    'The ration form asks for a chimney count. If I write zero for the carters, a clerk may mark their home vacant. What should I write instead?',
     [
       option('wheels', 'Write “two wheels”', 'Give the carters a legal address.',
         'Safiye sprinkles sand on the ink. The next name on the roll belongs to a boat.'),
-      option('pages', 'Give them their own book', 'Buy a travel pass for every household.',
+      option('pages', 'Give them their own book', 'Bind a travel pass book for the families. Receive 3 crowns.',
         'Safiye copies the list for the mill. The carters pay you for the binding.', { cost: { wood: a }, reward: { coin: 3 } }),
     ]);
   if (d.count === 'marks' && !d.roll) return story('roll', 'tam', 'The shape of a meal',
-    'Take wood, stone or iron to Tam for ration tokens.',
-    'A merchant can buy up a purse of brass. I’d mark one edge with the family’s own file. They match it to claim the bread.',
+    `Bring Tam ${b} timber, ${b} stone or ${a} iron for ration tokens.`,
+    'We can give each family a token that matches a mark at the mill. The miller checks the match when they collect bread. Shall we use wood, stone or metal?',
     [
       option('counter', 'Cut pairs of wooden tallies', 'Each half fits one household.',
         'You split thirteen sticks. No two breaks match.', { cost: { wood: b } }),
@@ -173,7 +182,7 @@ export function bread(s, c) {
   const trade = d.count === 'boat' || d.supper === 'route' || d.supper === 'paid' || s.endings.river;
   return story('breadLaw', 'nell', 'The price of flour',
     'Set the mill’s rule for the next harvest.',
-    'Thirteen loaves on this board. A first for us. Now who keeps the key to my mill?',
+    'We’ve made thirteen loaves. Now we need a rule for the mill and the next harvest. What should we promise the families?',
     [
       finish('commons', 'Open the oven to everyone', 'Nell hangs the key by the door. There is bread at every fire.'),
       finish('seed', 'Put seed aside on every farm', 'Nell hands out seed in little twists of paper. Each carries a different name.', {
@@ -189,20 +198,22 @@ export function river(s, c) {
   if (!d.alarm) return story('alarm', 'ivo', 'A silent bell',
     'Ask Ivo how to warn the far bank.',
     (c.built.bridge ? 'The bridge is up. ' : 'The old plank bridge washed out. ') +
-    (d.midnight ? 'Your father struck the bell with a gold ring. I’ve two bare hands. How do we warn the far bank?' :
+    (d.midnight ? 'Your father struck the bell with his ring when the tongue broke. We need a way to warn the far bank before the next flood.' :
       'A boat came loose in the flood and knocked the tongue out of our bell. Next time, how will the far bank know to run?'),
     [
-      option('bell', 'Recast the bell tongue', 'Visit Tam with stone or iron.',
+      option('bell', 'Recast the bell tongue', 'Ask Tam to repair the bell at Cinder Mine.',
         d.midnight ? 'Ivo touches the three dents. “I’ll tell the smith to leave these.”' :
           'Ivo shows you the dent. There are three smaller dents below it, all the width of a ring.'),
-      option('light', 'Set lamps along the bank', 'Work out a signal with Ren in the marsh.',
+      option('light', 'Set lamps along the bank', 'Ask Ren to arrange signal lamps at Reed Marsh.',
         'Ivo puts an empty lamp in your hand. “Ren can make one of these last all winter.”'),
-      option('riders', 'Post runners on the hill', 'Ask Oda which paths stay dry.',
+      option('riders', 'Post runners on the hill', 'Ask Oda to mark a dry route on Lambing Hill.',
         'Ivo marks the waterline on your staff. “Tell Oda it came that high in a minute.”'),
     ]);
   if (!d.warning) {
+    const offcuts = c.built.forge || c.stats.craft >= 2;
     if (d.alarm === 'bell') return story('warning', 'tam', 'A new tongue',
-      'Bring stone or iron to Tam. A forge can do the work.',
+      `Bring Tam ${a} iron or ${b} stone for the bell.` +
+        (offcuts ? ' You can also use offcuts for free.' : ''),
       'One peal for a boat. Two for livestock. Three for high water. I made the old tongue with a chip in it so you could hear it over the wind.',
       [
         option('iron', 'Cast the tongue in iron', 'The bell can carry up the hill.',
@@ -211,10 +222,12 @@ export function river(s, c) {
           'Tam strikes three times for high water. It sounds like a pot dropped down a well.', { cost: { stone: b } }),
         option('forge', 'Shape the offcuts', 'Use the settlement forge or your own experience.',
           'You set a little chip in the edge. Three peals for high water.', {
-            disabled: c.built.forge || c.stats.craft >= 2 ? '' : 'Build a forge or craft twice.' }),
+            disabled: offcuts ? '' : 'Build a forge or craft twice.' }),
       ]);
+    const borrow = c.built.boat || c.stats.fish >= 2;
     if (d.alarm === 'light') return story('warning', 'ren', 'Lamps in the reeds',
-      'Bring fish or wood to Ren for signal lamps.',
+      `Bring Ren ${a} trout or ${b} timber for signal lamps.` +
+        (borrow ? ' You can borrow oil for free.' : ''),
       'One lamp calls a boat. Two mean livestock. Three mean high water. My old teacher lit three once just to see who’d come.',
       [
         option('oil', 'Render oil for three lamps', 'Carry the warning downriver.',
@@ -223,10 +236,12 @@ export function river(s, c) {
           'Ren covers each fire in turn. Three flames mean high water.', { cost: { wood: b } }),
         option('borrow', 'Train the dock hands', 'Borrow lamp oil from a working boat.',
           'The crews share their oil. Their rule is simple. Three lights for high water.', {
-            disabled: c.built.boat || c.stats.fish >= 2 ? '' : 'Build a boat or fish twice.' }),
+            disabled: borrow ? '' : 'Build a boat or fish twice.' }),
       ]);
+    const scout = c.stats.explore >= 5;
     return story('warning', 'oda', 'A path above the water',
-      'Help Oda lay a dry route. Bring grain or stone.',
+      `Bring Oda ${a} barley or ${b} stone for the high path.` +
+        (scout ? ' You can also draw the route from memory.' : ''),
       'One flag calls a boat. Two send the flock down. Three mean high water. How do I get a runner up there in time?',
       [
         option('relay', 'Feed a relay crew', 'The last runner waits on the hill.',
@@ -234,7 +249,7 @@ export function river(s, c) {
         option('path', 'Mark the high path', 'Make it easy to find in the rain.',
           'Oda ties three flags to the last stone. High water.', { cost: { stone: b } }),
         option('scout', 'Use a route you’ve walked', 'Draw it from memory.',
-          'Oda sticks three little flags in your map. High water.', { disabled: c.stats.explore >= 5 ? '' : 'Explore five places.' }),
+          'Oda sticks three little flags in your map. High water.', { disabled: scout ? '' : 'Explore five places.' }),
       ]);
   }
 
@@ -242,10 +257,10 @@ export function river(s, c) {
     'Return to Ivo. Remember the high water signal.',
     'The marker’s under water. We’re practising, but the herders don’t know that. How many signals do I give?',
     [
-      option('one', 'One', 'Call the far bank.', 'One boat arrives at the wrong landing. A dozen people are still waiting.'),
-      option('two', 'Two', 'Call the far bank.', 'Sheep fill the road to the river. The herders want an explanation.'),
-      option('three', 'Three', 'Call the far bank.', 'Everyone climbs. Near the top Ivo stops to catch his breath. “Just like your father did.”', { reward: { coin: 3 }, xp: 14 }),
-      option('guide', 'Check the rule with Ivo', 'Let the boat crew lead the drill.',
+      option('one', 'One', 'Give one signal for high water.', 'One boat arrives at the wrong landing. A dozen people are still waiting.'),
+      option('two', 'Two', 'Give two signals for high water.', 'Sheep fill the road to the river. The herders want an explanation.'),
+      option('three', 'Three', 'Give three signals for high water.', 'Everyone climbs. Near the top Ivo stops to catch his breath. “Just like your father did.”', { reward: { coin: 3 }, xp: 14 }),
+      option('guide', 'Check the rule with Ivo', 'Let the crew lead. They keep the practice fee.',
         '“Three for high water.” Ivo calls the signal. The crew earns the practice fee.', { xp: 8 }),
     ]);
   if ((d.drill === 'one' || d.drill === 'two') && !d.secondDrill) {
@@ -266,13 +281,14 @@ export function river(s, c) {
     town ? town.bank + ' I’ve a dry field above the bend. What should we put there?' :
       'A warning won’t stop a flood. My best field sits high and dry. There’s room for thirteen houses there or a road. Which?',
     [
-      option('plots', town ? 'Mark out a refuge on the hill' : 'Move the homes uphill', 'Leave the river its floodplain.',
+      option('plots', town ? 'Mark out a refuge on the hill' : 'Move the homes uphill',
+        town ? 'Mark out a refuge above the flood.' : 'Mark out house plots above the flood.',
         'Oda drives the first stake herself. “I’ll have to find another winter pasture.”', {
           cost: c.built.house || c.built.levee ? {} : { wood: b } }),
-      option('road', 'Give the crews a high road', 'The ferry needs a dry approach.',
+      option('road', 'Give the crews a high road', 'Reserve the high ground for a dry approach to the ferry.',
         'Oda marks the road with stones. Families below the line still need a way out.', {
           cost: c.built.bridge || c.built.tower ? {} : { stone: b } }),
-      option('lease', 'Lease half the field', 'Keep a strip clear. You owe Oda a trip to the mill.',
+      option('lease', 'Lease half the field', 'Take Oda’s wool to Nell to arrange payment for the lease.',
         'Oda hands you a wool sample. “Get the mill to take this in place of rent.”'),
     ]));
   if (d.land === 'lease' && !d.lease) return story('lease', 'nell', 'Wool for rent',
@@ -285,15 +301,17 @@ export function river(s, c) {
         'The driver pays for wool on the return trip. Your share covers the hire.', {
           disabled: s.endings.bread || c.stats.trade >= 2 ? '' : 'Finish the mill agreement or trade twice.', reward: { coin: 4 } }),
     ]);
+  const watch = c.built.boat || c.stats.rescue;
   if (hard(c) && !d.storm) return story('storm', 'ren', 'A second crest',
-    'Bring herbs or wood to Ren. A boat can make the trip.',
+    `Bring Ren ${a} yarrow or ${b} timber for the crew.` +
+      (watch ? ' You can stand watch instead.' : ''),
     'Last night the river rose again. The ferry crew are off their feet. I can give them a place to sleep if someone else covers the dock.',
     [
       option('beds', 'Set up beds on the dock', 'Give the crew a dry watch.',
         'By dawn everyone has slept a little. Even Ren.', { cost: { wood: b } }),
       option('boat', 'Volunteer for a watch', 'Use a boat or your rescue experience.',
         'The water creeps up to the landing and stops. No signal tonight.', {
-          disabled: c.built.boat || c.stats.rescue ? '' : 'Build a boat or make a rescue.' }),
+          disabled: watch ? '' : 'Build a boat or make a rescue.' }),
       option('tea', 'Brew a pot for the crew', 'Give Ren time to take the watch.',
         'Ren drinks his cup on the landing. The flood has left an entire orchard against the pilings.', { cost: { herb: a } }),
     ]);
@@ -327,11 +345,41 @@ const displayed = new Map([
   ['The guild takes the wheels and the case. You spread the barley on the cart bed. Mara turns it by hand until it dries.',
     'You keep four sacks of barley and leave three at the camp stall. Mara dries the grain on the cart bed. The guild takes the cart and the case.'],
   ['The guild takes the load. You fix the broken wheel. Mara taps the seat beside her. “Going home? That’s yours.”',
-    'The guild takes the barley and the case. You mend the wheel. Mara taps the seat beside her. “Free rides back to camp from any town. You’ve earned it.”'],
+    'The guild takes the barley and the case. You mend the wheel. Mara taps the seat beside her. “Ride free back to camp from any place you’ve discovered. You’ve earned it.”'],
   ['You lay the papers on the cart bed. One line in your father’s hand reads “Open the mill gate. Let the low fields take the water.”',
-    'You unfold the letter on the cart bed. In your father’s hand, “Open the mill gate. Let the low fields take the water.” You keep his order as evidence. The guild takes the cart and the barley.'],
+    'You unfold the letter on the cart bed. Your father wrote, “Open the mill gate. Let the low fields take the water.” You keep his order as evidence. The guild takes the cart and the barley.'],
   ['“And you got the blame. I needed the grain to stay in the keep. I thought I had the whole winter to bring you home.”',
     '“They were at the granary with axes. I gave them your name. They went looking for you and left the grain alone. I told myself I’d bring you home before winter.”'],
+  ['Nell ties a red thread around the seed. “Oda has a barn up there. Ask her first.”',
+    'You set barley aside for seed. Nell ties a red thread around it. “Oda has a barn on Lambing Hill. Ask her about storage.”'],
+  ['Nell picks out the hard grains one by one. “Ren knows which doors won’t open for us.”',
+    'Nell adds your trout to the pot. “Ren knows who needs food. Take the first pot to him at Reed Marsh.”'],
+  ['Borrow from the carters', 'Order barley by cart'],
+  ['You enter “Borrow from the carters” in the grain roll. The seal goes beside your name.',
+    'You enter “Order barley by cart” in the grain roll. The seal goes beside your name.'],
+  ['Oda puts the sacks under cover. She slips you a little sack of early barley.',
+    'Oda puts the seed under cover. She gives you two sacks of early barley.'],
+  ['Nell drops a little sack in your palm. “Mara wants a word before we open the rest.”',
+    'Nell gives you one sack of barley. “Mara can carry the rest. Ask her about the delivery at camp.”'],
+  ['Mara drives up the hill herself. She knows which way to lean on the bends.',
+    'Mara loads the barley and carries it up the hill. She waves you on ahead at the first bend.'],
+  ['For the first time since the flood, you hear a loaded cart on the road.',
+    'The guild accepts your repair as payment. Mara sets off with Nell’s grain.'],
+  ['Mara gives you the receipt. There’s a thumbprint beside each of twelve doors.',
+    'You pay the freight and receive two barley. Mara gives you a receipt. There’s a thumbprint beside each of twelve doors.'],
+  ['Wool out and barley back. With both loads paid for, the guild crosses off the fee.',
+    'You arrange wool for the outward trip and barley for the return. The guild uses both loads to cover its fee.'],
+  ['I did. Had to tell him to stand three times before he got up.',
+    'I’ll take his money. If anyone needs the seat, I’ll ask him to stand.'],
+  ['Tried that once. My mother gave him my seat.',
+    'I’ll keep the seat open. Mother wants to make a cushion for it anyway.'],
+  ['She does have that look about her. Dismount and stand still by the cottage. She’ll inspect your sleeves.',
+    'She has that look about her. The magistrate it is. I’ll tie the blue wool a little tighter before she loses it.'],
+  ['You’ll hear me shout it at all hours. Stand still by the cottage and she’ll come for your sleeve. Horses scare her.',
+    'You’ll hear me shout your name at all hours. I hope you answer when I mean you.'],
+  ['Offer to carry a reply', 'Offer to seal the reply'],
+  ['He writes you into the rota. He’ll come to the assembly if you need help.',
+    'The healer finds someone to cover the rounds. “I can help at the assembly when you need me.”'],
   [toll.title, 'The toll gate'],
   [toll.waybill, 'Safiye slips a waybill under your cuff. “This load left the keep before the rain. Ask the driver.”'],
   [toll.petition, 'The watch captain reads the signatures. He strikes Safiye’s name off the guard list and waves her through.'],
@@ -352,6 +400,8 @@ export function storyText(text) {
   if (typeof text !== 'string') return text;
   if (displayed.has(text)) return displayed.get(text);
   // The successor’s name and the inquiry number vary between households.
+  // An old route receipt names a person who may have died before the visit.
+  if (text.endsWith(' can take a look at the marks.')) return 'You mark your next stop in the road book.';
   if (text.endsWith(boat)) return text.slice(0, -boat.length) + 'Medicine comes downriver with the morning boat.';
   return text.startsWith('Day ') ? text.replace(' · Salve #', ' · Medicine #') : text;
 }
@@ -361,14 +411,14 @@ export function crown(s, c) {
   const story = (...args) => mission('crown', ...args);
   if (!d.file) return story('file', 'sefa', 'A charge in red ink',
     sealed ? 'Show Safiye the king’s order.' : 'Find Safiye on the road at Toll Fort.',
-    'Varric swore you killed your father at the mill gate before dusk. I watched him sign the charge. They let me walk the yard. One step past the toll gate and they take my book.' +
+    'Varric swore you killed your father at the mill gate before dusk. I saw him sign. If I leave, the guards will take my book. Look here. A bill for two keys and a grain shipment record.' +
     (sealed ? ' Is that the king’s case?' : ' Who ordered the gate opened?'),
     [
-      ...(sealed ? [option('order', 'Show the king’s order', 'Go straight to the witness at Bell Ferry.',
+      ...(sealed ? [option('order', 'Show the king’s order', 'Show Safiye the order, then ask Ivo at Bell Ferry about the ferry bell.',
         '“That’s his hand. He chose to flood the farms.” Safiye points to a second line. “Ring the bell at midnight.”', { xp: 15 })] : []),
-      option('key', 'Find the other key', 'Question the smith at Cinder Mine.',
+      option('key', 'Find the other key', 'Ask Tam at Cinder Mine who took the second key.',
         'Safiye points to the bill for two keys in the old king’s name. “Ask Tam who took the second.”'),
-      option('grain', 'Follow the grain shipment', 'Question Mara at camp.',
+      option('grain', 'Follow the grain shipment', 'Ask Mara at Greywood Camp about the grain shipment.',
         toll.waybill),
     ]);
   if (d.file === 'key' && !d.proof) return story('proof', 'tam', 'Two keys',
@@ -405,7 +455,7 @@ export function crown(s, c) {
         'Ivo twists the wet end of his sleeve. “Ren tried until morning.”'),
     ]);
   if (d.midnight === 'rescue' && !d.patient) return story('patient', 'ren', 'What the healer kept',
-    'Recover the king’s ring from Reed Marsh.',
+    'Ask Ren at Reed Marsh what he kept from that night.',
     'I found him under a willow. The ring was twisted flat on one side. I didn’t know where to send it. Varric said you were dead too.',
     [
       option('return', 'Take the ring to the hearing', 'Show Varric the damage.',
@@ -413,22 +463,27 @@ export function crown(s, c) {
       option('grave', 'Leave the ring at the grave', 'Take a signed account instead.',
         'Ren signs his name beside Ivo’s. The two men agree on the hour.', { xp: 12 }),
     ]);
+  const petition = d.midnight === 'crews' || d.midnight === 'rescue' ||
+    d.proof === 'press' || s.endings.bread || s.endings.river;
+  const escort = c.stats.kills >= (hard(c) ? 3 : 1);
   if (!d.testimony) return story('testimony', 'sefa', toll.title,
-    'Free Safiye with a public petition, supplies or an escort.',
+    'Free Safiye with ' +
+      (petition ? 'a petition, ' : '') +
+      (battle(c) && escort ? 'an escort, ' : '') +
+      `${2 * b} crowns or a pass (${hard(c) ? `${b} barley and ${a} timber` : `${a} barley`}).`,
     'He was alive at midnight. That breaks the charge. Now get me out of here. I won’t put the guards’ names in the book. They have families down there too.',
     [
-      option('petition', 'Have the crews petition for her', 'Deliver the order under a public seal.',
+      option('petition', 'Have the crews petition for her', 'Ask for a public petition so Safiye can leave the fort.',
         toll.petition, {
-          disabled: d.midnight === 'crews' || d.midnight === 'rescue' || d.proof === 'press' || s.endings.bread || s.endings.river
-            ? '' : 'Finish the mill or ferry agreement for signatures.' }),
-      option('bond', 'Post the clerk’s bond', 'Leave the guard a surety in coin.',
+          disabled: petition ? '' : 'Finish the mill or ferry agreement for signatures.' }),
+      option('bond', 'Post the clerk’s bond', 'Pay a bond so Safiye can leave the fort.',
         toll.bond, { cost: { coin: 2 * b } }),
-      option('pass', 'Trade for a travel pass', 'Feed the watch while a magistrate hears her case.',
+      option('pass', 'Trade for a travel pass', 'Give supplies in exchange for a travel pass for Safiye.',
         toll.pass, {
           cost: hard(c) ? { grain: b, wood: a } : { grain: a } }),
-      ...(battle(c) ? [option('escort', 'Offer an armed escort', 'The guards know your work on the road.',
+      ...(battle(c) ? [option('escort', 'Offer an armed escort', 'Offer protection so Safiye can leave. The guards know your work on the road.',
         'The guard admits he saw you fight. “She can leave. Keep your people out of this yard.”', {
-          disabled: c.stats.kills >= (hard(c) ? 3 : 1) ? '' : 'Win ' + (hard(c) ? 'three fights.' : 'a fight.') })] : []),
+          disabled: escort ? '' : 'Win ' + (hard(c) ? 'three fights.' : 'a fight.') })] : []),
     ]);
   if (!d.charge) return story('charge', 'varric', 'Two cups',
     'Confront Varric at Stonemere Keep.',
@@ -441,26 +496,28 @@ export function crown(s, c) {
       ...(d.patient === 'return' ? [option('ring', 'Place the ring on the table', 'Let Varric turn it over.',
         'Varric tries the ring on. “He used to knock on my door with that. Three little taps.” He signs a confession.', { xp: 18 })] : []),
     ]);
+  const charter = s.endings.river || s.endings.bread;
   if (hard(c) && !d.repair) return story('repair', 'oda', 'The cost of a pardon',
-    'Ask Oda what the families want before you settle with Varric.',
+    `Help the families. Bring Oda ${b} barley` + (c.built.house ? ' or show her the house.' : ` or ${b} timber.`) +
+      (charter ? ' Your charter also counts.' : ''),
     'You can pardon him for what he did to you. What about us? My neighbours lost a year’s crop.',
     [
       option('charter', 'Sign the mill or river charter', 'Include the thirteen families in its benefits.',
         'Oda checks all thirteen names and puts her mark beside them.', {
-          disabled: s.endings.river || s.endings.bread ? '' : 'Finish the mill or ferry agreement.' }),
+          disabled: charter ? '' : 'Finish the mill or ferry agreement.' }),
       option('boards', 'Provide the first roof timbers', 'Deliver lumber or point to a built house.',
         'Oda puts a mark on your plan. “Leave room for a wheelchair here.”', { cost: c.built.house ? {} : { wood: b } }),
-      option('grain', 'Buy seed for the first planting', 'Guarantee a harvest before the hearing.',
+      option('grain', 'Buy seed for the first planting', 'Give seed to the families for their first planting.',
         'Oda opens the sack and counts out thirteen portions.', { cost: { grain: b } }),
     ]);
   return story('crownLaw', 'varric', 'The price of a name',
     'Decide who answers for the flood at Stonemere Keep.',
-    'The charge is struck. Your name is clear. Shall I tell the town what our father did? They saved this keep from the water. They might burn it themselves.',
+    'The charge is struck. Your name is clear. Our father ordered the flood to save this town, and the families lost their homes. Shall I tell everyone what he did? The crowd may burn the keep when they hear.',
     [
       finish('assembly', 'Give the families a public hearing', 'Safiye reads the order aloud. Mara asks who will pay for the first house. Varric raises his hand.'),
       finish('compact', 'Keep him on the throne for reparations', 'Varric turns the tolls over to the families. The two of you finish your tea in silence.', {
         reward: { coin: 4 } }),
-      finish('reign', 'Accept a crown the town can recall', 'Varric takes off the crown. You swear your oath on the steps, where the whole town can hear.', {
+      finish('reign', 'Take the crown and answer to the assembly', 'Varric takes off the crown. You swear your oath on the steps, where the whole town can hear.', {
         cost: d.charge === 'ring' || d.midnight === 'crews' || c.built.tower ? {} : { coin: 2 * b } }),
     ]);
 }

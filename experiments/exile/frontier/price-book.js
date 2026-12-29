@@ -1,10 +1,11 @@
 // Opening a stall copies its posted prices. A bid is the full price for
 // the next n units, capped by the money in the till at that visit.
 import { goods } from './progress.js';
-import { TRADE_SITES, LOAD_LIMIT, quote, lotQuote } from './economy.js';
+import { TRADE_SITES, LOAD_LIMIT, quote, lotQuote, boardPrice } from './economy.js';
 import { itinerary } from './roadbook.js';
 import { siteAt } from './valley.js';
 import { gone } from './absence.js';
+import { localDispatch } from './dispatch.js';
 import { marker } from './wayfarers.js';
 
 // Count actual competing shipments for the economic simulation report.
@@ -16,28 +17,26 @@ export function incomingGoods(w,to,key){
   return count;
 }
 
-function boardPrice(w,p,site,key){
-  const {buy,sell,stock,coin}=quote(w,p,site,key);
-  const bids=[];
-  let total=0;
-  for(let i=0;i<LOAD_LIMIT;i++){
-    total+=i?quote(w,p,site,key,i).sell:sell;
-    if(total>coin)break;
-    bids.push(total);
-  }
-  return {site,day:w.day,buy:stock?buy:0,sell:bids[0]||0,stock,bids};
-}
-
 export function localPrice(w,p,key){
   const site=siteAt(p);
   return TRADE_SITES.includes(site)&&goods.includes(key)?boardPrice(w,p,site,key):null;
 }
 
+// A carrier's report stays at the receiving stall. The household's own
+// same-day observation takes precedence, including an unfunded bid.
+function notes(w,p,seenPrices){
+  const report=w&&localDispatch(w,p);
+  return (site,key)=>{
+    const own=seenPrices?.get(key)?.get(site);
+    return report&&report.site===site&&report.key===key&&(!own||own.day<report.day)?report:own;
+  };
+}
+
 export function priceBook(w,p,key,seenPrices){
   if(!goods.includes(key))return [];
-  const here=siteAt(p);
+  const here=siteAt(p),read=notes(w,p,seenPrices);
   return TRADE_SITES.map(site=>{
-    const rates=site===here?boardPrice(w,p,site,key):seenPrices?.get(key)?.get(site);
+    const rates=site===here?boardPrice(w,p,site,key):read(site,key);
     if(!rates)return {site,unknown:true};
     return {site,here:site===here,...rates,open:rates.buy>0,bidding:rates.sell>0};
   }).sort((a,b)=>Number(!!b.here)-Number(!!a.here)||Number(!!a.unknown)-Number(!!b.unknown)||
@@ -74,7 +73,8 @@ function rankLoads(w,p,only,limit,read){
       if(!amount)continue;
       const bill=lotQuote(w,p,site,key,'buy',amount);
       if(!bill)continue;
-      routes.push({bill,to,revenue,profit:revenue-bill.price,day:record.day});
+      routes.push({bill,to,revenue,profit:revenue-bill.price,day:record.day,
+        ...(record.trade?{dispatch:record}:{})});
     }
   }
   const picks=[];
@@ -93,14 +93,14 @@ function rankLoads(w,p,only,limit,read){
 // No live destination fallback. A remembered bid may be stale even on
 // the same day. Only the purchase at the local stall commits any crowns.
 export function rememberedRoutes(w,p,seenPrices,only='',limit=3){
-  return rankLoads(w,p,only,limit,(site,key)=>seenPrices?.get(key)?.get(site))
+  return rankLoads(w,p,only,limit,notes(w,p,seenPrices))
     .map(({bill,day,...route})=>({...route,bill:{...bill,notedDay:day}}));
 }
 
-// Recheck the displayed plan against the same personal note at activation.
+// Recheck the displayed plan against the same local report or personal note at activation.
 // The room owns the actual charge and later sale. It never gets the notebook.
-export function recordedBid(seenPrices,bill,to,revenue){
-  const record=seenPrices?.get(bill.key)?.get(to);
+export function recordedBid(seenPrices,bill,to,revenue,w,p){
+  const record=notes(w,p,seenPrices)(to,bill.key);
   return !!record&&record.day===bill.notedDay&&Number.isSafeInteger(bill.amount)&&
     bill.amount>0&&bill.amount<=record.bids.length&&record.bids[bill.amount-1]===revenue;
 }

@@ -87,9 +87,13 @@ function sprig(facets,kind,season){
       if(f.up<(kind>=firs?.195:.37))continue;
     }else if(autumn){
       if(chance>.679)continue;
-    }else if(chance>[.162,.268,.094][kind])continue;
-    const shade=paints[f.patch]??=winter?mix(0xbfd2e6,snow,.43+.44*chance):autumn?
-      mix(col,0xbb3721,.212+chance*.51):mix(col,0x718246,.536+chance*.51);
+    }else{
+      // Leave visible foliage between blossoms. Coating a whole branch
+      // with blossom colour made it look like a floating rock.
+      if(chance<=[.162,.268,.094][kind]&&r()<f.area*.936)cluster(g,f,r,col,false);
+      continue;
+    }
+    const shade=paints[f.patch]??=winter?mix(0xbfd2e6,snow,.43+.44*chance):mix(col,0xbb3721,.212+chance*.51);
     const a=grow(f.pts[0],shade),b=grow(f.pts[1],shade),d=grow(f.pts[2],shade);
     g.tri(a,b,d);
     if(winter&&f.up<.45&&r()<.208){
@@ -103,7 +107,7 @@ function sprig(facets,kind,season){
         g.face(tint(shade,1.28),[[x,y,z],[x+u-s*v*.54,y+.093,z+v+s*u*.54],
         [x+u*1.55-s*v*.73,y-.12,z+v*1.55+s*u*.73],[x+u*.83,y-.177,z+v*.83]]);
       }
-    }else if(!winter&&!autumn&&r()<f.area*.936)cluster(g,f,r,cream,false);
+    }
   }
   const geometry=g.geometry(1,false);
   // Only compact arrays survive. All instances share one dynamic draw.

@@ -1,6 +1,17 @@
 // Zoom scales the camera's distance. Portrait needs a wider range to
 // include the same stretch of road in its narrower horizontal aperture.
-export const limitZoom=(value,portrait)=>Math.min(portrait?2.6:1.95,Math.max(.57,value));
+export function limitZoom(value,portrait,mode){
+  // Leave enough height to clear the canopy and keep the rider visible.
+  if(mode==='high')return Math.min(portrait?2:1.8,Math.max(.86,value));
+  return Math.min(portrait?2.6:1.95,Math.max(.57,value));
+}
+
+// Distance, rather than pixels per metre, keeps wheel, pinch and preset
+// changes on the same curve. Reduced motion goes straight to the chosen view.
+export function mapDistance(previous,{mode,zoom=1,dt,reduced,intro}){
+  const next=zoom/(mode==='high'?.53:mode==='eyes'?1.4:1);
+  return !previous||!dt||reduced||intro?next:cameraDistance(previous,next,dt);
+}
 
 // Bound the rate of change of apparent size, independent of distance.
 // Move at a constant log speed for a large change, then ease into the

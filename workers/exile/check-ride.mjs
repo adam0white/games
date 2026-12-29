@@ -121,7 +121,8 @@ try{
   assert.match(await body(),/1 crown\b/);
   await fit();
   assert(await control('direct').isVisible(),'a finish without a second trip must be offered');
-  assert.match(await control('direct').innerText(),/Deliver now/);
+  assert.match(await control('direct').innerText(),/Skip ride/);
+  assert.match(await body(),/10:01 → 10:45/);
   await press('return');await at('homeward');
   // On the optional ride home, pick the destination just as in the
   // campaign. An accidental press at the current stop can't send us away.
@@ -139,6 +140,7 @@ try{
   await travel('handoff');
   await use('e','deliver','home');await drawing();await fit();
   assert.match(await body(),/Gave Mara\s+4 barley/);
+  assert.match(await body(),/10:45/);
   assert.match(await body(),/fifth sack/);
   assert.match(await body(),/1 crown\s*left/);
   const care=page.locator('.errandFeed');
@@ -166,8 +168,10 @@ try{
   await key('Escape');await at('result');
   await press('return');await at('homeward');
   assert.equal(await map.count(),0,'the map introduction runs once');
+  assert.match(await control('direct').innerText(),/Arrive 10:45/);
   await press('direct');await at('home');
   await fit();
+  assert.match(await body(),/10:45/);
   assert.match(await body(),/Dena’s shift/);
   // A purchase which leaves enough grain should not ask the player to
   // confirm a non-decision. The fourth sack costs fifteen in total.
@@ -177,6 +181,7 @@ try{
   assert.match(await body(),/5 crowns/);assert.match(await body(),/3 rope/);
   assert.match(await body(),/Last try/);await fit();
   await page.waitForTimeout(350);await press('direct');await at('home');
+  assert.match(await body(),/10:45/);
   assert.match(await body(),/My mare/);
   assert.match(await body(),/5 crowns\s*left/);
   await fit();await press('finish');

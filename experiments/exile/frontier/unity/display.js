@@ -18,6 +18,24 @@ export function autoQuality(touch,cpus,memory){
   return 'full';
 }
 
+// Keep the deadline on its own clock. Adding 33⅓ms to a rounded rAF
+// timestamp can skip the next eligible refresh at 60 Hz. Animate by the
+// actual gap between drawings, and discard missed frames after a stall.
+export function frameTimer(){
+  let last=null,due=0,period=0;
+  return {
+    reset(){last=null;},
+    next(now,dt,interval){
+      const steady=interval>0&&last!==null&&period===interval;
+      if(steady&&now+.5<due)return null;
+      const elapsed=steady?(now-last)*.001:dt;
+      due=(steady&&now-due<interval/2?due:now)+interval;
+      last=now;period=interval;
+      return Math.min(.105,elapsed);
+    }
+  };
+}
+
 // Use visible animation frames, independent of the menu paint rate.
 // A single shader compilation or a tab returning from sleep is inconclusive.
 export function displayPace(){
@@ -31,11 +49,17 @@ export function displayPace(){
   };
 }
 
-let runtime=null;
+let runtime=null,failed=false;
+// A title-screen failure still applies after the household changes scene.
+// Keep only the fact of failure, never an exception or a device attribute.
+export const unityFailed=()=>failed;
 export function stopUnity(){runtime?.stop();}
+function allowed(quality,choice){
+  return preferUnity({choice,quality,wasm:typeof WebAssembly==='object',cpus:navigator.hardwareConcurrency,
+    memory:navigator.deviceMemory,connection:navigator.connection,portal:window.PORTAL});
+}
 export function unityView(surface,T,quality,choice){
-  if(!preferUnity({choice,quality,wasm:typeof WebAssembly==='object',cpus:navigator.hardwareConcurrency,
-    memory:navigator.deviceMemory,connection:navigator.connection,portal:window.PORTAL}))return null;
+  if(!allowed(quality,choice))return null;
   runtime??=launch(surface);
   return runtime.connect(T,choice==='unity');
 }
@@ -60,7 +84,7 @@ function launch(surface){
   canvas.setAttribute('aria-hidden','true');
   canvas.width=canvas.height=2;
   surface.after(canvas);
-  let current,instance,stopped=false,ready=false,timeout;
+  let current,instance,pending,stopped=false,ready=false,timeout;
   // Unity's generated loader can keep booting after a missing data file or
   // wasm download. Check the complete set first, then give it local URLs.
   const loading=new AbortController(),urls=new Set();
@@ -98,7 +122,7 @@ function launch(surface){
   // queued draw so returning to it cannot trigger the GPU watchdog.
   const visibility=()=>{
     if(current){
-      current.dirty=false;current.shown=0;current.slow=0;
+      current.dirty=false;current.waitSince=null;current.shown=0;current.slow=0;
     }
   };
   document.addEventListener('visibilitychange',visibility);
@@ -111,7 +135,7 @@ function launch(surface){
   };
   const fail=why=>{
     if(stopped)return;
-    stopped=true;
+    stopped=true;failed=!!why;
     retire();
     clearTimeout(timeout);
     document.removeEventListener('visibilitychange',visibility);
@@ -125,7 +149,9 @@ function launch(surface){
       quit(instance);instance=null;
     },0);
   };
-  timeout=setTimeout(()=>fail('The player took too long to start.'),60000);
+  const expired=()=>fail('The player took too long to start.');
+  const deadline=performance.now()+60000;
+  timeout=setTimeout(expired,60000);
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('Graphics context lost.');});
   canvas.alder={
     take(){
@@ -138,6 +164,7 @@ function launch(surface){
     displayed(sequence){
       const s=current;
       if(stopped||!s)return;
+      s.waitSince=null;
       s.frames=sequence;
       const now=performance.now();
       // GPU work can finish after Unity submits the frame. Count the
@@ -162,8 +189,14 @@ function launch(surface){
     },
     error:fail
   };
-  startLoader().then(async path=>{
+  // Keep the remaining startup budget while waiting for a visible frame.
+  // A connection or quality change can overtake the small loader.
+  startLoader().then(path=>{
     if(stopped)return;
+    clearTimeout(timeout);
+    pending={path,ms:Math.max(0,deadline-performance.now())};
+  }).catch(fail);
+  async function startPlayer(path){
     const [dataUrl,frameworkUrl,codeUrl]=await Promise.all([
       part(path,'data.unityweb'),part(path,'framework.js.unityweb'),part(path,'wasm.unityweb')
     ]);
@@ -178,7 +211,7 @@ function launch(surface){
       if(stopped){quit(player);return;}
       instance=player;ready=true;
     });
-  }).catch(fail).finally(retire);
+  }
   return {stop:()=>fail(),connect(T,explicit){
     if(stopped)return null;
     const display={domElement:canvas,shadowMap:{enabled:true},
@@ -186,6 +219,7 @@ function launch(surface){
     const s=current={bridge:createBridge(T),display,active:false,dirty:false,explicit,shown:0,sent:0,frames:0,slow:0};
     canvas.style.visibility='hidden';
     return {
+      reconsider(){s.held=false;},
       get active(){return s.active;},
       get frames(){return s.frames;},
       get reason(){return s.reason;},
@@ -195,9 +229,21 @@ function launch(surface){
         if(canvas.height!==height)canvas.height=height;
       },
       submit(scene,camera,quality,shadows,live){
-        if(s!==current||stopped||!ready)return false;
+        if(s!==current||stopped)return false;
+        if(!ready){
+          if(pending&&!s.held&&!document.hidden){
+            s.held=!allowed(quality,explicit?'unity':'auto');
+            if(!s.held){
+              timeout=setTimeout(expired,pending.ms);
+              startPlayer(pending.path).catch(fail).finally(retire);
+              pending=null;
+            }
+          }
+          return false;
+        }
         if(live!==s.live){s.shown=0;s.live=live;}
-        if(!s.dirty)s.waitSince=performance.now();
+        // Taking another packet is not proof of a rendered frame.
+        if(s.waitSince==null)s.waitSince=performance.now();
         else if(performance.now()-s.waitSince>4500){fail('No render update.');return false;}
         display.shadowMap.enabled=shadows;
         s.scene=scene;s.camera=camera;s.quality=quality;s.dirty=true;

@@ -9,6 +9,8 @@ import { gone, unavailable } from './absence.js';
 import { muster } from './attendance.js';
 import { spawnFoe } from './combat.js';
 
+const CAMP_LOSS=3;
+export const TRIAL_REACH=5.5;
 export const CIRCUIT=['hill','mine','summit','falls','fort','mill','camp'];
 export const TRIALS={
   ferry:{name:'Salvage at Bell Ferry',duration:54,mark:22,colour:'Blue',summary:'The river is rising. Move the landing’s seed grain to camp. Carry two sacks, or three with Horse whisperer or the bridge. Mara and Ivo can help. Only the best load each day goes to market.'},
@@ -16,7 +18,8 @@ export const TRIALS={
   raid:{name:'Hold the road',duration:155,colour:'Red',summary:'Hold the cart for three waves. Face a torch and block with a shield to catch it. Repair with timber. Build a watchtower first or keep the wood for repairs.'},
 };
 export const secondsLeft=(w,t)=>Math.max(0,Math.ceil((t-w.tick)/HZ));
-// The award sentence belongs to the saved journey. Rename it only on screen.
+// Event labels belong to saved journeys. Rename them only on screen.
+export const trialAction=g=>g.label==='Unload 1 sacks'?'Unload 1 sack':g.label==='Take grain'?'Take barley':g.label;
 export const trialNotice=({id,reason})=>TRIALS[id].name+' · '+reason.replace(/ pennant earned\.$/,' flag earned.');
 const willing=(w,p,id,duration)=> {
   if(gone(w,id)||unavailable(w,id))return false;
@@ -30,7 +33,10 @@ export function trialQuote(w,p,id){
   if(!Object.hasOwn(TRIALS,id))return null;
   const seconds=trialDuration(w,id);
   const help=id==='ferry'?['mara','ivo'].filter(n=>willing(w,p,n,seconds*HZ)):[];
-  return {...TRIALS[id],seconds,help,need:7+3*(players(w).length-1)};
+  const risk=id==='relay'?'':w.relief?.day===w.day&&w.relief[id]?
+    'Camp loss already counted today.':
+    'The first '+(id==='ferry'?'failed rescue':'defeat')+' each day costs the camp stall up to '+CAMP_LOSS+' barley.';
+  return {...TRIALS[id],seconds,help,risk,need:7+3*(players(w).length-1)};
 }
 export const trialStart=p=>distance(p,PLACES.camp)<=18;
 export function trialBlock(w,p){
@@ -82,7 +88,7 @@ export function trialGoal(w,p){
 }
 export function aidTrial(w,p,action){
   const t=w.trial,g=trialGoal(w,p);
-  if(!g||!g.action||g.action!==action||distance(p,PLACES[g.site])>5.5)return fail('Move to the marked place.');
+  if(!g||!g.action||g.action!==action||distance(p,PLACES[g.site])>TRIAL_REACH)return fail('Move to the marked place.');
   if(action==='patch'){
     if(!p.bag.wood)return fail('Find one timber.');
     p.bag.wood--;t.integrity=Math.min(100,t.integrity+18);
@@ -133,7 +139,7 @@ function settle(w,won,reason){
       w.market.camp.grain+=t.saved-w.relief.saved;w.relief.saved=t.saved;
     }
     if(!won&&!w.relief[t.id]){
-      w.market.camp.grain=Math.max(0,w.market.camp.grain-3);w.relief[t.id]=true;
+      w.market.camp.grain=Math.max(0,w.market.camp.grain-CAMP_LOSS);w.relief[t.id]=true;
     }
   }
   w.trial=null;

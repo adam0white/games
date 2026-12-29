@@ -3,7 +3,12 @@ import { lerp, mix, sat, tint, weight, TAU } from './forms.js';
 // Upper edge measured from the front of the chin around to the sideburn.
 // The two lower rings hang freely. Above them, join to the wearer's jaw.
 const edge=[1.581,1.578,1.584,1.595,1.604,1.618,1.638,1.659,1.648,1.606,1.58,1.565,1.554];
-const joint=(j,y,v)=>weight(j.head,j.jaw,Math.max(0,v)*sat(.912-12*(y-1.54)));
+function joint(j,y,v){
+  // The roots below the lip belong to the mandible. Fade to the cheek
+  // bone above the mouth, and to the fixed sideburn in front of the ear.
+  const chin=sat((1.626-y)/.042);
+  return weight(j.head,j.jaw,sat((v-.239)/.551)*chin*chin*(3-2*chin));
+}
 
 // Most of a tuft lies against the beard. The tip turns out near the
 // point of the chin, where the silhouette shows the direction of growth.
@@ -40,7 +45,45 @@ function whiskers(g,p,j,base){
   }
 }
 
+// Sweep separate tufts from Tam's philtrum into the beard. Each point
+// gives lateral position, height above 1.6 m, half-width and depth
+// above the skin, in millimetres.
+function tamMoustache(g,p,j,depth){
+  const mass=[[.1,9.6,3,.2],[5,10,4.9,2],[12,10,5.6,3],[21,9,5.9,5],
+    [29,5.8,6.1,6],[36,.1,7.7,7],[43,-10,8.2,7],[48,-21,.7,3]];
+  const locks=[
+    [[.4,11,.4,-.1],[3,9,2.7,4],[7,7.5,2.4,7],[14,5.6,.2,5]],
+    [[2,11,.4,.5],[9,10,3.5,6],[17,9,4.1,8],[24,5.7,3,8],[32,1,.2,6]],
+    [[9,12,.5,.1],[19,10,4.2,7],[29,7,4.8,9],[39,2,4.2,10],[48,-6,.3,6]],
+    [[19,8,.3,4],[27,4.9,3.6,9],[35,-2,4.8,12],[39,-12,3.7,11],[43,-20,.3,7]],
+    [[25,8,.2,3],[34,2,4.6,9],[42,-4,5.1,11],[47,-13,4,12],[52,-20,.3,8]]
+  ];
+  const cut=[[-1,-.63,.61],[-.36,.62,1.23],[.32,.85,1.29],[1,-.76,.64]];
+  for(const s of [-1,1]){
+    const tuft=(path,id=0)=>{
+      const ink=tint(p.hair,id?.965+.11*Math.sin(id*2.7+s):.61);
+      const start=g.xyz.length/3,n=cut.length;
+      const tilt=Math.sin(p.phaseOffset+id*2.3+s);
+      g.locks.push([start,n,path.length,.51]);
+      for(let i=0;i<path.length;i++){
+        const [x,y,r,z]=path[i],u=i/(path.length-1);
+        for(const [t,k,shade] of cut){
+          const X=.001*Math.max(.01,x+t*r*(.64*u-.19)+tilt*u*u);
+          const Y=1.6+.001*(y+t*r+u*tilt*.67);
+          const Z=depth(X,Y)+.001*(z+k*r*.62);
+          g.v(s*X,Y,Z,ink,shade*(.71+.38*Math.sin(Math.PI*u)),weight(j.head,j.smile,.33*sat(x/20)));
+        }
+        const a=start+i*n;
+        if(i)for(let h=0;h<n-1;h++)g.quad(a-n+h,a+h,a+h+1,a-n+h+1);
+      }
+    };
+    tuft(mass);
+    g.detail(()=>locks.forEach((path,i)=>tuft(path,i+1)));
+  }
+}
+
 function moustache(g,p,j,depth){
+  if(p.identity==='tam'&&p.role==='smith')return tamMoustache(g,p,j,depth);
   const king=p.identity==='varric',smith=p.role==='smith',sailor=p.role==='ferryman';
   const scale=king?.831:smith?1.123:sailor?.94:.881;
   const span=1+.578*(p.lipWidth/.0286-1);

@@ -2,6 +2,7 @@ import * as THREE from '../../../kitchen/vendor/r187/three.module.js';
 import { random, distanceDetail } from './forms.js';
 import { Joinery, finishSurface, workshop } from './surfaces.js';
 import { chest, sign, banner, boat, levee, well, market, fold, field } from './goods.js';
+import { scaffold, trestle } from './scaffold.js';
 import { mill } from './mill.js';
 import { keep, fort, tower, mine } from './defenses.js';
 import { crane, spring, ruins, beacon, fox } from './landmarks.js';
@@ -18,7 +19,7 @@ import { barrel, crate, fence } from './joinery.js';
 
 const clueSite={crane:'harbour',spring:'falls',ruins:'ruins',beacon:'summit',fox:'hollow'};
 const builders = {
-  campfire, cart, sacks, tent, bridge, mill, keep, fort, tower, mine, farmstead, ark, hitch,
+  trestle, campfire, cart, sacks, tent, bridge, mill, keep, fort, tower, mine, farmstead, ark, hitch,
   chest, sign, banner, boat, levee, well, market, fold, field,
   crane, spring, ruins, beacon, fox,
   cottage:home.bind(null,'cottage'), house:home.bind(null,'house'), inn:home.bind(null,'inn'),
@@ -56,8 +57,10 @@ export function prop(kind, opts={}) {
   const body=new Joinery(kind);
   const settings=opts.site?opts:{...opts,site:String(opts.seed??'').split('-')[0]};
   if(kind==='cart'&&settings.freight&&settings.site!=='camp')return freight(group,settings,part);
-  const tick=build(body,settings,random(opts.seed??kind),part);
-  improvements(body,kind,settings,random(settings.seed??kind));
+  const existing=!settings.frame||settings.rank||kind==='bridge';
+  const tick=existing&&build(body,settings,random(opts.seed??kind),part);
+  if(existing)improvements(body,kind,settings,random(settings.seed??kind));
+  if(settings.frame)scaffold(body,kind,settings);
   const site=kind==='tent'&&settings.site==='woods'?'woods':clueSite[kind];
   if(site)evidence(body,site);
   part('body',body);

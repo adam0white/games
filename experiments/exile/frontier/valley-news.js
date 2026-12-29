@@ -1,11 +1,12 @@
 // Every line follows a receipt, a scheduled journey or a known rule. Do not
 // reveal an unearned weather forecast, an unsolved tally or a peer's plans.
 import { PLACES,siteAt } from './valley.js';
-import { GOODS, WORKS, TECH } from './progress.js';
+import { loadSummary } from './economy.js';
+import { GOODS, WORKS, inventions } from './progress.js';
 import { atSea } from './tidewater.js';
 import { CAST, cast } from './story/people.js';
 import { upcoming } from './story/invitations.js';
-import { arrivalTick, arrivalTime, clockAt } from './workdays.js';
+import { arrivalTick, arrivalTime, clockAt, roadTime } from './workdays.js';
 import { shifts, withdrawal } from './shifts.js';
 import { deliveryReport, localErrand, wagonReport } from './market-traffic.js';
 import { weatherFor } from './survey.js';
@@ -58,11 +59,11 @@ export function outlook(w,p){
   const camp=panel('camp','Settlement');
   if(shortage(w))stories.push({weight:69,when:'Now',title:'Road kitchens empty',kitchens:true,
     text:turnedAway(w)+' Give food at any valley stall.',target:kitchenLink(w,p)});
-  if(p.health<=0)add(120,'Now','Help is close',p.downUntil>w.tick?'Return to camp at '+clockAt(w,p.downUntil)+' or call a companion.':'Return to camp.');
+  if(p.health<=0)add(120,'Now','Cart to camp',p.downUntil>w.tick?'Pickup at '+roadTime(w,p.downUntil)+'.':'Cart arriving.');
   else if(p.hunger<28||p.warmth<24){
     const cold=p.warmth<24;
     add(108,'Now',cold?'You’re cold':'Your last meal is wearing off',
-      cold?'Get dry by a fire. A bowl of stew warms you up.':'Bread or barley will keep you walking.',panel('pack','Supplies'));
+      cold?'Get dry by a fire. Fish stew warms you up.':'Flatbread or barley will keep you walking.',panel('pack','Supplies'));
   }
   if(p.pact?.held){
     const q=p.pact;
@@ -118,7 +119,7 @@ export function outlook(w,p){
     const ready=w.crop.ready<=w.day;
     add(ready?86:57,ready?'Today':'Day '+w.crop.ready,ready?'The barley is ready':'Greywood’s next harvest',
       w.crop.rooted?'Stand the barley back up before reaping it.':ready?'Reap the field at Greywood.':
-        w.crop.warded?'Wind bells guard the field.':'Guard the grain after dusk or hang wind bells.',
+        w.crop.warded?'Wind bells guard the field.':'Guard the barley after dusk or hang wind bells.',
       here==='camp'?camp:destination('camp'));
   }
   if(w.bellAt>=0){
@@ -186,10 +187,11 @@ export function happenings(w,p,headlines){
   }
   if(w.caravan.arrived&&!gone(w,'drover')&&delivery?.day!==w.day)results.push({day:w.day,...wagonReport(w,p)});
   if(p.tradeSlip?.finished>=w.day-1){
-    const {finished,price,earned,key,to,amount}=p.tradeSlip,margin=earned-price;
-    const net=margin===0?'Broke even.':(margin>0?'Profit ':'Loss ')+Math.abs(margin)+(Math.abs(margin)===1?' crown.':' crowns.');
-    receipts.push({day:finished,title:'You sold '+amount+' '+good(key)+' at '+place(to),
-      text:'Paid '+price+' crowns. Sold for '+earned+'. '+net});
+    const {finished,price,earned,key,to,amount,fares}=p.tradeSlip;
+    const net=(fares?'Cart fares '+fares+(fares===1?' crown. ':' crowns. '):'')+loadSummary(w,p.tradeSlip)+'.';
+    const delivered=p.tradeSlip.ordered===amount;
+    receipts.push({day:finished,title:(delivered?'You delivered ':'You sold ')+amount+' '+good(key)+' at '+place(to),
+      text:'Paid '+price+(delivered?' crowns. Delivered for ':' crowns. Sold for ')+earned+'. '+net});
   }
   results.push(...milestones(w));
   results.sort((a,b)=>b.day-a.day);
@@ -227,12 +229,16 @@ export function newsPage({w,p}){
 
 function annualReport(row){
   const {mornings,turns,storms}=row;
-  const worst=Object.entries(row.missed).sort((a,b)=>b[1]-a[1])[0];
-  const meals=worst?place(worst[0])+(mornings===1?' missed breakfast.':' missed '+worst[1]+' of '+mornings+' breakfasts.'):
+  const [worst,...others]=Object.entries(row.missed).sort((a,b)=>b[1]-a[1]);
+  const meals=worst?esc(place(worst[0])+(mornings===1?' missed breakfast.':' missed '+worst[1]+' of '+mornings+' breakfasts.')):
     mornings===1?'Every stall served breakfast.':mornings?'Every stall served breakfast for '+mornings+' mornings.':'';
   const road=turns?turns+' wagon'+(turns===1?'':'s')+' turned back.':'';
   const weather=storms?storms+' storm day'+(storms===1?'':'s')+'.':'';
-  return [meals,road,weather].filter(Boolean).join(' ');
+  const conditions=esc([road,weather].filter(Boolean).join(' '));
+  if(!others.length)return [meals,conditions].filter(Boolean).join(' ');
+  return '<details data-fold="meals-'+row.year+'"><summary>'+meals+' '+others.length+' other stall'+(others.length===1?'':'s')+
+    '</summary><dl aria-label="Missed breakfasts">'+others.map(([site,count])=>
+      '<dt>'+esc(place(site))+'</dt><dd>'+count+' of '+mornings+'</dd>').join('')+'</dl></details>'+conditions;
 }
 
 export function worldHistory(w,p){
@@ -260,7 +266,7 @@ export function worldHistory(w,p){
   const what=gone(w,'drover')?'The wagon service has closed.':w.built.bridge?'Wagons cross Bell Bridge.':'Wagons take the ford.';
   const news=w.marshBell?.phase===3?' The Marsh Bell calls carriers to the clinic.':w.built.levee?' The levee reduces high water.':w.halls.mine.rescued&&!gone(w,'ferrin')?' Ferrin is free to work at Cinder Mine.':
     w.halls.ruins.rescued&&!gone(w,'sedge')?' Sedge is free to work at Bell Ferry.':'';
-  const progress=w.tech.map(id=>TECH[id].name).join(' · ');
+  const progress=w.tech.map(id=>inventions(w)[id].name).join(' · ');
   const publicStory=[what+news,settlementHistory(w)].filter(Boolean).join(' ');
   return '<section class="worldBook"><div class="newsHead"><h3>The valley</h3><small>'+stamp(w.day)+'</small></div>'+
     '<p>'+esc(publicStory)+'</p>'+memorial+'<details data-fold="works"><summary>'+people+(people===1?' post':' posts')+' · '+built.length+(built.length===1?' work':' works')+
@@ -269,6 +275,6 @@ export function worldHistory(w,p){
       const report=reports.get(year);
       const details=changes.length>2?'<details data-fold="year-'+year+'"><summary>'+changes.length+' changes</summary><p>'+
         esc(changes.join(' · '))+'</p></details>':esc(changes.join(' · '));
-      return '<li><b>Year '+year+'</b> '+details+(report?(details?'<p>'+esc(report)+'</p>':esc(report)):'')+'</li>';
+      return '<li><b>Year '+year+'</b> '+details+(report?(details?'<div>'+report+'</div>':report):'')+'</li>';
     }).join('')+'</ol>':'')+'</section>';
 }

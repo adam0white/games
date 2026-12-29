@@ -6,25 +6,27 @@ import { makeHere } from './make-here.js';
 import { PLACES, siteAt, distance, hallAt } from './valley.js';
 import { atSea } from './tidewater.js';
 import { GOODS, goods, knows } from './progress.js';
-import { TRADE_SITES, commission, deliveryStock, orderLoad, openSlip, lotQuote, restockQuote, quote, LOAD_LIMIT } from './economy.js';
+import { TRADE_SITES, commission, deliveryStock, orderLoad, openSlip, loadMargin, loadResult, loadSummary, lotQuote, restockQuote, quote, LOAD_LIMIT } from './economy.js';
 import { localWork } from './market-needs.js';
 import { localErrand, wagonReport } from './market-traffic.js';
 import { shifts, supplyHint, withdrawal } from './shifts.js';
 import { FULL_REVISION } from './simulation.js';
 import { capacity, giftsOpen, received, shortage } from './road-kitchens.js';
 import { meals } from './marsh-bell.js';
-import { priceBook, rememberedRoutes } from './price-book.js';
+import { localDispatch, dispatchSource } from './dispatch.js';
+import { localPrice, priceBook, rememberedRoutes } from './price-book.js';
 import { averagePaid, paidComparison, paidLine, seenComparison } from './paid-price.js';
 import { itinerary } from './roadbook.js';
 import { routeTime } from './journey.js';
 import { goodsIn } from './provisions.js';
 import { nav } from './folio.js';
+import { deposits } from './story/coat-post.js';
+import { balance } from './story/coat.js';
 
 const action=(a,label,opts)=>btn('act',label,{...opts,value:JSON.stringify(a)});
 const label=k=>esc(GOODS[k].name);
 const purse=n=>n+(n===1?' crown':' crowns');
 const direction=(site,text='Mark route')=>btn('pin',text,{value:'road-'+site,icon:'compass'});
-const margin=n=>n===0?'Break even':n>0?'Profit '+purse(n):'Loss '+purse(-n);
 const info=text=>'<p class="small">'+esc(text)+'</p>';
 
 function note(w,p,here){
@@ -32,19 +34,25 @@ function note(w,p,here){
   if(!slip)return '';
   const {from,to,key,amount,price,estimate,sold,earned,finished,split}=slip;
   const left=amount-sold;
+  const fare=slip.fares?' Cart fares '+purse(slip.fares)+'.':'';
+  const earlier=w.lived===1?'':' Earlier cart fares excluded.';
   const byOrder=slip.ordered?' · '+slip.ordered+' by order':'';
   const close=btn('dismissLoad',finished||split?'Dismiss':'Stop tracking',{css:'faint'});
   const title=amount+' '+label(key)+' · '+esc(PLACES[from].name)+' → '+esc(PLACES[to].name);
-  if(finished)return '<details class="receipt complete"><summary>'+icon('check',18)+' Sold · '+margin(earned-price)+'</summary>'+
-    '<p>Day '+finished+' · '+title+'</p>'+info('Paid '+price+'. Expected '+estimate+'. Sold for '+purse(earned)+byOrder+'.')+close+'</details>';
+  const delivered=slip.ordered===amount;
+  const result=!slip.ordered?'Sold':delivered?'Delivered':'Stall and order';
+  if(finished)return '<details class="receipt complete"><summary>'+icon('check',18)+' '+result+' · '+loadSummary(w,slip)+'</summary>'+
+    '<p>Day '+finished+' · '+title+'</p>'+info('Paid '+price+'. Expected '+estimate+(delivered?'. Delivered for ':'. Sold for ')+purse(earned)+(delivered?'':byOrder)+'.'+fare+earlier)+close+'</details>';
   if(split)return '<details class="receipt"><summary>Load split · '+title+'</summary>'+
-    info('The load changed before the last sale. Profit tracking stopped.')+close+'</details>';
+    info('The load changed before the last sale. Profit tracking stopped.'+fare)+close+'</details>';
+  if(p.cart)return '<article class="receipt"><div class="kicker">Your load · On cart</div><b>'+title+'</b>'+
+    info('Paid '+purse(price)+'.'+fare+(p.cart.fare?' Driver holds '+purse(p.cart.fare)+' until you get off.':''))+'</article>';
   const sale=here===to&&lotQuote(w,p,here,key,'sell',left);
-  const offer=sale?'Current bid for '+left+' · '+purse(sale.price):'No full bid for the rest of this load.';
+  const offer=sale?'Current bid for '+left+' · '+purse(sale.price)+(slip.fares?' · '+loadResult(loadMargin(slip,earned+sale.price),true):''):'No full bid for the rest of this load.';
   const back=atSea(p.x)?btn('place','Chart South Roads',{value:'roads',icon:'compass'}):
     hallAt(p.x)?nav('map','Show the exit'):direction(to,'Set route');
   return '<article class="receipt"><div class="kicker">Your load'+(here===to?' · Arrived':'')+'</div>'+
-    '<b>'+title+'</b>'+info('Paid '+price+' · Day '+(slip.notedDay??slip.day)+' bid '+estimate+(sold?' · Sold '+sold+' for '+earned+byOrder:'')+'.')+
+    '<b>'+title+'</b>'+info('Paid '+price+' · Day '+(slip.notedDay??slip.day)+' bid '+estimate+(sold?' · Sold '+sold+' for '+earned+byOrder:'')+'.'+fare)+
     info(here===to?offer:'Check the new bid when you arrive.')+
     (atSea(p.x)?info('Take the free ferry from South Roads to Long Quay.'):'')+
     '<div class="line">'+(sale?action(sale,'Sell '+left+' for '+sale.price,{icon:'coin',css:'mainBtn'}):
@@ -145,23 +153,47 @@ function nearest(w,p){
 }
 function kitchens(w,p,site){
   if(w.version!==FULL_REVISION||!giftsOpen(w,p))return '';
-  const {stock=0,served=0}=w.kitchens??{};
+  const {stock=0,served=0,fromGranary,fromStalls,gifts:given}=w.kitchens??{};
+  const sources=[fromGranary&&fromGranary+' from the granary',fromStalls&&fromStalls+' from stalls',
+    given&&given+' from travellers'].filter(Boolean);
   const gifts=meals.filter(k=>p.bag[k]>0).map(k=>action({kind:'provision',key:k,day:w.day,received:received(w),site},
     '<span>Give 1 '+label(k)+'</span><small>'+p.bag[k]+' in pack</small>',
     {title:'Give 1 '+label(k)+' · '+p.bag[k]+' in pack'}));
   const choices=stock===capacity?'Full for now.':gifts.length?'<div class="kitchenGifts">'+gifts.join('')+'</div>':'No food in your pack.';
   return '<details class="marketNews" data-fold="kitchens"><summary><strong>Road kitchens</strong> <span>'+
     (shortage(w)?'Out of food':stock+' in reserve')+' · '+served+' served</span></summary>'+
-    info('One gift feeds one person. Stalls share spare food at dawn.')+choices+'</details>';
+    info('One gift feeds one person. Stalls share spare food at dawn.')+
+    (sources.length?info('Received so far · '+sources.join(' · ')):'')+choices+'</details>';
 }
 
-export function marketPage({w,p,panel,seenPrices}){
+function dispatchNote(w,p,seenPrices){
+  const r=localDispatch(w,p);
+  if(!r)return '';
+  const source=esc(PLACES[r.site].name),own=seenPrices?.get(r.key)?.get(r.site);
+  return '<details class="marketNews" data-fold="dispatch"><summary>Dispatch · '+source+' · Day '+r.day+
+    ' bid '+purse(r.sell)+' for 1 '+label(r.key).toLowerCase()+'</summary>'+
+    info(dispatchSource(w,r))+info('Posted bid before trade bonuses. Check again on arrival.')+
+    (own?.day>=r.day?info('Your Day '+own.day+' note takes priority.'):'')+
+    btn('compare','Compare '+label(r.key).toLowerCase(),{value:r.key})+'</details>';
+}
+
+function woolAccount(w,p){
+  const list=deposits(w,p);
+  if(!list.length)return '';
+  const buttons=list.map(q=>action(q.action,'<span><b>'+esc(q.label)+'</b><small>'+
+    esc(q.disabled||q.detail)+'</small></span>',{disabled:!!q.disabled})).join('');
+  return '<aside class="coatShelf"><b>Your house owes '+balance(p.story.coat)+' wool</b> · '+p.bag.wool+
+    ' in your pack<div class="line">'+buttons+'</div></aside>';
+}
+
+export function marketPage({w,p,panel,seenPrices,room,practice}){
   const here=siteAt(p),order=commission(w,p,here);
   const lead=note(w,p,here);
   if(!order)return lead+nearest(w,p);
   const done=order.done?'<span class="orderDone">'+icon('check',16)+' Order filled today</span>':'';
-  return lead+'<div class="locationTitle"><h3>'+esc(PLACES[here].name)+'</h3>'+done+'<span>'+icon('marker',15)+' Board copied · Day '+w.day+'</span></div>'+
-    kitchens(w,p,here)+board(w,p,here,order)+stallTable(w,p,here,panel.category||'all',seenPrices);
+  return lead+'<div class="locationTitle"><h3>'+esc(PLACES[here].name)+'</h3>'+done+'<span>'+icon('marker',15)+' Board copied · Day '+w.day+'</span>'+
+    (room||practice?'':btn('bellShift','Play a shift',{icon:'clock',css:'bellEntry',title:'Play a shift · Before the bell'}))+'</div>'+
+    woolAccount(w,p)+kitchens(w,p,here)+dispatchNote(w,p,seenPrices)+board(w,p,here,order)+stallTable(w,p,here,panel.category||'all',seenPrices);
 }
 
 function compare(w,p,key,seenPrices){
@@ -192,10 +224,38 @@ function compare(w,p,key,seenPrices){
         (several?action(several,'Sell '+size+' for '+several.price):'')+'</div>':
         mark;
       return '<div class="row marketQuote'+(here?' localQuote':'')+'"><div><b>'+esc(PLACES[site].name)+(here?' · Here':'')+'</b>'+
-        '<span class="quoteStock"> · '+(here?'':'Noted Day '+q.day+' · ')+'Stock '+stock+'</span>'+
+        '<span class="quoteStock"> · '+(here?'':(q.trade?'Report Day ':'Noted Day ')+q.day+' · ')+'Stock '+stock+'</span>'+
         '<small'+(here?' data-local-price="'+key+'"':'')+'>'+rates+'</small>'+
+        (q.trade?'<small>'+esc(dispatchSource(w,q))+'</small>':'')+
         (hint?'<small>'+esc(hint)+'</small>':'')+'</div>'+controls+'</div>';
     }).join('');
+}
+// With no profitable outward load, show one trip the other way.
+// A past asking price can point to a seller. It cannot reserve stock.
+function returnTrip(w,p,here,seenPrices){
+  let best,compared=false;
+  for(const key of goods){
+    const seen=seenPrices?.get(key);
+    if(!seen)continue;
+    const bid=localPrice(w,p,key).sell;
+    for(const site of TRADE_SITES){
+      if(site===here)continue;
+      const q=seen.get(site);
+      if(!q)continue;
+      compared=true;
+      if(!q.buy||q.buy>p.bag.coin||q.buy>=bid)continue;
+      const gap=bid-q.buy;
+      if(!best||gap>best.gap||gap===best.gap&&q.day>best.day)
+        best={site,key,gap,bid,day:q.day,ask:q.buy};
+    }
+  }
+  if(!best)return info(compared?'Your notes show no profitable load you can afford here. Compare goods from your pack.':
+    'Visit another stall and open Trade to copy its prices.')+btn('compare','Compare barley',{value:'grain'});
+  const {site,key,day,bid,ask}=best,name=PLACES[site].name;
+  return '<article class="tradeRun"><h3>Bring '+label(key).toLowerCase()+' here</h3>'+
+    info(name+' asked '+purse(ask)+' for one on Day '+day+'. '+PLACES[here].name+' offers '+purse(bid)+' now.')+
+    info('Both prices can change before you return.')+
+    '<div class="line">'+direction(site,'Mark '+name)+btn('compare','Compare '+label(key).toLowerCase(),{value:key})+'</div></article>';
 }
 export function pricePage({w,p,panel,seenPrices}){
   const here=siteAt(p),key=panel.good||'';
@@ -206,13 +266,14 @@ export function pricePage({w,p,panel,seenPrices}){
   if(!TRADE_SITES.includes(here))return header+nearest(w,p);
   if(openSlip(p))return header+info('Your goods stay in your pack if you stop tracking. Sell at the destination or stop tracking to plan another load.');
   const plan=rememberedRoutes(w,p,seenPrices);
-  if(!plan.length)return header+info('No load fits your notes and purse here. Visit another stall and open Trade to copy its prices.')+
-    btn('compare','Compare barley',{value:'grain',icon:'grain'});
-  return header+info('Based on bids in your notes. Prices can change before you arrive.')+
-    plan.map(({bill,to,meters,note,revenue,profit})=>{
+  if(!plan.length)return header+dispatchNote(w,p,seenPrices)+returnTrip(w,p,here,seenPrices);
+  const guide=plan.some(q=>q.dispatch)?'Reported bids exclude trade bonuses. Check the price on arrival.':
+    'Based on bids in your notes. Prices can change before you arrive.';
+  return header+info(guide+' Estimates exclude cart fares.')+
+    plan.map(({bill,to,meters,note,revenue,profit,dispatch})=>{
       return '<article class="tradeRun"><div class="locationTitle"><h3>'+esc(PLACES[to].name)+'</h3><b>Est. +'+purse(profit)+'</b></div>'+
         '<p>'+bill.amount+' '+label(bill.key)+' · Pay '+bill.price+' here · Day '+bill.notedDay+' bid '+revenue+'</p>'+
-        info(routeTime(p,meters))+
+        (dispatch?info(dispatchSource(w,dispatch)):'')+info(routeTime(p,meters))+
         info(note)+
         '<div class="line">'+btn('loadRoute','Buy & mark · '+bill.price,{value:JSON.stringify({bill,to,revenue}),icon:'basket',css:'mainBtn'})+
         direction(to,'Mark road')+'</div></article>';

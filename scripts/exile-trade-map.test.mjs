@@ -183,3 +183,28 @@ test('A first purchase with a dated load exports and replays without exporting t
   const invalid=structuredClone(w);invalid.players.p1.tradeSlip.notedDay=w.day+1;
   assert.throws(()=>restore(JSON.stringify(invalid)));
 });
+
+test('At Bell Ferry a copied asking price can suggest the trip back, never a remote purchase',()=>{
+  const w=createWorld({seed:1347552443,difficulty:'hearth',full:true,lived:true});
+  const p=addPlayer(w,'p1'),seenPrices=copied(w,p,['camp'],goods);
+  Object.assign(p,{x:PLACES.crossing.x,z:PLACES.crossing.z});
+  assert.deepEqual(rememberedRoutes(w,p,seenPrices),[]);
+  const view=()=>pricePage({w,p,panel:{},seenPrices});
+  const before=view();
+  assert.match(before,/Bring timber here/);
+  assert.match(before,/Greywood Camp asked 4 crowns for one on Day 1/);
+  assert.match(before,/Bell Ferry offers 5 crowns now/);
+  assert.match(before,/data-value="road-camp"/);
+  assert.doesNotMatch(before,/loadRoute|Visit another stall/);
+  w.market.camp.wood=0;
+  assert.equal(view(),before);
+  w.market.crossing.coin=0;
+  assert.doesNotMatch(view(),/Bring timber here/);
+  w.market.crossing.coin=50;
+  p.bag.coin=3;
+  assert.doesNotMatch(view(),/Bring timber here/);
+  p.bag.coin=18;
+  seenPrices.clear();
+  assert.match(view(),/Visit another stall/);
+  assert.doesNotMatch(view(),/Greywood Camp asked/);
+});

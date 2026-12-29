@@ -33,7 +33,7 @@ function shafts(g) {
   g.box(hinge,0,.742,1.031,.903,.115,.046);
 }
 
-function merchantBed(g,c) {
+function merchantBed(g,c,passenger) {
   g.box(oak,0,1.074,.226,1.283,.134,.534);
   g.box(leather,0,1.161,.212,1.133,.083,.424);
   for(const s of [-1,1]){
@@ -53,6 +53,12 @@ function merchantBed(g,c) {
     }
     g.beam(leather,[s*.807,1.448,-1.544],[s*.857,1.561,-1.546],.064,.093);
     g.loft(brass,[[1.268,.056,.056,s*.856,-1.537],[1.354,.023,.023,s*.852,-1.539]],7);
+  }
+  if(passenger){
+    g.box(oak,0,1.074,-1.284,1.36,.134,.534);
+    g.box(leather,0,1.161,-1.284,1.19,.083,.424);
+    for(const s of [-1,1])g.box(bark,s*.575,.916,-1.284,.118,.449,.375);
+    return;
   }
   for(const s of [-1,1])g.beam(cord,[s*.725,1.417,-1.824],[-s*.69,1.277,-.372],.039,.043,6);
   const point=(i,z,k)=>[Math.sin(i*Math.PI/10)*.753*k,1.337+Math.cos(i*Math.PI/10)*.801*k,z];
@@ -122,7 +128,7 @@ export function freight(group,o,part) {
   frame.name='On the grade';group.add(frame);frame.add(bed);
   const body=new Form(),under=new Form(),color=o.color??river;
   body.place(0,0,-.232,0,()=>cart(body,o,random(o.seed)));
-  merchantBed(body,color);shafts(under);
+  merchantBed(body,color,o.passenger);shafts(under);
   bed.add(part('load',body));
   frame.add(part('shafts',under));
   for(const z of [-1.52,0]){
@@ -167,7 +173,7 @@ export function freight(group,o,part) {
     hoofprint.position.set(Math.sin(yaw)*d,span*Math.sin(slope),Math.cos(yaw)*d).add(group.position);
     hoofprint.rotation.y=yaw;
   }
-  motion(group,{update,driver});
+  motion(group,{update,driver,horse,bed});
   animate(group,{});
   return group;
 }

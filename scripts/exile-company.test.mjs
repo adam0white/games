@@ -1,7 +1,9 @@
 import { test } from 'node:test';
+import { crossingTrip, ride } from './exile-timetable.mjs';
 import assert from 'node:assert/strict';
 import { addPlayer, createWorld, command, tick, sheltered } from '../experiments/exile/frontier/simulation.js';
 import { distance, blocked, PLACES, findSpace, siteAt } from '../experiments/exile/frontier/valley.js';
+import { itinerary } from '../experiments/exile/frontier/roadbook.js';
 import { ISLANDS } from '../experiments/exile/frontier/tidewater.js';
 import { context, interactions } from '../experiments/exile/frontier/life.js';
 import { residentSpot } from '../experiments/exile/frontier/economy.js';
@@ -73,10 +75,17 @@ test('a cart finishes the departure stop without losing an onward route or marke
   const w=createWorld({seed:1909849131,difficulty:'hearth'}),p=addPlayer(w,'p1');
   const d=conversation(w,p,'mara',context(w,p));
   act(w,p,'choice',{npc:'mara',choice:d.choices.find(q=>q.key==='cart').id});
-  Object.assign(p,{x:PLACES.crossing.x,z:PLACES.crossing.z});
+  // Discover the bridge before asking for a ride back.
+  for(const step of itinerary(w,p,'crossing').points.slice(1)){
+    for(let i=0;siteAt(p)!=='crossing'&&distance(p,step)>.5;i++){
+      assert.ok(i<400,'could not reach the bridge');
+      tick(w,{[p.id]:{x:step.x-p.x,z:step.z-p.z,sprint:true}});
+    }
+  }
+  assert.ok(p.visited.includes('crossing'));
   const departure=siteAt(p),coin=p.bag.coin;
   assert.equal(departure,'crossing');
-  act(w,p,'travel',{id:'camp'});
+  ride(w,p,'camp');
   assert.equal(siteAt(p),'camp');
   assert.equal(p.bag.coin,coin);
   const after=pin=>pinAfterStop(p,pin,'travel',{departure});
@@ -132,7 +141,7 @@ test('live sailing orders respond to a transfer in place and after a fresh snaps
   const w=createWorld({seed:7,difficulty:'hearth'}),a=addPlayer(w,'p1'),b=addPlayer(w,'p2');
   for(const p of [a,b]){
     Object.assign(p,findSpace(w,PLACES.harbour.x,PLACES.harbour.z));
-    act(w,p,'passage');
+    crossingTrip(w,p,{kind:'passage'});
   }
   act(w,a,'sail',{id:'roads'});
   const key=(v,page='crew')=>panelStateKey(v,v.players.p2,page);

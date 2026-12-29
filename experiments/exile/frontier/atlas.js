@@ -1,12 +1,13 @@
 // The live map uses the same world, camera bearing, controls and action
 // receipts as the WebGL view. Coordinates are metres, with north at -z.
+import { mapDistance } from './camera-motion.js';
 import { mulberry32 } from '../../kit/seed.js';
 import { activeBuildings, clamp, distance, floorAt, geography, ground, hallAt,
-  LIMIT, OFFSETS, PATHS, present, waterLevel } from './valley.js';
+  LIMIT, OFFSETS, PATHS, present, waterLevel, bearing, scaffoldAt } from './valley.js';
 import { atSea, seaFloor, tideLevel, seaMap, ISLANDS } from './tidewater.js';
 import { plan } from './interior.js';
 import { activeStations } from './vaults.js';
-import { players, hour } from './mechanics.js';
+import { CART_PACE, players, hour } from './mechanics.js';
 import { residentSpot, caravanAt } from './economy.js';
 import { localCast } from './residents.js';
 import { gone } from './absence.js';
@@ -172,7 +173,8 @@ export function atlas(canvas,gear){
   const c=canvas.getContext('2d',{alpha:false});
   if(!c)throw Error('No drawing surface');
   const portrait=paintedPortrait();
-  let width=0,height=0,u=0,yScale=0,cos=0,sin=0,x0=0,z0=0,ox=0,oy=0,land,pass,world;
+  let playerBox,playerSize;
+  let width=0,height=0,u=0,yScale=0,cos=0,sin=0,x0=0,z0=0,ox=0,oy=0,land,pass,world,range;
   function project(x,y,z){
     if(!world)return {x:0,y:0,visible:false};
     const dx=x-x0,dz=z-z0;
@@ -232,13 +234,18 @@ export function atlas(canvas,gear){
   }
   function pawn(q,cloth,local,enemy,now,sleeping=false){
     const at=project(q.x,null,q.z);
-    const size=Math.max(u,10);
+    const size=local?playerSize:Math.max(u,10);
     c.save();c.translate(at.x,at.y);c.scale(size,size);c.lineWidth=.052;
     const f=q.speed?.063*Math.sin(now*.63):0;
     oval(.09,.03,.55,.239,'#312b2275',null);
     if(local||enemy&&q.health>0)stance(q,local,now);
     if(q.health===0)c.rotate(-1.33*(enemy?fallen(world,q,!now):1));
-    if(q.mounted||q.aboard)c.translate(0,q.mounted?-.61:-.36);
+    const lift=q.mounted?.61:q.aboard?.36:0;
+    if(lift)c.translate(0,-lift);
+    // The pawn keeps a minimum size at wide zoom, unlike a world marker.
+    // Reserve its actual head, shield and feet, including the saddle lift.
+    if(local)playerBox={left:at.x-.46*size-2,right:at.x+.46*size+2,
+      top:at.y-(1.32+lift)*size-2,bottom:at.y+.2*size+2};
     oval(-.141,-.137+f,.12,.176,'#52331f');oval(.141,-.137-f,.12,.176,'#52331f');
     shape([-.33,-.194,-.27,-.73,0,-.868,.27,-.73,.33,-.194,0,-.13],cloth);
     c.fillStyle=gold;c.fillRect(-.262,-.414,.524,.062);
@@ -261,11 +268,17 @@ export function atlas(canvas,gear){
       c.beginPath();c.moveTo(-.36,-.41);c.lineTo(.36,-.41);c.stroke();
     }
     if(local){oval(0,-.542,.25,.245,blue,ivory);shape([0,-.68,.138,-.554,0,-.39,-.138,-.554],gold,null);}
+    if(q.work?.build){
+      c.translate(.32,-.63);c.rotate(now?.7+.87*Math.sin(now*.31):.7);
+      c.fillStyle='#e0ac71';c.fillRect(-.061,-.94,.12,.97);
+      c.fillStyle=ink;c.fillRect(-.31,-1.02,.62,.32);
+      c.fillStyle=ivory;c.fillRect(-.25,-.98,.5,.21);
+    }
     if(enemy)armour(q.kind);
     c.restore();
   }
-  function creature(q,now,kind=q.kind){
-    const at=project(q.x,null,q.z),scale=Math.max(u,10);
+  function creature(q,now,kind=q.kind,scale=Math.max(u,10)){
+    const at=project(q.x,null,q.z);
     c.save();c.translate(at.x,at.y);c.scale(scale,scale);
     oval(0,0,.69,.25,'#392f295f',null);
     if(kind==='wolf'&&q.health>0||kind==='boar'&&(q.motion==='warn'||q.motion==='charge'))stance(q,false,now);
@@ -296,7 +309,13 @@ export function atlas(canvas,gear){
     oval(0,-1.5,.394,.052,'#edb96e');
     c.restore();
   }
+  function passenger(w,q,yaw,clock,local){
+    const ride={...q,angle:Math.PI-q.yaw,speed:CART_PACE};
+    cart(w,ride,yaw);driver(ride,clock);
+    pawn({...q,x:q.x-1.28*Math.sin(q.yaw),z:q.z+1.28*Math.cos(q.yaw),mounted:true},q.look.color,local,false,clock);
+  }
   function frame(w,p,opts){
+    playerBox=null;
     world=w;
     const dpr=Math.min(1.5,devicePixelRatio||1);
     width=canvas.clientWidth||1;height=canvas.clientHeight||1;
@@ -304,11 +323,19 @@ export function atlas(canvas,gear){
     if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;}
     c.setTransform(dpr,0,0,dpr,0,0);c.lineJoin=c.lineCap='round';
     const sea=atSea(p.x),site=hallAt(p.x);
-    const yaw=opts.yaw;cos=Math.cos(yaw);sin=Math.sin(yaw);
-    x0=p.x;z0=p.z;ox=width*(opts.intro&&width>height?.722:.5);oy=height*.59;
-    u=clamp(Math.min(height/12,width/12),17,72)*(opts.mode==='high'?.53:opts.mode==='eyes'?1.4:1)*
-      (opts.focal||1)/opts.zoom*(sea&&p.aboard?.48:1);
+    const yaw=opts.worksite?bearing(p,opts.worksite):opts.yaw;cos=Math.cos(yaw);sin=Math.sin(yaw);
+    x0=p.x;z0=p.z;ox=width*(opts.intro&&width>height?.722:.5);
+    // Leave room between the field goal and the interaction row on phones.
+    oy=height>width&&!opts.intro?clamp(height-287,height*.495,height*.59):height*.59;
+    range=mapDistance(range,opts);
+    u=clamp(Math.min(height/12,width/12),17,72)*(opts.focal||1)/range*(sea&&p.aboard?.48:1);
     yScale=u*clamp(.64+opts.pitch*.36,.5,.99);
+    if(opts.worksite){
+      // Keep the plot between the quest and the interaction bar.
+      oy=height*.62;
+      u=Math.min(u,height*.29/Math.max(6,distance(p,opts.worksite)),width/11);
+      yScale=u*.72;
+    }
     const wagon=opts.wagon&&!opts.practice&&!w.caravan.arrived&&!gone(w,'drover')&&caravanAt(w);
     if(wagon){
       // The offer sits below the map in portrait and on the right in
@@ -320,6 +347,16 @@ export function atlas(canvas,gear){
       x0=wagon.x+.2*(p.x-wagon.x);z0=wagon.z+.2*(p.z-wagon.z);
       ox=wide*.5;oy=tall*.55;
       u=clamp(Math.min(wide/10.8,tall/9.8),12,88);yScale=u*.72;
+    }
+    // At close zoom on a short phone the goal can cover the rider's
+    // head and shield. Fit the local symbol between goal and actions.
+    // Preserve world scale and allow room for the bearing and the ring.
+    playerSize=Math.max(u,10);
+    const gap=opts.mapSpace;
+    if(gap?.top&&gap.bottom>gap.top&&!opts.worksite&&!p.cart&&!p.aboard){
+      const above=p.mounted?1.94:1.84,below=.62;
+      playerSize=Math.min(playerSize,Math.max(10,(gap.bottom-gap.top)/(above+below)));
+      oy=clamp(oy,gap.top+above*playerSize,gap.bottom-below*playerSize);
     }
     const radius=wagon?Math.ceil(Math.hypot(Math.max(ox,width-ox)/u,Math.max(oy,height-oy)/yScale))+10:
       Math.ceil(Math.hypot(width*.74/u,height*.7/yScale))+5;
@@ -363,9 +400,11 @@ export function atlas(canvas,gear){
         }
       }
       for(const b of sea?field.buildings:activeBuildings(w)){
-        if(!within(b)||!present(w,b))continue;
+        if(!within(b))continue;
+        const frame=scaffoldAt(w,b);
+        if(!frame&&!present(w,b))continue;
         const reach=b.kind==='bridge'?11:b.radius||Math.hypot(b.width,b.depth)*.5+2;
-        if(visible(b,reach))footprint(c,w,b,yaw);
+        if(visible(b,reach))footprint(c,w,b,yaw,frame);
       }
     }
     c.restore();
@@ -443,18 +482,20 @@ export function atlas(canvas,gear){
       queue(a,()=>a.kind==='wolf'?creature(a,clock):pawn(a,rust,false,true,clock));
     for(const q of players(w)){
       if(q.id===p.id)continue;
+      if(q.motion==='cart'){queue(q,()=>passenger(w,q,yaw,clock,false));continue;}
       if(!q.mounted&&!site&&!sea)queue(q.horse,()=>creature(q.horse,clock,'horse'));
       queue(q,()=>{if(q.mounted)creature(q,clock,'horse');pawn(q,q.look.color,false,false,clock);});
     }
-    if(!p.mounted&&!site&&!sea)queue(p.horse,()=>creature(p.horse,motionTick,'horse'));
+    if(!p.cart&&!p.mounted&&!site&&!sea)queue(p.horse,()=>creature(p.horse,motionTick,'horse'));
     sprites.sort((a,b)=>a[0]-b[0]);
     for(const [,draw] of sprites)draw();
     for(const f of w.fires)if(within(f)){
       const at=project(f.x,null,f.z);
       flame(at.x,at.y,u,clock);
     }
-    if(!opts.portrait){
-      if(p.mounted)creature(p,motionTick,'horse');
+    if(p.cart)passenger(w,p,yaw,motionTick,true);
+    else if(!opts.portrait){
+      if(p.mounted)creature(p,motionTick,'horse',playerSize);
       pawn(p,p.look.color,true,false,motionTick);
     }
     if(wagon){cart(w,wagon,yaw);driver(wagon,clock);}
@@ -481,5 +522,5 @@ export function atlas(canvas,gear){
       portrait.draw(c,profile||gear(p),profile?0:opts.angle||0,close,x,y,size,opts.mood,p.story.ties?.[profile?.id]?.state,speakerAsleep);
     }
   }
-  return {frame,project,atlas:true,dispose(){portrait.dispose();land=pass=null;},reset(){}};
+  return {frame,project,playerBox:()=>playerBox,atlas:true,dispose(){portrait.dispose();land=pass=null;},reset(){}};
 }

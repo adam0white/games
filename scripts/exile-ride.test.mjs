@@ -122,3 +122,18 @@ test('A wrong turn can be corrected, or the return leg replayed without a second
   assert.match(lost.html,/data-value="direct"/);
   assert.doesNotMatch(lost.html,/data-value="chapter2"/);
 });
+
+test('Only the speaker’s own words drive the tutorial mouth',()=>{
+  const m={stock:10,coins:2,carried:4,delivered:4,rope:3,bread:2};
+  for(const stage of ['mara','offer','choice','home']){
+    const view=ridePanel({stage,m});
+    assert.ok(view.line.length>0);
+    assert.match(view.html,/class="speech"/);
+  }
+  for(const stage of ['error','lost','result','blocked','home']){
+    const view=ridePanel({stage,m:{...m,missed:true}});
+    assert.equal(view.line,'');
+    assert.doesNotMatch(view.html,/class="speech"/);
+    assert.match(view.html,/class="rideNarrative">[^<]+/);
+  }
+});

@@ -1,0 +1,162 @@
+diff --git a/experiments/exile/frontier/economy.js b/experiments/exile/frontier/economy.js
+index 4c3c6925b0c0c7ccc74fba7b3c0bacf2c833d70a..40fd0ef7c6d1cb1b1e941ffcfd68e0c4cf8b9321 100644
+--- a/experiments/exile/frontier/economy.js
++++ b/experiments/exile/frontier/economy.js
+@@ -20,0 +21 @@
++import { localBatch } from "../../../scripts/exile-research-fields.mjs";
+@@ -533 +534 @@
+-    householdDemand(w,site,supply[site]);
++    householdDemand(w,site,supply[site],localBatch);
+diff --git a/experiments/exile/frontier/market-needs.js b/experiments/exile/frontier/market-needs.js
+index 59403a92767f00006ba4518ff40c07fee0f02b1b..4061fd8bb531c3d41238b39c1c545635c75e82b1 100644
+--- a/experiments/exile/frontier/market-needs.js
++++ b/experiments/exile/frontier/market-needs.js
+@@ -42 +42 @@
+-export function householdDemand(w,site,supply){
++export function householdDemand(w,site,supply,localBatch){
+@@ -69,0 +70,10 @@
++  // Serve real stock or the Marsh Bell first. A missing input can free
++  // one household crew. Its original job remains short and earns nothing.
++  const missing=wanted-used-Number(!!second);
++  if(!food&&missing>0&&localBatch){
++    const picked=localBatch(w,site,missing);
++    if(picked){
++      stock.grain+=picked;gathered+=picked;
++      food='grain';stock[food]--;
++    }
++  }
+diff --git a/experiments/exile/hf/kernel.js b/experiments/exile/hf/kernel.js
+index 9bac81cbd60cb67e7eb85dbb350a1f343c6ab405..484fc7e0a54e066977e3fad1518f892a295792f4 100644
+--- a/experiments/exile/hf/kernel.js
++++ b/experiments/exile/hf/kernel.js
+@@ -71,0 +72,3 @@
++    // Report a patch only for a committed, unfinished outward walk.
++    fieldClaims: () => Object.values(s.h.posts)
++      .filter(r => r.active?.action === 'glean').map(r => r.active.item),
+diff --git a/scripts/exile-food-flow.mjs b/scripts/exile-food-flow.mjs
+index 67efefc26842ee9f912469f400e00b5d153f350c..8e08e320dcef8b5aad7623978175685451cd56da 100644
+--- a/scripts/exile-food-flow.mjs
++++ b/scripts/exile-food-flow.mjs
+@@ -8,0 +9 @@
++import { observeFields, trialDraft, verifyBatch } from "./exile-research-fields.mjs";
+@@ -22,0 +24 @@
++  trialDraft(draft,before.authority,pantry);
+@@ -38,0 +41,3 @@
++      // The next tick mutates this object. verify() reopens another one
++      // before dawn(w). Retain the source only until this observer settles.
++      before.authority=w;observeFields(w);
+@@ -41,0 +47,2 @@
++      assert.equal(before.authority.tick,w.tick,'Dawn clock changed on reopen');
++      assert.deepEqual(before.authority.regrow,w.regrow,'Field clocks changed on reopen');
+@@ -58 +65 @@
+-        return {open:open[site],close:close[site],next:next[site],gathered,food,work,storm,pooled,loaded,boundary,high};
++        return {open:open[site],close:close[site],next:next[site],gathered,food,work,storm,pooled,loaded,boundary,high,...verifyBatch(before.authority,[dry,unpooled,full],site,gathered)};
+diff --git a/scripts/exile-research-fields.mjs b/scripts/exile-research-fields.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb008fc0e3f179f1d55a095ca59d0bde448d7e40
+--- /dev/null
++++ b/scripts/exile-research-fields.mjs
+@@ -0,0 +1,103 @@
++// No new world, wire or actor fields. The benchmark's disposable dawn copies
++// use the same pre-pick geometry, occupied patches and flood as the authority.
++import assert from 'node:assert/strict';
++import {host} from '../experiments/exile/hf/roles.js';
++import {distance,geography,PLACES,WORKERS} from '../experiments/exile/frontier/valley.js';
++import {fieldApproach,fieldBend} from '../experiments/exile/frontier/village-fields.js';
++import {regrowAt} from '../experiments/exile/frontier/fieldwork.js';
++import {capacity} from '../experiments/exile/frontier/road-kitchens.js';
++import {GOODS} from '../experiments/exile/frontier/progress.js';
++
++const frames=new WeakMap(),drafts=new WeakMap(),observed=new WeakSet();
++export function observeFields(w){observed.add(w);}
++const settlements=()=>[...WORKERS.map(p=>p.site),'harbour'];
++// Only the closest market can send its household crew. This avoids both
++// a fixed winner and a second market consuming the spare on the same dawn.
++function local(site,n){
++  const d=distance(PLACES[site],n);
++  return !settlements().some(id=>{
++    const other=distance(PLACES[id],n);
++    return other<d||other===d&&id<site;
++  });
++}
++function occupied(w){
++  const claims=new Set(host(w).fieldClaims?.()??[]);
++  for(const p of Object.values(w.players))if(p.work)claims.add(p.work.key);
++  for(const c of w.carriers)if(c.trip?.forage)claims.add(c.trip.forage.node);
++  for(const r of Object.values(w.residents))if(r.field)claims.add(r.field.node);
++  return claims;
++}
++function frame(w){
++  let f=frames.get(w);
++  if(f?.day===w.day)return f;
++  const {version,day,dayTime,dayLength,tick,seed,flood,regrow,kitchens,treaty}=w;
++  const inputs={version,dayTime,dayLength,tick,seed,flood,regrow:{...regrow},
++    treaty:treaty?{outcome:treaty.outcome}:undefined};
++  // The final pre-dawn actor step can serve the first portion. An opted-in
++  // bench reads the actual pre-pooling counts then, excluding recipient IDs.
++  if(observed.has(w)){
++    const {stock,served,short,fromStalls,fromGranary,last}=kitchens;
++    inputs.kitchens={stock,served,short,fromStalls,fromGranary,last:{day:last?.day??0}};
++  }
++  const source=drafts.get(w);
++  f={day,inputs,claims:source?.claims??occupied(w),built:source?.built??{...w.built},results:{}};
++  frames.set(w,f);
++  return f;
++}
++function pair(w,site,claims){
++  // Use the existing field trailhead and round-trip route checks. No
++  // preference, ability, obligation or action of its named worker is read.
++  const origin=WORKERS.find(p=>p.site===site);
++  if(!origin)return [];
++  const patches=geography(w.seed).near(origin.x,origin.z,110)
++    .filter(n=>n.kind==='grain'&&n.key>=12&&distance(origin,n)>1&&local(site,n)&&
++      !claims.has(n.key)&&!(w.regrow[n.key]>w.tick))
++    .sort((a,b)=>distance(a,origin)-distance(b,origin)||a.key-b.key);
++  const found=[];
++  for(const node of patches){
++    if(fieldApproach(w,origin,node)||fieldBend(w,origin,node))found.push(node.key);
++    if(found.length===2)break;
++  }
++  return found;
++}
++export function localBatch(w,site,missing){
++  // Every stall displays the shared cumulative served count. No hunger,
++  // distant shortage, unaccepted offer or forecast is available to the crew.
++  if(w.version!==10||w.day<=1||w.dayTime!==0||!w.kitchens?.served||!host(w)||!(missing>0))return 0;
++  const {claims,results,inputs,built}=frame(w);
++  if(results[site])return 0;
++  const [node,spare]=pair({...inputs,built,regrow:w.regrow},site,claims);
++  if(spare===undefined){results[site]={missing,units:0};return 0;}
++  const units=w.season==='winter'?1:GOODS.grain.amount;
++  const until=regrowAt(w,'grain');
++  w.regrow[node]=until;
++  results[site]={missing,units,node,spare,until};
++  return units;
++}
++export function record(w,site){
++  const f=frames.get(w);
++  return f?.day===w.day?f.results[site]:undefined;
++}
++// Observation only. Recompute field selection in each isolated dawn copy.
++// A virtual levee removes spoilage only. It must never open a flooded trail.
++export function trialDraft(draft,w,pantry){
++  const f=frames.get(w);
++  if(f?.day!==w.day)return;
++  Object.assign(draft,structuredClone(f.inputs));
++  if(!pantry)draft.kitchens.stock=capacity;
++  drafts.set(draft,f);
++}
++export function verifyBatch(w,copies,site,gathered){
++  const batch=record(w,site);
++  for(const draft of copies)assert.deepEqual(record(draft,site),batch,'Different field on a disposable dawn');
++  if(!batch)return {};
++  const q=w.consumption[site];
++  assert.equal(q.wanted-q.used-Number(!!q.second),batch.missing);
++  if(batch.units){
++    assert.equal(q.food,'grain');
++    assert.equal(gathered[0],batch.units);
++    assert.equal(w.regrow[batch.node],batch.until);
++    assert(!(w.regrow[batch.spare]>w.tick));
++  }else assert.equal(q.food,null);
++  return {householdField:batch};
++}

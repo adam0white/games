@@ -16,7 +16,7 @@ export const ENDINGS = {
   reeds: { title: 'Room for the river', text: 'The low fields take the flood again. The crews keep dry plots open above the waterline.', gain: { harvest: 1, guard: 1 } },
   assembly: { title: 'Thirteen chairs', text: 'Each displaced family sends a speaker to the keep. The thirteen hear complaints every week.', gain: { rest: 1, craft: 1 } },
   compact: { title: 'The private compact', text: 'The crown pays for the lost farms. A household can send a sealed complaint to the keep without a toll.', gain: { trade: 1, guard: 1 } },
-  reign: { title: 'A crown on loan', text: 'You take the watch oath. The valley can send you home by vote at the next high water.', gain: { guard: 2 } },
+  reign: { title: 'A crown on loan', text: 'You take the watch oath. With all four votes you can appoint an adviser. Lose the last vote and your adviser steps down.', gain: { guard: 2 } },
 };
 
 const stores = gradient({ half: 2 }, { load: { start: 1.36, limit: 2.55, hard: [1, 4] } });

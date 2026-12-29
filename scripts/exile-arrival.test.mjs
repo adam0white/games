@@ -159,14 +159,18 @@ test('Mara names what goes into the pack, stays at camp and changes the return f
     assert.ok(command(w,p.id,{kind:'choice',npc:'mara',choice:q.id}).ok);
     const gains=[p.bag.grain-grain,w.market.camp.grain-camp,p.bag.coin-coin,p.bag.wood-wood];
     if(key==='cart'){
-      assert.match(q.detail,/3 crowns.*2 timber.*Free cart to camp from any town/);
+      assert.match(q.detail,/3 crowns and 2 timber\. Travel free to Greywood Camp from any discovered place\./);
       assert.deepEqual(gains,[0,0,3,2]);
     }else{
-      assert.match(q.detail,/4 barley.*3 for the camp stall/);
+      assert.equal(q.label,'Split the seven sacks');
+      assert.match(q.detail,/4 barley to eat, sow or sell\. Give 3 to the camp stall\./);
       assert.deepEqual(gains,[4,3,0,0]);
     }
     for(const site of ['hill','mill','fort','marsh']){
       move(p,PLACES[site]);
+      assert.equal(travelCost(w,p,'camp'),null);
+      tick(w);
+      assert.ok(p.visited.includes(site));
       assert.equal(travelCost(w,p,'camp').coin===0,key==='cart');
     }
   }
@@ -513,4 +517,19 @@ test('Continue restores only the chosen household and leaves unknown local data 
     assert.equal(guide.restorePin(w,p,2),null);
     assert.equal(store.get(key),value);
   }
+});
+
+test('a selected room destination stays visible when the HUD hides its second line',t=>{
+  const {w,p,app,draw,nodes,act}=session(t);
+  w.built.house=1;
+  Object.assign(p,{x:DOORS.inn.x,z:DOORS.inn.z});
+  act({kind:'enter',id:'inn'});
+  const title=()=>{draw();return nodes.objective.innerHTML.match(/<b(?: [^>]*)?>([^<]+)<\/b>/)?.[1];};
+  assert.equal(title(),'A table under your own roof');
+  for(const [id,name] of [['rest','Bed'],['storage','Chest'],['craft','Kitchen'],['exit','Back to the valley']]){
+    app.roomMark=id;
+    assert.equal(title(),name);
+  }
+  app.roomMark=null;
+  assert.equal(title(),'A table under your own roof');
 });

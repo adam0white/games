@@ -126,7 +126,7 @@ test('Ivo can talk while collecting actual timber in another village. His stall 
     return words;
   }
   until(w,235);
-  assert.match(lastWords(w,'seek'),/I test a board/);
+  assert.match(lastWords(w,'seek'),/The landing needs timber\. I’m on my way to see what the other stall can spare\./);
   const before=w.market.camp.wood;
   const bought=reopen(snapshot(w)),buyer=bought.players[p.id];
   const quote=lotQuote(bought,buyer,'camp','wood','buy',1);

@@ -32,11 +32,16 @@ export function mountCycle(actor,state,speed,step){
   return c;
 }
 
-export function mountStep(leg,c,solve){
-  const {front,s,hip,y,z,f,h,a,b}=leg;
+// The map renderer uses the same sole-contact phase without moving any bones.
+export function mountPhase(front,s,c){
   const stagger=front?(s<0?0:lerp(.5,.187,c.gallop)):
     lerp((s<0?.25:.75)+.25*c.trot,s<0?.39:.552,c.gallop);
-  const phase=(c.phase+stagger)%1;
+  return (c.phase+stagger)%1;
+}
+
+export function mountStep(leg,c,solve){
+  const {front,s,hip,y,z,f,h,a,b}=leg;
+  const phase=mountPhase(front,s,c);
   const swing=phase<=c.duty?0:(phase-c.duty)/(1-c.duty);
   const beat=Math.sin(swing*TAU);
   const roll=swing===0?0:swing*Math.exp(-swing*11.35)-(1-swing)*Math.exp(-(1-swing)*11.35);

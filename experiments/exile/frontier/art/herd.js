@@ -408,13 +408,15 @@ function moveHerd(actor,state) {
   } else b.root.position.z=0;
   const rushing=kind==='boar'&&(action==='warn'||action==='charge');
   if(rushing)braceBoar(b,action,sat(state.phase??0),phase);
-  let contacts=0;
+  let contacts=0,feet=0;
   for (const leg of legs) {
     if(horse){
       const step=mountStep(leg,cycle,solveLeg);
       // Phase wraps to zero when the sole lands. Switching from the free
       // horse to the rider's clock must not create an extra footfall.
-      if(dt>0&&speed>.35&&cycle===leg.lastStride&&leg.lastStep-step>.5)contacts++;
+      if(dt>0&&speed>.35&&cycle===leg.lastStride&&leg.lastStep-step>.5){
+        contacts++;feet|=1<<((leg.front?0:2)+(leg.s>0?1:0));
+      }
       leg.lastStride=cycle;leg.lastStep=step;
       continue;
     }
@@ -425,7 +427,7 @@ function moveHerd(actor,state) {
   }
   if(kind==='boar')boarMotion(actor,state,action,t,move,feed,fall,rest,phase);
   if((kind==='horse'&&!down||kind==='boar')&&state.ground)quadrupedStance(actor,state);
-  if(horse){actor.group.userData.hooves=contacts;holdReins(actor,state,rider);}
+  if(horse){actor.group.userData.hooves=contacts;actor.group.userData.hoofFeet=feet;holdReins(actor,state,rider);}
   if(kind==='horse'||kind==='boar')weathering(actor,state);
   if(kind==='dog') {
     const listening=action==='listen'||action==='gate';

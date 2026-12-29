@@ -193,6 +193,7 @@ try{
   await hit(button(book,'study','rider'));
   assert.match(await text(),/0 practice points/);
   assert.match(await text(),/Ride 25% faster/);
+  assert.match(await text(),/walk or ride for 90 in-game minutes/);
   await close('result',true);
   assert.equal(await badge.count(),0);
   await press('return');await at('homeward');

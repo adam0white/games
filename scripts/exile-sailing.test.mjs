@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { crossingTrip } from './exile-timetable.mjs';
 import { createWorld, addPlayer, command, connect, tick, restore } from '../experiments/exile/frontier/simulation.js';
 import { PLACES, findSpace, distance, bearing, deltaAngle, siteAt } from '../experiments/exile/frontier/valley.js';
 import { ISLANDS, TIDE_X, atSea, canSail } from '../experiments/exile/frontier/tidewater.js';
 import { seaRoute } from '../experiments/exile/frontier/sea-chart.js';
-import { aboard, withinLine, courseFor, windAt } from '../experiments/exile/frontier/navigation.js';
+import { CROSSING_TICKS, aboard, withinLine, courseFor, windAt } from '../experiments/exile/frontier/navigation.js';
 import { seaVisit, seaLife } from '../experiments/exile/frontier/story/straits.js';
 import { portLedger } from '../experiments/exile/frontier/coast.js';
 import { interactions } from '../experiments/exile/frontier/life.js';
@@ -25,11 +26,11 @@ function trip(count=1,seed=7,difficulty='hearth'){
   const w=createWorld({seed,difficulty});
   const crew=Array.from({length:count},(_,n)=>addPlayer(w,'p'+(n+1)));
   for(const p of crew){
-    no(w,p,'passage');
+    no(w,p,'passage',{ticks:CROSSING_TICKS});
     Object.assign(p,findSpace(w,PLACES.harbour.x,PLACES.harbour.z));
     assert.equal(siteAt(p),'harbour');
     assert.ok(interactions(w,p).some(a=>a.kind==='passage'));
-    yes(w,p,'passage');assert.ok(atSea(p.x));
+    crossingTrip(w,p,{kind:'passage'});assert.ok(atSea(p.x));
   }
   return {w,crew,p:crew[0]};
 }
@@ -93,7 +94,7 @@ test('A whole voyage by helm and foot earns an agreement and the deposit exactly
   assert.equal(p.stats.landings,5);
   assert.equal(p.stats.kills,0);
   walk(w,p,[...ISLANDS.roads.trail].reverse());
-  yes(w,p,'packet',{id:'roads'});
+  crossingTrip(w,p,{kind:'packet',id:'roads'});
   assert.equal(siteAt(p),'harbour');
   copy(w);
 });
@@ -132,7 +133,7 @@ test('Six berths, voluntary helm, disconnected skipper, return and separate land
   tick(w,{p1:{x:.4,z:-1}});
   applyMotion(other,JSON.parse(JSON.stringify(motion(w,d.id))));
   assert.deepEqual(other.ships,w.ships);
-  for(const q of crew)yes(w,q,'tow',{id:'roads'});
+  for(const q of crew)crossingTrip(w,q,{kind:'tow',id:'roads'});
   assert.deepEqual(w.ships,{});
   for(const q of crew)assert.equal(q.aboard,null);
   copy(w);
@@ -228,7 +229,7 @@ test('Crew can retreat under oars. Letting go stops an unattended boat. Saving d
     assert.equal(state.ships.p1.speed,0);assert.equal(state.ships.p1.still,true);
   }
   assert.deepEqual(w.ships,restored.ships);
-  no(w,p,'strike');no(w,p,'mount');no(w,p,'tow',{id:'green'});
-  yes(w,p,'tow',{id:'roads'});
+  no(w,p,'strike');no(w,p,'mount');no(w,p,'tow',{id:'green',ticks:CROSSING_TICKS});
+  crossingTrip(w,p,{kind:'tow',id:'roads'});
   no(w,p,'sail',{id:'green'});no(w,p,'enter',{id:'inn'});
 });

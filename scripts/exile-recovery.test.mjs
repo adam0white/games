@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exported, readJourney } from '../experiments/exile/frontier/record.js';
+import { checkLength, exported, readJourney } from '../experiments/exile/frontier/record.js';
 import { settle, choose, move, replay } from '../experiments/exile/hf/playback.js';
 import { context } from '../experiments/exile/frontier/life.js';
 import { conversation } from '../experiments/exile/frontier/story/treaty.js';
@@ -91,4 +91,15 @@ test('Cosmetic damage cannot conceal an altered balance, progression, identity o
   addPlayer(w,'p2');
   assert.throws(()=>readJourney(exported(w,record),recover));
   assert.throws(()=>readJourney(raw.slice(0,-10),recover));
+});
+
+test('an export limit cannot promise a local save when storage failed',()=>{
+  const w={tick:1};
+  checkLength(w,600000);
+  assert.throws(()=>checkLength(w,600001),error=>{
+    assert.match(error.message,/too long for a file/i);
+    assert.match(error.message,/keep this tab open/i);
+    assert.doesNotMatch(error.message,/still saves/i);
+    return true;
+  });
 });

@@ -2,12 +2,13 @@
 // rule, so a bearer behind a tent must find another throwing position.
 import { GRAIN_CART, floorAt, bearing, blocked, distance, deltaAngle, inFootprint, clamp } from './valley.js';
 import { HZ, event, suffer } from './mechanics.js';
+import { guardCost as trainingCost } from './training.js';
 import { carriesShield, hand, skill } from './progress.js';
 
 export const GUARD_ARC=1.21;
 export const guarding=(p,angle)=>p.block&&Math.abs(deltaAngle(p.yaw,angle))<GUARD_ARC;
 export const parryAt=(p,tick)=>tick-p.guardSince<=(skill(p,'parry')?6:3);
-export const guardCost=(p,damage)=>damage*(skill(p,'veteran')?.44:.9);
+export const guardCost=(p,damage)=>damage*(skill(p,'veteran')?.44:.9)*trainingCost(p);
 const gravity=9.8/(HZ*HZ);
 export const catchRadius=1.22;
 const landing=(s,h)=>s.y<=h+2.33&&s.dy<0&&inFootprint(s.x,s.z,GRAIN_CART,.035);

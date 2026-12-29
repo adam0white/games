@@ -49,6 +49,24 @@ A pull request runs the checks for every registered game it changes, even if it 
 
 Nightly CI (09:17 UTC) and manual CI dispatch run all game and phone checks. The per-game `experiments/**/check.mjs` files run on Chromium in their own nightly workflow, Game checks (10:17 UTC, or `gh workflow run "Game checks"`), outside the required `ci` check: a failure there turns that run red and blocks no pull request. The list and the checks left out, each with its tracker item, are in `scripts/nightly-checks.mjs`; a new `check.mjs` goes on one of its two lists or `npm test` fails. Push CI on `main` skips those matrices and runs the root tests, the applicable Worker and Cinderhill checks, the full deployment build, and the aggregate CI gate. A running push CI continues when another merge lands. A newer push can replace a pending run. Pull request, nightly and manual CI also build the whole bundle.
 
+## Local phone checks
+
+Use the pinned Node version. Set `PLAYWRIGHT` to a directory with Playwright installed, such as the installed `lab` workspace. `--list` needs no browser.
+
+```sh
+phone=experiments/kit/check/phone.mjs
+PHONE_QUICK=1 node "$phone" exile   # baseline before editing
+node "$phone" --list               # preview the selection
+node "$phone"                      # changed pages on both browsers
+node "$phone" 'lantern ripples'    # one named scenario on both
+node "$phone" lantern webkit       # include help and extra scenarios
+node "$phone" all --list           # full inventory
+```
+
+The default uses the pull request selector from the merge base with `origin/main`. It includes commits, staged and unstaged edits, deletions and untracked files. It also recognises Exile room and script changes. Shared kit code adds the smoke set. A harness change alone gets the smoke set. If only documentation changed, the command says so and starts no browsers. Name pages explicitly in a shallow checkout or without `origin/main`.
+
+Run the affected checks first. Fix a failure before starting a long batch. Run `node "$phone" all` only when you need the nightly sweep locally. On the shared Mac, use `node lab/scripts/suite-lock.ts --` once around a heavy batch.
+
 ## Workers
 
 `workers/<name>` holds standalone Workers deployed separately from the root `pnpm deploy`. CI runs the daily playtester, Crumbwar, Feedback (`node --test workers/feedback/test/`) and the account, Cinderhill and Exile suites in the `Standalone Workers` step of the `build` job. That step runs nightly, on manual CI dispatch and when paths selected by `scripts/affected.mjs` change, including files under `workers/`. The lab-ai Worker has a separate step. A change confined to `workers/` skips the game matrix. The [daily playtester README](../workers/wai-daily/README.md) records that Worker's deployment and status. [Cloudflare settings](cloudflare-settings.md) lists settings kept outside repository configuration.

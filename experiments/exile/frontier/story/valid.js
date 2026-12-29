@@ -1,5 +1,6 @@
 // Check the household when opening a file or waking up a room. A nameplate is
 // not evidence of a relationship. Check the two decisions and the family line.
+import { legacyRank } from './letters.js';
 import { validInvitations } from './invitations.js';
 import { validFieldwork } from './legacy.js';
 import { CAST, person } from './people.js';
@@ -8,6 +9,8 @@ import { candidates, YEARS } from './house.js';
 import { validAssembly } from './assembly.js';
 import { validTrail } from './trail.js';
 import { validTable } from './table.js';
+import { validWork } from './keepsake.js';
+import { validCoat } from './coat.js';
 import { validBowl } from './bowl.js';
 
 const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -55,7 +58,7 @@ function signedBy(prev, id, name) {
   return person(prev, id).name === name || prev.generation === 1 && id === 'sefa' && name === 'Sefa';
 }
 
-function transfers(s) {
+function transfers(s, holder) {
   if (!Array.isArray(s.kin) || !Array.isArray(s.lineage) || s.lineage.length !== Math.min(s.generation - 1, 6)) return false;
   if (s.generation === 1) return s.age === 25 && s.legacy === null && !s.kin.length;
   const spouses = [];
@@ -94,11 +97,36 @@ function transfers(s) {
   if (prior.rank !== rank) return false;
   const l = prior.letter;
   if (!record(l) || !posts.has(l.npc) || !Object.values(prior.endings).includes(l.law) ||
-      !bool(l.friend) || !bool(l.open) || !bool(l.carry) || !['','work','supply','reply','file'].includes(l.answer) ||
+      !bool(l.friend) || !bool(l.open) || !bool(l.carry) || !['','work','supply','reply','file','learn'].includes(l.answer) ||
+      (l.answer === 'learn' && (holder && !holder.training || legacyRank(prior) === rank)) ||
       (l.filed !== undefined && (l.filed !== true || l.carry || l.answer && l.answer !== 'file')) ||
       (l.filed && !s.memorial?.[l.npc]) || (latest.late && !l.filed) || (l.carry && l.answer) || (s.handover && (l.open || l.carry))) return false;
   const prev = { ...s, generation: latest.generation };
   return signedBy(prev, l.npc, l.from) && person(prev, l.npc).age + (l.filed ? 0 : YEARS) === l.age && (!prior.partner || l.from === prior.partner);
+}
+
+function validNotch(s) {
+  const r = s.notch;
+  if (r === undefined) return !['lateBread', 'tallyDoor'].includes(s.decisions.hands);
+  if (!record(r) || !nat(r.day) || !r.day || r.day > s.day || !nat(r.generation) ||
+      r.generation < 2 || r.generation > s.generation || !CAST.some(c => c.site === r.site) || !nat(r.before)) return false;
+  const a = r.practice, current = r.generation === s.generation, next = r.generation + 1 === s.generation;
+  if (a !== undefined) {
+    if (!record(a) || !['bake', 'tally'].includes(a.kind) || !nat(a.day) || a.day <= r.day || a.day > s.day) return false;
+    const price = current && a.kind === 'tally';
+    if (Object.keys(a).length !== 2 + Number(price) || price && !(nat(a.price) && a.price >= 2 && a.price <= 9)) return false;
+  }
+  if (r.note !== undefined && (!a || !['figures', 'words'].includes(r.note) ||
+      current && Object.keys(s.endings).length !== 3)) return false;
+  if (r.used !== undefined && (!r.note || r.used !== true || current)) return false;
+  const hands = s.decisions.hands;
+  if (['lateBread', 'tallyDoor'].includes(hands) &&
+      !(next && r.used && s.decisions.mill === 'pool' && hands === (r.note === 'words' ? 'lateBread' : 'tallyDoor'))) return false;
+  if (next && r.used && !['lateBread', 'tallyDoor'].includes(hands)) return false;
+  const fields = Object.keys(r).length - Number(!!a) - Number(!!r.note) - Number(!!r.used);
+  if (r.kind === 'kitchens') return fields === 6 && nat(r.served);
+  return r.kind === 'stall' && fields === 7 && nat(r.before + 7) &&
+    nat(r.ask) && nat(r.after) && r.ask <= 9 && r.after >= 2 && r.after <= r.ask;
 }
 
 export function validHousehold(s, holder) {
@@ -107,9 +135,9 @@ export function validHousehold(s, holder) {
   if (!record(s) || !nat(s.household) || s.household > 5 || !text(s.name) || !nat(s.day) || !nat(s.turn) ||
       !nat(s.generation) || !s.generation || !Number.isSafeInteger(s.generation * YEARS) ||
       !nat(s.age) || s.age < 18 || !record(s.decisions) || !validFieldwork(s,holder?.stats) || !charters(s.endings) || !bool(s.handover) ||
-      !Array.isArray(s.history) || s.history.length > 24 || !transfers(s) || !ties(s) || !validInvitations(s)) return false;
-  if (![null,'grain','case','cart'].includes(s.opening) || !validAssembly(s,holder?.stats) || !validTrail(s,holder?.finds)) return false;
-  if (!validTable(s, holder?.stats) || !validBowl(s, holder)) return false;
+      !Array.isArray(s.history) || s.history.length > 24 || !transfers(s, holder) || !ties(s) || !validInvitations(s)) return false;
+  if (![null,'grain','case','cart'].includes(s.opening) || !validAssembly(s,holder?.stats,holder?.story?!!holder.training:undefined) || !validTrail(s,holder?.finds)) return false;
+  if (!validTable(s, holder?.stats) || !validBowl(s, holder) || !validNotch(s) || !validCoat(s) || !validWork(s, holder)) return false;
   if (s.heir?.parent !== undefined && (!s.heir.family || s.partner || !posts.has(s.heir.parent) ||
       s.ties[s.heir.parent]?.state !== 'widowed')) return false;
   if (s.heir !== null && (!record(s.heir) || ![...candidates(s), ...candidates(s, true)].some(q =>

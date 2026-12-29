@@ -281,7 +281,8 @@ async function recovery(page,link){
   assert.equal(repeats,0,'opening Pack also spent the last sack');
   await page.waitForTimeout(350);
   await ride(page,'feed');
-  await page.locator('#ride .speech').filter({hasText:/kept the barley/}).waitFor();
+  await page.locator('#ride .rideNarrative').filter({hasText:/You kept the barley\./}).waitFor();
+  assert.equal(await page.locator('#ride .speech').count(),0,'do not give Mara the narrator’s line');
   assert.equal(await page.evaluate(()=>window.feedAttempts),1);
   assert.equal(await page.locator('.errandFeed').count(),0);
   assert(await button(page,'ride','finish').isEnabled(),'optional feeding failure blocked the exit');

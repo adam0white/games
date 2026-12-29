@@ -67,11 +67,14 @@ function good(text,m){
   const key=names.get(m[1].toLowerCase());
   const before=text.slice(0,m.index),after=text.slice(m.index+m[0].length);
   // A place, title, difficulty or control isn't a unit of stock.
-  if(key==='coin'&&m[1].toLowerCase()==='crown'&&(/\b(?:a|the) $/i.test(before)||/^ Arch\b/i.test(after)))return;
-  if(key==='grain'&&/^ Mill\b/i.test(after))return;
-  if(key==='stone'&&/^ (?:kiln|bridge)\b/i.test(after))return;
+  if(key==='coin'&&m[1].toLowerCase()==='crown'&&(/\b(?:a|the) $/i.test(before)||/^(?: Arch\b|[’']s\b)/i.test(after)))return;
+  if(key==='grain'&&/^ (?:Mill|Vale)\b/i.test(after))return;
+  if(key==='stone'&&(/^ (?:kiln|bridge|hall|road|yard|hammer|weights?|post|bag|arch)\b/i.test(after)||
+    /^ by stone\b/i.test(after)||/\bstone by $/i.test(before)))return;
+  if(key==='coal'&&/^ kiln\b/i.test(after))return;
   if(key==='iron'&&/^ oath\b/i.test(after))return;
-  if(key==='arrow'&&(/\b(?:blue|red|or|use the) $/i.test(before)||/^ keys?\b/i.test(after)))return;
+  if(key==='arrow'&&(/\b(?:blue|red|left|right|up|down|W A S D or) $/i.test(before)||/^ keys?\b/i.test(after)||
+    /\buse the $/i.test(before)&&/^ to (?:select|turn)\b/i.test(after)))return;
   return key;
 }
 

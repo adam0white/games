@@ -82,7 +82,11 @@ try {
   assert.equal(await page.evaluate(()=>__exile.p.yaw),before.bearing,'turning the preview leaves the player facing camp');
   for(const label of ['High trail','First person','Third person'])await view(label);
   await page.keyboard.press('e');
-  await notice('#panel .speech','father’s seal');
+  await notice('#panel .speech','king’s seal');
+  const claims=await page.locator('#panel .choices button').allInnerTexts();
+  assert.match(claims[0],/seven sacks/i);
+  assert.match(claims[1],/Mara’s cart/i);
+  assert.match(claims[2],/sealed case/i);
   await page.waitForFunction(()=>__exile.view.camera.view?.enabled);
   assert.ok(await page.evaluate(()=>Math.abs(__exile.view.camera.fov-42)<.1),
     'the first conversation uses the medium lens');

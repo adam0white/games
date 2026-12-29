@@ -1,13 +1,15 @@
+import { legacyRank } from './letters.js';
 import { cast, person, SITES, successor, YEARS } from './people.js';
 import { canInvite, closeTable, postTie, recollection, tableCard } from './table.js';
 import { option, topic } from './scenes.js';
+import { storyText } from './flood.js';
 
 // A conversation has a consequence, not a price. Money, levels, gifts and civic rank
 // have no bearing on whether anyone wants to court or marry.
 const visits = {
   mara: {
     title: 'The empty seat',
-    line: 'Your father carried my mother across the ford. I’ve kept a seat for stranded folk ever since. A man offered me a week’s wages for it. Said he’d stand if we needed the seat.',
+    line: 'Your father carried my mother across the ford. I keep an empty seat for anyone stranded on the road. A man offered a week’s wages for it and promised to stand if someone else needed it. What do you think?',
     answers: [
       ['Take him at his word', 'I did. Had to tell him to stand three times before he got up.'],
       ['Keep the seat open', 'Tried that once. My mother gave him my seat.'],
@@ -27,7 +29,7 @@ const visits = {
   },
   ivo: {
     title: 'Past the bend',
-    line: 'My father sailed to the coast once. Brought back a bucket of salt water to prove it. Some days I want to take a boat and follow him.',
+    line: 'My father sailed to the coast once and brought back a bucket of salt water to prove it. Some days I want to take a boat along the same route.',
     answers: [
       ['“I could mind the ferry.”', 'You’d be good at it. You don’t fill a silence just because it’s there.'],
       ['“I’d miss this place too much.”', 'There’s the trouble. I miss the sea and I’ve never seen it.'],
@@ -70,7 +72,7 @@ const visits = {
       ['Pry it out', 'Look at him run. That’s a whole morning of work gone straight to his mother.'],
       ['Show him how to make another', 'Now we have six. A perfectly good roof and six ducks.'],
     ],
-    again: 'Bad day. Bent the hinge on a door I’ve been making for a month. My apprentice left me this.',
+    again: 'I bent the hinge on a door I’ve been making for a month. My apprentice left me one of his little iron ducks.',
     options: [
       ['Set the little duck on the sill', 'There. I can see it from my anvil.'],
       ['Ask him what went wrong', 'I rushed the last turn. I usually do. Come on, I’ll show you.'],
@@ -79,7 +81,7 @@ const visits = {
   },
   sefa: {
     title: 'A letter in green ink',
-    line: 'For years I wrote letters for people who couldn’t. Today I sat down to write one for myself. Didn’t get past “Dear”.',
+    line: 'For years I wrote letters for people who couldn’t. Today I sat down to write one for myself. I couldn’t get past “Dear”.',
     answers: [
       ['“Who do you miss?”', 'My sister. She’s angry with me. She was right to be.'],
       ['“What do you want her to know?”', 'That I kept her green ribbon. She thinks I threw it away.'],
@@ -107,7 +109,7 @@ const visits = {
   },
   oda: {
     title: 'A flock of kings',
-    line: 'I name my lambs after important people. Helps me keep them straight. See the one with blue wool tied round her ear? What shall I call her?',
+    line: 'My newest lamb has blue wool tied round one ear. I name them after important people so I can keep track. What shall I call her?',
     answers: [
       ['“The magistrate.”', 'She does have that look about her. Dismount and stand still by the cottage. She’ll inspect your sleeves.'],
       ['Offer your own name', 'You’ll hear me shout it at all hours. Stand still by the cottage and she’ll come for your sleeve. Horses scare her.'],
@@ -121,7 +123,7 @@ const visits = {
   },
   ren: {
     title: 'The last lamp',
-    line: 'I ask people to put a light out when they need me. Tonight someone left a lamp by my own door.',
+    line: 'I ask people to leave a lamp outside when they need me. Tonight someone left one by my own door.',
     answers: [
       ['“Did you go in?”', 'I sat on the step. I think that counts.'],
       ['“Maybe they wanted you to rest.”', 'My neighbour. I caught her coming back with a second lamp.'],
@@ -165,14 +167,14 @@ const keepsakes = {
   },
   case: {
     title: 'The gull in the wax',
-    line: 'See how the gull has its beak open? One followed your father across the ford. He had my mother on his back and a crust between his teeth.',
+    line: 'The gull on your father’s seal has its beak open. A gull followed your father across the ford once. He carried my mother on his back and a crust between his teeth.',
     answers: [
       ['“Where was he taking her?”', 'Home. She’d broken a leg and the ferry was on the wrong bank.'],
       ['“Who got the crust?”', 'The gull. Mother said it took a bit of his lip too.'],
     ],
     again: [
-      'Mother showed me the scar on her leg. She wants me to write the story down. Did he ever tell you?',
-      'Mother insists he laughed with his mouth full of blood. She wants me to write that down. Did you know the story?',
+      'Mother showed me the scar on her leg. She wants me to write the story down. Did your father ever tell you?',
+      'Mother insists the king laughed with his mouth full of blood. She wants me to write that down. Did your father tell you the story?',
     ],
     options: [
       ['“He left out the crust.”', 'I’ll put it back in. Hard to tell that story without the gull.'],
@@ -191,72 +193,72 @@ const keepsakes = {
 const moments = {
   mara: {
     spring: 'If you see a green shoot in the road, pull it out. Half my barley is coming up between the wheel ruts.',
-    summer: 'The road’s hot enough to dry a shirt between here and the first turn. I’ve got three on the back.',
-    autumn: 'The carts are so full this week I’ve had to send my own dinner ahead on foot.',
-    winter: 'I’ve lined the seat with straw. If you hear something under there, it’s a mouse. We’ve come to terms.',
-    ordinary: 'Wait. You’ve got the road on your back. Stand still a moment and I’ll brush it off.',
+    summer: 'I hang the washing on the cart in summer. A shirt dries by the time I reach the first turn.',
+    autumn: 'The carts fill up in autumn. Last year Mother walked my dinner up to the next stop because there wasn’t room beside me.',
+    winter: 'I line the cart seat with straw in winter. A mouse found its way in one year, and I let it stay.',
+    ordinary: 'I keep a brush by the cart seat. Mother says I get dust on every chair.',
     help: 'I’ve kept a day free for that assembly run. Send word if you need a driver.',
     work: 'bridge', built: 'I counted the boards on the new bridge by the bumps. Missed the last few. I was busy holding my hat.',
   },
   ivo: {
-    spring: 'Look at that line of yellow on the water. That’s how far the willow pollen has come since breakfast.',
-    summer: 'I take families fishing after dark. Cast under the fireflies. The trout bite sooner there and hold on longer.',
-    autumn: 'The leaves are gathering where the two currents meet. Watch one go round twice.',
-    winter: 'Lift your feet over the gunwale. The boards have a skin of ice on them.',
-    ordinary: 'There’s a heron on the far bank. If we’re quiet we’ll see what it’s watching.',
+    spring: 'In spring, willow pollen gathers in a yellow line across the river. I watch it move downstream while I wait for passengers.',
+    summer: 'Some summer evenings I take families fishing after dark. The children spend more time catching fireflies than watching their lines.',
+    autumn: 'In autumn the leaves collect where the currents meet. Some go round and round before the river takes them.',
+    winter: 'I scrape the ice off the boat boards before the first crossing on winter mornings.',
+    ordinary: 'A heron nested near the ferry last year. It took my bait often enough that I started setting some aside.',
     help: 'I can spare a crew for an assembly case. They’ve sounded the channel you showed me.',
     work: 'boat', built: 'That extra boat means I can get a hull out of the water to check the seams before somebody gets wet.',
   },
   nell: {
     spring: 'I opened the top window this morning. The first swallow came in, went twice round the wheel and went out again.',
-    summer: 'The dough’s getting ahead of me. Look at it trying to lift the lid.',
-    autumn: 'First flour from the new grain. Put your hand in. It’s still warm.',
+    summer: 'In summer the dough rises so quickly I have to check it before I’ve even cleaned the board.',
+    autumn: 'I like the first flour from the new grain. It comes off the stones warm enough to make you stop and put your hand in it.',
     winter: 'I’ve put the dough in bed under my good quilt. It’s the only place it’ll rise.',
-    ordinary: 'Watch that stripe of flour. It goes all the way from the top shelf to a mouse hole.',
+    ordinary: 'A mouse found the flour shelf last week. I followed the trail straight back to its hole.',
     help: 'I still have a bag on the dry shelf. Enough to feed a crew if you have a case to settle.',
     work: 'granary', built: 'The new granary has a good floor. I put a sheet of paper down there overnight. Dry as a bone.',
   },
   tam: {
-    spring: 'Everyone on the hill has remembered their plough at once. Take a number. I’m on twelve.',
-    summer: 'First one to the forge gets the bench by the open window. I’ve been here since four.',
-    autumn: 'All the shears come in this week. I know every shepherd by the way they wear an edge.',
+    spring: 'When spring starts, every plough seems to need a repair at once. I tell the farmers to take a number.',
+    summer: 'In summer I open the forge window before anyone else arrives. The first person through gets the bench beside it.',
+    autumn: 'I sharpen shears every autumn. I know most shepherds by the way they wear an edge.',
     winter: 'The men from the yard come in to warm their hands. Half of them bring a perfectly good nail as an excuse.',
-    ordinary: 'Give me a moment. I like to hear the last note die away before I start again.',
+    ordinary: 'The first horseshoe I made was so uneven my master hung it over the door. He said nobody would mistake it for his work.',
     help: 'I set a few good fittings aside after you showed me that hinge. Say when the assembly needs them.',
     work: 'forge', built: 'At the new forge two of us can turn a long bar without hitting the wall. A luxury.',
   },
   sefa: {
     spring: 'I’ve started a fresh column for people returning to the valley. It’s nearly full.',
-    summer: 'I sit on this side of the gate till noon. Then I follow the shade to the other side.',
-    autumn: 'The toll book smells of apples. A driver paid with six yesterday and set them right here.',
-    winter: 'I keep two ink pots. One under my coat and one on the table. We change places every hour.',
-    ordinary: 'See this? Two people came through with exactly the same name and completely different ways of spelling it.',
+    summer: 'In summer I move my chair around the gate to follow the shade.',
+    autumn: 'A driver paid his toll in apples once. My book smelled of them for a week.',
+    winter: 'I keep one ink pot under my coat and one on the table in winter. I swap them before the ink freezes.',
+    ordinary: 'I once wrote down two travellers with the same name. They spelled it three different ways between them.',
     help: 'I’ve got the road on my map. I can get a clerk to a hearing if you need one.',
     work: 'tower', built: 'The watch sent the names down from the tower this morning. I had the book ready before the carts came in.',
   },
   varric: {
-    spring: 'They opened the big doors to let the sun in. Now there’s a robin in the hall.',
-    summer: 'The stone stays cool in here. On hot days I have a great many people coming to see me.',
-    autumn: 'The cook is counting pears as they come through the door. She counts them again in the kitchen.',
-    winter: 'I’ve moved the meeting table to the little room. You can heat it with two logs and a long argument.',
+    spring: 'A robin came through the big doors last spring. The councillors carried on talking while the cook tried to catch it.',
+    summer: 'I move meetings into the stone hall in summer. On a hot day I have more visitors than I know what to do with.',
+    autumn: 'Our cook counts the pears when they come through the door, then again in the kitchen. She hasn’t forgotten what I was like as a boy.',
+    winter: 'We hold winter meetings in the little room. The big hall is too cold to sit still in.',
     ordinary: 'You can tell how a meeting went by how quickly they come down the stairs.',
     help: 'The watch knows where to put a beacon now. I can let an extra hand go when the assembly calls.',
     work: 'tower', built: 'I can see the tower from here. A little before dawn a light goes out and another one comes on.',
   },
   oda: {
-    spring: 'Two ewes have decided the same lamb belongs to them. The lamb is doing very well.',
-    summer: 'At noon the whole flock fits under one tree. I’ve seen them move together when the shadow moves.',
-    autumn: 'A ewe brought half the hedge back in her fleece. I’ve taken a handful of berries off her already.',
-    winter: 'Stand with your back to the flock. On a cold day you can feel the heat from here.',
-    ordinary: 'The little dog is pretending to sleep. Say “gate” and watch the ears.',
+    spring: 'One spring two of my ewes decided the same lamb belonged to them. The lamb never went hungry.',
+    summer: 'On hot days my flock crowds under a tree. They move whenever the shade does.',
+    autumn: 'A ewe came in with berries caught in her fleece. I spent an hour picking them out.',
+    winter: 'When snow comes, I count the flock twice before I go in. It’s easy to miss one standing behind the others.',
+    ordinary: 'My old dog used to pretend to sleep by the gate. Say the word and both ears came up.',
     help: 'The flock has a place out of the wind now. I can leave them for a shift if the assembly needs me.',
-    work: 'house', built: 'I could see the smoke from the new house all the way up the hill. It draws well.',
+    work: 'house', built: 'A good house needs a chimney that draws. I hope the new one does.',
   },
   ren: {
-    spring: 'I left my boat in the reeds last night. By morning the new green tips were standing above the rail.',
-    summer: 'There’s a breeze at the end of the landing. Half my patients have moved their chairs down there.',
-    autumn: 'I can see the shape of every boat through the bare willows. Even that little one tied up round the bend.',
-    winter: 'Follow the white posts. The thin ice looks just as good as the thick stuff from here.',
+    spring: 'In spring the reeds grow so high around my boat that I sometimes have to search for it from the bank.',
+    summer: 'In summer I tell my patients to sit at the end of the landing when they can. There’s usually a breeze there.',
+    autumn: 'Once the willow leaves fall, it’s easier to find a boat tied up in the reeds.',
+    winter: 'When the marsh freezes, I follow the white posts. Thin ice can look just as safe as the thick stuff.',
     ordinary: 'You can sit a while. Nobody has to be ill to sit here.',
     help: 'There’s someone to take the rounds now. I can come to a hearing if you need another pair of hands.',
     work: 'clinic', built: 'The clinic has a window low enough to see the river from bed. Somebody thought about that.',
@@ -278,10 +280,10 @@ function later(c, id, t, usual) {
 // Public works and exploration are alternatives. A friend will help at the
 // assembly even after either person rules out romance. Each favour happens once.
 const errands = {
-  mara: ['A return load', 'Visit Long Quay or trade twice', 'I need a return load for the carters. Where should I send them?',
+  mara: ['A return load', 'Visit Long Quay or trade twice', 'The carters have a load going out and no cargo for the journey home. Can you help me find a return load?',
     'Mark the return route', 'The carter marks a date in her book. “I’ll take the next assembly run myself.”',
     c => seen(c, 'harbour') || c.stats.trade >= 2],
-  ivo: ['A safe channel', 'Visit King’s Ford or fish three times', 'A log stove in my best boat last week. Show me a channel deep enough for a full load.',
+  ivo: ['A safe channel', 'Visit King’s Ford or fish three times', 'I need a channel deep enough for a full load and clear of logs. Can you show me one?',
     'Draw the safe channel', 'He sends a boat to sound the channel. A spare crew is available when you need one.',
     c => seen(c, 'falls') || c.stats.fish >= 3],
   nell: ['The dry shelf', 'Gather four times or raise a granary', 'I want somewhere to keep a bag of flour for people who come in late.',
@@ -296,10 +298,10 @@ const errands = {
   varric: ['The high beacon', 'Visit Greyspine or raise a tower', 'Some nights the watch can see all the way to the snow line. I need a way to signal back.',
     'Mark a beacon site', 'The watch agrees to take a turn on the road when the assembly meets.',
     c => seen(c, 'summit') || c.built.tower],
-  oda: ['A shelter for the flock', 'Visit Darkwood or build a house', 'I need a roof or a screen of trees. These lambs turn blue in a north wind.',
+  oda: ['A shelter for the flock', 'Visit Darkwood or build a house', 'The flock needs shelter from the north wind. Is there a stand of trees or a roof where we could bring them?',
     'Point out a shelter', 'She offers to lend you a hand once the flock is in for the night.',
     c => seen(c, 'woods') || c.built.house],
-  ren: ['A second pair of hands', 'Make a rescue or build a clinic', 'People inland need a second person on the rounds. Someone who knows when to stop.',
+  ren: ['A second pair of hands', 'Make a rescue or build a clinic', 'I need someone to cover my rounds inland when I take a rest. Could you help me find the right person?',
     'Organise a relief watch', 'He writes you into the rota. He’ll come to the assembly if you need help.',
     c => c.stats.rescue || c.built.clinic],
 };
@@ -375,6 +377,7 @@ export function bereave(s, id, day) {
   if (s.court !== id && s.partner !== id) {
     if (expired || s.table?.post === id && s.handover) {
       s.handover = false;
+      if (s.heir) delete s.heir.keepsake;
       s.turn++;
     }
     return;
@@ -384,6 +387,7 @@ export function bereave(s, id, day) {
   const joint = married && s.heir?.family;
   if (joint) s.heir.parent = id;
   s.handover = false;
+  if (s.heir) delete s.heir.keepsake;
   s.turn++;
   s.day = day;
   s.history.unshift({ npc: 'home', generation: s.generation, day, title: 'In memory of ' + name, speaker: 'Household',
@@ -404,7 +408,7 @@ export function personal(s, c, id) {
   if (!t) return scene('meet', v.title, recollection(s, id) + v.line, v.answers.map(([label, reply], i) =>
     option(String(i), label, '', reply, { xp: 0, apply: a => recordVisit(a, p, { state: 'known', day, first: i }) })));
   if (t.state === 'known') {
-    if (day <= t.day) return scene('later', v.title, v.answers[t.first][1] + ' Come by another day.');
+    if (day <= t.day) return scene('later', v.title, storyText(v.answers[t.first][1]) + ' Come by another day.');
     return scene('friend', v.title, line(v.again, t.first), v.options.map(([label, reply], i) =>
       option(String(i), label, '', reply, { xp: 0, apply: a => recordVisit(a, p, { ...t, state: 'friend', answer: i, day }) })));
   }
@@ -417,15 +421,15 @@ export function personal(s, c, id) {
           setRelation(a, id, day, interested ? 'courting' : 'declined');
           if (interested) a.court = id;
         } }),
-      option('friends', 'Keep it a friendship', 'Leave romance out of this friendship.',
+      option('friends', 'Keep it a friendship', 'You won’t court ' + name + ' later.',
         memory, { xp: 0, apply: a => setRelation(a, id, day, 'closed') }),
     ]);
   if (t.state === 'courting' && s.court === id && eligible(s, p)) {
     if (day <= t.day) return scene('date', 'An evening together', v.yes + ' Let’s talk again another day.');
     return scene('proposal', 'A proposal', v.proposal, [
-      option('yes', 'Yes, marry ' + name, 'You each keep your own work and home.',
+      option('yes', 'Yes, marry ' + name, 'You each keep your own work and property.',
         v.vow, { xp: 0, disabled: s.heir?.parent ? 'Reopen the family nomination at the household chest first.' : '', apply: a => { close(a, id, day, 'married'); a.partner = id; } }),
-      option('no', 'Stay friends', 'End the courtship.',
+      option('no', 'Stay friends', 'End the courtship. No more proposals from ' + name + '.',
         '“Thank you for telling me.” You agree to stay friends.', { xp: 0, apply: a => close(a, id, day, 'closed') }),
     ]);
   }
@@ -471,15 +475,17 @@ export function family(s) {
   return {
     generation: s.generation, years: (s.generation - 1) * YEARS, name: s.name, age: s.age,
     partner: person(s, s.partner)?.name || '', court: person(s, s.court)?.name || '',
-    heir: s.heir?.name || '', legacy: s.legacy ? s.legacy.text + ' from ' + s.legacy.from : '', relic: s.relic?.name || '',
-    table: tableCard(s),
+    heir: s.heir?.name || '',
+    legacy: s.legacy?.letter?.answer === 'learn' ? '+1 ' + legacyRank(s.legacy) + ' taught by ' + person(s, s.legacy.letter.npc).name :
+      s.legacy ? s.legacy.text + ' from ' + s.legacy.from : '',
+    relic: s.relic?.name || '', table: tableCard(s),
     lineage: s.lineage.map(entry => ({ ...entry, ...(entry.table ? { table: { ...entry.table } } : {}) })),
     people: cast(s).map(p => {
       const t = s.ties[p.id];
       const v = visitFor(s, p.id);
       const relation = p.id === 'varric' && s.generation === 1 ? 'Brother' :
         s.kin.includes(p.id) ? 'Family' : relations[t?.state] || 'Neighbour';
-      const text = !t ? p.bio : t.state === 'known' ? v.answers[t.first][1] :
+      const text = !t ? p.bio : t.state === 'known' ? storyText(v.answers[t.first][1]) :
         t.state === 'married' ? v.home : t.state === 'parted' ? 'You agreed to part.' : line(v.memory, t.answer);
       return { ...p, relation, text, hint: hint(s, p, t), help: Boolean(t?.help) };
     }),

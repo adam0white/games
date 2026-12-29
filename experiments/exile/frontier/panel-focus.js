@@ -4,7 +4,7 @@ import { keyFocus } from '../../kit/keys.js';
 // keyboard to a different control. Keep the side, lot, site and day.
 function buttonValue(button){
   const {do:id,value}=button.dataset;
-  if(id!=='act'&&id!=='loadRoute')return value;
+  if(id!=='act'&&id!=='loadRoute'&&id!=='questCart')return value;
   const a=JSON.parse(value);
   if(id==='loadRoute'){
     delete a.bill.price;delete a.revenue;
@@ -13,6 +13,7 @@ function buttonValue(button){
   if(a.kind==='road'&&a.action==='buy'){
     delete a.price;delete a.left;delete a.sales;
   }
+  if(id==='questCart'||a.kind==='travel'){delete a.fare;delete a.ticks;}
   if(a.kind==='provision')delete a.received;
   if(a.kind==='mill')delete a.revision;
   return JSON.stringify(a);

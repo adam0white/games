@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
+import {BUILD} from '../../experiments/exile/frontier/signals.js';
 const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
@@ -34,7 +35,7 @@ try{
   });
   assert.deepEqual(icons,[true,'crown','crowns']);
   await tap('title','options');
-  await has('#startPanel',/Exile 2\.1\.0 · Live map/);
+  await has('#startPanel','Exile '+BUILD+' · Live map');
   await tap('title','landing');
   await tap('new');await tap('title','world');await page.fill('#seed','7');
   await page.locator('#seed').press('m');
@@ -162,7 +163,18 @@ try{
     suffer(w,p,500,'the cold');
   });
   await has('#popup','the cold');await has('#popup','Cart · 1 crown');
-  await key('e');await has('#popup','1 crown paid');
+  const call=page.getByRole('button',{name:/Return to camp in one second/});
+  await call.waitFor();
+  const handle=await call.elementHandle();
+  const offered=await page.evaluate(()=>__exile.w.tick);
+  await page.waitForFunction(at=>__exile.w.tick>=at+21,offered);
+  assert(await call.evaluate((button,original)=>button===original,handle),'Updating the countdown must preserve a held button');
+  await handle.dispose();
+  await key('e');
+  await has('.promptRow [role=status]','Cart arriving');
+  assert.equal(await page.locator('.promptRow button').count(),0);
+  assert.equal(await page.evaluate(()=>__exile.p.bag.coin),28);
+  await has('#popup','1 crown paid');
   assert.equal(await page.evaluate(()=>__exile.p.bag.coin),27);
   await page.waitForFunction(()=>__exile.p.until<=__exile.w.tick);
   await page.waitForFunction(()=>__exile.w.tick>=__exile.p.protectedUntil);
@@ -200,26 +212,38 @@ try{
   await tap('close');
   for(const role of ['pier','helm','passenger']){
     await page.waitForFunction(()=>__exile.p.until<=__exile.w.tick);
-    await page.evaluate(async role=>{
+    const due=await page.evaluate(async role=>{
       const {w,p}=__exile;
       const {addPlayer,command}=await import('/exile/frontier/simulation.js');
-      const {findSpace,PLACES}=await import('/exile/frontier/valley.js');
-      function act(who,kind,id){
-        const result=command(w,who.id,id?{kind,id}:{kind});
-        if(!result.ok)throw Error(kind+' · '+result.message);
+      const {findSpace,PLACES,siteAt}=await import('/exile/frontier/valley.js');
+      function act(who,action){
+        const result=command(w,who.id,action);
+        if(!result.ok)throw Error(action.kind+' · '+result.message);
       }
       if(role==='pier'){
         for(const q of [p,addPlayer(w,'p2')]){
           Object.assign(q,findSpace(w,PLACES.harbour.x,PLACES.harbour.z));
-          act(q,'passage');
+          act(q,{kind:'passage',ticks:125});
+          if(q.motion!=='ferry'||q.until!==w.tick+125||siteAt(q)!=='harbour')throw Error('Wrong departure for '+q.id);
         }
       }else if(role==='helm'){
-        act(p,'sail','roads');act(w.players.p2,'join',p.id);
+        act(p,{kind:'sail',id:'roads'});act(w.players.p2,{kind:'join',id:p.id});
       }else{
-        act(p,'offerHelm','p2');act(w.players.p2,'helm',p.id);
+        act(p,{kind:'offerHelm',id:'p2'});act(w.players.p2,{kind:'helm',id:p.id});
       }
       p.bag.bread=1;p.hunger=14;p.warmth=77;
+      return p.until;
     },role);
+    if(role==='pier'){
+      await has('#popup','Hungry · Landing soon');
+      assert.equal(await button('fire','food').count(),0);
+      await page.waitForFunction(end=>__exile.w.tick>=end,due);
+      assert.ok(await page.evaluate(end=>{
+        const {w,p}=__exile;
+        return [p,w.players.p2].every(q=>q.coasts.includes('roads')&&q.motion!=='ferry'&&
+          w.events.some(e=>e.kind==='travel'&&e.actor===q.id&&e.t===end));
+      },due),'both passengers land on the quoted tick');
+    }
     await has('#popup','Tap Eat');
     const eat=button('fire','food');
     assert.equal(await eat.count(),1,role+' hunger warning names an absent button');
@@ -296,8 +320,11 @@ try{
   for(const [width,height] of [[660,360],[360,660]]){
     await rider.setViewportSize({width,height});
     await rider.waitForFunction(points=>{
-      const canvas=document.getElementById('scene'),panel=document.getElementById('panel').getBoundingClientRect();
-      return Math.abs(canvas.width/canvas.height-innerWidth/innerHeight)<.01&&points.every(q=>{
+      // Live map draws on #mapCanvas. The scene canvas still receives input.
+      const canvas=document.getElementById('mapCanvas')||document.getElementById('scene');
+      const panel=document.getElementById('panel').getBoundingClientRect();
+      const dpr=Math.min(1.5,devicePixelRatio||1);
+      return __exile.view.atlas&&canvas.width===Math.round(innerWidth*dpr)&&canvas.height===Math.round(innerHeight*dpr)&&points.every(q=>{
         const point=__exile.view.project(q.x,null,q.z);
         return point.visible&&(point.x+30<panel.left||point.y+30<panel.top);
       });

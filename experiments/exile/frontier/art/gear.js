@@ -232,6 +232,34 @@ const longSling=harness(.198,-.238,.526,[-.086,.127]);
 const shortSling=harness(.224,-.216,.483,[-.145,.001]);
 export const slingFor=weapon=>weapon==='axe'?shortSling:pole.has(weapon)?longSling:null;
 
+// The leather keeper stays on the coat when the pole is in use.
+// Pose the pole through this same centre, even when lifting it to sit.
+const cloakLoop=[-.006,-.164,-.107],braidedCloak=[-.103,-.164,-.203];
+const coatLoop=[-.006,.057,-.192],braidedCoat=[-.103,.057,-.263];
+export const poleAngle=.699;
+export function poleLoop(p){
+  const long=p.hat!=='helm'&&(p.style==='braid'||p.style==='long');
+  return p.cape?(long?braidedCloak:cloakLoop):(long?braidedCoat:coatLoop);
+}
+
+function keeper(g,p,j) {
+  const [x,y,z]=poleLoop(p),c=Math.cos(poleAngle),s=Math.sin(poleAngle);
+  g.bind=p.cape?j.cloak:j.chest;
+  const lift=(p.cape?1.459:1.231)+y,back=(p.cape?-.157:-.008)+z;
+  // The heel runs through the outer folds. The band arches over the
+  // leather grip and has room for the shaft to tilt through a stride.
+  const at=(t,u,d)=>[x+s*t+c*u,lift+c*t-s*u,back+.103*t-d];
+  const heel=(p.cape?-.148:-.066)-back;
+  let edge;
+  for(const [u,d] of [[-.048,-heel],[-.041,.009],[-.026,.034],[0,.042],
+    [.026,.034],[.041,.009],[.048,-heel]]){
+    const next=[at(-.027,u,d),at(.027,u,d)];
+    if(edge)g.face(Math.abs(u)>.035?dark:leather,[...edge,next[1],next[0]]);
+    edge=next;
+  }
+  g.detail(()=>g.oval(brass,...at(0,0,.043),.011,.011,.004,6,3));
+}
+
 function straps(g,{x,y,z,up,side,loops}) {
   const at=(along,across,depth)=>[gripX+depth,h+y+up*along-side*across,z0+z+side*along+up*across];
   for(const along of loops){
@@ -239,7 +267,7 @@ function straps(g,{x,y,z,up,side,loops}) {
     for(let i=0;i<=7;i++){
       const a=Math.PI*(i/6-.5),w=i===7?.035:.032*Math.sin(a),d=i===7?.092:x+.032*Math.cos(a);
       const next=[at(along-.014,w,d),at(along+.014,w,d)];
-      g.face(i===3||i===4?leather:dark,[...edge,next[1],next[0]]);
+      g.face(i===3||i===4?cord:dark,[...edge,next[1],next[0]]);
       edge=next;
     }
     g.detail(()=>g.oval(brass,...at(along,0,x+.034),.005,.009,.009,6,3));
@@ -340,5 +368,5 @@ export function equipment(g, p, j) {
     buckler(g,p);
     const sling=slingFor(p.weapon);
     if(sling)straps(g,sling);
-  }
+  }else if(pole.has(p.weapon))keeper(g,p,j);
 }

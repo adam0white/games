@@ -10,6 +10,7 @@ import { TRAVELLERS, CLOTH, STYLES } from './simulation.js';
 import { shapes, traits, featureKeys, featuresOf, eyeShades } from './faces.js';
 import { skins, hairs } from './art/index.js';
 import { SLOTS } from './archive.js';
+import { CUSTOMS, customId } from './story/customs.js';
 import { button as btn, symbol, icon, esc } from './icons.js';
 import { LOOKS } from './land.js';
 import { CAMERAS, MAP_SCALES, BINDINGS } from './input.js';
@@ -28,7 +29,10 @@ export function preferences(app){
   const set=app.settings;
   const row=(id,label,choices)=>pair(label,Object.entries(choices).map(([v,name])=>opt(id+'|'+v,name,{active:set.get(id)===v})).join(''));
   const yn={0:'Off',1:'On'};
-  return screenButton(app.touch)+'<h3>Picture</h3><p class="edition">'+edition(app.view)+'</p>'+
+  const display=app.view?.atlas&&!app.mapChoice?'':pair('Display',
+    opt('display|auto',app.engine==='auto'?'Auto 3D':'3D',{active:!app.mapChoice})+
+    opt('display|map','Live map',{active:!!app.mapChoice}));
+  return screenButton(app.touch)+'<h3>Picture</h3><p class="edition">'+edition(app.view)+'</p>'+display+
     (app.view?.atlas?row('mapScale','Map scale',MAP_SCALES)+(app.slowDisplay?btn('retry3d','Try light 3D'):''):row('camera','Camera',CAMERAS))+row('look','Light',Object.fromEntries(Object.entries(LOOKS).map(([id,o])=>[id,o.name])))+
     (app.view?.atlas?'':row('quality','Detail',{auto:'Auto',light:'Light',full:'Standard',high:'High'})+
       row('talkFrame','Conversation',{close:'Close',medium:'Medium'}))+
@@ -43,6 +47,8 @@ export function preferences(app){
     row('invert','Invert vertical look',yn)+row('follow','Align behind rider',yn)+
     row('warnings','Attack direction and timing',yn)+
     row('touch','Touch controls',{auto:'Automatic',on:'Always',off:'Never'})+
+    (set.ids?.includes('keyboardRun')?row('keyboardRun','Keyboard run',{hold:'Hold Shift',toggle:'Tap Shift'})+
+      (set.get('keyboardRun')==='toggle'?'<p class="small">Tap Shift to switch pace. Opening a menu resets to walking.</p>':''):'')+
     row('hints','Key hints',yn)+'</details>';
 }
 // Give the next control the player needs. Opening Help or its map preview
@@ -63,7 +69,7 @@ function nextStep(app){
     return line('The Straits',p.aboard?'Hold forward to sail. Slow down at a striped pier.':
       'Choose an island on the chart. Find a boat at the striped pier.',link('map','Sea chart','map'));
   }
-  const goal=currentGoal(w,p,app.pin,app.roomMark),site=goal?.site;
+  const goal=currentGoal(w,p,app.pin,app.roomMark,app.seenPrices),site=goal?.site;
   if(goal?.record&&siteAt(p)===site)return line(goal.text,touch?
     'Walk to the diamond. Tap “Read the record”.':'Walk to the diamond. Press E when “Read the record” appears.');
   const route=itinerary(w,p,site);
@@ -76,7 +82,8 @@ function nextStep(app){
 export function fieldGuide(app){
   if(app.lesson)return practiceView(app.lesson);
   const calm=app.panel&&peaceful(app.w);
-  const controls='<dl class="controls">'+BINDINGS.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>';
+  const controls='<dl class="controls">'+BINDINGS.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(k==='Run'&&app.settings?.ids?.includes('keyboardRun')&&app.settings.get('keyboardRun')==='toggle'?
+    'Tap Shift alone to switch pace · push the stick to the edge':v)+'</dd>').join('')+'</dl>';
   const fold=(name,body)=>'<details class="guide"><summary>'+name+'</summary>'+body+'</details>';
   return nextStep(app)+
     (app.room?'':rideLink())+'<div class="kicker">Quick lessons'+(app.room?' · Separate valley':'')+'</div>'+practiceView(null,!calm&&!app.room)+
@@ -95,8 +102,9 @@ function heading(title,back='landing'){
   return '<div class="subHead">'+symbol('title','back','Back',back)+'<h2>'+title+'</h2></div>';
 }
 const choice=(action,label,ic,value,primary=false,extra='')=>btn(action,'<span>'+label+extra+'</span>'+icon('next',15),{icon:ic,value,css:'heroBtn'+(primary?' mainBtn':'')});
+const rules=q=>!q.full?' · Early edition':q.lived===1?'':' · Earlier rules';
 function slotLine(q){
-  return esc(q.name)+' · '+DIFFICULTIES[q.difficulty].name+' · Day '+q.day+' · Level '+Math.min(q.level,MAX_LEVEL);
+  return '<span data-plain>'+esc(q.name)+'</span> · '+DIFFICULTIES[q.difficulty].name+' · Day '+q.day+' · Level '+Math.min(q.level,MAX_LEVEL)+rules(q);
 }
 const deck=(label,text,iconName)=>'<div class="outlook">'+icon(iconName,24)+'<div><b>'+label+'</b><span>'+text+'</span></div></div>';
 const swatch=n=>typeof n==='number'?'#'+n.toString(16).padStart(6,'0'):n;
@@ -146,7 +154,9 @@ function origin(t){
 }
 function selectWorld(t){
   const online=t.mode==='host';
-  return heading(online?'Host a party':'Choose a valley','origin')+
+  const custom=!online&&CUSTOMS[t.inherit?.custom];
+  return heading(online?'Host a party':custom?'New Game+':'Choose a valley','origin')+
+    (custom?'<p class="lead">'+custom.name+' · Household '+t.slot+'</p>':'')+
     '<div class="pickList">'+Object.entries(DIFFICULTIES).map(([id,d])=>btn('difficulty','<span><b>'+esc(d.name)+'</b><small>'+esc(d.days)+'</small></span>',
       {icon:id==='hearth'?'home':id==='winter'?'moon':id==='road'?'compass':'sword',active:id===t.difficulty,value:id})).join('')+'</div>'+
     '<div class="line seed"><label for="seed">Valley seed</label><input id="seed" type="text" inputmode="numeric" maxlength="10" value="'+esc(t.seed)+'">'+symbol('seed','compass','Generate another valley seed')+'</div>'+
@@ -160,13 +170,38 @@ export function front(app){
   switch(t.step){
     case 'origin':html=origin(t);break;
     case 'world':html=selectWorld(t);break;
+    case 'inherit':{
+      const source=saved.find(q=>q.slot===t.source);
+      html=heading('New Game+','slots')+
+        '<p class="lead">Keep one custom from '+esc(source.name)+'’s household.</p>'+
+        '<p>Your original save stays here. You start over with a new traveller.</p>'+
+        source.customs.filter(customId).map(id=>{
+          const c=CUSTOMS[id];
+          return choice('takeCustom',c.name,c.icon,id,false,'<small>'+c.detail+'</small>');
+        }).join('');
+      break;
+    }
+    case 'branch':{
+      const c=CUSTOMS[t.inherit.custom];
+      html=heading('New household','inherit')+
+        '<p class="lead">'+c.name+' · New Game+</p>'+
+        SLOTS.filter(n=>n!==t.inherit.slot).map(n=>{
+          const old=saved.find(s=>s.slot===n);
+          return old?choice('overwrite','Replace household '+n+'…','home',n,false,'<small>'+slotLine(old)+'</small>'):
+            choice('new','Empty household '+n,'plus',n);
+        }).join('')+'<p class="small">Your export includes the earlier journey to verify this custom.</p>';
+      break;
+    }
     case 'slots':
-      html=heading('Households')+'<p>Each household keeps a separate save on this device.</p>'+
+      html=heading('Households')+'<p>Saved on this device.'+
+        (saved.some(s=>!s.lived)?' New households gain speed with practice and build in stages.':'')+'</p>'+
         SLOTS.map(n=>{
           const s=saved.find(q=>q.slot===n);
-          return s?'<div class="slot">'+choice('continue',slotLine(s),'home',n,false,'<small>Household '+n+
-            (s.generation>1?' · Generation '+s.generation:'')+(!s.full?' · Early edition':'')+(s.backup?' · Backup':'')+'</small>')+
-            '<div class="slotFiles">'+btn('exportSlot','Export',{value:n,title:'Export household '+n})+
+          return s?'<div class="slot">'+choice('continue','<span data-plain>'+esc(s.name)+'</span> · Level '+Math.min(s.level,MAX_LEVEL),'home',n,false,
+            '<small>Household '+n+' · '+DIFFICULTIES[s.difficulty].name+' · Day '+s.day+
+            (s.generation>1?' · Generation '+s.generation:'')+(customId(s.custom)?' · '+CUSTOMS[s.custom].name:'')+rules(s)+(s.backup?' · Backup':'')+'</small>')+
+            '<div class="slotFiles">'+(s.full&&Array.isArray(s.customs)&&s.customs.some(customId)?
+              btn('inherit','New Game+',{value:n,title:'Carry one custom to a new household'}):'')+btn('exportSlot','Export',{value:n,title:'Export household '+n})+
             btn('overwrite','Replace…',{value:n,css:'faint',title:'Replace household '+n})+'</div></div>':
             choice('new','Empty household '+n,'plus',n);
         }).join('')+choice('import','Import household','book')+
@@ -175,8 +210,8 @@ export function front(app){
     case 'import':{
       const w=t.imported,p=w.players.p1;
       html=heading('Import household','slots')+
-        '<p class="lead">'+esc(p.title)+' · Day '+w.day+' · '+DIFFICULTIES[w.difficulty].name+
-        '</p><p>Valley '+w.seed+' · Generation '+p.story.generation+'</p>'+
+        '<p class="lead"><span data-plain>'+esc(p.title)+'</span> · Day '+w.day+' · '+DIFFICULTIES[w.difficulty].name+
+        '</p><p>Valley '+w.seed+' · Generation '+p.story.generation+rules({full:!!t.file,lived:w.lived})+'</p>'+
         SLOTS.map(n=>{
           const old=saved.find(s=>s.slot===n);
           return choice('adopt',old?'Replace household '+n+'…':'Import to household '+n,old?'home':'plus',n,!old,old?'<small>'+slotLine(old)+'</small>':'');
@@ -184,16 +219,17 @@ export function front(app){
       break;
     }
     case 'replace':
-      html=heading('Replace household','slots')+'<p class="lead">'+slotLine(saved.find(q=>q.slot===t.slot))+'</p>'+
+      html=heading('Replace household',t.inherit?'branch':'slots')+'<p class="lead">'+slotLine(saved.find(q=>q.slot===t.slot))+'</p>'+
         '<p>Starting a new game in this slot will replace that save when you enter Greywood.</p>'+
         choice('new','Choose a new traveller','plus',t.slot);
       break;
     case 'party':
       html=heading('Ride together')+
-        '<p class="lead">One valley, up to six travellers. Ride together, trade at a stall or go your own ways.</p>'+
+        '<p class="lead">'+(app.lastRoom?'Return opens your last party. Before switching, save its link with Party → Copy invite.':
+          'Up to six travellers can ride, build and trade in one valley.')+'</p>'+
         (app.lastRoom?choice('resume','Return to party','go','',true):'')+
         choice('host','Host a party','fire','',!app.lastRoom)+choice('joiner','Join by code','party')+
-        '<p class="small">A private invitation lets someone take a place. Use a browser you trust. The server saves your party, inventory and story for 30 days. Your seat uses a cookie on this browser.</p>';
+        '<p class="small">Keep invites private. This browser remembers your last six seats with a cookie. The server saves each valley for 30 days after the last visit.</p>';
       break;
     case 'join':
       html=heading('Join a party','origin')+
@@ -206,10 +242,12 @@ export function front(app){
     default:
       html=logo+'<div class="primary">'+
         (last?choice('continue','Continue','go',last.slot,true,'<small>'+slotLine(last)+'</small>'):'')+
-        (open?choice('new',last?'New household':'Begin your exile','fire',open,!last):'')+
+        (open?choice('new',last?'New household':'Begin your exile','fire',open,!last,
+          last&&!last.lived?'<small>Get faster with practice. Build in stages.</small>':''):'')+
         rideLink()+
         (!window.PORTAL?choice('title','Play with friends','party','party'):'')+
-        choice('title','Households','home','slots')+'</div>'+
+        choice('title','Households','home','slots',false,
+          !open&&!last.lived?'<small>All slots full. Export a save before replacing it.</small>':'')+'</div>'+
         '<div class="homeTools">'+btn('title','Options',{value:'options',icon:'settings'})+btn('title','Field guide',{value:'help',icon:'book'})+'</div>'+screenButton(app.touch,true);
       caption=deck('Greywood Camp',app.view?.atlas?'Alder Valley · Live map':'Alder Valley','compass');
   }

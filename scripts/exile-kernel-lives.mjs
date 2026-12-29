@@ -22,12 +22,13 @@ function summary(people, lead) {
 
 export function studyLives(w, saved) {
   const { post, extra } = saved;
-  const groups = [post, extra.civilians, extra.road, extra.raid].filter(Boolean);
+  const groups = [post, extra.civilians, extra.road, extra.raid, ...Object.values(saved.travellers ?? {})].filter(Boolean);
+  const travellers = [];
   const result = {};
   let i = 0;
   snapshot(w, run => {
     const { h } = groups[i++];
-    const people = Object.keys(h.posts ?? h.rows);
+    const people = h.id ? [h.id] : Object.keys(h.posts ?? h.rows);
     const view = inspect(run, { perspective: { kind: 'host' }, people, select: ['body'] });
     assert(view.ok, 'Unable to inspect the synthetic cast');
     assert.equal(view.value.at, h.at);
@@ -38,10 +39,12 @@ export function studyLives(w, saved) {
     if (h.posts) {
       result.posts = summary(bodies(parts.filter(q => !h.crew.includes(q.id))), lead);
       result.workshops = summary(bodies(parts.filter(q => h.crew.includes(q.id))), lead);
-    } else result[h.key] = summary(bodies(parts), lead);
+    } else if (h.id) travellers.push({body:parts[0].body,lead});
+    else result[h.key] = summary(bodies(parts), lead);
     return null;
   });
   assert.equal(i, groups.length);
+  if (travellers.length) result.travellers = summary(travellers.map(t=>t.body), Math.min(...travellers.map(t=>t.lead)));
   if (w.kitchens) {
     const { stock, served, short, fromStalls, fromGranary, gifts } = w.kitchens;
     result.kitchens = { stock, served, short, fromStalls, fromGranary, gifts };

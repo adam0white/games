@@ -3,14 +3,15 @@
 // the result before the first write to that browser's household slot.
 import { fnv1a } from '../../kit/seed.js';
 import { appearance, FULL_REVISION, restore } from './simulation.js';
-import { intent, DAY_LENGTH } from './mechanics.js';
+import { customId } from './story/customs.js';
+import { intent, DAY_LENGTH, DIFFICULTIES } from './mechanics.js';
 import { MAX_FILE } from './checkpoint.js';
 
 const format='alder-journey/1';
 export const MAX_JOURNEY=16*1024*1024;
 const within=(w,count)=>w.tick<=DAY_LENGTH*2000&&count<=600000;
 export function checkLength(w,count){if(!within(w,count))tooLong();}
-const tooLong=()=>{throw Error('This journey is too long for a file. It still saves on this device.');};
+const tooLong=()=>{throw Error('This journey is too long for a file. If saving failed, keep this tab open and try Save now.');};
 const stamp=(body,steps)=>fnv1a(body+'\n'+steps).toString(16);
 const finite=Number.isFinite;
 const invalid=()=>{throw Error('These household records do not agree.');};
@@ -32,7 +33,7 @@ export function input([,x,z,yaw,flags]){
 // Do not keep keystrokes, screen positions, real time or account data.
 export function walking({moves},n,raw){
   const data=controls(raw),last=moves.at(-1);
-  if(last?.[0]&&data.every((v,i)=>v===last[i+1])){
+  if(last?.[0]>0&&data.every((v,i)=>v===last[i+1])){
     last[0]+=n;
     return last;
   }
@@ -41,10 +42,34 @@ export function walking({moves},n,raw){
   return row;
 }
 
+// A negative row closes an earlier playthrough. Keep its controls, not
+// an editable unlock flag or a second copy of its world. These rows are
+// compressed in the same immutable sections as ordinary moves.
+export function passages(w,record,over=invalid){
+  const parts=[];
+  let from=0,walk=0,total=w.tick;
+  for(let i=0;i<record.moves.length;i++){
+    const row=record.moves[i];
+    if(row[0]!==-1){walk+=row[0];continue;}
+    const [,seed,difficulty,tick,look,lived,custom]=row;
+    if(row.length!==7||i===from||!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||
+        typeof difficulty!=='string'||!Object.hasOwn(DIFFICULTIES,difficulty)||
+        !Number.isSafeInteger(tick)||tick<walk||!agrees(appearance(look),look)||
+        (lived!==0&&lived!==1)||(!lived&&parts.length)||!customId(custom))invalid();
+    parts.push({from,end:i,seed,difficulty,tick,look,lived,custom});
+    total+=tick;walk=0;from=i+1;
+  }
+  if(walk>w.tick||parts.at(-1)?.custom!==w.custom||parts.length&&!w.lived)invalid();
+  if(total>DAY_LENGTH*2000)over();
+  parts.push({from,end:record.moves.length,seed:w.seed,difficulty:w.difficulty,tick:w.tick,look:record.look,lived:w.lived});
+  return {parts,total};
+}
+
 export function exported(w,record){
   if(w.version!==FULL_REVISION)invalid();
   if(record.past?.length)invalid();
   checkLength(w,record.moves.length);
+  if(w.custom)passages(w,record,tooLong);
   const body=JSON.stringify(w),steps=JSON.stringify(record);
   const raw=JSON.stringify({format,body,steps,sum:stamp(body,steps)});
   if(new TextEncoder().encode(raw).length>MAX_JOURNEY)tooLong();
@@ -84,9 +109,9 @@ export function readJourney(raw,{recover=false}={}){
   const record=JSON.parse(steps);
   if(w.version!==FULL_REVISION||Object.keys(w.players).length!==1||!w.players.p1?.online||
     !record?.look||!Array.isArray(record.moves)||!within(w,record.moves.length))invalid();
-  let ticks=0;
   for(const row of record.moves){
     if(!Array.isArray(row))invalid();
+    if(row[0]===-1)continue;
     if(row[0]===0){
       const a=row[1];
       if(row.length!==3||typeof row[2]!=='boolean'||!a||Array.isArray(a)||typeof a.kind!=='string'||
@@ -94,10 +119,9 @@ export function readJourney(raw,{recover=false}={}){
     }else{
       if(row.length!==5||!row.every(Number.isSafeInteger)||row[0]<1||Math.abs(row[1])>100000||
         Math.abs(row[2])>100000||Math.abs(row[3])>628319||row[4]<0||row[4]>7)invalid();
-      ticks+=row[0];
-      if(ticks>w.tick)invalid();
     }
   }
+  passages(w,record);
   return {w,record:{look:appearance(record.look),moves:record.moves},
     ...(checksum||notices||wording?{damage:{checksum,notices,wording}}:{})};
 }

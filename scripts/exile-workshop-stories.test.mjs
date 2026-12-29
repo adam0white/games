@@ -4,6 +4,7 @@ import { addPlayer, command, connect, createWorld, restore, tick } from '../expe
 import { carrierSpot, moveCarriers, schedule, wayfarer } from '../experiments/exile/frontier/wayfarers.js';
 import { workshopTalk, roadWords } from '../experiments/exile/frontier/story/workshops.js';
 import { pauseRoad, bookedDay } from '../experiments/exile/frontier/road-pauses.js';
+import { actionFeedback, lessonNotice } from '../experiments/exile/frontier/field-notices.js';
 import { GUILDS, TRADES } from '../experiments/exile/frontier/guilds.js';
 import { RECIPES } from '../experiments/exile/frontier/progress.js';
 import { distance } from '../experiments/exile/frontier/valley.js';
@@ -218,4 +219,32 @@ test('Invalid or impossible advice fails the ordinary save check',()=>{
     mutate(copy.players.p1);
     assert.throws(()=>restore(JSON.stringify(copy)));
   }
+});
+
+
+test('The joiner previews a shared cart while preserving the recorded advice and receipt',()=>{
+  const {w,p,c}=start('joiner');
+  atWorkshop(w,c,p);
+  const option=workshopTalk(w,p,c).thread.choices.find(x=>x.reply==='cart');
+  assert.equal(option.label,'Mount it on the cart for both sisters');
+  const receipt=command(w,p.id,answer(w,c,'cart'));
+  assert.equal(receipt.message,'A folding post. I can put it up at either door.');
+  assert.deepEqual(p.workshopTales.joiner,{reply:'cart',day:1});
+  assert.match(workshopTalk(w,p,c).thread.text,/Mount it on the cart for both sisters/);
+});
+
+test('advice names the specific pattern, and saved announcements keep their original text',()=>{
+  const {w,p,c}=start('joiner');
+  atWorkshop(w,c,p);
+  const describe=()=>workshopTalk(w,p,c).thread;
+  assert.match(describe().choices[0].detail,/After the lesson.*Hinge axe familiarity \+1.*quality/);
+  p.patterns.joiner={name:wayfarer(w.seed,'joiner').name,day:1,site:c.site,meters:34};
+  const action=answer(w,c,'cart'),r=command(w,p.id,action);
+  assert.equal(r.ok,true);
+  assert.match(r.message,/\+1 practice with Hinge axe\./);
+  assert.match(describe().text,/Hinge axe familiarity \+1/);
+  assert.match(actionFeedback(action,r,p),/Hinge axe familiarity \+1/);
+  assert.equal(lessonNotice('Senna taught you the hinge axe. +1 practice with Hewing axe. Open Craft to make it.'),
+    'Senna taught you the hinge axe. Hewing axe familiarity +1. Pack → Craft → Patterns.');
+  assert.equal(lessonNotice('Meet again to try another walk.'),'Meet again to try another walk.');
 });

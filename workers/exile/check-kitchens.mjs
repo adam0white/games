@@ -95,11 +95,23 @@ async function check(mode){
         assert.match(await panel.innerText(),result);
         await shot(who);await leave.tap();
       };
-      await reply('Mara','Claim all seven',/Four sacks/);
+      await reply('Mara','Split the seven',/Four sacks/);
       await tap('panel','map');
       await page.locator('#destination').selectOption('mill');
-      await panel.locator('.mapWays button').filter({hasText:'Cart now'}).tap();
-      await reply('Nell','Borrow from the carters',/grain roll/);
+      const cart=panel.locator('.mapWays .cartAction');
+      const quote=JSON.parse(await cart.getAttribute('data-value'));
+      assert.equal(quote.id,'mill');
+      assert.ok(quote.ticks>0);
+      const coins=(await read()).bag.coin;
+      await cart.evaluate(b=>b.scrollIntoView({block:'center'}));
+      await cart.tap();
+      await page.waitForFunction(ticks=>{
+        const {w,p}=__exile;
+        return !w.lived&&p.cart?.id==='mill'&&p.since<w.tick&&w.tick<p.until&&p.until-p.since===ticks;
+      },quote.ticks);
+      await page.locator('#alert').filter({hasText:'Arrived · Barley Mill'}).waitFor({timeout:40000});
+      assert.equal((await read()).bag.coin,coins-quote.fare);
+      await reply('Nell','Order barley by cart',/“Order barley by cart” in the grain roll/);
       await resume();
       assert.equal((await read()).history.length,2);
       return;

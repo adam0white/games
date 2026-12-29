@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { crossingTrip, ride } from './exile-timetable.mjs';
+import { cartOffer } from '../experiments/exile/frontier/cart.js';
 import { worldHistory } from '../experiments/exile/frontier/valley-news.js';
 import { project } from '../experiments/exile/frontier/protocol.js';
 import { downlink, receiver } from '../experiments/exile/frontier/stream.js';
@@ -421,7 +423,11 @@ test('one traveller walks the whole season from a fresh pack, sleeps four times 
   sign('nell','rent');
   sign('ivo',w.treaty.gale?'piles':'visit');
   sign('sefa','oars');
-  send('travel',{id:'hill'});
+  // The river has flooded the fort road. Walk back to camp for the hill cart.
+  assert.equal(cartOffer(w,p,'hill')?.wait,'Flooded road');
+  walk(w,p,'mara');
+  assert.equal(siteAt(p),'camp');
+  ride(w,p,'hill');
   rest();rest();
   assert.equal(w.day,4);
   const snapshot=JSON.stringify(w);
@@ -480,7 +486,7 @@ test('two households can work on different shores. A signed vote survives depart
   sign(a,'ivo','visit');
   sign(b,'nell','rent');
   sign(b,'sefa','oars');
-  for(const p of [a,b]) send(p,'travel',{id:'hill'});
+  for(const p of [a,b]) ride(w,p,'hill');
   together();together();
   const stream=downlink(a.id),decode=receiver();
   const packet=(force=false)=>JSON.parse(JSON.stringify(stream.state(w,force)));
@@ -688,12 +694,14 @@ test('Long winter permits six charters in two generations through travel, stew, 
       assert.ok(command(w,p.id,{kind:'study',id}).ok);
     }
     const site=npc==='home'?'camp':CAST.find(c=>c.id===npc).site;
-    if(p.warmth<45&&p.skills.includes('guide')){
-      if(travelCost(w,p,'camp'))assert.ok(command(w,p.id,{kind:'travel',id:'camp'}).ok);
+    // A first visit means walking. Leave camp with enough warmth for the longer leg.
+    const firstVisit=!p.visited.includes(site);
+    if(p.warmth<(firstVisit?75:45)&&p.skills.includes('guide')){
+      if(travelCost(w,p,'camp'))ride(w,p,'camp');
       for(let i=0;i<600&&p.warmth<95;i++)tick(w);
       assert.ok(p.warmth>=95,'The hearth should warm the traveller');
     }
-    if(travelCost(w,p,site))assert.ok(command(w,p.id,{kind:'travel',id:site}).ok);
+    if(travelCost(w,p,site))ride(w,p,site);
     if(p.warmth<65&&p.bag.meal)assert.ok(command(w,p.id,{kind:'use',key:'meal'}).ok);
     for(let i=0;i<60&&p.until>w.tick;i++)tick(w);
     walk(w,p,npc);
@@ -723,7 +731,7 @@ test('Long winter permits six charters in two generations through travel, stew, 
   const note=entries(w,p,context(w,p)).find(q=>q.id==='letter');
   pick('letter','work',note.npc);
   assert.equal(p.story.generation,2);
-  if(travelCost(w,p,'camp'))assert.ok(command(w,p.id,{kind:'travel',id:'camp'}).ok);
+  if(travelCost(w,p,'camp'))ride(w,p,'camp');
   assert.ok(command(w,p.id,{kind:'rest'}).ok);
   for(const [key,need] of [['wood',2],['grain',3]]){
     for(let i=p.bag[key];i<need;i++){
@@ -768,9 +776,9 @@ test('An heir carries a sealed crate through a second survey and trades a real i
   follow(w,p,'river','light wood three lease mix ferries');
   follow(w,p,'crown','grain scrap ring petition hour assembly');
   for(const id of ['wind','rider','guide'])act('study',{id});
-  act('travel',{id:'camp'});
+  ride(w,p,'camp');
   walk(w,p,'harbour');
-  act('passage');
+  crossingTrip(w,p,{kind:'passage'});
 
   let site='roads';
   function foot(inland){
@@ -858,16 +866,16 @@ test('An heir carries a sealed crate through a second survey and trades a real i
   assert.equal(p.stats.trade,trades+1);
   load();
   const crate=structuredClone(p.cargo);
-  act('packet',{id:site});
-  act('travel',{id:'camp'});
+  crossingTrip(w,p,{kind:'packet',id:site});
+  ride(w,p,'camp');
   for(const key of ['tenant','plan','sign'])speak(w,p,'home',key,'home');
   reopen();
   assert.equal(p.story.generation,2);
   assert.deepEqual(p.cargo,crate);
   assert.deepEqual(w.signals,['roads']);
   assert.equal(seaLife(w,p).fare,1);
-  act('travel',{id:'harbour'});
-  act('passage');
+  ride(w,p,'harbour');
+  crossingTrip(w,p,{kind:'passage'});
   survey({salt:'gauge',arch:'crew',light:'rope',green:'marks'},'commons',1);
   assert.equal(p.stats.landings,5);
   assert.equal(seaLife(w,p).fare,0);

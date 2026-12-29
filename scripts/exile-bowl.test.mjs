@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {ride,crossingTrip} from './exile-timetable.mjs';
 import {
   benefits, cast, choose, createStory, dialogue, journal, validHousehold,
 } from '../experiments/exile/frontier/story/index.js';
+import { replayPetition } from '../experiments/exile/frontier/story/bowl.js';
 import { seaChoose, seaGoal, seaLife, seaVisit, validStraits } from '../experiments/exile/frontier/story/straits.js';
 import { conversation, entries } from '../experiments/exile/frontier/story/treaty.js';
 import { addPlayer, command, createWorld, restore, tick } from '../experiments/exile/frontier/simulation.js';
@@ -27,7 +29,7 @@ function family(seed = 4, difficulty = 'hearth') {
       stats: {}, built: {} },
   };
 }
-const ctx = ({ w, p }, id) => ({ ...p, day: w.day,
+const ctx = ({ w, p }, id) => ({ ...p, day: w.day, deceased: w.deceased,
   site: id === 'home' ? 'camp' : cast(p.story).find(q => q.id === id)?.site });
 const item = (f, topic) => journal(f.p.story, ctx(f)).find(q => q.id === topic);
 const ask = (f, npc, topic = 'bowl') => dialogue(f.p.story, npc, ctx(f, npc), topic);
@@ -383,6 +385,8 @@ test('A second household can follow the clues in a room. The private verdict cha
   let p = addPlayer(w, 'p1'), site = 'roads';
   const reload = (saved = JSON.stringify(w)) => { w = restore(saved); p = w.players.p1; };
   const enter = (kind, fields = {}) => {
+    if (kind === 'travel') return ride(w,p,fields.id);
+    if (kind === 'passage' || kind === 'packet') return crossingTrip(w,p,{kind,...fields});
     const out = command(w, p.id, { kind, ...fields });
     assert.ok(out.ok, kind + ' · ' + out.message);
     return out;
@@ -555,4 +559,140 @@ test('A second household can follow the clues in a room. The private verdict cha
   assert.equal(levy.wood,kitchen.wood);
   assert.equal(relief.health,levy.health);
   assert.equal(kitchen.sale,relief.sale);
+});
+
+test('The Fifteenth Bowl keeps the writer’s copy at home when that post closes', () => {
+  for (const beforeOpening of [false, true]) {
+    const f = applicant(4, 'grain', 'pilot', 'hearth');
+    const writer = f.p.story.legacy.letter.npc;
+    assert.equal(writer, 'nell');
+    if (beforeOpening) {
+      const old = option(f, 'home', 'open');
+      f.w.deceased = [writer];
+      refuse(f, 'home', old);
+      assert.match(option(f, 'home', 'open').detail, /chest/);
+    }
+    sign(f, 'home', 'open');
+    if (!beforeOpening) {
+      const old = option(f, writer, 'read');
+      f.w.unavailable = [writer];
+      assert.equal(entries(f.w, f.p, ctx(f, 'home')).find(q => q.id === 'bowl').npc, writer);
+      delete f.w.unavailable;
+      f.w.deceased = [writer];
+      refuse(f, writer, old);
+    }
+    const lead = entries(f.w, f.p, ctx(f, 'home')).find(q => q.id === 'bowl');
+    assert.equal(lead.npc, 'home');
+    assert.match(lead.text, /chest/);
+    assert.match(ask(f, 'home').text, /Nell/);
+    assert.ok(ask(f, 'home').choices.some(c => c.key === 'shelf'));
+    const copy = option(f, 'home', 'read');
+    assert.equal(sign(f, 'home', 'read').xp, 8);
+    refuse(f, 'home', copy);
+    assert.equal(seaGoal(f.w, f.p).site, 'light');
+    port(f, 'light', 'slips');
+    sign(f, 'sefa', match(ask(f, 'sefa')).key);
+    sign(f, 'sefa', 'post');
+    sign(f, 'varric', 'kitchen');
+    sign(f, 'varric', 'sign');
+    assert.equal(item(f, 'bowl').done, true);
+  }
+});
+
+test('A closed office keeps unsigned papers at home without inventing consent, payment or a verdict', () => {
+  for (const dead of ['sefa', 'varric']) {
+    const f = applicant(4, 'grain', 'pilot', 'hearth');
+    const unopened = structuredClone(f);
+    const old = option(unopened, 'home', 'open');
+    unopened.w.deceased = [dead];
+    refuse(unopened, 'home', old);
+    assert.equal(item(unopened, 'bowl'), undefined);
+    assert.match(ask(unopened, 'home').text, /closed/);
+    assert.deepEqual(ask(unopened, 'home').choices, []);
+
+    follow(f);
+    const sea = structuredClone(f);
+    const slip = seaVisit(sea.w, sea.p, 'light').choices.find(q => q.key === 'slips');
+    sea.w.deceased = [dead];
+    // A ship already under way keeps the same course. The local station
+    // can still copy its own papers but never promises a hearing.
+    assert.equal(seaGoal(sea.w, sea.p).site, 'light');
+    const local = seaVisit(sea.w, sea.p, 'light').choices.find(q => q.key === 'slips');
+    assert.equal(local.id, slip.id);
+    assert.match(local.detail, /closed.*household/);
+    const result = seaChoose(sea.w, sea.p, 'light', slip.id);
+    assert.ok(result.ok);
+    assert.equal(result.xp, 0);
+    assert.match(result.message, /closed.*chest/);
+    assert.equal(seaChoose(sea.w, sea.p, 'light', slip.id).ok, false);
+    assert.equal(item(sea, 'bowl').npc, 'home');
+
+    port(f, 'light', 'slips');
+    if (dead === 'varric') {
+      sign(f, 'sefa', match(ask(f, 'sefa')).key);
+      sign(f, 'sefa', 'post');
+      // Once the clerk has done the work, that post is no longer needed.
+      f.w.deceased = ['sefa'];
+      assert.equal(item(f, 'bowl').npc, 'varric');
+      sign(f, 'varric', 'kitchen');
+    }
+    const next = ask(f, dead).choices[0];
+    const oldShelf = option(f, 'home', 'shelf');
+    const shelved = structuredClone(f);
+    sign(shelved, 'home', 'shelf');
+    const resume = option(shelved, 'home', 'resume');
+    shelved.w.deceased = [dead];
+    refuse(shelved, 'home', resume);
+    assert.deepEqual(ask(shelved, 'home').choices, []);
+    f.w.deceased = [dead];
+    refuse(f, dead, next);
+    refuse(f, 'home', oldShelf);
+    const lead = entries(f.w, f.p, ctx(f, 'home')).find(q => q.id === 'bowl');
+    assert.equal(lead.npc, 'home');
+    assert.match(lead.text, /closed/);
+    const { bag, story } = structuredClone(f.p);
+    const receipt = sign(f, 'home', 'file');
+    assert.equal(receipt.xp, 0);
+    assert.deepEqual(f.p.bag, bag);
+    assert.deepEqual(f.p.story.bowl, { ...story.bowl, policy: '', paused: true });
+    assert.deepEqual(benefits(f.p.story), benefits(story));
+    assert.equal(item(f, 'bowl').done, true);
+    assert.deepEqual(ask(f, 'home').choices, []);
+    assert.match(ask(f, 'home').text, /unsigned/);
+  }
+});
+
+test('An old petition replays exactly without permitting old directions in a live scene', () => {
+  const f = applicant(4, 'grain', 'pilot', 'hearth');
+  f.w.deceased = ['varric'];
+  const s = f.p.story;
+  // Fixed IDs captured on 2.1.0 with the steward's office closed.
+  const mark = '4.0.2.1.2.nell.commons.grain.pilot.1.1..';
+  function earlier(npc, prefix) {
+    const action = { kind: 'choice', npc, choice: prefix + mark };
+    const replay = a => replayPetition(s, a, () => choose(s, npc, a.choice, ctx(f, npc)));
+    const before = structuredClone(f);
+    refuse(f, npc, { id: action.choice });
+    assert.ok(!replay({ ...action, choice: action.choice + '.1' })?.ok);
+    assert.ok(!replay({ ...action, kind: 'help' })?.ok);
+    assert.deepEqual(f, before);
+    const result = pay(f, replay(action));
+    refuse(f, npc, { id: action.choice });
+    return result;
+  }
+  assert.equal(earlier('home', '21.home.petition.open.').message,
+    'The bill bears the same mark as the letter from Nell. Ask Lula for the relief book.');
+  earlier('home', '22.home.book.shelf.');
+  earlier('home', '23.home.shelf.resume.');
+  earlier('nell', '24.nell.book.read.');
+  const copy = seaChoose(f.w, f.p, 'light', 'bowl.25.' + mark + '.light');
+  assert.ok(copy.ok);
+  assert.match(copy.message, /closed/);
+  earlier('sefa', '26.sefa.match.stove.');
+  earlier('sefa', '27.sefa.permission.post.');
+  assert.equal(s.bowl.evidence, 'post');
+  assert.equal(s.bowl.signed, 0);
+  assert.deepEqual(ask(f, 'home').choices.map(c => c.key), ['file']);
+  const draft = { kind: 'choice', npc: 'varric', choice: '28.varric.hearing.kitchen.' + mark.slice(0, -1) + 'post.' };
+  assert.equal(replayPetition(s, draft, () => assert.fail('No verdict in replay fallback')), undefined);
 });

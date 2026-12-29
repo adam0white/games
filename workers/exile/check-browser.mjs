@@ -192,6 +192,9 @@ try{
     await a.keyboard.press('t');await button(a,'Rest until dawn').click();
     await button(b,'Agree to rest').waitFor();
     await a.locator('#hud').getByRole('button',{name:/Rest.*1.*2/}).click();
+    await a.locator('#panel').getByText('Waiting for Merryn.').waitFor();
+    await b.locator('#panel').getByText('Rowan wants to rest until dawn.').waitFor();
+    for(const page of [a,b])await page.locator('#panel').getByText(/At dawn 08:00 · Food .*Health .*sleep/).waitFor();
     await button(a,'Withdraw').click();
     await button(b,'Agree to rest').waitFor({state:'hidden'});
     assert.equal(await b.evaluate(()=>window.__exile.w.day),current);
@@ -229,7 +232,7 @@ try{
       assert.ok(seen.some(({record})=>record.runSource==='agent'&&record.data.start?.mode==='party'),
         'expected a compressed party summary from each visitor');
       const report=seen.find(({record:r})=>r.data.start?.mode==='party').record;
-      assert.equal(report.build?.a,'2.1.1');
+      assert.equal(report.build?.a,'2.2.0');
       for(const view of [report.data.start.renderer,report.data.summary.renderer]){
         assert.ok(['three','unity','map'].includes(view));
         if(mixed&&page===b)assert.equal(view,'map');
@@ -285,7 +288,35 @@ async function quay(page){
   await page.getByRole('button',{name:'Stay here'}).click();
   await use.filter({hasText:'Free ferry · South Roads'}).click();
   await modal(page,'ferry');
-  await page.getByRole('button',{name:'Board now'}).click();
+  const board=page.getByRole('button',{name:'Board now'});
+  assert.deepEqual(await board.evaluate(b=>JSON.parse(b.dataset.value)),{kind:'passage',ticks:125});
+  assert.match(await board.innerText(),/30 min/);
+  // The next arrival changes while the player reads. Keep the control focused.
+  await board.focus();
+  const initial=await board.locator('[data-arrival="125"]').innerText();
+  assert.match(initial,/\d{2}:\d{2}$/);
+  await page.waitForFunction(before=>{
+    const arrival=document.querySelector('#panel[data-page=ferry] [data-arrival]');
+    return arrival&&arrival.textContent!==before;
+  },initial);
+  assert.ok(await board.evaluate(b=>document.activeElement===b));
+  await board.click();
+  await page.locator('#actions .working').filter({hasText:'Ferry'}).waitFor();
+  const trip=await page.evaluate(()=>{
+    const {w,p}=window.__exile;
+    return {motion:p.motion,ticks:p.until-p.since,due:p.until,now:w.tick,landings:p.stats.landings};
+  });
+  assert.match(await page.locator('#objective').innerText(),/South Roads\s*Arrive (Day \d+ · )?\d{2}:\d{2}/);
+  assert.equal(trip.motion,'ferry');
+  assert.equal(trip.ticks,125);
+  assert.ok(trip.now<trip.due&&trip.landings===0);
   await use.filter({hasText:'Boats and freight'}).click();
   await modal(page,'quay');
+  assert.ok(await page.evaluate(due=>{
+    const {w,p}=window.__exile;
+    return p.stats.landings===1&&p.coasts.includes('roads')&&
+      w.events.some(e=>e.actor===p.id&&e.kind==='travel'&&e.t===due);
+  },trip.due));
+  const back=page.getByRole('button',{name:'Free ferry to Long Quay'});
+  assert.deepEqual(await back.evaluate(b=>JSON.parse(b.dataset.value)),{kind:'packet',id:'roads',ticks:125});
 }

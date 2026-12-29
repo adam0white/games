@@ -2,17 +2,27 @@
 // links the two actor clocks. Neither run is enumerable on the public world.
 import { createWorld, restore, FULL_REVISION } from '../frontier/simulation.js';
 import { project } from '../frontier/protocol.js';
+import { passenger } from '../frontier/mechanics.js';
 import { attach, activity, checkpoint } from './kernel.js';
+import { host } from './roles.js';
+import { travellers } from './travellers.js';
 import { ensemble } from './ensemble.js';
 import { exportRunCopy } from './engine.js';
 
 const casts = new WeakMap();
 export const FORMAT='alder-host/1';
+// A 2.1 host cannot continue an in-flight passenger or keep a traveller’s
+// HF clock. An earlier valley at rest keeps its original header.
+const withSeats='alder-host/1+travellers';
+const inTransit='alder-host/1+transit';
+const header=w=>w.lived?withSeats:Object.values(w.players).some(passenger)?inTransit:FORMAT;
 
 function start(w,saved){
   if(w.version!==FULL_REVISION)throw Error('Start a new valley to play with live residents.');
   const extra=ensemble(w,saved?.extra);
-  attach(w,saved?.post,{onCommit:extra.commit});
+  if(!w.lived&&saved?.travellers!==undefined)throw Error('Unexpected traveller records.');
+  const seats=w.lived?travellers(w,saved?saved.travellers:{}):undefined;
+  attach(w,saved?.post,{onCommit:extra.commit,travellers:seats});
   casts.set(w,extra);
   return w;
 }
@@ -22,7 +32,10 @@ export const openValley=options=>start(createWorld({...options,full:true}));
 export function forSeat(w,id){
   const extra=casts.get(w);
   if(!extra||!Object.hasOwn(w.players,id))throw Error('No such traveller.');
-  return {...project(w,id),...activity(w,id),ensemble:extra.activity(w)};
+  const view=project(w,id);
+  const pending=host(w).travellers?.pending(id);
+  if(pending)view.players[id]={...view.players[id],...pending};
+  return {...view,...activity(w,id),ensemble:extra.activity(w)};
 }
 
 // A copy always pairs all clocks with a single world tick. The host may
@@ -31,7 +44,9 @@ export function forSeat(w,id){
 export function snapshot(w,store){
   const extra=casts.get(w);
   if(!extra)throw Error('This household has no resident clock.');
-  return {format:FORMAT,world:JSON.stringify(w),post:checkpoint(w,store),extra:extra.checkpoint(store)};
+  const data={format:header(w),world:JSON.stringify(w),post:checkpoint(w,store),extra:extra.checkpoint(store)};
+  if(w.lived)data.travellers=host(w).travellers.checkpoint(store);
+  return data;
 }
 
 export function recentCopies(encode){
@@ -54,14 +69,16 @@ export function recentCopies(encode){
 // Trusted, same-owner storage only. A traveller cannot supply an opaque
 // recent history through a room packet, household file or account import.
 export function reopen(saved,load){
-  if(saved?.format!==FORMAT||!saved.post||!saved.extra)throw Error('Incomplete resident records.');
+  if(![FORMAT,withSeats,inTransit].includes(saved?.format)||!saved.post||!saved.extra)throw Error('Incomplete resident records.');
   const w=restore(saved.world);
+  if(saved.format!==header(w))throw Error('This household needs its original traveller records.');
   if(!load)return start(w,saved);
   // SQLite bodies can be much larger than their compressed blocks. The
   // host restores each group in turn, so open that group's body only as
   // HF consumes it. Do not replace references on a retryable header.
   const group=row=>row&&{...row,get copy(){return load(row.copy);}};
   const {post,extra}=saved;
-  return start(w,{post:group(post),extra:{...extra,civilians:group(extra.civilians),
+  const seats=saved.travellers&&Object.fromEntries(Object.entries(saved.travellers).map(([id,row])=>[id,group(row)]));
+  return start(w,{post:group(post),travellers:seats,extra:{...extra,civilians:group(extra.civilians),
     road:group(extra.road),raid:group(extra.raid)}});
 }

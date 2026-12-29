@@ -11,6 +11,7 @@ import { files } from '../experiments/exile/frontier/unity/assets.js';
 test('both campaigns keep their runtime, and measurement tools stay in the checkout',()=>{
   for(const file of [
     'frontier/main.js','hf/solo.js','Alder/Alder.loader.js','Alder/Alder.wasm.unityweb',
+    'frontier/bell-table.css','frontier/calls/hound.wav','frontier/calls/nicker.wav',
     'Alder/Alder.framework.js.unityweb','Alder/Alder.data.unityweb',
     'convoy.html','page.js','hf/worker.mjs','hf/exile-hf.js','Build/webgl.loader.js',
   ]) {

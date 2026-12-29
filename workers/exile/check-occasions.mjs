@@ -9,7 +9,9 @@ import { checkpoint, prime } from '../../experiments/exile/hf/kernel.js';
 import { forSeat, openValley, reopen, snapshot } from '../../experiments/exile/hf/host.js';
 import { restoreRunCopy, inspect } from '../../experiments/exile/hf/engine.js';
 
-let w=openValley({seed:Number(process.argv[2]||321),difficulty:'hearth'});
+const args=process.argv.slice(2);
+const lived=args.includes('--lived');
+let w=openValley({seed:Number(args.find(arg=>arg!=='--lived')??321),difficulty:'hearth',lived});
 for(const id of ['p1','p2'])addPlayer(w,id);
 prime(w);
 const agenda=()=>{
@@ -24,23 +26,33 @@ const agenda=()=>{
     return [id,{status:plans[0]?.status,attended:!!h.posts[id].attended}];
   }));
 };
+function resume() {
+  const prior=agenda(),saved=snapshot(w);
+  if(lived){
+    assert.deepEqual(Object.keys(saved.travellers).sort(),['p1','p2']);
+    for(const seat of Object.values(saved.travellers))assert.equal(seat.tick,w.tick);
+  }else assert.equal(saved.travellers,undefined);
+  w=reopen(saved);
+  assert.deepEqual(agenda(),prior);
+  for(const id of ['p1','p2']){
+    const players=forSeat(w,id).players;
+    assert.equal(!!players[id].training,lived);
+    assert.equal(players[id==='p1'?'p2':'p1'].training,undefined);
+  }
+}
 const first=agenda();
 assert.equal(first.sefa.status,'pending');assert.equal(first.tam.status,'pending');
 for(let day=1;day<=3;day++){
   for(const id of ['p1','p2'])assert((await restInSteps(w,id,async()=>{})).ok);
   assert.equal(w.day,day+1);
-  const prior=agenda();
-  w=reopen(snapshot(w));
-  assert.deepEqual(agenda(),prior);
+  resume();
 }
 while(w.dayTime<2700){
   tick(w);
   if(w.dayTime===625||w.dayTime===2375){
     const view=forSeat(w,'p1');
     assert.doesNotMatch(JSON.stringify(view),/pray-eid|chapel-bell|heldNorms|eid:3|"owed":|commitments/);
-    const prior=agenda();
-    w=reopen(snapshot(w));
-    assert.deepEqual(agenda(),prior);
+    resume();
   }
 }
 const end=agenda();

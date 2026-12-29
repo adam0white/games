@@ -92,6 +92,7 @@ small{display:block;font-weight:400}
 .heroBtn{width:100%;justify-content:flex-start;text-align:left;min-height:56px;font-size:1.16rem;padding:.86rem 1.23rem;gap:.92rem;background:#1b333ee6;border-color:#cfbc8975}
 .heroBtn span{flex:1}
 .heroBtn small{margin-top:.25rem;font:500 .81rem var(--sans);color:inherit;opacity:.85}
+.primary [data-do=new] small,.primary [data-value=slots] small{text-wrap:balance}
 .homeTools{display:flex;justify-content:center;gap:.7rem}
 .homeTools button{border-color:transparent;background:none;font-size:.95rem;font-weight:450}
 #privacy{margin-top:1rem;color:#dfe4df;font-size:13px;max-width:400px}
@@ -108,6 +109,12 @@ small{display:block;font-weight:400}
 .subHead{flex-wrap:nowrap;gap:.95rem;margin-bottom:.62rem}
 .subHead button{background:none;border-color:#dbc08680}
 .slotFiles{display:grid;gap:.3rem}
+#startPanel .heroBtn .itemLabel{white-space:nowrap}
+@media(max-width:540px){
+  #startPanel .slot{display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem}
+  #startPanel .slotFiles{grid-auto-flow:column;grid-auto-columns:1fr}
+  #startPanel .slotFiles button{min-width:0;padding:.5em .2em}
+}
 .slotFiles button{font-size:.89em;padding:.55em .66em;min-height:44px}
 .slot>.heroBtn{flex:1;min-width:0}
 .nameField,.pair,.slot{display:flex;justify-content:space-between;align-items:center;gap:1rem}
@@ -176,7 +183,7 @@ button.sample{width:38px;height:44px;border-radius:3px;padding:4px}
 #quick svg{color:var(--ivory)}
 #objective{left:var(--left);top:calc(var(--top) + 4.2rem);width:min(25vw,20rem)}
 #objective button{align-items:flex-start;justify-content:flex-start;text-align:left;padding:.7rem .97rem .72rem .72rem;gap:.56rem;border:none;border-radius:1px;
-  background:linear-gradient(90deg,#08161de6 5%,#08161db8 72%,transparent);text-shadow:0 1px 3px #071118a8;min-width:100%}
+  background:linear-gradient(90deg,#08161ded 5%,#08161dd9 72%,#08161dba);text-shadow:0 1px 3px #071118a8;min-width:100%}
 #objective button i{margin-top:.16rem}
 #objective b{font:1.18rem var(--display);color:var(--gold)}
 #objective small,#objective em{display:block;margin-top:.23rem;color:var(--ivory);font-size:.86rem}
@@ -186,6 +193,7 @@ button.sample{width:38px;height:44px;border-radius:3px;padding:4px}
   background:#0a141dc4;text-shadow:0 1px 3px #06131e;font-size:.86rem;font-weight:550;border-radius:3px}
 .marker i{font-style:normal;color:var(--gold)}
 .marker.quest,.marker.waypoint{color:var(--gold)}
+svg.marker.quest{transform:translate(-50%,-100%);background:none;padding:0;fill:currentColor;stroke:var(--ink);stroke-width:1.5;stroke-linejoin:round}
 .marker.ally{color:#8eebee}
 .marker.foe{color:#ffd4bb}
 .foe i{display:block;height:3px;min-width:50px;margin:.2rem 0 .14rem;background:#461312}

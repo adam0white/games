@@ -6,7 +6,7 @@ import { openValley, forSeat } from '../../../experiments/exile/hf/host.js';
 import { store } from './store.mjs';
 import { prime } from '../../../experiments/exile/hf/kernel.js';
 import { addPlayer, connect, command, restInSteps, tick, MAX_PARTY } from '../../../experiments/exile/frontier/simulation.js';
-import { DIFFICULTIES, HZ, intent } from '../../../experiments/exile/frontier/mechanics.js';
+import { DIFFICULTIES, HZ, intent, pendingWork } from '../../../experiments/exile/frontier/mechanics.js';
 import { chooseSeat, valleyName } from '../../../experiments/exile/frontier/routing.js';
 import { stateRevision } from '../../../experiments/exile/hf/roles.js';
 import { downlink } from '../../../experiments/exile/frontier/stream.js';
@@ -126,6 +126,9 @@ function abortRoom(ctx,reason,error){
 const checkpointOnly=new Set(['strike','roll','cancel','mount','reel']);
 const STEP=1000/HZ;
 const MAX_SILENCE=25_000;
+function rememberSocket(ws,id,seq,active){
+  ws.serializeAttachment({revision:wireVersion,id,seq,active});
+}
 export class Valley extends DurableObject {
   constructor(ctx,env){
     super(ctx,env);
@@ -144,14 +147,22 @@ export class Valley extends DurableObject {
       this.keys=this.kv.get('keys')||{};
       // Distinguish hibernated sockets from lost peers. Lost peers release
       // the helm, leave duels and cancel unfinished actions exactly as on close.
-      const attached=ctx.getWebSockets().map(ws=>[ws,ws.deserializeAttachment()]);
-      const present=new Set(attached.flatMap(([,s])=>s&&s.active!==false?[s.id]:[]));
+      // A socket can survive a Worker restart. Do not let an older
+      // page keep time running or finish a choice before it learns
+      // that the new host speaks a different revision.
+      const attached=[];
+      for(const ws of ctx.getWebSockets()){
+        const saved=ws.deserializeAttachment();
+        if(saved?.revision===wireVersion&&this.w.players[saved.id])attached.push([ws,saved]);
+        else if(ws.readyState===1)ws.close(4003,'Reload the game and rejoin the party.');
+      }
+      const present=new Set(attached.flatMap(([,s])=>s.active!==false?[s.id]:[]));
       for(const q of Object.values(this.w.players)){
         if(!present.has(q.id))connect(this.w,q.id,false);
         else {q.speed=0;q.block=false;}
       }
       for(const [ws,saved] of attached){
-        if(saved&&this.w.players[saved.id])this.open(ws,saved.id,saved.seq||0,saved.active!==false);
+        this.open(ws,saved.id,saved.seq||0,saved.active!==false);
       }
     }
   }
@@ -204,7 +215,7 @@ export class Valley extends DurableObject {
       if(this.w)return error('Please try again.',409);
       if(!Number.isInteger(seed)||seed<0||seed>0xffffffff||typeof difficulty!=='string'||!Object.hasOwn(DIFFICULTIES,difficulty))
         return error('Check the map and difficulty.');
-      this.w=openValley({seed,difficulty});
+      this.w=openValley({seed,difficulty,lived:true});
     }
     if(!this.w)return error('No party with that code.',404);
     let slot=id;
@@ -221,7 +232,7 @@ export class Valley extends DurableObject {
   }
   open(ws,id,seq,active){
     const now=Date.now();
-    ws.serializeAttachment({id,seq,active});
+    rememberSocket(ws,id,seq,active);
     const s={id,seq,stream:downlink(id,forSeat),last:now,epoch:now,count:0,actions:0,input:null,movedAt:0,active};
     this.sessions.set(ws,s);
     if(!active)return;
@@ -245,12 +256,12 @@ export class Valley extends DurableObject {
     this.sessions.delete(ws);this.deactivate(s.id);
   }
   deactivate(id){
-    const voted=this.w.players[id].sleepUntil>this.w.tick;
+    const p=this.w.players[id],voted=p.sleepUntil>this.w.tick,building=!!p.work?.build;
     connect(this.w,id,false);this.pending=true;
     if(!Array.from(this.sessions.values()).some(v=>v.active))this.stop();
     // A fast resume can leave this socket attached across a restart.
-    // Its earlier vote must not reappear before the next periodic save.
-    else if(voted)this.save();
+    // Its earlier vote or construction job must not reappear on wake.
+    else if(voted||building)this.save();
   }
   stop(){
     if(this.timer!=null)clearInterval(this.timer);
@@ -296,14 +307,14 @@ export class Valley extends DurableObject {
     }
     if(msg.type==='pause'){
       if(!s.active)return;
-      s.input=null;s.active=false;ws.serializeAttachment({id:s.id,seq:s.seq,active:false});
+      s.input=null;s.active=false;rememberSocket(ws,s.id,s.seq,false);
       this.deactivate(s.id);
       return;
     }
     if(!['pulse','move','act','sync'].includes(msg.type))return;
     s.last=Date.now();
     if(!s.active){
-      s.active=true;ws.serializeAttachment({id:s.id,seq:s.seq,active:true});connect(this.w,s.id,true);this.pending=true;
+      s.active=true;rememberSocket(ws,s.id,s.seq,true);connect(this.w,s.id,true);this.pending=true;
       this.send(ws,{...s.stream.state(this.w,true),type:'world',id:s.id,revision:wireVersion,seq:s.seq});
     }
     this.wake();
@@ -313,7 +324,7 @@ export class Valley extends DurableObject {
       if(!Number.isSafeInteger(msg.seq)||msg.seq!==s.seq+1){
         this.send(ws,{type:'sequence',seq:s.seq});return;
       }
-      s.seq=msg.seq;ws.serializeAttachment({id:s.id,seq:s.seq,active:true});
+      s.seq=msg.seq;rememberSocket(ws,s.id,s.seq,true);
       if(++s.actions<=16&&rest&&day===this.w.day&&Object.keys(msg.action).length===1){
         // No other callback observes the partial clock. Rest votes and dawn
         // enter storage before the acknowledgement, like any other action.
@@ -321,11 +332,12 @@ export class Valley extends DurableObject {
         await this.night;
         return;
       }
+      const building=!!this.w.players[s.id].work?.build;
       const result=s.actions>16?{ok:false,message:'Slow down.'}:
         rest&&day!==this.w.day?{ok:false,message:'The day changed. Check the party’s rest requests.'}:
         rest&&!Object.hasOwn(msg.action,'cancel')?{ok:false,message:'Choose rest again.'}:
         command(this.w,s.id,msg.action);
-      if(result.ok&&!checkpointOnly.has(msg.action.kind))this.save();
+      if(result.ok&&(!checkpointOnly.has(msg.action.kind)||building&&!this.w.players[s.id].work?.build))this.save();
       this.pending=true;
       this.send(ws,{type:'ack',seq:s.seq,result});
     }else if(msg.type==='sync'&&s.count<8){
@@ -378,11 +390,19 @@ export class Valley extends DurableObject {
     // Bound catch-up after an isolate pause. No wall time passes in an empty valley.
     const count=Math.min(5,Math.max(0,Math.floor((now-this.clock)/STEP)));
     for(let i=0;i<count;i++){
+      const seats=Object.values(this.w.players),pending=seats.map(pendingWork);
       tick(this.w,inputs);
+      // Finish each journey, fitting or pickup before broadcasting it.
+      // A fall during a ride can end one and start another on the same tick.
+      if(pending.some((job,index)=>job&&job!==pendingWork(seats[index])))this.save();
       // A short fall and recovery can fit in one catch-up batch.
       if(i+1<count){
         const revision=stateRevision(this.w);
-        if(this.sentRevision!==revision)this.broadcast(now,revision);
+        if(this.sentRevision!==revision){
+          this.broadcast(now,revision);
+          // A failed send can remove the last active seat and save this tick.
+          if(this.timer==null)return;
+        }
       }
     }
     this.clock=now-this.clock>=STEP*6?now:this.clock+count*STEP;

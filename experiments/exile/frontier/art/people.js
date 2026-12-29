@@ -29,6 +29,9 @@ function humanoid(role) {
   if(role!=='wayfarer'){
     add('lip','head',0,1.597,.121);
     add('lower','jaw',0,1.594,.119);
+    // Lateral fibres can meet while the centres stay open on rounded vowels.
+    add('lipWing','lip',0,1.597,.121);
+    add('lowerWing','lower',0,1.594,.119);
     add('tongue','jaw',0,1.583,.107);
   }
   add('teeth','head',0,1.596,.121);
@@ -116,6 +119,21 @@ function dress(group, opts) {
   // the measured lengths used by the two-bone solver stay unchanged.
   for(const s of [-1,1])r.bones['arm'+s].position.x=s*p.figure.shoulder;
   glaze(mesh.geometry,g);
+  // Project the skin grain over the curve of the cheeks. The brush
+  // projection on clothing runs parallel to one cheek and streaks there.
+  const {uv,portrait}=mesh.geometry.attributes;
+  // The matte lining sits in shade, outside the skin's sky reflection.
+  if(g.midface)for(let i=g.midface[0];i<g.midface[1];i++){
+    if(!g.sheen[i])portrait.setX(i,0);
+  }
+  for(const [start,end,layer] of g.tones){
+    if(layer!==1)continue;
+    for(let i=start;i<end;i++){
+      const x=g.xyz[3*i],y=g.xyz[3*i+1],z=g.xyz[3*i+2];
+      const arc=x*(1+4.17*(.112-z));
+      uv.setXY(i,4.62*arc,4.2*(y-1.612));
+    }
+  }
   mesh.material=burnished;
   mesh.scale.setScalar(p.height);
   const data = { update:pose, p, opts, b:r.bones, mesh, pack, tools, first:mesh.geometry.userData.nearStart, stroke:new Float32Array(10), gait:0 };

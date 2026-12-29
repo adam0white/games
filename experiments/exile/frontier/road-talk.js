@@ -1,7 +1,7 @@
 import { timeLeft } from './driver.js';
 import { button as btn, esc, symbol } from './icons.js';
 import { PLACES } from './valley.js';
-import { GUILDS } from './guilds.js';
+import { GUILDS, workshopName } from './guilds.js';
 import { GOODS, RECIPES } from './progress.js';
 import { marker, schedule } from './wayfarers.js';
 import { repairWork } from './workshop-costs.js';
@@ -17,6 +17,20 @@ const hint=text=>'<p class="small">'+esc(text)+'</p>';
 const heading=text=>'<h2 id="heading">'+esc(text)+'</h2>';
 const choice=(label,detail,n)=>'<span class="ordinal">'+n+'</span><span><b>'+esc(label)+'</b><small>'+esc(detail)+'</small></span>';
 
+export const patternLink=(guild,label='Use pattern')=>btn('recipeLink',esc(label),{value:guild.pattern,icon:'craft'});
+// A finished piece never conveys the pattern. Offer the ordinary recipe
+// for that kind of gear. Craft will check its technology, forge and cost.
+const alternatives={joiner:'axe',tailor:'cloak',smith:'hammer',sailor:'spear',cobbler:'leather',bowyer:'bow'};
+export function closedWorkshop(w,p,trade){
+  const g=GUILDS[trade],known=p.patterns[trade],other=alternatives[trade];
+  const name=workshopName(w.seed,trade),held=p.gear.filter(item=>item.type===g.pattern).length;
+  const record=known?name+' taught your household at '+PLACES[known.site].name+' on day '+known.day+'.':
+    name+' died. Your household can no longer learn this pattern.';
+  const link=known?patternLink(g):btn('recipeLink','View '+esc(RECIPES[other].name)+' recipe',{value:other,icon:'craft'});
+  return '<article class="entry"><b>'+esc(RECIPES[g.pattern].name)+'</b>'+
+    hint('Workshop closed · '+g.role+(held?' · '+held+' in pack':''))+hint(record)+
+    '<div class="line">'+link+'</div></article>';
+}
 const money=n=>n+(n===1?' crown':' crowns');
 function fieldLine(c){
   const r=c.trip?.forage?null:c.receipt;
@@ -70,7 +84,7 @@ export function cargoLine(c){
 }
 export function unavailablePage({room,panel},name,extra=''){
   panel.mood=null;
-  return heading(name+' is resting')+hint(room?'Try again later.':'Close this page to let time pass. Try again later.')+
+  return heading(name+' is resting')+hint(room?'Try again later.':'Choose Leave to let time pass. Try again later.')+
     '<div class="line">'+btn('close','Leave',{icon:'go',css:'mainBtn'})+extra+'</div>';
 }
 export function sleepingPage({w,room,panel},name,wake,extra=''){
@@ -79,17 +93,17 @@ export function sleepingPage({w,room,panel},name,wake,extra=''){
   const time=later?'Try around '+clockAt(w,wake):'Try again in a little while';
   const wait=later&&!room?' · about '+duration((wake-w.tick)/HZ)+' of play':'';
   return heading(name+' is asleep')+hint(time+wait+'.')+
-    (room?'':hint('Close this page to let time pass.'))+
+    (room?'':hint('Choose Leave to let time pass.'))+
     '<div class="line">'+btn('close','Leave',{icon:'go',css:'mainBtn'})+extra+'</div>';
 }
 const collecting={
-  mara:'The cart horses know which stalls keep barley. They turn in before I ask.',
-  ivo:'I test a board with my heel. Better to put a foot through it here than halfway up the landing.',
-  nell:'I need yarrow. The sacks come down white with flour and so do we.',
-  tam:'My apprentice can judge a hot rivet by the colour. He still can’t tell when a trout is done.',
-  sefa:'The watch asked for barley. Someone put a little drawing of a loaf beside each name.',
-  varric:'I need iron for the gate. Yesterday I had to lift the whole thing to let a hen through.',
-  oda:'I’ve a dozen good shearers and one pot of medicine would do us all.',
+  mara:'My horses are due their barley. I’m trying another stall before we set out.',
+  ivo:'The landing needs timber. I’m on my way to see what the other stall can spare.',
+  nell:'I need yarrow for the mill. It dries well under the eaves, if the flour doesn’t get to it first.',
+  tam:'I’m after trout for supper. My apprentice swears he can cook the next one without burning it.',
+  sefa:'I’m collecting barley for the watch. Someone drew a loaf beside every name on the list.',
+  varric:'I’m fetching iron for the keep. The smith says the next gate hinge will need a new pin.',
+  oda:'The shearers need medicine. I’m hoping the next stall has a pot they can spare.',
   ren:'Wool for the splints. A hard edge can keep a patient awake all night.',
 };
 export function passingTalk({w,panel,room},who,close){
@@ -116,7 +130,10 @@ export function roadTalk({w,p,panel,room}){
   const g=GUILDS[c.trade],lessonName=RECIPES[g.pattern].name;
   const q=schedule(w,c,p);
   const {who,status,lesson,need,price,close,canLearn,next,forage}=q;
-  if(q.closed)return heading(who.name+'’s workshop closed')+nav('workshops','Other workshops')+btn('close','Leave');
+  if(q.closed){
+    panel.mood=null;
+    return heading('Workshop record')+closedWorkshop(w,p,c.trade)+nav('workshops','Other workshops')+btn('close','Leave');
+  }
   if(q.paused)return unavailablePage({room,panel},who.name,nav('workshops','Other workshops'));
   const head='<div class="dialogTop"><div class="kicker">'+esc(who.name+' · '+g.role)+'</div>'+symbol('close','x','End conversation')+'</div>';
   if(!close){
@@ -149,13 +166,13 @@ export function roadTalk({w,p,panel,room}){
     const when=c.trip&&!c.trip.closed?' · '+duration((arrivalTick(c.trip)-w.tick)/HZ)+' to arrival':'';
     const distance=lesson?Math.max(0,Math.ceil(lesson.needed-lesson.walked)):need;
     return start+heading(lessonName)+line(g.teaching)+
-      (known?hint('Learned on day '+known.day+' at '+PLACES[known.site].name+'.')+nav('craft','Craft from pattern'):
+      (known?hint('Learned on day '+known.day+' at '+PLACES[known.site].name+'.')+patternLink(g,'Craft from pattern'):
       lesson||canLearn?hint(status+when+'.')+
         hint('Stay within 12 m for '+distance+' m'+(lesson?' more':'')+'. Arrive together at '+PLACES[next].name+' to learn the pattern and earn 22 XP.')+
         '<div class="line">'+(lesson?btn('close','Keep walking',{icon:'go',css:'mainBtn'})+act('leave','Part company'):
           act('learn','Walk with '+esc(who.name),{},{icon:'go',css:'mainBtn'}))+'</div>':
         where+hint(p.trek?'Finish your current walk or part company first.':
-          q.open?'No route yet. '+(room?'A job may still come up today.':'Close this page to let time pass.'):
+          q.open?'No route yet. '+(room?'A job may still come up today.':'Close the menu to resume time.'):
             'Ask again after dawn. Lessons start with at least 28 m of road ahead.'))+
       nav('workshops','Other workshops');
   }

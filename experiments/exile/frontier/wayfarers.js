@@ -18,6 +18,7 @@ import { stops, validStops } from './road-stops.js';
 import { rememberRoad, workshopLife, roadEffort, willing, validRoadMemory } from './workshop-life.js';
 import { DAILY_RECEIPTS } from './market-needs.js';
 import { repairWorkshop, validRepair } from './workshop-costs.js';
+import { takeDispatch, postDispatch } from './dispatch.js';
 import { deliverBell } from './marsh-bell.js';
 import { mealRequests, provisions, validDelivery } from './relief-trade.js';
 
@@ -85,11 +86,23 @@ function eat(w,c){
 // posted balance with the bid plus one two-portion order per workshop.
 // This is the seller's estimate only. A real bid never gets discounted.
 const exposure=TRADES.length*2*DAILY_RECEIPTS;
+const capacity=(stock,c,k)=>Math.min(loadable(stock,k),c.meal?limit:2);
+// Each total buys the next whole lot from this stall. No destination bid.
+export function localLotPrices(w,c,k){
+  const n=capacity(w.market[c.site],c,k),prices=[];
+  let spent=0;
+  for(let j=0;j<n;j++){
+    spent+=quote(w,null,c.site,k,-j).buy;
+    if(spent>c.coin)break;
+    prices.push(spent);
+  }
+  return prices;
+}
 function cargo(w,c,to,k,ahead){
   const stock=w.market[c.site];
   // A full yard can still quote a high price. Use the same unloading limit
   // as settlement, even when rerouting a lot that failed to sell yesterday.
-  const available=c.count||Math.min(loadable(stock,k),c.meal?limit:2);
+  const available=c.count||capacity(stock,c,k);
   const n=Math.min(available,stallLimit-w.market[to][k]-ahead);
   let spent=0,income=0,best=null;
   for(let j=0;j<n;j++){
@@ -324,6 +337,7 @@ function settle(w,c){
     if(validCalendar(w,c,marker(c.trade)))return;
     delete trip.late;
   }
+  if(trip.dispatch&&!unavailable)postDispatch(w,c);
   c.site=c.trip.to;c.trips++;c.trip=null;
   const shop=w.market[c.site],key=c.key;
   let units=0,earned=0;
@@ -406,11 +420,24 @@ export function moveCarriers(w,closing=false){
     if(!c.trip||w.tick<c.trip.depart||c.trip.stoppedAt!==undefined)continue;
     for(const p of Object.values(w.players))if(p.trek)credit(w,c,p,closing);
     if(w.tick<c.trip.resume)continue;
+    if(w.tick===c.trip.depart&&w.lived===1&&c.count&&!c.trip.forage&&!c.trip.dispatch&&w.tech.includes('ledger'))takeDispatch(w,c);
     if(c.trip.forage)pickField(w,c);
     if(w.tick>=arrivalTick(c.trip))settle(w,c);
   }
 }
 export const workshopAsleep=(w,trade)=>w.sleeping?.includes(trade)??host(w)?.sleeping?.(trade)??false;
+// A booked seller knows what this lot cost. A gathered lot has no
+// purchase receipt, so use the usual price of the goods instead.
+// No news from the destination can reprice a conversation on the road.
+function packPrice(w,c){
+  if(w.lived===1&&c.trip){
+    const basis=c.cost||GOODS[c.key].price;
+    return basis+Math.ceil(basis/4);
+  }
+  // Once at a stall, a seller can compare with the bid on that board.
+  // Earlier households keep their recorded destination bids.
+  return Math.max(c.cost+1,quote(w,null,c.trip?.to||c.site,c.key).sell+1);
+}
 export function schedule(w,c,p){
   const at=carrierSpot(w,c);
   const who=wayfarer(w.seed,c.trade);
@@ -436,7 +463,7 @@ export function schedule(w,c,p){
     waiting?'Leaves '+PLACES[c.site].name+' in '+Math.ceil((c.trip.depart-w.tick)/HZ)+' s':
     c.trip?'Walking to '+PLACES[next].name:'Staying at '+PLACES[next].name;
   const hire=c.trip?.hire??null;
-  const price=!late&&!paused&&!sleeping&&c.count&&!hire&&!forage?Math.max(c.cost+1,quote(w,null,next,c.key).sell+1):0;
+  const price=!late&&!paused&&!sleeping&&c.count&&!hire&&!forage?packPrice(w,c):0;
   const close=distance(p,at)<=6;
   const need=Math.ceil(meters*.64);
   return {who,at,next,status,lesson,meters,waiting,price,close,need,hire,forage,sleeping,late,open,paused,
@@ -481,10 +508,17 @@ export function joinRoad(w,p,a){
 export function roadGoal(w,p,pin){
   const c=find(w,pin?.slice(8));
   if(!c||gone(w,marker(c.trade)))return null;
-  const {who,at,status,lesson,next,sleeping,paused}=schedule(w,c,p);
-  const work=lesson?Math.floor(lesson.walked)+' / '+lesson.needed+' m · '+
-    (paused||sleeping?status:at.resting?'Resting until '+clockAt(w,at.resting):'Stay within 12 m through arrival'):status;
-  return {title:who.name+' · '+GUILDS[c.trade].role,text:work,point:at,place:'To '+who.name,site:next,carrier:c.trade};
+  const {who,at,status,lesson,next,sleeping,paused,waiting}=schedule(w,c,p);
+  const goal={title:who.name+' · '+GUILDS[c.trade].role,text:status,point:at,place:'To '+who.name,site:next,carrier:c.trade};
+  if(!lesson)return goal;
+  // The compact HUD always shows the title and place. A walker needs both
+  // earned metres and the current gap, including while the teacher waits.
+  const title=who.name+' · '+Math.min(Math.floor(lesson.walked),lesson.needed)+' / '+lesson.needed+' m';
+  const place=c.trip?.closed?'Road blocked':paused?'Resting':sleeping?'Sleeping':
+    at.stopped?'Stopped':at.resting?'Resting until '+clockAt(w,at.resting):
+    waiting?'Leaves in '+Math.ceil((c.trip.depart-w.tick)/HZ)+' s':
+    distance(p,at)>12?'Catch up':'Stay within 12 m';
+  return {...goal,title,place,trek:true};
 }
 // Math.hypot can round the last bit differently in JavaScriptCore and V8.
 // Keep the saved course intact. Compare only recomputed lengths with tolerance.

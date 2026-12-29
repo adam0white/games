@@ -1,5 +1,10 @@
 import { button, esc, icon, key } from './icons.js';
 import { itemIcon } from './goods-art.js';
+import { clockAt } from './mechanics.js';
+
+// This lesson always runs the same return route on the worker. Check the
+// preview against the actual handoff for all three purchases in exile-errand.
+export const errandArrival='10:45';
 
 export const chapters=['Meet Mara','Ride to Lambing Hill','Buy barley'];
 const symbols=['fire','horse','grain'];
@@ -87,13 +92,13 @@ export function ridePanel({stage,m,touch,previous,inGame,hasSave,chapter}){
   let eyebrow='Mara',line='',body='',buttons='';
   const replay=option('chapter2','Replay market','','grain');
   if(stage==='mara'){
-    line='My mare only eats Oda’s barley. Buy four sacks and keep the change.';
+    line='Easy, girl… There. Will you fetch me four sacks of barley from Oda? Keep the change.';
     body='<div class="errandGift">'+crowns(m.coins)+'</div>';
     buttons=answer(touch,'accept','I’ll ride to Lambing Hill',1,true);
   }else if(stage==='lost'&&m?.stage==='result'){
-    eyebrow='Back to Greywood';
+    eyebrow='Greywood · Arrive '+errandArrival;
     line='You still have the barley.';
-    buttons=option('return','Retry the ride','mainBtn','horse')+option('direct','Deliver now');
+    buttons=option('return','Retry the ride','mainBtn','horse')+option('direct','Skip ride');
   }else if(stage==='lost'||stage==='blocked'||stage==='error'){
     eyebrow='Practice';
     line=stage==='error'?'The practice valley couldn’t open.':stage==='blocked'?'Your horse can’t reach you.':'You’ve left the practice route.';
@@ -111,23 +116,28 @@ export function ridePanel({stage,m,touch,previous,inGame,hasSave,chapter}){
   }else{
     eyebrow='Oda · Lambing Hill';
     if(stage==='offer'){
-      line='Four for Mara. A fifth for your horse?';
+      line='Four for Mara. Want a fifth for your horse? That comes out of your change. Lev needs grain for bread, Dena needs straw for rope, and the kitchen needs barley too.';
       body='<div class="errandOffer">'+crowns(m.coins)+'<span>·</span>'+barley(m.stock)+' at the stall</div>';
       buttons=stallChoices(stage,m,touch);
     }else if(stage==='choice'){
       eyebrow='Oda · Breakfast';
-      line='I took one for porridge. Dena needs the straw for rope.';
+      line='I took a sack for porridge. Six are for the kitchen. Lev needs grain from two sacks for bread. Dena needs straw from two for rope. If you keep the fifth, Dena will be short. Will you sell one back?';
       body=shelf(m);
       buttons=stallChoices(stage,m,touch);
     }else if(stage==='result'){
-      eyebrow='Ready for Mara';
+      eyebrow='Back to Mara';
       line=!m.rope?'One sack short. Dena ran out of straw.':
         m.sold?'Dena made rope with straw from the sack you sold back.':
           'Oda took one for breakfast. Dena still had straw for rope.';
       body=outcome(m,previous);
-      buttons=option('direct','Deliver now','mainBtn','go')+option('return','Ride to Mara','','horse')+replay;
+      buttons=option('direct','Skip ride','mainBtn','go')+option('return','Ride to Mara','','horse')+replay;
     }
   }
-  return {line,html:'<article class="errandCard"><h2 class="kicker" id="rideHeading">'+eyebrow+'</h2>'+
-    '<p class="speech">'+esc(line)+'</p>'+body+'<div class="errandAnswers">'+buttons+'</div></article>'};
+  if(m?.scene&&['mara','offer','choice','result','home'].includes(stage)){
+    eyebrow+=' · '+clockAt(m.scene,m.scene.tick);
+    if(stage==='result')eyebrow+=' → '+errandArrival;
+  }
+  const spoken=['mara','offer','choice'].includes(stage)||stage==='home'&&!m.missed;
+  return {line:spoken?line:'',html:'<article class="errandCard"><h2 class="kicker" id="rideHeading">'+eyebrow+'</h2>'+
+    '<p class="'+(spoken?'speech':'rideNarrative')+'">'+esc(line)+'</p>'+body+'<div class="errandAnswers">'+buttons+'</div></article>'};
 }

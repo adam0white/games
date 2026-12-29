@@ -1,0 +1,60 @@
+diff --git a/experiments/exile/hf/people-care.js b/experiments/exile/hf/people-care.js
+index 4085390b715740ff471c66129e9a9869b2431116..1fa05d88aea9ad8289f6958bd7e546290339dacb 100644
+--- a/experiments/exile/hf/people-care.js
++++ b/experiments/exile/hf/people-care.js
+@@ -9 +9 @@
+-import { need, relief } from './relief.js';
++import { need, relief, requestsFood } from './relief.js';
+@@ -14 +14,16 @@
+-export function observeNeeds(w, h, person, body, at, batch) {
++const careSite = (w, h, person) => posts.get(person) ?? w.carriers[h.crew.indexOf(person)]?.site;
++
++export function mealPriority(w, h, people) {
++  const stock = w.kitchens?.stock ?? 0;
++  if (!stock || stock >= people.length) return;
++  const hungry = [];
++  for (const { id, parts } of people) {
++    const body = parts.find(q => q.select === 'body').value.state;
++    if (requestsFood(careSite(w, h, id), body)) hungry.push({ id, health: body.health });
++  }
++  if (hungry.length <= stock) return;
++  hungry.sort((a, b) => a.health - b.health || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
++  return new Set(hungry.slice(0, stock).map(q => q.id));
++}
++
++export function observeNeeds(w, h, person, body, at, batch, priority) {
+@@ -30 +45 @@
+-  const site = posts.get(person) ?? w.carriers[h.crew.indexOf(person)]?.site;
++  const site = careSite(w, h, person);
+@@ -32 +47 @@
+-  const received = relief(w, person, site, body, at);
++  const received = relief(w, person, site, body, at, !priority || priority.has(person));
+diff --git a/experiments/exile/hf/people-session.js b/experiments/exile/hf/people-session.js
+index f899f7955d938ce5ba1d16b799fdc53a3788c0d1..7d1b9ad6ec5e0fc38c0987ca5c44e170d87b4705 100644
+--- a/experiments/exile/hf/people-session.js
++++ b/experiments/exile/hf/people-session.js
+@@ -9 +9 @@
+-import { observeNeeds, endings, closeDue } from './people-care.js';
++import { observeNeeds, endings, closeDue, mealPriority } from './people-care.js';
+@@ -128,0 +129 @@
++      const priority = draft.live && mealPriority(pending.w, draft, bodies.people);
+@@ -132 +133 @@
+-        if (draft.live) observeNeeds(pending.w, draft, id, body, draft.heard ? draft.at + 1 : draft.at, batch);
++        if (draft.live) observeNeeds(pending.w, draft, id, body, draft.heard ? draft.at + 1 : draft.at, batch, priority);
+diff --git a/experiments/exile/hf/relief.js b/experiments/exile/hf/relief.js
+index 25032c605e069de94bf3224646bf436d561d2f72..bee1992dfeba609c190cb2020f706821e6a923c1 100644
+--- a/experiments/exile/hf/relief.js
++++ b/experiments/exile/hf/relief.js
+@@ -14,3 +14,6 @@
+-export function relief(w,id,site,body){
+-  if(need(body)!==2||body.trapped||site==='road')return;
+-  const food=body.satiety<(body.downed?.34:.21);
++const eligible=(site,body)=>need(body)===2&&!body.trapped&&site!=='road';
++const hungry=body=>body.satiety<(body.downed?.34:.21);
++export const requestsFood=(site,body)=>!!site&&eligible(site,body)&&hungry(body);
++export function relief(w,id,site,body,at,allowFood=true){
++  if(!eligible(site,body))return;
++  const food=hungry(body);
+@@ -20 +23 @@
+-    if(pot.stock>0){
++    if(pot.stock>0&&allowFood){

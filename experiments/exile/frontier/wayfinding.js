@@ -5,6 +5,7 @@ import { researchGoal } from './learning.js';
 import { saddleDistance } from './horse-path.js';
 import { carrierSpot, marker as tradePin, roadGoal, wayfarer } from './wayfarers.js';
 import { roadStep, trailGoal } from './roadbook.js';
+import { cartRoute } from './cart.js';
 import { warning } from './defence.js';
 import { showSight } from './sight.js';
 import { headingName as direction } from './field-list.js';
@@ -16,7 +17,7 @@ import { atSea, seaAt, tideLevel, ISLANDS } from './tidewater.js';
 import { restStatus } from './simulation.js';
 import { wakeAt, urgentTopics } from './attendance.js';
 import { gone, unavailable } from './absence.js';
-import { clockAt } from './workdays.js';
+import { clockAt, roadTime } from './workdays.js';
 import { seaPeople } from './story/straits.js';
 import { surveyGoal, surveyActions, onStairs } from './survey.js';
 import { NEEDLE_BELL, NEEDLE_ROUTE } from './needle.js';
@@ -26,26 +27,29 @@ import { person } from './story/people.js';
 import { navigate } from './passage.js';
 import { HALLS, nearbyDoors } from './vaults.js';
 import { hallAt, DOORS, innDoor } from './valley.js';
-import { entries, speaker } from './story/treaty.js';
+import { speaker } from './story/treaty.js';
+import { entries } from './story/coat-scenes.js';
+import { leadMission, missionPin, selected } from './story/lead.js';
 import { contractGoal } from './contracts.js';
 import { fieldGoal, millWatch } from './sounder.js';
 import { key, button as btn, symbol, esc, icon } from './icons.js';
-import { BARLEY_FIELD, GRAIN_CART, PLACES, placeNote, WORKERS, homeFor, siteAt, regionAt, bearing, distance, deltaAngle, clamp, floorAt, geography } from './valley.js';
+import { BARLEY_FIELD, GRAIN_CART, PLACES, SPAWN, placeNote, WORKERS, homeFor, siteAt, regionAt, bearing, distance, deltaAngle, clamp, floorAt, geography } from './valley.js';
 import { TRADE_SITES, residentSpot, openSlip, resale } from './economy.js';
 import { illustrate } from './goods-art.js';
-import { level, milestone, available, hand, GOODS } from './progress.js';
+import { level, milestone, spendable, hand, GOODS, parts } from './progress.js';
 import { context, danger as inDanger, interactions, lambName, nearby, byRecord } from './life.js';
-import { trialGoal, trialNotice, TRIALS } from './challenges.js';
-import { HZ, clockText, peaceful, hour } from './mechanics.js';
+import { trialGoal, trialNotice, TRIALS, TRIAL_REACH } from './challenges.js';
+import { trialLeg } from './trial-road.js';
+import { cartCost, crossing, passenger, HZ, clockText, peaceful, hour } from './mechanics.js';
 import { FOE_NAMES, clearPath } from './combat.js';
 
 export const activeSite=(w,p)=>atSea(p.x)?seaName(p):HALLS[hallAt(p.x)]?.name||(onStairs(p)?'Needle Gate':'')||PLACES[siteAt(p)]?.name||regionAt(p.x,p.z,w.seed);
 // Keep the chosen story when another job sends you to the same speaker.
 // A successor can take up the new household's own account under the same name.
-export const missionPin=(p,q)=>'task-'+p.story.generation+'-'+q.id;
+export { missionPin };
 export function pinnedMission(w,p,pin){
   if(!pin?.startsWith('task-'))return null;
-  return entries(w,p,context(w,p)).find(q=>!q.done&&missionPin(p,q)===pin)||null;
+  return selected(p,entries(w,p,context(w,p)),pin)||null;
 }
 // This is a localStorage companion to the household database in IndexedDB.
 // Both use the name excluded from account sync and imports by kit/move.js.
@@ -88,9 +92,9 @@ export function restorePin(w,p,slot){
   const load=openSlip(p);
   return load?'road-'+load.to:null;
 }
-export function bearingGoal(w,p,pin){
+export function bearingGoal(w,p,pin,seenPrices){
   if(!routeExists(w,p,pin)&&!w.players[pin]?.online)return null;
-  const goal=currentGoal(w,p,pin);
+  const goal=currentGoal(w,p,pin,null,seenPrices);
   if(!goal)return null;
   const label=pin.startsWith('door-')?HALLS[pin.slice(5)].name:goal.title;
   return {point:goal.point,label,here:goal.here};
@@ -120,7 +124,7 @@ export function pinAfterStop(p,pin,kind,{departure,trackTrail}={}){
   const site=pin?.startsWith('road-')?pin.slice(5):pin;
   if(pin&&(!Object.hasOwn(PLACES,site)||openSlip(p)?.to===site))return pin;
   if(trackTrail)return missionPin(p,{id:'trail'});
-  // The cart has already moved the traveller when the receipt arrives.
+  // Boarding clears a pin at the departure point. Keep a delivery at the far end.
   return site===(kind==='travel'?departure:siteAt(p))?null:pin;
 }
 // A steering point is a few metres ahead. The distance alongside Greyspine
@@ -153,14 +157,14 @@ function surveyBearing(w,p,goal){
   return {...goal,point:roadStep(w,p,target),route:distance(p,target)>1.5,meters:distance(p,target),
     ...(down?{place:'Greyspine fire',text:'Warm up by the fire.'}:{})};
 }
-export function currentGoal(w,p,pin,marker){
-  const goal=destination(w,p,pin,marker);
+export function currentGoal(w,p,pin,marker,seenPrices){
+  const goal=destination(w,p,pin,marker,seenPrices);
   if(!goal||goal.here||goal.indoor||goal.sea||goal.route)return goal;
   if(pin==='survey')return surveyBearing(w,p,goal);
   const local=siteAt(p)===goal.site;
   // A story pin stays a story. Follow the surveyed turns until the village
   // edge, then keep steering only as far as the speaker or entrance.
-  if(!local&&!goal.record&&(goal.npc||goal.door)&&Object.hasOwn(PLACES,goal.site)){
+  if(!local&&!goal.record&&(goal.npc||goal.door||goal.stall)&&Object.hasOwn(PLACES,goal.site)){
     const road=trailGoal(w,p,goal.site);
     return {...goal,route:true,point:road.point,meters:road.meters,stop:road.stop,
       text:road.stop?road.text:goal.text,place:road.stop?road.place:goal.place||PLACES[goal.site].name+' · By road'};
@@ -174,13 +178,47 @@ export function currentGoal(w,p,pin,marker){
     if(goal.door)nearbyDoors(w,p,d=>{if(d.id===goal.door)atDoor=true;});
     if(atDoor)return {...goal,atDoor};
     if(local&&goal.npc&&(goal.record?byRecord(w,p,goal.npc):nearby(w,p,goal.npc)))return goal;
-    const point=roadStep(w,p,goal.point);
+    // The chest is solid. Approach the clear ground beside it, then
+    // leave the marker on the chest itself once it is within reach.
+    const point=roadStep(w,p,goal.npc==='home'?SPAWN:goal.point);
     const turn=point!==goal.point;
     if(turn||local&&!Object.hasOwn(PLACES,pin))return {...goal,point,turn,route:true,meters:distance(p,goal.point)};
   }
   return goal;
 }
-function destination(w,p,pin,marker){
+function trialBearing(w,p,g,follow){
+  const site=g.detour||g.site,target=PLACES[site],range=distance(p,target);
+  const local=siteAt(p)===site,detour=site!==g.site,arrived=detour?local:range<TRIAL_REACH;
+  // A town starts before a beacon or landing is in reach.
+  const road=!follow||arrived?null:local?{route:true,point:roadStep(w,p,target),meters:range}:trailGoal(w,p,site);
+  return {...g,site,point:road?.point||(g.id==='raid'?GRAIN_CART:target),
+    meters:road?.meters,route:road?.route,stop:road?.stop,title:TRIALS[g.id].name,trial:true,
+    text:road?.stop?road.text:detour?'Detour · Next '+PLACES[g.site].name:g.text};
+}
+export function playerGoal(app){
+  const {w,p,pin,roomMark}=app,leg=trialLeg(app);
+  if(p.cart){
+    const {id,help,fare}=p.cart,place=PLACES[id];
+    const route=cartRoute(w,p),point=route.points.find(q=>distance(p,q)>7)||place;
+    const refund=Math.max(0,fare-cartCost(w,p));
+    return {cart:true,site:id,point,route:true,title:'Cart · '+place.name,
+      meters:route.meters,place:Math.ceil((p.until-w.tick)/HZ)+'s left',
+      text:help?'Stopping for '+w.players[help].title:refund?'Up to '+refund+' crown'+(refund===1?'':'s')+' back':fare?'Fare paid':'Free passage'};
+  }
+  return leg?trialBearing(w,p,leg,leg.mode==='road'):currentGoal(w,p,pin,roomMark,app.seenPrices);
+}
+// A companion can light the next beacon before this rider reaches it.
+// Stop the held input at that handoff. Only a fresh Face can take a turn.
+export function roadReader(app,goal){
+  if(!goal?.route||goal.here||app.p.aboard)return null;
+  const {pin}=app,start=app.w.trial?.start;
+  return ()=>{
+    if(pin!==app.pin||start!==app.w.trial?.start)return null;
+    const next=playerGoal(app);
+    return !goal.trial||next?.site===goal.site?next:null;
+  };
+}
+function destination(w,p,pin,marker,seenPrices){
   if(atSea(p.x))return seaRendezvous(w,p,w.players[pin]);
   if(hallAt(p.x))return navigate(w,p,marker);
   if(pin?.startsWith('door-')){
@@ -188,18 +226,13 @@ function destination(w,p,pin,marker){
     if(door)return {site:door.site,door:door.id,title:HALLS[door.id].subtitle,text:'Enter '+HALLS[door.id].name,point:door};
   }
   const trial=trialGoal(w,p);
-  if(trial?.site){
-    const road=pin==='road-'+trial.site?trailGoal(w,p,trial.site):null;
-    return {...trial,point:road?.point||(trial.id==='raid'?GRAIN_CART:PLACES[trial.site]),
-      meters:road?.meters,route:road?.route,stop:road?.stop,text:road?.stop?road.text:trial.text,
-      place:road?.route&&!road.stop?road.text:null,title:TRIALS[trial.id].name,trial:true};
-  }
+  if(trial?.site)return trialBearing(w,p,trial,pin==='road-'+trial.site);
   if(pin==='paddock'){
     const g=millWatch(w);if(g?.point)return {...g,mill:true};
     pin=null;
   }
   if(pin?.startsWith('learn-')){
-    const next=researchGoal(w,p,pin.slice(6));
+    const next=researchGoal(w,p,pin.slice(6),seenPrices);
     if(next)return next;
     pin=null;
   }
@@ -241,10 +274,11 @@ function destination(w,p,pin,marker){
     if(door)return {companion:q.id,title:q.title,text:'Meet inside '+HALLS[door.id].name,point:door,door:door.id,site:door.site};
     return {companion:q.id,title:q.title,text:'Meet your companion',point:q,site:siteAt(q)};
   }
-  const q=pinnedMission(w,p,pin)||entries(w,p,context(w,p)).find(q=>!q.done);
+  const q=leadMission(p,entries(w,p,context(w,p)),pin);
   return q?storyGoal(w,p,q):null;
 }
 function storyGoal(w,p,q){
+  if(q.id==='coatReturn')return {...q,point:PLACES[q.site],here:siteAt(p)===q.site,trade:true,stall:true};
   // Keep the mission pin, but point to the ledger at the fixed desk.
   if(q.record)return {...q,point:WORKERS.find(n=>n.id===q.npc)};
   const point=q.npc==='home'?homeFor('home'):q.npc?residentSpot(w,q.npc):PLACES[q.site];
@@ -268,8 +302,10 @@ function visitGoal(w,p,goal,npc,topic){
 }
 // A place pin survives Continue. Keep its bearing and any crossing advice,
 // but show the job at the destination instead of the general town description.
-function objectiveCopy(w,p,pin,goal){
-  if(!goal?.site||goal.here||goal.npc||goal.trade||goal.trial||goal.indoor||goal.sea||goal.stop||onStairs(p))return goal;
+function objectiveCopy(w,p,pin,goal,roomMark){
+  // The compact HUD hides the subtitle. Keep a chosen station on the first line.
+  if(roomMark&&goal?.indoor)return {...goal,title:goal.text,text:goal.title};
+  if(goal?.cart||!goal?.site||goal.here||goal.npc||goal.trade||goal.trial||goal.indoor||goal.sea||goal.stop||onStairs(p))return goal;
   if(pin!==goal.site&&pin!=='road-'+goal.site)return goal;
   const job=entries(w,p,context(w,p)).find(q=>q.site===goal.site&&q.npc&&!q.done&&!q.optional);
   if(!job)return goal;
@@ -291,6 +327,7 @@ function displayGoal(w,goal,site,field){
   if(!goal?.route||goal.here)return goal;
   if(field&&!goal.site)return {point:BARLEY_FIELD};
   if(site!==goal.site)return goal;
+  if(goal.trial)return {point:PLACES[goal.site]};
   if(goal.door)return {point:DOORS[goal.door]};
   if(!goal.npc)return goal;
   const point=goal.record||goal.waiting?WORKERS.find(q=>q.id===goal.npc):
@@ -345,7 +382,7 @@ function vital(p,hit){
 }
 export function quick(p,app){
   const practice=app.practice;
-  const points=available(p);
+  const points=spendable(p);
   const shortcut=(page,ic,name,key,notice='')=>{
     if(practice&&!practice.includes(page))return '<span class="emptySlot" aria-hidden="true"></span>';
     return btn(practice?'ride':'panel','<span>'+name+'</span>'+notice,{
@@ -360,12 +397,13 @@ export function quick(p,app){
     (app.room?shortcut('party','party','Party','P'):trade)+shortcut('pause','menu','Menu','Esc');
 }
 const contactName=(w,p,npc)=>npc==='home'?'Household chest':(person(p.story,npc)||speaker(w,npc))?.name;
-const urgentAction=a=>a?.kind==='tend'||a?.kind==='aid';
+const urgentAction=a=>a?.kind==='tend'||a?.kind==='aid'||a?.kind==='alight'&&a.near;
 // Promote an existing action, never grant interaction at a distance. A door
 // requires a second E after dismount. An appeal still needs a separate gift.
 function prompts(w,p,pin,goal){
+  if(crossing(p))return [];
   const choices=interactions(w,p);
-  if(!choices.length||p.health<=0||p.work)return choices;
+  if(!choices.length||p.health<=0||p.work||p.cart)return choices;
   let first=null;
   for(const a of choices){
     if(a.kind==='talk'){
@@ -435,7 +473,7 @@ function prompts(w,p,pin,goal){
 // Rank and coordinates change as a speaker moves. Compare the action the
 // player saw, including its terms, so an expired prompt cannot spend a good.
 const samePrompt=(a,b)=>a&&b&&a.kind===b.kind&&a.id===b.id&&a.key===b.key&&a.npc===b.npc&&
-  a.page===b.page&&a.topic===b.topic&&a.visit===b.visit&&a.method===b.method&&a.action===b.action&&a.label===b.label;
+  a.since===b.since&&a.near===b.near&&a.page===b.page&&a.topic===b.topic&&a.visit===b.visit&&a.method===b.method&&a.action===b.action&&a.label===b.label;
 function actionArrow(back,preview){
   const side=back?'Previous':'Next',shortcut=back?'Shift+Q':'Q';
   const text='<span class="cycleText"><span>'+side+key(shortcut)+'</span>'+
@@ -446,15 +484,37 @@ function actionArrow(back,preview){
 }
 function panelActions(app){
   const {choices,p,w}=app;
+  if(p.health<=0){
+    const action=choices[0];
+    if(!action)return '<div class="working" role="status">Cart arriving</div>';
+    // Keep this control and its accessible name stable across dawn.
+    const day=1+Math.floor(p.downUntil/w.dayLength);
+    return btn('use',key('E')+'<span>'+esc(action.label)+'<br>1s · Auto in <span data-pickup></span>s</span>',{
+      css:'prompt',title:'Return to camp in one second. Automatic pickup on day '+day+' at '+clockAt(w,p.downUntil)+'.'
+    });
+  }
+  if(crossing(p)){
+    const f=clamp((w.tick-p.since)/(p.until-p.since),0,1);
+    const mode=p.motion==='tow'?'Tow':'Ferry';
+    const x=22+116*f;
+    // Both the wake and the boat advance only on the shared clock.
+    return '<div class="working passageLane">'+mode+' · '+Math.ceil((p.until-w.tick)/HZ)+'s left'+
+      '<svg aria-hidden="true" viewBox="0 0 160 20">'+
+      '<path fill="var(--brass)" d="M0 17l5-5 5 5zM4 6h1.5v9H4zM4 5h6L8 7l2 2H4zM150 17l5-5 5 5zM154 6h1.5v9H154zM154 5h6l-2 2 2 2h-6z"/>'+
+      '<path stroke="var(--sea)" stroke-width="1.5" stroke-dasharray="2 4" d="M11 16h138"/>'+
+      '<path stroke="var(--gold)" stroke-width="1.5" d="M11 16H'+x+'"/>'+
+      '<g transform="translate('+x+' 0)"><path fill="var(--ivory)" d="M0 1v11h-8Q-3 7 0 1"/>'+
+      '<path fill="var(--gold)" d="M2 4q2 4 6 8H2zM-9 13.5Q0 15 10 13l-4 5H-6z"/></g></svg></div>';
+  }
   let label='';
   if(p.work&&geography(w.seed).nodes[p.work.key]?.kind!=='fish'){
     const f=Math.min(1,(w.tick-p.since)/(p.until-p.since));
-    label='<div class="working"><span style="width:'+(100*f)+'%"></span>Gathering</div>';
+    const task=p.work.build?parts[p.work.build][p.work.material]:'Gathering';
+    label='<div class="working"><span style="width:'+(100*f)+'%"></span>'+task+'</div>';
   }else{
     const a=choices[app.cycleIndex]||choices[0];
     if(a){
-      const text=p.health<=0?'Return to camp · '+Math.ceil((p.downUntil-w.tick)/HZ)+'s':a.label;
-      label=btn('use',key('E')+'<span>'+esc(text)+'</span>',{css:'prompt'+(a.ready?' nibble':'')});
+      label=btn('use',key('E')+'<span>'+esc(a.label)+'</span>',{css:'prompt'+(a.ready?' nibble':'')});
       const count=choices.length;
       if(count>1){
         // Both arrows select. Only E or the centre button commits. Keep
@@ -470,13 +530,14 @@ function panelActions(app){
 }
 function guideHTML(app,goal,horseMeters){
   const {w,p}=app;
-  if(app.settings.get('hints')!=='1')return '';
-  if(p.health<=0||p.recovering)return '';
+  // Hidden keyboard tips can replace a touch prompt on every metre of a horse call.
+  if(app.touch||app.settings.get('hints')!=='1')return '';
+  if(p.health<=0||p.recovering||passenger(p))return '';
   if(atSea(p.x))return '<div class="tips">'+seaTip(p)+'</div>';
   if(hallAt(p.x))return '<div class="tips">'+key('M')+' Floor plan <i>·</i> '+key('E')+' Interact <i>·</i> '+key('Q')+' Other actions</div>';
   const close=p.mounted||distance(p,p.horse)<=saddleDistance;
   if(p.horseDue)return '<div class="tips">'+horseStatus(p,horseMeters)+'</div>';
-  if(goal?.route&&!goal.stop&&!app.touch){
+  if(goal?.route&&!goal.stop){
     if(app.pin==='survey'&&app.choices[app.cycleIndex]?.kind==='orient')
       return '<div class="tips">Hold '+key('W')+' to walk</div>';
     const face=app.reading&&!app.room&&app.control.following?'':key('R')+' Face marker <i>·</i> ';
@@ -489,6 +550,7 @@ function guideHTML(app,goal,horseMeters){
 const touchBtn=(name,ic,title)=>'<button data-hold="'+name+'" aria-label="'+esc(title)+'">'+icon(ic,21)+'<span>'+esc(title)+'</span></button>';
 const tap=(value,ic,label,title=label,id='fire')=>btn(id,'<span>'+esc(label)+'</span>',{icon:ic,title,value,size:20});
 function touchButtons(w,p){
+  if(p.health<=0||passenger(p))return '<div class="smallKeys">'+tap(undefined,'camera','View','View','camera')+'</div>';
   const care=tap('food','grain','Eat','Eat food')+tap('salve','health','Heal','Use medicine');
   if(atSea(p.x))return '<div class="smallKeys">'+tap(undefined,'camera','View','View','camera')+
     care+'</div><div class="combatKeys">'+
@@ -512,6 +574,7 @@ function touchButtons(w,p){
 // when a panel changes size, never during a turn of the camera.
 function waypointSpace(dom){
   if(typeof ResizeObserver==='undefined')return {place:(x,y)=>y,overGoal:()=>false};
+  const mapSpace={};
   let occupied=[],width=0,height=0,rem=15,goalBox;
   const fixed=[dom.objective,dom.status,dom.quick,dom.compass,dom.location,dom.actions,dom.touchButtons,dom.stick,dom.instrument];
   const alert=document.getElementById('alert');
@@ -524,24 +587,27 @@ function waypointSpace(dom){
     // A wrapped interaction can stand taller than the default space
     // below a discovery notice. Reuse the measured top of the action.
     const action=boxes[fixed.indexOf(dom.actions)];
+    // Reuse these measurements for the close map. No layout reads while turning.
+    mapSpace.top=height>width&&goalBox.height&&goalBox.right>width/2?goalBox.bottom+6:0;
+    mapSpace.bottom=action.top-6;
     alert?.style.setProperty('--above-actions',(action.height?Math.ceil(height-action.top)+8:0)+'px');
   });
   for(const node of [dom.pinOverlay,...fixed])observer.observe(node);
   // A distant bearing can sit below the compass on a short landscape
   // screen. Keep names close to the speaker's head.
-  const offsets={waypoint:[0,1,2.25],quest:[0,1],person:[0],horse:[0,1]};
+  const offsets={waypoint:[0,1,2.25],quest:[0,1],diamond:[0],person:[0],horse:[0,1]};
   function overGoal(x,y){
     return goalBox?.height>0&&x-5*rem<goalBox.right&&x+5*rem>goalBox.left&&y-2.4*rem<goalBox.bottom&&y>goalBox.top;
   }
-  return {overGoal,place};
-  function place(x,y,text,css,taken){
+  return {overGoal,place,mapSpace};
+  function place(x,y,text,css,taken,limit=height){
     // The marker is centred horizontally and drawn just above its anchor.
-    const radius=(.8+text.length*.29)*rem,depth=1.65*rem;
+    const radius=css==='diamond'?6:(.8+text.length*.29)*rem,depth=css==='diamond'?12:1.65*rem;
     if(x<radius||x+radius>width||y<depth||y>height)return;
     const left=x-radius,right=x+radius;
     for(const offset of offsets[css]){
       const bottom=y+offset*rem,top=bottom-depth;
-      if(bottom>height)return;
+      if(bottom>height||bottom>limit)return;
       const overlaps=q=>right>q.left&&left<q.right&&top<q.bottom&&bottom>q.top;
       if(occupied.some(overlaps)||taken.some(overlaps))continue;
       taken.push({left,right,top,bottom});
@@ -582,6 +648,15 @@ export function dashboard(app){
       shown=current;
     }
   };
+  // Keep focus and in-flight taps when the clock or distance updates.
+  // A different destination panel still gets its own button.
+  const objective=(label,page)=>{
+    const html=btn('panel',label,{value:page});
+    const target=dom.objective.firstElementChild;
+    if(target?.dataset?.value!==page)return put('objective',html);
+    if(prior.objective===html)return;
+    prior.objective=html;target.innerHTML=label;illustrate(target);
+  };
   let next=0,goal=null,following=false,lastKey='',lastSeq=-1,lastLosses='',lastBanner=0,lastTrial=-1;
   let lastRoute=null,chosen=null,pinPending=false,dogLeft=0;
   let lastHorseMeters=0;
@@ -593,14 +668,14 @@ export function dashboard(app){
   let greeting=null,nextCall=0,heardDay=0;
   function passing(w,p,view,quiet){
     if(heardDay!==w.day){heardDay=w.day;heard.clear();greeting=null;}
-    if(quiet||app.panel||p.work||p.trek||w.trial||p.aboard||p.swimming||
+    if(quiet||app.panel||p.work||p.trek||w.trial||p.aboard||p.swimming||passenger(p)||
        hallAt(p.x)||atSea(p.x)||!p.story.opening){
       greeting=null;
       return '';
     }
     if(greeting&&(w.tick>=greeting.until||inDanger(w,p)||gone(w,tradePin(greeting.id))||
       unavailable(w,tradePin(greeting.id))))greeting=null;
-    if(!greeting&&w.tick>=nextCall&&p.speed>.1){
+    if(!greeting&&w.tick>=nextCall&&(p.cart||p.speed>.1)){
       nextCall=w.tick+HZ/4;
       const q=roadVoice(w,p);
       if(!q||heard.has(q.id))return '';
@@ -630,13 +705,14 @@ export function dashboard(app){
     // A local field route borrows the objective until the player turns,
     // reaches the rows or follows a different marker. Leave the pin intact.
     if(!app.control.following||app.control.followingRoad)app.fieldRoute=null;
-    goal=app.fieldRoute?.()||currentGoal(w,p,app.pin,app.roomMark);
+    // While maps change, there is no usable bearing to a land objective.
+    goal=crossing(p)?null:app.fieldRoute?.()||playerGoal(app);
     const previous=app.choices?.[0];
     app.choices=prompts(w,p,app.pin,goal);
     // Keep people, work, rescues and tracked destinations on E. A passing
     // wagon comes before ordinary town-wide management, or first on Q.
     const freight=app.choices.find(a=>a.page==='freight');
-    const wagon=app.chase?.choice();
+    const wagon=p.health>0&&!passenger(p)&&app.chase?.choice();
     if(freight&&(app.practice||wagon))app.choices.splice(app.choices.indexOf(freight),1);
     if(wagon){
       const top=app.choices[0];
@@ -652,7 +728,7 @@ export function dashboard(app){
     // A visitor exists in this view only. Never promote it over a camp
     // action or let a hidden, distant or alarmed dog answer the player.
     const dog=app.view?.dog?.point;
-    if(dog&&app.choices.length&&!app.practice&&!app.panel&&!p.work&&!p.mounted&&!p.swimming&&
+    if(dog&&!p.cart&&app.choices.length&&!app.practice&&!app.panel&&!p.work&&!p.mounted&&!p.swimming&&
       p.health>0&&p.speed<=3&&!w.trial&&!app.aim&&distance(p,dog)<4.6&&siteAt(p)==='camp'&&!inDanger(w,p)&&
       app.view.project(dog.x,dog.y+.68,dog.z).visible&&clearPath(w,p,dog)){
       const gate=p.story.generation===1&&!!p.story.ties?.oda;
@@ -710,12 +786,12 @@ export function dashboard(app){
         app.clockHeld?btn('flow','<span>Paused · '+time+' '+icon('go',14)+'</span><b>'+esc(at)+'</b>',
           {title:'Resume time · '+at+' · Day '+w.day+' · '+time}):
         '<span>'+icon(w.weather==='storm'||w.weather==='rain'?'cloud':night?'moon':'sun',17)+' Day '+w.day+' · '+time+'</span><b>'+esc(at)+'</b>');
-      if(p.aboard)put('instrument',windDial(w,p));
+      if(p.aboard)put('instrument',crossing(p)?'':windDial(w,p));
       dangerTick=-1;
       put('status',vital(p,now<hitUntil?loss:0));
       put('quick',quick(p,app));
       const d=goal?Math.round(goal.meters??distance(goal.point,p)):0;
-      const copy=objectiveCopy(w,p,app.pin,goal);
+      const copy=objectiveCopy(w,p,app.pin,goal,app.roomMark);
       const arrived=goal?.here&&goal.site&&!goal.npc;
       const title=arrived?(goal.trade?'Open market':'Open journal'):goal?.trial?goal.title+' · '+goal.time+'s':copy?.title;
       const contact=goal?.record?PLACES[goal.site].name:goal?.npc&&contactName(w,p,goal.npc);
@@ -728,17 +804,28 @@ export function dashboard(app){
       const instruction=app.touch?(armed?'Push the stick up':'Tap Face · Push forward'):
         (armed?'Hold W to follow':'Press R · Hold W to follow');
       const tip=help?'<em class="roadHint">'+instruction+'</em>':'';
-      put('objective',goal?btn('panel','<i>'+icon(goal.trial?'flag':'star',18)+'</i><span><b>'+esc(title)+'</b>'+
-        '<small>'+esc(copy.text)+'</small>'+(goal.here?'':'<em>'+name+esc(point)+(point?' · ':'')+'<span class="range">'+d+' m</span></em>')+tip+'</span>',{value:app.fieldRoute?'camp':goal.trade&&goal.here?'market':goal.companion?'party':goal.mill?'mill':goal.tech?'tech':goal.trial?'trials':goal.carrier?'workshops':goal.indoor||goal.sea||goal.route&&!goal.npc?'map':'journal'}):'');
+      if(crossing(p)){
+        const port=p.motion==='tow'?ISLANDS[w.ships[p.id].from]:atSea(p.x)?PLACES.harbour:ISLANDS.roads;
+        objective('<i>'+icon('sail',18)+'</i><span><b>'+esc(port.name)+'</b><em>Arrive '+esc(roadTime(w,p.until))+'</em></span>','map');
+      }else if(!goal)put('objective','');
+      else objective('<i>'+icon(goal.trial?'flag':'star',18)+'</i><span><b'+(goal.companion?' data-plain':'')+'>'+esc(title)+'</b>'+
+        '<small>'+esc(copy.text)+'</small>'+(goal.here?'':'<em>'+name+esc(point)+(point?' · ':'')+
+          '<span class="range">'+d+(goal.trek?' m away':' m')+'</span></em>')+tip+'</span>',
+        app.fieldRoute?'camp':goal.trade&&goal.here?'market':goal.companion?'party':goal.mill?'mill':goal.tech?'tech':goal.trial?'trials':goal.carrier?'workshops':goal.indoor||goal.sea||goal.route&&!goal.npc?'map':'journal');
       const notice=warningText(app);
       const blocked=app.blockedRoute&&!goal?.here?'<span>Blocked · Map → Set route</span>':'';
       const line=passing(w,p,view,notice||blocked||app.clockHeld||goal?.here||urgentAction(app.choices[0]));
       put('popup',notice?esc(notice):blocked||line);
       dom.actions.classList?.toggle('holdArrows',now<holdArrows);
       put('actionBody','<div class="promptRow">'+panelActions(app)+'</div>'+(notice||app.clockHeld||blocked||line?'':guideHTML(app,goal,horseMeters)));
+      if(p.health<=0){
+        const countdown=dom.actionBody.querySelector?.('[data-pickup]');
+        const seconds=String(Math.ceil((p.downUntil-w.tick)/HZ));
+        if(countdown&&countdown.textContent!==seconds)countdown.textContent=seconds;
+      }
       put('touchButtons',touchButtons(w,p));
-      // Keep the pack receipt readable before showing a level or trial.
-      const earned=app.awardUntil>now;
+      // Keep a receipt readable before showing a level or trial.
+      const earned=app.awardUntil>now||document.getElementById('alert')?.matches?.('.lesson:not([hidden])');
       if(!earned&&!app.panel&&p.banner&&p.banner.at>lastBanner){
         lastBanner=p.banner.at;
         const text=milestone(p);
@@ -753,7 +840,7 @@ export function dashboard(app){
     if(!p.aboard){
       if(dangerTick!==w.tick){
         dangerTick=w.tick;
-        danger=app.settings.get('warnings')==='1'&&!peaceful(w)?warning(w,p):null;
+        danger=!passenger(p)&&app.settings.get('warnings')==='1'&&!peaceful(w)?warning(w,p):null;
       }
       put('instrument',danger?attackCue(danger,w.tick,control.yaw,app.settings.get('motion')==='reduced'):'');
     }
@@ -765,12 +852,26 @@ export function dashboard(app){
     const reduced=app.settings.get('motion')==='reduced';
     dom.hurt.style.opacity=reduced?'0':String(clamp((p.hitAt+10-w.tick)/12,0,.75));
     const out=[],bystanders=[],taken=[];
-    function tag(q,height,text,css,dy=0){
+    const pawn=view.playerBox?.();
+    if(pawn)taken.push(pawn);
+    function tag(q,height,text,css,dy=0,contact=false){
       const floor=floorAt(w,q.x,q.z);
-      const pt=view.project(q.x,(atSea(q.x)?Math.max(floor,tideLevel(w)):floor)+height,q.z);
+      const ground=atSea(q.x)?Math.max(floor,tideLevel(w)):floor;
+      const pt=view.project(q.x,ground+height,q.z);
       if(!pt.visible)return;
       let y=pt.y-dy;
-      if(css==='waypoint'||css==='quest'||css==='person'||css==='horse')y=markers.place(pt.x,y,text,css,taken);
+      if(contact&&!view.atlas){
+        // The objective already names the contact. Keep just the diamond
+        // above their head if the name would cover their face or the HUD.
+        const crown=view.project(q.x,ground+1.88,q.z);
+        y=markers.place(pt.x,y,text,css,taken,crown.y);
+        if(y===undefined&&crown.visible){
+          const x=Math.round(crown.x),bottom=Math.round(crown.y);
+          if(markers.place(x,bottom,'','diamond',taken)!==undefined)
+            out.push('<svg class="marker quest" width="12" height="12" style="left:'+x+'px;top:'+bottom+'px"><path d="M6 1 11 6 6 11 1 6Z"/></svg>');
+          return;
+        }
+      }else if(css==='waypoint'||css==='quest'||css==='person'||css==='horse')y=markers.place(pt.x,y,text,css,taken);
       if((css.startsWith('foe')||css==='damage')&&markers.overGoal(pt.x,y))clearGoalUntil=now+680;
       if(y===undefined)return;
       out.push('<span class="marker '+css+'" style="left:'+Math.round(pt.x)+'px;top:'+Math.round(y)+'px">'+text+'</span>');
@@ -778,7 +879,7 @@ export function dashboard(app){
     function nameTag(q,height,text,active,call){
       const css=active||call?'quest':'person';
       if(css==='quest')text='◆ '+text;
-      if(active)tag(q,height,text,css);
+      if(active)tag(q,height,text,css,0,true);
       else bystanders.push({q,height,text,css});
     }
     if(atSea(p.x))for(const c of seaPeople){
@@ -814,7 +915,7 @@ export function dashboard(app){
       tag(q,q.mounted?3.36:2.24,(q.id===ally?'◆ ':'')+(q.health>0?'':'Help · ')+esc(q.title),'ally');
     }
     if(!p.mounted&&p.horseDue)tag(p.horse,2.6,'Horse · '+horseMeters+' m','horse');
-    else if(!app.touch&&!p.mounted&&distance(p,p.horse)<=saddleDistance&&w.tick<HZ*27)tag(p.horse,2.5,'Horse · G','horse');
+    else if(!app.touch&&!p.cart&&!p.mounted&&distance(p,p.horse)<=saddleDistance&&w.tick<HZ*27)tag(p.horse,2.5,'Horse · G','horse');
     for(const e of w.enemies){
       if(e.health<=0||distance(p,e)>24||gone(w,e.id))continue;
       const height=view.atlas?(e.kind==='wolf'?2.32:2.92):null;
@@ -858,6 +959,6 @@ export function dashboard(app){
       floats.push({e,at,height:app.view.atlas?(wolf?2.32:2.92):(wolf?1.4:2.35)});
     }
   }
-  return {draw,refresh,selected,cycle,hit,
+  return {draw,refresh,selected,cycle,hit,mapSpace:markers.mapSpace,
     reset(){clearGoalUntil=hitUntil=loss=0;heardDay=nextCall=holdArrows=0;greeting=null;lastSeq=-1;lastBanner=app.p?.banner?.at||0;lastTrial=app.p?.lastTrial?.at??-1;lastKey='';lastRoute=chosen=goal=null;floats.length=0;}};
 }

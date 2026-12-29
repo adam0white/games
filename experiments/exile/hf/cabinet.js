@@ -1,5 +1,6 @@
 import { snapshot, reopen, recentCopies } from './host.js';
 import { getHousehold, keepHousehold, householdCopy } from '../frontier/households.js';
+import { customs } from '../frontier/story/coat.js';
 import { level } from '../frontier/progress.js';
 import { DamagedCopy, fold, unfold, packText, unpackText } from './sections.js';
 
@@ -55,15 +56,19 @@ export async function cabinet(slot,revision,load){
   // Imports and backup recoveries get a new copy. Keep it out of the world.
   let priceCopy=load&&!backup?householdCopy(stored.head):undefined;
   let lastBackup=0;
-  async function save(state){
+  async function save(state,source){
     const {w}=state,p=w.players.p1,when=Date.now();
     const body=await encode(state,compress);
     const head={slot,when,revision:generation(),full:true,name:p.title,level:level(p),
       difficulty:w.difficulty,day:w.day,seed:w.seed,generation:p.story.generation};
+    if(w.lived===1)head.lived=1;
+    const choices=customs(w,p);
+    if(choices.length)head.customs=choices;
+    if(w.custom)head.custom=w.custom;
     priceCopy??=householdCopy(head);
     head.priceCopy=priceCopy;
     const keep=current&&when-lastBackup>=60000?current:null;
-    await keepHousehold(slot,revision,{head,body,keep,clear:!current});
+    await keepHousehold(slot,revision,{head,body,keep,clear:!current,source});
     if(keep)lastBackup=when;
     current=body;
     revision=head.revision;

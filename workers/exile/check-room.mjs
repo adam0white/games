@@ -8,7 +8,8 @@ import { ROOM_PATTERN, wireVersion } from '../../experiments/exile/frontier/prot
 import { context } from '../../experiments/exile/frontier/life.js';
 import { pathToQuay } from './path-to-quay.mjs';
 import { distance, siteAt } from '../../experiments/exile/frontier/valley.js';
-import { atSea } from '../../experiments/exile/frontier/tidewater.js';
+import { CROSSING_TICKS, dockAt } from '../../experiments/exile/frontier/navigation.js';
+import { HZ } from '../../experiments/exile/frontier/mechanics.js';
 import { dialogue } from '../../experiments/exile/frontier/story/index.js';
 
 export async function checkRooms(url,{restart,sail=false,party=false,roadNights=0}={}){
@@ -20,16 +21,18 @@ export async function checkRooms(url,{restart,sail=false,party=false,roadNights=
       headers:{Origin:origin,'Content-Type':'application/json',...cookie?{Cookie:cookie}:{}},signal:AbortSignal.timeout(12000)});
     const data=await response.json();
     assert.ok(response.ok,'Room '+op+' returned '+response.status+' '+(data.error??''));
+    assert.equal(data.revision,wireVersion);
     const set=response.headers.get('Set-Cookie');
     if(set)assert.ok(set.includes('HttpOnly')&&set.includes('SameSite=Strict')&&set.includes('Path=/exile-api/'));
     assert.ok(!response.headers.has('X-Valley-Seat')&&!('token' in data));
     assert.match(data.selector,/^valley-[A-Z0-9]{12}$/);
     return {id:data.id,code:data.code,selector:data.selector,cookie:set?.split(';')[0]||cookie};
   }
-  async function until(fn,why,steps=240){
+  const interval=35,usual=240;
+  async function until(fn,why,steps=usual){
     for(let n=0;n<steps;n++){
       if(fn())return;
-      await delay(35);
+      await delay(interval);
     }
     throw Error('No '+why);
   }
@@ -56,18 +59,21 @@ export async function checkRooms(url,{restart,sail=false,party=false,roadNights=
     for(const [i,c] of all.entries()){
       assert.ok(!c.error&&c.self.online&&c.dist>1&&c.intervals.length>=52,'active stream for every seat');
       assert.ok(c.w.tick-initial[i].tick>=beats*.8,'room clock remains near real time');
+      assert.ok(c.self.training.skills.trail?.minutes>0,'a walk taught the traveller');
       c.send({type:'move',input:{}});
     }
     await delay(350);
   }
   async function night(all,buyer){
     const lead=all[0],total=roadNights||1,cast=roadNights?13:7;
-    for(const {w} of all){
+    for(const {w,id} of all){
       assert.equal(w.version,10);
+      assert.equal(w.lived,1);
+      assert.deepEqual(Object.keys(w.players).filter(k=>w.players[k].training),[id]);
       assert.equal(Object.keys(w.postTraffic).length,8);
       assert.equal(Object.keys(w.ensemble).length,cast);
       assert.equal(w.carriers.length,6);
-      assert.doesNotMatch(JSON.stringify(w),/alder-people|alder-ensemble|run-copy|"requests"|"digest"/);
+      assert.doesNotMatch(JSON.stringify(w),/alder-people|alder-ensemble|alder-traveller|practicedMs|run-copy|"requests"|"digest"/);
     }
     if(roadNights)await ride(all);
     const elapsed=[];
@@ -100,7 +106,7 @@ export async function checkRooms(url,{restart,sail=false,party=false,roadNights=
         assert.ok(Object.values(c.w.ensemble).every(q=>!('body' in q)&&!('h' in q)));
       }
     }
-    const inventory=c=>({bag:c.self.bag,gear:c.self.gear,opening:c.self.story.opening});
+    const inventory=c=>({bag:c.self.bag,gear:c.self.gear,opening:c.self.story.opening,skills:c.self.training.skills});
     const packs=new Map(all.map(c=>[c.id,structuredClone(inventory(c))]));
     for(const c of all)c.send({type:'pause'});
     const when=lead.w.tick;
@@ -186,6 +192,9 @@ export async function checkRooms(url,{restart,sail=false,party=false,roadNights=
     let b=await session(member);
     await until(()=>a.w.players[b.id]?.online,'companion arriving');
     assert.ok(!Object.hasOwn(a.w.players[b.id],'bag'));
+    assert.equal(a.w.lived,1);
+    assert.equal(a.self.training.generation,a.self.story.generation);
+    assert.equal(b.w.players[a.id].training,undefined);
     assert.ok(!Object.hasOwn(b.w.players[a.id].story,'history'));
     const full=b.full||0;
     b.send({type:'sync'});
@@ -231,7 +240,35 @@ export async function checkRooms(url,{restart,sail=false,party=false,roadNights=
       assert.equal(b.w.offers.length,0);
       assert.equal((await b.act(offer)).ok,false);
       assert.equal((await a.act(action)).ok,false);
+
+      // No further commands or orderly disconnect after the builder finishes.
+      // A second traveller sees the work before the 20-second checkpoint.
+      const stone=a.self.bag.stone;
+      const result=await a.act({kind:'build',id:'house',rank:0,material:'stone',amount:2});
+      assert.ok(result.ok,result.message);
+      await until(()=>b.w.sites?.house?.done.stone===2,'fitted footings');
+      await restart();
+      a=await session(leader);b=await session(member);
+      assert.equal(b.w.sites?.house?.done.stone,2,'fitted materials must survive a restart');
+      assert.equal(a.self.bag.stone,stone-2);
+      assert.equal(a.self.work,null);
     }
+    // The prior vote covered the baker's pack before the new work.
+    const rest={kind:'rest'},day=b.w.day,barley=b.self.bag.grain;
+    assert.ok((await b.act(rest)).ok);
+    await until(()=>a.w.players[b.id].sleepUntil>a.w.tick,'baker ready for bed');
+    const baked=await b.act({kind:'craft',id:'bread'});
+    assert.ok(baked.ok,baked.message);
+    assert.equal(baked.restWithdrawn,'Rest request withdrawn.');
+    await until(()=>b.self.bag.grain===barley-2&&!b.self.sleepUntil&&!a.w.players[b.id].sleepUntil,'new work withdraws the vote');
+    assert.equal(a.w.players[b.id].practiceWaiting,undefined);
+    assert.doesNotMatch(JSON.stringify(a.w),/Rest request withdrawn/);
+    assert.ok((await a.act(rest)).ok);
+    await until(()=>b.w.players[a.id].sleepUntil>b.w.tick,'only one vote after baking');
+    assert.equal(b.w.day,day);
+    assert.ok((await a.act({...rest,cancel:true})).ok);
+    await until(()=>b.self.training.skills.bench?.minutes>0,'new craft practice settles before dawn',450);
+    console.log('PASS private practice notice · new work withdraws only the baker’s rest vote');
     const start=b.self.x;
     b.send({type:'move',input:{x:1,z:0,yaw:1.57}});
     await until(()=>b.self.x>start+.3&&a.w.players[b.id].x>start+.25,'remote motion');
@@ -332,12 +369,34 @@ export async function checkRooms(url,{restart,sail=false,party=false,roadNights=
     const host=a.guest;
     const since=Date.now();
     const act=async(c,kind,id,fields={})=>{
-      const r=await c.act(id?{kind,id,...fields}:{kind});
+      const r=await c.act({kind,...(id?{id}:{}),...fields});
       assert.ok(r.ok,kind+' '+r.message);
     };
+    // Network frames can skip ticks. Read the exact landing from the
+    // traveller's own receipt, with one crossing added to the usual wait.
+    async function cross(c,kind){
+      const tow=kind==='tow',mode=tow?'tow':'ferry',start=c.w.tick;
+      await act(c,kind,tow?'roads':null,{ticks:CROSSING_TICKS});
+      let due;
+      await until(()=>{
+        const p=c.self;
+        if(due===undefined){
+          if(p.motion!==mode)return false;
+          assert.ok(p.since>=start&&p.since<=c.w.tick);
+          assert.equal(p.until-p.since,125);
+          due=p.until;
+        }
+        if(c.w.tick<due){
+          assert.equal(p.motion,mode);
+          assert.ok(tow?p.aboard===p.id:siteAt(p)==='harbour');
+          return false;
+        }
+        return p.motion!==mode&&!p.aboard&&dockAt(p)?.id==='roads'&&
+          c.w.events.some(e=>e.kind==='travel'&&e.actor===p.id&&e.t===due);
+      },mode+' landing for '+c.id,usual+Math.ceil(1000*CROSSING_TICKS/HZ/interval));
+    }
     await Promise.all([hike(a),hike(b)]);
-    await Promise.all([act(a,'passage'),act(b,'passage')]);
-    await until(()=>atSea(a.self.x)&&atSea(b.self.x),'both on the pier');
+    await Promise.all([cross(a,'passage'),cross(b,'passage')]);
     await act(a,'sail','roads');
     await until(()=>b.w.ships[a.id],'other skipper visible');
     await act(b,'join',a.id);
@@ -374,7 +433,7 @@ export async function checkRooms(url,{restart,sail=false,party=false,roadNights=
     await until(()=>back.self.aboard===b.id&&a.w.players[b.id].online,'returning to a separate vessel');
     await act(back,'join',a.id);
     await until(()=>a.w.players[b.id].aboard===a.id,'boarding again');
-    await act(back,'tow','roads');await act(a,'tow','roads');
+    await Promise.all([cross(back,'tow'),cross(a,'tow')]);
     await until(()=>!Object.keys(a.w.ships).length,'clearing the vessel');
     assert.ok(!('straits' in a.w.players[b.id]));
     const elapsed=(Date.now()-since)/1000;

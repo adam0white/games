@@ -69,7 +69,7 @@ try{
     let visible=!!view.actors?.get(wolf.id)?.visible;
     if(view.atlas){
       // Count the grey fur after the light and vignette passes.
-      const canvas=document.getElementById('scene'),c=canvas.getContext('2d');
+      const canvas=document.getElementById('mapCanvas')||document.getElementById('scene'),c=canvas.getContext('2d');
       const pt=view.project(wolf.x,null,wolf.z),d=canvas.width/canvas.clientWidth;
       const {data}=c.getImageData(pt.x*d-54,pt.y*d-45,108,70);
       let fur=0;

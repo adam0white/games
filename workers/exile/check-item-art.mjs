@@ -29,9 +29,16 @@ try{
     await page.locator('button[data-do=title][data-value=world]').click();
     await page.fill('#seed','2');
     await page.locator('button[data-do=begin]').click();
-    await page.locator('#quick [data-value=market]').click();
     await page.evaluate(s=>document.documentElement.style.setProperty('--text',s),String(scale));
     const panel=page.locator('#panel');
+    await press(page.locator('#quick [data-value=skills]'));
+    await press(panel.locator('.studyNode[data-value=glean]'));
+    const effect=panel.locator('.studyCard p').filter({hasText:'Take another unit'});
+    assert.deepEqual(await effect.locator('.itemLabel').evaluateAll(labels=>
+      labels.map(label=>[label.textContent,label.querySelector('use').getAttribute('href')])),
+      [['barley','#item-grain'],['yarrow','#item-herb']]);
+    await page.keyboard.press('Escape');
+    await press(page.locator('#quick [data-value=market]'));
     const before=await bag();
     const labels=goods.map(k=>[k,GOODS[k].name]);
     const dialog=panel.locator('dialog.goodsDialog');
@@ -87,12 +94,17 @@ try{
       const root=document.createElement('section');
       root.innerHTML='<p class="speech">I need 2 barley. I can pay 3 crowns.</p>'+
         '<button>Make medicine with 2 yarrow</button><p>Barley Mill, Crown Arch, Iron oath, the crown, arrow keys.</p>'+
-        '<p>Fish stew, flatbread and river glass. <em data-plain>3 timber</em></p>';
+        '<p>Fish stew, flatbread and river glass. <em data-plain>3 timber</em></p>'+
+        '<p>Barley Vale, Charcoal kiln, Stone by stone, the stone road, the Crown’s seal.</p>'+
+        '<p>See how the grain forks at that knot? Bread on a ship. Wood grain, wild herbs and coins.</p>'+
+        '<p>W A S D or arrows. Use the arrows to select an action. Red arrows. Left arrow.</p>'+
+        '<p>Buy timber or arrows. Use the arrows to hunt. One crown. <span data-plain>Barley</span></p>';
       const old=root.textContent;
       illustrate(root);illustrate(root);
       return [old===root.textContent,...Array.from(root.querySelectorAll('use'),u=>u.getAttribute('href'))];
     });
-    assert.deepEqual(copy,[true,'#item-grain','#item-coin','#item-salve','#item-herb','#item-meal','#item-bread','#item-glass']);
+    assert.deepEqual(copy,[true,'#item-grain','#item-coin','#item-salve','#item-herb','#item-meal','#item-bread','#item-glass',
+      '#item-wood','#item-arrow','#item-arrow','#item-coin']);
     assert.deepEqual(errors,[]);
     console.log(engine,width,height,scale,labels.length,'goods · compare, map, cancel, browse, text OK');
     await page.close();

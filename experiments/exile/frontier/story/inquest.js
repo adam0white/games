@@ -149,14 +149,14 @@ function witnesses(f) {
   return [here, here === 'sefa' ? 'varric' : 'sefa'];
 }
 const voices = {
-  mara: 'Read what’s cut. Chalk rubs off.',
-  ivo: 'These came up from the quay wrapped in an oiled cap.',
-  nell: 'Look under the flour. Use your sleeve.',
-  tam: 'My weights ring true. Set that half on the iron.',
+  mara: 'The tally is cut into wood. The chalk can rub off, so read the cut.',
+  ivo: 'I can read you my half of the tally. The cut is still clear.',
+  nell: 'The flour gets into everything. Let me find my half of the tally.',
+  tam: 'The weights are true. Here’s my half of the tally.',
   sefa: 'A boy wanted me to sign a blank one once. I sent him home with it.',
   varric: 'The fort sent a second copy. I thought you might ask.',
   oda: 'Mind the burrs. I keep these under the fleeces.',
-  ren: 'That was the last dry shelf in the place.',
+  ren: 'I keep my copy on a high shelf. The reeds are too damp for paper.',
 };
 function evidence(f) {
   const first = 'The count at ' + ports[f.site] + ' stood at ' + f.before + ' just before this mark.';
@@ -209,8 +209,9 @@ function hypotheses(f, seed) {
 }
 
 const nextWitness = q => q.seen === 3 ? desk : witnesses(q.file)[q.seen & 1];
-const lead = (p, q) => {
+const lead = (p, q, lost = []) => {
   const npc = nextWitness(q);
+  if (lost.includes(npc)) return (q.seen === 3 ? 'File the count' : 'Copy the mark') + ' in the tally book at ' + ports[placeOf(npc)] + '.';
   return (q.stage === 'finding' ? 'Settle the account with ' : npc === desk ? 'File the finding with ' : 'Copy the mark with ') + name(p, npc) +
     ' at ' + ports[placeOf(npc)] + '.';
 };
@@ -225,10 +226,10 @@ const unlocked = p => p.stats.charters > 0;
 export function entries(w, p, ctx) {
   const list = journal(p.story, ctx);
   if (!unlocked(p)) return list;
-  const q = p.inquest, active = q && !finished(q), available = openFiles(w, p);
+  const q = p.inquest, active = q && !finished(q), available = ctx?.deceased?.includes(desk) ? [] : openFiles(w, p);
   if (!q && !available.length) return list;
   const npc = active ? nextWitness(q) : desk;
-  const text = active ? entry(q.file) + '. ' + lead(p, q) :
+  const text = active ? entry(q.file) + '. ' + lead(p, q, ctx?.deceased) :
     available.length ? 'Ask ' + name(p, desk) + ' for a disputed count at Greywood Camp. One finding per household each day.' :
       entry(q.file) + '. ' + summary(q) + ' Your household has filed ' + q.solved + '.';
   const row = { id: 'inquest', title, text, npc, site: placeOf(npc), done: !active && !available.length,
@@ -239,27 +240,32 @@ export function entries(w, p, ctx) {
 }
 
 const fee = 6;
-function hearing(w, p, npc) {
+function hearing(w, p, npc, ctx) {
   if (!unlocked(p)) return null;
   const s = p.story, q = p.inquest, offers = [];
+  const record = ctx?.record;
+  const next = () => lead(p, p.inquest, ctx?.deceased);
   const add = (key, label, detail, apply, { xp = 0, cost = {}, reward = {}, disabled = '' } = {}) => {
-    const id = ['inquest', s.turn, npc, key].join('.');
+    // Reject an old spoken offer even if the next action on paper looks the same.
+    const id = ['inquest', s.turn, npc, record ? 'file-' + key : key].join('.');
     offers.push({ id, key, label, detail, xp, cost, reward, disabled, apply });
   };
   const scene = text => ({ title, text, offers });
   if (!q || finished(q)) {
-    if (npc !== desk) return null;
+    // The ledger can close a case already assigned to this household.
+    // Only a living clerk can give it another one.
+    if (npc !== desk || record) return null;
     const available = openFiles(w, p);
     if (!available.length) return q ? scene(entry(q.file) + '. ' + summary(q) + ' Come back after the next cart leaves.') : null;
     for (const file of available) {
       const [a, b] = witnesses(file);
-      add('take' + file.id, entry(file), 'Copy the two marks with ' + name(p, a) + ' and ' + name(p, b) + '.', () => {
+      add('take' + file.id, entry(file), 'Copy both marks. ' + [a, b].map(id => ctx?.deceased?.includes(id) ? 'Tally book at ' + ports[placeOf(id)] : name(p, id)).join(' · '), () => {
         p.inquest = { file: { ...file }, stage: 'search', seen: 0, hint: false,
           last: q?.last || 0, solved: q?.solved || 0 };
-        return 'Keep my half in your coat. Rain takes the ink off. ' + lead(p, p.inquest);
+        return 'Keep my half in your coat. Rain takes the ink off. ' + next();
       });
     }
-    return scene('Two people keep each count. A cut on its own might mean a sale or a loss. Bring both halves back before anyone pays twice.');
+    return scene('Each count is recorded in two places. One mark can look like a sale or a loss. Choose a count and copy both halves, then come back and decide what happened. You can work on one count at a time and file one finding each day.');
   }
   const f = q.file, signs = evidence(f), people = witnesses(f);
   const index = people.indexOf(npc);
@@ -268,23 +274,24 @@ function hearing(w, p, npc) {
     if (!(q.seen & bit)) {
       add('copy', 'Copy this half', 'Keep the figures in the household record.', () => {
         q.seen |= bit;
-        return signs[index] + ' ' + lead(p, q);
+        return signs[index] + ' ' + next();
       }, { xp: 2 });
     }
-    return scene(voices[npc] + ' ' + entry(f) + '. ' + signs[index] + (q.seen & bit ? ' ' + lead(p, q) : ''));
+    const heading = record ? 'Tally book at ' + ports[placeOf(npc)] + '.' : voices[npc];
+    return scene(heading + ' ' + entry(f) + '. ' + signs[index] + (q.seen & bit ? ' ' + next() : ''));
   }
   if (npc !== desk) return null;
-  if (q.seen !== 3) return scene(entry(f) + '. ' + lead(p, q));
+  if (q.seen !== 3) return scene(entry(f) + '. ' + next());
   if (q.stage === 'search') {
-    const question = isWagon(f) ? 'Which entry belongs to the public load alone?' :
-      'Which entry explains the change in the stall’s stock?';
-    const hint = isWagon(f) && f.private ? 'Private goods count at delivery. The owner gets them back directly on a return.' :
+    const question = (isWagon(f) ? 'Which entry belongs to the public load alone?' :
+      'Which entry explains the change in the stall’s stock?') + ' “In” means into the stall. “Out” means leaving it.';
+    const hint = isWagon(f) && f.private ? 'A private parcel goes to its owner. Count only the goods that moved to or from the public shelves.' :
       'Compare the two counts, then check who got paid.';
     hypotheses(f, w.seed).forEach(({ kind, count }, i) => {
       add('answer' + i, labels[kind] + ' · ' + quantity(kind, count), GOODS[f.key].name + ' at ' + ports[f.site], () => {
         if (kind !== f.kind || count !== (isWagon(f) ? publicCount(f) : Math.abs(f.delta))) {
           q.hint = true;
-          return 'Keep the chalk. We can rub that one out. ' + hint;
+          return (record ? 'That entry doesn’t fit. ' : 'Keep the chalk. We can rub that one out. ') + hint;
         }
         q.stage = 'finding';
         return 'That fits both cuts. ' + finding(f) + '. Decide how to settle the account.';
@@ -306,24 +313,26 @@ function hearing(w, p, npc) {
     return writtenEntry(f) + '. ' + summary(q);
   }
   add('post', 'Post the account for free', 'Leave the market’s crowns in its till. +22 XP.', () => settle('posted'), { xp: 22 });
-  add('fee', 'Take the clerk’s fee', fee + ' crowns from ' + ports[f.site] + '. +12 XP.', () => settle('fee'), {
+  if (!record) add('fee', 'Take the clerk’s fee', fee + ' crowns from ' + ports[f.site] + '. +12 XP.', () => settle('fee'), {
     xp: 12, reward: { coin: fee }, disabled: market.coin < fee ? 'The till is short of crowns.' : '',
   });
-  add('reserve', 'Leave one for the next traveller', '+1 ' + crop(f) + ' in stock at ' + ports[f.site] + '. +25 XP.',
+  add('reserve', 'Leave one for the next traveller', 'Give 1 of your ' + crop(f) + ' to the stall at ' + ports[f.site] + '. +25 XP.',
     () => settle('reserve'), { xp: 25, cost: { [f.key]: 1 },
       disabled: !p.bag[f.key] ? 'Bring one unit of ' + crop(f) + '.' :
         !nat(market[f.key] + 1) ? 'The stall is full.' : '' });
-  return scene(entry(f) + '. ' + finding(f) + '. The fee’s yours if you want it. Some leave a little extra.');
+  return scene(entry(f) + '. ' + finding(f) + (record ? '. No clerk is here to pay a fee.' :
+    '. The fee’s yours if you want it. Some leave a little extra.'));
 }
 
 export function conversation(w, p, npc, ctx, topic) {
   const ordinary = dialogue(p.story, npc, ctx, topic);
-  if (!ordinary) return null;
-  const h = hearing(w, p, npc);
+  // A tally may be the only public document left at this desk.
+  if (!ordinary && (!ctx?.record || !CAST.some(c => c.id === npc && c.site === ctx.site))) return null;
+  const h = hearing(w, p, npc, ctx);
   if (!h) return ordinary;
-  const topics = ordinary.topics.concat({ id: 'inquest', label: 'Inquest' });
-  if (topic !== 'inquest' && (topic || !p.inquest || finished(p.inquest))) return { ...ordinary, topics };
-  return { title: h.title, speaker: ordinary.speaker, text: h.text, topic: 'inquest', topics,
+  const topics = (ordinary?.topics || []).concat({ id: 'inquest', label: 'Inquest' });
+  if (ordinary && topic !== 'inquest' && (topic || !p.inquest || finished(p.inquest))) return { ...ordinary, topics };
+  return { title: h.title, speaker: ordinary?.speaker || 'Tally book · Record', text: h.text, topic: 'inquest', topics,
     choices: h.offers.map(({ apply, ...offer }) => offer) };
 }
 
@@ -333,7 +342,7 @@ export function decide(w, p, npc, choice, ctx) {
   const s = p.story;
   if (ctx.day !== w.day || ctx.day < s.day || !CAST.some(c => c.id === npc && ctx.site === c.site))
     return { ok: false, message: 'Check the day and stand by the speaker.' };
-  const offer = hearing(w, p, npc)?.offers.find(o => o.id === choice);
+  const offer = hearing(w, p, npc, ctx)?.offers.find(o => o.id === choice);
   if (!offer || offer.disabled) return { ok: false, message: offer?.disabled || 'Read the current tally.' };
   const { xp, cost, reward } = offer;
   const message = offer.apply();
@@ -341,7 +350,7 @@ export function decide(w, p, npc, choice, ctx) {
   s.day = w.day;
   const result = { ok: true, title, message: storyText(message), xp, cost, reward, topic: 'inquest', campaign: null, ending: null };
   if (finished(p.inquest)) {
-    s.history.unshift({ day: w.day, generation: s.generation, npc, title, text: message, speaker: name(p, npc) });
+    s.history.unshift({ day: w.day, generation: s.generation, npc, title, text: message, speaker: ctx.record ? 'Valley record' : name(p, npc) });
     s.history.length = Math.min(24, s.history.length);
     result.signal = { site: ctx.site, kind: p.inquest.stage === 'reserve' ? 'cargo' : 'bell', text: title };
   }

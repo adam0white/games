@@ -1,4 +1,4 @@
-import { collar, pouch, seatPin } from './tailoring.js';
+import { collar, pouch, seatPin, wearsApron } from './tailoring.js';
 import { armShape, legShape, torsoShape } from './figure.js';
 import { punch, selected } from './insignia.js';
 import { weight, tint, mix, sat, TAU } from './forms.js';
@@ -20,8 +20,8 @@ function leg(g, p, j, s) {
     [.491,.079,.086,x,.020,1.05,weight(hip,knee,.42)],
     [.561,.081,.080,x,.016,1.0],
     [.697,.096*bulk,.108,x,.004,.86],
-    [.849,.102*bulk,.113,x,-.006,.55],
-    [.950,.099*bulk,.107,x,-.017,.40]
+    [.849,.096*bulk,.108,x*.924,-.006,.55],
+    [.932,.067*bulk,.088,x*.72,-.012,.40,weight(hip,j.root,.757)]
   ], 10);
   g.bind = knee;
   g.loft(boot, [
@@ -170,8 +170,8 @@ function baldric(g,w,j,seam,strap){
     [-.125,1.411,.079,.003,j.chest],[-.11,1.394,.111,.004,j.chest],
     [-.076,1.355,strap===leather?.151:.144,.003,j.chest],[-.042,1.312,.153,.004,j.chest],
     [.009,1.241,.144,-.001,seam],[.074,1.162,.133,-.009,seam],
-    [.125,1.088,.105,-.021,j.spine],[.157,1.016,.054,-.03,j.spine],
-    [.181,.973,.004,-.037,j.root]
+    [.125,1.088,.105,-.021,j.spine],[.141,1.042,.061,-.03,j.spine],
+    [.149,.991,.014,-.031,j.root]
   ];
   const point=(i,t,lift=0)=>{
     const [x,y,z,bend,bone]=path[i];
@@ -208,7 +208,26 @@ function baldric(g,w,j,seam,strap){
   });
 }
 
-const wearsApron=p=>p.role==='smith'||p.role==='miller'||p.role==='healer'||p.role==='boatwright';
+// Carry the same shoulder belt over the mail to the waist. The hook
+// under the right shoulder blade takes the top shield handle.
+function backStrap(g,j) {
+  const path=[[-.124,1.452,-.021,j.chest],[-.119,1.436,-.112,j.chest],
+    [-.069,1.385,-.156,j.chest],[.018,1.321,-.169,j.chest],
+    [.083,1.268,-.151,j.chest],[.111,1.215,-.14,j.chest],
+    [.132,1.13,-.12,j.spine],[.152,1.054,-.097,j.spine],[.153,.991,-.052,j.root]];
+  let last;
+  for(const [x,y,z,bone] of path){
+    const row=g.xyz.length/3;
+    for(const u of [-1,-.76,.76,1]){
+      g.v(x+.016*u,y+.015*u,z+.124*u*x+.005*u*u,dark,1.23-.531*u*u,bone);
+    }
+    if(last)for(let i=0;i<3;i++)g.quad(last+i,row+i,row+i+1,last+i+1);
+    last=row;
+  }
+  g.bind=j.chest;
+  g.beam(dark,[.102,1.234,-.123],[.112,1.21,-.183],.034,.025);
+  g.beam(brass,[.114,1.205,-.183],[.114,1.235,-.187],.041,.017);
+}
 
 function apronStrap(g,colour,s,w){
   // Sew the bottom end into the bib and wrap the strap over the shoulder.
@@ -246,13 +265,20 @@ function coat(g,p,j) {
       const first=g.xyz.length/3;
       for(let i=0;i<panel.length;i++){
         const [x,z]=panel[i],side=i<3||i>=8,fold=i%3===0;
-        const width=(x+.019*(.5-x))*(1-t)+t*.87*x;
+        // Ease the cloth into the waistband, keeping both edges of the
+        // split underneath the leather as the wearer turns.
+        const angle=Math.atan2(x/.229,z/.186);
+        const fullness=1+(.68-hem)*.715*sat((.882-y)/(.882-hem));
+        const taper=sat((y-.768)/.203)**1.974;
+        const width=(x+.019*(.5-x))*(1-.074*t);
         const edge=s<0&&side?1:.964;
         const lift=(1-t)*(.013*Math.sin(i*Math.PI/10)+.003*(i===0||i===10?1:0)+.012*s);
-        const x0=s*(width*(.551+.449*w)+(fold?.003:-.004))*(1+(.68-hem)*.83*(1-t));
-        const z0=z*edge*(1.03-.241*t)+(fold?.011:-.003);
         const wave=Math.cos(2.47*i+4*t+p.phaseOffset);
-        g.v(x0+.006*wave,y+lift+.0053*wave*(1-t),z0+.006*wave,c,shade*(fold?1.102:.849)+.094*wave,bone);
+        const x0=s*(width*(.551+.449*w)+(fold?.003:-.004))*fullness+.006*wave;
+        const z0=z*edge*(1.03-.085*t)+(fold?.011:-.003)+.006*wave;
+        const x1=s*.161*w*Math.sin(angle),z1=.141*Math.cos(angle)-.004;
+        g.v(x0+taper*(x1-x0),y+lift+.0053*wave*(1-t),z0+taper*(z1-z0),
+          c,shade*(fold?1.102:.849)+.094*wave,bone);
         if(i&&first>base){
           const k=first+i,n=panel.length;
           if(s>0)g.quad(k-n-1,k-n,k,k-1);
@@ -269,21 +295,21 @@ function coat(g,p,j) {
     row(hem+.029,0,fabric,1.091,hip);
     row((hem+.82)*.5,.064,fabric,1.064,hip);
     row(.829,.14,fabric,.907,hip);
-    row(.911,.32,fabric,.792,weight(hip,j.root,.351));
+    row(.911,.32,fabric,.792,weight(hip,j.root,.652));
     row(.971,.958,fabric,.741,j.root);
   }
   g.bind=j.spine;
   const seam=weight(j.spine,j.chest,.51);
   const startVest=g.xyz.length/3;
   g.loft(vest, [
-    [.936,.173*w,.146,0,-.008,.47,j.root],[1.032,.167*w,.141,0,-.009,.74,weight(j.root,j.spine,.57)],
+    [.936,.161*w,.137,0,-.004,.47,j.root],[1.032,.16*w,.136,0,-.005,.74,j.root],
     [1.102,.171*w,.132,0,-.010,.94],[1.197,.18*w,.144,0,-.011,1.01,seam],
     [1.309,.205*w,.144,0,-.005,1.02,j.chest], [1.381,.225*w,.143,0,-.012,.97,j.chest],
     [1.442,.240*w,.112,0,-.020,.80,j.chest], [1.490,.120*w,.090,0,-.011,.67,j.chest]
   ], 12, (q,i,k,u,v)=>{
     if (i===4 && v>0) q[2]+=.009*v;
     if(plated && k%2) q[3]*=.85;
-    if((!battle||p.role==='smith')&&i>0&&i<7){
+    if((!battle||p.role==='smith')&&i>1&&i<7){
       const turn=Math.cos(k*2.914+i*.799+p.phaseOffset);
       if(i>=4&&Math.abs(u)>.65)q[0]*=.841;
       const ripple=1.27-.64*Math.min(1,Math.abs(i-1)/4);
@@ -304,6 +330,7 @@ function coat(g,p,j) {
   g.bind=j.chest;
   if (battle&&p.role!=='smith'||p.role==='hero'||p.role==='carter'||p.role==='shepherd') {
     baldric(g,w,j,seam,battle?dark:leather);
+    if(p.shield&&!p.cape&&p.weapon!=='bow')backStrap(g,j);
   }
   if (wearsApron(p)) {
     const apron=p.role==='smith'?0x764632:p.role==='boatwright'?0x875b39:linen;
@@ -395,7 +422,7 @@ function coat(g,p,j) {
 function belt(g,p,j) {
   g.bind=j.root;
   const w=p.build;
-  g.loft(dark, [[.954,.185*w,.162,0,-.003,.76],[1.026,.175*w,.152,0,-.004]],12,null,false);
+  g.loft(dark, [[.954,.181*w,.161,0,-.004,.74],[1.026,.174*w,.153,0,-.004]],12,null,false);
   if(wearsApron(p)){
     const tie=p.role==='smith'||p.role==='boatwright'?leather:cord;
     g.loft(tie,[[1.007,.193*w,.185,0,0,.746],[1.028,.192*w,.181,0,0]],16,null,false);
@@ -410,18 +437,24 @@ function belt(g,p,j) {
   if(p.armorer)for(let i=0;i<4;i++)if(selected(p.armorer,i)){
     g.box(p.armorer.bright,(-.029+i*.019)*w,.998,.184,.006,.012,.008);
   }
+}
+
+// Keep the leather goods rigid. Stretch only the tab that connects
+// each one to the belt as the thigh lifts.
+function accessories(g,p,j) {
+  const w=p.build*p.figure.waist;
   for(const s of [-1,1]){
     if(s<0&&p.role==='wayfarer')continue;
-    g.beam(dark,[s*.134*w,1.011,.086,j.root],[s*.153,.97,.11,j['pouch'+s]],.034,.024);
+    g.beam(dark,[s*.119*w,1.016,.101,j.root],[s*.146,.967,.115,j['pouch'+s]],.031,.018);
   }
   g.bind=j.pouch1;
-  pouch(g,p,w);
+  pouch(g);
   if(p.role==='wayfarer')return;
   g.bind=j['pouch-1'];
   if (p.role==='scribe') {
-    g.beam(wood,[-.155,.822,.124],[-.122,1.132,.151],.074,.074,8);
-    g.beam(linen,[-.155,.853,.125],[-.122,1.102,.150],.068,.068,8);
-    g.beam(leather,[-.144,.955,.133],[-.137,1.017,.140],.077,.077,8);
+    g.beam(wood,[-.141,.842,.131],[-.142,1.121,.147],.044,.044,8);
+    g.beam(linen,[-.141,.858,.132],[-.142,1.107,.146],.068,.068,8);
+    g.beam(leather,[-.141,.959,.137],[-.142,1.013,.141],.077,.077,8);
   } else if (p.role==='healer') {
     g.oval(0x428678,-.152,.89,.119,.047,.056,.041,8,5);
     g.beam(brass,[-.152,.934,.119],[-.152,.973,.119],.050,.050,7);
@@ -534,5 +567,6 @@ export function clothes(g,p,j) {
   coat(g,p,j);
   belt(g,p,j);
   torsoShape(g,p,start);
+  accessories(g,p,j);
   if(p.cape) cloak(g,p,j);
 }

@@ -2,6 +2,7 @@ import { gone, unavailable } from './absence.js';
 import { stockKitchens } from './road-kitchens.js';
 // A hamlet spends only its own stock and crowns. A caravan physically transfers
 // goods. Price differences follow shortages, production and the state of the road.
+import { orderRate } from './training.js';
 import { host } from '../hf/roles.js';
 import { bellWord } from './marsh-bell.js';
 import { hasEnsemble, driverPremium, bookDriver, settleDriver } from './attendance.js';
@@ -16,7 +17,8 @@ import { CAST, benefits, cast } from './story/index.js';
 import { transfer } from './orbs.js';
 import { recordPurchase } from './purchases.js';
 import { packSize, GOODS, goods, debit, funds, gain, give, skill } from './progress.js';
-import { HZ } from './mechanics.js';
+import { HZ, openSlip } from './mechanics.js';
+export { openSlip };
 import { PATHS, PLACES, WORKERS, clamp, distance, roll } from './valley.js';
 
 const DAY=86400000;
@@ -25,6 +27,7 @@ const supply={
   fort:['arrow','wool'],keep:['coin','glass'],hill:['wool','grain'],marsh:['herb','salve'],harbour:['fish','wood','rope'],
 };
 export const TRADE_SITES=Object.keys(supply);
+export const staples=site=>supply[site].filter(k=>k!=='coin');
 const wants={camp:'stone',crossing:'wood',mill:'herb',mine:'fish',fort:'grain',keep:'iron',hill:'salve',marsh:'wool',harbour:'coal'};
 export const roster={
   mara:['wood','grain','haul','timber for the wagons'],ivo:['fish','wood','fish','trout for the dock'],
@@ -62,6 +65,19 @@ export function quote(w,p,site,k,delta=0) {
 const localPurchases=(p,site,key,delta=0)=>Math.max(0,(p.bought[site+'/'+key]||0)+delta);
 export const deliveryStock=(p,site,key)=>Math.max(0,p.bag[key]-localPurchases(p,site,key));
 export const LOAD_LIMIT=6;
+// One stall reading retains the cumulative bid for each funded lot.
+export function boardPrice(w,p,site,key){
+  const {buy,sell,stock,coin}=quote(w,p,site,key);
+  const bids=[];
+  let total=0;
+  for(let i=0;i<LOAD_LIMIT;i++){
+    total+=i?quote(w,p,site,key,i).sell:sell;
+    if(total>coin)break;
+    bids.push(total);
+  }
+  return {site,day:w.day,buy:stock?buy:0,sell:bids[0]||0,stock,bids};
+}
+
 export function lotQuote(w,p,site,key,side,amount){
   if(!Number.isInteger(amount)||amount<1||amount>LOAD_LIMIT||!['buy','sell'].includes(side)||
     !goods.includes(key)||!Object.hasOwn(supply,site))return null;
@@ -87,21 +103,33 @@ export function validSlip(w,p){
     ['day','amount','price','estimate','sold','earned'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0)&&
     s.day>=1&&s.day<=w.day&&s.amount>=1&&s.amount<=LOAD_LIMIT&&s.sold<=s.amount&&
     s.price>0&&s.price<s.estimate&&s.estimate<=s.amount*startingPrice(s.key)*3&&
+    (s.fares===undefined||Number.isSafeInteger(s.fares)&&s.fares>0&&s.fares<=w.tick)&&
     (s.notedDay===undefined||Number.isSafeInteger(s.notedDay)&&s.notedDay>=1&&s.notedDay<=s.day)&&
     (s.ordered===undefined||Number.isSafeInteger(s.ordered)&&s.ordered>=2&&s.ordered<=s.sold&&wants[s.to]===s.key)&&
     s.earned>=s.sold&&s.earned<=s.sold*startingPrice(s.key)*3+(s.ordered||0)*Math.ceil(startingPrice(s.key)/5)&&
     (s.finished===undefined?s.sold<s.amount:s.sold===s.amount&&Number.isSafeInteger(s.finished)&&s.finished>=s.day&&s.finished<=w.day)&&
     (s.split===undefined||s.split===true);
 }
-export function openSlip(p){
-  const s=p.tradeSlip;
-  return s&&!s.finished&&!s.split?s:null;
+export const loadMargin=(slip,proceeds=slip.earned)=>proceeds-slip.price-(slip.fares||0);
+export function loadResult(margin,estimate=false){
+  if(!margin)return estimate?'Break even':'Broke even';
+  const n=Math.abs(margin);
+  return (margin>0?'Profit ':'Loss ')+n+(n===1?' crown':' crowns');
+}
+// Earlier households did not retain the price of instant rides. Their
+// receipts can state a goods margin without guessing how the load arrived.
+export function loadSummary(w,slip){
+  const n=loadMargin(slip);
+  return w.lived===1||slip.fares?loadResult(n):
+    'Goods margin '+(n>0?'+':'')+n+(Math.abs(n)===1?' crown':' crowns');
 }
 // The purchase cost describes this lot only. Stop reporting a profit if
 // something else used its remaining stock, even if it is later replenished.
 export function reconcileSlip(p){
   const s=openSlip(p);
-  if(s&&p.bag[s.key]<s.amount-s.sold)s.split=true;
+  if(!s||p.bag[s.key]>=s.amount-s.sold)return false;
+  s.split=true;
+  return true;
 }
 // Protect the marked load as well as eligible stock for an agreement.
 // A gift has no buying stall. It cannot count against either commitment.
@@ -187,7 +215,7 @@ export function commission(w,p,site) {
   if(!Object.hasOwn(supply,site))return null;
   const k=wants[site],n=2+(w.day%3===0?1:0);
   const id=site+'-'+w.day;
-  const reward=Math.ceil(startingPrice(k)*n*(skill(p,'caravan')?3.2:2.2));
+  const reward=Math.ceil(startingPrice(k)*n*(skill(p,'caravan')?3.2:2.2)*orderRate(p));
   return {id,key:k,amount:n,reward,done:p.orders.includes(id),site};
 }
 // The same stall can post an order for part of a marked load. Count

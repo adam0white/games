@@ -38,12 +38,61 @@ try{
   const pageUrl=origin+'/exile/?debug=1&labRunSource=agent';
   // A fresh seed creates a second renderer. The first HUD draw runs before
   // the new map's frame(), and may already try to project a raised marker.
-  await page.goto(pageUrl+'&atlas=1');
+  await page.goto(pageUrl+'&atlas=1&touch=1');
   await press('new');await press('title','world');await press('difficulty','hearth');
   await page.locator('#seed').fill('11');await press('begin');
   assert.deepEqual(errors,[]);
   await page.locator('#hud [data-do=use]').filter({hasText:'Mara'}).waitFor();
   assert.equal(await page.evaluate(()=>__exile.w.seed),11);
+  if(!touch){
+    await page.keyboard.press('Tab');
+    assert.ok(await page.evaluate(()=>document.activeElement.matches('#hud button')),
+      'Tab should reach a control in a peaceful valley');
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'scene');
+  }
+  // A bystander's name can hide the player completely when zoomed out.
+  // Check the rendered labels against the centre of the shield on the map.
+  const prior=page.viewportSize();
+  await page.setViewportSize({width:320,height:568});
+  await page.keyboard.press('c');
+  await page.locator('#alert').filter({hasText:'Survey'}).waitFor();
+  await page.evaluate(()=>__exile.control.align(4));
+  for(const key of ['-','0','=']){
+    for(let n=0;n<(key==='0'?1:5);n++)await page.keyboard.press(key);
+    await page.waitForTimeout(900);
+    const covered=await page.evaluate(()=>{
+      const {view,p,control}=__exile;
+      const foot=view.project(p.x,null,p.z);
+      const unit=view.project(p.x+Math.cos(control.yaw),null,p.z+Math.sin(control.yaw)).x-foot.x;
+      const y=foot.y-.54*Math.max(unit,10);
+      return [...document.querySelectorAll('#pinOverlay .marker')].filter(n=>{
+        const b=n.getBoundingClientRect();
+        return b.left<=foot.x&&foot.x<=b.right&&b.top<=y&&y<=b.bottom;
+      }).map(n=>n.innerText);
+    });
+    assert.deepEqual(covered,[],'A label covered the player at zoom '+key);
+  }
+  await page.evaluate(()=>document.documentElement.style.setProperty('--text','1.18'));
+  await page.keyboard.press('c'); // Close, at maximum zoom.
+  for(const mounted of [false,true]){
+    if(mounted){
+      await page.keyboard.press('g');
+      await page.waitForFunction(()=>__exile.p.mounted);
+    }
+    await page.waitForTimeout(mounted?250:950);
+    const room=await page.evaluate(()=>{
+      const {view,p,control}=__exile,b=view.playerBox();
+      const unit=view.project(p.x+Math.cos(control.yaw),null,p.z+Math.sin(control.yaw)).x-view.project(p.x,null,p.z).x;
+      return {above:b.top-document.querySelector('#objective').getBoundingClientRect().bottom,
+        below:document.querySelector('.promptRow').getBoundingClientRect().top-b.bottom,height:b.bottom-b.top,unit};
+    });
+    assert.ok(room.above>0&&room.below>0&&room.height>60&&room.unit>60,
+      (mounted?'Rider':'Traveller')+' must fit between the goal and controls without losing map detail '+JSON.stringify(room));
+  }
+  await page.keyboard.press('0');
+  await page.keyboard.press('c');
+  await page.setViewportSize(prior);
   await page.goto(pageUrl);
   await press('new');
   assert(await page.evaluate(()=>window.rejected&&window.__exile.view.atlas));

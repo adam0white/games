@@ -25,10 +25,12 @@ try{
   const camp=panel.locator('[data-do=panel][data-value=camp]');
   const resume=panel.locator('[data-do=finishWork]');
   const action=id=>panel.locator('button[data-do=act][data-value*=\"\\\"id\\\":\\\"'+id+'\\\"\"]');
+  const field=panel.locator('[data-project=field]');
+  const part=key=>field.locator('.workParts button[data-value*="'+key+'"]');
   const state=()=>page.evaluate(()=>{
     const {w,p,panel}=window.__exile;
-    return {tick:w.tick,until:p.until,wood:p.bag.wood,grain:p.bag.grain,
-      field:w.built.field,tended:w.crop?.tended,warded:!!w.crop?.warded,panel};
+    return {tick:w.tick,until:p.until,part:p.work?.material,wood:p.bag.wood,grain:p.bag.grain,
+      field:w.built.field,fence:w.sites?.field?.done.wood,tended:w.crop?.tended,warded:!!w.crop?.warded,panel};
   });
   async function town(){
     if(touch){
@@ -45,7 +47,7 @@ try{
   await town();
   const start=await state();
   const shot=id=>process.env.SHOTS&&page.screenshot({path:process.env.SHOTS+'/'+engine+'-'+device+'-'+id+'.png'});
-  const position=()=>action('field').evaluate(b=>b.closest('article').getBoundingClientRect().y);
+  const position=()=>field.evaluate(b=>b.getBoundingClientRect().y);
   async function watch(id){
     await panel.waitFor({state:'hidden'});
     await page.waitForFunction(()=>__exile.p.motion==='work'&&__exile.p.until>__exile.w.tick);
@@ -55,23 +57,48 @@ try{
     return during;
   }
   async function back(held,id){
+    // Each part settles on time. The view then stays on the new work for
+    // 0.7 seconds before Town returns. Ordinary farm jobs return at once.
+    if(held.part){
+      const finish=await page.waitForFunction(due=>{
+        const {w,p,panel}=window.__exile;
+        if(w.tick>=due)return {tick:w.tick,work:p.work,panel};
+      },held.until);
+      const at=await finish.jsonValue();
+      assert.ok(at.tick<=held.until+5,'late finish '+JSON.stringify(at));
+      assert.equal(at.work,null);
+      assert.equal(at.panel,null);
+    }
     await panel.locator('[data-do=panel][data-value=camp][aria-pressed=true]').waitFor({timeout:5800});
     const seen=await state();
     assert.equal(seen.panel,'camp');
-    assert.ok(seen.tick>=held.until&&seen.tick<=held.until+5,[seen.tick,held.until]);
+    const due=held.until+(held.part?14:0);
+    assert.ok(seen.tick>=due&&seen.tick<=due+5,'returned at '+seen.tick+', due '+due);
     await page.waitForTimeout(350);
     assert.deepEqual(await state(),seen,'return did not pause solo time');
     assert.equal(await resume.count(),0);
     await shot(id+'-back');
     return seen;
   }
-  await action('field').evaluate(b=>b.closest('article').scrollIntoView({block:'center'}));
+  await field.evaluate(b=>b.scrollIntoView({block:'center'}));
   const old=await position();
   await shot('field-before');
-  await tap(action('field'));
-  const held=await watch('field');
-  assert.equal(held.field,1);
-  const done=await back(held,'field');
+  await tap(part('wood'));
+  const held=await watch('fence');
+  assert.equal(held.field,0);
+  assert.equal(held.wood,start.wood);
+  const half=await back(held,'fence');
+  assert.equal(half.fence,3);
+  assert.equal(half.field,0);
+  assert.equal(half.wood,start.wood-3);
+  assert.equal(half.grain,start.grain);
+  assert.ok(Math.abs((await position())-old)<3,'keep the fence in place');
+  await tap(part('grain'));
+  const seed=await watch('field');
+  assert.equal(seed.grain,start.grain);
+  const done=await back(seed,'field');
+  assert.equal(done.field,1);
+  assert.equal(done.fence,undefined);
   assert.equal(done.wood,start.wood-3);
   assert.equal(done.grain,start.grain-2);
   assert.ok(Math.abs((await position())-old)<3,'keep the field card in place');

@@ -1,8 +1,13 @@
 // Chores, conversations, work sites and journeys. Helpers used by the HUD also
 // run on the host before it applies a change. The server never accepts a reward.
+import { host } from '../hf/roles.js';
+import { board, cartActions, cartTicket } from './cart.js';
+import { beginPart, finishPart } from './construction.js';
+import { harvestTime } from './training.js';
 import { gone, unavailable } from './absence.js';
 import { ring, urgent, wakeAt } from './attendance.js';
 import { carrierSpot, wayfarer, workshopAsleep } from './wayfarers.js';
+import { researchLock } from './learning.js';
 import { recordChange } from './annals.js';
 import { makeInvitation } from './story/invitations.js';
 import { protectTime, clockAt } from './workdays.js';
@@ -16,20 +21,22 @@ import { atSea } from './tidewater.js';
 import { seaActions } from './navigation.js';
 import { nearStation, hallActions, nearbyDoors } from './vaults.js';
 import { hallAt, PLACES, WORKERS, BUILDINGS, BARLEY_FIELD, bearing, blocked, distance, findSpace, geography, homeFor, inFootprint, innDoor, roll, siteAt, clamp } from './valley.js';
-import { decide, entries, settlement } from './story/treaty.js';
+import { settlement } from './story/treaty.js';
+import { decide, entries } from './story/coat-scenes.js';
 import { chargeNear, trailActions } from './sounder.js';
 import { CAST, cast, benefits, findClue } from './story/index.js';
-import { GOODS, WORKS, TECH, buildQuote, craft, debit, funds, formatGoods, gain, give, hand, knows, skill, wear, equipped, recipeQuote } from './progress.js';
+import { GOODS, WORKS, inventions, buildQuote, craft, debit, funds, formatGoods, gain, give, hand, knows, skill, wear, equipped, recipeQuote } from './progress.js';
 import { HZ, busy, players, pass, fail, event, perform, rise, nightRun, endHorseCall } from './mechanics.js';
 import { canSpare, caravanAt, freightQuote, TRADE_SITES, encounter, residentSpot, requestHelp } from './economy.js';
 import { surveyActions } from './survey.js';
-import { trialGoal } from './challenges.js';
+import { trialGoal, trialAction, TRIAL_REACH } from './challenges.js';
 
 // The longhouse uses indoor coordinates. Only its chest shares the camp's
 // household choices. Keep outdoor interactions on the physical map.
 const storySite=(w,p)=>hallAt(p.x)==='inn'&&nearStation(w.seed,p,'storage')?'camp':siteAt(p);
 export const context=(w,p)=>({orchard:orchardReport(w),activeContract:!!p.pact,day:w.day,season:w.season,site:storySite(w,p),bag:p.bag,tech:w.tech,
-  stats:p.stats,built:w.built,difficulty:w.difficulty,visited:p.visited,finds:p.finds});
+  stats:p.stats,built:w.built,difficulty:w.difficulty,visited:p.visited,finds:p.finds,
+  ...(p.story.pledge?.goods?{reserved:Object.entries(p.story.pledge.goods).some(([k,n])=>!canSpare(p,k,n))}:{})});
 // A resident on a supply run can speak from the road. Their home stall
 // cannot receive goods at a different village. An in-person appeal still
 // uses visitSpot at home and can receive the requested gift.
@@ -107,6 +114,7 @@ export function gather(w,p,key){
   let delay=fish?1.2+roll(w.seed,w.tick,n.key)*1.54:fast?.54:n.kind==='iron'?1.55:1.02;
   // Set both deadlines at the cast. First light cannot shorten a live bite.
   if(run)delay*=.65;
+  if(!fish)delay*=harvestTime(p);
   perform(w,p,fish?'fish':fast||['wood','stone','iron'].includes(n.kind)?'work':'gather',delay);
   p.work={key,nibble:p.until,fast};
   if(fish)p.until+=Math.round(HZ*(run||skill(p,'angler')||w.difficulty==='hearth'?2.8:1.44));
@@ -119,6 +127,7 @@ function harvest(w,p,n){
   const amount=(GOODS[k].amount+Number(bonus)+benefits(p.story).harvest+(fast?2:0))*(fish&&w.built.boat?2:1);
   if(fast)wear(p,'hand',1);
   if(fish)p.stats.fish++;
+  host(w)?.travellers?.gathered(p,w.tick-p.since);
   p.stats.harvest++;p.work=null;p.until=w.tick;
   w.regrow[n.key]=regrowAt(w,k);
   give(p.bag,{[k]:amount});gain(p,fish?8:4,k);
@@ -133,6 +142,7 @@ export function reel(w,p){
 }
 export function workStep(w,p){
   if(!p.work)return;
+  if(p.work.build)return finishPart(w,p);
   const n=collectable(w,p,p.work.key);
   if(!n){p.work=null;p.until=w.tick;return;}
   if(n.kind==='fish'&&w.tick===p.work.nibble)event(w,'nibble',n,'Reel now!',p.id);
@@ -178,10 +188,11 @@ export function tend(w,p,id){
   if(!q?.online||q===p||q.health>0||distance(p,q)>(skill(p,'healer')?6:3))return fail('Move to a fallen companion.');
   rise(w,q,p);perform(w,p,'kneel',.88);return pass('Helped '+q.title+' up.');
 }
-export function build(w,p,id,rank){
+export function build(w,p,id,rank,offer={}){
   const q=buildQuote(w,p,id),area=BUILDINGS.find(b=>b.build===id);
   if(!q||siteAt(p)!==q.site)return fail('Visit the work site.');
   if(q.rank!==rank||q.lock)return fail(q.lock||'The project changed. Check the new cost.');
+  if(w.lived===1)return beginPart(w,p,q,area,offer);
   if(!funds(p.bag,q.cost))return fail('Bring '+formatGoods(q.cost)+'.');
   if(!area.passable&&q.rank===0&&players(w).some(q=>inFootprint(q.x,q.z,area,.6)))return fail('Leave the building site clear.');
   if(id==='bridge'&&players(w).some(q=>Math.abs(q.x)<10&&Math.abs(q.z)<2))return fail('Clear the span before starting work.');
@@ -195,8 +206,10 @@ export function build(w,p,id,rank){
   return pass(q.name+' complete.');
 }
 export function research(w,p,id){
-  const tech=Object.hasOwn(TECH,id)&&TECH[id];
+  const index=inventions(w),tech=Object.hasOwn(index,id)&&index[id];
   if(!tech||knows(w,id)||tech.parent&&!knows(w,tech.parent))return fail('Choose an available invention.');
+  const lock=researchLock(w,p,id);
+  if(lock)return fail(lock);
   if(!funds(p.bag,tech.cost))return fail('Gather '+formatGoods(tech.cost)+'.');
   debit(p.bag,tech.cost);w.tech.push(id);gain(p,14,'study');p.stats.research++;
   recordChange(w,id);
@@ -297,14 +310,31 @@ export function warm(w,p,id){
   return pass('Move to stand up.');
 }
 export function travelCost(w,p,to){
+  const quote=cartTicket(w,p,to);
+  return quote&&{coin:quote.fare};
+}
+// Only the importer may reproduce a previously accepted instant journey.
+function historicFare(w,p,to){
   if(!knownSites.has(to)||!siteAt(p)||siteAt(p)===to||!p.visited.includes(to))return null;
   const fare=skill(p,'guide')||p.story.opening==='cart'&&to==='camp'?0:1+Math.floor(distance(p,PLACES[to])/82);
   return {coin:Math.max(0,fare-Number(equipped(p,'back')?.orb?.key==='almanac'))};
 }
-export function journey(w,p,id){
-  const cost=travelCost(w,p,id);
+// Show only a blockage at the traveller’s feet. The host checks the
+// actual landing place when the cart sets out.
+export function cartWait(w,p){
+  return p.health<=0?'Recover first':busy(w,p)?'Busy':p.swimming?'Get ashore':
+    recoverySeconds(w,p)?'Recovering':threatened(w,p)?'Unsafe here':'';
+}
+export function journey(w,p,id,fare,action,archived){
+  if(!archived||w.lived===1||action.ticks!==undefined){
+    if(w.trial||cartWait(w,p))return fail('Get clear of danger and finish the challenge first.');
+    return board(w,p,action||{id,fare});
+  }
+  const cost=historicFare(w,p,id);
   if(!cost)return fail('Travel between two discovered places.');
-  if(w.trial||danger(w,p)||p.swimming)return fail('Get clear of danger and finish the challenge first.');
+  if(w.trial||cartWait(w,p))return fail('Get clear of danger and finish the challenge first.');
+  // Earlier journey records contain only the destination.
+  if(fare!==undefined&&fare!==cost.coin)return fail('The fare changed. Check the price again.');
   if(!funds(p.bag,cost))return fail('Not enough crowns for the fare.');
   const to=PLACES[id],target=findSpace(w,to.x-3,to.z+3,.68);
   if(w.enemies.some(e=>e.health>0&&distance(target,e)<12&&!unavailable(w,e.id)))return fail('The road is unsafe just now.');
@@ -320,7 +350,8 @@ export function lambName(p,a){
   return choice===0?'Magistrate':choice===1?p.title:'';
 }
 export function interactions(w,p){
-  if(p.health<=0)return [{label:'Return to camp',kind:'rise'}];
+  if(p.health<=0)return p.downUntil-w.tick>HZ?[{label:'Return to camp',kind:'rise',since:p.since}]:[];
+  if(p.cart)return cartActions(w,p);
   if(p.work){
     if(geography(w.seed).nodes[p.work.key]?.kind==='fish')return [{kind:'reel',label:w.tick>=p.work.nibble?'Reel in!':'Wait for a tug',ready:w.tick>=p.work.nibble}];
     return [];
@@ -371,7 +402,7 @@ export function interactions(w,p){
   if(offer)add({kind:'page',page:'freight',id:offer.id,
     label:offer.method==='rig'?'Stranded wagon':'Wagon · '+GOODS[offer.key].name},caravanAt(w),1);
   const trial=trialGoal(w,p);
-  if(trial?.action&&distance(p,PLACES[trial.site])<5.5)add({kind:'aid',action:trial.action,label:trial.label},PLACES[trial.site],17);
+  if(trial?.action&&distance(p,PLACES[trial.site])<TRIAL_REACH)add({kind:'aid',action:trial.action,label:trialAction(trial)},PLACES[trial.site],17);
   const site=siteAt(p);
   if(site){
     if(findClue(site)&&!p.finds.includes(site)&&distance(p,PLACES[site])<=6)add({kind:'cache',id:site,label:'Inspect the cache'},PLACES[site],5);

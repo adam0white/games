@@ -10,18 +10,19 @@
   <a href="https://pocketpicnic.party/small/"><img src="docs/screenshots/small.webp" width="31%" alt="Browse Pocket. Grapevine challenges you to pass news between villagers."></a>
 </p>
 
-## Exile 2.1 · Alder Valley
+## Exile 2.2 · Alder Valley
 
 [**Begin your exile**](https://pocketpicnic.party/exile/). Mara hauled seven sacks of barley, a cart and a sealed case out of the flood. The guild allows one claim. What do you keep?
 
 [![Rowan rides toward Ivo at the broken bridge in Exile. The mill is on the far bank.](docs/screenshots/game-exile.webp)](https://pocketpicnic.party/exile/)
 
 - **Tutorial** · [Ride to Lambing Hill](https://pocketpicnic.party/exile/?lesson=ride) for Mara. She needs four sacks. The fifth could feed your horse or keep Dena in work. Replay the market in its own valley.
+- **Practice** · In a new household, ride your horse to Lambing Hill and back. Open **Skills → Practice** to see your riding time and speed gain. Each traveller learns from their own work.
 - **Solo** · Choose Hearth to build in peace or Long winter to face the cold. Solo households save in this browser. Use **Households → Export** to take one with you.
-- **With friends** · Choose **Play with friends → Host a party**. Up to six travellers share roads, markets and inventions. An empty valley pauses. The server keeps it for 30 days after the last visit.
-- **Trade** · Read the board at each stall. The map remembers the prices you saw. Carry a load yourself, or catch a passing wagon and send one item.
+- **With friends** · Choose **Play with friends → Host a party**. Up to six travellers share [one clock](docs/research/exile-2.2/party-clock.md), markets and inventions. Fit a bridge together, one part at a time. An empty valley pauses. The server keeps it for 30 days after the last visit.
+- **Trade** · Read the board at each stall. The map remembers [the prices you saw](docs/research/exile-2.2/ferry.md). Carry a load yourself, or catch a passing wagon and send one item.
 
-[Controls and source](experiments/exile/README.md) · [How residents decide](experiments/exile/hf/KERNEL.md) · [What happens over years](experiments/exile/ALMANAC.md)
+[Returning to an earlier valley](experiments/exile/NOTES.md) · [Controls and source](experiments/exile/README.md) · [Residents and travellers](experiments/exile/hf/KERNEL.md) · [A day with six travellers](docs/research/exile-2.2/README.md) · [What happens over years](experiments/exile/ALMANAC.md)
 
 ## Pick a game
 
@@ -97,7 +98,7 @@ node lab/scripts/suite-lock.ts -- npm run check:lane
 ## Source guide
 
 - [Picnic](experiments/all/) and [Pocket](experiments/small/) live with the [browser games](experiments/). The [shared kit](experiments/kit/README.md) handles input, audio, saves, settings and rooms.
-- [Exile](experiments/exile/) uses [Human Framework 5](https://human.adamwhite.work/) for every human NPC on the map. Three.js builds the scene and renders the first frame. [Unity takes over](experiments/exile/NOTES.md#display) where performance allows. The same world also runs in Three.js or on a live map.
+- [Exile](experiments/exile/) uses [Human Framework 5](https://human.adamwhite.work/) for human residents and, in new households and parties, the travellers you play. Three.js builds the scene and renders the first frame. [Unity takes over](experiments/exile/NOTES.md#display) where performance allows. The same world also runs in Three.js or on a live map.
 - [Registered games](games/) use TypeScript and Vite. [The registry](games.json) pins their version of `@adam0white/human-framework` and records the original source commits. [The Lab](lab/README.md) has its own workspace.
 - [Cloudflare Workers](workers/) run multiplayer rooms on Durable Objects. Haul and Crumbwar ship their [pages](workers/crumbwar/public/) with their own Worker. The [site Worker](src/worker.mjs) serves the main bundle. [Deploy](.github/workflows/deploy.yml) checks the live release manifests after CI passes.
 - [Development and recovery](docs/development.md) · [Working rules](AGENTS.md) · [Security reports](SECURITY.md)

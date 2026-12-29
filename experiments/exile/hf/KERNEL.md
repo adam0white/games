@@ -10,13 +10,115 @@ Adding a player does not duplicate a resident or a purse.
 | [Quays and guests](ensemble.js) | 7 | One HF run, current tasks, meal and recovery decisions |
 | [Road watch](ensemble-watch.js) | 6 where present | A separate run for the local opponents |
 | [Current raid](ensemble-watch.js) | Varies | A separate run for the active wave |
+| [Travellers](travellers.js) in a new 2.2 valley | 1–6 | One private HF run per seat, including unpaid time, practice and recovery |
 
 Each group uses the full HF engine at ordinary resolution. The groups can
 see the effects of one another's work through Exile. They have no automatic
-access to one another's memories or private plans. A player, an offstage
-relative and an animal do not become full HF people through these runs.
+access to one another's memories or private plans. Offstage relatives
+and animals have no independent HF run. The player chooses their own actions.
 Exile still supplies dialogue, missions, family history, routes, combat and
 prices. An offer lists only opportunities the host has authored.
+
+## Traveller practice
+
+A new household or room has `world.lived === 1`. Each [new adult](traveller-cast.js)
+starts with competence 0.18 and no time credited. Only movement and accepted
+work can earn practice. Exile asks HF to settle the time using ordinary
+[offers and receipts](traveller-clock.js). HF can decline. The finished
+job still stands. Exile supplies water and breaks. Rations come from the
+game’s Food reserve. Hearth keeps the player fed.
+
+| Work | What the traveller can improve |
+| --- | --- |
+| Walk or ride | Separate speeds on foot and in the saddle |
+| Gather, fish or farm | Time to harvest on land |
+| Craft or mend | Quality of gear |
+| Fit a part | Construction time |
+| Trade | Return from a stall order, within the original maximum |
+| Feed a horse, give food or tend wounds | Health restored |
+| Steer or row a moving coastal ship | Stamina spent rowing |
+| Guard in a fight, or practise a river crossing in peaceful play | Stamina to block, or wetness gained in rain |
+
+In [Rowan’s first morning](../README.md#what-changes-with-practice),
+38 minutes on foot increased walking speed by 2%. Another 36 minutes in
+the saddle increased riding speed by 3%. The two records give Rowan 74 of the
+90 in-game minutes for Horse whisperer.
+
+The [work budget](travellers.js) is 125 ticks per half-hour in the
+valley. The six initial windows end after 125, 114, 103, 92, 81 and 70
+active ticks. They spread the work again after a shared night. A timed
+job can close the preceding window early. The host credits it only when
+the goods arrive or the part fits. An instant action such as a purchase
+can use only later ticks. Up to one hour of instant work per discipline
+can wait for those ticks. Extra work still produces goods. A minute can
+serve one discipline. Selling six items together requests the same time
+as six separate sales. Overnight rest discards pending practice. The
+rest preview warns the traveller before they agree.
+
+A [cart, ferry or tow](../../../scripts/exile-transit.test.mjs) takes
+ordinary time on the same clock as the settlement. Food, warmth and HF
+still advance. A passenger spends no queued practice, even on the tick
+of arrival. Friends keep walking, working or sailing. In a shared boat a
+tow takes one traveller back and leaves the others in control. A rest
+request waits for every online traveller to agree.
+
+[Five batches of flatbread](../../../workers/exile/check-learner.mjs)
+in one visit to the bench earn 43 minutes of Craft once time resumes.
+The first 2.2 test build lost the last 13 minutes if you baked all five
+with the menu open. The book lists pending disciplines separately from
+minutes HF has credited.
+
+A [night](../../../scripts/exile-traveller-rest.test.mjs) gives the traveller
+up to eight hours for sleep. Earlier time goes to quiet rest. The preview
+rounds the upper bound up to the next half hour. At 06:30 only 90 minutes
+remain before dawn. The clock uses the actual duration when everyone agrees.
+
+In a party, [adding practice after a vote](../../../scripts/exile-practice-batches.test.mjs)
+withdraws that traveller’s request to rest. Only that player sees why.
+A rejected job leaves the vote alone. If a connection drops during a
+[cast](../../../scripts/exile-work-windows.test.mjs), the host cancels
+the cast and releases the controls. Only a completed catch earns practice.
+
+**Skills → Practice** shows minutes and a [game effect](../frontier/practice-book.js)
+based on the seat’s own HF report. Energy, food, health and perceived
+fatigue affect the quality of a session. The host sends no private run
+to the page. Companions cannot see another player’s practice, meals
+or plans. An offline player pauses while others continue. When the last
+seat leaves, the valley pauses too.
+
+A shelter provides broth for the hours you stay. It covers the gap
+when your rations run short and leaves no stock for the journey.
+Hearth provides food on the road as well. Without shelter meals, 21
+consecutive nights in a [Road test](../../../scripts/exile-traveller-food.test.mjs)
+killed the private actor while the traveller still showed 100 health.
+The same traveller now wakes with one Food, can eat bread from the
+original pack and earns walking practice after a reload.
+
+**A player can always continue.** Even a healthy HF adult can die. On
+[Hearth seed 26786](../../../scripts/exile-traveller-return.test.mjs) this
+happens on the fourth night. After the last receipt in that window Exile
+starts a new private run for the same role at the same time. The authoring
+inputs keep the age, traits, values, needs, earned skills, practice times,
+fitness, exertion, sleep debt and provisions. Health starts at 63%.
+The new run has its own random stream. Private memories, injuries and
+illnesses from the previous run end there. Exile keeps the traveller’s
+story, family ties, pack and public actions. A resident who dies stays
+dead. Some quests can [continue from the records](../../../scripts/exile-absence.test.mjs).
+
+A [handover](../../../scripts/exile-travellers.test.mjs) starts another adult.
+The household keeps XP, talents, goods and buildings. Personal practice
+starts over. The new adult’s traits, values and fitness depend on the
+valley, seat, generation and chosen successor. Two adults who share a
+name can still have different lives. The 22 years in the
+household book are a story interval. Signing does not run 22 years of HF,
+age the shared cast or change a companion’s clock. The short teaching
+scenes and households saved before 2.2 use the earlier player rules.
+
+[Work windows](../../../scripts/exile-work-windows.test.mjs),
+[bulk sales](../../../scripts/exile-trade-units.test.mjs),
+[river crossings](../../../scripts/exile-river-safety.test.mjs),
+[paid meals](../../../scripts/exile-traveller-food.test.mjs) and
+[rest and absence](../../../scripts/exile-traveller-rest.test.mjs) exercise these boundaries.
 
 ## What a traveller knows
 
@@ -78,6 +180,30 @@ A successful harvest starts the patch's ordinary regrowth clock. Other
 people can run out of time, turn back, or choose to rest instead.
 A single controlled trip cannot establish whether workshops can stay
 solvent over a whole year.
+
+### When a workshop loses its quote
+
+In new 2.2 households and parties a workshop can try again after a price
+change. It remembers its destination, the quantity and the expected
+proceeds. It asks the stall where it stands for the current price of the
+same lot. It needs enough money for that lot and any meal it counted on.
+A possible wage at the far end cannot pay today's bill.
+
+HF weighs the new offer against the other options. A [second booking](people-roads.js)
+costs another quarter hour. The first still counts. No payment or goods
+change hands until a booking succeeds. An offer rejected earlier in the
+day stays off the list. Older households retain their booking rules.
+
+The [road planner](../frontier/wayfarers.js) checks current conditions
+at **both** ends when preparing a board and validating a purchase. A known
+destination can still drop from the shortlist before loading. A local
+price correction gives the workshop no new information from other stalls.
+This differs from the player's dated price notes.
+
+In [Senna’s two mornings](../../../docs/research/exile-2.2/senna.md),
+buying back one bottle ten minutes later changes the destination of a
+lesson. The [checks](../../../scripts/exile-workshop-requote.test.mjs)
+cover changed prices, an empty till, the meal budget and replay.
 
 ### A roadside sale
 

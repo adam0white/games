@@ -4,10 +4,12 @@ import { button, esc, icon } from './icons.js';
 import { available, PATHS, skill, study, xpAt } from './progress.js';
 import { pathTo } from './learning.js';
 import { travelPace } from './mechanics.js';
+import { practiceNeeded, training } from './training.js';
 
 const branch=['wind','rider'];
+const rideMinutes=practiceNeeded({training:training(1)},'rider').goal;
 export function practiceTraveller(p,practice){
-  return {...p,xp:xpAt(1+branch.length),skills:[...(practice.travelSkills||[])]};
+  return {...p,training:undefined,xp:xpAt(1+branch.length),skills:[...(practice.travelSkills||[])]};
 }
 
 export function chooseSkill({p,practice,panel},action,id){
@@ -30,7 +32,7 @@ export function rideSkills(app){
   const item=index[selected],title=PATHS[item.path][0];
   const pace=skills=>travelPace({skills},true);
   const faster=Math.round(100*(pace(branch)/pace([])-1));
-  const effect=selected==='rider'?'Ride '+faster+'% faster.':item.desc;
+  const effect=selected==='rider'?'Ride '+faster+'% faster. In a new household, walk or ride for '+rideMinutes+' in-game minutes.':item.desc;
   const node=(id,i)=>{
     const {name,parent}=index[id],known=skill(p,id),needs=parent&&!skill(p,parent);
     const status=known?'Learned':needs?'Requires '+index[parent].name:'Ready to learn';

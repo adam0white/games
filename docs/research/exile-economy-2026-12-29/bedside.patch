@@ -1,0 +1,57 @@
+diff --git a/experiments/exile/hf/people-care.js b/experiments/exile/hf/people-care.js
+index 4085390b715740ff471c66129e9a9869b2431116..6d0c4bcfa4a3591b94a967a75732c92692d4d8e9 100644
+--- a/experiments/exile/hf/people-care.js
++++ b/experiments/exile/hf/people-care.js
+@@ -15,0 +16 @@
++  delete row.bedside;
+@@ -32,0 +34,2 @@
++  if (!posts.has(person) && body.downed && !body.trapped && body.satiety < .34 &&
++      !received?.food && !w.carriers[h.crew.indexOf(person)]?.trip) row.bedside = true;
+@@ -105,0 +109 @@
++    delete r.bedside;
+diff --git a/experiments/exile/hf/people-roads.js b/experiments/exile/hf/people-roads.js
+index e8e4bda29b8c175f934b8d48da7b2b7dc3d06370..2e14e88e8407d4729f209a9bb1fe428fbb7022f4 100644
+--- a/experiments/exile/hf/people-roads.js
++++ b/experiments/exile/hf/people-roads.js
+@@ -99,0 +100,11 @@
++}
++
++function bedsideMeal(w, h, r, c, at) {
++  if (!h.live || !r.unavailable || !r.bedside || r.deceased || r.loaded || c.trip || c.count ||
++      c.receipt?.day === w.day || r.supper || r.meals >= 2) return;
++  const hour = at % DAY / HOUR, supper = hour >= 16 || hour < 8;
++  if (r.meals && !supper) return;
++  const food = meal(w, c);
++  if (!food || !Number.isSafeInteger(w.market[c.site].coin + food.price)) return;
++  return { ...food, bedside: true, supper, day: w.day, site: c.site,
++    id: ['bedside', w.day, c.site, food.key, food.price, Number(supper)].join('-') };
+@@ -173,0 +185,3 @@
++    const served = bedsideMeal(w, h, r, c, at);
++    if (served && beforeDawn(w, at, HOUR / 2) && freeFor(w, marker(c.trade), c, at, HOUR / 2))
++      add('rest', HOUR / 2, { rest: .42, food: .76 }, { material: -served.price }, served);
+@@ -285,0 +300,8 @@
++  if (a.bedside) {
++    const start = at ?? a.start;
++    const served = bedsideMeal(w, h, r, c, start);
++    return !!served && a.action === 'rest' && a.duration === HOUR / 2 && served.id === a.id &&
++      served.price === a.price && served.key === a.key && served.supper === a.supper &&
++      served.day === a.day && served.site === a.site && beforeDawn(w, start, a.duration) &&
++      freeFor(w, person, c, start, a.duration);
++  }
+@@ -357 +379,15 @@
+-    case 'rest': actual.psychological = { leisure: .16 };break;
++    case 'rest': {
++      if (a.bedside) {
++        if (!roadEligible(w, h, person, a)) return false;
++        const before = c.meal;
++        eat(w, c);
++        if (a.supper) { c.meal = before; r.supper = true; }
++        r.meals++;
++        delete r.bedside;
++        r.offers = null;
++        actual.material = -a.price;
++        actual.consumed = { food: .76 };
++      }
++      actual.psychological = { leisure: .16 };
++      break;
++    }

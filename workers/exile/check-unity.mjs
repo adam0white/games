@@ -62,10 +62,12 @@ async function exercise(kind,touch=false){
   page.on('console',m=>{
     if(/missing shader|invalid operation|Shader .*is not supported|exception:|WebGL: INVALID/i.test(m.text()))errors.push(m.text().slice(0,130));
   });
-  await page.addInitScript(light=>{
-    for(const [name,value] of Object.entries({hardwareConcurrency:light?4:8,deviceMemory:light?2:8,connection:{effectiveType:'4g'}}))
+  await page.addInitScript(kind=>{
+    const light=kind==='light';
+    const connection=Object.assign(new EventTarget(),{effectiveType:kind==='connection'?'3g':'4g',saveData:false});
+    for(const [name,value] of Object.entries({hardwareConcurrency:light?4:8,deviceMemory:light?2:8,connection}))
       Object.defineProperty(navigator,name,{configurable:true,value});
-  },kind==='light');
+  },kind);
   if(kind==='slow')await page.addInitScript(()=>{
     // Independent of the CPU and memory hints. Supply a visible page
     // whose actual animation frames arrive less than seven times a second.
@@ -91,7 +93,7 @@ async function exercise(kind,touch=false){
         body[body.length>>1]^=1;
         return r.fulfill({response,body});
       }
-      if(kind==='late')await waiting;
+      if(kind==='late'||kind==='connection')await waiting;
     }
     await r.continue();
   });
@@ -122,10 +124,12 @@ async function exercise(kind,touch=false){
     const damaged=['blocked','partial','mismatch'].includes(kind);
     if(kind==='light'||kind==='independent'||damaged){
       if(damaged)await page.waitForFunction(()=>__exile.view.unity?.reason);
+      if(kind==='blocked')await page.evaluate(()=>navigator.connection.dispatchEvent(new Event('change')));
       await use('new');await use('title','world');await use('begin');
       await page.waitForFunction(()=>__exile.playing&&__exile.w.tick>4);
       const v=await player(page);
       assert.equal(v.engine,'three');assert.equal(v.revision,10);
+      assert.equal(await page.evaluate(()=>__exile.view.unityUnavailable),damaged);
       if(!damaged)assert.equal(files.length,0);
       else if(kind==='blocked')assert.deepEqual(files,['Alder.loader.js']);
       else assert(files.includes(kind==='partial'?'Alder.wasm.unityweb':'Alder.data.unityweb'));
@@ -137,6 +141,48 @@ async function exercise(kind,touch=false){
       await page.waitForFunction(()=>__exile.view.engine==='unity'&&__exile.view.unity.frames>=5);
       await page.locator('#alderCanvas').waitFor({state:'visible'});
     };
+    if(kind==='connection'){
+      const change=saveData=>page.evaluate(saveData=>{
+        const net=navigator.connection;
+        net.effectiveType='4g';net.saveData=saveData;net.dispatchEvent(new Event('change'));
+      },saveData);
+      const frames=()=>page.evaluate(()=>new Promise(done=>{
+        let n=16;requestAnimationFrame(function next(){if(--n)requestAnimationFrame(next);else done();});
+      }));
+      await use('new');await use('title','world');await page.fill('#seed','382');await use('begin');
+      await page.waitForFunction(()=>__exile.playing&&__exile.w.tick>7);
+      await use('panel','pause');await use('panel','options');
+      const initial=await player(page);
+      assert.equal(initial.engine,'three');
+      await change(true);await frames();
+      assert.equal(files.length,0,'Save Data still blocks the loader on a fast connection');
+      const request=page.waitForRequest('**/Alder.loader.js',{timeout:5000});
+      await change(false);await request;
+      // Light can change before this frame paints. Do not fetch the
+      // binaries on a stale quality setting when the loader arrives.
+      await page.evaluate(()=>{
+        document.querySelector('#panel [data-value="quality|light"]').click();
+        Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      release();
+      await page.waitForFunction(()=>typeof window.createUnityInstance==='function',null,{polling:50});
+      await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
+      await frames();
+      assert.deepEqual(files,['Alder.loader.js']);
+      await change(true);await use('setting','quality|auto');await frames();
+      assert.deepEqual(files,['Alder.loader.js']);
+      await change(false);await unity();
+      await change(true);await change(false);await frames();
+      assert.equal(await page.locator('#alderCanvas').count(),1);
+      const current=await player(page);
+      assert.equal(current.engine,'unity');
+      compare(initial,current);assert.equal(current.tick,initial.tick);
+      assert.equal(await page.evaluate(()=>__exile.panel),'options');
+      assert.equal(files.length,4);assert.deepEqual(errors,[]);
+      console.log(engine,kind,'PASS resumed once after connection and quality recovered');
+      return;
+    }
     if(kind!=='late')await unity();
     if(kind==='decoded'){
       assert.equal(files.length,4);
@@ -250,5 +296,5 @@ async function exercise(kind,touch=false){
   }finally{release();await page.close();}
 }
 try{
-  for(const kind of (process.env.EXILE_RENDER_TEST||'late mobile light blocked partial mismatch decoded independent slow').split(' '))await exercise(kind,kind==='light'||kind==='mobile');
+  for(const kind of (process.env.EXILE_RENDER_TEST||'late mobile light blocked partial mismatch decoded independent slow connection').split(' '))await exercise(kind,kind==='light'||kind==='mobile');
 }finally{await browser.close();}

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { crossingTrip } from './exile-timetable.mjs';
 import test from 'node:test';
 import { addPlayer, command, connect, createWorld, tick } from '../experiments/exile/frontier/simulation.js';
 import { HZ } from '../experiments/exile/frontier/mechanics.js';
@@ -173,13 +174,13 @@ test('Find locates the other household on either side of the packet and follows 
   const { w, a, b, send, view, panel, hud } = party(t);
   const read = view(b);
   walkToPacket(w, a);
-  send(a, 'passage');
+  crossingTrip(w, a, { kind: 'passage' });
   const valley = read();
   assert.equal(currentGoal(valley, valley.players[b.id], a.id).point, PLACES.harbour);
   const coast = project(w, a.id);
   assert.equal(currentGoal(coast, coast.players[a.id], b.id).point, ISLANDS.roads.dock);
   walkToPacket(w, b);
-  send(b, 'passage');
+  crossingTrip(w, b, { kind: 'passage' });
   const shore = read();
   assert.equal(currentGoal(shore, shore.players[b.id], a.id).point, shore.players[a.id]);
   send(a, 'sail', { id: 'roads' });

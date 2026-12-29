@@ -1,7 +1,7 @@
 // Authority owns wind-up, collision, guard angle, recovery and damage. The input
 // for a stroke is a direction. A player never sends a target or a hit result.
 import { exert, watch } from './attendance.js';
-import { stateChanged } from '../hf/roles.js';
+import { host, stateChanged } from '../hf/roles.js';
 import { unavailable } from './absence.js';
 import { seeded } from '../../kit/seed.js';
 import { plan } from './interior.js';
@@ -9,7 +9,7 @@ import { ARROW_RADIUS, ARROW_STEPS, canThrow, flyBrand, guarding, guardCost, ign
 import { GRAIN_CART, hallAt, stationPoint, PLACES, distance, bearing, deltaAngle, clamp, depth, findSpace, floorAt, blocked, roll } from './valley.js';
 import { hand, skill, gain, wear, give, armorOf } from './progress.js';
 import { benefits } from './story/index.js';
-import { HZ, playing, pass, fail, difficulty, peaceful, move, suffer, busy, event, perform, difficultyScale } from './mechanics.js';
+import { HZ, playing, passenger, pass, fail, difficulty, peaceful, move, suffer, busy, event, perform, difficultyScale } from './mechanics.js';
 
 const STATS={
   wolf:{name:'Grey wolf',health:34,damage:10,reach:2.15,pace:4.35,wind:.54,recovery:1.22},
@@ -53,6 +53,7 @@ export function requestDuel(w,p,id){
   const q=Object.hasOwn(w.players,id)&&w.players[id];
   if(peaceful(w))return fail('This is a peaceful valley.');
   if(!q?.online||q===p||q.health<=0||distance(p,q)>6||p.duel||q.duel||w.trial)return fail('Stand near an available companion outside a challenge.');
+  if(passenger(p)||passenger(q))return fail('Wait until both travellers finish the trip.');
   if(q.invite?.to===p.id&&q.invite.until>w.tick){
     p.duel=q.id;q.duel=p.id;p.invite=q.invite=null;
     p.duelUntil=q.duelUntil=w.tick+90*HZ;
@@ -134,6 +135,7 @@ function launch(w,from,yaw,target,damage,reach,hostile=false){
   event(w,'loose',from,'',from.id);
 }
 function defended(w,p,e){
+  if(e?.kind)host(w)?.travellers?.practice(p,'defence',12);
   const t=w.trial;
   if(e?.raid&&t?.id==='raid'&&t.members.includes(p.id))t.points[p.id]++;
 }
