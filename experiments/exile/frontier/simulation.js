@@ -17,7 +17,7 @@ import { navigate, cross, keepDry, fleet, releaseSeat, castOff, meetingAt } from
 import { weatherFor, survey } from './survey.js';
 import { expirePacts, negotiate } from './contracts.js';
 import { parseWorld } from './checkpoint.js';
-import { treatyDawn } from './story/treaty.js';
+import { speaker, treatyDawn } from './story/treaty.js';
 import { host } from '../hf/roles.js';
 import { newSounders, overnightWatch, soundersAtRest, sounderStep, trailWork } from './sounder.js';
 import { leaveFood } from './road-kitchens.js';
@@ -401,6 +401,13 @@ export function command(w,id,a){
   // Reject malformed scalars before any property lookup or side effect.
   if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).length>12||
     Object.values(a).some(x=>typeof x==='string'?x.length>256:typeof x==='number'?!Number.isFinite(x):typeof x!=='boolean'))return fail('Invalid action.');
+  // Check the cast before consulting attendance, visits or contract records.
+  // The household chest and treaty guests can speak but never issue jobs.
+  if(a.kind==='choice'||a.kind==='help'||a.kind==='contract'){
+    const npc=a.npc;
+    if(typeof npc!=='string'||(!Object.hasOwn(w.residents,npc)&&
+      !(a.kind==='choice'&&(npc==='home'||speaker(w,npc)))))return fail('Choose a speaker.');
+  }
   return completed(w,p,a,dispatch(w,p,a));
 }
 function completed(w,p,a,result){

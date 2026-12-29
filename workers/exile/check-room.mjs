@@ -193,6 +193,19 @@ export async function checkRooms(url,{restart,sail=false,party=false,roadNights=
     const p=a.self,grain=p.bag.grain;
     const option=dialogue(p.story,'mara',context(a.w,p)).choices.find(c=>c.key==='grain');
     const action={kind:'choice',npc:'mara',choice:option.id};
+    if(restart&&new URL(origin).hostname==='127.0.0.1'){
+      // This branch only runs inside the local SQLite restart fixture.
+      // The same sockets must continue into the conversation and sale below.
+      const tick=b.w.tick,other={...b.self.bag};
+      const rejected=await a.act({...action,npc:'missing-post'});
+      assert.equal(rejected.ok,false);
+      assert.equal(rejected.message,'Choose a speaker.');
+      await until(()=>b.w.tick>tick,'other player still receives updates');
+      assert.equal(a.self.bag.grain,grain);
+      assert.equal(a.self.story.opening,null);
+      assert.deepEqual(b.self.bag,other);
+      assert.equal(b.self.story.opening,null);
+    }
     assert.equal((await a.act(action)).ok,true);
     await until(()=>a.self.bag.grain===grain+4,'opening reward');
     assert.equal((await a.act(action)).ok,false);

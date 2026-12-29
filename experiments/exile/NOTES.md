@@ -1,5 +1,10 @@
 # Exile · The Medieval Hunt
 
+## Alder Valley 2.1.1 · 2026-12-29
+
+- An action for an unknown speaker now stops before it can change a visit, job or conversation. Choose the person again. Existing households and party invitations still work.
+- Relationship updates use the valley’s cast. Party updates only change fields that belong to the world or the traveller.
+
 ## Alder Valley 2.1.0 · 2026-12-29
 
 - [Mara’s errand](README.md#tutorial) introduces six shortcuts one at a time. Walk to the fire, call your horse and ride to Oda. Buy four or five sacks. Watch what changes at the end of the shift. Ride home or choose **Deliver now**. Replay any chapter without touching a save.

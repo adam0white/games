@@ -142,8 +142,14 @@ const gain = (r, use) => '+1 ' + r[use][1];
 const farewell = 'The two households part on good terms.';
 const owns = t => t && ['keep', 'share'].includes(t.outcome) && !t.given;
 
+// A tie belongs to this household and one of the eight posts.
+export function postTie(s, id) {
+  const post = CAST.find(p => p.id === id);
+  return post && Object.getOwnPropertyDescriptor(s.ties, post.id)?.value;
+}
+
 export function canInvite(s, id) {
-  const t = s.ties[id];
+  const t = postTie(s, id);
   return !s.table && !active(s) && t?.help && !t.tableClosed && t.state !== 'parted';
 }
 
@@ -157,7 +163,7 @@ function found(s, c, id) {
   return scene(id, 'tableFound', r.title, r.ask + ' We’ll each own half. Each rank stops at three.', [
     sign('hire', { wood: 2, rope: 1 }), sign('open', { wood: 1, grain: 2 }),
     option('decline', 'Keep our work separate', 'End this offer. You can still ask another friend.',
-      '“Fair enough. My offer to help at the assembly stands.”', { apply: a => { a.ties[id].tableClosed = true; } }),
+      '“Fair enough. My offer to help at the assembly stands.”', { apply: a => { postTie(a, id).tableClosed = true; } }),
   ]);
 }
 
@@ -166,7 +172,7 @@ function signed(s) {
   return scene(t.post, 'tableSigned', r.title,
     '“I still have my half. How are things on your side?” ' + r[t.use][0] + ' · +1 ' + rank(t) + ' until handover.',
     [option('end', 'Give up your half', 'End this agreement permanently. Lose the benefit. No refund.',
-      farewell + ' ' + r.alone, { apply: a => { a.ties[t.post].tableClosed = true; a.table = null; } })]);
+      farewell + ' ' + r.alone, { apply: a => { postTie(a, t.post).tableClosed = true; a.table = null; } })]);
 }
 
 function end(r) {
