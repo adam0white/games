@@ -35,7 +35,13 @@ const OLD_HOST = 'play.adamwhite.work';
 // the oldest-stored go first. A file over MAX_FILE is never copied (Exile's two Unity files are 6.2 and 7.5 MB).
 const MAX_BYTES = 150 * 1024 * 1024, MAX_ENTRIES = 2000, MAX_FILE = 30 * 1024 * 1024;
 // The rooms and local save controls must start offline on a cold HTTP cache. The test walks their module graphs.
+// Save rows are chosen from the device after install. Keep the small
+// stills only, plus Daily's larger Lantern drawing. No game code or saves.
+const stills = ['lantern', 'ant-promotion', 'kitchen', 'cinderhill', 'exile', 'haul', 'crumbwar', 'defence', 'fox',
+  'murmur', 'stairwell', 'watch', 'pass', 'glance', 'rope', 'advisors', 'pair', 'thankful'];
 const PRECACHE = ['/', '/small/', '/today/', '/party/', '/you/',
+  '/manifest.webmanifest', '/kit/games.json', '/all/previews/lantern-m.webp',
+  ...stills.map(slug => '/all/previews/' + slug + '-s.webp'),
   '/all/badge-chip.js', '/all/badge-dailies.js', '/all/badge-halil.js', '/all/badges.js', '/all/badge-store.js', '/all/badge-sheet.js', '/all/badge-art.js', '/all/badges.css',
   '/all/extras.js', '/all/facts.js', '/all/hub.css', '/all/hub.js', '/all/icons.js', '/all/mark.svg', '/all/played.js',
   '/all/rooms.css', '/all/rooms.js', '/all/site.js', '/all/top.js',

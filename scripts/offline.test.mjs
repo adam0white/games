@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
-import { createHandler, SW_HEADERS } from '../src/worker.mjs';
+import { createHandler, SW_HEADERS, ROOT_ICONS } from '../src/worker.mjs';
+import { PREVIEWS } from '../experiments/all/facts.js';
 import { playOnlyPaths, reservedPaths, movePath, secondHost, playHost } from '../worker-settings.mjs';
 import { allowed, siteHost, optedOut, byDefault, DEFAULT_ON, manifestPage, installKind, copiedGames, OFFLINE_CACHE } from '../experiments/kit/offline.js';
 
@@ -84,7 +85,8 @@ test('every reserved path, server game and registered game is passed through', (
 
 test('the precache list names files that exist', () => {
   for (const path of sw.PRECACHE) {
-    const file = path === '/' ? 'experiments/all/index.html' : join('experiments', path.endsWith('/') ? `${path}index.html` : path);
+    const file = path === '/' ? 'experiments/all/index.html' : ROOT_ICONS[path] ?
+      join('experiments/all', ROOT_ICONS[path]) : join('experiments', path.endsWith('/') ? `${path}index.html` : path);
     assert.ok(existsSync(file), `${path}: ${file}`);
     assert.equal(ask(path, { mode: path.endsWith('/') ? 'navigate' : 'no-cors' }), path.endsWith('/') ? 'page' : 'file', path);
   }
@@ -107,6 +109,10 @@ test('the offline startup graphs cover every room and the local save controls', 
     }
   }
   roots.forEach(visit);
+  // The installation manifest, game names and drawings used by cold Daily
+  // and You loads are not JS imports. Do not depend on the preceding page's HTTP cache.
+  for (const path of ['/manifest.webmanifest', '/kit/games.json', '/all/previews/lantern-m.webp',
+    ...Array.from(PREVIEWS, slug => `/all/previews/${slug}-s.webp`)]) graph.add(path);
   // The badge stylesheet is linked on demand, outside the HTML and module imports above.
   assert.ok(graph.has('/all/badge-sheet.js'));
   const chip = readFileSync('experiments/all/badge-chip.js', 'utf8');

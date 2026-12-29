@@ -235,7 +235,12 @@ await ok('(2)(3)(5)(6)(7) offline play, needs-connection page, the lab record on
   await page.goto(`${NEW}/vine/`); await page.waitForLoadState('load');
   await page.evaluate(() => Promise.all([fetch('/account-api/me'), fetch('/account-api/me')]));
   assert.equal(hits() - h0, 2, 'both account requests reached the server');
-  assert.ok(!(await cached(page)).some(k => /\/(?:account-api|move)\b/.test(k)), 'no copy of the move page or the account API');
+  // /kit/move.js reads local save formats and is needed offline on /you/.
+  // Keep the migration page, its two scripts and all account requests out.
+  const paths = (await cached(page)).map(k => k.slice(k.indexOf(' ') + 1));
+  assert.ok(paths.includes('/kit/move.js'), 'the local save reader is available');
+  assert.deepEqual(paths.filter(path => /^\/(?:account-api|move)(?:\/|$)|^\/kit\/(?:move-page|moved)\.js$/i.test(path)), [],
+    'no copy of the move page, its scripts or the account API');
   // Offline: the root and the played game open; the game is playable.
   lab.up = false;
   for (const path of ['/', '/?src=home']) { const r = await goOffline(context, page, `${NEW}${path}`); assert.ok(!r.error, `${path} opens offline: ${r.error}`); await page.waitForSelector('main'); }
@@ -295,7 +300,9 @@ await ok('a first offline visit to Daily and You starts their controls from the 
     await page.locator('#save-file').setInputFiles({ name: 'lantern.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
       format: 'play-save-export/1', game: 'lantern', localStorage: { 'lantern-night': '6' }, indexedDB: {},
     })) });
-    await page.locator('#local-games [data-slug="lantern"]').waitFor();
+    const row = page.locator('#local-games [data-slug="lantern"]');
+    await row.waitFor();
+    await row.locator('img').evaluate(img => { img.loading = 'eager'; return img.decode(); });
     assert.equal(await page.evaluate(() => localStorage.getItem('lantern-night')), '6');
     assert.deepEqual(page.errors, []);
   } finally { await context.close(); }
