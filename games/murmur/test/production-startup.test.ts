@@ -126,7 +126,8 @@ it('sends the lab only inputs, a summary and the version, to the end of the week
       else if (body) {
         const record = JSON.parse(gunzipSync(body).toString());
         // The client sends a record again, with the same id, when an answer takes over 15 s. The clock below jumps 60 s.
-        if (!seen.has(record.id))
+        // A record without an id is always kept.
+        if (!record.id || !seen.has(record.id))
           sent.push({ kind: record.kind ?? 'run', bytes: body.length, data: record.data ?? record });
         seen.add(record.id);
         await route.fulfill({ json: { ok: true, id: record.id ?? 'synthetic' }, headers });
