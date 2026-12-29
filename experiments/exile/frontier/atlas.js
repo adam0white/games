@@ -10,6 +10,7 @@ import { players, hour } from './mechanics.js';
 import { residentSpot, caravanAt } from './economy.js';
 import { localCast } from './residents.js';
 import { gone } from './absence.js';
+import { fallen, presentFoe } from './aftermath.js';
 import { wakeAt } from './attendance.js';
 import { carrierSpot, wayfarer, workshopAsleep } from './wayfarers.js';
 import { seaPeople } from './story/straits.js';
@@ -235,8 +236,8 @@ export function atlas(canvas,gear){
     c.save();c.translate(at.x,at.y);c.scale(size,size);c.lineWidth=.052;
     const f=q.speed?.063*Math.sin(now*.63):0;
     oval(.09,.03,.55,.239,'#312b2275',null);
-    if(local||enemy)stance(q,local,now);
-    if(q.health===0)c.rotate(-1.33);
+    if(local||enemy&&q.health>0)stance(q,local,now);
+    if(q.health===0)c.rotate(-1.33*(enemy?fallen(world,q,!now):1));
     if(q.mounted||q.aboard)c.translate(0,q.mounted?-.61:-.36);
     oval(-.141,-.137+f,.12,.176,'#52331f');oval(.141,-.137-f,.12,.176,'#52331f');
     shape([-.33,-.194,-.27,-.73,0,-.868,.27,-.73,.33,-.194,0,-.13],cloth);
@@ -267,9 +268,9 @@ export function atlas(canvas,gear){
     const at=project(q.x,null,q.z),scale=Math.max(u,10);
     c.save();c.translate(at.x,at.y);c.scale(scale,scale);
     oval(0,0,.69,.25,'#392f295f',null);
-    if(kind==='wolf'||kind==='boar'&&(q.motion==='warn'||q.motion==='charge'))stance(q,false,now);
+    if(kind==='wolf'&&q.health>0||kind==='boar'&&(q.motion==='warn'||q.motion==='charge'))stance(q,false,now);
     if(Math.sin((q.yaw||0)-Math.atan2(sin,cos))<0)c.scale(-1,1);
-    animal(q,kind,world.day,now);
+    animal(q,kind,world.day,now,kind==='wolf'?fallen(world,q,!now):0);
     c.restore();
   }
   function ship(s,yaw){
@@ -278,6 +279,21 @@ export function atlas(canvas,gear){
     shape([0,-3.7,-1.23,-1.2,-1.18,1.9,-.8,3,.8,3,1.18,1.9,1.23,-1.2],'#8e542c');
     shape([0,-2.8,-.74,-1.04,-.75,1.8,.75,1.8,.74,-1.04],'#d3a26a');
     shape([-1.43,-1.5,1.43,-1.5,1.08,.24,-1.08,.24],ivory);
+    c.restore();
+  }
+  function cart(w,q,yaw){
+    c.save();c.transform(u*cos,-yScale*sin,u*sin,yScale*cos,ox,oy);c.translate(-x0,-z0);
+    footprint(c,w,{...q,kind:'cart',width:1.6,depth:2.56,passable:true},yaw);
+    c.restore();
+  }
+  function driver(q,clock){
+    const ahead=d=>({x:q.x+d*Math.sin(q.angle),z:q.z+d*Math.cos(q.angle)});
+    creature({...ahead(2.75),speed:q.speed,yaw:Math.PI-q.angle},clock,'horse');
+    const seat=ahead(.63),at=project(seat.x,null,seat.z);
+    pawn({...seat,aboard:true},'#96482a',false,false,clock);
+    c.save();c.translate(at.x,at.y);c.scale(u,u);c.lineWidth=.041;
+    oval(0,-1.56,.31,.17,'#9f562f');
+    oval(0,-1.5,.394,.052,'#edb96e');
     c.restore();
   }
   function frame(w,p,opts){
@@ -293,8 +309,23 @@ export function atlas(canvas,gear){
     u=clamp(Math.min(height/12,width/12),17,72)*(opts.mode==='high'?.53:opts.mode==='eyes'?1.4:1)*
       (opts.focal||1)/opts.zoom*(sea&&p.aboard?.48:1);
     yScale=u*clamp(.64+opts.pitch*.36,.5,.99);
-    const radius=Math.ceil(Math.hypot(width*.74/u,height*.7/yScale))+5;
+    const wagon=opts.wagon&&!opts.practice&&!w.caravan.arrived&&!gone(w,'drover')&&caravanAt(w);
+    if(wagon){
+      // The offer sits below the map in portrait and on the right in
+      // landscape. Fit the team and rider in the remaining space even
+      // when the offer wraps or the player zoomed in before speaking.
+      const panel=canvas.ownerDocument?.querySelector('#panel[data-page=talk]')?.getBoundingClientRect();
+      const below=panel?.width>width*.75;
+      const wide=below?width:panel?.left||width,tall=below?panel.top:height;
+      x0=wagon.x+.2*(p.x-wagon.x);z0=wagon.z+.2*(p.z-wagon.z);
+      ox=wide*.5;oy=tall*.55;
+      u=clamp(Math.min(wide/10.8,tall/9.8),12,88);yScale=u*.72;
+    }
+    const radius=wagon?Math.ceil(Math.hypot(Math.max(ox,width-ox)/u,Math.max(oy,height-oy)/yScale))+10:
+      Math.ceil(Math.hypot(width*.74/u,height*.7/yScale))+5;
     const clock=opts.reduced?0:w.tick;
+    // Practice moves the rider and horse while the market clock stands still.
+    const motionTick=opts.reduced?0:opts.motionTick??clock;
     const hero=project(p.x,null,p.z);
     const within=q=>distance(p,q)<radius;
     const visible=(q,r)=>{
@@ -394,13 +425,9 @@ export function atlas(canvas,gear){
       for(const n of localCast(p.story,w))local(residentSpot(w,n.id),n);
       for(const a of w.carriers)local(carrierSpot(w,a),wayfarer(w.seed,a.trade));
       for(const a of w.herds)queue(a,()=>creature(a,clock));
-      if(!w.caravan.arrived&&!gone(w,'drover')){
+      if(!wagon&&!opts.practice&&!w.caravan.arrived&&!gone(w,'drover')){
         const a=caravanAt(w);
-        if(within(a)){
-          c.save();c.transform(u*cos,-yScale*sin,u*sin,yScale*cos,ox,oy);c.translate(-x0,-z0);
-          footprint(c,w,{...a,kind:'cart',width:1.6,depth:2.56,passable:true},yaw);
-          c.restore();
-        }
+        if(within(a))cart(w,a,yaw);
       }
     }
     if(sea){
@@ -412,14 +439,14 @@ export function atlas(canvas,gear){
       for(const n of seaPeople)local(ISLANDS[n.site].keeper,n);
       for(const s of Object.values(w.ships))if(within(s))ship(s,yaw);
     }
-    for(const a of w.enemies)if(a.health>0&&!gone(w,a.id))
+    for(const a of w.enemies)if(presentFoe(w,a))
       queue(a,()=>a.kind==='wolf'?creature(a,clock):pawn(a,rust,false,true,clock));
     for(const q of players(w)){
       if(q.id===p.id)continue;
       if(!q.mounted&&!site&&!sea)queue(q.horse,()=>creature(q.horse,clock,'horse'));
       queue(q,()=>{if(q.mounted)creature(q,clock,'horse');pawn(q,q.look.color,false,false,clock);});
     }
-    if(!p.mounted&&!site&&!sea)queue(p.horse,()=>creature(p.horse,clock,'horse'));
+    if(!p.mounted&&!site&&!sea)queue(p.horse,()=>creature(p.horse,motionTick,'horse'));
     sprites.sort((a,b)=>a[0]-b[0]);
     for(const [,draw] of sprites)draw();
     for(const f of w.fires)if(within(f)){
@@ -427,9 +454,10 @@ export function atlas(canvas,gear){
       flame(at.x,at.y,u,clock);
     }
     if(!opts.portrait){
-      if(p.mounted)creature(p,clock,'horse');
-      pawn(p,p.look.color,true,false,clock);
+      if(p.mounted)creature(p,motionTick,'horse');
+      pawn(p,p.look.color,true,false,motionTick);
     }
+    if(wagon){cart(w,wagon,yaw);driver(wagon,clock);}
     for(const s of w.shots){
       const at=project(s.x,null,s.z);
       oval(at.x,at.y-u*.52,4,4,s.hostile?'#ff8450':ivory);

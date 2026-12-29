@@ -4,7 +4,7 @@ import { lerp, sat, TAU } from './forms.js';
 
 const body=['root','spine','chest','neck','head','braid','cloak','tailL','tailR'];
 for(const s of [-1,1])for(const key of ['hip','knee','foot','arm','elbow','hand'])body.push(key+s);
-const routine=new Set(['idle','talk','walk','run','kneel','sit','gather','carry','fish']);
+const routine=new Set(['idle','talk','walk','run','kneel','sit','gather','carry','fish','feed']);
 const low=new Set(['kneel','sit','gather']);
 const source=new Quaternion(),sole=new Vector3();
 

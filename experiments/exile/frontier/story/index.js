@@ -4,15 +4,15 @@
 import { paper } from './records.js';
 import { CAST, person } from './people.js';
 import { CAMPAIGNS, ENDINGS, topic } from './scenes.js';
-import { opening, bread, river, crown, storyText } from './flood.js';
-import { favour, personal, relationship } from './friends.js';
+import { opening, bread, river, crown, earlyVisit, storyText } from './flood.js';
+import { favour, personal, relationship, visitMemory } from './friends.js';
 import { handLetter, letterEntry } from './letters.js';
 import { invitation, upcoming } from './invitations.js';
 import { home } from './house.js';
 import { legacyMission } from './legacy.js';
 import { assembly, assemblyEntry } from './assembly.js';
 import { orchard, trail, trailEntry } from './trail.js';
-import { tableEntry, tableScene, tableStamp } from './table.js';
+import { tableEntry, tableScene, tableStamp, tableTerms } from './table.js';
 import { bowlEntry, bowlScene } from './bowl.js';
 
 export { CAST, SITES, cast } from './people.js';
@@ -113,8 +113,7 @@ function topics(s, npc, c) {
   }
   if (!list.length) {
     const p = person(s, npc);
-    list.push(topic('visit', 'visit', npc, 'Visit', p.role, !s.opening ? (c.deceased.includes('mara') ? 'Read the cart ledger at the campfire.' : 'Mara needs help at the campfire.') :
-      npc === 'varric' ? 'The guard bars the way. “Bring an account from the toll fort and I’ll let you through.”' : p.bio, []));
+    list.push(topic('visit', 'visit', npc, 'Visit', p.role, earlyVisit(s, c, npc) || p.bio, []));
   }
   return list;
 }
@@ -194,5 +193,8 @@ export function choose(s, npc, choiceId, ctx = {}) {
 }
 
 export function timeline(s) {
-  return s.history.map(row => ({ ...row, title: storyText(row.title), text: storyText(row.text) }));
+  return s.history.map(row => {
+    const detail = tableTerms(s, row) || visitMemory(s, row);
+    return { ...row, title: storyText(row.title), text: storyText(row.text), ...(detail ? { detail } : {}) };
+  });
 }

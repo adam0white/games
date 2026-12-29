@@ -120,9 +120,33 @@ try{
   await a.locator('#objective button').filter({hasText:'The last sowing'}).waitFor();
   assert.match(await b.locator('#objective').innerText(),/Seven sacks/);
   await a.keyboard.press('p');await press(a,'panel','offers');await modal(a,'offers');
+  // Open both catalogues. Editing a request must not post a trade or
+  // reset the other visitor's unfinished offer when the stall refreshes.
+  const selectGood=async(page,id,key)=>{
+    const pick=page.locator('#'+id);
+    await pick.click();
+    const opts=page.locator('dialog.goodsDialog');
+    await opts.locator('button[value="'+key+'"]').click();
+    assert.equal(await pick.locator('use').first().getAttribute('href'),'#item-'+key);
+    assert.equal(await pick.getAttribute('value'),key);
+  };
+  await selectGood(a,'giveItem','wood');
+  await selectGood(a,'wantItem','coin');
+  await b.keyboard.press('p');await press(b,'panel','offers');await modal(b,'offers');
+  await selectGood(b,'giveItem','herb');await selectGood(b,'wantItem','rope');
+  await b.locator('#wantCount').fill('2');
+  await b.locator('#giveItem').click();
   await a.locator('#wantCount').fill('3');await press(a,'offer');
   await a.locator('#panel button').filter({hasText:'Withdraw'}).waitFor();
-  await b.keyboard.press('p');await press(b,'panel','offers');await modal(b,'offers');
+  // The local crossing fixture can also prove that a remote update
+  // arrived underneath the open picker. Live pages expose only the UI.
+  if(sail)await b.waitForFunction(()=>__exile.w.offers.length===1);
+  assert.equal(await b.locator('.goodsDialog[open]').count(),1);
+  await b.locator('.goodsDialog [aria-label=Cancel]').click();
+  await b.getByRole('button',{name:'Accept offer',exact:true}).waitFor();
+  assert.equal(await b.locator('#giveItem').getAttribute('value'),'herb');
+  assert.equal(await b.locator('#wantItem').getAttribute('value'),'rope');
+  assert.equal(await b.locator('#wantCount').inputValue(),'2');
   await b.getByRole('button',{name:'Accept offer',exact:true}).click();
   await b.getByText('No offers yet.',{exact:true}).waitFor();
   await crowns(b,12);
@@ -205,7 +229,7 @@ try{
       assert.ok(seen.some(({record})=>record.runSource==='agent'&&record.data.start?.mode==='party'),
         'expected a compressed party summary from each visitor');
       const report=seen.find(({record:r})=>r.data.start?.mode==='party').record;
-      assert.equal(report.build?.a,'2.0.1');
+      assert.equal(report.build?.a,'2.1.0');
       for(const view of [report.data.start.renderer,report.data.summary.renderer]){
         assert.ok(['three','unity','map'].includes(view));
         if(mixed&&page===b)assert.equal(view,'map');

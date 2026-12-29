@@ -42,7 +42,9 @@ export function noZoom() {
 // Note #74 (a zoomed page with a full-screen play surface cannot be pinched back out): the first touch on the play surface while the
 // page is zoomed caps the viewport at scale 1 for a moment, which returns the page to scale 1, then lifts the cap again.
 // Not verified on a real phone: emulated WebKit does not zoom; emulated Chromium does (CDP pinch).
-export function playZoom({ surface = 'canvas' } = {}) {
+// tapControls can name a menu widget, such as a map with clickable places.
+// Keep its first tap when it follows the button that just opened the menu.
+export function playZoom({ surface = 'canvas', tapControls = '' } = {}) {
   if (window.__playZoom) return; window.__playZoom = true;
   let meta = document.querySelector('meta[name="viewport"]');
   if (!meta) { meta = document.createElement('meta'); meta.name = 'viewport'; document.head.append(meta); }
@@ -56,9 +58,10 @@ export function playZoom({ surface = 'canvas' } = {}) {
   const stop = e => { if (onSurface(e)) e.preventDefault(); };
   for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, stop, { passive: false });
   document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+  const controls = 'button, a, input, select, textarea, label, summary' + (tapControls ? ', ' + tapControls : '');
   let lastEnd = 0;
   document.addEventListener('touchend', e => {
-    const now = e.timeStamp, control = e.target.closest?.('button, a, input, select, textarea, label, summary');
+    const now = e.timeStamp, control = e.target.closest?.(controls);
     if (now - lastEnd < 350 && !control && e.cancelable) e.preventDefault(); // the second tap of a double tap
     lastEnd = now;
   }, { passive: false });

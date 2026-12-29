@@ -1,6 +1,7 @@
 // Camp shows the next piece of work. Open the ledger for a complete account.
 import { button, esc } from './icons.js';
 import { itemIcon } from './goods-art.js';
+import { makeHere } from './make-here.js';
 import { siteAt, PLACES } from './valley.js';
 import { GOODS, funds, knows } from './progress.js';
 import { workshopName } from './guilds.js';
@@ -44,5 +45,5 @@ export function marshBellPanel({w,p}){
   const act=!here?route():missing||wait?'':button('act',step.name,{value:JSON.stringify({kind:'marshBell',day:w.day,phase}),
     disabled:!funds(p.bag,step.cost),icon:'hammer'});
   return title+info(purpose)+(here&&!missing&&!wait?'':info(directions))+
-    (missing?'':supplies(p,step))+(act?'<div class="line">'+act+'</div>':'')+'</article>';
+    (missing?'':supplies(p,step))+(act?'<div class="line">'+act+'</div>':'')+(!missing&&!wait?makeHere(w,p,step.cost):'')+'</article>';
 }

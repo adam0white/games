@@ -101,6 +101,50 @@ test('Safiye keeps the revision 10 receipts while the player sees the toll gate'
   }
 });
 
+test('Going straight to court or the ferry earns a personal answer before the claim', () => {
+  const p = player('iron');
+  const visitors = CAST.filter(c => c.id !== 'mara');
+  const first = visitors.map(c => visit(p, c.id));
+  assert.equal(new Set(first.map(q => q.text)).size, visitors.length);
+  for (const q of first) {
+    assert.match(q.text, /Mara.*Greywood Camp/);
+    assert.equal(q.choices.length, 0);
+  }
+  assert.match(visit(p, 'varric').text, /Father.*exile/);
+  assert.doesNotMatch(visit(p, 'ivo').text, /exile/);
+  p.ctx.deceased = ['mara'];
+  for (const c of visitors) {
+    const q = visit(p, c.id);
+    assert.match(q.text, /cart ledger.*Greywood Camp/);
+    assert.doesNotMatch(q.text, /ask Mara|find Mara|see Mara/i);
+  }
+  assert.equal(p.story.turn, 0);
+});
+
+test('Keep talking after the six crews free Safiye cannot send you back to the gate', () => {
+  const p = player('iron', { wood: 8 });
+  path(p, 'opening', 'case');
+  p.ctx.stats.rescue = 1;
+  path(p, 'crown', 'order crews petition');
+  const result = pick(p, 'varric', 'crown', 'order');
+  assert.match(result.message, /grain|granary/);
+  assert.match(result.message, /your name/);
+  const resumed = JSON.parse(JSON.stringify(p));
+  for (const scene of [p, resumed]) {
+    const q = visit(scene, 'varric', 'crown');
+    assert.match(q.text, /Oda.*Lambing Hill/);
+    assert.doesNotMatch(q.text, /guard bars|toll fort/i);
+    assert.equal(q.choices.length, 0);
+    const record = structuredClone(scene);
+    record.ctx.deceased = ['oda'];
+    assert.match(visit(record, 'varric').text, /record|book|accounts|papers/);
+    path(scene, 'crown', 'boards');
+    assert.equal(visit(scene, 'varric', 'crown').title, 'The price of a name');
+    path(scene, 'crown', 'compact');
+    assert.doesNotMatch(visit(scene, 'varric').text, /guard bars|toll fort/i);
+  }
+});
+
 test('Mara has already hauled the wreck ashore. Both visits and Nell’s account remember the claim.', () => {
   const encounters = new Set(), memories = new Set();
   for (const claim of ['grain', 'cart', 'case']) {
@@ -125,7 +169,9 @@ test('Mara has already hauled the wreck ashore. Both visits and Nell’s account
     const other = structuredClone(resumed);
     for (const [i, branch] of [resumed, other].entries()) {
       pick(branch, 'mara', 'personal', String(i));
-      memories.add(family(branch.story).people.find(p => p.id === 'mara').text);
+      const memory = family(branch.story).people.find(p => p.id === 'mara').text;
+      assert.equal(timeline(branch.story)[0].detail, memory);
+      memories.add(memory);
     }
   }
   assert.equal(encounters.size, 6);
@@ -1083,6 +1129,35 @@ function tableFounder(post) {
   return p;
 }
 
+test('Ren’s letter and room keep 2.0 receipts while the family reads about medicine', () => {
+  const p = tableFounder('ren');
+  pick(p, 'ren', 'table', 'hire');
+  const release = 'The two households part on good terms. ';
+  const room = 'The healer keeps a dry bed. Salves come downriver with the morning boat.';
+  function check(q, result, saved) {
+    assert.equal(q.story.history[0].text, saved);
+    assert.equal(timeline(q.story)[0].text, result.message);
+    assert.match(result.message, /medicine/i);
+  }
+  const first = structuredClone(p);
+  check(first, pick(first, 'ren', 'table', 'end'), release + room);
+  transfer(p);
+  pick(p, 'home', 'home', 'letter');
+  pick(p, 'home', 'home', 'carry');
+  const reply = pick(p, 'ren', 'letter', 'supply');
+  check(p, reply, 'Every boat on the water can see the way back. The healer tucks a little salve into your bag.');
+  pick(p, 'home', 'home', 'letter');
+  assert.ok(visit(p, 'home', 'home').text.includes(reply.message));
+  pick(p, 'home', 'home', 'close');
+  const heir = structuredClone(p);
+  check(heir, pick(heir, 'home', 'table', 'leave'), release + room);
+  pick(p, 'home', 'table', 'private');
+  const buyer = visit(p, 'ren', 'table').speaker;
+  check(p, pick(p, 'ren', 'table', 'sell'), buyer + ' pays you six crowns and takes the key. ' + room);
+  assert.match(family(p.story).table.text, /Medicine comes downriver/);
+  assert.match(visit(p, 'home', 'table').text, /Medicine comes downriver/);
+});
+
 test('Any of eight neighbours can make an offer after a joint errand. The two holders decide for themselves.', () => {
   const wants = { mara:'open', ivo:'hire', nell:'open', tam:'hire', sefa:'open', varric:'hire', oda:'open', ren:'open' };
   const records = new Set(), objects = new Set();
@@ -1098,12 +1173,15 @@ test('Any of eight neighbours can make an offer after a joint errand. The two ho
       broke.ctx.bag = {};
       refuse(broke, id, first.id);
       pick(p, id, 'table', terms);
+      const signing = timeline(p.story)[0];
+      assert.ok(signing.detail.startsWith(first.label + '. '));
       refuse(p, id, first.id);
       assert.equal(family(p.story).partner, '');
       const bad = structuredClone(p.story);
       bad.ties[id].help = false;
       assert.equal(validHousehold(bad), false);
       transfer(p);
+      assert.deepEqual(timeline(p.story).find(row => row.npc === id && row.title === proposal.title), signing);
       const card = family(p.story).table;
       assert.equal(card.site, 'camp');
       assert.equal(card.npc, 'home');

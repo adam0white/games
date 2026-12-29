@@ -11,6 +11,7 @@ import { MELEE_ARC, meleeReach } from '../combat.js';
 import { GUARD_ARC, catchRadius, guarding } from '../defence.js';
 import { hand, carriesShield } from '../progress.js';
 import { weather } from './weather.js';
+import { barley } from './feeding.js';
 import { tracks } from './tracks.js';
 import { sowEffects, scatter } from './boar-fx.js';
 import { swordTrail, fishingLine, coldBreath, jointPoint, shieldBoss } from './traces.js';
@@ -494,6 +495,7 @@ export function effects(scene,seed) {
       const q=w.players[id];
       if(!q.online||!near(p,q,27))continue;
       const obj=opts.actors?.get(id);
+      if(obj?.userData.meal)barley(fx,w,obj,obj.userData.meal);
       if(!reduced)slash(fx,w,q,tick,false,obj);
       if(!site&&q.work)fishingLine(fx,w,q,obj,camera,tick);
       if(!site&&!reduced&&q.health>0&&!q.swimming&&near(q,p,12)&&

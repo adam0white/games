@@ -33,7 +33,7 @@ function party(t) {
   }
   function hud(world, p, pin = null) {
     const nodes = {}, host = globalThis.document;
-    globalThis.document = { getElementById: id => nodes[id] ??= { style: {} } };
+    globalThis.document = { getElementById: id => nodes[id] ??= { style: {}, dataset: {} } };
     try {
       dashboard({
         w: world, p: world.players[p.id], room: {}, pin, control: { yaw: 0 },

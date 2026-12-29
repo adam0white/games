@@ -65,6 +65,13 @@ test('An incoming lot stays in News through the last footstep and posts at the a
   const joiner=w.carriers.find(c=>c.trade==='joiner');
   assert.equal(joiner.trip.end,1311);
   assert.equal(board().when,'Due 13:16');
+  place(p,PLACES.camp);
+  p.tradeSlip={day:1,notedDay:1,from:'camp',to:'crossing',key:'wood',amount:3,price:12,estimate:18,sold:0,earned:0};
+  assert.equal(board(),undefined,'a matching load gives no advance sight of a rival');
+  assert.match(outlook(w,p).find(q=>q.target?.label==='View load').text,/18 crowns for 3/);
+  place(p,PLACES.crossing);
+  assert.match(board().text,/buyer may lower the bid/);
+  delete p.tradeSlip;
   while(w.tick<1319)tick(w);
   assert.equal(board().when,'Due 13:16');
   const before=w.market.crossing.wood;
@@ -455,7 +462,7 @@ for(const [site,id,name] of [['mine','ferrin','Ferrin'],['ruins','sedge','Sedge'
   });
 }
 
-test('Local news follows a public purchase, two competing shifts and new stock. Remote charts omit the withdrawal.',t=>{
+test('Local news follows a public purchase, two competing shifts and new stock. Remote charts omit live work and withdrawals.',t=>{
   const {w,p,show}=visit(t);
   place(p,PLACES.hill);
   const site='hill',m=w.market[site];
@@ -491,10 +498,10 @@ test('Local news follows a public purchase, two competing shifts and new stock. 
   w.ensemble.lev={site,action:'idle',task:'',finished:true};
   assert.match(results(),/Oda took 1 barley.*Dena stopped.*Lev supplied 2 flatbread/);
   assert.match(market(),/Dena needs a stall with 8 barley and 3 wool/);
+  assert.match(map('grain'),/Dena stopped/);
   place(p,PLACES.camp);
   assert.doesNotMatch(results()+market(),/Oda took|Dena stopped/);
-  assert.match(map('grain'),/Dena stopped/);
-  assert.doesNotMatch(map('grain'),/Oda took/);
+  assert.doesNotMatch(map('grain'),/Oda took|Dena stopped/);
 });
 
 test('A second seller cannot fill a gap twice, even at an unchanged price. A normal sale stays available.',t=>{

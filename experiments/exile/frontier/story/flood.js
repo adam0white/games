@@ -26,16 +26,50 @@ const settled = {
 };
 const bind = (c, scene) => c.settlement ? { ...scene, settlement: c.settlement } : scene;
 
+// Some travellers recognise a name on the map and go there first.
+// Keep the invitation personal. Reading it neither starts nor settles a claim.
+const beforeClaim = {
+  ivo: 'I took you across this river in a wash tub once. Don’t tell your brother. He thinks he was the first.',
+  nell: 'Every notch in that door is a family I owe bread to. I’ve run out of door.',
+  tam: 'I know that face. Your father sat on that very anvil to warm himself. Once was enough.',
+  sefa: 'Your brother stood right there when I wrote down the hour the king died. I kept my own copy.',
+  varric: 'Remember hiding under this table while Father heard petitions? I signed your exile at it.',
+  oda: 'Thirteen families in my barn, and now you. I can find a bed. It’s a roof for the lambs I’m short of.',
+  ren: 'When the river rose, people put lamps in the upstairs windows. I could row right up to them.',
+};
+
+export function earlyVisit(s, c, npc) {
+  if (s.generation !== 1) return '';
+  const lost = id => c.deceased.includes(id) || s.memorial?.[id];
+  if (!s.opening && beforeClaim[npc]) return beforeClaim[npc] + (lost('mara') ?
+    ' Read the cart ledger at Greywood Camp. It lists what survived the flood.' :
+    ' Ask Mara at Greywood Camp what she saved from the flood.');
+  if (npc !== 'varric' || s.endings.crown) return '';
+  const d = s.decisions;
+  if (d.charge && !d.repair) return lost('oda') ?
+    'The families wrote down their losses. Read the accounts on Lambing Hill. Then we can talk about a pardon.' :
+    'You’ve heard my side. Ask Oda on Lambing Hill what I owe those families. I’ll keep the tea hot.';
+  if (!d.testimony) {
+    if (d.midnight && (d.midnight !== 'rescue' || d.patient)) return lost('sefa') ?
+      'Set down the testimony in the toll book at Toll Fort. I want the whole town to be able to read it.' :
+      'Bring me Safiye’s testimony from Toll Fort. The watch has orders to hear the crews.';
+    if (d.file) return 'You’ll need a witness who saw Father alive after dusk. I can’t take your word for it, even in this room.';
+    return lost('sefa') ? 'Safiye left the charge in the book at Toll Fort. Read it for yourself.' :
+      'Safiye wrote down the charge at Toll Fort. Ask her what I swore to before you ask me to take it back.';
+  }
+  return '';
+}
+
 export function opening() {
   return mission('opening', 'rope', 'mara', 'Seven sacks',
     'Ask Mara by the fire what to keep from the wreck.',
-    'Your brother Varric says you killed your father, the king. I hauled this out of the flood. See the gull in the wax? Your father’s seal. One claim by guild law. You pick.',
+    'Your brother Varric says you killed your father, the king. I saved my cart, seven sacks of barley and a case with your father’s seal. Pick one. The guild takes the rest.',
     [
-      option('grain', 'Claim all seven sacks', 'Three for the camp stall. Four for your pack.',
+      option('grain', 'Claim all seven sacks', 'Keep 4 barley to eat, sow or sell. Leave 3 for the camp stall.',
         'The guild takes the wheels and the case. You spread the barley on the cart bed. Mara turns it by hand until it dries.', { reward: { grain: 4 }, xp: 8 }),
-      option('cart', 'Save Mara’s cart', 'Keep the fee and spare boards. Ride back to camp free.',
+      option('cart', 'Save Mara’s cart', 'Get 3 crowns and 2 timber. Free cart to camp from any town.',
         'The guild takes the load. You fix the broken wheel. Mara taps the seat beside her. “Going home? That’s yours.”', { reward: { coin: 3, wood: 2 }, xp: 8 }),
-      option('case', 'Keep the sealed case', 'Take the king’s order to Safiye at the toll fort.',
+      option('case', 'Keep the sealed case', 'Take evidence to Safiye at Toll Fort.',
         'You lay the papers on the cart bed. One line in your father’s hand reads “Open the mill gate. Let the low fields take the water.”', { xp: 8 }),
     ]);
 }
@@ -285,7 +319,19 @@ const toll = {
   bond: 'Safiye walks out with her book. She stays at the fort to hear claims from the families.',
   pass: 'Safiye comes out holding a travel pass. “I’ll take my desk outside. Let them come to me.”',
 };
+// The words in a stored story are part of a verified journey. Refresh what
+// people read in the conversation and journal without rewriting the record.
 const displayed = new Map([
+  ['Every boat on the water can see the way back. The healer tucks a little salve into your bag.',
+    'Every boat on the water can see the way back. The healer tucks a little medicine into your bag.'],
+  ['The guild takes the wheels and the case. You spread the barley on the cart bed. Mara turns it by hand until it dries.',
+    'You keep four sacks of barley and leave three at the camp stall. Mara dries the grain on the cart bed. The guild takes the cart and the case.'],
+  ['The guild takes the load. You fix the broken wheel. Mara taps the seat beside her. “Going home? That’s yours.”',
+    'The guild takes the barley and the case. You mend the wheel. Mara taps the seat beside her. “Free rides back to camp from any town. You’ve earned it.”'],
+  ['You lay the papers on the cart bed. One line in your father’s hand reads “Open the mill gate. Let the low fields take the water.”',
+    'You unfold the letter on the cart bed. In your father’s hand, “Open the mill gate. Let the low fields take the water.” You keep his order as evidence. The guild takes the cart and the barley.'],
+  ['“And you got the blame. I needed the grain to stay in the keep. I thought I had the whole winter to bring you home.”',
+    '“They were at the granary with axes. I gave them your name. They went looking for you and left the grain alone. I told myself I’d bring you home before winter.”'],
   [toll.title, 'The toll gate'],
   [toll.waybill, 'Safiye slips a waybill under your cuff. “This load left the keep before the rain. Ask the driver.”'],
   [toll.petition, 'The watch captain reads the signatures. He strikes Safiye’s name off the guard list and waves her through.'],
@@ -301,7 +347,14 @@ for (const [old, label] of [
   displayed.set(old, label);
   displayed.set(register(old), register(label));
 }
-export const storyText = text => displayed.get(text) ?? text;
+const boat = 'Salves come downriver with the morning boat.';
+export function storyText(text) {
+  if (typeof text !== 'string') return text;
+  if (displayed.has(text)) return displayed.get(text);
+  // The successor’s name and the inquiry number vary between households.
+  if (text.endsWith(boat)) return text.slice(0, -boat.length) + 'Medicine comes downriver with the morning boat.';
+  return text.startsWith('Day ') ? text.replace(' · Salve #', ' · Medicine #') : text;
+}
 
 export function crown(s, c) {
   const d = s.decisions, a = load(c, 0), b = load(c, 2), sealed = s.opening === 'case';

@@ -31,12 +31,15 @@ try{
       const {bearing}=await import('/exile/frontier/valley.js');
       const {residentSpot}=await import('/exile/frontier/economy.js');
       const {control,p,w}=__exile;
-      const heading=bearing(p,residentSpot(w,npc)),blocked=[],visible=[];
+      const road=npc!=='mara',heading=bearing(p,residentSpot(w,npc)),blocked=[],visible=[];
       const box=id=>document.getElementById(id).getBoundingClientRect();
       function read(){
-        const areas=['objective','location','status','compass','quick','instrument','actions','touchButtons','stick'].map(box);
+        const areas=['objective','location','status','quick','instrument','actions','touchButtons','stick'].map(box);
+        if(!road)areas.push(box('compass'));
         for(const label of document.querySelectorAll('#pinOverlay .person'))areas.push(label.getBoundingClientRect());
-        const pin=document.querySelector(npc==='mara'?'#pinOverlay .quest':'#pinOverlay .waypoint');
+        const pin=document.querySelector(road?'#compass .roadArrow':'#pinOverlay .quest');
+        if(road&&(!pin||document.querySelector('#pinOverlay .waypoint,#compass b')))
+          throw Error('The open road needs one arrow and no projected target.');
         if(!pin)return;
         const {left,right,top,bottom}=pin.getBoundingClientRect();
         if(left<0||right>innerWidth||top<0||bottom>innerHeight||
@@ -45,7 +48,7 @@ try{
         else visible.push(Math.round(left));
       }
       read();
-      for(const offset of [.75,.62,.52,.34,.23,.14,0,-.12,-.2,-.24,-.32,-.47,-.62,-.7,-.75]){
+      for(const offset of [.75,.62,.52,.34,.23,.14,0,-.12,-.2,-.24,-.32,-.47,-.62,-.7,-.75,...(road?[2.5,-2.5]:[])]){
         control.align(heading+offset);
         await new Promise(resolve=>setTimeout(resolve,145));
         read();
@@ -56,7 +59,10 @@ try{
     console.log(engine,npc,width,height,scale,report);
     assert.match(report.goal,npc==='mara'?/Greywood Camp.*\d+ m/:/Toll Fort.*\d+ m/);
     assert.match(report.goal,npc==='mara'?/Mara/:/Safiye/,'the contact remains visible when the instruction is folded');
-    if(npc!=='mara')assert.equal(report.goal.match(/toll fort/gi)?.length,1,'name the destination once');
+    if(npc!=='mara'){
+      assert.equal(report.goal.match(/toll fort/gi)?.length,1,'name the destination once');
+      assert.equal(new Set(report.visible).size,1,'the arrow stays put while turning');
+    }
     assert.equal(report.rangeLines,1,'keep the number and metre together');
     assert.deepEqual(report.blocked,[],'no partial or covered waypoint');
     assert(report.visible.length,'the waypoint can be seen in the open valley');
@@ -69,6 +75,15 @@ try{
   await press('Keep the sealed case');
   await press('Leave');
   await page.locator('#objective').filter({hasText:'Toll Fort'}).waitFor();
+  const roadSign=page.locator('#compass .roadArrow,#compass b,#pinOverlay .waypoint');
+  assert.equal(await roadSign.count(),0,'no road marker in Greywood');
+  await page.locator('#hud [data-value=orient]').tap();
+  await page.keyboard.down('w');
+  try{
+    await page.locator('#location').filter({hasText:'Bell Ferry'}).waitFor();
+    assert.equal(await roadSign.count(),0,'no road marker while passing through Bell Ferry');
+    await page.waitForFunction(()=>__exile.p.z< -18);
+  }finally{await page.keyboard.up('w');}
   for(const size of [[375,667],[667,375],[320,568],[320,568,1.18],[568,320,1.18],[1280,756]])await check('sefa',...size);
   assert.deepEqual(errors,[]);
 }finally{await browser.close()}

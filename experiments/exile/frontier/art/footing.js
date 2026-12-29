@@ -136,7 +136,7 @@ export function restFeet(b,width,side){
   }
 }
 
-const planted=new Set(['idle','walk','run','carry','block','talk','climb','fish','work','strike','bow','parry']);
+const planted=new Set(['idle','walk','run','carry','block','talk','feed','climb','fish','work','strike','bow','parry']);
 // A shorter step on steep grades prevents the downhill leg from pulling
 // the whole pelvis down at the instant of double support.
 export function stepRate(actor,state,act){

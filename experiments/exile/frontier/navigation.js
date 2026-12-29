@@ -8,7 +8,7 @@ import { portId, settlePort, validDocket, validPorts } from './coast.js';
 import { seaChoose, seaGoal, seaRecord, validStraits } from './story/straits.js';
 import { PLACES, clamp, bearing, deltaAngle, distance, findSpace, siteAt } from './valley.js';
 import { give, gain, debit, knows, skill } from './progress.js';
-import { HZ, event, pass, fail, intent } from './mechanics.js';
+import { HZ, event, pass, fail, intent, endHorseCall } from './mechanics.js';
 
 const piers=Object.values(ISLANDS);
 // A storm gust with rigging and several rowers can exceed the hull's
@@ -50,8 +50,9 @@ export function seaActions(w,p,add){
   }
 }
 function settle(p,point){
+  endHorseCall(p,true);
   Object.assign(p,point,{aboard:null,swimming:false,sailing:false,block:false,climb:false,speed:0,
-    attack:null,work:null,ready:null,invite:null,sleepUntil:0,horseDue:0});
+    attack:null,work:null,ready:null,invite:null,sleepUntil:0});
 }
 function foot(w,p,i){
   settle(p,i.landings[Number(p.id[1])-1]);

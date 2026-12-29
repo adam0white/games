@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { Box3, Matrix4, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, Vector3 } from '../experiments/kitchen/vendor/r187/three.module.js';
 import { person, animal, setGear, prop, sizes, animate, dispose } from '../experiments/exile/frontier/art/index.js';
 import { effects } from '../experiments/exile/frontier/art/effects.js';
+import { motion } from '../experiments/exile/frontier/art/rig.js';
 import { seasons } from '../experiments/exile/frontier/art/seasons.js';
 import { fauna } from '../experiments/exile/frontier/art/fauna.js';
 import { billStrike } from '../experiments/exile/frontier/art/river.js';
@@ -807,6 +808,30 @@ test('Exile draught rig follows the grade, turns by axle travel and leaves the c
   assert.ok(foot.distanceTo(cart.userData.hoofprint.position)<1e-5);
   assert.ok(Math.abs(foot.y-cart.position.y-2.85*Math.sin(grade))<1e-5);
   dispose(cart);
+});
+
+test('The wagon driver speaks while the wheels and the solo world stay still',()=>{
+  const cart=prop('cart',{seed:'auger',freight:true});
+  try{
+    const driver=motion(cart).driver;
+    assert.equal(driver,cart.getObjectByName('Exile · drover'));
+    const jaw=driver.getObjectByName('jaw'),wheels=cart.getObjectByName('cart · front wheels');
+    const road={time:18,dt:1/24,travel:27.5,grade:.04,speed:1.76};
+    update(cart,road);
+    const start=wheels.rotation.x,angles=[];
+    for(let i=0;i<72;i++){
+      const time=i/24;
+      update(cart,{...road,dialogue:true,voiceTime:time,
+        utterance:{time,start:0,line:'I can take 1 wool to Lambing Hill. You’ll get 12 crowns on delivery.'}});
+      if(motion(driver).voice?.active)angles.push(jaw.rotation.x);
+      assert.equal(wheels.rotation.x,start);
+    }
+    assert.ok(angles.length>20,'a single blink does not make a line of dialogue');
+    assert.ok(Math.max(...angles)-Math.min(...angles)>.042,'jaw opens and closes');
+    update(cart,{...road,travel:28,time:18.3});
+    assert.ok(!motion(driver).voice?.active);
+    assert.notEqual(wheels.rotation.x,start);
+  }finally{dispose(cart);}
 });
 
 test('Exile rising from the ground keeps a stowed blade above the floor',()=>{

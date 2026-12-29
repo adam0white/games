@@ -333,6 +333,18 @@ const line = (text, answer) => Array.isArray(text) ? text[answer] : text;
 export const visitFor = (s, id) => s.generation !== 1 ? successor(s, id) :
   id === 'mara' && Object.hasOwn(keepsakes, s.opening) ? keepsakes[s.opening] : visits[id];
 
+// Both visits have the same title. Match the saved second reply before
+// attaching its memory, even if the friendship has since changed.
+export function visitMemory(s, entry) {
+  const answer = s.ties[entry.npc]?.answer;
+  if (entry.generation !== s.generation || answer === undefined) return '';
+  const v = visitFor(s, entry.npc);
+  if (entry.title !== v.title || entry.text !== v.options[answer][1]) return '';
+  // “Keep it a friendship” records the memory itself as a later reply.
+  const memory = line(v.memory, answer);
+  return s.history.some(row => row.generation === entry.generation && row.npc === entry.npc && row.text === memory) ? '' : memory;
+}
+
 function eligible(s, p) {
   return Number.isSafeInteger(s.age) && s.age >= 18 && p.age >= 18 && !kin(s, p.id)
     && !s.partner && (!s.court || s.court === p.id) && visitFor(s, p.id)?.proposal;

@@ -1,0 +1,43 @@
+button.goodsPick{
+  display:flex;align-items:center;justify-content:flex-start;gap:.4rem;
+  font-size:1rem;font-weight:500;line-height:1.2;min-width:0;min-height:46px;
+  padding:.45rem .62rem;background:#0a161e;text-align:left;font-variant-numeric:tabular-nums
+}
+button.goodsPick>svg:first-child,.goodsDialog button>.itemIcon{width:1.5rem;height:1.5rem;flex:none;margin:0}
+button.goodsPick>svg:last-child{margin-left:auto;transform:rotate(90deg);color:#ffd794}
+.goodsPick span{overflow-wrap:anywhere}
+.tradeForm button.goodsPick{width:100%}
+dialog.goodsDialog{
+  box-sizing:border-box;color:var(--ivory);background:#0e232d;
+  border:1px solid #abaf91;border-radius:10px;padding:0;
+  margin:auto;width:min(29rem,calc(100vw - 1.25rem));max-width:none;
+  max-height:calc(100% - 1.4rem);overscroll-behavior:contain;
+  box-shadow:0 8px 36px #00131ea6;overflow:auto
+}
+.goodsDialog::backdrop{background:#02111baa}
+.goodsDialog>header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:.34rem .68rem .29rem .95rem;position:sticky;top:0;z-index:1;
+  border-bottom:1px solid #55706f;background:#102733
+}
+.goodsDialog>header h2{font:normal 1.44rem/1.22 var(--display);color:var(--gold);margin:0}
+.goodsDialog>header button{background:transparent;border-color:transparent;width:44px;height:44px}
+.goodsDialog>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.32rem;padding:.68rem}
+.goodsDialog>div button{
+  display:flex;min-width:0;min-height:46px;justify-content:flex-start;text-align:left;
+  font-weight:500;font-size:1rem;line-height:1.15;gap:.55rem;padding:.5rem .64rem;
+  border-color:#65818450;scroll-margin-block-start:4rem
+}
+.goodsDialog>div button[aria-pressed=true]{border-color:#f0cb80;color:#ffe4ad;background:#314a4d}
+.goodsDialog button:focus-visible{outline-offset:-3px}
+@media(max-height:510px) and (min-width:540px){
+  dialog.goodsDialog{width:min(50rem,calc(100vw - 1.4rem))}
+  .goodsDialog>div{grid-template-columns:repeat(auto-fit,minmax(9.8rem,1fr))}
+}
+@media(max-width:420px),(max-height:510px){
+  .goodsDialog>div{gap:.27rem;padding:.44rem}
+  .goodsDialog>div button{font-size:.97rem;gap:.42rem;padding:.41rem .46rem}
+}
+@media(max-width:360px){
+  button.goodsPick{padding-inline:.45rem;gap:.32rem}
+}

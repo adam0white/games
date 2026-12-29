@@ -64,7 +64,8 @@ export function project(w,id){
 }
 // Movement must obey the same visibility rules as the full snapshot.
 // The socket layer makes sparse changes relative to its previous rows.
-const motionKeys=['x','z','yaw','speed','health','stamina','block','swimming','sailing','climb','aboard','mounted','horse','motion','since','until','attack','counterUntil','hitAt','sheared','contactPhase','wetness','paired','returning','brand'];
+// Append private guard timing last so older readers stop at the same bit.
+const motionKeys=['x','z','yaw','speed','health','stamina','block','swimming','sailing','climb','aboard','mounted','horse','motion','since','until','attack','counterUntil','hitAt','sheared','contactPhase','wetness','paired','returning','brand','guardSince'];
 const indexKeys=Object.fromEntries(motionKeys.map((k,i)=>[k,i]));
 const rounded=n=>Math.round(n*1000)/1000;
 const publicMotion=new Set(viewFields);

@@ -185,6 +185,15 @@ async function interruptedRead(){
   await click(page,'exit');await button(page,'continue').waitFor();
   const before=await storage(page);
   assert(before.primary>before.backup&&before.backup!==null);
+  // Simulate a stale script cache on Continue. The old ready reply is
+  // enough to identify this worker. No household may be opened with it.
+  await context.route('**/exile/hf/solo.js',route=>route.fulfill({
+    contentType:'application/javascript',
+    body:"onmessage=({data})=>postMessage(data.type==='ready'?{id:data.id,ready:true}:{id:data.id,error:'Stale worker received '+data.type});",
+  }),{times:1});
+  await click(page,'continue');await notice(page,'Reload Exile');
+  assert.equal(await page.evaluate(()=>__exile.playing),false);
+  assert.deepEqual(await storage(page),before);
   let persistent=true;
   await context.route('**/exile/hf/solo.js',async route=>{
     const response=await route.fetch();
@@ -310,7 +319,6 @@ try{
   // even if the player cancels just before the client sees "prepared".
   await delayReply(b,'open');
   await b.setInputFiles('#householdFile',{name:'original.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(file))});
-  b.once('dialog',d=>d.accept());
   await click(b,'adopt','1');
   await b.waitForFunction(()=>typeof window.finishReply==='function');
   assert.equal(await cancel.innerText(),'Cancel import');
@@ -324,9 +332,8 @@ try{
   file.sum=fnv1a(file.body+'\n'+file.steps).toString(16);
   const before=await storage(b);
   await b.setInputFiles('#householdFile',{name:'edited.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(file))});
-  b.once('dialog',d=>d.accept());
   await click(b,'adopt','1');
-  await notice(b,'replay differs');
+  await notice(b,'crowns or goods differ from the replay');
   assert.deepEqual(await storage(b),before);
   await context.close();
 

@@ -1,5 +1,14 @@
 # Exile · The Medieval Hunt
 
+## Alder Valley 2.1.0 · 2026-12-29
+
+- [Mara’s errand](README.md#tutorial) introduces six shortcuts one at a time. Walk to the fire, call your horse and ride to Oda. Buy four or five sacks. Watch what changes at the end of the shift. Ride home or choose **Deliver now**. Replay any chapter without touching a save.
+- Read a reply’s commitment before you choose. Check stock and costs before accepting work. Craft shows what you have and what you’ll make. Completing work reopens the menu you used.
+- Your [price notes](TRADE.md) start blank. **Pack → Prices paid** remembers the cost of purchases. **Catch wagon** runs alongside the driver. Read the terms and choose whether to send one item.
+- Q and Shift+Q select nearby actions. E carries one out. The road arrow disappears on arrival. A returning horse can find a way around a corner. You can greet the dog.
+- Practise Guard and Strike at your pace, then at full speed. See the [damage and reward checks](FEEL.md#reading-a-fight) for falls, the Pack receipt and attacks outside the camera.
+- A damaged export can recover its history from verified actions. Review repairs before replacing a household. Keep a copy of your original export.
+
 ## Alder Valley 2.0.1 · 2026-12-28
 
 - **Follow road** and **Buy & mark** steer through bends while the traveller holds forward. R or **Face** resumes guidance. **Direct** sets a bearing. A mounted traveller following a road stops before a deep crossing.
@@ -50,7 +59,7 @@ The main page opens in Greywood Camp. Mara hauled a cart, seven sacks of seed an
 
 Adam chose River light on 2026-12-27 after the three lighting passes. North wind and Copper sky remain in Options. Third person is the default. Press C to cycle views, M to survey the valley, N for the journal and E to interact. Q cycles nearby actions. Drag to look, use the wheel to zoom and press Y for mouse look. On touch screens, use the left stick, drag on the open right side and tap the current action. The Field guide has the full controls.
 
-Hearth and Long winter both remove fighting. In Hearth you can recover by the fire. In Long winter you need to carry food and watch the temperature. The road and Iron oath add hostile encounters. Duels require both players to accept and either can withdraw. All current party members have to agree to a timed challenge or to sleep until morning.
+Hearth and Long winter both remove fighting. In Hearth you can recover by the fire. In Long winter you need to carry food and watch the temperature. The road and Iron oath add hostile encounters. Duels require both players to accept and either can withdraw. Sleep is optional for players. Everyone online must agree to skip to morning or start a timed challenge.
 
 Adam chose **Broken bridge** for the Pocket Picnic card on 2026-12-27. The blue rider turns toward the mill. The [alternate capture](../all/recipes.mjs) keeps River ride available. He chose **Tree** as the first view of skills and inventions so players can see the prerequisites and the full cost.
 
@@ -70,7 +79,7 @@ The cast has independent work, pressure, refusal and recovery. In a shortage a r
 
 A season lasts four game days. Tides, floods, cold, hunger, fire, crops, boar raids, jay caches and the wagon all advance while the world is active. The storm can stop the wagon at the ford. A crew can rig a rope or get its goods back. Three timed challenges cover a flood rescue, a mounted relay and a fight for the cart. Block a thrown torch while carrying a shield, or repair the damage with timber. Captains signal a second swing. Parrying the first stops the second.
 
-Use H to whistle and G to mount nearby. The horse approaches on foot. Follow road highlights a surveyed route on the map, with a warning for high water. Direct points at the destination. R faces the marker and resumes a marked road. Cinder Deep, Eastwatch and the survey at Needle Gate each give a household one orb. A fitting changes the physical piece. Selling it passes its benefit, wear, origin and four most recent bills of sale to another player.
+Use H to whistle and G to mount nearby. The horse approaches on foot. Set route highlights a surveyed route on the map, with a warning for high water. Direct points at the destination. R faces the marker and resumes a marked road. Cinder Deep, Eastwatch and the survey at Needle Gate each give a household one orb. A fitting changes the physical piece. Selling it passes its benefit, wear, origin and four most recent bills of sale to another player.
 
 The new exterior, interiors, ships, characters, animals and motion live in `frontier/`. The original Unity campaign appears only in [Notes → Experiments](../party/notes/index.html) at `convoy.html`. Its assets, controls and records are separate. The purchase total for this rebuild is $0.
 
@@ -121,6 +130,9 @@ agreements in their own journal.
 ### Skills, inventions and the mill
 
 Open **Skills** for personal talents or **Inventions** for work everyone shares.
+Level 22 grants the last of 21 points. A returning traveller above that
+level keeps all XP and skills. The level display stops at 22. The prompts
+stop when you spend the last point.
 Both pages remember Tree or List. Select a destination on the tree to see the
 remaining prerequisites, next cost and total. **Track supplies** points to an
 unharvested source, a woolly sheep or a stall with stock. When a companion

@@ -58,34 +58,50 @@ export function installGoods(){
 export const itemIcon=k=>'<svg width="24" height="24" class="itemIcon" aria-hidden="true" viewBox="0 0 32 32"><use href="#item-'+k+'"/></svg>';
 
 const names=new Map(Object.entries(GOODS).map(([k,v])=>[v.name.toLowerCase(),k]));
-names.set('crown','coin');names.set('arrow','arrow');
-// Match visible text only. Leave option labels, inputs, action values, and quoted
-// dialogue intact. Barley Mill is a place, even in a sentence about grain.
-const words=new RegExp('\\b('+[...names.keys()].join('|')+')(?! (?:Mill|kiln|oath|Bridge)\\b)\\b','gi');
+// Names without the catalogue's plural or with an ordinary count suffix.
+for(const [word,key] of Object.entries({
+  crown:'coin',arrow:'arrow',flatbreads:'bread',ropes:'rope','fish stews':'meal',
+}))names.set(word,key);
+const words=new RegExp('\\b('+[...names.keys()].join('|')+')\\b','gi');
+function good(text,m){
+  const key=names.get(m[1].toLowerCase());
+  const before=text.slice(0,m.index),after=text.slice(m.index+m[0].length);
+  // A place, title, difficulty or control isn't a unit of stock.
+  if(key==='coin'&&m[1].toLowerCase()==='crown'&&(/\b(?:a|the) $/i.test(before)||/^ Arch\b/i.test(after)))return;
+  if(key==='grain'&&/^ Mill\b/i.test(after))return;
+  if(key==='stone'&&/^ (?:kiln|bridge)\b/i.test(after))return;
+  if(key==='iron'&&/^ oath\b/i.test(after))return;
+  if(key==='arrow'&&(/\b(?:blue|red|or|use the) $/i.test(before)||/^ keys?\b/i.test(after)))return;
+  return key;
+}
+
+// Decorate each changed surface once. Text nodes keep words and punctuation
+// intact. Repainting a nested surface never duplicates an existing icon.
+const skip='svg,script,style,select,textarea,input,.itemLabel,.errandGood,.srShelf,[aria-hidden="true"],[data-plain]';
 export function illustrate(host){
   if(!host?.ownerDocument)return;
   const doc=host.ownerDocument;
   const iter=doc.createTreeWalker(host,NodeFilter.SHOW_TEXT);
   const changes=[];
   for(let n=iter.nextNode();n;n=iter.nextNode()){
-    if(!n.data.match(words)||n.parentElement.closest('svg,select,textarea,input,.speech,[data-plain]'))continue;
+    if(!n.data.match(words)||n.parentElement.closest(skip))continue;
     changes.push(n);
   }
   for(const n of changes){
     const frag=doc.createDocumentFragment();
     let offset=0;
     for(const m of n.data.matchAll(words)){
-      // The royal title and Crown Arch are not currency.
-      if(m[1].toLowerCase()==='crown'&&(/\b(?:a|the) $/i.test(n.data.slice(0,m.index))||
-        /^ Arch\b/i.test(n.data.slice(m.index+m[0].length))))continue;
+      const key=good(n.data,m);
+      if(!key)continue;
       frag.append(n.data.slice(offset,m.index));
       const e=doc.createElement('span');
       e.className='itemLabel';
-      e.innerHTML=itemIcon(names.get(m[1].toLowerCase()));
+      e.innerHTML=itemIcon(key);
       e.append(m[1]);
       frag.append(e);
       offset=m.index+m[0].length;
     }
+    if(!offset)continue;
     frag.append(n.data.slice(offset));
     n.replaceWith(frag);
   }

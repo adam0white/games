@@ -7,7 +7,7 @@ import { recordChange } from './annals.js';
 import { makeInvitation } from './story/invitations.js';
 import { protectTime, clockAt } from './workdays.js';
 import { provision } from './provisions.js';
-import { regrowAt } from './fieldwork.js';
+import { clearWalk, regrowAt } from './fieldwork.js';
 import { odaLamb } from './combat.js';
 import { saddleDistance } from './horse-path.js';
 import { appeal } from './errands.js';
@@ -15,13 +15,13 @@ import { jayPrompt, orchardReport } from './nature-jays.js';
 import { atSea } from './tidewater.js';
 import { seaActions } from './navigation.js';
 import { nearStation, hallActions, nearbyDoors } from './vaults.js';
-import { hallAt, PLACES, WORKERS, BUILDINGS, bearing, blocked, distance, findSpace, geography, homeFor, inFootprint, roll, siteAt, clamp } from './valley.js';
+import { hallAt, PLACES, WORKERS, BUILDINGS, BARLEY_FIELD, bearing, blocked, distance, findSpace, geography, homeFor, inFootprint, innDoor, roll, siteAt, clamp } from './valley.js';
 import { decide, entries, settlement } from './story/treaty.js';
 import { chargeNear, trailActions } from './sounder.js';
 import { CAST, cast, benefits, findClue } from './story/index.js';
-import { GOODS, WORKS, TECH, buildQuote, craft, debit, funds, formatGoods, gain, give, hand, knows, skill, wear, equipped } from './progress.js';
-import { HZ, busy, players, pass, fail, event, perform, rise, nightRun } from './mechanics.js';
-import { caravanAt, freightQuote, TRADE_SITES, encounter, residentSpot, requestHelp } from './economy.js';
+import { GOODS, WORKS, TECH, buildQuote, craft, debit, funds, formatGoods, gain, give, hand, knows, skill, wear, equipped, recipeQuote } from './progress.js';
+import { HZ, busy, players, pass, fail, event, perform, rise, nightRun, endHorseCall } from './mechanics.js';
+import { canSpare, caravanAt, freightQuote, TRADE_SITES, encounter, residentSpot, requestHelp } from './economy.js';
 import { surveyActions } from './survey.js';
 import { trialGoal } from './challenges.js';
 
@@ -79,14 +79,15 @@ export function storyChoice(w,p,{npc,choice}){
   if(result.ending)p.stats.charters++;
   return result;
 }
-export function askResident(w,p,{npc,method,visit}){
+export function askResident(w,p,{npc,method,visit,units}){
   if(unavailable(w,npc))return fail('They’re resting. Try again later.');
   if(!nearby(w,p,npc)||!Object.hasOwn(w.residents,npc))return fail('Move closer to the speaker.');
   if((visit!==undefined||method==='pass')&&(!Number.isSafeInteger(visit)||appeal(w,p,npc)?.at!==visit))
     return fail('That request has ended.');
-  const result=requestHelp(w,p,npc,method);
+  const result=requestHelp(w,p,npc,method,units);
   if(result.error)return fail(result.error);
-  event(w,'talk',p,'',p.id);return pass(result.message);
+  event(w,'talk',p,'',p.id);
+  return pass(result.message,{receipt:true,...result});
 }
 export function collectable(w,p,key){
   const n=Number.isSafeInteger(key)&&geography(w.seed).nodes[key];
@@ -139,6 +140,29 @@ export function workStep(w,p){
   if(n.kind==='fish'){
     event(w,'miss',n,'The trout slipped away. Cast again.',p.id);p.work=null;
   }else harvest(w,p,n);
+}
+// The horse takes a real measure. Keep cargo out of this gesture even
+// when a quote was opened before the traveller accepted a delivery.
+export function canFeedHorse(w,p){
+  return p.bag.grain>0&&canSpare(p,'grain',1)&&p.health>0&&!p.mounted&&!p.swimming&&!p.sailing&&
+    !p.aboard&&!p.horseDue&&!p.block&&!busy(w,p)&&!hallAt(p.x)&&!atSea(p.x)&&
+    !!p.horse&&distance(p,p.horse)<=saddleDistance&&clearWalk(w,p,p.horse);
+}
+export function feedHorse(w,p,grain){
+  if(!canFeedHorse(w,p)||grain!==p.bag.grain)return fail('Stand by your horse with a spare barley.');
+  p.bag.grain--;
+  perform(w,p,'feed',3.25);
+  event(w,'eat',p.horse,'',p.id);
+  return pass('Your horse takes the barley.');
+}
+// The pack shortcut can only spend spare supplies. Requote it on the host
+// because a player can accept a job while a previously drawn button is open.
+export function warmMeal(w,p){
+  if(p.health<=0||p.warmth>=34||p.swimming||p.recovering)return null;
+  if(p.bag.meal&&canSpare(p,'meal',1))return {action:{kind:'use',key:'meal',warmMeal:true}};
+  const r=recipeQuote(w,p,'meal');
+  if(r.lock||!Object.entries(r.cost).every(([k,n])=>canSpare(p,k,n)))return null;
+  return {action:{kind:'craft',id:'meal',warmMeal:true},cost:r.cost,amount:r.yield.meal};
 }
 export function use(w,p,item){
   const effect=provision(p,item);
@@ -249,8 +273,28 @@ export function findCache(w,p,id){
   give(p.bag,loot);event(w,'idea',p,formatGoods(loot),p.id);return pass(findClue(id));
 }
 export const recoverySeconds=(w,p)=>Math.max(0,Math.ceil((p.hitAt+3*HZ-w.tick)/HZ));
+const threatened=(w,p)=>p.duel||chargeNear(w,p)||w.enemies.some(e=>e.health>0&&distance(p,e)<14&&!unavailable(w,e.id));
 export function danger(w,p){
-  return p.duel||chargeNear(w,p)||w.enemies.some(e=>e.health>0&&distance(p,e)<14&&!unavailable(w,e.id))||recoverySeconds(w,p)>0;
+  return threatened(w,p)||recoverySeconds(w,p)>0;
+}
+// Cold damage can renew the injury timer every second. Let a traveller
+// sit down after a hit, but leave the sleep and travel checks intact.
+export function warmSeat(w,p){
+  if(w.trial||p.health<=0||p.mounted||p.swimming||p.aboard||p.block||p.attack||p.work||busy(w,p))return null;
+  const door=innDoor(p);
+  return door&&!threatened(w,p)?door:null;
+}
+export function warm(w,p,id){
+  const seat=warmSeat(w,p);
+  // Projected movement rounds to millimetres. Check wall clearance against
+  // the original position only, so the rounded view can still offer a seat.
+  if(!seat||seat.site!==id||blocked(w,p.x,p.z,.34))
+    return fail('Stand at the inn door on foot, clear of danger.');
+  if(p.motion==='warm')return fail('Already warming up.');
+  // Face out so the seated traveller's legs clear the wall.
+  p.speed=0;p.yaw=Math.atan2(seat.s,-seat.c);
+  perform(w,p,'warm',0);
+  return pass('Move to stand up.');
 }
 export function travelCost(w,p,to){
   if(!knownSites.has(to)||!siteAt(p)||siteAt(p)===to||!p.visited.includes(to))return null;
@@ -265,7 +309,8 @@ export function journey(w,p,id){
   const to=PLACES[id],target=findSpace(w,to.x-3,to.z+3,.68);
   if(w.enemies.some(e=>e.health>0&&distance(target,e)<12&&!unavailable(w,e.id)))return fail('The road is unsafe just now.');
   debit(p.bag,cost);w.market.camp.coin+=cost.coin;
-  Object.assign(p,target);p.yaw=bearing(p,to);p.speed=0;p.horse={x:target.x-1,z:target.z+1};p.horseDue=0;
+  endHorseCall(p,true);
+  Object.assign(p,target);p.yaw=bearing(p,to);p.speed=0;p.horse={x:target.x-1,z:target.z+1};
   event(w,'travel',p,'Arrived · '+to.name,p.id);return pass();
 }
 // The next shepherd's first conversation concerns a different flock.
@@ -299,6 +344,11 @@ export function interactions(w,p){
     return list.sort((a,b)=>a.rank-b.rank);
   }
   if(!p.mounted&&!p.duel&&!w.trial)nearbyDoors(w,p,add);
+  const seat=warmSeat(w,p);
+  if(seat){
+    if(p.motion!=='warm')add({kind:'warm',id:seat.site,label:'Warm up at the inn'},seat,8);
+    add({kind:'page',page:'camp',id:'inn',label:'Rest at the inn'},seat,6);
+  }
   surveyActions(w,p,add);trailActions(w,p,add);
   for(const c of w.carriers){
     if(gone(w,'carrier-'+c.trade))continue;
@@ -318,7 +368,8 @@ export function interactions(w,p){
   const small=jayPrompt(w,p);
   if(small)add({kind:'orchard',id:small.id,label:small.label},small,9);
   const offer=freightQuote(w,p);
-  if(offer)add({kind:'freight',...offer},caravanAt(w),1);
+  if(offer)add({kind:'page',page:'freight',id:offer.id,
+    label:offer.method==='rig'?'Stranded wagon':'Wagon · '+GOODS[offer.key].name},caravanAt(w),1);
   const trial=trialGoal(w,p);
   if(trial?.action&&distance(p,PLACES[trial.site])<5.5)add({kind:'aid',action:trial.action,label:trial.label},PLACES[trial.site],17);
   const site=siteAt(p);
@@ -355,8 +406,14 @@ export function interactions(w,p){
       const leaves=halt?.now&&halt.site===site?' · wagon leaves at '+clockAt(w,halt.until):'';
       add({kind:'page',page:'market',label:'Trade at '+PLACES[site].name+leaves},PLACES[site],-5);
     }
-    if(site==='camp'&&farmState(w)?.action&&distance(p,{x:-28,z:35})<5)add({kind:'farm',id:farmState(w).action,label:farmState(w).label},{x:-28,z:35},1);
-    if(site==='camp')add({kind:'page',page:'camp',label:'Manage camp'},PLACES.camp,-3);
+    if(site==='camp'){
+      const field=farmState(w);
+      const close=field&&distance(p,BARLEY_FIELD)<5;
+      if(close||list.some(a=>a.kind==='wild'&&a.id==='sow0'&&a.action==='hang')){
+        add({kind:'page',page:'camp',id:'field',label:'Inspect barley field'},BARLEY_FIELD,1);
+        if(close&&field.action)add({kind:'farm',id:field.action,label:field.label},BARLEY_FIELD,1);
+      }else add({kind:'page',page:'camp',label:'Manage camp'},PLACES.camp,-3);
+    }
   }
   if(!p.mounted){
     for(const n of geography(w.seed).near(p.x,p.z,4.5)){
@@ -367,6 +424,7 @@ export function interactions(w,p){
       add({kind:'shear',id:a.id,label:name?'Shear lamb · '+name:'Shear sheep'},a,2);
     }
     if(distance(p,p.horse)<=saddleDistance)add({kind:'mount',label:'Mount horse'},p.horse,-.8);
-  }else add({kind:'mount',label:'Dismount'},p,-8);
+  }else if(innDoor(p))add({kind:'mount',label:'Dismount at the inn'},p,8);
+  else add({kind:'mount',label:'Dismount'},p,-8);
   return list.sort((a,b)=>a.rank-b.rank);
 }

@@ -22,14 +22,23 @@ const patrol=[
 function campDog() {
   let x=patrol[0][0],z=patrol[0][1],yaw=-1.48,target=0,speed=0,wait=patrol[0][3];
   let visitor='',welcome=0,next=2.2;
-  return (w,p,show,t,dt,sparse,reduced,shadow)=>{
-    if(sq(p,x,z)>(sparse?21:32)**2)return;
+  let stay=0,reply=null;
+  const dog={
+    point:null,
+    linger(){stay=7;},
+    greet(gate){reply??={gate,time:0};}
+  };
+  return (w,p,show,t,dt,sparse,reduced,shadow,opts)=>{
+    const away=sq(p,x,z);
+    if(away>5.5**2||p.mounted||p.speed>3||p.health<=0||opts.intro||opts.practice){reply=null;stay=0;}
+    if(away>(sparse?21:32)**2)return;
     // Watch the nearest intruder. Stay on the edge of the camp during a raid.
     let alert=null,dist=11**2;
     for(const e of w.enemies)if(e.health>0&&sq(e,x,z)<dist){alert=e;dist=sq(e,x,z);}
-    next-=dt;
+    if(alert){reply=null;stay=0;}
+    stay-=dt;next-=dt;
     welcome-=dt;
-    if(!alert&&next<=0&&!reduced) {
+    if(!alert&&next<=0&&!reduced&&!reply&&stay<=0) {
       let closest=null,d2=5.8**2;
       for(const id in w.players) {
         const q=w.players[id];
@@ -39,24 +48,40 @@ function campDog() {
       if(closest){visitor=closest;welcome=4.8;next=19;}
     }
     const q=w.players[visitor];
-    const greet=welcome>0&&q?.online&&q.health>0&&!q.mounted&&q.speed<3&&sq(q,x,z)<48;
+    const greet=!reply&&welcome>0&&q?.online&&q.health>0&&!q.mounted&&q.speed<3&&sq(q,x,z)<48;
     let [gx,gz,action]=patrol[target];
     if(alert||reduced) {
       action=alert?'bark':'sit';
       gx=x;gz=z;speed=0;
       const watch=alert||p;
       yaw=turn(yaw,Math.atan2(watch.x-x,watch.z-z),dt*6);
+    } else if(reply) {
+      // Walk to the near side of the traveller, clear of their boots and
+      // shield. In first person stay where the player is looking.
+      if(reply.x==null){
+        const a=opts.yaw??p.yaw,c=Math.cos(a),s=Math.sin(a);
+        const side=(x-p.x)*c+(z-p.z)*s<0?-1.23:1.23;
+        reply.x=clamp(p.x+c*side+s*.86,-37.86,-30.5);
+        reply.z=clamp(p.z+s*side-c*.86,25.11,27.3);
+        if(sq(p,reply.x,reply.z)<1.2**2)reply.x=p.x+(p.x< -34?1.32:-1.32);
+        if(opts.mode==='eyes'){reply.x=x;reply.z=z;}
+      }
+      gx=reply.x;gz=reply.z;
     } else if(greet) {
       gx=clamp(q.x,-37.86,-30.5);gz=clamp(q.z,25.11,27.3);
       action=welcome>1.3?'idle':'sit';
+    } else if(stay>0){
+      gx=x;gz=z;action='sit';
     }
     const dx=gx-x,dz=gz-z,d=Math.hypot(dx,dz);
     const goal=greet?1.51:.055;
-    if(d>goal&&!alert&&!reduced){
+    // The last step can leave a fraction of a millimetre beyond the
+    // stopping radius. Settle the paws instead of walking in place.
+    if(d>goal+.0001&&!alert&&!reduced){
       const heading=Math.atan2(dx,dz);
       yaw=turn(yaw,heading,dt*8.5);
       const aligned=Math.max(0,Math.cos(yaw-heading));
-      const wanted=Math.min(greet?3.85:1.79,(d-goal)*4+.32)*aligned;
+      const wanted=Math.min(greet||reply?3.85:1.79,(d-goal)*4+.32)*aligned;
       speed+=clamp(wanted-speed,-7*dt,5*dt);
       const step=Math.min(d-goal,speed*dt);
       x+=dx*step/d;z+=dz*step/d;
@@ -64,7 +89,14 @@ function campDog() {
     }else{
       speed=0;
       if(greet&&!alert)yaw=turn(yaw,Math.atan2(q.x-x,q.z-z),dt*5.8);
-      if(!greet&&!alert&&!reduced){
+      if(reply||stay>0&&!greet){
+        yaw=turn(yaw,Math.atan2(p.x-x,p.z-z),dt*7);
+        if(reply){
+          reply.time+=dt;
+          action=!reduced&&reply.time<.92?'bow':reply.gate?'gate':'listen';
+          if(reply.time>3.5){reply=null;stay=2;}
+        }
+      }else if(!greet&&!alert&&!reduced){
         wait-=dt;
         if(action==='sit'&&sq(p,x,z)<7**2)yaw=turn(yaw,Math.atan2(p.x-x,p.z-z),dt*2);
         if(wait<=0){target=(target+1)%patrol.length;wait=patrol[target][3];}
@@ -72,6 +104,8 @@ function campDog() {
     }
     const obj=show('dog',0,x,ground(x,z,w.seed),z,yaw,0,0,action,t,speed);
     shadow?.add(obj,1.07,1.88);
+    dog.point=obj.position;
+    if(!alert&&!opts.intro&&!opts.practice)return dog;
   };
 }
 
@@ -226,7 +260,8 @@ export function fauna(scene,seed) {
   const pool={dog:[],fish:[],heron:[],bird:[]},active=[];
   const r=random(seed+'-fauna'),perch=perches(seed);
   const cue=billStrike(scene);
-  const visitors=[campDog(),fishingBird(perch.places,0,0),fishingBird(perch.places,3,1,cue),gulls(seed,r),spawningRun(seed,r)];
+  const terrier=campDog(),visitors=[fishingBird(perch.places,0,0),fishingBird(perch.places,3,1,cue),gulls(seed,r),spawningRun(seed,r)];
+  let dog;
   const state={time:0,action:'',speed:0,phase:undefined,dt:0};
   function show(kind,index,x,y,z,yaw,pitch,roll,action,time,speed=0,phase){
     let obj=pool[kind][index];
@@ -250,9 +285,11 @@ export function fauna(scene,seed) {
     active.length=0;
     cue.time=-1;
     perch.update(waterLevel(w));
+    dog=terrier(w,p,show,time,delta,sparse,reduced,opts.shadows,opts);
     for(const visit of visitors)visit(w,p,show,time,delta,sparse,reduced,opts.shadows);
   }
-  return {update,dispose(){
+  return {update,get dog(){return dog;},dispose(){
+    dog=null;
     active.length=0;cue.time=-1;
     for(const list of Object.values(pool)){
       for(const obj of list)if(obj)dispose(obj);

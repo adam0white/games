@@ -1,5 +1,5 @@
-// Indicative resale prices. A purchase at the source is the only commitment.
-// Rank a short list of actual loads without moving the player or holding stock.
+// Opening a stall copies its posted prices. A bid is the full price for
+// the next n units, capped by the money in the till at that visit.
 import { goods } from './progress.js';
 import { TRADE_SITES, LOAD_LIMIT, quote, lotQuote } from './economy.js';
 import { itinerary } from './roadbook.js';
@@ -7,7 +7,7 @@ import { siteAt } from './valley.js';
 import { gone } from './absence.js';
 import { marker } from './wayfarers.js';
 
-// The trade map and load offers must count the same competing shipments.
+// Count actual competing shipments for the economic simulation report.
 export function incomingGoods(w,to,key){
   let count=0;
   for(const c of w.carriers){
@@ -16,19 +16,37 @@ export function incomingGoods(w,to,key){
   return count;
 }
 
-export function priceBook(w,p,key){
+function boardPrice(w,p,site,key){
+  const {buy,sell,stock,coin}=quote(w,p,site,key);
+  const bids=[];
+  let total=0;
+  for(let i=0;i<LOAD_LIMIT;i++){
+    total+=i?quote(w,p,site,key,i).sell:sell;
+    if(total>coin)break;
+    bids.push(total);
+  }
+  return {site,day:w.day,buy:stock?buy:0,sell:bids[0]||0,stock,bids};
+}
+
+export function localPrice(w,p,key){
+  const site=siteAt(p);
+  return TRADE_SITES.includes(site)&&goods.includes(key)?boardPrice(w,p,site,key):null;
+}
+
+export function priceBook(w,p,key,seenPrices){
   if(!goods.includes(key))return [];
   const here=siteAt(p);
   return TRADE_SITES.map(site=>{
-    const rates=quote(w,p,site,key);
-    return {site,here:site===here,...rates,
-      open:rates.stock>0,bidding:rates.coin>=rates.sell};
-  }).sort((a,b)=>Number(b.here)-Number(a.here)||Number(b.bidding)-Number(a.bidding)||b.sell-a.sell||a.buy-b.buy);
+    const rates=site===here?boardPrice(w,p,site,key):seenPrices?.get(key)?.get(site);
+    if(!rates)return {site,unknown:true};
+    return {site,here:site===here,...rates,open:rates.buy>0,bidding:rates.sell>0};
+  }).sort((a,b)=>Number(!!b.here)-Number(!!a.here)||Number(!!a.unknown)-Number(!!b.unknown)||
+    (b.sell||0)-(a.sell||0)||(a.buy||0)-(b.buy||0));
 }
 
 // Each unit lowers the buyer's next bid and increases the next asking price.
 // Stop at the first unit without a positive spread or a funded buyer.
-export function merchantRoutes(w,p,only='',limit=3){
+function rankLoads(w,p,only,limit,read){
   const site=siteAt(p);
   if(!TRADE_SITES.includes(site))return [];
   const stall=w.market[site];
@@ -45,17 +63,18 @@ export function merchantRoutes(w,p,only='',limit=3){
     if(!asks.length)continue;
     for(const to of TRADE_SITES){
       if(to===site)continue;
+      const record=read(to,key);
+      if(!record)continue;
       let revenue=0,amount=0;
       for(const ask of asks){
-        const price=quote(w,p,to,key,amount).sell;
-        if(price<=ask||revenue+price>w.market[to].coin)break;
-        revenue+=price;amount++;
+        const total=record.bids[amount];
+        if(!total||total-revenue<=ask)break;
+        revenue=total;amount++;
       }
       if(!amount)continue;
       const bill=lotQuote(w,p,site,key,'buy',amount);
       if(!bill)continue;
-      const incoming=incomingGoods(w,to,key);
-      routes.push({bill,to,revenue,profit:revenue-bill.price,incoming});
+      routes.push({bill,to,revenue,profit:revenue-bill.price,day:record.day});
     }
   }
   const picks=[];
@@ -69,4 +88,26 @@ export function merchantRoutes(w,p,only='',limit=3){
     if(picks.length===limit)break;
   }
   return picks;
+}
+
+// No live destination fallback. A remembered bid may be stale even on
+// the same day. Only the purchase at the local stall commits any crowns.
+export function rememberedRoutes(w,p,seenPrices,only='',limit=3){
+  return rankLoads(w,p,only,limit,(site,key)=>seenPrices?.get(key)?.get(site))
+    .map(({bill,day,...route})=>({...route,bill:{...bill,notedDay:day}}));
+}
+
+// Recheck the displayed plan against the same personal note at activation.
+// The room owns the actual charge and later sale. It never gets the notebook.
+export function recordedBid(seenPrices,bill,to,revenue){
+  const record=seenPrices?.get(bill.key)?.get(to);
+  return !!record&&record.day===bill.notedDay&&Number.isSafeInteger(bill.amount)&&
+    bill.amount>0&&bill.amount<=record.bids.length&&record.bids[bill.amount-1]===revenue;
+}
+
+// Full-information reference for economic simulations and legacy replays.
+// No player-facing route or price page uses this counterfactual.
+export function merchantRoutes(w,p,only='',limit=3){
+  return rankLoads(w,p,only,limit,(site,key)=>boardPrice(w,p,site,key))
+    .map(({day,...route})=>({...route,incoming:incomingGoods(w,route.to,route.bill.key)}));
 }

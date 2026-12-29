@@ -8,7 +8,7 @@ import { roadStep, trailGoal } from './roadbook.js';
 import { warning } from './defence.js';
 import { showSight } from './sight.js';
 import { headingName as direction } from './field-list.js';
-import { warningText } from './field-notices.js';
+import { warningText, horseStatus } from './field-notices.js';
 import { roadVoice } from './road-voices.js';
 import { appeal } from './errands.js';
 import { seaObjective, windDial, seaTip, seaName } from './sailing-guide.js';
@@ -25,17 +25,17 @@ import { localCast } from './residents.js';
 import { person } from './story/people.js';
 import { navigate } from './passage.js';
 import { HALLS, nearbyDoors } from './vaults.js';
-import { hallAt, DOORS } from './valley.js';
+import { hallAt, DOORS, innDoor } from './valley.js';
 import { entries, speaker } from './story/treaty.js';
 import { contractGoal } from './contracts.js';
 import { fieldGoal, millWatch } from './sounder.js';
 import { key, button as btn, symbol, esc, icon } from './icons.js';
-import { GRAIN_CART, PLACES, placeNote, WORKERS, homeFor, siteAt, regionAt, bearing, distance, deltaAngle, clamp, floorAt, geography } from './valley.js';
-import { residentSpot, openSlip, resale } from './economy.js';
+import { BARLEY_FIELD, GRAIN_CART, PLACES, placeNote, WORKERS, homeFor, siteAt, regionAt, bearing, distance, deltaAngle, clamp, floorAt, geography } from './valley.js';
+import { TRADE_SITES, residentSpot, openSlip, resale } from './economy.js';
 import { illustrate } from './goods-art.js';
-import { level, xpAt, available, hand, GOODS } from './progress.js';
+import { level, milestone, available, hand, GOODS } from './progress.js';
 import { context, danger as inDanger, interactions, lambName, nearby, byRecord } from './life.js';
-import { trialGoal, TRIALS } from './challenges.js';
+import { trialGoal, trialNotice, TRIALS } from './challenges.js';
 import { HZ, clockText, peaceful, hour } from './mechanics.js';
 import { FOE_NAMES, clearPath } from './combat.js';
 
@@ -166,7 +166,7 @@ export function currentGoal(w,p,pin,marker){
       text:road.stop?road.text:goal.text,place:road.stop?road.place:goal.place||PLACES[goal.site].name+' · By road'};
   }
   if(onStairs(p)){
-    if(Object.hasOwn(PLACES,pin))return {...goal,place:'Steep drop',text:'Follow road for the stairs.'};
+    if(Object.hasOwn(PLACES,pin))return {...goal,place:'Steep drop',text:'Take the road to the stairs.'};
     return stairGoal(w,p,goal,false);
   }
   if(!goal.waiting&&(goal.npc||goal.door)){
@@ -277,7 +277,27 @@ function objectiveCopy(w,p,pin,goal){
   return {...goal,title:job.title,text:goal.route?goal.text:job.text,
     place:PLACES[goal.site].name+' · '+(direction==='Follow the road'?'By road':direction)};
 }
-function compass(node,p,yaw,goal){
+// Both journeys use the same settlement boundaries as Trade. The ford
+// and survey stairs are landmarks, so keep the bearing there.
+export const inTown=site=>TRADE_SITES.includes(site);
+export function roadArrow(angle){
+  const degrees=Math.round(angle*180/Math.PI);
+  return '<svg class="roadArrow" aria-hidden="true" viewBox="0 0 24 24">'+
+    '<path transform="rotate('+degrees+' 12 12)" d="M12 1.5 21 14 15 12.5 15 22 12 20.5 9 22 9 12.5 3 14Z"/></svg>';
+}
+// A detour around a house is for steering only. Mark the actual contact,
+// door or field on arrival, even if the next step is across the street.
+function displayGoal(w,goal,site,field){
+  if(!goal?.route||goal.here)return goal;
+  if(field&&!goal.site)return {point:BARLEY_FIELD};
+  if(site!==goal.site)return goal;
+  if(goal.door)return {point:DOORS[goal.door]};
+  if(!goal.npc)return goal;
+  const point=goal.record||goal.waiting?WORKERS.find(q=>q.id===goal.npc):
+    goal.npc==='home'?homeFor('home'):residentSpot(w,goal.npc);
+  return {...goal,route:false,point};
+}
+function compass(node,p,yaw,goal,site){
   const slots=['N','NE','E','SE','S','SW','W','NW'];
   let label='Facing '+direction(yaw)+'.';
   const items=[];
@@ -289,42 +309,51 @@ function compass(node,p,yaw,goal){
   if(goal&&!goal.here){
     const n=deltaAngle(yaw,bearing(p,goal.point));
     label+=' Next marker '+direction(bearing(p,goal.point))+'.';
-    const percent=clamp(.5+n/2.94,.018,.982);
-    items.push('<b aria-hidden="true" style="left:'+(percent*100).toFixed(2)+'%">'+(n< -1.46?'‹':n>1.46?'›':'◆')+'</b>');
+    if(goal.route){
+      if(!goal.stop&&!inTown(site))items.push(roadArrow(n));
+    }else{
+      const percent=clamp(.5+n/2.94,.018,.982);
+      items.push('<b aria-hidden="true" style="left:'+(percent*100).toFixed(2)+'%">'+(n< -1.46?'‹':n>1.46?'›':'◆')+'</b>');
+    }
   }
   node.setAttribute?.('aria-label',label);
   return '<i aria-hidden="true"></i>'+items.join('');
 }
 const rounded=n=>Math.max(0,Math.ceil(n));
-function meter(cls,n,id,label){
+function meter(cls,n,id,label,hit){
   const need=cls==='food'||cls==='heat';
   return '<div class="meter '+cls+(need&&n<34?' low':'')+'" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+rounded(n)+'" aria-label="'+label+'">'+
-    icon(id,14)+(need?'<b>'+label+'</b>':'')+'<div><i style="width:'+clamp(n,0,100)+'%"></i></div><span>'+rounded(n)+'</span></div>';
+    icon(id,14)+(need?'<b>'+label+'</b>':'')+'<div><i style="width:'+clamp(n,0,100)+'%"></i></div>'+
+    (hit?'<strong class="loss">−'+hit+' HP</strong>':'')+'<span>'+rounded(n)+'</span></div>';
 }
-function attackCue(threat,tick,yaw,reduced){
+export function attackCue(threat,tick,yaw,reduced){
   const degrees=deltaAngle(yaw,threat.yaw)*180/Math.PI;
   const step=reduced?45:5,angle=Math.round(degrees/step)*step;
   const side=Math.abs(degrees)<45?'Ahead':Math.abs(degrees)>=135?'Behind':degrees<0?'Left':'Right';
   const time=(Math.max(1,Math.ceil((threat.at-tick)*10/HZ))/10).toFixed(1);
-  const title=esc(threat.title),guard=threat.covered;
-  const label=title+'. '+side+'. '+time+' s.'+(guard?' Guard raised.':'');
+  const title=esc(threat.title),guard=threat.covered,low=threat.lowStamina;
+  const label=title+'. '+side+'. '+time+' s.'+(low?' Guard raised. Low stamina.':guard?' Guard raised.':'');
   return '<div class="threat'+(guard?' covered':'')+'" role="img" aria-label="'+label+'"><span><b>'+title+'</b>'+
-    (guard?'Guard':side)+' · '+time+'s</span><i style="transform:rotate('+angle+'deg)">↑</i></div>';
+    (low?'Low stamina':guard?'Guard':side)+' · '+time+'s</span><i style="transform:rotate('+angle+'deg)">↑</i></div>';
 }
-function vital(p){
+function vital(p,hit){
   const worn=hand(p);
   return '<div class="crest"><img src="./frontier/mark.svg" alt=""></div>'+
     '<div><div class="who"><b>'+esc(p.title)+'</b><span>Level '+level(p)+'</span><small>'+(p.wetness>.6?'Wet · ':'')+esc(worn.kind==='bow'?worn.name+' × '+p.bag.arrow:worn.name)+'</small></div>'+
-    meter('health',p.health,'health','Health')+meter('wind',p.stamina,'stamina','Stamina')+
+    meter('health',p.health,'health','Health',hit)+meter('wind',p.stamina,'stamina','Stamina')+
     '<div class="needs">'+meter('food',p.hunger,'grain','Food')+meter('heat',p.warmth,'fire','Warmth')+'</div></div>';
 }
-function quick(p,app){
+export function quick(p,app){
+  const practice=app.practice;
   const points=available(p);
-  const shortcut=(page,ic,name,key,notice='')=>btn('panel','<span>'+name+'</span>'+notice,{
-    value:page,icon:ic,size:21,
+  const shortcut=(page,ic,name,key,notice='')=>{
+    if(practice&&!practice.includes(page))return '<span class="emptySlot" aria-hidden="true"></span>';
+    return btn(practice?'ride':'panel','<span>'+name+'</span>'+notice,{
+    value:practice&&page==='pause'?'parts':page,icon:ic,size:21,
     title:page==='skills'&&points?'Skills · '+points+' point'+(points===1?'':'s')+' to spend':name+(key?' · '+key:''),
     css:page==='skills'&&points?'skillHint':'',
-  });
+    });
+  };
   const trade=atSea(p.x)?shortcut('crew','sail','Sail'):shortcut('market','basket','Trade');
   return shortcut('map','map','Map','M')+shortcut('journal','book','Journal','N')+shortcut('pack','pack','Pack','B')+
     shortcut('skills','branch','Skills','I',points?'<b>+'+points+'</b>':'')+
@@ -356,7 +385,7 @@ function prompts(w,p,pin,goal){
       }
     }else if(a.kind==='enter'&&a.id===goal?.door||
       a.kind==='workshop'&&a.id===goal?.carrier||
-      a.kind==='survey'&&pin==='survey'||
+      (a.kind==='survey'||a.kind==='plate')&&pin==='survey'||
       a.kind==='wild'&&(a.id===pin||goal?.mill&&a.action==='hang')||
       goal?.tech&&a.point===goal.point||
       goal?.trade&&goal.here&&a.page==='market'||
@@ -368,11 +397,31 @@ function prompts(w,p,pin,goal){
     first=choices.find(a=>a.kind==='mount');
     if(first)first.label='Dismount · '+(goal.stop?'Deep water':goal.surveyStop?'Survey':HALLS[goal.door].name);
   }
-  // Before the speaker comes into range, E can turn the camera. The stall
-  // stays on Q. Never suggest the turn in place of a nearby conversation.
-  if(!first&&goal?.npc&&!goal.waiting&&goal.site===siteAt(p)&&choices.every(a=>a.kind==='page'||a.kind==='mount')){
-    const who=goal.record?'the record':contactName(w,p,goal.npc);
-    if(who)first={kind:'orient',npc:goal.npc,label:'Face '+(goal.turn?'the next turn':who)};
+  // Between dismounting and reaching the instrument, keep the horse and
+  // the nearby cache on Q. Neither should interrupt a pinned survey.
+  if(!first&&pin==='survey'&&goal?.route&&!goal.down&&!p.mounted&&!w.trial&&!p.duel&&!p.swimming&&
+    siteAt(p)===goal.site&&(choices[0].kind==='mount'||choices[0].kind==='cache')){
+    const target=goal.site==='falls'?'flood notch':w.marks.summit?'stair':'beacon';
+    first={kind:'orient',label:'Face the '+target};
+  }
+  // Keep the priced shortcuts on Q. Entering the plot never makes
+  // sowing or hanging bells the default action.
+  const field=choices.find(a=>a.page==='camp'&&a.id==='field');
+  const top=first||choices[0];
+  if(field&&(top.kind==='farm'||top.kind==='wild'&&top.action==='hang'))first=field;
+  // Keep facing the contact until they come into reach. Q still offers
+  // bystanders. Leave appeals and calls due before dawn in front.
+  if(!first&&!field&&goal?.npc&&!goal.waiting&&goal.site===siteAt(p)){
+    const next=choices.find(a=>a.kind!=='page'&&a.kind!=='mount');
+    if(!next||next.kind==='workshop'||next.kind==='talk'&&next.npc!=='home'&&
+      !next.topic&&!urgentTopics(w,p,next.npc).length){
+      const who=goal.record?'the record':contactName(w,p,goal.npc);
+      if(who)first={kind:'orient',npc:goal.npc,label:'Face '+(goal.turn?'the next turn':who)};
+    }
+  }
+  if(p.warmth<34&&innDoor(p)){
+    const action=choices.find(a=>a.kind===(p.mounted?'mount':'warm'));
+    if(action)first=action;
   }
   if(first){
     const i=choices.indexOf(first);
@@ -387,6 +436,14 @@ function prompts(w,p,pin,goal){
 // player saw, including its terms, so an expired prompt cannot spend a good.
 const samePrompt=(a,b)=>a&&b&&a.kind===b.kind&&a.id===b.id&&a.key===b.key&&a.npc===b.npc&&
   a.page===b.page&&a.topic===b.topic&&a.visit===b.visit&&a.method===b.method&&a.action===b.action&&a.label===b.label;
+function actionArrow(back,preview){
+  const side=back?'Previous':'Next',shortcut=back?'Shift+Q':'Q';
+  const text='<span class="cycleText"><span>'+side+key(shortcut)+'</span>'+
+    (preview?'<span class="preview">'+esc(preview.label)+'</span>':'')+'</span>';
+  return btn(back?'previous':'cycle',icon('next',18)+text,{
+    title:side+' action'+(preview?' · '+preview.label:''),css:'cycle'
+  });
+}
 function panelActions(app){
   const {choices,p,w}=app;
   let label='';
@@ -397,41 +454,56 @@ function panelActions(app){
     const a=choices[app.cycleIndex]||choices[0];
     if(a){
       const text=p.health<=0?'Return to camp · '+Math.ceil((p.downUntil-w.tick)/HZ)+'s':a.label;
-      label=btn('use',key('E')+esc(text),{css:'prompt'+(a.ready?' nibble':'')})+
-        (choices.length>1?btn('cycle',key('Q')+icon('next',14),{title:'Next action',css:'cycle'}):'');
+      label=btn('use',key('E')+'<span>'+esc(text)+'</span>',{css:'prompt'+(a.ready?' nibble':'')});
+      const count=choices.length;
+      if(count>1){
+        // Both arrows select. Only E or the centre button commits. Keep
+        // the survey's dismount instruction clear of a competing Mount.
+        const show=!(app.pin==='survey'&&a.kind==='orient');
+        const before=show&&count>2&&choices[(app.cycleIndex+count-1)%count];
+        const after=show&&choices[(app.cycleIndex+1)%count];
+        label=actionArrow(true,before)+label+actionArrow(false,after);
+      }
     }else if(p.counterUntil>w.tick)label='<div class="working">Strike now</div>';
   }
   return label;
 }
-function guideHTML(app,goal){
+function guideHTML(app,goal,horseMeters){
   const {w,p}=app;
   if(app.settings.get('hints')!=='1')return '';
   if(p.health<=0||p.recovering)return '';
   if(atSea(p.x))return '<div class="tips">'+seaTip(p)+'</div>';
   if(hallAt(p.x))return '<div class="tips">'+key('M')+' Floor plan <i>·</i> '+key('E')+' Interact <i>·</i> '+key('Q')+' Other actions</div>';
   const close=p.mounted||distance(p,p.horse)<=saddleDistance;
-  if(p.horseDue)return '<div class="tips">Horse approaching · '+Math.ceil(distance(p,p.horse))+' m</div>';
-  if(goal?.route&&!goal.stop&&!app.touch)return '<div class="tips">'+key('R')+' Face marker <i>·</i> Hold '+key('W')+' to follow <i>·</i> '+
-    key(close?'G':'H')+' '+(p.mounted?'Dismount':close?'Mount':'Whistle')+'</div>';
+  if(p.horseDue)return '<div class="tips">'+horseStatus(p,horseMeters)+'</div>';
+  if(goal?.route&&!goal.stop&&!app.touch){
+    if(app.pin==='survey'&&app.choices[app.cycleIndex]?.kind==='orient')
+      return '<div class="tips">Hold '+key('W')+' to walk</div>';
+    const face=app.reading&&!app.room&&app.control.following?'':key('R')+' Face marker <i>·</i> ';
+    return '<div class="tips">'+face+'Hold '+key('W')+' to follow <i>·</i> '+
+      key(close?'G':'H')+' '+(p.mounted?'Dismount':close?'Mount':'Whistle')+'</div>';
+  }
   if(w.tick>130*HZ&&p.story.opening)return '';
-  return '<div class="tips">'+key('WASD')+' Move <i>·</i> Drag to look <i>·</i> '+key(close?'G':'H')+' '+(p.mounted?'Dismount':close?'Mount':'Whistle')+' <i>·</i> '+key('C')+' View</div>';
+  return '<div class="tips">'+key('WASD')+' Move <i>·</i> '+key(',')+key('.')+' Turn or drag <i>·</i> '+key(close?'G':'H')+' '+(p.mounted?'Dismount':close?'Mount':'Whistle')+' <i>·</i> '+key('C')+' View</div>';
 }
 const touchBtn=(name,ic,title)=>'<button data-hold="'+name+'" aria-label="'+esc(title)+'">'+icon(ic,21)+'<span>'+esc(title)+'</span></button>';
 const tap=(value,ic,label,title=label,id='fire')=>btn(id,'<span>'+esc(label)+'</span>',{icon:ic,title,value,size:20});
 function touchButtons(w,p){
-  if(atSea(p.x))return '<div class="smallKeys">'+symbol('camera','camera','View')+
-    symbol('fire','health','Use salve','salve')+'</div><div class="combatKeys">'+
+  const care=tap('food','grain','Eat','Eat food')+tap('salve','health','Heal','Use medicine');
+  if(atSea(p.x))return '<div class="smallKeys">'+tap(undefined,'camera','View','View','camera')+
+    care+'</div><div class="combatKeys">'+
     (p.aboard?symbol('panel','sail','Sailing orders','crew')+(p.id===p.aboard?symbol('act','anchor','Anchor',JSON.stringify({kind:'hold'})):''):
     symbol('panel','map','Open chart','map'))+'</div>';
   const bow=hand(p).kind==='bow';
   const close=p.mounted||distance(p,p.horse)<=saddleDistance;
   return '<div class="smallKeys">'+tap('orient','compass','Face','Face your marker')+
-    tap('food','grain','Eat','Eat food')+tap('salve','health','Heal','Use salve')+'</div>'+
+    care+'</div>'+
     '<div class="smallKeys">'+tap(undefined,'camera','View','View','camera')+
-    tap(close?'mount':'whistle','horse',p.mounted?'Off':close?'Mount':'Call',p.mounted?'Dismount':close?'Mount horse':'Whistle for horse')+
+    tap(close?'mount':'whistle','horse',p.mounted?'Off':close?'Mount':p.horseDue?'Called':'Call',
+      p.mounted?'Dismount':close?'Mount horse':p.horseDue?'Check horse distance':'Whistle for horse')+
     (peaceful(w)?'':tap('switch',bow?'sword':'bow',bow?'Sword':'Bow','Switch sword and bow')+
       tap('lock','target','Foe','Face a foe'))+'</div><div class="combatKeys">'+
-    (peaceful(w)?tap('craft','craft','Craft','Craft','panel'):touchBtn('guard',bow?'eye':'shield',bow?'Aim':'Block'))+
+    (peaceful(w)?tap('craft','craft','Craft','Craft','panel'):touchBtn('guard',bow?'eye':'shield',bow?'Aim':'Guard'))+
     touchBtn('roll','roll','Roll')+
     (peaceful(w)?tap('camp','home','Town','Settlement','panel'):touchBtn('strike','sword','Strike'))+'</div>';
 }
@@ -439,19 +511,30 @@ function touchButtons(w,p){
 // duplicate world label while it would sit behind the HUD. Read geometry
 // when a panel changes size, never during a turn of the camera.
 function waypointSpace(dom){
-  if(typeof ResizeObserver==='undefined')return (x,y)=>y;
-  let occupied=[],width=0,height=0,rem=15;
+  if(typeof ResizeObserver==='undefined')return {place:(x,y)=>y,overGoal:()=>false};
+  let occupied=[],width=0,height=0,rem=15,goalBox;
   const fixed=[dom.objective,dom.status,dom.quick,dom.compass,dom.location,dom.actions,dom.touchButtons,dom.stick,dom.instrument];
+  const alert=document.getElementById('alert');
   const observer=new ResizeObserver(()=>{
     ({width,height}=dom.pinOverlay.getBoundingClientRect());
     rem=parseFloat(getComputedStyle(document.documentElement).fontSize);
-    occupied=fixed.map(node=>node.getBoundingClientRect()).filter(q=>q.width&&q.height);
+    const boxes=fixed.map(node=>node.getBoundingClientRect());
+    occupied=boxes.filter(q=>q.width&&q.height);
+    goalBox=boxes[0];
+    // A wrapped interaction can stand taller than the default space
+    // below a discovery notice. Reuse the measured top of the action.
+    const action=boxes[fixed.indexOf(dom.actions)];
+    alert?.style.setProperty('--above-actions',(action.height?Math.ceil(height-action.top)+8:0)+'px');
   });
   for(const node of [dom.pinOverlay,...fixed])observer.observe(node);
   // A distant bearing can sit below the compass on a short landscape
   // screen. Keep names close to the speaker's head.
-  const offsets={waypoint:[0,1,2.25],quest:[0,1],person:[0]};
-  return (x,y,text,css,taken)=>{
+  const offsets={waypoint:[0,1,2.25],quest:[0,1],person:[0],horse:[0,1]};
+  function overGoal(x,y){
+    return goalBox?.height>0&&x-5*rem<goalBox.right&&x+5*rem>goalBox.left&&y-2.4*rem<goalBox.bottom&&y>goalBox.top;
+  }
+  return {overGoal,place};
+  function place(x,y,text,css,taken){
     // The marker is centred horizontally and drawn just above its anchor.
     const radius=(.8+text.length*.29)*rem,depth=1.65*rem;
     if(x<radius||x+radius>width||y<depth||y>height)return;
@@ -464,7 +547,7 @@ function waypointSpace(dom){
       taken.push({left,right,top,bottom});
       return bottom;
     }
-  };
+  }
 }
 
 export function dashboard(app){
@@ -476,16 +559,33 @@ export function dashboard(app){
   // must not make a screen reader repeat a cold warning every frame.
   dom.popup=document.getElementById('popup');
   dom.actionBody=dom.actions.querySelector?.('.actionBody')||dom.actions;
+  // Leave both arrow positions inert during repeated taps if every
+  // action disappears, then give the empty space back to the scene.
+  let holdArrows=0;
+  dom.actions.addEventListener?.('pointerdown',e=>{
+    if(e.target.closest('.cycle')||e.target.matches('.promptRow'))holdArrows=performance.now()+650;
+  });
   dom.popup.hidden=false;
-  const prior={},waypointY=waypointSpace(dom);
+  const prior={},markers=waypointSpace(dom);
+  let shown=null;
   const put=(id,s)=>{
     if(prior[id]===s)return;
+    const focused=id==='actionBody'&&dom[id].contains?.(document.activeElement)&&document.activeElement.dataset.do;
     prior[id]=s;dom[id].innerHTML=s;
-    if(id==='objective'||id==='actionBody')illustrate(dom[id]);
+    if(id==='objective'||id==='actionBody'||id==='popup')illustrate(dom[id]);
+    if(id==='actionBody'){
+      const current=app.choices[app.cycleIndex];
+      // Restore the same control, never transfer an arrow's focus to Use
+      // or carry Enter across a change in the terms of an action.
+      if(focused&&(focused!=='use'||samePrompt(shown,current)))
+        dom[id].querySelector('[data-do="'+focused+'"]')?.focus({preventScroll:true});
+      shown=current;
+    }
   };
-  let next=0,goal=null,lastKey='',lastSeq=-1,lastLosses='',lastBanner=0,lastTrial=-1;
-  let lastRoute=null,chosen=null,pinPending=false;
-  let dangerTick=-1,danger=null;
+  let next=0,goal=null,following=false,lastKey='',lastSeq=-1,lastLosses='',lastBanner=0,lastTrial=-1;
+  let lastRoute=null,chosen=null,pinPending=false,dogLeft=0;
+  let lastHorseMeters=0;
+  let dangerTick=-1,danger=null,hitUntil=0,loss=0,clearGoalUntil=0;
   const floats=[];
   // Let a rider hear a moving workshop keeper before passing the
   // six-metre conversation radius. The greeting never changes E or Q.
@@ -527,26 +627,61 @@ export function dashboard(app){
       rememberPin(w,p,app.pinSlot,app.pin);
       pinPending=false;
     }
-    goal=currentGoal(w,p,app.pin,app.roomMark);
+    // A local field route borrows the objective until the player turns,
+    // reaches the rows or follows a different marker. Leave the pin intact.
+    if(!app.control.following||app.control.followingRoad)app.fieldRoute=null;
+    goal=app.fieldRoute?.()||currentGoal(w,p,app.pin,app.roomMark);
     const previous=app.choices?.[0];
     app.choices=prompts(w,p,app.pin,goal);
+    // Keep people, work, rescues and tracked destinations on E. A passing
+    // wagon comes before ordinary town-wide management, or first on Q.
+    const freight=app.choices.find(a=>a.page==='freight');
+    const wagon=app.chase?.choice();
+    if(freight&&(app.practice||wagon))app.choices.splice(app.choices.indexOf(freight),1);
+    if(wagon){
+      const top=app.choices[0];
+      const town=top?.kind==='page'&&!top.id&&(top.page==='camp'||top.page==='market'&&!goal?.trade);
+      const riding=top?.kind==='mount'&&p.mounted&&!innDoor(p)&&!goal?.stop&&!goal?.surveyStop&&!goal?.atDoor;
+      const stop=wagon.kind==='stopWagon'&&!urgentAction(top);
+      app.choices.splice(!top||town||riding||stop?0:1,0,wagon);
+    }
+    // Preserve a deliberate Q selection as the same wagon passes into
+    // or out of speaking range. selected() still checks the visible verb.
+    if((chosen?.kind==='catchWagon'||chosen?.page==='freight')&&chosen.id===w.day)
+      chosen=wagon||freight;
+    // A visitor exists in this view only. Never promote it over a camp
+    // action or let a hidden, distant or alarmed dog answer the player.
+    const dog=app.view?.dog?.point;
+    if(dog&&app.choices.length&&!app.practice&&!app.panel&&!p.work&&!p.mounted&&!p.swimming&&
+      p.health>0&&p.speed<=3&&!w.trial&&!app.aim&&distance(p,dog)<4.6&&siteAt(p)==='camp'&&!inDanger(w,p)&&
+      app.view.project(dog.x,dog.y+.68,dog.z).visible&&clearPath(w,p,dog)){
+      const gate=p.story.generation===1&&!!p.story.ties?.oda;
+      app.choices.push({kind:'greetDog',gate,label:gate?'Say “gate” to the dog':'Greet the dog'});
+    }
     // Q follows the action, not its old index. An arriving casualty still
     // gets the first prompt. Q can always step past an existing one.
     if(urgentAction(app.choices[0])&&!urgentAction(previous))chosen=null;
     const i=chosen?app.choices.findIndex(a=>samePrompt(a,chosen)):-1;
-    if(i<0)chosen=null;
+    if(i<0){
+      if(chosen?.kind==='greetDog')dogLeft=performance.now()+350;
+      chosen=null;
+    }
     app.cycleIndex=Math.max(0,i);
   }
   function selected(){
     const seen=app.choices[app.cycleIndex];
     refresh();
     const action=app.choices[app.cycleIndex];
-    if(samePrompt(seen,action))return action;
+    if(samePrompt(seen,action))return dogLeft>performance.now()&&!urgentAction(action)?null:action;
     draw(performance.now(),true);
     return null;
   }
-  function cycle(){
-    const i=(app.cycleIndex+1)%Math.max(1,app.choices.length);
+  function cycle(step=1){
+    const count=app.choices.length;
+    if(count<2)return;
+    dogLeft=0;
+    if(app.choices.at(-1)?.kind==='greetDog')app.view.dog?.linger();
+    const i=(app.cycleIndex+step+count)%count;
     chosen=i?app.choices[i]:null;
     draw(performance.now(),true);
   }
@@ -557,7 +692,14 @@ export function dashboard(app){
     // in the same frame that removes the person from the scene.
     let losses=w.deceased?.join('|')||'';
     if(w.ensemble)for(const id in w.ensemble)if(w.ensemble[id]?.deceased)losses+='|'+id;
-    if(force||now>=next||lastSeq!==w.seq||lastLosses!==losses){
+    // The horse can travel more than a metre between normal updates.
+    // Keep the action hint in step with the marker above its head.
+    const horseMeters=p.horseDue?Math.ceil(distance(p,p.horse)):0;
+    // Show Talk on the frame road guidance stops. A tap on the prior
+    // Face prompt still cannot open a conversation.
+    if(force||now>=next||lastSeq!==w.seq||lastLosses!==losses||following!==!!control.following||horseMeters!==lastHorseMeters){
+      lastHorseMeters=horseMeters;
+      following=!!control.following;
       next=now+125;lastSeq=w.seq;lastLosses=losses;
       refresh();
       const night=hour(w)<5||hour(w)>19;
@@ -570,7 +712,7 @@ export function dashboard(app){
         '<span>'+icon(w.weather==='storm'||w.weather==='rain'?'cloud':night?'moon':'sun',17)+' Day '+w.day+' · '+time+'</span><b>'+esc(at)+'</b>');
       if(p.aboard)put('instrument',windDial(w,p));
       dangerTick=-1;
-      put('status',vital(p));
+      put('status',vital(p,now<hitUntil?loss:0));
       put('quick',quick(p,app));
       const d=goal?Math.round(goal.meters??distance(goal.point,p)):0;
       const copy=objectiveCopy(w,p,app.pin,goal);
@@ -580,20 +722,30 @@ export function dashboard(app){
       const name=contact&&!title.includes(contact)?'<span class="compactName">'+esc(contact)+' · </span>':'';
       const point=goal?.record?'Record':copy?.place||(goal?.site?PLACES[goal.site].name:'');
       const help=app.clockHeld&&goal?.route&&app.settings.get('hints')==='1';
-      const tip=help?'<em class="roadHint">'+(app.touch?'Tap Face · Push forward':'Press R · Hold W to follow')+'</em>':'';
+      const guiding=!!control.following&&!goal?.stop&&!app.panel;
+      dom.hud.dataset.forward=String(guiding);
+      const armed=guiding&&!app.room;
+      const instruction=app.touch?(armed?'Push the stick up':'Tap Face · Push forward'):
+        (armed?'Hold W to follow':'Press R · Hold W to follow');
+      const tip=help?'<em class="roadHint">'+instruction+'</em>':'';
       put('objective',goal?btn('panel','<i>'+icon(goal.trial?'flag':'star',18)+'</i><span><b>'+esc(title)+'</b>'+
-        '<small>'+esc(copy.text)+'</small>'+(goal.here?'':'<em>'+name+esc(point)+(point?' · ':'')+'<span class="range">'+d+' m</span></em>')+tip+'</span>',{value:goal.trade&&goal.here?'market':goal.companion?'party':goal.mill?'mill':goal.tech?'tech':goal.trial?'trials':goal.carrier?'workshops':goal.indoor||goal.sea||goal.route&&!goal.npc?'map':'journal'}):'');
+        '<small>'+esc(copy.text)+'</small>'+(goal.here?'':'<em>'+name+esc(point)+(point?' · ':'')+'<span class="range">'+d+' m</span></em>')+tip+'</span>',{value:app.fieldRoute?'camp':goal.trade&&goal.here?'market':goal.companion?'party':goal.mill?'mill':goal.tech?'tech':goal.trial?'trials':goal.carrier?'workshops':goal.indoor||goal.sea||goal.route&&!goal.npc?'map':'journal'}):'');
       const notice=warningText(app);
-      const blocked=app.blockedRoute&&!goal?.here?'<span>Blocked · Map → Follow road</span>':'';
+      const blocked=app.blockedRoute&&!goal?.here?'<span>Blocked · Map → Set route</span>':'';
       const line=passing(w,p,view,notice||blocked||app.clockHeld||goal?.here||urgentAction(app.choices[0]));
       put('popup',notice?esc(notice):blocked||line);
-      put('actionBody','<div class="promptRow">'+panelActions(app)+'</div>'+(notice||app.clockHeld||blocked||line?'':guideHTML(app,goal)));
+      dom.actions.classList?.toggle('holdArrows',now<holdArrows);
+      put('actionBody','<div class="promptRow">'+panelActions(app)+'</div>'+(notice||app.clockHeld||blocked||line?'':guideHTML(app,goal,horseMeters)));
       put('touchButtons',touchButtons(w,p));
-      if(!app.panel&&p.banner&&p.banner.at>lastBanner){
-        lastBanner=p.banner.at;app.notify(p.banner.title+' · '+p.banner.detail,4200);
+      // Keep the pack receipt readable before showing a level or trial.
+      const earned=app.awardUntil>now;
+      if(!earned&&!app.panel&&p.banner&&p.banner.at>lastBanner){
+        lastBanner=p.banner.at;
+        const text=milestone(p);
+        if(text)app.notify(text,4200);
       }
-      if(p.lastTrial&&lastTrial!==p.lastTrial.at&&w.tick-p.lastTrial.at<4*HZ){
-        lastTrial=p.lastTrial.at;app.notify(TRIALS[p.lastTrial.id].name+' · '+p.lastTrial.reason,4500);
+      if(!earned&&p.lastTrial&&lastTrial!==p.lastTrial.at&&w.tick-p.lastTrial.at<4*HZ){
+        lastTrial=p.lastTrial.at;app.notify(trialNotice(p.lastTrial),4500);
       }
     }
     // A parry window can be only three ticks long. Keep its cue independent
@@ -606,16 +758,20 @@ export function dashboard(app){
       put('instrument',danger?attackCue(danger,w.tick,control.yaw,app.settings.get('motion')==='reduced'):'');
     }
     showSight(dom.cursor,app);
-    const k=control.yaw.toFixed(2)+(goal&&!goal.here?bearing(p,goal.point).toFixed(2):'');
-    if(k!==lastKey){put('compass',compass(dom.compass,p,control.yaw,goal));lastKey=k;}
-    dom.hurt.style.opacity=String(clamp((p.hitAt+10-w.tick)/12,0,.75));
+    const site=goal?.route?siteAt(p):'';
+    const mark=displayGoal(w,goal,site,app.fieldRoute);
+    const k=[control.yaw.toFixed(2),mark&&!mark.here?bearing(p,mark.point).toFixed(2):'',mark?.route,mark?.stop,site].join('/');
+    if(k!==lastKey){put('compass',compass(dom.compass,p,control.yaw,mark,site));lastKey=k;}
+    const reduced=app.settings.get('motion')==='reduced';
+    dom.hurt.style.opacity=reduced?'0':String(clamp((p.hitAt+10-w.tick)/12,0,.75));
     const out=[],bystanders=[],taken=[];
     function tag(q,height,text,css,dy=0){
       const floor=floorAt(w,q.x,q.z);
       const pt=view.project(q.x,(atSea(q.x)?Math.max(floor,tideLevel(w)):floor)+height,q.z);
       if(!pt.visible)return;
       let y=pt.y-dy;
-      if(css==='waypoint'||css==='quest'||css==='person')y=waypointY(pt.x,y,text,css,taken);
+      if(css==='waypoint'||css==='quest'||css==='person'||css==='horse')y=markers.place(pt.x,y,text,css,taken);
+      if((css.startsWith('foe')||css==='damage')&&markers.overGoal(pt.x,y))clearGoalUntil=now+680;
       if(y===undefined)return;
       out.push('<span class="marker '+css+'" style="left:'+Math.round(pt.x)+'px;top:'+Math.round(y)+'px">'+text+'</span>');
     }
@@ -646,11 +802,10 @@ export function dashboard(app){
       if(distance(p,q)<(active?42:c.trade===greeting?.id?16:10))nameTag(q,2.28,esc(wayfarer(w.seed,c.trade).name),active);
     }
     const ally=goal?.companion&&goal.point.id===goal.companion?goal.companion:null;
-    if(goal&&!goal.here&&(!ally||distance(p,goal.point)>38)&&(!goal.carrier||distance(p,goal.point)>=42)&&
-      (!goal.npc||goal.npc==='home'||goal.waiting||goal.turn||goal.route&&siteAt(p)!==goal.site||distance(p,goal.point)>42)){
-      const d=distance(p,goal.point);
-      if(goal.route)tag(goal.point,1.12,'◆','waypoint');
-      else tag(goal.point,goal.npc==='home'?1.36:2.3,'◆ '+(d>7?Math.round(d)+' m':''),'waypoint');
+    if(mark&&!mark.route&&!mark.here&&(!ally||distance(p,mark.point)>38)&&(!mark.carrier||distance(p,mark.point)>=42)&&
+      (!mark.npc||mark.npc==='home'||mark.waiting||distance(p,mark.point)>42)){
+      const d=distance(p,mark.point);
+      tag(mark.point,mark.npc==='home'?1.36:2.3,'◆ '+(d>7?Math.round(d)+' m':''),'waypoint');
     }
     // Place the destination first so a bystander's name cannot cover it.
     for(const {q,height,text,css} of bystanders)tag(q,height,text,css);
@@ -658,7 +813,7 @@ export function dashboard(app){
       if(q.id===p.id||!q.online||p.aboard&&q.aboard===p.aboard||distance(p,q)>38)continue;
       tag(q,q.mounted?3.36:2.24,(q.id===ally?'◆ ':'')+(q.health>0?'':'Help · ')+esc(q.title),'ally');
     }
-    if(!p.mounted&&p.horseDue)tag(p.horse,2.6,'Horse · '+Math.ceil(distance(p,p.horse))+' m','horse');
+    if(!p.mounted&&p.horseDue)tag(p.horse,2.6,'Horse · '+horseMeters+' m','horse');
     else if(!app.touch&&!p.mounted&&distance(p,p.horse)<=saddleDistance&&w.tick<HZ*27)tag(p.horse,2.5,'Horse · G','horse');
     for(const e of w.enemies){
       if(e.health<=0||distance(p,e)>24||gone(w,e.id))continue;
@@ -683,10 +838,26 @@ export function dashboard(app){
     for(let i=floats.length-1;i>=0;i--){
       const f=floats[i],t=now-f.at;
       if(t>960){floats.splice(i,1);continue;}
-      tag(f.e,2.21,'−'+f.e.amount,'damage',t*.066);
+      tag(f.e,f.height,'−'+f.e.amount,'damage',38+(reduced?0:t*.035));
     }
+    // Leave the layout in place so that a hidden card cannot immediately
+    // reappear and flicker, and never take a focused link away.
+    dom.objective.classList?.toggle('yieldGoal',now<clearGoalUntil);
     put('pinOverlay',out.join(''));
   }
-  return {draw,refresh,selected,cycle,hit(e){if(floats.length<14)floats.push({e,at:performance.now()});},
-    reset(){heardDay=nextCall=0;greeting=null;lastSeq=-1;lastBanner=app.p?.banner?.at||0;lastTrial=app.p?.lastTrial?.at??-1;lastKey='';lastRoute=chosen=goal=null;floats.length=0;}};
+  // A player's own number can land directly over an untouched attacker
+  // in third person. Keep it on the health meter, even with motion reduced.
+  function hit(e){
+    if(!Number.isFinite(e.amount)||e.amount<=0)return;
+    const at=performance.now();
+    if(e.actor===app.p.id){
+      loss=e.amount;hitUntil=at+1200;
+      next=0;
+    }else if(floats.length<14){
+      const wolf=app.w.enemies.some(q=>q.id===e.actor&&q.kind==='wolf');
+      floats.push({e,at,height:app.view.atlas?(wolf?2.32:2.92):(wolf?1.4:2.35)});
+    }
+  }
+  return {draw,refresh,selected,cycle,hit,
+    reset(){clearGoalUntil=hitUntil=loss=0;heardDay=nextCall=holdArrows=0;greeting=null;lastSeq=-1;lastBanner=app.p?.banner?.at||0;lastTrial=app.p?.lastTrial?.at??-1;lastKey='';lastRoute=chosen=goal=null;floats.length=0;}};
 }

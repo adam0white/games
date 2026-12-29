@@ -5847,6 +5847,10 @@ GAMES.exile = async page => {
   const grain=page.locator('#panel .supplies [data-value="grain"]');
   assert.match(await grain.innerText(), /[Bb]arley/);
   assert.equal(await grain.locator('b').innerText(), '× 7');
+  await touch('#panel [data-value="packView|paid"]');
+  assert.equal(await page.locator('#panel [data-value="packView|paid"]').getAttribute('aria-pressed'), 'true');
+  await touch('#panel [data-value="packView|icons"]');
+  assert.equal(await grain.locator('b').innerText(), '× 7', 'comparing prices leaves the same barley in the pack');
 };
 const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' reads it: its check must then fail
 const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');

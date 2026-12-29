@@ -63,6 +63,7 @@ export function moveHero(w,p,input){
   const rolling=inAction&&p.motion==='roll';
   const fighting=inAction&&['strike','bow','hit','parry'].includes(p.motion);
   const dir=Math.hypot(m.x,m.z);
+  if(p.motion==='warm'&&(dir||m.block||m.aim))p.motion='';
   if(p.recovering&&(dir>.001||m.block||m.aim))delete p.recovering;
   const water=depth(w,p.x,p.z);
   const swimming=water>.84;
@@ -104,12 +105,18 @@ export function moveHero(w,p,input){
 }
 export function whistle(w,p){
   if(p.mounted||p.swimming||p.block||hallAt(p.x)||atSea(p.x))return fail('Call your horse from open ground.');
-  if(p.horseDue)return fail('Your horse is already on the way.');
+  if(p.horseDue)return fail('You already called your horse.');
   const d=distance(p,p.horse);
   if(d<=saddleDistance)return fail('Your horse is beside you. Mount when ready.');
-  p.horseDue=w.tick+Math.ceil(HZ*(10+d*.36));p.horsePath=[];
+  p.horseDue=w.tick+Math.ceil(HZ*(10+d*.36));p.horsePath=[];p.horseDetour=true;
   event(w,'whistle',p,'',p.id);
-  return pass('Your horse is coming. Watch for the marker.');
+  return pass('You called your horse.');
+}
+export function endHorseCall(p,interrupted=false){
+  p.horseDue=0;
+  // An interrupted legacy call kept its last speed and waypoints.
+  if(interrupted&&!p.horseDetour)return;
+  p.horsePath=[];p.horse.speed=0;delete p.horseDetour;
 }
 export function mount(w,p){
   if(hallAt(p.x))return fail('Your horse waits outside.');
@@ -120,9 +127,9 @@ export function mount(w,p){
     event(w,'dismount',p,'',p.id);
     return pass('Dismounted.');
   }
-  if(distance(p,p.horse)>saddleDistance)return fail(p.horseDue?'Your horse is on the way.':'Press H to call your horse.');
+  if(distance(p,p.horse)>saddleDistance)return fail(p.horseDue?'Your horse is too far away to mount.':'Press H to call your horse.');
   if(blocked(w,p.x,p.z,.58))return fail('Step clear to mount.');
-  p.mounted=true;p.horseDue=0;p.horsePath=[];p.horse={x:p.x,z:p.z};
+  endHorseCall(p);p.mounted=true;p.horse={x:p.x,z:p.z};
   event(w,'mount',p,'',p.id);return pass('In the saddle.');
 }
 export function suffer(w,p,amount,cause){
@@ -141,6 +148,7 @@ export function suffer(w,p,amount,cause){
     }
   }
   if(p.recovering)delete p.recovering;
+  if(p.motion==='warm')p.motion='';
   p.health=Math.max(w.difficulty==='hearth'?1:0,p.health-amount);
   p.hitAt=w.tick;
   event(w,'hit',p,'',p.id,{amount:Math.round(amount)});
@@ -174,7 +182,7 @@ export function maintain(w,p){
   if(p.horseDue){
     const progress=approachHorse(w,p,HZ,skill(p,'rider'));
     if(progress!=='coming'){
-      p.horseDue=0;p.horsePath=[];p.horse.speed=0;
+      endHorseCall(p);
       event(w,'mount',p,progress==='arrived'?'Your horse is here.':'Your horse stopped. Call again from open ground.',p.id);
     }
   }
@@ -189,12 +197,15 @@ export function maintain(w,p){
   // Wet clothes retain the cost of a crossing after leaving the river.
   // A cloak sheds rain. Fire and shelter dry faster than open air.
   const rain=site||sheltered?0:w.weather==='rain'?.035:w.weather==='storm'?.062:0;
-  const dry=(byFire||sheltered)?.17:site?.065:w.season==='summer'?.04:.022;
+  // A seated guest gets heat and drying only. Meals, healing and the
+  // vote to advance the clock have their own rules.
+  const heating=byFire||p.motion==='warm';
+  const dry=(heating||sheltered)?.17:site?.065:w.season==='summer'?.04:.022;
   const wet=p.wetness;
-  p.wetness=p.swimming&&!p.sailing?1:clamp(wet+(rain&&!byFire?rain*(p.worn.back?.32:1):-dry),0,1);
+  p.wetness=p.swimming&&!p.sailing?1:clamp(wet+(rain&&!heating?rain*(p.worn.back?.32:1):-dry),0,1);
   if(wet<.65&&p.wetness>=.65)event(w,'rain',p,'Wet clothes draw heat. Find shelter or sit near a fire.',p.id);
   const rest=byFire&&!p.speed&&w.tick-p.hitAt>HZ*5;
-  p.warmth=clamp(p.warmth+(byFire?4:((.72+warm*.027)*(1-.46*p.wetness)-cold-(p.swimming&&!p.sailing?3:0))*needs),0,100);
+  p.warmth=clamp(p.warmth+(heating?4:((.72+warm*.027)*(1-.46*p.wetness)-cold-(p.swimming&&!p.sailing?3:0))*needs),0,100);
   p.hunger=clamp(p.hunger-needs*(.135+Math.min(p.speed,8)*.011)+(rest&&w.difficulty==='hearth'?2:0),0,100);
   if(w.difficulty!=='hearth'&&(!p.warmth||!p.hunger)){
     suffer(w,p,(!p.hunger?1:0)+(!p.warmth?1.6:0),p.hunger?'the cold':'hunger');

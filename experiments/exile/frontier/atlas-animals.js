@@ -25,16 +25,23 @@ export function spriteInk(c,shape,oval){
     }
     c.lineWidth=.047;
   }
-  function wolf(q,stride){
+  function wolf(q,stride,down){
     const coat='#707e88',ruff='#dadacb';
-    legs(.443,.541,.098,stride,iron);
+    if(down){
+      c.translate(0,down*.49);
+      for(const x of [-.53,-.37,.36,.54]){
+        const paw=x+down*(x<0?.26:.48),y=-.08-.274*down;
+        stroke(ink,.14,x,-.58,paw,y,paw+.084,y);
+        stroke(iron,.086,x,-.58,paw,y,paw+.084,y);
+      }
+    }else legs(.443,.541,.098,stride,iron);
     shape([-.4,-.744,-.88,-.684,-1.31,-.293,-.948,-.322,-.743,-.433,-.426,-.401],iron);
     shape([-.95,-.325,-1.31,-.293,-1.095,-.491],ruff,null);
     shape([-.648,-.418,-.595,-.674,-.35,-.823,.19,-.818,.57,-.991,.701,-.623,
       .539,-.341,.254,-.306,-.14,-.426,-.473,-.354],coat);
     shape([-.55,-.667,-.311,-.787,.22,-.79,.19,-.659,.055,-.692,.018,-.618,-.24,-.726],iron,null);
     c.save();c.translate(.476,-.692);
-    if(q.attack)c.rotate(.163);
+    if(q.attack||down)c.rotate(down?.38*down:.163);
     shape([-.28,-.201,-.079,-.265,-.14,-.602,.138,-.412,.341,-.585,.34,-.307,
       .496,-.143,.78,-.062,.71,.087,.38,.167,.195,.147,.043,.453,-.14,.29,
       -.076,.25,-.294,.166,-.163,.103,-.339,.038,-.185,-.095],coat);
@@ -42,7 +49,7 @@ export function spriteInk(c,shape,oval){
     shape([.75,-.039,.68,.061,.307,.113,.166,.088,.037,.354,-.106,.163,-.013,.176,
       -.132,.041,.062,.085,.196,-.073,.354,-.104,.476,-.047],ruff,null);
     shape([.181,-.265,.43,-.205,.304,-.111],ink,null);
-    oval(.309,-.189,.056,.039,brass,null);
+    if(down<.58)oval(.309,-.189,.056,.039,brass,null);
     oval(.727,-.026,.074,.055,ink,null);
     stroke(ink,.041,.401,.011,.518,.045,.681,.02);
     c.restore();
@@ -111,9 +118,9 @@ export function spriteInk(c,shape,oval){
     stroke(mane,.131,-.367,-1.043,.063,-.984,.253,-1.082);
     stroke(cream,.038,1.139,-1.349,.991,-1.109,.574,-.911,.264,-1.042);
   }
-  function animal(q,kind,day,now){
+  function animal(q,kind,day,now,down=0){
     const stride=q.speed?.173*Math.sin(now*.62):0;
-    if(kind==='wolf')wolf(q,stride);
+    if(kind==='wolf')wolf(q,stride,down);
     if(kind==='boar')boar(q,stride);
     if(kind==='sheep')sheep(q,day,stride);
     if(kind==='deer')deer(q,stride);

@@ -1,7 +1,7 @@
 /* Paths share their data with the command interpreter. Lines join each
    prerequisite to its children, including both paths out of the garden. */
-#panel:has(.planning){width:min(64rem,100% - var(--left) - var(--right));max-height:min(91vh,100% - var(--top) - var(--bottom))}
-#panel:has(.planning) .scroll{padding-block:.9rem 1.42rem}
+#panel:has(.planning){width:min(76rem,100% - var(--left) - var(--right))}
+#panel:has(.planning) .scroll{padding-block:.9rem 1.08rem;overflow:hidden;scrollbar-gutter:auto}
 .planHead,.switchPlan,.planActions,.already,.pathName,.degree,.studySeal,.supplyPlan,.planHead>span{display:flex;align-items:center}
 .planHead{justify-content:space-between;gap:.65rem;line-height:1.28}
 .planHead>span{gap:.36rem;flex-wrap:wrap;color:var(--muted)}
@@ -11,13 +11,27 @@
 .switchPlan button:first-child{border-radius:4px 0 0 4px}
 .switchPlan button:last-child{border-radius:0 4px 4px 0;margin-left:-1px}
 .switchPlan [aria-pressed=true]{color:var(--gold);border-color:var(--brass);background:#d4ac6717;z-index:1}
-.planning{display:grid;grid-template-columns:minmax(0,1fr) minmax(16.5rem,31%);gap:1.62rem;align-items:start}
+/* Keep both the selected branch and its terms on screen. Each is a
+   keyboard focus target and can scroll without moving the other. */
+.scroll>.planning{flex:1;min-height:0}
+.planning{display:grid;grid-template-columns:minmax(0,1fr) minmax(16rem,32%);grid-template-rows:minmax(0,1fr);gap:1.25rem}
+.planning>[data-pane]{
+  min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;
+  scrollbar-color:#8a9a8a transparent;scrollbar-width:thin;scroll-padding:.32rem
+}
+.planning>[data-pane]:focus-visible{outline-offset:-2px}
+.treeMap{padding:.25rem .35rem .4rem .13rem}
+.treeMap .studyRow,.treeMap .planHead{flex:none}
+.treeMap .planHead{border-bottom:1px solid var(--rule);padding-bottom:.52rem}
+@container (max-width:390px){
+  .treeMap .planHead{font-size:.9rem;gap:.38rem}
+  .treeMap .switchPlan button{min-width:3.36rem;min-height:44px;padding:.36rem}
+}
 .treeMap{container-type:inline-size;--badge:4.5rem;--join:1.3rem;--line:#877c63;--count:3;display:flex;flex-direction:column;gap:.6rem}
 .shared .treeMap{gap:1.16rem}
-.studyTotal{align-self:end;border-top:1px solid var(--rule);padding-top:1.2rem}
+.studyTotal{margin-top:1.1rem;border-top:1px solid var(--rule);padding-top:1rem}
 .studyTotal .supplyPlan{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));font-size:.98rem}
-.studyTotal .supplyPlan span{display:flex;justify-content:space-between;align-items:center;background:#172f39;padding:.47rem .65rem;border-radius:3px}
-.shared .studyCard{grid-row:1 / 3;grid-column:2;position:static}
+.studyTotal .supplyPlan>span{display:flex;justify-content:space-between;align-items:center;background:#172f39;padding:.47rem .65rem;border-radius:3px}
 .shared .studySeal{float:left;margin:0 .78rem .7rem 0;width:3.25rem;height:3.25rem}
 .shared .studySeal svg{width:1.86rem}
 .shared .studyCard p{clear:both}
@@ -44,7 +58,7 @@
 .studyNode[aria-pressed=true],.studyNode[aria-pressed=true]:hover{background:linear-gradient(100deg,#f8e4b4,#dbb575);color:#131c20;border-color:#ffe8b6}
 .studyNode:hover{border-color:#fbe6bb}
 .degree{border:1px solid currentColor;border-radius:50%;font:600 .86rem var(--display);width:1.7rem;height:1.7rem;justify-content:center;flex:none}
-.studyCard{border:1px solid var(--rule);padding:1.18rem;position:sticky;top:0;min-width:0;border-radius:5px;
+.studyCard{border:1px solid var(--rule);padding:1.08rem;min-width:0;border-radius:5px;
   background:radial-gradient(ellipse 94% 13rem at 80% 0,#46615e47,transparent),#182c37}
 .studySeal{width:4.45rem;height:4.45rem;justify-content:center;color:var(--gold);border:1px solid #b9aa7a99;
   outline:1px solid #b9aa7a7a;outline-offset:-5px;background:#152b34;transform:rotate(-5deg);border-radius:50%;margin:0 0 .9rem}
@@ -56,6 +70,12 @@
 .already,.planActions{gap:.48rem}
 .planActions{margin-top:.89rem;flex-direction:column}
 .planActions>*{width:100%}
+.learnAction small{color:inherit;font-size:.91em;line-height:1.28}
+.planning .planActions .learnAction{flex-basis:100%}
+.planning .studyCard .learnCost,.entry .learnCost{font-size:.87rem;color:var(--muted);margin-top:.28rem}
+.planning .planActions+p{margin-top:.56rem}
+.planning .onHand{gap:.26rem .6rem;margin:.47rem 0 0;color:var(--muted)}
+.planning .onHand>span{white-space:nowrap}
 .precedes{color:var(--muted);line-height:2.2rem}
 .stepLink{color:var(--gold);padding:.22rem;background:none;border-color:transparent;text-decoration:underline;text-underline-offset:4px}
 .supplyPlan{flex-wrap:wrap;gap:.4rem .86rem;font-size:.88rem;margin:.5rem 0 .8rem}
@@ -83,8 +103,7 @@
   .shared .studyRow{--badge:1.65rem}
 }
 @media(max-width:760px) and (orientation:portrait){
-  .planning{grid-template-columns:100%;gap:1rem}
-  .shared .studyCard{grid-row:auto;grid-column:auto}
+  .planning{grid-template-columns:100%;grid-template-rows:minmax(0,45fr) minmax(0,55fr);gap:.67rem}
   .studyCard{position:static;padding:1rem}
   .planHead>span{display:block;font-size:.92rem}
   .switchPlan button{min-width:3.6rem;padding-inline:.54rem}
@@ -97,13 +116,35 @@
   .treeMap{gap:.42rem}
 }
 @media(max-height:600px){
-  #panel:has(.planning) .scroll{padding-top:.58rem;gap:.64rem}
-  .planning{grid-template-columns:minmax(0,1fr) minmax(13rem,33%);gap:1rem}
+  #panel:has(.planning) .scroll{padding-block:.52rem;gap:.64rem}
+  #panel:has(.planning) .where:not(:has(button)){display:none}
+  .studyCard h2{font-size:1.35rem;margin:.16rem 0 .34rem}
+  .studyCard p{font-size:.95rem;line-height:1.32}
+  .studyCard .planCost,.already,.precedes{margin-top:.46rem;padding-top:.54rem}
+  .treeMap{gap:.46rem}
+  .shared .treeMap{gap:.62rem}
+  .planning{grid-template-columns:minmax(0,1fr) minmax(11.3rem,34%);gap:.66rem}
   .studyCard{position:static;padding:.9rem}
   .studySeal{display:none}
 }
 @media(max-width:540px){
-  .planning{grid-template-columns:100%}
-  .shared .studyCard{grid-row:auto;grid-column:auto}
-  .studyCard{position:static}
+  .planning{grid-template-columns:100%;grid-template-rows:minmax(0,45fr) minmax(0,55fr);gap:.52rem}
+  .studyCard{padding:.72rem .82rem}
+  .studyCard .planCost,.already,.precedes{margin-top:.52rem;padding-top:.52rem}
+  .studyCard h2{font-size:1.3rem;margin:.15rem 0 .44rem}
+  .studyCard p{font-size:.95rem;line-height:1.34}
+  .studySeal{display:none}
+  .planActions{margin-top:.52rem}
+  #panel:has(.planning) .scroll{padding-block:.42rem;gap:.48rem}
+}
+@media(max-width:540px) and (max-height:600px){
+  .planning.shared .treeMap{padding-block:0;gap:.36rem;scroll-padding:0}
+  .planning.shared .planHead{padding-bottom:.26rem}
+  .planning.shared .studyNode{min-height:44px;padding-block:.18rem}
+  .planning.shared .studyCard>h3{display:none}
+  .planning.shared .studyCard{padding:.54rem .68rem}
+  .planning.shared .studyCard h2{margin:0 0 .25rem}
+  .planning.shared .planActions{margin-top:.42rem}
+  .planning.shared .learnAction{padding:.3rem .4rem}
+  .planning.shared .studyCard .already{margin-top:.26rem;padding-top:.26rem}
 }

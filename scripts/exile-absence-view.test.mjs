@@ -21,7 +21,7 @@ function start(){
 // Keep the same world and dashboard open as a new projection arrives.
 function display(t,app){
   const nodes={},document=globalThis.document;
-  globalThis.document={getElementById:id=>nodes[id]??={style:{}}};
+  globalThis.document={getElementById:id=>nodes[id]??={style:{},dataset:{}}};
   t.after(()=>{if(document)globalThis.document=document;else delete globalThis.document;});
   const hud=dashboard(Object.assign(app,{control:{yaw:0},settings:{get:()=>'0'},notify(){},
     view:{project:()=>({x:1,y:1,visible:true})}}));
@@ -113,7 +113,7 @@ test('a sleeping guest keeps a marker until a confirmed loss, with the other gue
   assert.match(after.markers,/Dena/);
 });
 
-test('trade map and load quotes count only shipments that can still reach the same buyer',()=>{
+test('The model counts only eligible shipments. An unseen stall never promises a delivery on the trade map.',()=>{
   const {w,p}=start();
   const {bill,to}=merchantRoutes(w,p)[0],key=bill.key;
   const panel={layer:'trade',selected:to,good:key};
@@ -121,8 +121,8 @@ test('trade map and load quotes count only shipments that can still reach the sa
     const route=merchantRoutes(w,p).find(q=>q.bill.key===key&&q.to===to);
     assert.equal(route.incoming,n);
     const html=overland({w,p},mapReading(w,p,panel));
-    if(n)assert.match(html,new RegExp('mapArrival.* '+n+' .* arriving'));
-    else assert.doesNotMatch(html,/mapArrival/);
+    assert.match(html,/No price noted/);
+    assert.doesNotMatch(html,/mapArrival| arriving|loadRoute/);
   };
   const [first,second,bell]=w.carriers;
   Object.assign(first,{trip:{to},key,count:2});

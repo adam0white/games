@@ -22,7 +22,7 @@ export function seaObjective(w,p){
     const landing=withinLine(p),onCourse=landing===to;
     point=to.launch;site=to.id;
     title=onCourse?'Line ready':p.cargo?.to===site?'Deliver the crate':'Make for '+to.name;
-    text=onCourse?'Tie up and step ashore':p.aboard===p.id?'Steer for the blue pennants':'Hold forward to help row';
+    text=onCourse?'Tie up and step ashore':p.aboard===p.id?'Steer for the blue flags':'Hold forward to help row';
   }else if(here){
     const visited=p.straits?.marks.some(m=>m.site===here.id);
     const book=seaRecord(w,here.id);

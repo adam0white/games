@@ -6,7 +6,7 @@ import { GRAIN_CART, PLACES } from '../experiments/exile/frontier/valley.js';
 import { actionFeedback, recoveryText, warningText } from '../experiments/exile/frontier/field-notices.js';
 import { firstDay } from '../experiments/exile/frontier/first-day.js';
 import { headingName, nearbyReadings } from '../experiments/exile/frontier/field-list.js';
-import { roadBearing } from '../experiments/exile/frontier/bearing.js';
+import { roadBearing, roadBookmark, sameRoad } from '../experiments/exile/frontier/bearing.js';
 import { lockReason, pickTarget } from '../experiments/exile/frontier/sight.js';
 import { wakeAt } from '../experiments/exile/frontier/attendance.js';
 
@@ -15,6 +15,24 @@ function valley(difficulty='road'){
   return {w,p};
 }
 const idle={x:0,z:0},forward={x:0,z:-1};
+
+test('A town visit keeps the intended road through reading only while the destination is still reachable',()=>{
+  const {w,p}=valley(),pin='road-marsh',target={site:'marsh',route:true};
+  const before=roadBookmark({p,pin},target);
+  assert.ok(before);
+  assert.equal(Object.hasOwn(before,'point'),false);
+  const check=(player={},goal={},next=pin)=>sameRoad(before,roadBookmark({p:{...p,...player},pin:next},{...target,...goal}));
+  assert(check({x:p.x+.01},{point:{x:21,z:14}}),'reread a new bend after the last step');
+  for(const change of [{id:'p2'},{x:p.x+3},{mounted:!p.mounted},{health:0},{swimming:true},{aboard:'p2'}])
+    assert(!check(change),JSON.stringify(change));
+  for(const change of [{site:'hill'},{route:false},{npc:'nell'},{door:'mill'},{trial:true},
+    {stop:true},{companion:'p2'},{carrier:'cobbler'},{here:true}])
+    assert(!check({},change),JSON.stringify(change));
+  assert(!check({}, {},null));
+  assert(!sameRoad(before,null));
+  assert(!sameRoad(null,null));
+  assert(!roadBookmark({p,pin},null));
+});
 test('Orientation never starts movement. Movement, guidance and a forced stop remain separate',()=>{
   const bearing=roadBearing(),point={x:10,z:4},turn={x:12,z:6};
   let route={route:true,point};
@@ -35,6 +53,23 @@ test('Orientation never starts movement. Movement, guidance and a forced stop re
   route={point,here:true};
   face();assert.ok(bearing.steer(forward,700).stop);
   bearing.release();assert.equal(bearing.steer(forward,710),null);
+});
+
+test('Stopping on the approach keeps the road and checks the next bend before resuming',()=>{
+  const road=roadBearing(),point={x:10,z:4},bend={x:4,z:9};
+  let goal={route:true,point};
+  road.face(point,()=>goal);
+  assert.equal(road.steer(forward,20).point,point);
+  assert.equal(road.steer(idle,40),null);
+  assert.equal(road.active,true);
+  goal={route:true,point:bend};
+  assert.equal(road.steer(forward,41).point,bend,'no stale heading during the 90 ms refresh window');
+  road.pause(); // A key can be released and pressed again between frames.
+  goal={stop:true};
+  assert.deepEqual(road.steer(forward,42),{stop:true,blocked:true,point:null});
+  assert.equal(road.active,false);
+  road.pause();
+  assert.equal(road.steer(forward,43),null);
 });
 
 test('The first two solo cards each allow a short read. No free ticks, extra opportunities or frozen sleeping shifts',()=>{
@@ -146,9 +181,22 @@ test('Nearby uses north-up bearings, suppresses an unbuilt door and does not rev
   assert.match(lockReason(app,0),/Grey wolf.*Blocked/);
   assert.ok(!nearbyReadings(w,p).some(q=>q.name==='Grey wolf'));
   wolf.z=p.z-36;
-  assert.match(lockReason(app,0),/Too far.*32 m/);
+  const camera=app.view;
+  app.view={project(){assert.fail('out-of-range foes should never be inspected');}};
+  assert.equal(lockReason(app,0),'No targets nearby.');
+  wolf.z=p.z-32.01;
+  assert.equal(lockReason(app,0),'No targets nearby.');
+  app.view=camera;
+  wolf.z=p.z-32;
+  assert.match(lockReason(app,0),/Grey wolf.*Blocked/);
   wolf.z=p.z+5;
   assert.match(lockReason(app,0),/Turn to face/);
-  app.view.project=()=>({visible:false});
+  app.view={project:()=>({visible:false})};
+  assert.equal(lockReason(app,0),'No foe in sight. Drag to turn.');
   assert.doesNotMatch(lockReason(app,0),/wolf/);
+  app.view=camera;
+  wolf.health=0;
+  assert.equal(lockReason(app,0),'No targets nearby.');
+  w.enemies=[];
+  assert.equal(lockReason(app,0),'No targets nearby.');
 });

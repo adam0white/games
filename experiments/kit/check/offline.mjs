@@ -102,7 +102,8 @@ const port = server.address().port;
 const NEW = `http://localhost:${port}`, OLD = `http://127.0.0.1:${port}`;
 
 // ---- The browser ------------------------------------------------------------------------------------------------
-const browser = await pw[engine].launch();
+// Use the full Chromium WebGL implementation for Alder and the site.
+const browser = await pw[engine].launch(engine === 'chromium' ? { channel:'chromium', args:['--enable-gpu','--enable-webgl'] } : {});
 let failures = 0;
 const ok = (name, fn) => fn().then(() => console.log(`ok   ${engine} ${name}`), error => { failures++; console.log(`FAIL ${engine} ${name}: ${error.message.split('\n')[0]}`); });
 
@@ -367,28 +368,102 @@ await ok('(4b) online, a failed file and an error page under a file name: as wit
   deployed.delete('/kit/zz-s1.js'); deployed.delete('/kit/zz-type.js');
 });
 
-await ok('(9) Exile: its Unity build is copied when played and opens offline', async () => {
+await ok('(9) Exile: resume one household offline in Unity, Three and the map', async () => {
+  // Serve the release module graph. Both the solo worker and the display
+  // import the resident helper under content-dependent URLs.
+  const { exileBundle } = await import('../../../scripts/exile-bundle.mjs');
+  const entries = [['frontier/main.js', 'view'], ['hf/solo.js', 'solo']];
   const { context, page } = await phone();
-  await page.goto(`${NEW}/`); await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true)); await settle(page);
-  await page.goto(`${NEW}/exile/`); await page.waitForLoadState('load');
-  const build = ['/exile/Build/webgl.loader.js', '/exile/Build/webgl.data.unityweb', '/exile/Build/webgl.framework.js.unityweb', '/exile/Build/webgl.wasm.unityweb'];
-  for (let t = 0; t < 100 && !build.every(b => log.some(e => e.path === b)); t++) await sleep(200);
-  await sleep(2500);
-  const copies = await cached(page);
-  for (const b of build) assert.ok(copies.includes(`pp-offline-v1 ${b}`), `${b} copied`);
-  const failed = []; page.on('requestfailed', r => failed.push(new URL(r.url()).pathname));
-  // Offline first, then count: requests already on their way (the worker copying the root page's files) are not offline ones.
-  await context.setOffline(true); await sleep(500);
-  const before = log.length;
-  const r = await goOffline(context, page, `${NEW}/exile/`); assert.ok(!r.error, r.error);
-  await sleep(4000);
-  assert.deepEqual(failed.filter(f => f.startsWith('/exile/')), [], 'no Exile file failed offline');
-  // Chromium's update check for the worker script runs in the browser process, which Playwright's offline switch does not cover.
-  const reached = log.slice(before).map(e => `${e.host}${e.path}`).filter(p => !p.endsWith('/sw.js'));
-  assert.deepEqual(reached, [], `nothing reached the server offline: ${reached.join(' ')}`);
-  const sizes = await page.evaluate(async () => { const c = await caches.open('pp-offline-v1'); const out = {}; for (const k of await c.keys()) if (k.url.includes('/exile/Build/')) out[new URL(k.url).pathname] = Number((await c.match(k)).headers.get('X-Offline-Size')); return out; });
-  console.log(`     ${engine}: Exile copies ${JSON.stringify(sizes)}`);
-  await context.setOffline(false); await context.close();
+  const button = (action, value) => page.locator('button[data-do="' + action + '"]' + (value ? '[data-value="' + value + '"]' : '') + ':visible').first();
+  const click = (action, value) => button(action, value).click();
+  const go = renderer => NEW + '/exile/?debug=1&labRunSource=agent&' + (renderer === 'map' ? 'atlas=1' : 'renderer=' + renderer);
+  const ready = renderer => page.waitForFunction(mode => {
+    const game = window.__exile, v = game?.view;
+    return game?.ready && (mode === 'unity' ? v?.engine === 'unity' && v.unity.frames > 1 :
+      mode === 'map' ? !!v?.atlas : v?.engine === 'three' && v.renderer.info.render.triangles > 500);
+  }, renderer, { timeout: 20000 });
+  const save = async () => {
+    await click('panel','pause');
+    await page.locator('details.gameFile').waitFor();
+    await click('exit');
+    await button('continue').waitFor();
+  };
+  const play = async () => {
+    await page.waitForFunction(() => window.__exile?.playing && __exile.ready && !__exile.panel);
+    await page.locator('#objective').filter({ hasText: /Safiye|Toll Fort/ }).waitFor();
+    const state = await page.evaluate(() => {
+      const { p, w } = __exile;
+      return [w.seed, p.story.opening, p.bag.grain, p.bag.coin, p.title];
+    });
+    assert.equal(state[0], 87201);
+    assert.equal(state[1], 'case');
+    return state;
+  };
+  try {
+    for (const [file, kind] of entries) deployed.set('/exile/' + file, (await exileBundle(root, kind)).code);
+    await page.goto(NEW + '/');
+    await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true));
+    await settle(page);
+    await page.goto(go('unity'));
+    assert.ok(await controlled(page));
+    await ready('unity');
+    await click('new');
+    await click('title', 'world');
+    await page.fill('#seed', '87201');
+    await click('begin');
+    await button('use').filter({ hasText: 'Mara' }).waitFor();
+    await click('use');
+    await page.locator('#panel .choices button:visible').filter({ hasText: /sealed case/i }).click();
+    await page.waitForFunction(() => !!__exile.p.story.opening);
+    await click('close');
+    const state = await play();
+    await save();
+    const build = ['loader.js','data.unityweb','framework.js.unityweb','wasm.unityweb'].map(name => '/exile/Alder/Alder.' + name);
+    const want = [...build, ...entries.map(([file]) => '/exile/' + file), '/exile/hf/engine.js', '/exile/hf/residents.js'];
+    // The site worker copies files after sending the response.
+    await page.waitForFunction(async paths => {
+      const c = await caches.open('pp-offline-v1');
+      const here = (await c.keys()).map(k => new URL(k.url).pathname);
+      return paths.every(p => here.includes(p));
+    }, want);
+    const sizes = await page.evaluate(async paths => {
+      const c = await caches.open('pp-offline-v1');
+      const entries = (await c.keys()).filter(k => paths.includes(new URL(k.url).pathname));
+      return Promise.all(entries.map(async k => Number((await c.match(k)).headers.get('X-Offline-Size'))));
+    }, build);
+    assert.equal(sizes.length, 4);
+    assert.ok(sizes.every(bytes => bytes > 0));
+    if (engine === 'chromium') {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Network.clearBrowserCache');
+      await cdp.detach();
+    }
+    await context.setOffline(true); await sleep(500);
+    const before = log.length, failed = [];
+    page.on('requestfailed', req => failed.push(new URL(req.url()).pathname));
+    for (const renderer of ['unity','three','map']) {
+      const r = await goOffline(context, page, go(renderer)); assert.ok(!r.error, r.error);
+      await ready(renderer);
+      await click('continue');
+      assert.deepEqual(await play(), state);
+      await ready(renderer);
+      await save();
+    }
+    assert.deepEqual(failed.filter(f => f.startsWith('/exile/')), [], 'no Exile file failed offline');
+    // Chromium's service worker update check runs outside Playwright's offline switch.
+    const reached = log.slice(before).map(e => e.host + e.path).filter(p => !p.endsWith('/sw.js'));
+    assert.deepEqual(reached, [], 'no requests reached the server offline');
+    await context.setOffline(false);
+    await page.goto(go('three'));
+    await click('continue');
+    assert.deepEqual(await play(), state);
+    await ready('three');
+    assert.deepEqual(page.errors, []);
+    console.log('    ', engine, 'Exile Alder bytes', sizes.join(' '));
+  } finally {
+    for (const [file] of entries) deployed.delete('/exile/' + file);
+    await context.close();
+  }
 });
 
 await ok('(8) the kill switch: OFF true unregisters and deletes the copies', async () => {

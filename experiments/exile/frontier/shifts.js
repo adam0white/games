@@ -13,7 +13,7 @@ const jobs={
   sedge:{name:'Sedge',key:'rope',task:'build',target:48},
 };
 const names=list=>list.map(q=>q.name).join(' and ');
-const reserve=key=>key==='grain'?6:2;
+export const reserve=key=>key==='grain'?6:2;
 const item=key=>GOODS[key].name.toLowerCase();
 const pieces=({key,recipe})=>(recipe?.yield[key]??1)+' '+item(key);
 const room=(m,q)=>m[q.key]<q.target;

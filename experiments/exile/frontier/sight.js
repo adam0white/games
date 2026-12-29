@@ -5,11 +5,13 @@ import { peaceful } from './mechanics.js';
 import { atSea } from './tidewater.js';
 import { unavailable } from './absence.js';
 
+const LOCK_RANGE=32;
+
 // Lock only turns the camera toward a foe. Never lock on to other players,
 // even in a bout. Passing a foe or stepping behind cover releases the lock.
 export function trackable(w,p,e,yaw){
   return e?.health>0&&p.health>0&&!p.duel&&!p.aboard&&!peaceful(w)&&
-    distance(p,e)<=32&&Math.abs(deltaAngle(yaw,bearing(p,e)))<Math.PI/2&&!unavailable(w,e.id)&&clearPath(w,p,e);
+    distance(p,e)<=LOCK_RANGE&&Math.abs(deltaAngle(yaw,bearing(p,e)))<Math.PI/2&&!unavailable(w,e.id)&&clearPath(w,p,e);
 }
 
 // Tab favours the centre of the view, then proximity. A tap must actually
@@ -38,22 +40,22 @@ export function pickTarget({w,p,view},yaw,bounds,tap){
 }
 
 // Only explain a foe the player can see. Don't reveal a hidden spawn.
-export function lockReason({w,p,view},yaw){
+export function lockReason({w,p,view},yaw,turn='Drag'){
   if(p.health<=0)return 'Get back on your feet first.';
   if(p.aboard)return 'Leave the boat to fight.';
   if(p.duel)return 'Face your challenger.';
   if(peaceful(w))return 'No combat in this valley.';
-  let nearest=null,range=Infinity;
+  let nearest=null,range=Infinity,near=false;
   for(const e of w.enemies){
     const d=distance(p,e);
-    if(!(e.health>0)||d>=range||unavailable(w,e.id))continue;
+    if(!(e.health>0)||d>LOCK_RANGE||d>=range||unavailable(w,e.id))continue;
+    near=true;
     const at=view.project(e.x,floorAt(w,e.x,e.z)+(e.kind==='wolf'?.6:1.03),e.z);
     if(at.visible){nearest=e;range=d;}
   }
-  if(!nearest)return 'No foe in sight. Turn to look.';
+  if(!nearest)return near?'No foe in sight. '+turn+' to turn.':'No targets nearby.';
   const name=FOE_NAMES[nearest.kind]||'Foe';
-  if(range>32)return name+' · Too far. Move within 32 m.';
-  if(Math.abs(deltaAngle(yaw,bearing(p,nearest)))>=Math.PI/2)return name+' · Turn to face it.';
+  if(Math.abs(deltaAngle(yaw,bearing(p,nearest)))>=Math.PI/2)return name+' · Turn to face it. '+turn+'.';
   return name+' · Blocked. Move around cover.';
 }
 

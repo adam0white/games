@@ -10,15 +10,16 @@
   <a href="https://pocketpicnic.party/small/"><img src="docs/screenshots/small.webp" width="31%" alt="Browse Pocket. Grapevine challenges you to pass news between villagers."></a>
 </p>
 
-## Exile 2.0 · Alder Valley
+## Exile 2.1 · Alder Valley
 
 [**Begin your exile**](https://pocketpicnic.party/exile/). Mara hauled seven sacks of barley, a cart and a sealed case out of the flood. The guild allows one claim. What do you keep?
 
 [![Rowan rides toward Ivo at the broken bridge in Exile. The mill is on the far bank.](docs/screenshots/game-exile.webp)](https://pocketpicnic.party/exile/)
 
+- **Tutorial** · [Ride to Lambing Hill](https://pocketpicnic.party/exile/?lesson=ride) for Mara. She needs four sacks. The fifth could feed your horse or keep Dena in work. Replay the market in its own valley.
 - **Solo** · Choose Hearth to build in peace or Long winter to face the cold. Solo households save in this browser. Use **Households → Export** to take one with you.
 - **With friends** · Choose **Play with friends → Host a party**. Up to six travellers share roads, markets and inventions. An empty valley pauses. The server keeps it for 30 days after the last visit.
-- **Try one trade** · In [The fifth bundle](https://pocketpicnic.party/exile/?lesson=barley), buy five barley and watch who can still work. Replay it and sell one back. The lesson runs in a separate valley.
+- **Trade** · Read the board at each stall. The map remembers the prices you saw. Carry a load yourself, or catch a passing wagon and send one item.
 
 [Controls and source](experiments/exile/README.md) · [How residents decide](experiments/exile/hf/KERNEL.md) · [What happens over years](experiments/exile/ALMANAC.md)
 

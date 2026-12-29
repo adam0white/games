@@ -306,6 +306,31 @@ function furrow(g,z,tended,height){
   }
 }
 
+// A painted ear on both faces of the marker. Clear the irrigation
+// channel and the two stakes that carry the bells along the west edge.
+function fieldSign(g,height){
+  g.place(-.78,height(-.78,2.51),2.51,-2.18,()=>{
+    const straw=0xffda72;
+    g.beam(bark,[0,-.17,0],[0,1.45,0],.135,.134,6,.86);
+    g.box(oak,0,1.735,0,.84,1.02,.114);
+    g.box(plank,0,2.246,0,.921,.081,.182);
+    for(const angle of [0,Math.PI])g.place(0,1.735,0,angle,()=>{
+      g.face(0x184e69,[[-.382,-.396,.059],[-.304,-.476,.059],[.304,-.476,.059],
+        [.382,-.396,.059],[.382,.461,.059],[-.382,.461,.059]]);
+      const z=.063;
+      g.face(straw,[[-.025,-.39,z],[.026,-.39,z],[.015,.236,z],[-.014,.236,z]]);
+      g.face(straw,[[0,.163,z],[-.071,.268,z],[0,.393,z],[.073,.268,z]]);
+      for(const s of [-1,1]){
+        for(let i=0;i<3;i++){
+          const y=-.264+i*.157;
+          g.face(straw,[[s*.029,y,z],[s*.198,y+.069,z],[s*.24,y+.193,z],[s*.078,y+.132,z]]);
+        }
+        g.box(brass,s*.32,.392,.066,.041,.041,.014);
+      }
+    });
+  });
+}
+
 export function field(g,o,r,part) {
   const stage=o.stage??(o.ripe===false?'green':'ripe');
   const ready=stage==='ripe',tended=stage==='tended',rank=o.rank??1;
@@ -315,6 +340,7 @@ export function field(g,o,r,part) {
   const root=o.rooted&&stage!=='bare'&&plot&&rootingSpot(plot);
   const surface=plotHeight(plot,o.terrainSeed);
   const irrigated=o.site==='mill'&&o.power?.rank>0;
+  if(o.site==='camp')fieldSign(g,surface);
   if(o.warded)clatterLine(g,o.site==='mill'?1:-1,surface);
   if(rank>=2&&!irrigated){
     for(const x of [-2.932,-2.738])g.box(plank,x,.117,0,.069,.242,4.903);

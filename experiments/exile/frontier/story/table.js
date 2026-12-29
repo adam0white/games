@@ -3,6 +3,7 @@
 // Preserve the two generations' decisions in one row of the household book.
 import { CAST, person, SITES, YEARS } from './people.js';
 import { hard, option, topic } from './scenes.js';
+import { storyText } from './flood.js';
 
 // The old hand remembers what the household did together. The new hand
 // has a reason to want one set of terms, even if the founder preferred it otherwise.
@@ -114,14 +115,14 @@ const rooms = {
   },
   ren: {
     title: 'A lamp in the window', object: 'a pierced tin shade', work: 'craft',
-    hire: ['Let a room to a salve maker', 'craft'], open: ['Offer a bed to tired carers', 'rest'],
+    hire: ['Let a room to a medicine maker', 'craft'], open: ['Offer a bed to tired carers', 'rest'],
     ask: 'You found help for my rounds. Now I have to find a place for whoever comes off them. Would you share a room by the landing?',
     memory: {
       hire: 'The place smelled of mint for years. Once I smelled mint on a boat in the fog and knew who had come for me.',
       open: 'One fellow slept a full day. Woke up and put his boots on the wrong feet. We let him go back to bed.',
     },
     wants: 'open', reason: 'After a night on the water I can hardly hold a cup. I need a bed here before I see anyone else.',
-    change: 'Fit a little stove by the door. Make salves while the night crew is out.',
+    change: 'Fit a little stove by the door. Make medicine while the night crew is out.',
     scene: 'At dawn the stove is cold. Wrapped in a towel, one last brick warms the bed.',
     alone: 'The healer keeps a dry bed. Salves come downriver with the morning boat.',
     tenant: 'Frida', request: 'Give me the laundry. The crews will pay our lodging in return for dry linen.',
@@ -238,7 +239,7 @@ function memory(s, g) {
     closed: 'The post closed. Nobody took on the agreement.',
     lapse: 'The agreement ran out. ' + next.name + ' took over. ' + r.alone,
   }[t.outcome];
-  return g.name + ' and ' + old.name + ' left us ' + r.object + '. ' + action +
+  return g.name + ' and ' + old.name + ' left us ' + r.object + '. ' + storyText(action) +
     (t.given ? ' ' + g.heir + ' then gave our half to ' + r.tenant + '. ' + r.home : '');
 }
 
@@ -283,13 +284,22 @@ export function tableScene(s, c, npc) {
     ' about it at home. I’d like you to hear both of us.” Open the Long table at your household chest.');
 }
 
+// A signing and a release share a title. Only a retained deed identifies
+// which of the two terms the household chose. Both have the same reply.
+export function tableTerms(s, entry) {
+  const t = !entry || entry.generation === s.generation ? s.table :
+    s.lineage.find(g => g.generation === entry.generation)?.table;
+  if (!t || entry && (entry.npc !== t.post || entry.day !== t.day || entry.title !== rooms[t.post].title)) return '';
+  const r = rooms[t.post];
+  return r[t.use][0] + '. ' + gain(r, t.use) + ' until handover.';
+}
+
 export function tableCard(s) {
   const card = (id, text, home = false) => ({ title: rooms[id].title, text,
     npc: home ? 'home' : id, site: home ? 'camp' : person(s, id).site });
   if (s.table) {
-    const t = s.table, r = rooms[t.post];
-    return card(t.post, person(s, t.post).name + ' and you · ' + r[t.use][0] + '. ' +
-      gain(r, t.use) + ' until handover. Your heir can decide then.');
+    const t = s.table;
+    return card(t.post, person(s, t.post).name + ' and you · ' + tableTerms(s) + ' Your heir can decide then.');
   }
   const t = active(s);
   if (t && !t.outcome) {

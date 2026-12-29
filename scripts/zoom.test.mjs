@@ -52,7 +52,7 @@ test('rapid taps still activate a summary or its children, but not the canvas', 
     globalThis.window = {};
     globalThis.document = { querySelector: () => ({}), createElement: () => ({}), head: { prepend() {} }, addEventListener(type, fn) { events[type] = fn; } };
     try {
-      install();
+      install({ tapControls: '#places' });
       function tap(tag, timeStamp) {
         let cancelled = false;
         const target = { closest: selector => selector.split(/,\s*/).includes(tag) };
@@ -62,6 +62,11 @@ test('rapid taps still activate a summary or its children, but not the canvas', 
       assert.equal(tap('button', 500), false);
       assert.equal(tap('summary', 600), false);
       assert.equal(tap('canvas', 700), true);
+      if (install === playZoom) {
+        assert.equal(tap('#places', 710), false, 'select a place immediately after opening a menu');
+        assert.equal(tap('#places', 720), false, 'change the selection immediately');
+        assert.equal(tap('canvas', 730), true, 'the play surface is still protected');
+      }
     } finally { delete globalThis.window; delete globalThis.document; }
   }
 });

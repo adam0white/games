@@ -1,0 +1,38 @@
+#ride.sparring{pointer-events:auto;touch-action:none;background:linear-gradient(#03131d77,transparent 27%,transparent 70%,#03131da6)}
+.sparring button{display:inline-flex;align-items:center;min-height:46px;gap:.48rem}
+.sparTop{position:absolute;inset:var(--top) var(--right) auto var(--left);display:flex;gap:.6rem;align-items:start}
+.sparTop button,.sparMeter,.sparThreat .threat,.sparHint,.sparBase button{background:#0c202cec;border:1px solid #f3cc8359;border-radius:.38rem;box-shadow:0 2px 7px #07151e55}
+.sparMeter,.sparThreat .threat,.sparHint{padding:.66rem .9rem;line-height:1.23}
+.sparMeter,.sparMeter span,.sparThreat .threat,.sparBase>div:not([hidden]){display:flex;align-items:center;gap:.55rem;justify-content:center}
+.sparMeter{min-height:46px}
+.sparMeter span{color:#ffd8ca;gap:.3rem}
+.sparThreat{margin-left:auto}
+.sparThreat .threat{text-align:right;color:#ffd388;font-variant-numeric:tabular-nums}
+.sparThreat .covered{color:#acf5e3}
+.sparBase{position:absolute;bottom:calc(var(--bottom) + 4vh);left:var(--left);right:var(--right);display:flex;align-items:center;gap:.8rem;flex-direction:column}
+.sparHint{font:normal 1.37rem/1.19 var(--display);color:#fff6df;text-align:center;text-wrap:balance;max-width:28rem}
+.sparBase>div{max-width:100%}
+.sparBase button{transition:none;min-height:52px;min-width:7.7rem;flex:1;white-space:nowrap;touch-action:none;user-select:none;-webkit-user-select:none}
+.sparBase button.mainBtn{background:#edcc8e;color:#19242b}
+.sparBase button:enabled:active,.sparBase button[aria-pressed=true]{color:#152627;background:#a4e2d0}
+.sparBase button:disabled{opacity:.82;color:#b4c2ca}
+@media(max-width:510px){
+  .sparTop{gap:.38rem}
+  .sparTop button,.sparBase button,.sparMeter,.sparThreat .threat{padding:.47rem .62rem}
+  .sparTop button,.sparMeter span{min-height:44px}
+  .sparMeter{font-size:.84rem;line-height:1.1;display:grid;gap:.12rem;text-align:center}
+  .sparMeter span{min-height:0}
+  .sparThreat .threat{font-size:.84rem;gap:.35rem;padding-inline:.45rem}
+  .sparThreat .threat i{min-width:1.5rem;height:1.5rem;font-size:1rem}
+  .sparHint{font-size:1.22rem}
+  .sparBase button{min-width:0;white-space:normal}
+}
+@media(max-height:460px){
+  .sparHint{font-size:1.11rem;padding:.52rem .82rem}
+  .sparBase{bottom:var(--bottom);gap:.44rem;flex-direction:row;justify-content:space-between}
+  .sparBase button{min-width:5.8rem;padding-inline:.6rem;white-space:normal}
+  .sparBase .sparEnd{width:min(19rem,48%)}
+  .sparEnd button{flex-basis:auto}
+  .sparBase>div{flex-shrink:0;max-width:48%}
+  .sparBase>.sparHint{flex-shrink:1}
+}

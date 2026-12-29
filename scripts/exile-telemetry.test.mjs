@@ -159,6 +159,34 @@ test('Exile measures visible reading across a long absence and duplicate parts, 
   assert.equal(old.rows[0].refused, '');
 });
 
+test('A project returning to Town is visible time and never a second personal choice', async () => {
+  const { playSignals } = await import('../experiments/exile/frontier/signals.js');
+  const events=[];
+  const obs=playSignals({event:(type,data)=>events.push({type,data,t:events.length*1000})});
+  obs.begin();
+  obs.screen('camp','SECRET');
+  obs.took('build',true);
+  obs.screen(null,true);
+  obs.screen('camp',true);
+  obs.screen('camp',true);
+  obs.screen(null);
+  obs.screen('pack'); obs.screen(null); obs.screen('pack');
+  obs.mark('priceCheck'); obs.mark('craftHere'); obs.mark('caughtWagon'); obs.mark('wagonExpired');
+  obs.mark('SECRET');obs.screen(null);
+  obs.end();
+  assert.deepEqual(events.slice(0,5).map(e=>e.data),[
+    {page:'camp'},{kind:'build'},{page:'field'},{page:'camp',resumed:true},{page:'field'},
+  ]);
+  assert.deepEqual(events.filter(e=>e.type==='step').map(e=>e.data.step),['priceCheck','craftHere','caughtWagon','wagonExpired']);
+  const r=report([record('returned','2.1.0',{start:{screens:1},events,trace:[]})]);
+  for(const s of [r.text,r.page]){
+    assert.match(s,/camp\s+1\s+2\s+0\s+1\s+2\s+1\s+3\s+1\b/);
+    assert.match(s,/pack\s+1\s+2\s+1\s+0\s+2\s+1\s+6\s+0\b/);
+    assert.match(s,/wagonExpired\s+1\s+1\b/);
+  }
+  assert.doesNotMatch(r.all,/SECRET/);
+});
+
 test('screen and outcome reporting rejects raw control labels and never emits outside a run', async () => {
   const { playSignals } = await import('../experiments/exile/frontier/signals.js');
   const events = [];

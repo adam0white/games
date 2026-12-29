@@ -12,7 +12,7 @@ export const GOODS={
   herb:{name:'Yarrow',price:5,verb:'Pick yarrow',hint:'White flower heads in the marsh',days:2,amount:2},
   iron:{name:'Iron',price:8,verb:'Mine iron',hint:'Ochre seams in the hills',days:7,amount:2},
   fish:{name:'Trout',price:5,verb:'Cast a line',hint:'Ripples close to shore',days:1,amount:2},
-  bread:{name:'Flatbread',price:7}, salve:{name:'Salve',price:12}, meal:{name:'Fish stew',price:16},
+  bread:{name:'Flatbread',price:7}, salve:{name:'Medicine',price:12}, meal:{name:'Fish stew',price:16},
   rope:{name:'Rope',price:9}, wool:{name:'Wool',price:6}, arrow:{name:'Arrows',price:2},
   coal:{name:'Charcoal',price:7}, glass:{name:'River glass',price:18}, coin:{name:'Crowns'},
 };
@@ -25,16 +25,31 @@ export const debit=(bag,cost)=>give(bag,cost,-1);
 export const formatGoods=price=>Object.entries(price||{}).filter(([,n])=>n).map(([key,n])=>n+' '+(GOODS[key]?.name||key).toLowerCase()).join(' · ');
 export const skill=(p,id)=>p.skills.includes(id);
 export const knows=(w,id)=>w.tech.includes(id);
-export const level=p=>1+levelAt(p.xp,25,1.35);
+// The original XP thresholds also govern recovery. A long-running
+// household must replay the same health and milestone fields after the
+// last skill. Only thresholds with a real point count as player levels.
+const threshold=xp=>1+levelAt(xp,25,1.35);
+const skillMessage='Choose a talent in Skills.';
+export const level=p=>Math.min(MAX_LEVEL,threshold(p.xp));
 export const xpAt=l=>Math.ceil(xpFor(l-1,25,1.35));
-export const available=p=>level(p)-1-p.skills.length;
+export const available=p=>Math.max(0,level(p)-1-p.skills.length);
+export function skillMilestone(p){
+  const b=p.banner;
+  return b?.detail===skillMessage&&available(p)>0&&threshold(b.at)<=MAX_LEVEL?b.title:'';
+}
+export function milestone(p){
+  const b=p.banner;
+  if(!b||b.detail===skillMessage&&!skillMilestone(p))return '';
+  return b.title+' · '+b.detail;
+}
 export function gain(p,amount,craft){
-  const before=level(p);
+  const before=threshold(p.xp);
   p.xp+=amount;
   if(craft)p.practice[craft]=(p.practice[craft]||0)+1;
-  if(level(p)>before){
+  const after=threshold(p.xp);
+  if(after>before){
     if(p.health>0)p.health=Math.min(100,p.health+18);
-    p.banner={title:'Level '+level(p),detail:'Choose a talent in Skills.',at:p.xp};
+    p.banner={title:'Level '+after,detail:skillMessage,at:p.xp};
   }
 }
 export const PATHS={
@@ -64,7 +79,7 @@ export const PATHS={
     ['mariner','Master mariner','Gain speed under sail, even against the wind.'],
   ]],
   care:['Care',[
-    ['healer','Field medic','Salve restores more. Help a fallen companion from farther away.'],
+    ['healer','Field medic','Medicine restores more health. Help a fallen companion from farther away.'],
     ['host','Hospitality','Visitors remember the help you give during the day.'],
     ['hearth','Winter stores','Consume food and warmth more slowly on the road.'],
   ]],
@@ -77,23 +92,30 @@ export const PATHS={
 export const SKILLS=Object.entries(PATHS).flatMap(([path,[,entries]])=>entries.map(([id,name,desc],i)=>({
   id,path,name,desc,parent:entries[i-1]?.[0],tier:i+1
 })));
+export const MAX_LEVEL=1+SKILLS.length;
+export function skillSummary(p){
+  const n=available(p);
+  if(n)return n+' unspent '+(n===1?'point':'points');
+  if(p.skills.length===SKILLS.length)return 'All '+SKILLS.length+' skills learned';
+  return (xpAt(level(p)+1)-p.xp)+' XP to next point';
+}
 export function study(p,id){
   const s=SKILLS.find(s=>s.id===id);
   if(!s||skill(p,id)||available(p)<1||s.parent&&!skill(p,s.parent))return 'Choose an available talent.';
   p.skills.push(id);
 }
 export const TECH={
-  kiln:{name:'Charcoal kiln',cost:{wood:4,stone:2},text:'Burn charcoal. Smelt better tools.'},
-  smith:{name:'Bloomery',parent:'kiln',cost:{coal:2,iron:3,stone:3},text:'Forge mail, blades and a balanced pick.'},
-  steel:{name:'Steelmaking',parent:'smith',cost:{coal:4,iron:6,glass:1},text:'Make plate and blades with a harder edge.'},
-  bellfounding:{name:'Bellfounding',parent:'steel',cost:{iron:4,coal:3,glass:2},text:'Build the Marsh Bell at the clinic over three days. Call for food before breakfast runs out.'},
-  weaving:{name:'Ropewalk',cost:{grain:3,wool:1},text:'Twist rope and sew a warm cloak.'},
-  rigging:{name:'Rigging',parent:'weaving',cost:{rope:3,wood:4},text:'Build a boat. Improve sailing speed. Craft a longbow.'},
-  hoist:{name:'Counterweights',parent:'rigging',cost:{iron:3,rope:2,stone:4},text:'Upgrade works to their third level.'},
-  garden:{name:'Kitchen garden',cost:{herb:2,grain:3},text:'Raise field crops through rain and frost.'},
-  medicine:{name:'Infirmary',parent:'garden',cost:{herb:4,fish:2,wool:1},text:'Make strong salve and open the clinic.'},
-  waterwheel:{name:'Waterwheel',parent:'garden',cost:{iron:2,wood:5,stone:4},text:'Store water, irrigate barley and bake at the mill.'},
-  dikes:{name:'River works',parent:'waterwheel',cost:{stone:7,rope:2},text:'Raise a levee to cut peak floodwater.'},
+  kiln:{name:'Charcoal kiln',cost:{wood:4,stone:2},text:'Unlocks the charcoal recipe and the camp smithy.'},
+  smith:{name:'Bloomery',parent:'kiln',cost:{coal:2,iron:3,stone:3},text:'Unlocks forge recipes for mail, a sword, a pick and a hammer.'},
+  steel:{name:'Steelmaking',parent:'smith',cost:{coal:4,iron:6,glass:1},text:'Unlocks forge recipes for plate armour and a sabre.'},
+  bellfounding:{name:'Bellfounding',parent:'steel',cost:{iron:4,coal:3,glass:2},text:'Unlocks the Marsh Bell project. Build it over three days so the clinic can call for food.'},
+  weaving:{name:'Ropewalk',cost:{grain:3,wool:1},text:'Unlocks rope and cloak recipes.'},
+  rigging:{name:'Rigging',parent:'weaving',cost:{rope:3,wood:4},text:'Speeds up sailing. Unlocks the fishing boat and longbow.'},
+  hoist:{name:'Counterweights',parent:'rigging',cost:{iron:3,rope:2,stone:4},text:'Unlocks third-level upgrades for settlement works.'},
+  garden:{name:'Kitchen garden',cost:{herb:2,grain:3},text:'Prevents storms and winter from delaying the harvest.'},
+  medicine:{name:'Infirmary',parent:'garden',cost:{herb:4,fish:2,wool:1},text:'Unlocks the Marsh clinic and a recipe for 4 medicine.'},
+  waterwheel:{name:'Waterwheel',parent:'garden',cost:{iron:2,wood:5,stone:4},text:'Unlocks irrigation, water storage and baking at the mill.'},
+  dikes:{name:'River works',parent:'waterwheel',cost:{stone:7,rope:2},text:'Unlocks a levee to reduce peak floodwater.'},
 };
 export const WORKS={
   house:{name:'Longhouse',cost:{wood:6,stone:2},text:'Sleep warm. Your household gains a permanent hearth.'},
@@ -120,7 +142,7 @@ const weapon=(kind,damage,speed,reach)=>({slot:'hand',kind,damage,speed,reach});
 const armor=(kind,protection,warmth)=>({slot:'body',kind,protection,warmth});
 export const RECIPES={
   bread:recipe('Bake flatbread',{grain:2},{bread:2}),
-  salve:recipe('Dress a wound',{herb:2},{salve:1}),
+  salve:recipe('Make medicine',{herb:2},{salve:1}),
   meal:recipe('Cook fish stew',{fish:1,grain:1,herb:1},{meal:2}),
   arrow:recipe('Fletch arrows',{wood:1,stone:1},{arrow:8}),
   axe:recipe('Hewing axe',{wood:2,stone:2},{},null,weapon('axe',22,.73,2.5)),
@@ -211,5 +233,5 @@ export function craft(w,p,key,site){
   } else give(p.bag,r.yield);
   p.stats.craft++;gain(p,r.slot?9:3,key);
 }
-export const skillTreeText=p=>level(p)+' · '+p.xp+' / '+xpAt(level(p)+1)+' XP';
+export const skillTreeText=p=>level(p)+' · '+p.xp+(level(p)===MAX_LEVEL?'':' / '+xpAt(level(p)+1))+' XP';
 export const originOf=item=>(PLACES[item.site]?.name||'On the road')+' · Day '+item.day+' · '+item.maker+(item.teacher?' · Taught by '+item.teacher:'');

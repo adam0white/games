@@ -12,6 +12,20 @@ function camp(){
   const use=key=>command(w,'p1',{kind:'use',key});
   return {w,p,use};
 }
+test('Mounted riders can tell how to feed a spare measure without offering their promised barley',()=>{
+  const {w,p}=camp();
+  const select=()=>packPage({w,p,panel:{item:'grain'}});
+  p.mounted=true;
+  assert.match(select(),/Dismount to feed your horse/);
+  assert.doesNotMatch(select(),/Feed horse ·/);
+  p.pact={held:22,key:'grain',units:2,site:'fort',name:'Nell'};
+  assert.doesNotMatch(select(),/feed your horse/i);
+  p.pact=null;p.mounted=false;
+  assert.doesNotMatch(select(),/Dismount to feed your horse/);
+  assert.match(select(),/Feed horse · 1 barley/);
+  assert.equal(p.bag.grain,2);
+});
+
 test('a full traveller can warm up with stew. Bread, barley and trout would waste a serving',()=>{
   const {w,p,use}=camp();
   Object.assign(p,{hunger:100,warmth:32});
@@ -43,11 +57,11 @@ test('every advertised single use agrees with its actual change, including the h
   const {p,use}=camp();
   p.health=21;p.skills.push('healer');assert.equal(use('salve').ok,true);assert.equal(p.health,90);
 });
-test('the two pack views show all held goods once, exclude money and keep the selection inside the filter',()=>{
+test('all pack views show held goods once, exclude money and keep the selection inside the filter',()=>{
   const {w,p}=camp();
   p.tradeSlip={key:'meal',amount:3,sold:1,to:'hill'};
   p.pact={key:'meal',held:20,units:2,name:'A&B'};
-  for(const mode of ['list','icons']){
+  for(const mode of ['list','icons','paid']){
     const screen=category=>packPage({w,p,panel:{item:'meal',category},settings:{get:()=>mode}});
     const items=category=>[...screen(category).matchAll(/data-do="item" data-value="([^"]+)"/g)].map(m=>m[1]);
     assert.deepEqual(items('all'),goods);
@@ -55,7 +69,8 @@ test('the two pack views show all held goods once, exclude money and keep the se
     assert.match(screen('food'),/2 promised to A&amp;B/);
     assert.doesNotMatch(screen('work'),/data-value="meal"|Fish stew/);
     assert.deepEqual([...items('food'),...items('work')].sort(),[...goods].sort());
-    assert.match(screen('all'),new RegExp('supplies '+mode));
+    assert.match(screen('all'),new RegExp('supplies '+(mode==='paid'?'list':mode)));
+    assert.match(screen('all'),new RegExp('data-value="packView\\|'+mode+'"[^>]*aria-pressed="true"'));
   }
   const stamp=()=>panelStateKey(w,p,'pack');
   const initial=stamp();

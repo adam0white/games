@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CAST, SITES, createStory, dialogue, journal } from '../experiments/exile/frontier/story/index.js';
+import { CAST, SITES, createStory, dialogue, journal, timeline } from '../experiments/exile/frontier/story/index.js';
 import { conversation, decide, entries, noteMarket, noteWagon, validInquest } from '../experiments/exile/frontier/story/inquest.js';
 import { goods, debit, give } from '../experiments/exile/frontier/progress.js';
 
@@ -131,6 +131,23 @@ test('public cargo excludes private parcels on both delivery and return. A copie
     assert.equal(market.coin,9);
     reject(w,p,'mara',fee.id);
     assert.equal(see(w,p).choices.length,0);
+  }
+});
+test('Medicine inquiries keep the 2.0 item name only in the saved history',()=>{
+  for(const outcome of ['post','fee','reserve']){
+    const w=fixture(),p=w.players.p1;
+    w.market.camp.salve++;
+    assert.ok(noteMarket(w,'camp','salve',1,'trade'));
+    act(w,p,'mara',/Medicine #1/);
+    act(w,p,'tam','copy');
+    act(w,p,'sefa','copy');
+    act(w,p,'mara',/Counter purchase · 1 in/);
+    p.bag.salve=1;
+    const result=act(w,p,'mara',outcome);
+    assert.match(p.story.history[0].text,/^Day 1 · Greywood Camp · Salve #1\. Counter purchase · 1 in\./);
+    assert.equal(result.message,p.story.history[0].text.replace('Salve','Medicine'));
+    assert.equal(timeline(p.story)[0].text,result.message);
+    assert.ok(see(w,p).text.includes(result.message));
   }
 });
 test('the storm receipt uses the actual shortfall. Restocking costs goods and appears in the next inquiry',()=>{

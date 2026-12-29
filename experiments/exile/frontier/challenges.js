@@ -16,6 +16,8 @@ export const TRIALS={
   raid:{name:'Hold the road',duration:155,colour:'Red',summary:'Hold the cart for three waves. Face a torch and block with a shield to catch it. Repair with timber. Build a watchtower first or keep the wood for repairs.'},
 };
 export const secondsLeft=(w,t)=>Math.max(0,Math.ceil((t-w.tick)/HZ));
+// The award sentence belongs to the saved journey. Rename it only on screen.
+export const trialNotice=({id,reason})=>TRIALS[id].name+' · '+reason.replace(/ pennant earned\.$/,' flag earned.');
 const willing=(w,p,id,duration)=> {
   if(gone(w,id)||unavailable(w,id))return false;
   const r=response(w,p,id);

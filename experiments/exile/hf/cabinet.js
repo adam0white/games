@@ -1,5 +1,5 @@
 import { snapshot, reopen, recentCopies } from './host.js';
-import { getHousehold, keepHousehold } from '../frontier/households.js';
+import { getHousehold, keepHousehold, householdCopy } from '../frontier/households.js';
 import { level } from '../frontier/progress.js';
 import { DamagedCopy, fold, unfold, packText, unpackText } from './sections.js';
 
@@ -51,12 +51,17 @@ export async function cabinet(slot,revision,load){
     if(!session)throw Error('Neither copy could be read. Import an exported household to recover it.');
   }
   const compress=recentCopies(pack);
+  // This browser's notebook belongs to the household, across autosaves.
+  // Imports and backup recoveries get a new copy. Keep it out of the world.
+  let priceCopy=load&&!backup?householdCopy(stored.head):undefined;
   let lastBackup=0;
   async function save(state){
     const {w}=state,p=w.players.p1,when=Date.now();
     const body=await encode(state,compress);
     const head={slot,when,revision:generation(),full:true,name:p.title,level:level(p),
       difficulty:w.difficulty,day:w.day,seed:w.seed,generation:p.story.generation};
+    priceCopy??=householdCopy(head);
+    head.priceCopy=priceCopy;
     const keep=current&&when-lastBackup>=60000?current:null;
     await keepHousehold(slot,revision,{head,body,keep,clear:!current});
     if(keep)lastBackup=when;

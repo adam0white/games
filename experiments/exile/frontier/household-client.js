@@ -1,6 +1,32 @@
 import { HZ, busy, intent, moveHero } from './mechanics.js';
 import { blocked, deltaAngle, depth } from './valley.js';
 
+// The worker sends only the verified clock and the kinds of repairs.
+// Never put the rejected text from a file in the review.
+export function approveImport(slot,saved,repair){
+  if(!repair&&!saved)return true;
+  const heading=repair?'Recover household?':'Replace household?';
+  const target=saved?'Replace '+saved.name+' (Day '+saved.day+') in household '+slot+'?':'Import to household '+slot+'?';
+  const changes=repair?'Replayed every action through Day '+repair.day+' · '+repair.time+' · Tick '+repair.tick+
+    '. Rebuild the '+new Intl.ListFormat('en').format(repair.items)+'.':'';
+  const dialog=document.createElement('dialog');
+  if(!dialog.showModal)return confirm([changes,target].filter(Boolean).join('\n'));
+  dialog.className='importReview';
+  dialog.setAttribute('aria-label',heading);
+  dialog.innerHTML='<form method="dialog"><h2></h2><p></p><p></p><div class="line">'+
+    '<button value="cancel" autofocus>Cancel import</button><button value="accept" class="mainBtn"></button></div></form>';
+  dialog.querySelector('h2').textContent=heading;
+  const [summary,destination]=dialog.querySelectorAll('p');
+  summary.textContent=changes;summary.hidden=!changes;
+  destination.textContent=target;
+  dialog.querySelector('.mainBtn').textContent=saved?'Replace save':'Recover and import';
+  document.body.append(dialog);
+  return new Promise(resolve=>{
+    dialog.onclose=()=>{dialog.remove();resolve(dialog.returnValue==='accept');};
+    dialog.showModal();
+  });
+}
+
 // Keep at most one movement batch in flight. A slow frame cannot queue
 // minutes of walking, and changing tab or opening the journal stops time.
 export class Household {
@@ -40,7 +66,12 @@ export class Household {
     const timer=setTimeout(()=>this.fail('Opening the household took too long. Try again.'),20000);
     try{
       const message=await this.request('ready');
-      if(!message.ready)throw Error('Reload Exile to open this household.');
+      // A cached 2.0 worker would advance the household without recording
+      // purchase totals or the active horse route. Check before opening.
+      if(!message.ready||message.householdReplay!==2){
+        this.close();
+        throw Error('Reload Exile to open this household.');
+      }
       this.ready=true;
       this.receive.ready?.();
     }finally{clearTimeout(timer);}
@@ -61,8 +92,12 @@ export class Household {
   async open(options,committing){
     let result=await this.ask('open',options);
     if(result.prepared){
-      committing();
-      result=await this.ask('commit');
+      const accepted=await committing(result.repair);
+      if(accepted===false||result.repair&&accepted!==true){
+        this.close();
+        throw Error('Import cancelled. No save was replaced.');
+      }
+      result=await this.ask('commit',result.repair?{acceptRepair:true}:undefined);
     }
     this.live=true;
     return result;

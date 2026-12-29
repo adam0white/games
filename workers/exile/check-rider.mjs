@@ -34,7 +34,7 @@ try{
   });
   assert.deepEqual(icons,[true,'crown','crowns']);
   await tap('title','options');
-  await has('#startPanel',/Exile 2\.0\.1 · Live map/);
+  await has('#startPanel',/Exile 2\.1\.0 · Live map/);
   await tap('title','landing');
   await tap('new');await tap('title','world');await page.fill('#seed','7');
   await page.locator('#seed').press('m');
@@ -43,9 +43,11 @@ try{
   await page.fill('#seed','7');
   await tap('begin');await has('#hud [data-do=use]','Mara');
   const errorsAtSize=[];
+  let layouts=0;
   const sizes=[[320,568],[360,640],[390,844],[500,900],[568,320],[667,375],[740,360],[844,390],[932,430],[1024,768],[1280,820]];
   async function checkField(label){
     for(const [width,height] of sizes)for(const scale of ['1','1.18']){
+      layouts++;
       await page.setViewportSize({width,height});
       await page.evaluate(scale=>document.documentElement.style.setProperty('--text',scale),scale);
       await page.waitForTimeout(130);
@@ -100,12 +102,25 @@ try{
   await page.locator('#panel .choices button').first().tap();await tap('close');
   await button('flow').waitFor();
   const at=await page.evaluate(()=>__exile.w.tick);
-  await key('h');await has('#alert','beside you');
+  await key('h');await has('#alert','Your horse is here · Tap Mount');
   await checkField('First route');
   assert.equal(await page.evaluate(()=>__exile.w.tick),at);
   await tap('flow');
   await page.waitForFunction(t=>__exile.w.tick>t+4,at);
   for(const id of ['switch','lock','orient','food','salve'])await button('fire',id).waitFor();
+  // A new attack in a live room must cancel the old road. Insert the
+  // hit on the frozen fixture so the result does not depend on the frame.
+  await tap('fire','orient');
+  await page.waitForFunction(()=>__exile.control.following);
+  await tap('panel','pack');
+  const hit=await page.evaluate(()=>{
+    const {w,p}=__exile,previous=p.hitAt;p.hitAt=w.tick;return previous;
+  });
+  await tap('close');
+  assert.equal(await page.evaluate(()=>__exile.control.following),false);
+  await page.evaluate(previous=>__exile.p.hitAt=previous,hit);
+  await tap('panel','pack');await tap('close');
+  assert.equal(await page.evaluate(()=>__exile.control.following),false,'closing Pack armed an unchosen road');
   await tap('fire','switch');
   await page.waitForFunction(()=>__exile.p.gear.find(g=>g.id===__exile.p.worn.hand).type==='bow');
   await page.evaluate(()=>Object.assign(__exile.p,{health:35,hunger:17,warmth:7}));
@@ -113,15 +128,19 @@ try{
   await checkField('Cold');
   await tap('fire','food');await has('#alert','Flatbread used · Food');
   await page.waitForFunction(()=>__exile.p.until<=__exile.w.tick);
-  await tap('fire','salve');await has('#alert','Salve used · Health');
+  await tap('fire','salve');await has('#alert','Medicine used · Health');
   await page.waitForFunction(()=>__exile.p.until<=__exile.w.tick);
   await page.evaluate(async()=>{
     const {NEEDLE_BELL}=await import('/exile/frontier/needle.js');
     const {p,w}=__exile;
     Object.assign(p,{x:NEEDLE_BELL.x,z:NEEDLE_BELL.z,health:100,warmth:100,wetness:0});
-    w.marks.falls=w.marks.summit={by:p.id,at:w.tick};
+    w.marks.summit={by:p.id,at:w.tick};
     w.weather='storm';
   });
+  await has('#hud [data-do=use]','Read the survey plate');
+  await key('e');await has('#alert','Read the flood notch at King’s Ford.');
+  assert(await page.evaluate(()=>!__exile.w.marks.falls&&!__exile.p.artifacts.includes('almanac')));
+  await page.evaluate(()=>{__exile.w.marks.falls={by:__exile.p.id,at:__exile.w.tick};});
   await has('#hud [data-do=use]','Ring the survey bell');
   await key('e');await has('#objective','Greyspine fire');
   await page.waitForFunction(()=>__exile.p.until<=__exile.w.tick);
@@ -175,6 +194,116 @@ try{
   await tab.tap();
   await page.locator('#panel[data-page="history"]').waitFor();
   assert.equal(await letter.count(),0);
+
+  // At sea a warning used to offer a button the sailing layout removed.
+  // Take the ferry together, eat at the pier and on deck in each seat.
+  await tap('close');
+  for(const role of ['pier','helm','passenger']){
+    await page.waitForFunction(()=>__exile.p.until<=__exile.w.tick);
+    await page.evaluate(async role=>{
+      const {w,p}=__exile;
+      const {addPlayer,command}=await import('/exile/frontier/simulation.js');
+      const {findSpace,PLACES}=await import('/exile/frontier/valley.js');
+      function act(who,kind,id){
+        const result=command(w,who.id,id?{kind,id}:{kind});
+        if(!result.ok)throw Error(kind+' · '+result.message);
+      }
+      if(role==='pier'){
+        for(const q of [p,addPlayer(w,'p2')]){
+          Object.assign(q,findSpace(w,PLACES.harbour.x,PLACES.harbour.z));
+          act(q,'passage');
+        }
+      }else if(role==='helm'){
+        act(p,'sail','roads');act(w.players.p2,'join',p.id);
+      }else{
+        act(p,'offerHelm','p2');act(w.players.p2,'helm',p.id);
+      }
+      p.bag.bread=1;p.hunger=14;p.warmth=77;
+    },role);
+    await has('#popup','Tap Eat');
+    const eat=button('fire','food');
+    assert.equal(await eat.count(),1,role+' hunger warning names an absent button');
+    await checkField('Eat · '+role);
+    await eat.tap();
+    await page.waitForFunction(()=>__exile.p.bag.bread===0&&__exile.p.hunger>40);
+    await has('#alert','Flatbread used');
+    assert.equal(await page.evaluate(()=>__exile.p.aboard),({pier:null,helm:'p1',passenger:'p2'})[role]);
+  }
+
+  // Two taps at the same spot used to cycle to the chest, then open it.
+  // Start a separate household to catch the first wagon at Lambing Hill.
+  const rider=await browser.newPage({viewport:{width:660,height:360},hasTouch:true,isMobile:engine!=='firefox'});
+  rider.on('pageerror',e=>errors.push(e.message));
+  rider.setDefaultTimeout(12000);
+  await rider.route('**/*',r=>r.request().url().startsWith(origin+'/')&&r.request().method()==='GET'?r.continue():r.abort());
+  await rider.goto(origin+'/exile/?debug=1&atlas=1&fixture=1&labRunSource=agent');
+  const action=id=>rider.locator('[data-do="'+id+'"]:visible').first();
+  await action('new').tap();
+  await rider.locator('[data-do=title][data-value=world]').tap();
+  await rider.fill('#seed','7');
+  await action('begin').tap();
+  await action('use').filter({hasText:'Talk to Mara'}).waitFor();
+  const next=await action('cycle').boundingBox();
+  const cycle=()=>rider.touchscreen.tap(next.x+next.width/2,next.y+next.height/2);
+  await cycle();
+  await action('use').filter({hasText:'Open household chest'}).waitFor();
+  assert.deepEqual(await action('cycle').boundingBox(),next);
+  await cycle();
+  await action('use').filter({hasText:'Mount horse'}).waitFor();
+  await rider.setViewportSize({width:360,height:660});
+  await rider.evaluate(async()=>{
+    const {caravanAt}=await import('/exile/frontier/economy.js');
+    const {w,p}=__exile;
+    w.ensemble={drover:{ready:true}}; // Quote the checked lashings premium.
+    const {x,z}=caravanAt(w);
+    Object.assign(p,{x,z});
+  });
+  await rider.locator('#alert').filter({hasText:'Discovered · Lambing Hill'}).waitFor();
+  await action('use').filter({hasText:/Wagon · Wool/}).waitFor();
+  let tapWool;
+  for(const width of [360,660]){
+    if(width===660)await rider.setViewportSize({width,height:360});
+    // A frame may replace the action row. Measure the current button only
+    // after the observer has placed the notice in the new viewport.
+    const offer=await rider.evaluate(async()=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const el=document.querySelector('.promptRow [data-do=use]');
+      const range=document.createRange();
+      range.selectNodeContents(el);
+      const text=range.getBoundingClientRect(),box=el.getBoundingClientRect();
+      const notice=document.querySelector('#alert').getBoundingClientRect();
+      const x=box.x+box.width/2,y=box.y+box.height/2;
+      return {label:el.innerText,tap:el.contains(document.elementFromPoint(x,y))&&{x,y},
+        inside:text.width>0&&text.height>0&&text.top>=box.top&&text.bottom<=box.bottom&&text.left>=box.left&&text.right<=box.right,
+        clear:notice.height>0&&notice.bottom<=box.top};
+    });
+    assert.match(offer.label,/Wagon · Wool/);
+    assert(offer.tap,'the driver button must be the hit target');
+    tapWool=offer.tap;
+    assert.ok(offer.inside,'wool offer extends outside its button at '+width);
+    if(width===360)assert.ok(offer.clear,'discovery notice covers the wool offer');
+  }
+  await rider.touchscreen.tap(tapWool.x,tapWool.y);
+  const terms=rider.locator('#panel').filter({hasText:'Wagon driver'});
+  await terms.waitFor();
+  assert.match(await terms.innerText(),/checked lashings/);
+  assert.equal(await rider.evaluate(()=>__exile.w.caravan.consignments.length),0);
+  const team=await rider.evaluate(async()=>{
+    const {caravanAt}=await import('/exile/frontier/economy.js');
+    const q=caravanAt(__exile.w);
+    return [0,2.75].map(d=>({x:q.x+d*Math.sin(q.angle),z:q.z+d*Math.cos(q.angle)}));
+  });
+  for(const [width,height] of [[660,360],[360,660]]){
+    await rider.setViewportSize({width,height});
+    await rider.waitForFunction(points=>{
+      const canvas=document.getElementById('scene'),panel=document.getElementById('panel').getBoundingClientRect();
+      return Math.abs(canvas.width/canvas.height-innerWidth/innerHeight)<.01&&points.every(q=>{
+        const point=__exile.view.project(q.x,null,q.z);
+        return point.visible&&(point.x+30<panel.left||point.y+30<panel.top);
+      });
+    },team);
+  }
+  await rider.close();
   assert.deepEqual(errors,[]);
-  console.log(engine,'PASS',sizes.length*6,'layouts, nearby Q, menu keys, two needs, two receipts, one bearing down from the bell, cart fare, first dawn letter');
+  console.log(engine,'PASS',layouts,'layouts, nearby Q, menu keys, two needs, two receipts, one bearing down from the bell, cart fare, first dawn letter');
 }finally{await browser.close()}

@@ -13,6 +13,7 @@ const titles={
   barley:['The fifth bundle','Lambing Hill','grain']
 };
 const names=Object.keys(titles);
+const foodGoal=40;
 const run=(l,a)=>{
   if(!a||!command(l.w,l.p.id,a).ok)throw new Error('Exercise state changed');
 };
@@ -40,7 +41,8 @@ async function begin(l){
   const p=l.p=addPlayer(w,'p1');
   if(l.id==='bread'){
     p.hunger=28;p.bag.grain=2;p.bag.bread=0;
-    l.prompt='Raise Food by 40. You have two barley.';
+    l.start=p.hunger;
+    l.prompt='Raise Food by '+foodGoal+'. You have two barley.';
     l.actions={eat:'Eat 1 barley',bake:'Bake flatbread'};
   }else if(l.id==='sale'){
     l.start=p.bag.coin;p.bag.grain=0;
@@ -70,12 +72,15 @@ async function answer(l,id){
       return;
     }
     run(l,{kind:'use',key:id==='eat'?'grain':'bread'});
-    l.prompt='Food +'+(p.hunger-28)+'. '+(p.bag.bread?'One meal left.':'Try baking both measures together.');
+    const gain=p.hunger-l.start;
+    l.missed=gain<foodGoal;
+    l.prompt='Food +'+gain+' ('+l.start+' to '+p.hunger+'). '+
+      (l.missed?p.bag.grain+' barley left. Baking needs 2.':p.bag.bread+' flatbread left for later.');
     l.tip='Pack → Craft → Bake flatbread';
   }else if(l.id==='sale'){
     if(id==='buy'){
       run(l,l.buy);
-      l.prompt='You paid '+l.buy.price+' crowns. Pick a buyer for all four. Practice skips the ride.';
+      l.prompt='You paid '+l.buy.price+' crowns. Pick one of these two practice bids for all four. Practice skips the ride.';
       l.actions=Object.fromEntries(['crossing','fort'].map(site=>[site,
         PLACES[site].name+' · '+resale(w,p,site,'grain',4)+' crowns']));
       return;
@@ -84,8 +89,10 @@ async function answer(l,id){
     const sale=lotQuote(w,p,id,'grain','sell',4);
     run(l,sale);
     const profit=p.bag.coin-l.start;
-    l.prompt=PLACES[id].name+' paid '+sale.price+'. You '+(profit>0?'earned ':'lost ')+Math.abs(profit)+' crowns. Bids can change on the road.';
-    l.tip='Trade → Trade routes';
+    l.missed=profit<=0;
+    const result=profit?'You '+(profit>0?'earned ':'lost ')+Math.abs(profit)+' crowns.':'You broke even.';
+    l.prompt='Greywood charged '+l.buy.price+' crowns. '+PLACES[id].name+' paid '+sale.price+'. '+result;
+    l.tip='Bids can change on the road. Trade → Trade routes';
   }else{
     if(id==='gather')run(l,{kind:'gather',key:l.field.node});
     await advance(l,l.field.end+1);
@@ -142,20 +149,22 @@ export function closeLesson(app,signals){
 }
 
 const practiceButton=(v,label,css='')=>button('practice',label,{value:v,css});
-export function practiceView(l){
+export function practiceView(l,guard=false){
   if(!l)return '<div class="practiceList">'+names.map(id=>{
     const [name,what,sym]=titles[id];
     return practiceButton(id,icon(sym)+'<span>'+name+'<small>'+what+'</small></span>'+icon('next',16));
-  }).join('')+'</div>';
+  }).join('')+(guard?button('ride',icon('shield')+'<span>Guard and strike<small>Practise a parry</small></span>'+icon('next',16),{value:'guard'}):'')+'</div>';
   const name=titles[l.id][0],next=names[names.indexOf(l.id)+1];
+  const retryFirst=l.missed||l.error;
+  const retry=l.complete||l.error?practiceButton(l.id,'Retry',retryFirst?'mainBtn':''):'';
+  const onNext=l.complete&&next?practiceButton(next,'Next · '+titles[next][0],retryFirst?'':'mainBtn'):'';
   const stats=()=>l.stats?l.stats:l.id==='bread'?'Food '+l.p.hunger+' / 100 · '+l.p.bag.grain+' barley · '+l.p.bag.bread+' flatbread':
     l.id==='sale'?l.p.bag.coin+' crowns · '+(l.p.bag.grain)+' barley':'Day '+l.w.day+' · Reed Marsh';
-  const body=l.error?'<p>This exercise couldn’t load.</p>':l.busy?'<p>'+(l.id==='barley'?l.step?'Waiting for the stall…':'Walking to Lambing Hill…':'Walking to the marsh…')+'</p>':
-    '<b>'+esc(stats())+'</b><p>'+esc(l.prompt)+'</p>'+
+  const body=l.error?'<p role="status">This exercise couldn’t load.</p>':l.busy?'<p role="status">'+(l.id==='barley'?l.step?'Waiting for the stall…':'Walking to Lambing Hill…':'Walking to the marsh…')+'</p>':
+    '<b>'+esc(stats())+'</b><p role="status">'+esc(l.prompt)+'</p>'+
     (l.tip?'<p class="small">'+esc(l.tip)+'</p>':'')+'<div class="line">'+Object.entries(l.actions)
       .map(([action,label])=>practiceButton([l.id,l.step,action].join('|'),esc(label))).join('')+'</div>';
   return '<section class="practice"><div class="kicker">Practice · Separate valley</div><h3>'+name+'</h3>'+
-    '<div role="status">'+body+'</div><div class="line">'+
-    (l.complete&&next?practiceButton(next,'Next · '+titles[next][0],'mainBtn'):'')+
-    (l.complete||l.error?practiceButton(l.id,'Retry'):'')+practiceButton('list','All lessons')+'</div></section>';
+    '<div role="group" aria-label="Exercise">'+body+'</div><div class="line">'+
+    (retryFirst?retry+onNext:onNext+retry)+practiceButton('list','All lessons')+'</div></section>';
 }

@@ -7,7 +7,7 @@ import { ORBS } from './orbs.js';
 import { plan } from './interior.js';
 import { DOORS, OFFSETS, stationPoint, hallAt, distance, findSpace, bearing } from './valley.js';
 import { gain, give, hand, skill, wear, formatGoods } from './progress.js';
-import { event, pass, fail, perform } from './mechanics.js';
+import { event, pass, fail, perform, endHorseCall } from './mechanics.js';
 
 export const HALLS={
   inn:{name:'The longhouse',subtitle:'A table under your own roof'},
@@ -47,7 +47,8 @@ export function enter(w,p,site){
   if(p.mounted||p.swimming)return fail('Approach the door on foot.');
   if(p.duel||w.trial)return fail('Finish the challenge before going inside.');
   const start=plan(w.seed,site).spawn;
-  Object.assign(p,stationPoint(site,start),{yaw:start.yaw,horseDue:0,speed:0,block:false,ready:null,invite:null,sleepUntil:0});
+  endHorseCall(p,true);
+  Object.assign(p,stationPoint(site,start),{yaw:start.yaw,speed:0,block:false,ready:null,invite:null,sleepUntil:0});
   event(w,'travel',p,HALLS[site].name,p.id);
   return pass();
 }
@@ -109,7 +110,7 @@ export function hallActions(w,p,add){
       case 'relic':station('Read the record');break;
       case 'worker':
         if(p.bag.bread)station('Give '+HALLS[site].person+' 1 flatbread','bread');
-        if(p.bag.salve)station('Treat '+HALLS[site].person+' · 1 salve','salve');
+        if(p.bag.salve)station('Treat '+HALLS[site].person+' · 1 medicine','salve');
         station('Guide '+HALLS[site].person+' out · 32 stamina','guide');
         break;
     }

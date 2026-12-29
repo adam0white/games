@@ -89,7 +89,8 @@ async function check(mode){
         assert((await panel.innerText()).includes(who+' died'));
         assert.equal(await panel.locator('[data-do=lookAt],.speech').count(),0);
         await panel.locator('.choices button').filter({hasText:label}).tap();
-        const leave=panel.locator('button').filter({hasText:'Leave'});
+        // The unsigned choice can already say “Leave 3 for the camp stall”.
+        const leave=panel.getByRole('button',{name:'Leave',exact:true});
         await leave.waitFor();
         assert.match(await panel.innerText(),result);
         await shot(who);await leave.tap();

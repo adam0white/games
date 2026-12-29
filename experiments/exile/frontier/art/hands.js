@@ -121,6 +121,10 @@ export function fingers(b,s,state,act,t,phase,item,vertical,steady=false,gesture
       thumb=.19;index=.089-.051*beat;
     }else if(act==='bow'&&s<0){
       curl=index=thumb=.89*sat((.754-phase)*29);
+    }else if(act==='feed'&&s===1){
+      const hold=sat(phase*8),open=sat((phase-.224)*13),rest=sat((phase-.4)*4);
+      curl=index=thumb=.31+.42*hold-.67*open+.25*rest;
+      turn=.64*(hold-rest);
     }else if(act==='gather'&&s===-1){
       index=thumb=sat((phase-.23)*7)*sat((1.05-phase)*2.3);
       curl=.45*index;

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { addPlayer, command, createWorld, restore, tick } from '../experiments/exile/frontier/simulation.js';
 import { happenings } from '../experiments/exile/frontier/valley-news.js';
 import { PLACES } from '../experiments/exile/frontier/valley.js';
-import { TRADE_SITES, quote, commission, deliveryStock, lotQuote, caravanAt, freightQuote } from '../experiments/exile/frontier/economy.js';
+import { marketPage } from '../experiments/exile/frontier/stall.js';
+import { TRADE_SITES, quote, commission, deliveryStock, lotQuote, resale, caravanAt, freightQuote } from '../experiments/exile/frontier/economy.js';
 import { goods } from '../experiments/exile/frontier/progress.js';
 import { merchantRoutes, priceBook } from '../experiments/exile/frontier/price-book.js';
 import { project } from '../experiments/exile/frontier/protocol.js';
@@ -206,4 +207,70 @@ test('Spending the cargo retires the estimate even after restocking. Clearing th
   assert.deepEqual(p.bag,bag);
   assert.equal(p.tradeSlip,undefined);
   reject(w,{kind:'dropSlip'});
+});
+
+function lambingHill(count=4,rank=['factor','bargain']){
+  const w=createWorld({seed:2892272400,difficulty:'road'}),p=addPlayer(w,'p1');
+  p.xp=350;p.skills=rank;
+  Object.assign(p.bag,{coin:49,salve:1});
+  w.market.marsh.salve=18;Object.assign(w.market.hill,{salve:5,coin:233});
+  move(p,'marsh');
+  const bill=lotQuote(w,p,'marsh','salve','buy',count);
+  accept(w,{...bill,to:'hill',estimate:resale(w,p,'hill','salve',count)});
+  move(p,'hill');
+  return {w,p};
+}
+const stall=(w,p)=>marketPage({w:project(w,p.id),p,panel:{}});
+
+test('A commission at the destination plus two single sales credits all 92 crowns to the four salves',()=>{
+  // Recorded in play at Lambing Hill. One extra salve was in the pack before departure.
+  const {p,w}=lambingHill();
+  const order={kind:'order',id:'hill-1',load:4};
+  assert.deepEqual([p.bag.coin,p.bag.salve,p.tradeSlip.price,p.tradeSlip.estimate],[5,5,44,82]);
+  assert.match(stall(w,p),/From your load · 4 → 2/);
+  for(const load of ['4',3,5,true,0])reject(w,{...order,load});
+  accept(w,order);
+  reject(w,order);
+  assert.deepEqual([p.bag.coin,p.bag.salve,p.tradeSlip.sold,p.tradeSlip.earned],[58,3,2,53]);
+  assert.equal(p.tradeSlip.split,undefined);
+  assert.match(stall(w,p),/2 by order/);
+  assert.match(stall(w,p),/Sell 2 for 39/);
+  const after=restore(JSON.stringify(w)),q=after.players.p1;
+  for(const price of [20,19]){
+    const result=command(after,q.id,{kind:'deal',key:'salve',side:'sell',price});
+    assert(result.ok,result.message);
+    assert.equal(result.margin,price===20?undefined:48);
+  }
+  assert.deepEqual([q.bag.coin,q.bag.salve,q.tradeSlip.sold,q.tradeSlip.earned,q.tradeSlip.finished],[97,1,4,92,1]);
+  assert.equal(after.market.hill.coin,141);
+  assert.match(happenings(after,q)[0].text,/Paid 44.*Sold for 92.*Profit 48 crowns/);
+  assert.deepEqual(restore(JSON.stringify(after)).players.p1.tradeSlip,q.tradeSlip);
+  for(const ordered of [0,1,5,1.5,'2',-2]){
+    q.tradeSlip.ordered=ordered;
+    assert.throws(()=>restore(JSON.stringify(after)));
+  }
+});
+
+test('A whole load sold by order records the actual premium and ignores an expired load offer',()=>{
+  const {w,p}=lambingHill(2,['factor','bargain','caravan']);
+  const price=p.tradeSlip.price,order={kind:'order',id:'hill-1',load:2};
+  const copy=restore(JSON.stringify(w));
+  accept(w,{kind:'dropSlip'});
+  reject(w,order);
+  const q=copy.players.p1;
+  const reward=commission(copy,q,'hill').reward;
+  assert.equal(reward,77);
+  const sale=command(copy,q.id,order);
+  assert.equal(sale.margin,reward-price);
+  assert.equal(restore(JSON.stringify(copy)).players.p1.tradeSlip.earned,reward);
+  q.tradeSlip.earned=100;
+  assert.throws(()=>restore(JSON.stringify(copy)));
+});
+
+test('Original orders replay as recorded. A split note never guesses where goods went.',()=>{
+  const {w,p}=lambingHill();
+  accept(w,{kind:'order',id:'hill-1'});
+  assert.equal(p.tradeSlip.split,true);
+  assert.equal(p.tradeSlip.earned,0);
+  assert.doesNotMatch(stall(w,p),/load elsewhere/);
 });

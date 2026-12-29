@@ -2,7 +2,7 @@
 // open controls instead of comparing two references to the same world. A moving
 // ship refreshes its controls when it enters or leaves a pier, not every frame.
 import { joinable, withinLine, dockAt } from './navigation.js';
-import { distance, hallAt, siteAt } from './valley.js';
+import { distance, hallAt, INNS, siteAt } from './valley.js';
 import { FULL_REVISION, restStatus, sheltered } from './simulation.js';
 import { supplyHint } from './shifts.js';
 import { carrierSpot, schedule } from './wayfarers.js';
@@ -10,12 +10,17 @@ import { trialStart, secondsLeft } from './challenges.js';
 import { HZ, players } from './mechanics.js';
 import { arrivalTick, openDeparture } from './workdays.js';
 import { coastClerk, onDuty } from './attendance.js';
-import { byWorker } from './life.js';
+import { byWorker, canFeedHorse, recoverySeconds, warmSeat } from './life.js';
 import { wagonKey } from './market-traffic.js';
 import { bellBooking } from './marsh-bell.js';
 import { atSea, seaAt } from './tidewater.js';
 
 export function panelStateKey(w,p,page,panel={}){
+  if(panel.wagon){
+    const key=panel.wagon.key||'rope';
+    return JSON.stringify([w.day,wagonKey(w,p),p.bag,p.tradeSlip,p.pact,w.tech,
+      key==='rope'||w.market[w.caravan.route.at(-1)].coin>=panel.wagon.price]);
+  }
   const seats=()=>Object.values(w.players).map(q=>[q.id,q.title,q.online,q.health>0,q.aboard,
     q.duel,q.ready?.until>w.tick?q.ready.id:null,q.invite?.until>w.tick?q.invite.to:null]);
   const posts=()=>w.offers.map(q=>q.id);
@@ -28,13 +33,15 @@ export function panelStateKey(w,p,page,panel={}){
     const selected=panel.trade===c.trade;
     const q=selected?schedule(w,c,p):null;
     const at=q?.at||carrierSpot(w,c);
-    // Only the selected conversation quotes a price. The workshop list
-    // shows moving distances, but ordinary travel must not redraw other talks.
-    return [distance(p,at)<=6,c.count,c.sales,c.site,c.key,c.receipt?.supper,c.trip?.to,c.trip?.depart>w.tick,
+    // The roster tracks journeys. Only a nearby traveller can share their
+    // receipts or quote a price. A distant sale should not move a control.
+    const close=distance(p,at)<=6;
+    return [close&&[c.count,c.sales,c.key,c.receipt,q?.price],c.site,c.trip?.to,c.trip?.depart>w.tick,
       c.trip?.late,c.trip?.resume,at.stopped,c.receipt?.handoff,selected?at.resting:null,page==='workshops'||selected?openDeparture(w,c):null,
-      q?.canLearn,q?.forage?.state,q?.price,selected&&c.trip&&c.trip.stoppedAt===undefined?secondsLeft(w,arrivalTick(c.trip)):null];
+      q?.canLearn,q?.forage?.state,selected&&c.trip&&c.trip.stoppedAt===undefined?secondsLeft(w,arrivalTick(c.trip)):null];
   });
-  const rest=()=>[restStatus(w,p),sheltered(w,p),p.mounted,p.ready?.until>w.tick];
+  const rest=()=>[restStatus(w,p),sheltered(w,p),p.mounted,p.ready?.until>w.tick,
+    INNS[siteAt(p)]?[recoverySeconds(w,p),!!warmSeat(w,p),p.motion==='warm']:null];
   const shift=id=>{
     const r=onDuty(w,id);
     return r?.finished||r?.until||r?.ready||r?.missed?[r.site,r.status,r.action,r.until,r.missed,r.ready,r.supper]:null;
@@ -58,10 +65,10 @@ export function panelStateKey(w,p,page,panel={}){
         page==='journal'?[work(),w.halls.mine.rescued,w.halls.ruins.rescued,p.artifacts]:null,
         page==='journal'?null:[p.trek,p.patterns,p.workshopTales,workshops(),
           page==='workshops'&&w.carriers.some(c=>c.trip)?Math.floor(w.tick/HZ):null],
-        p.bag,page==='talk'&&atSea(p.x)?rest():null,w.treaty,w.built,w.tech,w.trial?.id,w.inquest?.serial,w.market[siteAt(p)],w.marks,w.bellAt,
+        p.bag,page==='talk'&&(atSea(p.x)||INNS[siteAt(p)])?rest():null,w.treaty,w.built,w.tech,w.trial?.id,w.inquest?.serial,w.market[siteAt(p)],w.marks,w.bellAt,
         Object.values(w.players).map(q=>[q.id,q.title,q.story.generation])];break;
     case 'outlook':case 'pause':
-      key=[work(),reports(),page==='outlook'?visits():null,w.kitchens,w.market[siteAt(p)],w.market[p.tradeSlip?.to],p.pact,p.tradeSlip,w.marshBell,bell(),w.annals?.length,w.crop,wagonKey(w,p),w.trial?.id,w.bellAt,p.health<=0,p.hunger<28,p.warmth<24,
+      key=[work(),reports(),page==='outlook'?visits():null,w.kitchens,w.market[siteAt(p)],p.pact,p.tradeSlip,w.marshBell,bell(),w.annals?.length,w.crop,wagonKey(w,p),w.trial?.id,w.bellAt,p.health<=0,p.hunger<28,p.warmth<24,
         loads(),Object.values(w.residents).map(r=>[r.finish,r.field?.end,r.field?.depart>w.tick,r.field?.found,r.harvest?.day])];break;
     case 'history':key=[visits(),w.annals?.length,w.marshBell?.phase,w.halls.mine.rescued,w.halls.ruins.rescued];break;
     case 'trials':
@@ -77,13 +84,13 @@ export function panelStateKey(w,p,page,panel={}){
       const worker=hall==='mine'?'ferrin':hall==='ruins'?'sedge':null;
       key=hall?[hall,w.halls[hall],p.artifacts,worker&&shift(worker),seats()]:atSea(p.x)?
         [seats(),p.course,p.cargo,w.signals,p.coasts,p.straits,dockAt(p)?.id,!p.aboard&&seaAt(p.x,p.z)?.id]:
-        [work(),w.built.bridge,w.marshBell,w.flood,w.trial?.id,p.visited,p.tradeSlip,w.market,loads(),seats()];
+        [work(),w.built.bridge,w.marshBell,w.flood,w.marks,w.bellAt,w.trial?.id,p.visited,p.tradeSlip,panel.layer==='trade'&&p.purchases,w.market[siteAt(p)],panel.layer!=='trade'&&loads(),seats()];
       break;
     }
-    case 'prices':key=[p.tradeSlip,p.bag,w.market,loads(),
+    case 'prices':key=[p.tradeSlip,p.bag,p.purchases?.[panel.good],w.market[siteAt(p)],w.built.bridge,
       w.version===FULL_REVISION&&supplyHint(w,siteAt(p),panel.good)];break;
-    case 'market':key=[work(),reports(),w.kitchens,w.built.granary,p.pact,p.tradeSlip,p.bag,p.bought,w.market[siteAt(p)],w.market[p.tradeSlip?.to],wagonKey(w,p),posts()];break;
-    case 'pack':key=[p.bag,p.pact?.serial,p.pact?.held,p.tradeSlip,w.market[siteAt(p)],
+    case 'market':key=[work(),reports(),w.kitchens,w.built.granary,p.pact,p.tradeSlip,p.bag,p.bought,p.purchases,w.market[siteAt(p)],wagonKey(w,p),posts()];break;
+    case 'pack':key=[p.bag,p.purchases,canFeedHorse(w,p),p.pact?.serial,p.pact?.held,p.tradeSlip,w.market[siteAt(p)],
       Math.floor(p.health),Math.floor(p.hunger),Math.floor(p.warmth)];break;
     case 'offers':key=[p.bag,posts()];break;
     case 'gear':key=[p.bag,p.gear,p.worn,p.fittings,p.artifacts,w.built.forge,posts()];break;

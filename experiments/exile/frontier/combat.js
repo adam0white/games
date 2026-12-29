@@ -5,7 +5,7 @@ import { stateChanged } from '../hf/roles.js';
 import { unavailable } from './absence.js';
 import { seeded } from '../../kit/seed.js';
 import { plan } from './interior.js';
-import { ARROW_RADIUS, ARROW_STEPS, canThrow, flyBrand, guarding, ignite, throwBrand } from './defence.js';
+import { ARROW_RADIUS, ARROW_STEPS, canThrow, flyBrand, guarding, guardCost, ignite, parryAt, throwBrand } from './defence.js';
 import { GRAIN_CART, hallAt, stationPoint, PLACES, distance, bearing, deltaAngle, clamp, depth, findSpace, floorAt, blocked, roll } from './valley.js';
 import { hand, skill, gain, wear, give, armorOf } from './progress.js';
 import { benefits } from './story/index.js';
@@ -165,7 +165,7 @@ function woundEnemy(w,e,p,damage,stroke){
 function hurt(w,p,from,damage,angle){
   if(p.protectedUntil>w.tick||p.health<=0)return;
   if(guarding(p,angle)){
-    if(w.tick-p.guardSince <= (skill(p,'parry')?6:3)){
+    if(parryAt(p,w.tick)){
       p.counterUntil=w.tick+HZ;p.stamina=Math.min(100,p.stamina+12);
       if(from&&distance(p,from)<4){
         from.attack=null;
@@ -174,7 +174,7 @@ function hurt(w,p,from,damage,angle){
       defended(w,p,from);event(w,'parry',p,'Riposte!',p.id);
       return 'parry';
     }
-    const cost=damage*(skill(p,'veteran')?.44:.9);
+    const cost=guardCost(p,damage);
     if(p.stamina>=cost){
       p.stamina-=cost;defended(w,p,from);event(w,'block',p,'',p.id);return;
     }

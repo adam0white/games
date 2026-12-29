@@ -4,6 +4,7 @@ import { fnv1a } from '../../../kit/seed.js';
 import { GOODS, goods } from '../progress.js';
 import { choose, dialogue, journal } from './index.js';
 import { CAST, SITES, person } from './people.js';
+import { storyText } from './flood.js';
 
 const title = 'The split tally';
 const desk = 'mara';
@@ -12,7 +13,10 @@ const residents = Object.fromEntries(CAST.map(c => [c.site, c.id]));
 const placeOf = id => CAST.find(c => c.id === id).site;
 const name = (p, id) => person(p.story, id).name;
 const crop = f => GOODS[f.key].name.toLowerCase();
-const entry = f => 'Day ' + f.day + ' · ' + ports[f.site] + ' · ' + GOODS[f.key].name + ' #' + f.id;
+// Keep the original item name in the household's verified finding.
+const writtenEntry = f => 'Day ' + f.day + ' · ' + ports[f.site] + ' · ' +
+  (f.key === 'salve' ? 'Salve' : GOODS[f.key].name) + ' #' + f.id;
+const entry = f => storyText(writtenEntry(f));
 const nat = n => Number.isSafeInteger(n) && n >= 0;
 const owns = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const ticket = ['id', 'day', 'kind', 'site', 'key', 'before', 'delta', 'private'];
@@ -299,7 +303,7 @@ function hearing(w, p, npc) {
       market[f.key]++;
       noteMarket(w, f.site, f.key, 1, 'aid');
     }
-    return entry(f) + '. ' + summary(q);
+    return writtenEntry(f) + '. ' + summary(q);
   }
   add('post', 'Post the account for free', 'Leave the market’s crowns in its till. +22 XP.', () => settle('posted'), { xp: 22 });
   add('fee', 'Take the clerk’s fee', fee + ' crowns from ' + ports[f.site] + '. +12 XP.', () => settle('fee'), {
@@ -335,7 +339,7 @@ export function decide(w, p, npc, choice, ctx) {
   const message = offer.apply();
   s.turn++;
   s.day = w.day;
-  const result = { ok: true, title, message, xp, cost, reward, topic: 'inquest', campaign: null, ending: null };
+  const result = { ok: true, title, message: storyText(message), xp, cost, reward, topic: 'inquest', campaign: null, ending: null };
   if (finished(p.inquest)) {
     s.history.unshift({ day: w.day, generation: s.generation, npc, title, text: message, speaker: name(p, npc) });
     s.history.length = Math.min(24, s.history.length);

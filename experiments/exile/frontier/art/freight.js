@@ -156,14 +156,18 @@ export function freight(group,o,part) {
     draft.action=speed>3.81?'run':speed>.034?'walk':'idle';
     ride.time=draft.time=t;ride.dt=draft.dt=state.dt;
     ride.action=state.action==='doze'&&!speed?'doze':'sit';
-    draft.speed=speed;ride.checking=state.checking&&!speed&&ride.action==='sit';
+    ride.dialogue=!!state.dialogue;
+    ride.utterance=state.utterance;
+    ride.reduced=state.reduced;
+    if(ride.dialogue)ride.time=state.voiceTime??t;
+    draft.speed=speed;ride.checking=!ride.dialogue&&state.checking&&!speed&&ride.action==='sit';
     animate(horse,draft);animate(driver,ride);
     tie(t,speed);
     const yaw=group.rotation.y,d=span*Math.cos(slope);
     hoofprint.position.set(Math.sin(yaw)*d,span*Math.sin(slope),Math.cos(yaw)*d).add(group.position);
     hoofprint.rotation.y=yaw;
   }
-  motion(group,{update});
+  motion(group,{update,driver});
   animate(group,{});
   return group;
 }
