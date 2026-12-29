@@ -110,6 +110,7 @@ it('sends the lab only inputs, a summary and the version, to the end of the week
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext();
+    const seen = new Set<string>();
     const sent: { kind: string; bytes: number; data: { upload: string; index: number; text: string } }[] = [];
     // A reserved synthetic HTTPS origin makes normal recording eligible without changing the client.
     await context.route('https://play.adamwhite.work/**', async (route) => {
@@ -124,7 +125,10 @@ it('sends the lab only inputs, a summary and the version, to the end of the week
       if (request.method() === 'OPTIONS') await route.fulfill({ status: 204, headers });
       else if (body) {
         const record = JSON.parse(gunzipSync(body).toString());
-        sent.push({ kind: record.kind ?? 'run', bytes: body.length, data: record.data ?? record });
+        // The client sends a record again, with the same id, when an answer takes over 15 s. The clock below jumps 60 s.
+        if (!seen.has(record.id))
+          sent.push({ kind: record.kind ?? 'run', bytes: body.length, data: record.data ?? record });
+        seen.add(record.id);
         await route.fulfill({ json: { ok: true, id: record.id ?? 'synthetic' }, headers });
       } else await route.abort();
     });
