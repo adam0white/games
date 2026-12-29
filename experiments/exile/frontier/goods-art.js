@@ -75,6 +75,9 @@ export function illustrate(host){
     const frag=doc.createDocumentFragment();
     let offset=0;
     for(const m of n.data.matchAll(words)){
+      // The royal title and Crown Arch are not currency.
+      if(m[1].toLowerCase()==='crown'&&(/\b(?:a|the) $/i.test(n.data.slice(0,m.index))||
+        /^ Arch\b/i.test(n.data.slice(m.index+m[0].length))))continue;
       frag.append(n.data.slice(offset,m.index));
       const e=doc.createElement('span');
       e.className='itemLabel';

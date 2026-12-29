@@ -75,6 +75,32 @@ test('Exile opens with three real choices. A story command belongs to one speake
   assert.ok(!visit(p, 'sefa', 'crown').choices.some(o => o.key === 'order'));
 });
 
+test('Safiye keeps the revision 10 receipts while the player sees the toll gate', () => {
+  for (const [key, text, shown] of [
+    ['petition', 'The watch captain reads the signatures. He unlocks the grille and gives Safiye her own key.', /guard list/],
+    ['bond', 'Safiye walks out with her book. She stays at the fort to hear claims from the families.', /through the gate/],
+    ['pass', 'Safiye comes out holding a travel pass. “I’ll take my desk outside. Let them come to me.”', /toll book/],
+  ]) {
+    const p = player('hearth', { grain: 10, coin: 10, wood: 10 });
+    path(p, 'opening', 'case');
+    const first = path(p, 'crown', 'grain');
+    assert.equal(p.story.history[0].text, 'Safiye passes a waybill through the grille. “This load left the keep before the rain. Ask the driver.”');
+    assert.match(first.message, /under your cuff/);
+    assert.equal(timeline(p.story)[0].text, first.message);
+    path(p, 'crown', 'press ring');
+    assert.equal(visit(p, 'sefa', 'crown').title, 'The toll gate');
+    assert.equal(journal(p.story, p.ctx).find(q => q.id === 'crown').title, 'The toll gate');
+    const result = path(p, 'crown', key);
+    assert.equal(p.story.history[0].title, 'Outside the grille');
+    assert.equal(p.story.history[0].text, text);
+    assert.equal(result.signal.text, 'Outside the grille');
+    assert.equal(result.title, 'The toll gate');
+    assert.match(result.message, shown);
+    assert.equal(timeline(p.story)[0].text, result.message);
+    assert.equal(timeline(p.story)[0].title, result.title);
+  }
+});
+
 test('Mara has already hauled the wreck ashore. Both visits and Nell’s account remember the claim.', () => {
   const encounters = new Set(), memories = new Set();
   for (const claim of ['grain', 'cart', 'case']) {
@@ -1314,5 +1340,24 @@ test('A gift of a half share requires a second visit. Hearing, refusal, a change
     const memory = family(good.story).table.text;
     for (const name of [old.name,holder.name,tenant]) assert.ok(memory.includes(name), memory);
     assert.equal(Object.values(benefits(good.story)).reduce((a,b)=>a+b,0),1);
+  }
+});
+
+test('a decision entered by the flood register preserves its revision 10 wording on disk',()=>{
+  const p=player('hearth',{wood:8,stone:8,grain:8});
+  path(p,'opening','cart');
+  path(p,'river','light wood three');
+  p.ctx.deceased=['oda','ivo'];
+  for(const [npc,key,stored,label] of [
+    ['oda','plots','Move the homes uphill','Mark out house plots uphill'],
+    ['ivo','reeds','Pay crews to move homes uphill','Pay crews to clear the high plots'],
+  ]){
+    const offer=visit(p,npc,'river').choices.find(c=>c.key===key);
+    assert.equal(offer.label,label);
+    const reply=pick(p,npc,'river',key);
+    const receipt=name=>'You enter “'+name+'” in the flood register. The seal goes beside your name.';
+    assert.equal(p.story.history[0].text,receipt(stored));
+    assert.equal(reply.message,receipt(label));
+    assert.equal(timeline(p.story)[0].text,receipt(label));
   }
 });

@@ -136,6 +136,19 @@ try{
       }
       drawings.push(pixels);
     }
+    // One unchanged speaker with no mood change. The atlas must use the
+    // actual sleep state and release its cached seated pose on waking.
+    const wake={...p,x:-31,z:10};
+    const portrait=asleep=>{
+      w.postTraffic=asleep?{varric:{action:'sleep',until:w.tick+600}}:{};
+      view.frame(w,wake,{yaw:0,pitch:.17,mode:'follow',zoom:1,reduced:true,speaker:'varric'});
+      return c.getImageData(42,102,324,426).data;
+    };
+    const awake=portrait(false),sleeping=portrait(true),returned=portrait(false);
+    let moved=0;
+    for(let i=0;i<awake.length;i+=4)if(Math.abs(awake[i]-sleeping[i])>28)moved++;
+    check(moved>1400,'Sleeping speaker still upright');
+    check(awake.every((v,i)=>v===returned[i]),'Sleeper never woke');
     view.dispose();
     return failures;
   });

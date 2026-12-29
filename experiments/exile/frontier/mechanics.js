@@ -161,8 +161,8 @@ export function rise(w,p,rescuer=null){
     // A carter who brought you home will not keep charging an absent player.
     // Shelter suspends food loss and cold only. It confers no protection in combat.
     p.recovering=true;
-    const fare=lost?lost+' crown'+(lost===1?'':'s')+' paid':'No fare';
-    event(w,'recover',p,'Back at camp · '+fare,p.id);
+    // Revision 10 household files include the complete recovery event.
+    event(w,'recover',p,'Back at camp · '+lost+' crowns. Resting until you move or act.',p.id);
   }else{
     rescuer.stats.rescue++;gain(rescuer,7,'care');
     event(w,'recover',p,rescuer.title+' helped '+p.title+' back up.');

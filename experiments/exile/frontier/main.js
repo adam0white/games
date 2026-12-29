@@ -10,7 +10,8 @@ import { words } from '../../kit/i18n.js';
 import { relief } from './provisions.js';
 import { nearbyReadings } from './field-list.js';
 import { firstDay } from './first-day.js';
-import { actionFeedback } from './field-notices.js';
+import { storyText } from './story/flood.js';
+import { actionFeedback, recoveryText } from './field-notices.js';
 import { toggleScreen, watchScreen } from './screen.js';
 import { hubLink, homePlay, homeResult } from '../../kit/home.js';
 import { musicOn, setMusic } from '../../kit/audio.js';
@@ -151,7 +152,7 @@ function page(name,extra={}){
   if(!playing)return;
   control.clear();app.solo?.clearMotion();app.aim=false;
   if(name){clearTimeout(alertTimer);status(el('alert'),'');}
-  app.blockedSince=null;app.blockedRoute=false;
+  app.blockedSince=null;app.blockedRoute=false;app.blockedUntil=0;
   if(app.panel?.page==='ferry'&&!app.panel.boarded)signals.mark('packetBack');
   closeLesson(app,signals);
   if(name==='ferry')signals.mark('packetInfo');
@@ -706,7 +707,7 @@ function events(){
       continue;
     }
     if(e.actor===p.id&&e.kind==='recover'){
-      app.returnFare={text:e.text,until:w.tick+HZ*7};
+      app.returnFare={text:recoveryText(e.text),until:w.tick+HZ*7};
       app.fall=null;app.roomMark=null;control.align(p.yaw);app.view.reset();
       continue;
     }
@@ -715,7 +716,7 @@ function events(){
       if(!app.panel)notify(e.text,6800);
       continue;
     }
-    if(e.text&&audible&&!app.panel)notify(e.kind==='discover'?'Discovered · '+e.text:e.text);
+    if(e.text&&audible&&!app.panel)notify(e.kind==='discover'?'Discovered · '+e.text:storyText(e.text));
     if(e.kind==='travel'&&e.actor===p.id){
       app.roomMark=null;control.align(p.yaw);app.view.reset();
     }
@@ -1023,8 +1024,13 @@ function step(now,dt){
   if(Object.hasOwn(PLACES,app.pin)&&p.health>0&&!busy(w,p)&&p.speed<.05&&
     (Math.abs(packet.x)>.4||Math.abs(packet.z)>.4)&&!packet.block&&!packet.aim){
     app.blockedSince??=now;
-    app.blockedRoute=now-app.blockedSince>800;
-  }else{app.blockedSince=null;app.blockedRoute=false;}
+    if(now-app.blockedSince>800)app.blockedUntil=now+3000;
+  }else{
+    app.blockedSince=null;
+    if(p.speed>=.05||!Object.hasOwn(PLACES,app.pin))app.blockedUntil=0;
+  }
+  // Keep the way out legible when the player lets go of the stick.
+  app.blockedRoute=now<app.blockedUntil;
   if(packet.attack&&now>=wait&&!busyAction){
     wait=now+200;
     fire('strike',packet.yaw);
@@ -1094,7 +1100,7 @@ function sceneFrame(now,dt){
     dt,allowUnity,yaw:sample?bearing(p,PLACES.hill)+turn:intro?.97+turn:control.yaw,pitch:sample?.12:intro?.07:control.pitch,zoom:intro?.87:control.zoom,
     mode:intro?'follow':prefs.get(view.atlas?'mapScale':'camera'),look:prefs.get('look'),talkFrame:panel?.frame??prefs.get('talkFrame'),quality,scale,reduced,
     hoof:!intro&&!panel?audio.hoof:null,
-    intro,paused,portrait,angle:title.angle,detail:title.detail,speaker:panel?.npc,mood:panel?.mood,line:panel?.line,aim:app.aim,
+    intro,paused,portrait,angle:title.angle,detail:title.detail,speaker:panel?.npc,mood:panel?.mood,line:panel?.line,aim:app.aim,locked:control.target,
     portraitDetail:prefs.get('quality')==='auto'&&scale===1&&(portrait||!!(paused&&panel.npc)),
     ...(panel?.page==='finder'?panel.lens:null)
   });

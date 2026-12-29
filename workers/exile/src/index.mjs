@@ -242,8 +242,15 @@ export class Valley extends DurableObject {
     if(this.night)return this.night.then(()=>this.leave(ws));
     const s=this.sessions.get(ws);
     if(!s)return;
-    this.sessions.delete(ws);connect(this.w,s.id,false);this.pending=true;
+    this.sessions.delete(ws);this.deactivate(s.id);
+  }
+  deactivate(id){
+    const voted=this.w.players[id].sleepUntil>this.w.tick;
+    connect(this.w,id,false);this.pending=true;
     if(!Array.from(this.sessions.values()).some(v=>v.active))this.stop();
+    // A fast resume can leave this socket attached across a restart.
+    // Its earlier vote must not reappear before the next periodic save.
+    else if(voted)this.save();
   }
   stop(){
     if(this.timer!=null)clearInterval(this.timer);
@@ -268,6 +275,10 @@ export class Valley extends DurableObject {
     let msg;
     try{msg=JSON.parse(raw);}catch{return;}
     if(!msg||typeof msg!=='object')return;
+    // A second vote can wait behind the first all the way to dawn. For
+    // earlier clients, capture the day on arrival before yielding.
+    const rest=msg.type==='act'&&msg.action?.kind==='rest';
+    const day=rest?(msg.day??this.w.day):null;
     if(this.night){
       // Don't leak an intermediate night through a sync or a late movement.
       // Drop movement instead of playing it out while the user is asleep.
@@ -286,8 +297,7 @@ export class Valley extends DurableObject {
     if(msg.type==='pause'){
       if(!s.active)return;
       s.input=null;s.active=false;ws.serializeAttachment({id:s.id,seq:s.seq,active:false});
-      connect(this.w,s.id,false);this.pending=true;
-      if(!Array.from(this.sessions.values()).some(s=>s.active))this.stop();
+      this.deactivate(s.id);
       return;
     }
     if(!['pulse','move','act','sync'].includes(msg.type))return;
@@ -304,7 +314,7 @@ export class Valley extends DurableObject {
         this.send(ws,{type:'sequence',seq:s.seq});return;
       }
       s.seq=msg.seq;ws.serializeAttachment({id:s.id,seq:s.seq,active:true});
-      if(++s.actions<=16&&msg.action?.kind==='rest'&&Object.keys(msg.action).length===1){
+      if(++s.actions<=16&&rest&&day===this.w.day&&Object.keys(msg.action).length===1){
         // No other callback observes the partial clock. Rest votes and dawn
         // enter storage before the acknowledgement, like any other action.
         this.night=Promise.resolve().then(()=>this.sleep(ws,s)).finally(()=>{this.night=null;});
@@ -312,7 +322,8 @@ export class Valley extends DurableObject {
         return;
       }
       const result=s.actions>16?{ok:false,message:'Slow down.'}:
-        msg.action?.kind==='rest'&&!Object.hasOwn(msg.action,'cancel')?{ok:false,message:'Choose rest again.'}:
+        rest&&day!==this.w.day?{ok:false,message:'The day changed. Check the party’s rest requests.'}:
+        rest&&!Object.hasOwn(msg.action,'cancel')?{ok:false,message:'Choose rest again.'}:
         command(this.w,s.id,msg.action);
       if(result.ok&&!checkpointOnly.has(msg.action.kind))this.save();
       this.pending=true;

@@ -13,7 +13,7 @@ export const ENDINGS = {
   scales: { title: 'The open scales', text: 'The mill weighs every sack in the yard. Traders pay for the flour. The sweepings go to the hungry.', gain: { trade: 2 } },
   ferries: { title: 'A fleet of six', text: 'The boat crews carry workers for free. The wool merchants pay for the ropes.', gain: { trade: 1, rest: 1 } },
   spans: { title: 'Stone by stone', text: 'The smith trains a crew on each bank. They mark the safe road with white stones.', gain: { craft: 2 } },
-  reeds: { title: 'Room for the river', text: 'The low fields take the flood again. This time the homes stand above the waterline.', gain: { harvest: 1, guard: 1 } },
+  reeds: { title: 'Room for the river', text: 'The low fields take the flood again. The crews keep dry plots open above the waterline.', gain: { harvest: 1, guard: 1 } },
   assembly: { title: 'Thirteen chairs', text: 'Each displaced family sends a speaker to the keep. The thirteen hear complaints every week.', gain: { rest: 1, craft: 1 } },
   compact: { title: 'The private compact', text: 'The crown pays for the lost farms. A household can send a sealed complaint to the keep without a toll.', gain: { trade: 1, guard: 1 } },
   reign: { title: 'A crown on loan', text: 'You take the watch oath. The valley can send you home by vote at the next high water.', gain: { guard: 2 } },

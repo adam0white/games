@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { addPlayer, command, createWorld } from '../experiments/exile/frontier/simulation.js';
 import { HZ, rise, suffer } from '../experiments/exile/frontier/mechanics.js';
 import { GRAIN_CART, PLACES } from '../experiments/exile/frontier/valley.js';
-import { actionFeedback, warningText } from '../experiments/exile/frontier/field-notices.js';
+import { actionFeedback, recoveryText, warningText } from '../experiments/exile/frontier/field-notices.js';
 import { firstDay } from '../experiments/exile/frontier/first-day.js';
 import { headingName, nearbyReadings } from '../experiments/exile/frontier/field-list.js';
 import { roadBearing } from '../experiments/exile/frontier/bearing.js';
@@ -97,7 +97,9 @@ test('Show the actual cart payment, including one crown or none. A rescue costs 
     const old=w.market.camp.coin;
     rise(w,p);
     assert.deepEqual([p.bag.coin,w.market.camp.coin],[purse-cost,old+cost]);
-    const text=w.events.at(-1).text;
+    const saved=w.events.at(-1).text;
+    assert.equal(saved,'Back at camp · '+cost+' crowns. Resting until you move or act.');
+    const text=recoveryText(saved);
     assert.equal(text,'Back at camp · '+(cost?cost+(cost===1?' crown paid':' crowns paid'):'No fare'));
     const app={w,p,returnFare:{text,until:w.tick+20}};
     assert.ok(warningText(app).includes(text));
@@ -109,6 +111,7 @@ test('Show the actual cart payment, including one crown or none. A rescue costs 
   const {w,p}=valley('iron'),other=addPlayer(w,'p2'),old=p.bag.coin;
   suffer(w,p,500,'hunger');rise(w,p,other);
   assert.equal(p.bag.coin,old);assert.doesNotMatch(w.events.at(-1).text,/fare|crown/);
+  assert.equal(recoveryText(w.events.at(-1).text),w.events.at(-1).text);
 });
 
 test('Rest after a fall describes the wait, keeps the fare and works at the exact end of recovery',()=>{

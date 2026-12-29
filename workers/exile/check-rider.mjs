@@ -24,6 +24,15 @@ try{
   await has('#privacy','Oyun laboratuvarı');
   assert.equal(await page.locator('html').getAttribute('lang'),'en');
   assert.equal(await page.locator('#privacy').getAttribute('lang'),'tr');
+  const icons=await page.evaluate(async()=>{
+    const {illustrate}=await import('./frontier/goods-art.js');
+    const text=document.createElement('p');
+    text.textContent='A crown on loan · The crown pays · Crown Arch · 1 crown · 3 crowns · Accept a crown the town can recall';
+    const original=text.textContent;
+    illustrate(text);
+    return [text.textContent===original,...[...text.querySelectorAll('.itemLabel')].map(label=>label.textContent)];
+  });
+  assert.deepEqual(icons,[true,'crown','crowns']);
   await tap('title','options');
   await has('#startPanel',/Exile 2\.0\.1 · Live map/);
   await tap('title','landing');
@@ -70,8 +79,12 @@ try{
   await checkField('Mara');
   for(const label of ['Food','Warmth']){
     const meter=page.getByRole('meter',{name:label,exact:true});
-    assert.match(await meter.innerText(),new RegExp(label+'\\s*\\d+'));
-    assert.equal(await meter.getAttribute('aria-valuenow'),await meter.locator('span').innerText());
+    // Warmth can change between two Playwright calls. Compare one rendered frame.
+    const [text,value,shown]=await meter.evaluate(el=>[
+      el.innerText,el.getAttribute('aria-valuenow'),el.querySelector('span').innerText,
+    ]);
+    assert.match(text,new RegExp(label+'\\s*\\d+'));
+    assert.equal(value,shown);
   }
   assert.match(await page.locator('#compass').getAttribute('aria-label'),/Facing .*Next marker/);
   await key('Escape');

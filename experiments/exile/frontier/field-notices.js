@@ -3,6 +3,14 @@ import { GOODS, itemSpec } from './progress.js';
 import { distance, hallAt } from './valley.js';
 import { cartFare } from './mechanics.js';
 
+// Use the recorded payment. Other recovery events describe a rescue.
+export function recoveryText(text){
+  const fare=/^Back at camp · (\d+) crowns\. Resting until you move or act\.$/.exec(text);
+  if(!fare)return text;
+  const lost=Number(fare[1]);
+  return 'Back at camp · '+(lost?lost+' crown'+(lost===1?'':'s')+' paid':'No fare');
+}
+
 // Quote the cart while the player is down. Once home only show the
 // authority's receipt. A rescue or a simultaneous sale can change the bill.
 export function warningText({w,p,touch,fall,returnFare,room}){

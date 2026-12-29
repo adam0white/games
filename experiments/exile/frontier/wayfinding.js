@@ -484,7 +484,7 @@ export function dashboard(app){
     if(id==='objective'||id==='actionBody')illustrate(dom[id]);
   };
   let next=0,goal=null,lastKey='',lastSeq=-1,lastLosses='',lastBanner=0,lastTrial=-1;
-  let lastRoute=null,chosen=null;
+  let lastRoute=null,chosen=null,pinPending=false;
   let dangerTick=-1,danger=null;
   const floats=[];
   // Let a rider hear a moving workshop keeper before passing the
@@ -520,8 +520,12 @@ export function dashboard(app){
     if(app.pin==='survey'&&!surveyGoal(w,p))app.pin=null;
     const route=[app.pinSlot,p.story.generation,app.pin].join('/');
     if(route!==lastRoute){
+      lastRoute=route;chosen=null;pinPending=true;
+    }
+    // A stale tab can still navigate. Retry the pin only after saving recovers.
+    if(pinPending&&!app.solo?.problem){
       rememberPin(w,p,app.pinSlot,app.pin);
-      lastRoute=route;chosen=null;
+      pinPending=false;
     }
     goal=currentGoal(w,p,app.pin,app.roomMark);
     const previous=app.choices?.[0];

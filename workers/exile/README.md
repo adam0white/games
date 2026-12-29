@@ -86,6 +86,12 @@ Actor blocks are at most 512 KiB. A new checkpoint reuses unchanged runs
 and removes spare blocks. A wake reads the groups one at a time. A rejected
 write discards the in-memory change, so recovery uses the previous transaction.
 
+Each rest vote or withdrawal carries the day the traveller saw. For earlier
+revision 10 clients, the Worker takes the day on receipt. It checks the day
+again after any pending night and rejects stale requests in sequence. Leaving
+or pausing cancels the traveller’s vote. The host saves a cancellation even
+when another player keeps the world awake.
+
 A unanimous rest vote advances the shared world in batches. Only progress is
 visible until dawn. The host drops movement during that interval and applies
 waiting pause and wake messages in order. Reopening a paused tab gets a fresh
@@ -113,6 +119,13 @@ compares the result and commits only after the import completes. A cancelled or
 different replay leaves the destination alone. Replaying long games can take
 time. Limits for file transfers are 16 MiB, 600,000 rows and 2,000 game days.
 The browser's trusted save can continue beyond them.
+
+Revision 10 replay compares journal entries, signals and recovery events,
+including their text. A decision filed after a witness dies can quote
+the entire option label in the register. Keep these values stable across
+patches. Apply revised wording when displaying a receipt. The waybill,
+river plots and cart fares have regression tests in `scripts/exile-story.test.mjs`
+and `scripts/exile-rider-feedback.test.mjs`.
 
 [Completed sections](../../experiments/exile/hf/sections.js) hold 2,048 rows each. They keep compressed
 bytes in ArrayBuffers. In the December 28 stress test Blob writes stalled on

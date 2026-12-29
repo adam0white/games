@@ -10,7 +10,8 @@ import { players, hour } from './mechanics.js';
 import { residentSpot, caravanAt } from './economy.js';
 import { localCast } from './residents.js';
 import { gone } from './absence.js';
-import { carrierSpot, wayfarer } from './wayfarers.js';
+import { wakeAt } from './attendance.js';
+import { carrierSpot, wayfarer, workshopAsleep } from './wayfarers.js';
 import { seaPeople } from './story/straits.js';
 import { signalPlace } from './signal-places.js';
 import { hairs, skins } from './art/cloth.js';
@@ -228,7 +229,7 @@ export function atlas(canvas,gear){
     }
     c.restore();
   }
-  function pawn(q,cloth,local,enemy,now){
+  function pawn(q,cloth,local,enemy,now,sleeping=false){
     const at=project(q.x,null,q.z);
     const size=Math.max(u,10);
     c.save();c.translate(at.x,at.y);c.scale(size,size);c.lineWidth=.052;
@@ -244,7 +245,14 @@ export function atlas(canvas,gear){
     const hair=enemy?'#777778':q.look?tint(hairs[q.look.hair]):'#523725';
     oval(0,-.945+f*.46,.258,.28,face);
     shape([-.268,-.96,-.263,-1.13,-.14,-1.24,.12,-1.24,.282,-1.11,.282,-.98,.097,-1.038,-.074,-.96],hair);
-    if(!local){
+    if(sleeping){
+      c.strokeStyle=ink;c.lineWidth=.032;
+      c.beginPath();c.moveTo(-.15,-.92);c.lineTo(-.055,-.92);c.moveTo(.055,-.92);c.lineTo(.15,-.92);c.stroke();
+      const k=Math.max(10,size*.22)/size;
+      c.translate(.19,-1.23);c.scale(k,k);
+      c.beginPath();c.moveTo(0,-1);c.lineTo(.75,-1);c.lineTo(0,0);c.lineTo(.75,0);
+      c.lineWidth=.39;c.stroke();c.strokeStyle=ivory;c.lineWidth=.19;c.stroke();
+    }else if(!local){
       oval(-.092,-.93,.022,.035,ink,null);oval(.092,-.93,.022,.035,ink,null);
     }
     if(q.aboard||q.mounted){
@@ -330,13 +338,14 @@ export function atlas(canvas,gear){
       }
     }
     c.restore();
-    let profile;
+    let profile,speakerAsleep=false;
     const sprites=[];
     const queue=(q,draw)=>{if(within(q)&&visible(q,6))sprites.push([project(q.x,null,q.z).y,draw]);};
     const local=(q,who)=>{
-      if(gone(w,who.id))return;
-      if(who.id===opts.speaker)profile=who;
-      queue(q,()=>pawn(q,who.color||'#9f592b',false,false,clock));
+      if(gone(w,who.id)||(who.id!==opts.speaker&&!within(q)))return;
+      const sleeping=who.trade?!q.speed&&workshopAsleep(w,who.trade):!!wakeAt(w,who.id);
+      if(who.id===opts.speaker){profile=who;speakerAsleep=sleeping;}
+      queue(q,()=>pawn(q,who.color||'#9f592b',false,false,clock,sleeping));
     };
     if(!site&&!sea){
       if(within(NEEDLE_CHIME))surveyBell(c,shape,oval,project(NEEDLE_CHIME.x,null,NEEDLE_CHIME.z),u,
@@ -441,7 +450,7 @@ export function atlas(canvas,gear){
       const x=width*(small?.5:profile?.218:.765);
       const y=small?height*(close?.256:.337):close?height-size*.488:height*.451;
       c.fillStyle='#10212866';c.fillRect(0,0,width,height);
-      portrait.draw(c,profile||gear(p),profile?0:opts.angle||0,close,x,y,size,opts.mood,p.story.ties?.[profile?.id]?.state);
+      portrait.draw(c,profile||gear(p),profile?0:opts.angle||0,close,x,y,size,opts.mood,p.story.ties?.[profile?.id]?.state,speakerAsleep);
     }
   }
   return {frame,project,atlas:true,dispose(){portrait.dispose();land=pass=null;},reset(){}};

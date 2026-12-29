@@ -13,7 +13,8 @@ const roles = {
   wayfarer: {hat:'guild',traveller:true},
   hero: {color: 0x246576, armor: 'leather', weapon: 'sword', cape: true},
   king: {color: 0x993944, armor: 'plate', weapon: 'sword', variant: 'longsword', cape: true, hat: 'crown', beard: true},
-  brother: {color: 0x993944, armor: 'leather', style: 'crop', cape: true, beard: true},
+  // Use the king's seeded hair draw so his colouring and build survive abdication.
+  brother: {color: 0x993944, armor: 'leather', cape: true, beard: true},
   steward: {color: 0x993944, armor: 'mail', style: 'curls', cape: true, weapon: 'dagger'},
   carter: {color: 0xb86b42, hat: 'hat', style: 'braid', sex: 'female', age: 39},
   ferryman: {color: 0x247574, style: 'curls', beard: true},

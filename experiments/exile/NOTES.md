@@ -4,9 +4,11 @@
 
 - **Follow road** and **Buy & mark** steer through bends while the traveller holds forward. R or **Face** resumes guidance. **Direct** sets a bearing. A mounted traveller following a road stops before a deep crossing.
 - On the road a passing maker can call out about a load, a lesson or a morning spent gathering. Stop nearby to talk. The same maker calls at most once a day during a ride. You choose whether to buy or join the walk.
-- The live map shows walls, animal silhouettes, cliffs, water depth and the stair to the survey bell. After ringing the bell, follow the turns back to the fire. The 3D cameras lift over the rails.
+- The live map shows walls, animal silhouettes, cliffs, water depth and the stair to the survey bell. After ringing the bell, follow the turns back to the fire. The 3D cameras lift over the rails. A sleeping speaker rests on the map.
 - Food and warmth have numbers and warnings. A fall shows its cause and the cart fare. The first solo morning allows up to 24 seconds to read the next task after Mara and again on a safe arrival. Moving or acting resumes time. Iron oath and parties keep their ordinary clock.
 - **Journal → History** can show a letter from a neighbour who spoke to you yesterday. A visit opens their Personal conversation. The invitation expires when you answer or at the next dawn. Empty worlds stay paused.
+- In third person, lock a nearby foe with Tab or **Foe**. The camera moves to the side for a melee fight, keeping the attacker in view past your shoulder.
+- Party rest requests expire at dawn. A late vote cannot put the group through another night.
 - **Options** shows the running build and renderer. M, N, B, I, V and T switch journal pages. On the map, Q cycles through nearby people and places. Enter turns to face the selection.
 
 ## Alder Valley 2.0 · 2026-12-28

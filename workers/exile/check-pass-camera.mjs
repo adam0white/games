@@ -54,4 +54,30 @@ try{
   assert.equal(result.level,true,'Camera stayed tilted at Greywood');
   assert.deepEqual(result.hits,[],'Stair between camera and player (turn, height sample)');
   console.log(renderer,'PASS clear view at five Needle Gate turns and unchanged pitch back at camp');
+  await page.setViewportSize({width:390,height:844});
+  const combat=await page.evaluate(async()=>{
+    const {w,p,control,view}=__exile;
+    const {plan}=await import('/exile/frontier/interior.js');
+    const {bearing,deltaAngle}=await import('/exile/frontier/valley.js');
+    const mine=plan(w.seed,'mine'),den=mine.rooms.find(q=>q.id==='den');
+    const entry=mine.paths.find(q=>Math.abs(q.x+q.dx-den.x)<.01&&Math.abs(q.z+q.dz-den.z)<.01);
+    const wolf=w.enemies.find(e=>e.kind==='wolf'&&e.x>1900);
+    const len=Math.hypot(entry.dx,entry.dz);
+    p.x=wolf.x-1.94*entry.dx/len;p.z=wolf.z-1.94*entry.dz/len;
+    p.yaw=bearing(p,wolf);control.align(p.yaw);view.reset();
+    const wait=async count=>{for(let i=0;i<count;i++)await new Promise(requestAnimationFrame);};
+    await wait(4);
+    control.lock();view.reset();
+    await wait(5);
+    const actor=view.actors.get(p.id).position,foe=view.actors.get(wolf.id).position;
+    const body=view.project(actor.x,actor.y+1,actor.z),face=view.project(foe.x,foe.y+.6,foe.z);
+    const locked=control.target===wolf.id,facing=Math.abs(deltaAngle(control.yaw,bearing(p,wolf)));
+    control.lock();view.reset();
+    await wait(3);
+    return {locked,facing,separation:face.x-body.x,visible:face.visible,restored:Math.abs(view.camera.rotation.x+control.pitch)<1e-6};
+  });
+  assert(combat.locked&&combat.facing<.03,JSON.stringify(combat));
+  assert(combat.visible&&combat.separation>70,'Wolf hidden behind cloak '+JSON.stringify(combat));
+  assert(combat.restored,'Lock changed the chosen pitch');
+  console.log(renderer,'PASS portrait melee lock. Body centres '+Math.round(combat.separation)+' px apart.');
 }finally{await browser.close();}

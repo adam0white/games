@@ -276,6 +276,33 @@ export function river(s, c) {
     ]));
 }
 
+// Revision 10 files replay these exact journal entries and the horn cue.
+// Keep their original wording on disk. Only the displayed copy changes.
+const toll = {
+  title: 'Outside the grille',
+  waybill: 'Safiye passes a waybill through the grille. “This load left the keep before the rain. Ask the driver.”',
+  petition: 'The watch captain reads the signatures. He unlocks the grille and gives Safiye her own key.',
+  bond: 'Safiye walks out with her book. She stays at the fort to hear claims from the families.',
+  pass: 'Safiye comes out holding a travel pass. “I’ll take my desk outside. Let them come to me.”',
+};
+const displayed = new Map([
+  [toll.title, 'The toll gate'],
+  [toll.waybill, 'Safiye slips a waybill under your cuff. “This load left the keep before the rain. Ask the driver.”'],
+  [toll.petition, 'The watch captain reads the signatures. He strikes Safiye’s name off the guard list and waves her through.'],
+  [toll.bond, 'Safiye walks through the gate, then turns back. “I’ve still got three families to hear.”'],
+  [toll.pass, 'Safiye folds her pass into the toll book. “I’ll take my desk outside. Let them come to me.”'],
+]);
+// When a witness has died, the flood register quotes the complete old label.
+const register = label => 'You enter “' + label + '” in the flood register. The seal goes beside your name.';
+for (const [old, label] of [
+  ['Move the homes uphill', 'Mark out house plots uphill'],
+  ['Pay crews to move homes uphill', 'Pay crews to clear the high plots'],
+]) {
+  displayed.set(old, label);
+  displayed.set(register(old), register(label));
+}
+export const storyText = text => displayed.get(text) ?? text;
+
 export function crown(s, c) {
   const d = s.decisions, a = load(c, 0), b = load(c, 2), sealed = s.opening === 'case';
   const story = (...args) => mission('crown', ...args);
@@ -289,7 +316,7 @@ export function crown(s, c) {
       option('key', 'Find the other key', 'Question the smith at Cinder Mine.',
         'Safiye points to the bill for two keys in the old king’s name. “Ask Tam who took the second.”'),
       option('grain', 'Follow the grain shipment', 'Question Mara at camp.',
-        'Safiye slips a waybill under your cuff. “This load left the keep before the rain. Ask the driver.”'),
+        toll.waybill),
     ]);
   if (d.file === 'key' && !d.proof) return story('proof', 'tam', 'Two keys',
     'Ask Tam who carried the second key.',
@@ -333,18 +360,18 @@ export function crown(s, c) {
       option('grave', 'Leave the ring at the grave', 'Take a signed account instead.',
         'Ren signs his name beside Ivo’s. The two men agree on the hour.', { xp: 12 }),
     ]);
-  if (!d.testimony) return story('testimony', 'sefa', 'The toll gate',
+  if (!d.testimony) return story('testimony', 'sefa', toll.title,
     'Free Safiye with a public petition, supplies or an escort.',
     'He was alive at midnight. That breaks the charge. Now get me out of here. I won’t put the guards’ names in the book. They have families down there too.',
     [
       option('petition', 'Have the crews petition for her', 'Deliver the order under a public seal.',
-        'The watch captain reads the signatures. He strikes Safiye’s name off the guard list and waves her through.', {
+        toll.petition, {
           disabled: d.midnight === 'crews' || d.midnight === 'rescue' || d.proof === 'press' || s.endings.bread || s.endings.river
             ? '' : 'Finish the mill or ferry agreement for signatures.' }),
       option('bond', 'Post the clerk’s bond', 'Leave the guard a surety in coin.',
-        'Safiye walks through the gate, then turns back. “I’ve still got three families to hear.”', { cost: { coin: 2 * b } }),
+        toll.bond, { cost: { coin: 2 * b } }),
       option('pass', 'Trade for a travel pass', 'Feed the watch while a magistrate hears her case.',
-        'Safiye folds her pass into the toll book. “I’ll take my desk outside. Let them come to me.”', {
+        toll.pass, {
           cost: hard(c) ? { grain: b, wood: a } : { grain: a } }),
       ...(battle(c) ? [option('escort', 'Offer an armed escort', 'The guards know your work on the road.',
         'The guard admits he saw you fight. “She can leave. Keep your people out of this yard.”', {

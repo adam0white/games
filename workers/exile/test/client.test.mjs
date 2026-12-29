@@ -188,6 +188,46 @@ async function session(t, { difficulty = 'hearth', prepare } = {}) {
     attach, receive, wake, advance, update, actions, closed, arrivals, sockets, refresh, reconnect, reenter };
 }
 
+test('a rest vote delayed across dawn cannot count toward the following night', async t => {
+  const s = await session(t);
+  addPlayer(s.world, 'p2');
+  const night = s.holdNight();
+  const vote = s.client.act({ kind: 'rest' });
+  // Model the last batch of sleep while the first day's vote waits.
+  s.world.day++;
+  await night.finish();
+  await new Promise(setImmediate);
+  s.pump(0);
+  s.receive();
+  assert.equal((await vote).ok, false);
+  assert.equal(s.self().sleepUntil, 0);
+  assert.equal(s.client.space.day, 2);
+  const fresh = s.client.act({ kind: 'rest' });
+  await new Promise(setImmediate);
+  s.pump(0);
+  s.receive();
+  assert.ok((await fresh).ok);
+  assert.ok(s.self().sleepUntil > s.world.tick);
+  assert.deepEqual(s.actions, [1, 2]);
+});
+
+test('a late rest withdrawal cannot cancel a new day’s request', async t => {
+  const s = await session(t);
+  // The client has yet to receive dawn. The authority already has a new vote.
+  s.world.day++;
+  s.world.players.p1.sleepUntil = 600;
+  const stale = s.client.act({ kind: 'rest', cancel: true });
+  s.pump(0);
+  s.receive();
+  assert.equal((await stale).ok, false);
+  assert.equal(s.self().sleepUntil, 600);
+  const fresh = s.client.act({ kind: 'rest', cancel: true });
+  s.pump(0);
+  s.receive();
+  assert.ok((await fresh).ok);
+  assert.equal(s.self().sleepUntil, 0);
+});
+
 test('pause then resume during one pending night gives a full world on the same socket', async t => {
   const s = await session(t);
   const night = s.holdNight();
@@ -524,4 +564,25 @@ test('both seats see short absences, recovery and losses at their public boundar
   assert.equal(updates[5].status[2], 'away');
   assert.equal(updates[6].status[2], 'here');
   assert.deepEqual(updates.at(-1).status, ['here','here','here','gone','gone','gone']);
+});
+
+test('a rest vote cleared on pause stays cleared after a fast return and Worker restart', async t => {
+  const s = await session(t);
+  addPlayer(s.world, 'p2');
+  // Another connection keeps the room awake so the last-exit save cannot help.
+  s.peer({ readyState: 1, serializeAttachment() {}, send() {} });
+  const vote = s.client.act({ kind: 'rest' });
+  await new Promise(setImmediate);
+  s.pump(0);
+  s.receive();
+  assert.ok((await vote).ok);
+  assert.ok(s.self().sleepUntil > s.world.tick);
+  s.client.pause(true);
+  await s.client.pause(false);
+  s.receive();
+  assert.equal(s.self().sleepUntil, 0);
+  s.wake();
+  s.receive();
+  assert.equal(s.world.players.p1.sleepUntil, 0);
+  assert.equal(s.self().sleepUntil, 0);
 });

@@ -348,7 +348,7 @@ function buildView(canvas,seed,quality,attributes,engine){
   const temp=new T.Vector3(),focus=new T.Vector3(),candidate=new T.Vector3();
   const ready=new Set();
   let glass=null;
-  let width=0,height=0,ratio=0,lens=1,bowPull=0,descent=0,worldTime=0,clock=0,snapped=false;
+  let width=0,height=0,ratio=0,lens=1,bowPull=0,meleePan=0,descent=0,worldTime=0,clock=0,snapped=false;
   let speaker=null,speechTime=0,talking=false;
   const utterance={line:null,start:0,time:0};
   function resize(quality,scale,portraitDetail){
@@ -614,6 +614,17 @@ function buildView(canvas,seed,quality,attributes,engine){
     const canZoom=!opts.reduced&&!conversation&&!selfie&&!overhead&&!sea&&!p.swimming&&p.health>0;
     const aiming=canZoom&&!!opts.aim&&!peaceful(w)&&hand(p).kind==='bow';
     bowPull=canZoom&&snapped?bowPull+(Number(aiming)-bowPull)*ease(14,dt):Number(aiming);
+    // Swing the camera beside the two fighters at arm’s reach. Facing,
+    // movement and the guard arc still use the traveller’s actual bearing.
+    const onFoot=opts.mode==='follow'&&!conversation&&!selfie&&!opts.intro&&!p.mounted&&!p.aboard&&!p.swimming&&p.health>0;
+    const foe=onFoot&&opts.locked&&ready.has(opts.locked)&&hand(p).kind!=='bow'&&actors.get(opts.locked);
+    const pan=foe?clamp((4.8-distance(hp,foe.position))/2.3,0,1):0;
+    meleePan=onFoot&&snapped&&!opts.reduced&&!aiming?meleePan+(pan-meleePan)*ease(12,dt):pan;
+    if(meleePan>.001){
+      const compact=portrait&&height<620;
+      yaw-=meleePan*(compact?.49:portrait?.42:.22);
+      pitch+=meleePan*Math.max(0,(compact?.27:portrait?.45:.32)-pitch);
+    }
     const normal=(hall&&!sea?3.81:p.mounted?6.4:4.82)*(portrait?1.33:1)*opts.zoom;
     const shoulder=normal+Math.min(0,(portrait?4.28:3.14)-normal)*bowPull;
     const targetDist=conversation?talkDistance:overhead?afloat?27:15:eyes?.035:selfie?portraitDistance:afloat?(portrait?15.4:11.8)*opts.zoom:shoulder;

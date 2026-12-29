@@ -50,7 +50,11 @@ export const PLACES = {
 };
 export const SITES_LIST=Object.values(PLACES);
 export function placeNote(w,p,place){
-  if(place.id==='keep'&&gone(w,'varric'))return 'The old court overlooks the floodplain.';
+  if(place.id==='keep'){
+    if(gone(w,'varric')||p.story.generation>1)return 'The old court overlooks the floodplain.';
+    if(p.story.endings.crown==='reign')return 'You took the watch oath on these steps. The valley can recall you.';
+    if(p.story.endings.crown==='assembly')return 'Thirteen speakers hear complaints at the keep each week.';
+  }
   if(place.id==='crossing'&&w.built.bridge)return 'The bridge is open to riders and walkers.';
   if(place.id==='camp'&&p.story.opening)return w.built.house?'Market stall and longhouse. Store supplies indoors.':'Trade, craft and build at camp.';
   return place.description;
