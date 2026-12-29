@@ -40,13 +40,24 @@ function diff(a,b,ledger=false){
   }
   return edits;
 }
-function patch(base,change,immutable=false){
+const invalidField=Symbol('invalid delta field');
+function patch(base,change){
   if(!plain(change))return change;
-  if(Array.isArray(change))return change.length===1?change[0]:base.slice(change[0]).concat(change[1]);
-  if(immutable)base=Array.isArray(base)?base.slice():{...base};
+  if(Array.isArray(change))return change.length===1?change[0]:Array.isArray(base)?base.slice(change[0]).concat(change[1]):invalidField;
+  if(!plain(base))return invalidField;
+  // Keep the reference intact until every changed field has been resolved.
+  const array=Array.isArray(base);
+  base=array?base.slice():{...base};
   for(const [k,v] of Object.entries(change)){
-    if(Array.isArray(v)&&!v.length)delete base[k];
-    else base[k]=patch(base[k],v,immutable);
+    const own=Object.hasOwn(base,k);
+    if((!own&&k in base)||(array&&(!own||k==='length')))return invalidField;
+    if(Array.isArray(v)&&!v.length){
+      if(own)delete base[k];
+    }else{
+      const value=patch(own?base[k]:undefined,v);
+      if(value===invalidField)return invalidField;
+      Object.defineProperty(base,k,{value,enumerable:true,writable:true,configurable:true});
+    }
   }
   return base;
 }
@@ -75,7 +86,12 @@ export function downlink(id,portrait=project){
     // Detach just the changed data from the live simulation. Earlier packets
     // can still be in flight. Never write to any of their unchanged branches.
     const update=copy(diff(base,next)??{});
-    base=patch(base,update,true);
+    const patched=patch(base,update);
+    if(patched===invalidField){
+      base=copy(next);
+      return {type:'state',stamp:++index,world:base};
+    }
+    base=patched;
     return {type:'state',base:index,stamp:++index,update};
   }
   function frame(w){
@@ -104,7 +120,9 @@ export function receiver(){
       base=copy(packet.world);world=packet.world;
     }else{
       if(!packet.update||!base||packet.base!==index||packet.stamp!==index+1)return null;
-      base=patch(base,packet.update);world=copy(base);
+      const patched=patch(base,packet.update);
+      if(patched===invalidField)return null;
+      base=patched;world=copy(base);
     }
     index=packet.stamp;
     return world;

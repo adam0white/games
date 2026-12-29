@@ -95,8 +95,9 @@ export function applyMotion(w,msg){
   if(!w||msg.tick<w.tick)return;
   w.ships=msg.ships||{};
   w.tick=msg.tick;w.dayTime=msg.time;w.flood=msg.flood;w.shots=msg.shots;
+  const party=Object.values(w.players);
   for(const [id,mask,...values] of msg.rows){
-    const q=w.players[id]||w.enemies.find(e=>e.id===id)||w.herds.find(e=>e.id===id);
+    const q=party.find(p=>p.id===id)||w.enemies.find(e=>e.id===id)||w.herds.find(e=>e.id===id);
     if(!q)continue;
     let i=0;
     for(let j=0;j<motionKeys.length;j++)if(mask&(1<<j))q[motionKeys[j]]=values[i++];

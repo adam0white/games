@@ -1,5 +1,5 @@
 import { cast, person, SITES, successor, YEARS } from './people.js';
-import { canInvite, closeTable, recollection, tableCard } from './table.js';
+import { canInvite, closeTable, postTie, recollection, tableCard } from './table.js';
 import { option, topic } from './scenes.js';
 
 // A conversation has a consequence, not a price. Money, levels, gifts and civic rank
@@ -309,12 +309,12 @@ function seen(c, place) {
 }
 
 export function favour(s, c, id) {
-  const tie = s.ties[id];
+  const tie = postTie(s, id);
   if (!tie || tie.state === 'known' || tie.help) return null;
   const [title, goal, text, label, message, ready] = errands[id];
   return topic('favour', 'help', id, 'Lend a hand', title, text, [
     option('help', label, goal + '. Your friend can cover one task in an ordinary assembly case.', message, {
-      disabled: ready(c) ? '' : goal + '.', xp: 2, apply: a => { a.ties[id].help = true; },
+      disabled: ready(c) ? '' : goal + '.', xp: 2, apply: a => { postTie(a, id).help = true; },
     }),
   ]);
 }
@@ -350,9 +350,18 @@ function eligible(s, p) {
     && !s.partner && (!s.court || s.court === p.id) && visitFor(s, p.id)?.proposal;
 }
 
+function recordVisit(s, p, value) {
+  Object.defineProperty(s.ties, p.id, { value, enumerable: true, writable: true, configurable: true });
+}
+
+function setRelation(s, id, day, state) {
+  const tie = postTie(s, id);
+  tie.state = state;
+  tie.day = day;
+}
+
 function close(s, id, day, state) {
-  s.ties[id].state = state;
-  s.ties[id].day = day;
+  setRelation(s, id, day, state);
   s.court = null;
   s.partner = null;
 }
@@ -390,14 +399,14 @@ export function personal(s, c, id) {
   const isBrother = id === 'varric' && s.generation === 1;
   if (isBrother && !s.endings.crown || id === 'sefa' && s.generation === 1 && !s.decisions.testimony) return null;
   const v = visitFor(s, id);
-  const t = s.ties[id], name = p.name, day = c.day;
+  const t = postTie(s, id), name = p.name, day = c.day;
   const scene = (stage, title, text, choices = []) => topic('personal', stage, id, 'Personal', title, text, choices);
   if (!t) return scene('meet', v.title, recollection(s, id) + v.line, v.answers.map(([label, reply], i) =>
-    option(String(i), label, '', reply, { xp: 0, apply: a => { a.ties[id] = { state: 'known', day, first: i }; } })));
+    option(String(i), label, '', reply, { xp: 0, apply: a => recordVisit(a, p, { state: 'known', day, first: i }) })));
   if (t.state === 'known') {
     if (day <= t.day) return scene('later', v.title, v.answers[t.first][1] + ' Come by another day.');
     return scene('friend', v.title, line(v.again, t.first), v.options.map(([label, reply], i) =>
-      option(String(i), label, '', reply, { xp: 0, apply: a => { a.ties[id] = { ...t, state: 'friend', answer: i, day }; } })));
+      option(String(i), label, '', reply, { xp: 0, apply: a => recordVisit(a, p, { ...t, state: 'friend', answer: i, day }) })));
   }
   const memory = line(v.memory, t.answer);
   const interested = t.answer === (v.answer ?? 0);
@@ -405,12 +414,11 @@ export function personal(s, c, id) {
     memory + ' Would you like to ask about courtship?', [
       option('ask', 'Ask ' + name + ' to court', 'They may decline. Their answer is final.',
         interested ? v.yes : v.no, { xp: 0, apply: a => {
-          a.ties[id].state = interested ? 'courting' : 'declined';
-          a.ties[id].day = day;
+          setRelation(a, id, day, interested ? 'courting' : 'declined');
           if (interested) a.court = id;
         } }),
       option('friends', 'Keep it a friendship', 'Leave romance out of this friendship.',
-        memory, { xp: 0, apply: a => { a.ties[id].state = 'closed'; a.ties[id].day = day; } }),
+        memory, { xp: 0, apply: a => setRelation(a, id, day, 'closed') }),
     ]);
   if (t.state === 'courting' && s.court === id && eligible(s, p)) {
     if (day <= t.day) return scene('date', 'An evening together', v.yes + ' Let’s talk again another day.');

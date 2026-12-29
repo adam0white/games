@@ -1,4 +1,4 @@
-# Exile 2.1.0 · Alder Valley
+# Exile 2.1.1 · Alder Valley
 
 [**Play Exile**](https://pocketpicnic.party/exile/) · [Mara’s errand](https://pocketpicnic.party/exile/?lesson=ride) · [Browse Pocket Picnic Party](https://pocketpicnic.party/)
 
