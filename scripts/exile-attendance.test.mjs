@@ -58,6 +58,26 @@ function visit(t){
   return {w,p,show,ask,act,nap};
 }
 
+test('A household visit opens the personal conversation when the resident is ready',t=>{
+  const {w,p,show,ask,act,nap}=visit(t);
+  const visitAction=npc=>{
+    place(p,residentSpot(w,npc));
+    const row=show({page:'family'}).match(new RegExp('data-do="(talk|personal)"[^>]*data-value="'+npc+'"'));
+    assert.ok(row);
+    return row[1];
+  };
+  assert.equal(visitAction('mara'),'talk');
+  act(ask('mara','opening','cart'));
+  assert.equal(visitAction('sefa'),'talk');
+  act(ask('nell','personal','1'));
+  w.day++;
+  assert.equal(visitAction('nell'),'personal');
+  assert.match(show({npc:'nell',topic:'personal'}),/data-do="act"/);
+  nap('nell');
+  assert.equal(visitAction('nell'),'talk');
+  assert.match(show({npc:'nell'}),/Nell is asleep/);
+});
+
 test('An incoming lot stays in News through the last footstep and posts at the advertised minute',t=>{
   const {w,p}=visit(t);
   place(p,PLACES.crossing);
@@ -88,9 +108,9 @@ test('A sleeping post gives a return time in the conversation, journal and pinne
   nap('mara');
   assert.notEqual(panelStateKey(w,p,'talk'),before);
   const panel=show({npc:'mara',topic:'opening'});
-  assert.match(panel,/Mara is asleep.*Try around 09:00.*Close this page to let time pass/);
+  assert.match(panel,/Mara is asleep.*Try around 09:00.*Choose Leave to let time pass\..*>Leave</);
   assert.doesNotMatch(panel,/class="speech"|data-do="act"/);
-  assert.doesNotMatch(show({npc:'mara'},{code:'room'}),/Close this page/);
+  assert.doesNotMatch(show({npc:'mara'},{code:'room'}),/Close this page|Choose Leave to let time pass/);
   const log=show({page:'journal'});
   assert.match(log,/Mara is asleep.*Try around 09:00/);
   assert.doesNotMatch(log,/Speak to Mara/);
@@ -178,7 +198,7 @@ test('Meet a worker away from home without moving the home stall. Give notice an
   assert.equal(conversation(w,p,npc,context(w,p),'assistance'),null);
   assert(byWorker(w,p,npc));assert(!nearby(w,p,npc));
   assert.equal(interactions(w,p).filter(q=>q.npc===npc).length,1);
-  assert.match(talk(),/To Greywood Camp.*I test a board.*Meet at Bell Ferry/);
+  assert.match(talk(),/To Greywood Camp.*The landing needs timber\. I’m on my way to see what the other stall can spare\..*Meet at Bell Ferry/);
   assert.doesNotMatch(talk(),/data-do="act"|Hand over goods/);
   const waiting=show({page:'journal'});
   assert.match(waiting,/Ivo is away.*Wait at Bell Ferry/);
@@ -393,6 +413,14 @@ test('The pier and the keeper describe the same pending work. Another delivery c
 
 test('Both island records carry the inquiry through a lost speaker. An oral quote expires and a bond returns once.',t=>{
   const {w,p,show,act}=visit(t);
+  const atQuay=()=>{
+    place(p,PLACES.harbour);
+    return ['journal','ferry'].map(page=>show({page}).replace(/<[^>]*>/g,' '));
+  };
+  for(const text of atQuay()){
+    assert.match(text,/Tern never returned.*fourteen people as missing/i);
+    assert.match(text,/South Roads/);
+  }
   p.coasts=['roads','arch','light','green','salt'];
   const original=p.bag.coin;
   const read=(id,key)=>{
@@ -433,6 +461,10 @@ test('Both island records carry the inquiry through a lost speaker. An oral quot
   act(sign,false);
   assert(validStraits(w,p));
   assert.equal(p.straits.ending.ending,'pilot');
+  for(const text of atQuay()){
+    assert.doesNotMatch(text,/fourteen people as missing|cutter returned|came back with no salt/i);
+    assert(text.includes(seaGoal(w,p).title));
+  }
 });
 
 for(const [site,id,name] of [['mine','ferrin','Ferrin'],['ruins','sedge','Sedge']]){

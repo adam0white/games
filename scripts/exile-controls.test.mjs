@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addPlayer, command, createWorld, restore, tick } from '../experiments/exile/frontier/simulation.js';
+import { crossingTrip } from './exile-timetable.mjs';
+import { addPlayer, command, createWorld, restore, tick, FULL_REVISION } from '../experiments/exile/frontier/simulation.js';
 import { project, applyMotion, motion } from '../experiments/exile/frontier/protocol.js';
 import { PLACES, distance, siteAt, stationPoint } from '../experiments/exile/frontier/valley.js';
 import { plan } from '../experiments/exile/frontier/interior.js';
@@ -42,7 +43,7 @@ function actions(html,kind){
     .filter(a=>a.kind===kind);
 }
 const place=(p,{x,z})=>Object.assign(p,{x,z});
-const ship=(p,act)=>{place(p,PLACES.harbour);act({kind:'passage'},p);};
+const ship=(w,p)=>{place(p,PLACES.harbour);crossingTrip(w,p,{kind:'passage'});};
 
 test('Sleeping Nell points toward the inn. Only a traveller at its door can warm up and wait',t=>{
   const {w,p,open,act}=game(t,'winter');
@@ -56,7 +57,7 @@ test('Sleeping Nell points toward the inn. Only a traveller at its door can warm
   assert.deepEqual(actions(away,'warm'),[]);
   place(p,{x:45.25,z:-23.63});
   const at=visit(),before=at.key(),text=at.html();
-  assert.match(text,/Warm up and wait.*08:00.*18 food/);
+  assert.match(text,/Warm up and wait.*08:00 · Food 90 → 72 · Health 99 → 100/);
   assert.deepEqual(actions(text,'rest'),[]);
   const [sit]=actions(text,'warm');
   assert.deepEqual(sit,{kind:'warm',id:'mill'});
@@ -145,7 +146,7 @@ test('a companion rings Needle Gate. Camp shows both forecasts and each matches 
 
 test('a passenger keeps the island selector while bearing, wind and ship position change',t=>{
   const {w,p,q,open,act}=game(t);
-  ship(p,act);ship(q,act);
+  ship(w,p);ship(w,q);
   act({kind:'sail',id:'roads'});act({kind:'join',id:p.id},q);
   const chart=open('map',{selected:'roads'},q);
   const before=chart.html(),stamp=chart.key(),origin={...q};
@@ -157,7 +158,8 @@ test('a passenger keeps the island selector while bearing, wind and ship positio
   assert.equal(chart.key(),stamp,'ordinary motion must not rebuild the island picker');
   syncPanelReadings(chart.app,host);
   assert.match(before,/Direct bearing · 000°/);
-  assert.equal(bearing.textContent,'Direct bearing · 227°');
+  // Two separate crossings put the launch at tick 250. The return bearing at 440 is 225.695°.
+  assert.equal(bearing.textContent,'Direct bearing · 226°');
   assert.equal(clock.textContent,clockText(w));
   assert.equal(place.textContent,'The Straits');
   assert.equal(chart.app.panel.chartTick,w.tick);
@@ -275,7 +277,7 @@ test('a broken worn sword can be taken off at sea. Only a local market can repai
   place(p,{x:141,z:-52});assert.equal(siteAt(p),'');
   assert.match(gear(),/Nearest markets/);
   assert.deepEqual(actions(gear(),'repair'),[]);
-  ship(p,act);act({kind:'sail',id:'roads'});
+  ship(w,p);act({kind:'sail',id:'roads'});
   const atSea=gear();
   assert.match(atSea,/Chart South Roads/);assert.match(atSea,/Broken · After repair/);
   assert.deepEqual(actions(atSea,'repair'),[]);
@@ -284,7 +286,7 @@ test('a broken worn sword can be taken off at sea. Only a local market can repai
   act(unwear);assert.equal(p.worn.hand,undefined);
   assert.ok(!actions(gear(),'equip').some(a=>a.id===sword.id));
   assert.equal(command(w,p.id,unwear).ok,false);
-  act({kind:'land',id:'roads'});act({kind:'packet',id:'roads'});
+  act({kind:'land',id:'roads'});crossingTrip(w,p,{kind:'packet',id:'roads'});
   place(p,PLACES.camp);
   const stamp=open('gear').key();
   w.built.forge=2;
@@ -318,8 +320,21 @@ test('the store shows the actual share. Another traveller can reduce it before a
   assert.match(open('camp').html(),/At rank 2 · Store 4 barley each dawn, up to 16. Take up to 4 a day/);
 });
 
+test('Town explains granary overflow and counts only what the kitchens accepted',t=>{
+  const {w,open}=game(t);
+  assert.doesNotMatch(open('camp').html(),/Road kitchens/);
+  w.version=FULL_REVISION;
+  assert.match(open('camp').html(),/Road kitchens can take the surplus/);
+  w.built.granary=1;
+  w.stores.grain=16;
+  assert.doesNotMatch(open('camp').html(),/sent to the road kitchens/);
+  w.kitchens={stock:5,served:4,short:1,fromStalls:4,fromGranary:3,gifts:2};
+  assert.match(open('camp').html(),/3 barley sent to the road kitchens so far/);
+});
+
 test('a ranked public work gives a measurable reason to upgrade and a route to its invention',t=>{
   const {w,p,open,act}=game(t,'road');
+  assert.match(open('camp').html(),/Includes a bed and household chest/);
   Object.assign(w.built,{field:1,house:1,clinic:1,levee:2,tower:2,forge:2});
   const panel=open('camp').html();
   for(const text of ['Rest heals 24 extra health','Rest heals 16 extra health','Harvest 6 barley, or 8',
@@ -360,7 +375,7 @@ test('a land sale note can be cleared on a ship without losing the load or chang
   const {w,p,open,act}=game(t);
   const [{bill,to,revenue}]=merchantRoutes(w,p);
   act({...bill,to,estimate:revenue});assert.ok(p.tradeSlip);
-  ship(p,act);act({kind:'sail',id:'roads'});
+  ship(w,p);act({kind:'sail',id:'roads'});
   const before={...p.bag},course=p.course;
   for(const page of ['prices','market']){
     const html=open(page).html();

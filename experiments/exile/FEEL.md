@@ -73,6 +73,46 @@ node scripts/check-exile-readings.mjs webkit
 node scripts/check-exile-readings.mjs chromium
 ```
 
+## Cart journeys
+
+Map and Journal show the fare and arrival before boarding. The driver follows the road between visited stops. Floods can force a detour or close the route. New tickets take time in every household. Journeys completed in older editions stay in the past.
+
+On seed 258 the first traveller leaves Greywood at 08:00 for Barley Mill.
+
+| Road | Distance | Fare | Ticks | Arrival |
+| --- | ---: | ---: | ---: | ---: |
+| Via King's Ford | 312 m | 3 crowns | 265 | 09:03 |
+| Over the new bridge | 125 m | 2 crowns | 105 | 08:25 |
+
+The valley clock runs at 20 ticks per second. A ferry or tow takes 125 ticks, or 30 game minutes. The day changes at 08:00. If a ferry leaves at 07:54 both passengers and friends on shore see the next day begin during the crossing. They see an arrival time of 08:24. If a passenger disconnects for 12 game minutes, their new arrival time is 08:36. The others keep playing. The world pauses when the last player leaves.
+
+The driver holds one crown per 120 m or fraction, less any discount. Repairing Mara’s wheel gives free trips back to camp. Ridge guide covers every fare. Get off on safe ground and pay for the fraction of the scheduled ride you used. The driver rounds that share up to a whole crown and returns the rest. The rider gains no trail practice, riding practice or discoveries from the cart.
+
+* Press **E** or tap to get off. A fallen companion up to four seconds ahead can become the next stop. The driver checks again on approach. Giving aid still takes a separate action in reach.
+* Open Map in solo play to pause the trip. **Resume cart** returns to the road. A party keeps moving while the map is open. A dropped connection pauses only that passenger's trip.
+* A passenger cannot fight or draw an attack. Hunger and cold still matter. If danger reaches the landing after departure, a warning gives the traveller five seconds of cover.
+
+After a fall, the cart comes for you in nine seconds. Choose **Return to camp** for a one-second pickup. A friend can help you up for free until the cart arrives. The cart takes its fare on arrival. You stay sheltered at camp until you move or act.
+
+The [authority tests](../../scripts/exile-cart-road.test.mjs) exercise six seats and a saved ride, including forged quotes and an obstruction built during a disconnect. The [browser check](../../workers/exile/check-passage.mjs) rides to the mill, exports the file and reopens it in a fresh browser. Serve `experiments` on loopback port 4563.
+
+```sh
+node --test scripts/exile-{cart-road,party-travel,shelter,journey-history}.test.mjs
+node workers/exile/check-passage.mjs webkit
+node workers/exile/check-passage.mjs chromium
+```
+
+## What a player can change
+
+Three RPGs suggested questions for this pass. These are design references.
+The last column links to Exile's own checks.
+
+| Reference | Question | Check in Exile |
+| --- | --- | --- |
+| [Kenshi](https://store.steampowered.com/app/233860/Kenshi/) gives a building a use after construction. | Can two players leave a project half done and finish it together? | [The town retains fitted parts](../../scripts/exile-construction.test.mjs). The longhouse improves rest once the last part fits. |
+| [Kingdom Come Deliverance II](https://www.kingdomcomerpg.com/) develops skills through use. | What did the last hour at the bench earn? | [Five batches of bread](../../scripts/exile-practice-batches.test.mjs) earn 43 minutes of Craft after time passes. Cancelling a cast earns none. |
+| [Stardew Valley](https://www.stardewvalley.net/) makes neighbours part of a working life. | Can the player visit a partner who also offers work? | [Household → Visit](../../scripts/exile-attendance.test.mjs) opens the personal conversation when it is available. The player can still ask about work. |
+
 ## Challenges at Greywood
 
 The following results describe the December 27 game, before live HF residents.

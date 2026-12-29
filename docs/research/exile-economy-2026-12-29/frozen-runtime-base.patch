@@ -1,0 +1,226 @@
+diff --git a/experiments/exile/frontier/combat.js b/experiments/exile/frontier/combat.js
+index 5ecd985dc1f658c61dd25bb95aed5887279a8632..8c8853af1330ac34addedd1406b30dc0667b7799 100644
+--- a/experiments/exile/frontier/combat.js
++++ b/experiments/exile/frontier/combat.js
+@@ -8 +8 @@
+-import { ARROW_RADIUS, ARROW_STEPS, canThrow, flyBrand, guarding, ignite, throwBrand } from './defence.js';
++import { ARROW_RADIUS, ARROW_STEPS, canThrow, flyBrand, guarding, guardCost, ignite, parryAt, throwBrand } from './defence.js';
+@@ -168 +168 @@
+-    if(w.tick-p.guardSince <= (skill(p,'parry')?6:3)){
++    if(parryAt(p,w.tick)){
+@@ -177 +177 @@
+-    const cost=damage*(skill(p,'veteran')?.44:.9);
++    const cost=guardCost(p,damage);
+diff --git a/experiments/exile/frontier/defence.js b/experiments/exile/frontier/defence.js
+index 47728c3793bdc1f548bb51e7631bfce6cbedb6dc..3a2439100a4aa0cd97f48a1352a5cdc8f1b86571 100644
+--- a/experiments/exile/frontier/defence.js
++++ b/experiments/exile/frontier/defence.js
+@@ -8,0 +9,2 @@
++export const parryAt=(p,tick)=>tick-p.guardSince<=(skill(p,'parry')?6:3);
++export const guardCost=(p,damage)=>damage*(skill(p,'veteran')?.44:.9);
+@@ -101 +103,7 @@
+-    best={title,at,yaw,facing,covered:facing&&guarding(p,yaw),actor:windup?.id,kind:windup?.kind};
++    // Check the current reserve. A drawn bow gives the release tick, not
++    // contact. Wait for the arrow in flight. A shield catches a torch even
++    // when the catch exhausts its bearer.
++    const raised=facing&&guarding(p,yaw);
++    const lowStamina=raised&&damage>0&&windup?.kind!=='archer'&&
++      !parryAt(p,at)&&p.stamina<guardCost(p,damage);
++    best={title,at,yaw,facing,covered:raised&&!lowStamina,lowStamina,actor:windup?.id,kind:windup?.kind};
+diff --git a/experiments/exile/frontier/economy.js b/experiments/exile/frontier/economy.js
+index 8e4275d2a2cae50e862ee039516909c6d448f6e9..4c3c6925b0c0c7ccc74fba7b3c0bacf2c833d70a 100644
+--- a/experiments/exile/frontier/economy.js
++++ b/experiments/exile/frontier/economy.js
+@@ -89 +89,2 @@
+-    s.earned>=s.sold&&s.earned<=s.sold*startingPrice(s.key)*3&&
++    (s.ordered===undefined||Number.isSafeInteger(s.ordered)&&s.ordered>=2&&s.ordered<=s.sold&&wants[s.to]===s.key)&&
++    s.earned>=s.sold&&s.earned<=s.sold*startingPrice(s.key)*3+(s.ordered||0)*Math.ceil(startingPrice(s.key)/5)&&
+@@ -103 +104,3 @@
+-function spareLot(w,p,site,key,amount){
++// Protect the marked load as well as eligible stock for an agreement.
++// A gift has no buying stall. It cannot count against either commitment.
++export function canSpare(p,key,amount,site){
+@@ -110 +113 @@
+-  if(left<load+promised)return;
++  if(left<load+promised)return false;
+@@ -113,2 +116,6 @@
+-    if(left-local<promised)return;
+-  }
++    if(left-local<promised)return false;
++  }
++  return true;
++}
++function spareLot(w,p,site,key,amount){
++  if(!canSpare(p,key,amount,site))return;
+@@ -175 +182,8 @@
+-export function fulfil(w,p,site,id){
++// The same stall can post an order for part of a marked load. Count
++// whole orders only. Never assign a fraction of one payment to a load.
++export function orderLoad(p,order){
++  const s=openSlip(p);
++  if(!s||s.to!==order.site||s.key!==order.key||order.done)return;
++  if(s.amount-s.sold>=order.amount)return s.amount-s.sold;
++}
++export function fulfil(w,p,site,id,load){
+@@ -177,0 +192,2 @@
++  // Older records have no load quote. They still split when goods leave the pack.
++  if(load!==undefined&&orderLoad(p,order)!==load)return 'The load changed. Check the order again.';
+@@ -184,0 +201,7 @@
++  if(load){
++    const s=p.tradeSlip;
++    s.ordered=(s.ordered||0)+order.amount;
++    s.sold+=order.amount;
++    s.earned+=order.reward;
++    if(s.sold===s.amount)s.finished=w.day;
++  }
+diff --git a/experiments/exile/frontier/life.js b/experiments/exile/frontier/life.js
+index a218d294b9793813a9c43798ed04518f446639f3..66a7e8095290c21e31e229f310b0bee3355f8a21 100644
+--- a/experiments/exile/frontier/life.js
++++ b/experiments/exile/frontier/life.js
+@@ -10 +10 @@
+-import { regrowAt } from './fieldwork.js';
++import { clearWalk, regrowAt } from './fieldwork.js';
+@@ -18 +18 @@
+-import { hallAt, PLACES, WORKERS, BUILDINGS, bearing, blocked, distance, findSpace, geography, homeFor, inFootprint, roll, siteAt, clamp } from './valley.js';
++import { hallAt, PLACES, WORKERS, BUILDINGS, BARLEY_FIELD, bearing, blocked, distance, findSpace, geography, homeFor, inFootprint, roll, siteAt, clamp } from './valley.js';
+@@ -24 +24 @@
+-import { caravanAt, freightQuote, TRADE_SITES, encounter, residentSpot, requestHelp } from './economy.js';
++import { canSpare, caravanAt, freightQuote, TRADE_SITES, encounter, residentSpot, requestHelp } from './economy.js';
+@@ -142,0 +143,14 @@
++// The horse takes a real measure. Keep cargo out of this gesture even
++// when a quote was opened before the traveller accepted a delivery.
++export function canFeedHorse(w,p){
++  return p.bag.grain>0&&canSpare(p,'grain',1)&&p.health>0&&!p.mounted&&!p.swimming&&!p.sailing&&
++    !p.aboard&&!p.horseDue&&!p.block&&!busy(w,p)&&!hallAt(p.x)&&!atSea(p.x)&&
++    !!p.horse&&distance(p,p.horse)<=saddleDistance&&clearWalk(w,p,p.horse);
++}
++export function feedHorse(w,p,grain){
++  if(!canFeedHorse(w,p)||grain!==p.bag.grain)return fail('Stand by your horse with a spare barley.');
++  p.bag.grain--;
++  perform(w,p,'feed',3.25);
++  event(w,'eat',p.horse,'',p.id);
++  return pass('Your horse takes the barley.');
++}
+@@ -358,2 +372,8 @@
+-    if(site==='camp'&&farmState(w)?.action&&distance(p,{x:-28,z:35})<5)add({kind:'farm',id:farmState(w).action,label:farmState(w).label},{x:-28,z:35},1);
+-    if(site==='camp')add({kind:'page',page:'camp',label:'Manage camp'},PLACES.camp,-3);
++    if(site==='camp'){
++      const field=farmState(w);
++      const close=field&&distance(p,BARLEY_FIELD)<5;
++      if(close||list.some(a=>a.kind==='wild'&&a.id==='sow0'&&a.action==='hang')){
++        add({kind:'page',page:'camp',id:'field',label:'Inspect barley field'},BARLEY_FIELD,1);
++        if(close&&field.action)add({kind:'farm',id:field.action,label:field.label},BARLEY_FIELD,1);
++      }else add({kind:'page',page:'camp',label:'Manage camp'},PLACES.camp,-3);
++    }
+diff --git a/experiments/exile/frontier/protocol.js b/experiments/exile/frontier/protocol.js
+index 1cfc29b47679b6e4de52d5afce4ea05337e2f372..554e8b888fc97b592bf62cf67f26181d231dae41 100644
+--- a/experiments/exile/frontier/protocol.js
++++ b/experiments/exile/frontier/protocol.js
+@@ -67 +67,2 @@
+-const motionKeys=['x','z','yaw','speed','health','stamina','block','swimming','sailing','climb','aboard','mounted','horse','motion','since','until','attack','counterUntil','hitAt','sheared','contactPhase','wetness','paired','returning','brand'];
++// Append private guard timing last so older readers stop at the same bit.
++const motionKeys=['x','z','yaw','speed','health','stamina','block','swimming','sailing','climb','aboard','mounted','horse','motion','since','until','attack','counterUntil','hitAt','sheared','contactPhase','wetness','paired','returning','brand','guardSince'];
+diff --git a/experiments/exile/frontier/shifts.js b/experiments/exile/frontier/shifts.js
+index d274637d0e4db9b8890c01cb600094661e0c0883..25cfb31f7009ebfbf78322739c0535eaa772e393 100644
+--- a/experiments/exile/frontier/shifts.js
++++ b/experiments/exile/frontier/shifts.js
+@@ -16 +16 @@
+-const reserve=key=>key==='grain'?6:2;
++export const reserve=key=>key==='grain'?6:2;
+diff --git a/experiments/exile/frontier/simulation.js b/experiments/exile/frontier/simulation.js
+index 4402ec9172027005b2d80b66918dbacd208d0ddd..9d6191c6b1925bfcf8f4928f5504568b3e2e8c8d 100644
+--- a/experiments/exile/frontier/simulation.js
++++ b/experiments/exile/frontier/simulation.js
+@@ -34 +34 @@
+-import { askResident, nearby, build, danger, recoverySeconds, farm, findCache, gather, journey, make, reel, repair, research, salvage, shear, storyChoice, tend, use, workStep } from './life.js';
++import { askResident, nearby, build, danger, recoverySeconds, farm, feedHorse, findCache, gather, journey, make, reel, repair, research, salvage, shear, storyChoice, tend, use, workStep } from './life.js';
+@@ -334,0 +335 @@
++    case 'feed':return feedHorse(w,p,a.grain);
+@@ -361 +362 @@
+-    case 'deal':{
++    case 'order':case 'deal':{
+@@ -363 +364,3 @@
+-      const result=transaction(w,p,'coin',deal(w,p,site,a),'');
++      const result=a.kind==='order'?
++        transaction(w,p,'coin',fulfil(w,p,site,a.id,a.load),'Order fulfilled.'):
++        transaction(w,p,'coin',deal(w,p,site,a),'');
+@@ -371 +373,0 @@
+-    case 'order':return transaction(w,p,'coin',fulfil(w,p,site,a.id),'Order fulfilled.');
+diff --git a/experiments/exile/frontier/story/friends.js b/experiments/exile/frontier/story/friends.js
+index ffa14d9de4f74779542f0544e0a25947a328661e..1b0fd12743ef8962d024f25be4d8f72545ae8fb0 100644
+--- a/experiments/exile/frontier/story/friends.js
++++ b/experiments/exile/frontier/story/friends.js
+@@ -334,0 +335,12 @@
++
++// Both visits have the same title. Match the saved second reply before
++// attaching its memory, even if the friendship has since changed.
++export function visitMemory(s, entry) {
++  const answer = s.ties[entry.npc]?.answer;
++  if (entry.generation !== s.generation || answer === undefined) return '';
++  const v = visitFor(s, entry.npc);
++  if (entry.title !== v.title || entry.text !== v.options[answer][1]) return '';
++  // “Keep it a friendship” records the memory itself as a later reply.
++  const memory = line(v.memory, answer);
++  return s.history.some(row => row.generation === entry.generation && row.npc === entry.npc && row.text === memory) ? '' : memory;
++}
+diff --git a/experiments/exile/frontier/story/index.js b/experiments/exile/frontier/story/index.js
+index 2837766e27fc80550de2238bf8f56ea6d56a36ad..32123e8e99d8da0143ddffdec0de4f161349bb36 100644
+--- a/experiments/exile/frontier/story/index.js
++++ b/experiments/exile/frontier/story/index.js
+@@ -8 +8 @@
+-import { favour, personal, relationship } from './friends.js';
++import { favour, personal, relationship, visitMemory } from './friends.js';
+@@ -15 +15 @@
+-import { tableEntry, tableScene, tableStamp } from './table.js';
++import { tableEntry, tableScene, tableStamp, tableTerms } from './table.js';
+@@ -197,2 +197,5 @@
+-  return s.history.map(row => ({ ...row, title: storyText(row.title), text: storyText(row.text) }));
+-}
++  return s.history.map(row => {
++    const detail = tableTerms(s, row) || visitMemory(s, row);
++    return { ...row, title: storyText(row.title), text: storyText(row.text), ...(detail ? { detail } : {}) };
++  });
++}
+diff --git a/experiments/exile/frontier/story/table.js b/experiments/exile/frontier/story/table.js
+index 900e370986a97962b4c32b3a820b39c5f5d7d835..84280b8a95fcc4d0031b711e74c323ec8622151b 100644
+--- a/experiments/exile/frontier/story/table.js
++++ b/experiments/exile/frontier/story/table.js
+@@ -285,0 +286,10 @@
++// A signing and a release share a title. Only a retained deed identifies
++// which of the two terms the household chose. Both have the same reply.
++export function tableTerms(s, entry) {
++  const t = !entry || entry.generation === s.generation ? s.table :
++    s.lineage.find(g => g.generation === entry.generation)?.table;
++  if (!t || entry && (entry.npc !== t.post || entry.day !== t.day || entry.title !== rooms[t.post].title)) return '';
++  const r = rooms[t.post];
++  return r[t.use][0] + '. ' + gain(r, t.use) + ' until handover.';
++}
++
+@@ -290,3 +300,2 @@
+-    const t = s.table, r = rooms[t.post];
+-    return card(t.post, person(s, t.post).name + ' and you · ' + r[t.use][0] + '. ' +
+-      gain(r, t.use) + ' until handover. Your heir can decide then.');
++    const t = s.table;
++    return card(t.post, person(s, t.post).name + ' and you · ' + tableTerms(s) + ' Your heir can decide then.');
+diff --git a/experiments/exile/frontier/survey.js b/experiments/exile/frontier/survey.js
+index 777629ff279ac9da79c8923a799c0877c4b6c52a..987d57b22681716a2951c1a00756697060059c33 100644
+--- a/experiments/exile/frontier/survey.js
++++ b/experiments/exile/frontier/survey.js
+@@ -47 +47 @@
+-  if(!w.marks.summit)return {title,text:'Take a bearing at the beacon',site:'summit',point:lens};
++  if(!w.marks.summit)return {title,text:'Sight the bell from the beacon',site:'summit',point:lens};
+@@ -52 +52 @@
+-  return {title,site:'summit',point,
++  return {title,site:'summit',point,down,
+@@ -79 +79 @@
+-    event(w,'bell',NEEDLE_BELL,p.title+' rang the bell. The valley now has a two-day forecast.');
++    event(w,'bell',NEEDLE_BELL,p.title+' rang the bell. Two-day forecast in Map → Town.');
+@@ -85 +85 @@
+-  return pass('Survey complete · Meridian orb, almanac, one river glass and six crowns. Fit the orb to a cloak in your pack.');
++  return pass('Survey complete · Meridian orb, almanac, one river glass and six crowns. Forecast in Map → Town. Fit the orb to a cloak in your pack.');
+diff --git a/experiments/exile/frontier/valley.js b/experiments/exile/frontier/valley.js
+index 12cf248cede926c36aff9a8df6db327d0ac30aca..9e2b7261b8670bf88b07e329ade8a2039af5be56 100644
+--- a/experiments/exile/frontier/valley.js
++++ b/experiments/exile/frontier/valley.js
+@@ -170,0 +171 @@
++export const BARLEY_FIELD=BUILDINGS.find(b=>b.build==='field');

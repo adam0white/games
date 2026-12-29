@@ -51,30 +51,105 @@ Counts of health and hunger below come from synthetic actors.
 
 ### Eight years on HF 5.1.3 · 2026-12-29
 
-Two Road valleys ran for 128 days each with six connected seats and no
+Three Road valleys ran for 128 days each with six connected seats and no
 traveller commands. Each one reopened at all 128 dawns. These controls
 used build `bad8c4a2d849` of the HF modules. The last count is at dawn
 129. The first loss is the first dawn with someone missing, so the
-loss could have occurred during the preceding day.
+loss could have occurred during the preceding day. We count deliveries
+on days 1–128 and household breakfasts at dawns 2–129.
 
 | Seed | First loss | Posts alive out of 8 | Workshop owners alive out of 6 | Other people alive out of 13 | Missed breakfasts out of 1,152 | Paid stops |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | 89 | 6 | 1 | 13 | 318 | 285 |
 | 461 | 94 | 5 | 4 | 13 | 324 | 346 |
+| 20261229 | 105 | 4 | 1 | 13 | 322 | 329 |
 
-All misses came from four kitchens. On seeds 1 and 461, the mine
-missed 106 and 94 breakfasts, the marsh 86 and 83, the Keep 69 and 84
-and the fort 57 and 63. Counts alone cannot tell us why someone died.
-A kitchen may run dry while a worker eats from their own supplies.
-A surviving worker can be too weak to open a stall.
+All misses came from four kitchens. The mine missed 106, 94 and 88
+breakfasts in seed order. The marsh missed 86, 83 and 89, the Keep
+69, 84 and 78, and the fort 57, 63 and 67. These counts cannot tell us
+why someone died. A kitchen may run dry while a worker eats from their
+own supplies. At dawn 129 on the third seed, one post worker and one
+workshop owner were alive but unable to stand.
 
-To repeat, run the [six-seat study](hf/ENSEMBLE.md#continuing-a-synthetic-study)
-for eight consecutive 16-day blocks per seed. Set `EXILE_STUDY_LIVES=1`
-and `EXILE_STUDY_FOOD=1` for every block. Check continuity with
-`scripts/exile-market-month.mjs --years`. Sum `market.missed.length`
-and `market.paid` across the 128 daily rows. Compare the four groups in
-`lives` with their opening counts. These are simulated worlds advancing
-at 20 ticks per game second. Leaving a real party empty pauses it.
+**Would giving the kitchens more food help?** We reopened the same
+seed 1 valley at dawn 65 for each test. The next 64 days include 576
+breakfasts at dawns 66–129. We count the people still standing out of the
+original 27.
+
+| Change from dawn 65 | First loss | Alive at 129 | Standing | Missed | Missed at Keep | Paid stops |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Existing rules | 89 | 20 | 20 | 207 | 41 | 69 |
+| Spare crews feed their kitchens | 96 | 22 | 22 | 61 | 46 | 86 |
+| Post workers can eat on return | 109 | 24 | 23 | 194 | 46 | 118 |
+| Count the value of scarce cargo | 91 | 21 | 21 | 192 | 34 | 68 |
+| Feed the least healthy first | 93 | 18 | 18 | 200 | 42 | 79 |
+| A nap at the stall for an injured owner | 90 | 20 | 17 | 205 | 41 | 69 |
+| A paid meal at the stall during recovery | 89 | 20 | 20 | 206 | 41 | 69 |
+| Spare crews, return meals and health priority | None | 27 | 23 | 67 | 50 | 131 |
+
+We kept the existing rules. In the last row everyone survived, but
+four of the six workshop owners were down at the end. The Keep missed
+nine more breakfasts. On seed 1 the spare crew rule alone left only
+one of six workshop owners alive.
+
+**What if crews have to find the barley?** We went back to dawn 65 in
+two valleys. If breakfast ran out and a crew lacked materials for its
+usual job, the crew could harvest a nearby barley patch. The patch
+then had to regrow. A second usable patch had to remain. The original
+job stayed unfinished. This is a household decision at dawn. The test
+does not simulate a new worker walking to the field.
+
+| Seed | Field rule | First loss | Alive | Standing | Missed at Keep | Missed at mine | All misses | Paid stops |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Off | 89 | 20 | 20 | 41 | 59 | 207 | 69 |
+| 1 | On | 88 | 21 | 21 | 2 | 64 | 169 | 80 |
+| 461 | Off | 94 | 22 | 22 | 59 | 57 | 218 | 117 |
+| 461 | On | 118 | 24 | 21 | 0 | 60 | 135 | 142 |
+
+Each site had 64 breakfasts, starting at dawn 66. The last counts of
+people are at dawn 129. In the first valley someone died a day earlier.
+The mine missed every breakfast. In the second valley two more people
+survived, but one fewer could stand. We rejected this rule too. See
+[the paired check](../../docs/research/exile-economy-2026-12-29/README.md#compare-two-valleys)
+for the losses by place and year.
+
+**Could the tailor afford breakfast?** Bran ended day 78 at Lambing Hill
+with 227 crowns. The shelves held no food. He collapsed on day 83. A
+workshop owner who could no longer stand could rest at a stall but
+couldn't buy food there.
+
+We tried two changes separately. With a paid meal available during
+recovery, Bran spent five crowns on barley on day 84. His last balance
+was 222 crowns. With a four-hour nap available instead, he kept 227.
+He was dead by dawn 90 in the control, 93 with the meal and 94 with
+the nap. Neither change saved him.
+
+To check the dates, match the tailor’s last HF event and day in the
+chronicle to the dawns when the workshop head count fell. Use the
+day 128 checkpoint for each branch. The purse and purchase appear
+under `market.trades.tailor` in the daily records. A day’s last
+balance can survive its owner.
+
+**What if crews help from day one?** These two trials ran for all 128
+days. The last column counts the longest run of missed breakfasts at
+the Keep during days 65–128.
+
+| Seed | Spare crew | Missed out of 1,152 | Paid stops | Owners alive out of 6 | People standing at 129 | Consecutive misses at the Keep |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 461 | No | 324 | 346 | 4 | 22 | 22 |
+| 461 | Yes | 132 | 422 | 6 | 27 | 40 |
+| 20261229 | No | 322 | 329 | 1 | 16 | 40 |
+| 20261229 | Yes | 112 | 333 | 0 | 18 | 13 |
+
+On seed 461 the Keep went forty days without a kitchen breakfast even
+though the valley missed 192 fewer meals. On seed 20261229 the first
+loss came two days later, yet every workshop owner died. A settlement’s
+breakfast count alone cannot tell us whether its visitors will survive.
+
+[Reproduce the controls and branches](../../docs/research/exile-economy-2026-12-29/README.md)
+from the historical source. These runs cover full HF residents before
+traveller practice. Six connected seats kept time moving. A real party
+pauses when the last player leaves.
 
 ### Where food gets stuck
 
@@ -484,11 +559,14 @@ It harvests 25 patches, makes eight items or batches, learns seven
 inventions and trades 45 units. It sells goods for 135 crowns, buys
 for 108 including 56 for river glass at the keep, and pays three to
 travel back to camp. From 15 crowns it ends with 39. The frame goes up
-250.8 seconds into day one. Two rests and two workdays finish the bell
-on day three without combat. This known route measures feasibility.
-After these market purchases, Tamsin takes the first order on day 22.
-The stall pays Greywood Camp nine crowns and Tamsin seven. She delivers
-three barley at 112 seconds. Ren serves the first on day 24.
+263.8 seconds into day one, including the 13 seconds on the return cart.
+Two rests and two workdays finish the bell on day three without combat.
+This known route measures feasibility under the earlier economy.
+
+In the original replay, before timed travel, the frame went up at
+250.8 seconds. Tamsin took the first order on day 22.
+The stall paid Greywood Camp nine crowns and Tamsin seven. She delivered
+three barley at 112 seconds. Ren served the first on day 24.
 
 The paired experiment instead supplies only the required materials at
 the outset so the earlier purchases never change prices. It follows

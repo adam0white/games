@@ -20,6 +20,24 @@ function setup(){
   return {w,a,b,page,gift};
 }
 
+test('The kitchens show where reserves came from, even when some portions have been served',()=>{
+  const {w,a,page}=setup();
+  w.built.granary=1;
+  w.stores.grain=16;
+  assert.doesNotMatch(page(a),/Received so far/);
+  w.kitchens={...emptyPantry(),gifts:1,stock:1};
+  w.day=2;
+  const before=panelStateKey(w,a,'camp');
+  stockKitchens(w);
+  assert.equal(w.kitchens.fromGranary,2);
+  assert(serve(w));
+  assert.notEqual(panelStateKey(w,a,'camp'),before);
+  const view=page(a);
+  assert.match(view,/2 in reserve · 1 served/);
+  assert.match(view,/Received so far · 2 from the granary · 1 from travellers/);
+  assert.doesNotMatch(view,/0 from stalls/);
+});
+
 test('A kitchen answers a real request once. The next visitor must see the change before giving food.',()=>{
   const {w,a,b,page,gift}=setup();
   a.bag.grain=b.bag.grain=3;

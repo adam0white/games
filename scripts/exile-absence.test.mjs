@@ -7,12 +7,12 @@ import {endings} from '../experiments/exile/hf/people-care.js';
 import {source,time} from '../experiments/exile/hf/people-cast.js';
 import {entries,conversation} from '../experiments/exile/frontier/story/treaty.js';
 import {CAST} from '../experiments/exile/frontier/story/people.js';
-import {WORKERS,homeFor} from '../experiments/exile/frontier/valley.js';
+import {WORKERS,homeFor,PLACES} from '../experiments/exile/frontier/valley.js';
 import {interactions,context,nearby,byRecord} from '../experiments/exile/frontier/life.js';
 import {worldHistory} from '../experiments/exile/frontier/valley-news.js';
 import {gone} from '../experiments/exile/frontier/absence.js';
 import {schedule,marker,carrierSpot} from '../experiments/exile/frontier/wayfarers.js';
-import {closeWagon,newCaravan,caravanAt,freightQuote} from '../experiments/exile/frontier/economy.js';
+import {closeWagon,newCaravan,caravanAt,freightQuote,quote} from '../experiments/exile/frontier/economy.js';
 import {openWork,closePost} from '../experiments/exile/frontier/contracts.js';
 import {HZ} from '../experiments/exile/frontier/mechanics.js';
 import {trialGoal} from '../experiments/exile/frontier/challenges.js';
@@ -139,6 +139,67 @@ test('A signed contract is released once on loss. A workshop cannot sell or teac
   for(const action of ['answer','buy','learn'])assert(!command(w,p.id,{kind:'road',action,day:w.day,id:trade}).ok);
 });
 
+
+// The two marks belong to the stalls. The people at the stalls own
+// their words and decide whether a household can draw a fee.
+test('An open timber count survives the loss of either witness and its clerk',()=>{
+  const start=openValley({seed:30,difficulty:'hearth'});
+  const p=addPlayer(start,'p1');
+  addPlayer(start,'p2');
+  const send=(w,p,npc,topic,key)=>{
+    walk(p,npc);
+    const v=forSeat(w,p.id),b=v.players[p.id];
+    const scene=conversation(v,b,npc,context(v,b),topic);
+    const offer=scene?.choices.find(o=>typeof key==='string'?o.key===key:key.test(o.label));
+    assert(offer,JSON.stringify([npc,key,scene?.choices.map(o=>o.label)]));
+    return must(command(w,p.id,{kind:'choice',npc,choice:offer.id}));
+  };
+  for(const [topic,route] of [['opening','cart'],['bread','loan owed names wheels commons']]){
+    for(const key of route.split(' ')){
+      const row=entries(start,p,context(start,p)).find(q=>q.id===topic&&!q.done);
+      send(start,p,row.npc,topic,key);
+    }
+  }
+  walk(p,'mara');
+  must(command(start,p.id,{kind:'deal',side:'sell',key:'wood',price:quote(start,p,'camp','wood').sell}));
+  send(start,p,'mara','inquest',/Timber/);
+  walk(p,'tam');
+  const old=conversation(start,p,'tam',context(start,p),'inquest').choices.find(o=>o.key==='copy');
+  assert(old);
+  let w=loss(start,['mara','tam','sefa']);
+  assert(!command(w,'p1',{kind:'choice',npc:'tam',choice:old.id}).ok);
+  for(const npc of ['tam','sefa','mara']){
+    const a=w.players.p1;
+    const row=entries(w,a,context(w,a)).find(q=>q.id==='inquest');
+    assert.equal(row?.npc,npc);
+    assert.equal(row.record,true);
+    assert.match(row.text,/tally/);
+    walk(a,npc);
+    const v=forSeat(w,a.id),b=v.players.p1;
+    assert(byRecord(w,a,npc)&&byRecord(v,b,npc));
+    const scene=conversation(v,b,npc,context(v,b),'inquest');
+    assert.match(scene.speaker,/Record/);
+    assert(!scene.topics.some(t=>['personal','relationship','invitation','treaty'].includes(t.id)));
+    const offer=scene.choices.find(o=>npc==='mara'?/Counter purchase · 1 in/.test(o.label):o.key==='copy');
+    assert(offer);
+    const action={kind:'choice',npc,choice:offer.id};
+    a.x+=20;
+    assert(!command(w,a.id,action).ok);
+    a.x-=20;
+    assert.equal(must(command(w,a.id,action)).paper,true);
+    assert(!command(w,a.id,action).ok);
+    w=reopen(snapshot(w));
+  }
+  const a=w.players.p1,crowns=a.bag.coin;
+  const filed=conversation(w,a,'mara',context(w,a),'inquest');
+  assert(!filed.choices.some(o=>o.key==='fee'&&!o.disabled));
+  assert.equal(send(w,a,'mara','inquest','post').paper,true);
+  assert.equal(a.bag.coin,crowns);
+  assert.equal(a.story.history[0].speaker,'Valley record');
+  assert.equal(reopen(snapshot(w)).players.p1.inquest.solved,1);
+  assert.equal(w.players.p2.inquest,undefined);
+});
+
 test('The loss of a driver returns every parcel and reserved crown only once, including offline seats.',()=>{
   const w=openValley({difficulty:'hearth'}),c=w.caravan;
   const source=w.market[c.route[0]],dest=w.market[c.route.at(-1)];
@@ -165,6 +226,66 @@ test('The loss of a driver returns every parcel and reserved crown only once, in
   const next=newCaravan(v);
   assert(next.arrived&&!next.count);
   assert.equal(JSON.stringify(v.market),before);
+});
+
+test('a lost ferryman, miller or smith leaves the six marks and one set of tools within reach',()=>{
+  const start=openValley({seed:461,difficulty:'hearth',lived:true});
+  const p=addPlayer(start,'p1');
+  walk(p,'mara');
+  const opening=conversation(start,p,'mara',context(start,p),'opening');
+  must(command(start,p.id,{kind:'choice',npc:'mara',choice:opening.choices[0].id}));
+  for(const id of ['woods','falls','summit','ruins','hollow','harbour']){
+    const {x,z}=PLACES[id];
+    Object.assign(p,{x,z});
+    must(command(start,p.id,{kind:'cache',id}));
+  }
+  const targets=['ivo','nell','tam'];
+  const state=snapshot(loss(start,targets));
+  for(const id of targets){
+    let w=reopen(state),a=w.players.p1;
+    function visit(npc){
+      if(npc==='home')Object.assign(a,homeFor(npc));
+      else walk(a,npc);
+      const v=forSeat(w,a.id),b=v.players.p1;
+      if(npc!=='home'){
+        const goal=entries(v,b,context(v,b)).find(q=>q.id==='trail');
+        assert(goal?.record&&goal.npc===npc);
+        assert(byRecord(v,b,npc));
+        assert(!nearby(v,b,npc));
+      }
+      const q=conversation(v,b,npc,context(v,b),'trail');
+      assert.equal(q.topic,'trail');
+      return q;
+    }
+    function take(npc,key){
+      const offer=visit(npc).choices.find(o=>o.key===key);
+      assert(offer&&!offer.disabled);
+      const cmd={kind:'choice',npc,choice:offer.id};
+      const r=must(command(w,a.id,cmd));
+      if(npc!=='home')assert(r.paper);
+      assert(!command(w,a.id,cmd).ok);
+      return r;
+    }
+    assert.deepEqual(visit('home').choices.map(c=>c.detail),[
+      'Check the ferry bell.', 'Check the anvils.', 'Check the mill wheel.',
+    ]);
+    assert.doesNotMatch(take('home',id).message,/can take a look/);
+    assert.doesNotMatch(visit('home').text,/Meet/);
+    if(id!=='tam'){
+      assert.match(visit(id).text,id==='ivo'?/bell/:/wheel/);
+      take(id,'smith');
+    }
+    const before=a.xp;
+    assert.doesNotMatch(take('tam','new').message,/smith/);
+    assert.match(visit('tam').text,/COLD/);
+    take('tam','old');
+    w=reopen(snapshot(w));a=w.players.p1;
+    take('tam','craft');
+    assert.equal(a.xp,before+36);
+    assert(!a.story.trail);
+    assert.equal(a.story.history[0].speaker,'Valley record');
+    assert.deepEqual(reopen(snapshot(w)).players.p1.story.relic,a.story.relic);
+  }
 });
 
 test('The second ferry cart keeps its time if the first driver dies during the rescue.',()=>{

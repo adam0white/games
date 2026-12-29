@@ -3,8 +3,8 @@ import { itemIcon } from './goods-art.js';
 import { activeSite, currentGoal } from './wayfinding.js';
 import { atSea } from './tidewater.js';
 import { hallAt } from './valley.js';
-import { available, level, xpAt, MAX_LEVEL } from './progress.js';
-import { busy, clockText, difficulty, HZ, players } from './mechanics.js';
+import { spendable, level, xpAt, MAX_LEVEL } from './progress.js';
+import { busy, clockText, difficulty, HZ, passenger, players } from './mechanics.js';
 import { screenButton } from './screen.js';
 import { outlook } from './valley-news.js';
 import { dawnLetter } from './dawn-letter.js';
@@ -34,7 +34,7 @@ const pointsHint=n=>n+' skill point'+(n===1?'':'s')+' to spend';
 const capital=s=>s[0].toUpperCase()+s.slice(1);
 
 function identity({p,w,room,practice}){
-  const current=level(p),next=xpAt(current+1),start=xpAt(current);
+  const current=level(p),next=xpAt(current+1,p),start=xpAt(current,p);
   const xp=current===MAX_LEVEL?'Max level · '+p.xp+' XP':
     p.xp+' / '+next+' XP<progress max="'+(next-start)+'" value="'+(p.xp-start)+'"></progress>';
   return '<header class="folioStatus" data-plain>'+
@@ -48,10 +48,13 @@ function identity({p,w,room,practice}){
 // A paused solo world cannot finish a job on its own. Offer to see
 // the last stroke through before choosing another command.
 export function finishingWork({w,p,practice,room}){
-  return !practice&&!room&&p.health>0&&['work','feed','gather','kneel'].includes(p.motion)&&!p.work&&busy(w,p);
+  return !practice&&!room&&p.health>0&&['work','feed','gather','kneel'].includes(p.motion)&&(!p.work||!!p.work.build)&&busy(w,p);
+}
+function resumeTrip({w,p,room}){
+  return !room&&passenger(p)?'Resume '+p.motion+' · '+Math.ceil((p.until-w.tick)/HZ)+'s':'';
 }
 export function frame(app,title,body){
-  const page=app.panel.page,n=available(app.p);
+  const page=app.panel.page,n=spendable(app.p);
   const visible=app.practice?.sections||(app.room?sections:soloSections);
   const group=visible.find(g=>g.includes(page))||(game.includes(page)?game:null);
   const navs=visible.map(list=>{
@@ -77,12 +80,14 @@ export function frame(app,title,body){
   }).join('')+'</nav>':'<div class="subTitle">'+symbol('panel','back','All pages','pause')+esc(title)+'</div>';
   const live=app.room?'<span class="clockLive">Multiplayer · Time is running</span>':'';
   const at=activeSite(app.w,app.p);
-  const time=finishingWork(app)?btn('finishWork',(app.p.motion==='feed'?'Finish feeding':'Finish work')+' · '+((app.p.until-app.w.tick)/HZ).toFixed(1)+' s',{css:'mainBtn'}):
+  const trip=resumeTrip(app);
+  const time=trip?btn('close',trip,{css:'mainBtn'}):
+    finishingWork(app)?btn('finishWork',(app.p.motion==='feed'?'Finish feeding':'Finish work')+' · '+((app.p.until-app.w.tick)/HZ).toFixed(1)+' s',{css:'mainBtn'}):
     '<span>Day '+app.w.day+' · <time data-clock>'+clockText(app.w)+'</time></span>'+live;
   const here='<footer class="where">'+icon('marker',17)+'<span data-location>'+esc(at)+'</span>'+time+'</footer>';
   return identity(app)+'<nav class="folioNav" aria-label="Game">'+navs+'</nav><div class="folioBody">'+
     '<h2 id="'+(app.practice?'rideBookHeading':'heading')+'" tabindex="-1" class="a11y">'+esc(title)+'</h2>'+tabs+'<div class="scroll">'+body+'</div>'+
-    (page==='pause'?'':here)+'</div>';
+    (page==='pause'&&!trip?'':here)+'</div>';
 }
 
 const featured=(page,ico,label,title,detail)=>btn('panel',
@@ -93,8 +98,8 @@ export function today(app){
   const {w,p,room}=app;
   const here=activeSite(w,p),first=outlook(w,p)[0];
   const year=1+Math.floor((w.day-1)/16);
-  const goal=currentGoal(w,p,app.pin,app.roomMark);
-  const n=available(p);
+  const goal=currentGoal(w,p,app.pin,app.roomMark,app.seenPrices);
+  const n=spendable(p);
   const current=goal?featured(goal.trade&&goal.here?'market':goal.companion?'party':goal.route&&!goal.npc||goal.sea||goal.indoor?'map':goal.trial?'trials':goal.carrier?'workshops':goal.tech?'tech':'journal',
     'star',!p.stats.charters&&!w.built.bridge&&w.day<=3?'Rebuild the bridge and decide who rules':'Following',goal.title,goal.text):'';
   const spot=p.aboard?nav('crew'):nav('camp');
@@ -108,7 +113,7 @@ export function today(app){
     (p.story.opening?featured('outlook','clock','News · '+first.when,first.title,''):'')+'</div>'+
     '<div class="nearby">'+spot+nav('album','Photos')+nav(room?'help':'options')+'</div>'+
     '<div class="todayTools">'+screenButton(app.touch)+(room?nav('options'):'')+
-    btn('exit',back,{icon:'leave'})+btn('close','Resume',{icon:'go',css:'mainBtn'})+'</div>'+
+    btn('exit',back,{icon:'leave'})+(resumeTrip(app)?'':btn('close','Resume',{icon:'go',css:'mainBtn'}))+'</div>'+
     '<details class="gameFile"'+(warning?' open':'')+'><summary>'+esc(difficulty(w).name)+(room?' · World details':app.solo?' · Household files':' · Save files & account')+'</summary>'+
     '<p>Day starts at 08:00 · 4 days per season</p><p>Valley seed '+w.seed+'. '+(warning?esc(warning):room?'The server keeps this private party for 30 days. Return on this browser.':
       'This household saves on this device. Export a copy to keep a separate backup.')+'</p>'+

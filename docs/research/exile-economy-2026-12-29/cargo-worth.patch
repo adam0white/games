@@ -1,0 +1,11 @@
+diff --git a/experiments/exile/hf/people-world.js b/experiments/exile/hf/people-world.js
+index bb429779eb838fcdda1c41048634987054c46c73..c96bb72c7389ab5f63fa29e5cc043213b129749f 100644
+--- a/experiments/exile/hf/people-world.js
++++ b/experiments/exile/hf/people-world.js
+@@ -142 +142,3 @@
+-    add('bring', r.trip.duration / HOUR, { safety: .45, meaning: .42, competence: .22 });
++    // People know what they are carrying, not the latest distant quote.
++    const gain = h.live && r.cargo ? { material: GOODS[r.cargo.key].price * r.cargo.count } : {};
++    add('bring', r.trip.duration / HOUR, { safety: .45, meaning: .42, competence: .22 }, gain);
+@@ -290,0 +293 @@
++        if (h.live) actual.material = quote(w, null, c.site, r.cargo.key).buy * r.cargo.count;

@@ -9,6 +9,7 @@ import { author,specification,townsfolk,watchers,source,at,due,unit,interval } f
 import { books,resolve,location,trapped,seaman } from './ensemble-work.js';
 import { notice,effort,stance } from './ensemble-watch.js';
 import { need, relief } from './relief.js';
+import { coatShift } from '../frontier/story/coat.js';
 import { stateChanged } from './roles.js';
 import { applyPauses,recordPauses } from './availability.js';
 
@@ -165,6 +166,15 @@ function advance(w,s,through){
     h.requests=result.boundary.type==='until'?[]:[...result.boundary.requests].sort(order);
     if(!h.requests.length&&h.at!==h.until)throw Error('Incomplete actor time step.');
     commit();
+    // Publish only a committed shift to households with a dated loan.
+    // A handover may have happened since the work started.
+    const a=old.rows.dena?.active;
+    if(a?.action==='splice'&&!h.rows.dena.active&&a.day===w.day&&
+        location(w,actors.get('dena'))===a.site&&!h.rows.dena.deceased&&!h.rows.dena.unavailable){
+      const end=inputs.find(q=>q.payload?.outcome?.activityId===a.activityId)?.payload;
+      if(end?.stage==='finish'&&coatShift(w,a.site,a.day,due(a.start+a.duration),
+        end.disposition==='completed'?'made':h.rows.dena.missed))stateChanged(w);
+    }
     if(update?.changed)stateChanged(w);
     if(update?.pantry)w.kitchens=update.pantry;
     // Keep wave identities for replay. A real loss cancels the wind-up

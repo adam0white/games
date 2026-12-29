@@ -13,7 +13,7 @@ const stories={
     road:'There’s a little row of notches near the foot of that post. I thought they’d measured the cat.',
     lesson:'One of the sisters told me. That was how high the water came each spring.',
     choices:[
-      {reply:'cart',label:'Hang it on the cart',tool:'hingeAxe',
+      {reply:'cart',label:'Mount it on the cart for both sisters',tool:'hingeAxe',
         answer:'A folding post. I can put it up at either door.',
         walk:'Show me where you’d put the pin. There’s a knot just under your thumb.',
         later:'I swung the post upright at the quay. Six children queued to be measured. So did the ferryman. He took his hat off.'},
@@ -25,8 +25,8 @@ const stories={
   },
   tailor:{
     title:'One hand',
-    greeting:'My boy made this catch. He made me dress with one hand in my pocket before he’d let me sell it.',
-    text:'The drovers want fifty. He wants his mark on every one and his afternoons to himself. I’m allowed to advise. So are you, apparently.',
+    greeting:'My son made a fastening you can use with one hand. He made me get dressed with my other hand in my pocket before he would let me sell it.',
+    text:'The drovers want fifty fastenings. My son wants his mark on every one and his afternoons to himself. He says we can offer advice. What should he do?',
     road:'Feel the deep end of this toggle. Your fingers know which way it goes, even in the dark.',
     lesson:'My boy tried it in a mitten. That was the end of the little brass one I’d spent all winter on.',
     choices:[
@@ -42,7 +42,7 @@ const stories={
   },
   smith:{
     title:'Six knocks',
-    greeting:'My sister knows my work by ear from halfway up the cut. She says I hurry the third blow. She’s right.',
+    greeting:'My sister can recognise my hammer from halfway up the mine. She says I hurry the third blow. She’s right.',
     text:'Six knocks means water in the mine. Yesterday we made six riveting a wheel. My sister got the whole shift out. Now they’re laughing at her.',
     road:'One, two, three. There. I did it again. My left foot’s still in the air on three.',
     lesson:'She taught me to count the quiet between strokes. She could hear a crack before I could see one.',
@@ -77,7 +77,7 @@ const stories={
   cobbler:{
     title:'Borrowed boots',
     greeting:'I know every heel on the marsh road except my mother’s. She borrows everybody’s boots.',
-    text:'She lends them on to people coming out of the ford. Now I’ve got strangers at the door in wet stockings asking when they can bring the boots back.',
+    text:'Mother lends borrowed boots to people who come out of the ford with wet feet. They bring the boots back to me, and I don’t know who owns half the pairs. What shall we do?',
     road:'See the little teeth in that heel mark? I cut those for a man who works on wet boards.',
     lesson:'I saw his prints outside our house this morning. I wonder which pair he went home in.',
     choices:[
@@ -114,7 +114,7 @@ const choice=(trade,reply)=>stories[trade].choices.find(x=>x.reply===reply);
 function effect(w,p,trade,tool){
   const item=RECIPES[tool],when=p.patterns[trade]?'Now':'After the lesson';
   const gate=item.tech&&!w.tech.includes(item.tech)?' Crafting needs '+TECH[item.tech].name+'.':'';
-  return when+' · +1 '+item.name+' practice. May raise craft grade.'+gate;
+  return when+' · '+item.name+' familiarity +1. May improve quality.'+gate;
 }
 
 export function workshopTalk(w,p,c){
@@ -124,7 +124,7 @@ export function workshopTalk(w,p,c){
     return {line:s.greeting,thread:{title:s.title,text:s.text,choices}};
   }
   const q=choice(id,memory.reply);
-  const status=p.patterns[id]?'Practised '+RECIPES[q.tool].name+'.':effect(w,p,id,q.tool);
+  const status=p.patterns[id]?RECIPES[q.tool].name+' familiarity +1.':effect(w,p,id,q.tool);
   return {line:w.day>memory.day?q.later:q.answer,
     thread:{title:s.title,text:'Your advice on day '+memory.day+' · '+q.label+'. '+status,choices:[]}};
 }
@@ -136,6 +136,7 @@ export function applyAdvice(p,trade){
   if(!memory)return '';
   const {tool}=choice(trade,memory.reply);
   gain(p,0,tool);
+  // Saved lesson events keep this wording. Display the pattern bonus in field-notices.
   return ' +1 practice with '+RECIPES[tool].name+'.';
 }
 

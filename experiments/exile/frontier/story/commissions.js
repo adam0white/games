@@ -2,6 +2,7 @@
 // charter also offers a field commission. Observation is counted from the
 // offer, so someone else's purchase of an old listing cannot do the work.
 import { person } from './people.js';
+import { formatGoods } from '../progress.js';
 import { ENDINGS, hard, load, option } from './scenes.js';
 
 const routes = { bread: ['mill', 'hands'], river: ['fleet', 'pass'], crown: ['deeds', 'tenure'] };
@@ -10,7 +11,7 @@ const verbs = { harvest: 'Gather', craft: 'Craft', trade: 'Trade in person', fis
 export const commissions = {
   ditch: {
     campaign: 'bread', name: 'The miller’s ditch', offer: 'Find the old watercourse',
-    contact: 'ren', visit: 'Water is coming out under my step. Find out what sort of bed it came through.',
+    contact: 'ren', visit: 'Water is seeping out under my doorstep. We think an old channel runs beneath it. Can you find where the water comes from?',
     action: 'fish', proof: 'Show where the lines drift', result: 'The float moves upstream. The old course runs right under the road.',
     material: 'wood', hire: 'Send out a sounding raft', hired: 'A loose board comes up under the mill race. The channel is still there.',
     fallback: 'The healer gives you two maps. Both are old. Neither shows what the last flood did to the ditch.',
@@ -87,9 +88,12 @@ function count(c, job) {
 const target = c => hard(c) ? 2 : 1;
 const goal = (c, r) => verbs[r.action] + (target(c) === 1 ? ' once' : ' twice');
 
+const hireCost = (c, r) => ({ [r.material]: load(c, 0) });
+const hirePrice = (c, r) => formatGoods(hireCost(c, r));
+
 function commissionOffer(s, c, r) {
   const contact = person(s, r.contact).name;
-  return option('commission', r.offer, r.name + ' · ' + goal(c, r) + ' after accepting, or bring supplies to ' + contact + '.',
+  return option('commission', r.offer, r.name + ' · ' + goal(c, r) + ' after accepting, pay ' + hirePrice(c, r) + ' to ' + contact + ', or carry the account without evidence.',
     contact + ' can help. ' + goal(c, r) + ' for evidence or go directly with a message.', {
       apply: a => { a.decisions.workStart = count(c, r.action); },
     });
@@ -102,17 +106,17 @@ export function commission(s, c, id, r, scene) {
   if (!d.evidence) {
     const done = Math.min(target(c), Math.max(0, count(c, r.action) - d.workStart));
     const progress = verbs[r.action] + ' ' + done + '/' + target(c);
-    return scene('evidence', r.contact, r.name, progress + '. Bring proof, supplies or a message to ' + person(s, r.contact).name + '.',
+    return scene('evidence', r.contact, r.name, progress + '. See ' + person(s, r.contact).name + ' with proof, pay ' + hirePrice(c, r) + ' for help or carry the message free.',
       r.visit + ' ' + progress + ' since you accepted.', [
-        option('own', r.proof, 'Secure a charter concession.', r.result, {
+        option('own', r.proof, 'Earn a concession on one charter. You will choose which after this.', r.result, {
           xp: 12, disabled: done === target(c) ? '' : goal(c, r) + ' after taking the commission.' }),
-        option('hire', r.hire, 'Secure a charter concession.', r.hired, { cost: { [r.material]: load(c, 0) } }),
+        option('hire', r.hire, 'Earn a concession on one charter. You will choose which after this.', r.hired, { cost: hireCost(c, r) }),
         option('word', 'Carry the account as it stands', 'No concession without evidence.', r.fallback, { xp: 3 }),
       ]);
   }
   const proved = d.evidence !== 'word';
   const choice = (key, [label, message, ending]) => option(key, label,
-    proved ? 'Concession on “' + ENDINGS[ending].title + '”.' : 'No concession.', message, { apply: a => {
+    proved ? 'If you choose “' + ENDINGS[ending].title + '” later, the crew covers its cost or pays 3 crowns if it is free.' : 'No concession.', message, { apply: a => {
       a.decisions[second] = 'commission';
       if (proved) a.decisions.grant = ending;
     } });

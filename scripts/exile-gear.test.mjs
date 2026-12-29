@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { crossingTrip } from './exile-timetable.mjs';
 import { addPlayer, createWorld, connect, command, restore } from '../experiments/exile/frontier/simulation.js';
 import { project } from '../experiments/exile/frontier/protocol.js';
 import { armorOf, equip, makeGear, packSize, wear, recipeQuote } from '../experiments/exile/frontier/progress.js';
@@ -80,7 +81,7 @@ test('One marked piece and one payment, including a stale bid and disconnected s
 test('A traveller can make and dismantle an axe at sea. A pick still needs a forge',()=>{
   const {w,a,yes,no}=game(7);
   Object.assign(a,findSpace(w,PLACES.harbour.x,PLACES.harbour.z));
-  yes(a,'passage');
+  crossingTrip(w,a,{kind:'passage'});
   yes(a,'sail',{id:'roads'});
   w.tech.push('kiln','smith');
   Object.assign(a.bag,{iron:2,coal:1});

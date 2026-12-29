@@ -26,8 +26,12 @@ try{
   await purse(15);
   const wood=trade(/Sell 1 Timber/i);
   await wood.scrollIntoViewIfNeeded();await wood.tap();await purse(17);
-  await panel.locator('.request button').filter({hasText:'Deliver'}).tap();
-  await purse(35);
+  // The starting traveller has no trade practice. Match the delivery
+  // receipt to the displayed wage before checking the two edge taps.
+  const request=panel.locator('.request');
+  assert.match(await request.innerText(),/Give 2 stone.*Earn\s+16\s+crowns/is);
+  await request.locator('button').filter({hasText:'Deliver'}).tap();
+  await purse(33);
   assert.equal(await panel.locator('.request').count(),0);
   async function sliver(b,top){
     const count=await money();
@@ -59,9 +63,9 @@ try{
   await sliver(trade(/Buy 1 Medicine/i),true);
   const herb=trade(/Buy 1 Yarrow/i);
   await sliver(herb,false);
-  await herb.tap();await purse(26);
+  await herb.tap();await purse(24);
   await sliver(trade(/Sell 1 Medicine/i),true);
-  await trade(/Sell 1 Medicine/i).tap();await purse(38);
+  await trade(/Sell 1 Medicine/i).tap();await purse(36);
   assert.deepEqual(errors,[]);
   console.log(engine,'hidden buys and sale preserved the purse, visible trades settled');
 }finally{await browser.close();}

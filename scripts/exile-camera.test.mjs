@@ -2,11 +2,33 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PerspectiveCamera, Vector3 } from '../experiments/kitchen/vendor/r187/three.module.js';
 import { createWorld } from '../experiments/exile/frontier/simulation.js';
-import { blocked, floorAt, geography, inFootprint, BUILDINGS } from '../experiments/exile/frontier/valley.js';
-import { clearance, trailDistance, treeShift } from '../experiments/exile/frontier/view.js';
+import { distance, PLACES, blocked, floorAt, geography, inFootprint, BUILDINGS } from '../experiments/exile/frontier/valley.js';
+import { HZ } from '../experiments/exile/frontier/mechanics.js';
+import { caravanAt } from '../experiments/exile/frontier/economy.js';
+import { hillWagon, clearance, trailDistance, treeShift } from '../experiments/exile/frontier/view.js';
 import { sightline } from '../experiments/exile/frontier/art/sightline.js';
-import { cameraDistance, limitZoom } from '../experiments/exile/frontier/camera-motion.js';
+import { cameraDistance, limitZoom, mapDistance } from '../experiments/exile/frontier/camera-motion.js';
 import { NEEDLE_CHIME, needleView } from '../experiments/exile/frontier/needle.js';
+
+test('the live map settles at the same scale after a pinch, preset change or stalled draw',()=>{
+  for(const mode of ['high','follow','eyes'])for(const zoom of [.57,1.95]){
+    const target=zoom/(mode==='high'?.53:mode==='eyes'?1.4:1);
+    const from=zoom>1?.57/1.4:1.95/.53,opts={mode,zoom};
+    assert.equal(mapDistance(null,opts),target);
+    assert.equal(mapDistance(from,{...opts,dt:.01,reduced:true}),target);
+    for(const rate of [30,60,144]){
+      let previous=from;
+      for(let i=0;i<rate*2;i++){
+        const dt=i===3?.4:1/rate;
+        const next=mapDistance(previous,{...opts,dt});
+        assert(Math.abs(Math.log(previous/next))<=2.4*Math.min(.05,dt)+1e-9);
+        assert(Math.abs(target-next)<=Math.abs(target-previous));
+        previous=next;
+      }
+      assert.equal(previous,target);
+    }
+  }
+});
 
 const w=createWorld({seed:258,difficulty:'hearth'});
 // Default 390 × 844 follow view. Project the rider's head with the same
@@ -180,8 +202,8 @@ test('The beacon parts only the branches ahead of its sight and restores the clo
 const hill=createWorld({seed:2892272400,difficulty:'road'});
 const stance={x:-103.61661233541437,z:58.28543291042688},face=1.0361567539672614;
 const granary=BUILDINGS.find(b=>b.site==='hill'&&b.kind==='granary');
-function hillView(high,yaw,p=stance){
-  const length=high?15:6.4106,pitch=high?.96:.17,trail=length*Math.cos(pitch);
+function hillView(high,yaw,p=stance,zoom=1){
+  const length=high?15*zoom:6.4106,pitch=high?.96:.17,trail=length*Math.cos(pitch);
   const y=floorAt(hill,p.x,p.z);
   const focus=new Vector3(p.x+.63*Math.cos(yaw),y+(high?.2:1.39),p.z+.63*Math.sin(yaw));
   const camera=focus.clone().add(new Vector3(-trail*Math.sin(yaw),length*Math.sin(pitch),trail*Math.cos(yaw)));
@@ -202,6 +224,17 @@ test('High trail keeps its height at the granary after a turn, Face and a second
   assert(blocked(hill,granary.x,granary.z,.34),'a cutaway never opens a walking route');
 });
 
+test('neither High trail zoom limit drops behind the near wall while orbiting',()=>{
+  for(const portrait of [false,true])for(const direction of [-1,10]){
+    const zoom=limitZoom(direction,portrait,'high');
+    for(let i=0;i<72;i++){
+      const yaw=face+Math.PI*i/36;
+      const {height}=hillView(true,yaw,stance,zoom);
+      assert(height>12*zoom,'the camera collapsed at yaw '+yaw+' zoom '+zoom);
+    }
+  }
+});
+
 test('third person clears the wall, but a High trail sightline above the same roof leaves it intact',()=>{
   const {height,walls}=hillView(false,face);
   assert(height>2.4,'the camera collapsed onto the traveller');
@@ -210,4 +243,27 @@ test('third person clears the wall, but a High trail sightline above the same ro
   const outward=Math.PI-granary.angle;
   assert.deepEqual(hillView(true,outward,yard).walls,[]);
   assert.deepEqual(hillView(false,outward,yard).walls,[granary.id]);
+});
+
+test('the freight wagon clears a mounted rider on the Lambing Hill road without jumping sideways',()=>{
+  // Default Road, Map → Lambing Hill, release W at discovery.
+  const world=createWorld({seed:4280166793,difficulty:'road',lived:true,full:true});
+  const rider={x:-84.259643,z:49.220892};
+  let prior=0,closest=Infinity;
+  for(let t=0;t<world.dayLength;t++){
+    world.tick=world.dayTime=t;
+    const road=Object.freeze(caravanAt(world));
+    if(distance(road,PLACES.hill)>32)break;
+    const rig=hillWagon(road),shift=distance(road,rig);
+    if(!road.speed||distance(road,PLACES.hill)>31)assert.equal(rig,road);
+    assert(shift<=1.6&&Math.abs(shift-prior)*HZ<.8);
+    prior=shift;
+    // Closest point on the line from the rear axle to the draft horse.
+    const s=Math.sin(rig.angle),c=Math.cos(rig.angle);
+    const along=Math.max(-1.52,Math.min(2.85,(rider.x-rig.x)*s+(rider.z-rig.z)*c));
+    closest=Math.min(closest,distance(rider,{x:rig.x+s*along,z:rig.z+c*along}));
+    assert(!blocked(world,rig.x,rig.z,1));
+    assert(!blocked(world,rig.x+2.85*s,rig.z+2.85*c,.5));
+  }
+  assert(closest>1.5&&closest<2,'passing clearance '+closest);
 });

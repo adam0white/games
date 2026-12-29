@@ -152,7 +152,7 @@ test('Mara has already hauled the wreck ashore. Both visits and Nell’s account
     p.ctx.day = 16;
     const opening = visit(p, 'mara');
     assert.equal(opening.title, 'Seven sacks');
-    assert.match(opening.text, /father’s seal/);
+    assert.match(opening.text, /your brother Varric says you killed your father, the king.*king’s seal/i);
     assert.match(opening.text, /guild/i);
     const result = path(p, 'opening', claim);
     assert.match(result.message, claim === 'cart' ? /wheel/ : /cart bed/);
@@ -1437,5 +1437,27 @@ test('a decision entered by the flood register preserves its revision 10 wording
     assert.equal(p.story.history[0].text,receipt(stored));
     assert.equal(reply.message,receipt(label));
     assert.equal(timeline(p.story)[0].text,receipt(label));
+  }
+});
+
+
+test('Safiye introduces both leads for each opening without changing their receipts',()=>{
+  for(const opening of ['grain','cart','case']) {
+    for(const key of ['key','grain',...(opening==='case'?['order']:[])]) {
+      const p=player();
+      path(p,'opening',opening);
+      if(opening==='cart') path(p,'river','bell');
+      const before=visit(p,'sefa','crown');
+      assert.match(before.text,/bill for two keys and a grain shipment record/);
+      assert(before.text.trim().split(/\s+/).length<43);
+      assert.equal(before.choices.some(o=>o.key==='order'),opening==='case');
+      if(key==='order') assert.match(before.choices.find(o=>o.key==='order').detail,/ferry bell/);
+      const result=pick(p,'sefa','crown',key);
+      const expected={key:'Safiye points to the bill for two keys in the old king’s name. “Ask Tam who took the second.”',
+        grain:'Safiye passes a waybill through the grille. “This load left the keep before the rain. Ask the driver.”',
+        order:'“That’s his hand. He chose to flood the farms.” Safiye points to a second line. “Ring the bell at midnight.”'};
+      assert.equal(p.story.history[0].text,expected[key]);
+      assert(result.ok);
+    }
   }
 });

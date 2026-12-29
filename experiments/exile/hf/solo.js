@@ -2,10 +2,11 @@
 // authorizes trades or writes both sides of a resident checkpoint. The
 // renderer supplies discrete controls and receives a public view of seat 1.
 import { forSeat } from './host.js';
+import { pendingWork } from '../frontier/mechanics.js';
 import { barleyPractice, errand } from './barley.js';
 import { cabinet } from './cabinet.js';
 import { NO_STORAGE } from '../frontier/households.js';
-import { settle, move, choose, replay } from './playback.js';
+import { settle, move, choose, replay, newGamePlus } from './playback.js';
 import { allMoves, rowCount } from './sections.js';
 import { readJourney, checkLength, exported } from '../frontier/record.js';
 
@@ -29,17 +30,17 @@ async function transfer({w,record}){
   checkLength(w,rowCount(record));
   return exported(w,await allMoves(record));
 }
-async function save(){
+async function save(source){
   try{
     // Only a new, empty slot can start without storage. Still require it
     // to be empty when storage returns, even after another tab has played.
     files??=await cabinet(unsavedSlot,undefined,false);
-    return {head:await files.save(session)};
+    return {head:await files.save(session,source)};
   }
   catch(error){return {problem:readError(error)};}
 }
 async function handle({type,data}){
-  if(type==='ready')return {ready:true,householdReplay:2};
+  if(type==='ready')return {ready:true,householdReplay:3};
   if(type==='barley'||type==='errand'){
     // Reject a misrouted lesson without closing a live household. A
     // prepared import stays provisional until its commit succeeds.
@@ -55,10 +56,12 @@ async function handle({type,data}){
   }
   if(type==='open'&&!lesson){
     if(session)throw Error('Already playing.');
-    const {slot,revision,load,file}=data;
+    const {slot,revision,load,file,inherit}=data;
+    if(inherit&&(load||file||slot===inherit.slot||typeof inherit.revision!=='string'))
+      throw Error('Choose a different household for New Game+.');
     try{files=await cabinet(slot,revision,load);}
     catch(error){
-      if(load||revision!==undefined||error.message!==NO_STORAGE)throw error;
+      if(load||inherit||revision!==undefined||error.message!==NO_STORAGE)throw error;
       unsavedSlot=slot;
     }
     if(load)session=files.session;
@@ -70,9 +73,15 @@ async function handle({type,data}){
       // The client can cancel while we replay. Only a subsequent request
       // from the still-live importer may replace a slot.
       return {prepared:true,repair:session.repair};
-    }else session=settle(data);
-    const stored=!files?{problem:NO_STORAGE}:load&&!files.backup?{}:await save();
-    if(stored.problem&&(load||revision||!['Storage full.',NO_STORAGE].some(text=>stored.problem.startsWith(text))))
+    }else if(inherit){
+      // The title displays an offer. Reopen its exact local source before
+      // writing a destination. A backup can have a different ending.
+      const parent=await cabinet(inherit.slot,inherit.revision,true);
+      if(parent.backup)throw Error('Open the original household to recover it first.');
+      session=newGamePlus(parent.session,{...data,lived:true},inherit.custom);
+    }else session=settle({...data,lived:true});
+    const stored=!files?{problem:NO_STORAGE}:load&&!files.backup?{}:await save(inherit);
+    if(stored.problem&&(load||inherit||revision||!['Storage full.',NO_STORAGE].some(text=>stored.problem.startsWith(text))))
       throw Error(stored.problem);
     live=true;
     return {world:picture(),backup:files?.backup,...stored};
@@ -89,15 +98,18 @@ async function handle({type,data}){
     live=true;
     return {world:picture(),...stored};
   }
+  // A reload must not repeat an arrival, interrupted journey or fitting.
+  const pending=()=>pendingWork(session.w.players.p1);
   if(type==='advance'){
+    const started=pending();
     move(session,data.n,data.controls);
-    return {world:picture()};
+    return {world:picture(),...(started&&started!==pending()?await save():{})};
   }
   if(type==='act'){
-    const start=session.w.tick;
+    const start=session.w.tick,started=pending();
     const night=progress('Until dawn');
     const result=await choose(session,data,(at,end)=>night(at-start,end-start));
-    const write=result.ok&&!['strike','roll','cancel','mount','reel'].includes(data.kind);
+    const write=result.ok&&(started&&started!==pending()||!['strike','roll','cancel','mount','reel'].includes(data.kind));
     return {world:picture(),result,...(write?await save():{})};
   }
   if(type==='save')return save();

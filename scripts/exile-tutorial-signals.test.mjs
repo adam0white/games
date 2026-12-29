@@ -11,7 +11,7 @@ import { BUILD, rideSignals, rideStages } from '../experiments/exile/frontier/si
 import { lab } from '../experiments/kit/lab.js';
 
 test('Mara’s errand signals accept only fixed stages and coalesce adjacent repeats',()=>{
-  assert.equal(BUILD,'2.1.1');
+  assert.equal(BUILD,'2.2.0');
   const events=[];
   const mark=rideSignals({
     event:(type,data)=>events.push({type,data}),

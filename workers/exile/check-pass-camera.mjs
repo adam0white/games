@@ -55,6 +55,25 @@ try{
   assert.deepEqual(result.hits,[],'Stair between camera and player (turn, height sample)');
   console.log(renderer,'PASS clear view at five Needle Gate turns and unchanged pitch back at camp');
   await page.setViewportSize({width:390,height:844});
+  // Compare the first zoom frame with a fresh shot at the requested
+  // distance. Full motion should still travel through an intermediate frame.
+  const zooms=await page.evaluate(()=>{
+    const {w,p,control,view}=__exile;
+    const measure=(from,to,reduced)=>{
+      function frame(zoom){
+        view.frame(w,p,{mode:'follow',yaw:control.yaw,pitch:control.pitch,dt:1/60,reduced,zoom});
+        return view.camera.position.clone();
+      }
+      view.reset();const a=frame(from),b=frame(to);
+      view.reset();const target=frame(to);
+      return [a.distanceTo(target),b.distanceTo(target)];
+    };
+    return [measure(1.5,.57,true),measure(.57,1.5,true),measure(.57,1.5,false)];
+  });
+  for(const [span,remaining] of zooms.slice(0,2)){
+    assert.ok(span>1&&remaining<.001,'Reduced zoom kept moving '+JSON.stringify(zooms));
+  }
+  assert.ok(zooms[2][1]>0&&zooms[2][1]<zooms[2][0]);
   const combat=await page.evaluate(async()=>{
     const {w,p,control,view}=__exile;
     const {plan}=await import('/exile/frontier/interior.js');

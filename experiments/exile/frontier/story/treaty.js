@@ -2,7 +2,6 @@
 // dawn. Household plans are public offers of help, never automatic votes.
 import { gone, lostPosts, unavailable } from '../absence.js';
 import { filedMission, publicMission } from './records.js';
-import { dialogue, choose } from './index.js';
 import { GOODS } from '../progress.js';
 import { conversation as visit, decide as answer, entries as personal } from './inquest.js';
 import { CAST, SITES, person } from './people.js';
@@ -83,13 +82,14 @@ function mooring(w) {
 }
 
 const work = {
-  table: { host: 'mara', label: 'Supper', task: 'Fill the pot with bread, barley or trout.',
+  table: { host: 'mara', label: 'Supper', task: 'Fill the pot with 1 flatbread, 2 barley or 1 trout.',
     options: [
       ['bread', 'Break bread into the broth', { bread: 1 }, 'The smallest bowl goes round twice. Lev mends the handle for the next child.'],
       ['barley', 'Put barley on to simmer', { grain: 2 }, 'Dena lifts the lid. “Thick enough for the spoon to stand. Whoever made this has worked a boat.”'],
       ['fish', 'Make a pot of fish soup', { fish: 1 }, 'Lev closes the door. “Now it smells like home. Leave that in here a minute.”'],
     ] },
-  field: { host: 'nell', label: 'Tenancy', task: 'Secure the upper field with a fence, rent or a working field.',
+  field: { host: 'nell', label: 'Tenancy', task: w => 'Fence the paddock with 2 timber or pay 5 crowns in rent.' +
+    (w.built.field ? ' You can also share the public field for free.' : ''),
     options: [
       ['fence', 'Fence the lambing paddock', { wood: 2 }, 'The gate swings free. The flock has a pen and the families have the high ground in writing.'],
       ['rent', 'Pay the first rent', { coin: 5 }, 'Five crowns in the hill till. “Once the lease is signed, nobody owes me a day of work.”'],
@@ -108,19 +108,22 @@ const work = {
       ['rope', 'Lash the posts together', { rope: 1 }, 'One line holds both posts at the new water mark.'],
       ['levee', 'Measure behind the levee', {}, 'Behind the bank the water has gone down. The ferry can land again.', 'levee'],
     ] },
-  bench: { host: 'dena', label: 'Workshop', task: 'Give Dena a bench with three timber, one iron or a public forge.',
+  bench: { host: 'dena', label: 'Workshop', task: w => 'Give Dena 3 timber or 1 iron for a workshop.' +
+    (w.built.forge ? ' You can also use the public forge for free.' : ''),
     options: [
       ['sill', 'Frame the dry shed', { wood: 3 }, 'Dena sights along the sill. “I can lay a keel on that.”'],
       ['lock', 'Fit a lock to the tool room', { iron: 1 }, 'Dena locks the door. Opens it. Locks it. “Mine opens it from both sides.”'],
       ['forge', 'Reserve a bay in the forge', {}, 'The smith agrees to leave a bench clear. Dena chalks a curved line across it.', 'forge'],
     ] },
-  seeds: { host: 'lev', label: 'Seed beds', task: 'Help Lev lay seed above the spray. Bring barley and yarrow or two barley.',
+  seeds: { host: 'lev', label: 'Seed beds', task: w => 'Bring Lev 2 barley or 1 barley and 1 yarrow.' +
+    (w.built.granary ? ' You can also use the granary for free.' : ''),
     options: [
       ['tray', 'Fill two seed trays', { grain: 2 }, 'Lev props the trays up on old oars. “Even the boatwright likes a garden.”'],
       ['mix', 'Bind the seed bed with roots', { grain: 1, herb: 1 }, 'Lev presses the roots into the bank. They hold the soil when he pours water over it.'],
       ['granary', 'Set aside public seed', {}, 'The granary lends a sample for a high bed. Lev keeps the rest of the seed bag sewn shut.', 'granary'],
     ] },
-  passage: { host: 'sefa', label: 'Ferry bond', task: 'Secure a weekly crossing with rope, four crowns or the public bridge.',
+  passage: { host: 'sefa', label: 'Ferry bond', task: (w, m) => 'Secure a weekly crossing with 1 rope or 4 crowns.' +
+    (m.heard === 3 ? ' The siblings offered a free crossing.' : '') + (w.built.bridge ? ' The bridge cart is free.' : ''),
     options: [
       ['line', 'Splice a new ferry line', { rope: 1 }, 'The mill signs over one crossing a week in return for the line.'],
       ['freight', 'Book a berth on the grain boat', { coin: 4 }, 'Four crowns to the mill. The blank place at the head of the boat is theirs every week.'],
@@ -272,7 +275,7 @@ function progress(w, p) {
   if (!m) return { npc: 'oda', text: 'The vote closes at dawn on Day ' + (t.start + 4) +
     '. Join at the barn or with a crew on the road.', optional: true };
   if (w.day === t.start) {
-    if (!t.jobs.table) return { npc: 'oda', text: 'Feed the families. Bring flatbread, trout or two measures of barley to the barn.' };
+    if (!t.jobs.table) return { npc: 'oda', text: 'Feed the families. Bring 1 flatbread, 2 barley or 1 trout to the barn.' };
     const npc = !(m.heard & 1) ? 'dena' : !(m.heard & 2) ? 'lev' : null;
     if (npc) return { npc, text: 'Hear about the keys before ' + who(p, npc) + ' leaves. Work starts at dawn. You can also ask later.' };
     return { npc: 'oda', text: 'The siblings offered to run a ferry. Rest at a shelter or keep exploring until work starts tomorrow.' };
@@ -281,7 +284,7 @@ function progress(w, p) {
   if (m.vote) return { npc: 'oda', text: 'You chose ' + routes[m.vote].title + '. You may change your vote at the barn until dawn.', optional: true };
   if (pending.length) {
     const next = work[pending[0]];
-    const task = typeof next.task === 'function' ? next.task(w) : next.task;
+    const task = typeof next.task === 'function' ? next.task(w, m) : next.task;
     return { npc: next.host, text: task + ' ' + (open
       ? 'Final day. Cast a vote at the barn before dawn.'
       : 'The vote opens on Day ' + (t.start + 3) + '. Other crews can help.') };
@@ -291,7 +294,7 @@ function progress(w, p) {
 }
 
 const local = (w, p, ctx) => {
-  return { ...ctx, deceased: lostPosts(w), settlement: w.treaty?.outcome, straits: p.straits };
+  return { ...ctx, lived: w.lived, deceased: lostPosts(w), settlement: w.treaty?.outcome, straits: p.straits };
 };
 
 export function entries(w, p, ctx) {
@@ -396,7 +399,7 @@ function hearing(w, p, npc) {
     }
     return scene(!t ?
       (highPlots(p) ? 'Those stakes mark the plots. Nobody’s signed a lease yet. ' : '') +
-      'In four dawns I need the barn for lambing. Dena speaks for six households, Lev for seven. Pick a crew. Vote on Day ' +
+      'The families can stay in my barn for four more days. Dena speaks for six households, Lev for seven. Choosing a crew starts the clock. You can help any crew and vote for any ready plan. Vote on Day ' +
         (w.day + 3) + '. The families leave at dawn on Day ' + (w.day + 4) + ' if no place is ready.' :
       'We decide at dawn on Day ' + (t.start + 4) + '. Pick a crew to help. You can still vote for another plan. ' + overview(t));
   }
@@ -425,7 +428,9 @@ function hearing(w, p, npc) {
     for (const [method, label, cost, text, requirement] of job.options) {
       if (requirement === 'gale' && !t.gale) continue;
       if (requirement === 'visit' && t.gale) continue;
-      add(method, label, job.label + ' · Shared by all crews.', () => {
+      const weather = id === 'berth' && method === 'visit' ? ' A storm can wash out this mark before the vote.' :
+        id === 'berth' && ['rope', 'boat'].includes(method) ? ' This mooring holds in a storm before the vote.' : '';
+      add(method, label, job.label + ' · Shared by all crews.' + weather, () => {
         t.jobs[id] = { by: p.id, generation: s.generation, method, day: w.day };
         if (cost.coin) w.market[id === 'field' ? 'hill' : 'mill'].coin += cost.coin;
         return text;
@@ -463,7 +468,7 @@ export function beforeVote(w, p, npc, choice) {
 }
 
 export function conversation(w, p, npc, ctx, topic) {
-  if (gone(w, npc)) return dialogue(p.story, npc, { ...local(w, p, ctx), record: true }, topic);
+  if (gone(w, npc)) return visit(w, p, npc, { ...local(w, p, ctx), record: true }, topic);
   if (unavailable(w, npc)) return null;
   const guest = speaker(w, npc);
   if (guest && ctx.site && ctx.site !== guest.site) return null;
@@ -487,7 +492,7 @@ export function conversation(w, p, npc, ctx, topic) {
 
 const refuse = message => ({ ok: false, message });
 export function decide(w, p, npc, choice, ctx) {
-  if (gone(w, npc)) return choose(p.story, npc, choice, { ...local(w, p, ctx), record: true });
+  if (gone(w, npc)) return answer(w, p, npc, choice, { ...local(w, p, ctx), record: true });
   if (unavailable(w, npc)) return refuse('They’re resting. Try again later.');
   if (typeof choice !== 'string' || !choice.startsWith('treaty.')) {
     if (has(guests, npc)) return refuse('Check the family’s current plans.');

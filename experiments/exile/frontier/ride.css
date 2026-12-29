@@ -53,7 +53,7 @@ button.rideLink{border-color:#68958f;background:linear-gradient(110deg,#16383dF2
   box-shadow:0 10px 30px #0011194a;
 }
 .errandCard h2{padding-bottom:.75rem;border-bottom:1px solid var(--rule)}
-.errandCard .speech{font-size:1.41rem;line-height:1.34;text-wrap:pretty}
+.errandCard :is(.speech,.rideNarrative){font-size:1.41rem;line-height:1.34;text-wrap:pretty}
 .errandAnswers{display:grid;gap:.58rem}
 .errandAnswers button{display:flex;justify-content:flex-start;min-width:0;gap:.72rem;min-height:51px;text-align:left;font-size:1rem}
 .errandAnswers button span{min-width:0}
@@ -117,7 +117,7 @@ button.rideLink{border-color:#68958f;background:linear-gradient(110deg,#16383dF2
   #ride[data-stage=result] .errandAnswers button{padding:.42rem .5rem}
   #ride[data-stage=result] .errandAnswers button:not([data-value=chapter2]) svg{display:none}
   .errandCard,.errandMenu{padding:1rem;gap:.72rem}
-  .errandCard .speech{font-size:1.19rem}
+  .errandCard :is(.speech,.rideNarrative){font-size:1.19rem}
   .errandCard h2{padding-bottom:.53rem}
 }
 @media (orientation:portrait) and (max-width:680px){
@@ -130,7 +130,7 @@ button.rideLink{border-color:#68958f;background:linear-gradient(110deg,#16383dF2
   .errandPin,.errandAnchor{font-size:.84rem;padding:.28rem .58rem}
   .errandPocket{gap:.42rem}
   .errandCard{gap:.68rem}
-  .errandCard .speech{font-size:1.22rem}
+  .errandCard :is(.speech,.rideNarrative){font-size:1.22rem}
   .errandMenu h2{font-size:1.55rem}
   .errandAnswers button{font-size:.92rem;padding-inline:.7rem}
   .errandGood{gap:.14rem}
@@ -140,7 +140,7 @@ button.rideLink{border-color:#68958f;background:linear-gradient(110deg,#16383dF2
   #ride:not(.inField,[data-stage=parts],[data-stage=loading],[data-stage=error]) .errandSheet{top:var(--top)}
   .errandCard,.errandMenu{padding:.76rem;gap:.48rem}
   .errandAnswers{gap:.4rem}
-  .errandCard .speech{font-size:1.04rem;line-height:1.24}
+  .errandCard :is(.speech,.rideNarrative){font-size:1.04rem;line-height:1.24}
   .errandPocket{padding:.24rem .52rem;font-size:.86rem}
   .errandCard h2{padding-bottom:0;border:0}
   .errandOutput{grid-template-columns:1.23fr 1fr}
@@ -164,7 +164,7 @@ button.rideLink{border-color:#68958f;background:linear-gradient(110deg,#16383dF2
 }
 @media (orientation:portrait) and (max-height:680px){
   .errandCard{padding:.81rem;gap:.50rem}
-  .errandCard .speech{font-size:1.1rem;line-height:1.27}
+  .errandCard :is(.speech,.rideNarrative){font-size:1.1rem;line-height:1.27}
   .errandCard h2{padding-bottom:.4rem}
   .errandReport{padding:.38rem .72rem}
   .errandAnswers{gap:.44rem}

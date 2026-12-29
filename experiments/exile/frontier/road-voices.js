@@ -32,12 +32,12 @@ function call(c, q) {
   if (q.hire) return cargo + ' for a kitchen. Want to know where?';
   if (!q.price) return null;
   if (q.canLearn) return cargo + ' for sale. ' + lesson[c.trade];
-  return cargo + ' for ' + q.price + (q.price === 1 ? ' crown' : ' crowns') + '. Interested?';
+  return '1 ' + cargo + ' for ' + q.price + (q.price === 1 ? ' crown' : ' crowns') + '. Interested?';
 }
 
 export function roadVoice(w, p) {
   if (!p?.online || p.health <= 0 || p.aboard || p.swimming || atSea(p.x) || hallAt(p.x) ||
-      p.trek || p.work || p.attack || p.block || p.sleepUntil > w.tick || w.trial || busy(w, p) || danger(w, p)) return null;
+      p.trek || p.work || p.attack || p.block || p.sleepUntil > w.tick || w.trial || busy(w, p) && !p.cart || danger(w, p)) return null;
   let nearest = 16, voice = null;
   for (const c of w.carriers) {
     if (!c.trip || c.trip.closed || c.trip.late || (!c.count && !c.trip.forage)) continue;

@@ -27,9 +27,136 @@ async function startGame(touch,width,height){
   await control('use').filter({hasText:'Talk to Mara'}).waitFor();
   return {page,errors,control};
 }
+// Native Chromium touch input. Dispatching JS pointer events alone cannot
+// reproduce a browser dropping the click while a second finger is down.
+async function twoThumbs(){
+  const {page,errors,control}=await startGame(true,320,568);
+  const cd=await page.context().newCDPSession(page);
+  const send=(type,...touchPoints)=>cd.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const point=async(button,id=1)=>{
+    const {x,y,width,height}=await button.boundingBox();
+    return {id,x:x+width/2,y:y+height/2};
+  };
+  const stick=await point(page.locator('#stick'),0),view=await point(control('camera'));
+  const action=id=>page.locator('#touchButtons [data-value="'+id+'"]');
+  const use=control('use'),camera=()=>page.locator('#scene').getAttribute('aria-label');
+  const tap=async(button,pad=stick)=>{
+    const b=await point(button);
+    await send('touchStart',pad,b);await send('touchEnd',b);
+  };
+  await page.evaluate(()=>{
+    window.tapped=[];
+    document.addEventListener('click',e=>tapped.push(e.target.closest('button')?.dataset.do),true);
+  });
+  const taps=()=>page.evaluate(()=>tapped.splice(0));
+  // Single tap, left thumb first and right thumb first all advance one step.
+  await page.touchscreen.tap(view.x,view.y);
+  assert.match(await camera(),/Survey/);
+  await send('touchStart',stick);
+  await tap(control('camera'));
+  assert.match(await camera(),/Close/,'View did not advance once with the stick held');
+  await tap(control('cycle'));assert.match(await use.innerText(),/Open household chest/);
+  await tap(control('previous'));assert.match(await use.innerText(),/Talk to Mara/);
+  assert.equal(await page.evaluate(()=>__exile.panel),null);
+  await send('touchEnd');
+  await send('touchStart',view);await send('touchStart',view,stick);
+  // The horse going out of range rebuilds the bar while View is down.
+  await page.evaluate(()=>{const {p}=__exile;p.horse.x=p.x-22;});
+  await action('whistle').waitFor();
+  await send('touchEnd',view);
+  assert.match(await camera(),/Travel/);
+  await tap(action('whistle'));
+  assert.equal(await page.evaluate(()=>__exile.w.events.filter(e=>e.kind==='whistle').length),1);
+  assert.deepEqual(await taps(),['camera','camera','cycle','previous','camera','fire']);
+  // An invisible desktop hint used to replace Talk with every metre
+  // the horse covered, dropping a valid press on the same speaker.
+  const mara=await point(use);
+  await send('touchStart',stick,mara);
+  await page.waitForFunction(x=>__exile.p.horse.x>x+1.2,await page.evaluate(()=>__exile.p.horse.x));
+  await send('touchEnd',mara);await send('touchEnd');
+  assert.equal(await page.evaluate(()=>__exile.panel),'talk');
+  assert.deepEqual(await taps(),['use']);
+  await page.keyboard.press('Escape');
+  await send('touchStart',stick);
+  // The same place now says Mount. Releasing an earlier press must not mount.
+  const call=await point(action('whistle'));
+  await send('touchStart',stick,call);
+  await page.evaluate(()=>{const {p}=__exile;Object.assign(p.horse,{x:p.x-2,z:p.z});});
+  await action('mount').waitFor();
+  await send('touchEnd',call);
+  assert.ok(!await page.evaluate(()=>__exile.p.mounted));
+  const forward={...stick,y:stick.y-26};
+  await send('touchMove',forward);
+  await page.evaluate(()=>__exile.control.align(2));
+  await tap(action('orient'),forward);
+  assert.ok(Math.abs(await page.evaluate(()=>__exile.control.yaw)-2)>.3);
+  assert.deepEqual(await taps(),['fire']);
+  await send('touchEnd');
+  // Crossing from an arrow to Use, returning after a drag and cancelling
+  // the gesture must all leave the action and camera alone.
+  const arrow=await point(control('cycle')),centre=await point(use);
+  await send('touchStart',stick);await send('touchStart',stick,arrow);
+  await send('touchMove',stick,centre);await send('touchEnd',centre);
+  await send('touchStart',stick,view);await send('touchMove',stick,arrow);
+  await send('touchMove',stick,view);await send('touchEnd',view);
+  await send('touchStart',stick,view);await send('touchCancel');
+  await send('touchStart',view);await send('touchCancel');
+  assert.deepEqual(await taps(),[]);
+  assert.match(await camera(),/Travel/);
+  assert.equal(await page.evaluate(()=>__exile.panel),null);
+  // Keep talking to the same moving workshop keeper. A different speaker
+  // appearing at the same coordinates cannot inherit the press.
+  await page.evaluate(async()=>{
+    const {w,p}=__exile;
+    const {carrierSpot}=await import('/exile/frontier/wayfarers.js');
+    const trader=w.carriers.find(c=>c.trade==='joiner');
+    w.tick=trader.trip.depart+20;
+    window.traderAt=()=>carrierSpot(w,trader);
+    const {x,z}=traderAt();Object.assign(p,{x,z});
+  });
+  await page.waitForFunction(()=>__exile.choices.some(a=>a.kind==='workshop'&&a.id==='joiner'));
+  await send('touchStart',stick);
+  for(let i=0;i<6&&!/Talk to Tamsin/.test(await use.innerText());i++)await tap(control('cycle'));
+  assert.match(await use.innerText(),/Talk to Tamsin/);
+  const talk=await point(use),before=await page.evaluate(()=>traderAt().meters);
+  await send('touchStart',stick,talk);
+  await page.waitForFunction(a=>traderAt().meters>a+.2,before);
+  await send('touchEnd',talk);await send('touchEnd');
+  await page.locator('#panel[data-page=talk]').waitFor();
+  assert.match(await page.locator('#panel').innerText(),/TAMSIN · JOINER[\s\S]*Walking to Bell Ferry/);
+  assert.equal((await taps()).filter(t=>t==='use').length,1);
+  await page.keyboard.press('Escape');
+  await use.filter({hasText:'Talk to Tamsin'}).waitFor();
+  await send('touchStart',stick);await send('touchStart',stick,await point(use));
+  await page.evaluate(async()=>{
+    const {PLACES}=await import('/exile/frontier/valley.js');
+    const {x,z}=PLACES.fort;Object.assign(__exile.p,{x,z});
+  });
+  await use.filter({hasText:'Talk to Safiye'}).waitFor();
+  await send('touchEnd');
+  assert.deepEqual(await taps(),[]);
+  assert.equal(await page.evaluate(()=>__exile.panel),null);
+  assert.deepEqual(errors,[]);
+  await page.close();
+}
 async function stationary(touch){
   const {page,errors}=await startGame(touch,1024,768);
   const use=page.locator('.promptRow [data-do=use]');
+  if(!touch){
+    // On short screens a camera notice used to obscure the traveller.
+    await page.setViewportSize({width:568,height:320});
+    await page.evaluate(()=>document.documentElement.style.setProperty('--text','1.18'));
+    await page.keyboard.press('c');
+    await page.locator('#alert').filter({hasText:'Survey'}).waitFor();
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    const gaps=await page.evaluate(()=>{
+      const alert=document.querySelector('#alert').getBoundingClientRect();
+      const row=document.querySelector('.promptRow').getBoundingClientRect();
+      return [alert.top-__exile.view.playerBox().bottom,row.top-alert.bottom];
+    });
+    assert.ok(gaps.every(px=>px>=0),'Notice should sit between traveller and actions, gaps '+gaps);
+    await page.keyboard.press('c');await page.keyboard.press('c');
+  }
   const start=await page.evaluate(()=>{
     const {p}=__exile;
     window.misses=[];
@@ -211,6 +338,7 @@ try{
   await page.waitForFunction(grain=>__exile.p.bag.grain===grain-1,before.grain);
   assert.deepEqual(errors,[]);
   await page.close();
+  if(engine==='chromium')await twoThumbs();
   await stationary(true);
   await stationary(false);
   console.log(engine+' · fixed arrows, repeated taps and clicks, disappearing actions, Nearby and explicit sowing passed');

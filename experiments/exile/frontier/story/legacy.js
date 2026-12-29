@@ -1,5 +1,7 @@
 import { fnv1a } from '../../../kit/seed.js';
+import { formatGoods } from '../progress.js';
 import { commissions, commission, applyCommission, validCommission } from './commissions.js';
+import { atHill, fromHome } from './mill-note.js';
 import { tableOffer, tableDeed } from './table.js';
 import { CAMPAIGNS, ENDINGS, finish, hard, load, mission, option } from './scenes.js';
 
@@ -8,11 +10,11 @@ import { CAMPAIGNS, ENDINGS, finish, hard, load, mission, option } from './scene
 const eras = [
   {
     commission: 'ditch',
-    bread: ['The still wheel', 'The river is so low a cat slept in the wheel last night. Nobody has flour.'],
-    river: ['A town in the mud', 'The river has pulled back. You can walk on the roofs of the old village.'],
+    bread: ['The still wheel', 'The mill wheel stalled during a dry spell. Some farms are still waiting for flour.'],
+    river: ['A town in the mud', 'When the river was low, people found the roofs of an old village. The crews still need a safe crossing.'],
     crown: ['Two deeds to one field', 'Thirteen families want their old farms back. Other people built homes there when the water fell.'],
-    mill: 'The millrace is dry. Half a valley is turning stones by hand.',
-    cargo: 'Three loaded barges sit on a mudbank. The crews are down to a jug of water a day.',
+    mill: 'The dry spell left the mill short of water. Farmers have been grinding grain by hand.',
+    cargo: 'Three crews need help with barges caught on a mudbank. They have little drinking water left.',
     record: 'The land deeds came out of the silt in a jar. Both sets bear a royal seal.',
   },
   {
@@ -26,17 +28,17 @@ const eras = [
   },
   {
     commission: 'frost',
-    bread: ['Ice on the paddles', 'The frost split a paddle and froze the rest to the wheel. The first sledge of grain is due.'],
-    river: ['The white road', 'A merchant drove a loaded cart across the ice last night. This morning a wheel went through.'],
-    crown: ['A winter lease', 'The thaw is late. The winter tenants can’t leave. The summer tenants are camping on the steps.'],
-    mill: 'The wheel is a block of ice. A farmer is selling flour by the spoon.',
-    cargo: 'Three families are waiting on thin ice. The old ferryman tied their carts together.',
-    record: 'Both leases start on the day of the thaw. Each bank has a different idea of when that is.',
+    bread: ['Ice on the paddles', 'A frost split the mill wheel’s paddles. Grain is waiting, and the miller cannot grind it.'],
+    river: ['The white road', 'A loaded cart fell through the river ice during a freeze. The crossing crews still need a safe route.'],
+    crown: ['A winter lease', 'A late thaw kept the winter tenants in their rooms after their lease ended. The summer tenants arrived and found no space.'],
+    mill: 'The wheel still needs repair after the frost. Farmers have been grinding grain by hand.',
+    cargo: 'Three families were crossing with their carts when the river rose. The ferryman tied the carts together so none would be swept away.',
+    record: 'The leases refer to the thaw, and the two families disagree on the date it happened.',
   },
   {
     commission: 'salt',
     bread: ['A white crust', 'The sea came over the bank at high water. The barley on the low farms is white with salt.'],
-    river: ['Water at both ends', 'The tide has turned the river round. A crew went down before lunch and came back without turning a boat.'],
+    river: ['Water at both ends', 'During high tide the river ran backwards. One crew had to row hard to reach the landing.'],
     crown: ['The moving boundary', 'The deeds say the fields end at fresh water. The fresh water has moved half a mile.'],
     mill: 'The miller will take only dry sacks from inland. Two boats are already waiting to unload.',
     cargo: 'A cargo of fresh water for the low farms has gone aground on a new bank.',
@@ -48,7 +50,7 @@ const eras = [
     river: ['A road in the river', 'The rock face split before dawn. There’s a new hill between the boats and the town.'],
     crown: ['The land underneath', 'A wall of fallen rock has joined two farms. Both owners claim the spring that appeared below the stones.'],
     mill: 'There’s flour in the yard for one day. The next load is waiting for a way through the stone.',
-    cargo: 'There’s a horse cart on a ledge below the slide. We can hear somebody answering the bell.',
+    cargo: 'A horse cart is stranded below the slide. Someone answered the rescue bell from the ledge.',
     record: 'One farmer owned the old hill. The other owns the field that lies under it now.',
   },
   {
@@ -62,7 +64,7 @@ const eras = [
   },
   {
     commission: 'fair',
-    bread: ['Nobody at the fair', 'A good harvest for the first time in years. Bins full to the roof. At the fair we had three buyers for a hundred loads.'],
+    bread: ['Nobody at the fair', 'The last harvest brought more grain than the fair could sell. Three buyers came for a hundred loads.'],
     river: ['The midnight fair', 'A floating fair has taken up the landing. A crew is trying to get a herd of cattle across in the dark.'],
     crown: ['A stall for life', 'Two people have papers for the same market stall. One inherited it. One made every board and peg.'],
     mill: 'The wheel has a queue all the way down the road. We need another place to grind or cook the grain.',
@@ -87,7 +89,16 @@ export function legacyMission(id, s, c) {
   const [label, problem] = k[id];
   const memory = 'We still live by “' + ENDINGS[old].title + '”. ';
   const r = commissions[k.commission];
-  const scene = (...args) => applyCommission(s, c, r, { ...mission(id, ...args), label });
+  const scene = (...args) => {
+    const q = applyCommission(s, c, r, { ...mission(id, ...args), label });
+    // Quote only this step, after public works and any concession. A full
+    // pack is never a prerequisite for seeing what a choice will cost.
+    const prices = new Set(q.choices.filter(o => !o.disabled).map(o => formatGoods(o.cost)));
+    const optional = prices.delete('');
+    if (prices.size && q.stage !== 'evidence') q.objective += (optional ? ' Optional · ' : ' Bring ') +
+      [...prices].join(' or ') + '.';
+    return q;
+  };
   const field = commission(s, c, id, r, scene);
   if (field) return field;
   const material = fnv1a([s.seed, s.generation, id]) % 2 ? 'stone' : 'wood';
@@ -96,26 +107,29 @@ export function legacyMission(id, s, c) {
       [
         option('stones', 'Make a hand mill for every farm', 'Ask the smith to shape the stones.',
           'The miller gives you a stone no larger than your hand. “That size. Even the little farms need one.”'),
-        option('pool', 'Open the reserve', 'Set up a shared kitchen on the hill.',
+        option('pool', 'Open the reserve',
+          fromHome(s) && !c.record && !c.deceased.includes('oda') && !s.memorial?.oda ?
+            'Take ' + s.legacy.from + '’s note to the hill kitchen.' : 'Set up a shared kitchen on the hill.',
           'The miller rolls a barrel into the yard. “Find a dry place to cook.”', {
             cost: old === 'commons' || c.built.granary ? {} : { grain: a } }),
       ]);
     if (!d.hands) return d.mill === 'stones'
-      ? scene('hands', 'tam', 'The stone yard', 'Bring stone or iron to the smith.', k.mill + ' Who’ll teach a whole valley to dress its own stones?',
+      ? scene('hands', 'tam', 'The stone yard', 'Ask the smith to make hand mills.', k.mill + ' Who’ll teach a whole valley to dress its own stones?',
         [
-          option('school', 'Train the first crew', 'Lend them your tools.',
+          option('school', 'Train the first crew', 'Help train a crew to teach the farms.',
             'The first set turns out gritty flour. By the third set everyone is asking for bread.', {
               cost: old === 'seed' || c.stats.craft >= 4 || c.built.forge ? {} : { iron: a } }),
           option('yard', 'Hire the stone yard', 'Have the quarry cut them all at once.',
             'Forty stones in a line. Each bears the maker’s mark.', { cost: { stone: b } }),
         ])
-      : scene('hands', 'oda', 'Thirty places', 'Bring supplies for the kitchen on the hill.',
+      : scene('hands', 'oda', 'Thirty places', 'Help the hill kitchen.',
         k.mill + ' There are seats for thirty here. I counted forty coming up the road.',
         [
           option('benches', 'Extend the benches', 'Make room for a single sitting.',
             'Everyone squeezes in. The cooks eat with the guests.', { cost: { wood: a } }),
           option('shifts', 'Feed two sittings', 'Keep the pots hot longer.',
             'The first sitting stacks the bowls for the second.', { cost: { grain: a } }),
+          ...atHill(s, c),
         ]);
     if (!d.price) return scene('price', 'mara', 'A cart with two owners',
       'Negotiate the price of moving the grain.',
@@ -130,7 +144,7 @@ export function legacyMission(id, s, c) {
           'The carter hands you a brass token for the next journey.', { cost: { coin: b + 2 } }),
       ]);
     return scene('breadLaw', 'nell', 'What do we keep?', 'Renew the mill charter.',
-      'We made it through. Now the crews want to do this every year. What stays?',
+      'We’ve found a way to feed the valley. The crews want an agreement for the next harvest. What should it cover?',
       [
         finish('commons', 'Fund a village oven', 'The cooks draw up a rota and put the first dozen loaves aside.'),
         finish('seed', 'Keep grain on the farms', 'The carriers leave a little seed at every stop.', { cost: d.mill === 'stones' ? {} : { grain: a } }),
@@ -147,9 +161,9 @@ export function legacyMission(id, s, c) {
           'The ferryman unrolls a map. The road ends halfway up the hill.'),
       ]);
     if (!d.pass) return scene('pass', d.fleet === 'reed' ? 'ren' : 'oda', 'Too much weight',
-      'Bring ' + material + ' or supplies for a rescue.', k.cargo + ' Take the cargo first and they’ll lose the light. Take the crews and someone has to pay for the load.',
+      'Help rescue the crews.', k.cargo + ' Take the cargo first and they’ll lose the light. Take the crews and someone has to pay for the load.',
       [
-        option('crew', 'Take the crews first', 'Return for the cargo tomorrow.',
+        option('crew', 'Take the crews first', 'Bring the crews to safety. The drivers bear the cost of the cargo.',
           'Everyone gets home. The drivers split the cost of the lost cargo.', { cost: old === 'ferries' || c.built.boat ? {} : { grain: a } }),
         option('cargo', 'Mark a safe route and split the load', 'Save both with spare materials.',
           'By the last trip the light is gone. Lamps along your route bring the crew home.', { cost: { [material]: b } }),
@@ -163,11 +177,11 @@ export function legacyMission(id, s, c) {
       [
         option('crew', 'The crossing crew', 'Let a worker call a halt.',
           'The smith stamps a red line on the gauge and gives each crew a copy.'),
-        option('clerk', 'An independent clerk', 'The fort pays for the gauge.',
+        option('clerk', 'An independent clerk', 'Give a clerk authority to stop an unsafe crossing.',
           'The smith hires the first keeper and puts the weights in the open.', { cost: old === 'spans' ? {} : { coin: b } }),
       ]);
     return scene('riverLaw', 'ivo', 'A year of safe passage', 'Renew the crossing charter.',
-      'One season without a lost crew. Which work should we take on next?',
+      'The crews have a safer way across. Which work should we take on next?',
       [
         finish('ferries', 'Put the fleet on a public route', 'The ferryman draws a timetable on the landing wall.'),
         finish('spans', 'Build a permanent road crew', 'The workers mark the high path in white.', { cost: d.fleet === 'high' ? {} : { stone: a } }),
@@ -183,7 +197,7 @@ export function legacyMission(id, s, c) {
     ]);
   if (d.tenure === 'ask') return tableDeed(s, c, scene);
   if (!d.tenure) return scene('tenure', d.deeds === 'family' ? 'mara' : 'varric', 'The two signatures',
-    'Find a way for both claimants to stay.', k.record + ' Both families are outside with their goods.',
+    'Find a way for both claimants to stay.', k.record + ' Both families are asking for a decision.',
     [
       option('lease', 'Split the lease by season', 'Pay for the first move.',
         'The families swap keys. One keeps the barn until the new roof is on.', {
@@ -196,8 +210,8 @@ export function legacyMission(id, s, c) {
       ...tableOffer(s),
     ]);
   if (hard(c) && !d.appeal) return scene('appeal', 'oda', 'Another knock',
-    'Take grain or wood to the families appealing the decision.',
-    'If you settle one claim, ten more turn up at your door. I can host the hearing. You’ll have to feed them.',
+    'Help the families appeal.',
+    'More families have come to appeal. I can host a hearing if we can feed them or heat the hall.',
     [
       option('food', 'Feed the assembly', 'Put the kitchen to work.',
         'Nine claims go home settled. The last two families agree to talk again in spring.', { cost: { grain: b } }),
@@ -210,7 +224,7 @@ export function legacyMission(id, s, c) {
     [
       finish('assembly', 'Seat a speaker from each family', 'The first hearing takes place outside. Everyone can see the signatures.'),
       finish('compact', 'Set up a fund for disputed land', 'The steward sets aside a share of the tolls for moving costs.'),
-      finish('reign', 'Serve at the people’s pleasure', 'You take the oath. The clerk sets a date for the next vote.', {
+      finish('reign', 'Swear the watch oath before the assembly', 'You take the oath. The clerk sets a date for the next vote.', {
         cost: old === 'reign' || c.built.tower || d.tenure === 'table' ? {} : { coin: b * 2 } }),
     ]);
 }

@@ -7,7 +7,7 @@
 #hud #status {
   bottom:auto;top:var(--top);left:var(--left);
   border-radius:5px;
-  background:linear-gradient(105deg,#091b24e8 5%,#091b24ca);
+  background:linear-gradient(105deg,#091b24e8 5%,#091b24da);
   box-shadow:0 2px 10px #0b111b27;
 }
 #status .who{display:flex}
@@ -40,7 +40,8 @@
 }
 #location b{font-size:1.35rem;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #location span{font-weight:590;letter-spacing:.025em}
-#compass{top:calc(var(--top) + 3.55rem)}
+#location:not(:has(button)){border-radius:4px;background:#0a1c24cd;box-shadow:0 0 0 3px #0a1c24cd}
+#compass{top:calc(var(--top) + 3.55rem);background:linear-gradient(#0a1c24cd 0 22px,transparent 22px);border-radius:4px}
 .roadArrow{
   width:24px;height:24px;fill:#ffdf90;stroke:#102631;stroke-width:1.7;
   stroke-linejoin:round;filter:drop-shadow(0 1px 1px #0a1725a6);
@@ -61,7 +62,7 @@
 .touch #actions{bottom:calc(var(--bottom) + 15px)}
 body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem),var(--above-actions,0px))}
 @media (max-width:1230px), (max-height:620px) {
-  #quick button{width:clamp(46px,5.1vw,56px);min-width:0;min-height:48px;padding:0;font-size:clamp(10.5px,1.25vw,12px)}
+  #quick button{width:clamp(46px,5.1vw,56px);min-width:0;min-height:48px;padding:0;font-size:min(13px,calc(clamp(10.5px,1.25vw,12px) * var(--text)))}
   #quick button svg{width:20px;height:20px}
   #objective{top:calc(var(--top) + 7rem)}
   #instrument{top:calc(var(--top) + 54px)}
@@ -89,10 +90,10 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
   #quick button{width:clamp(46px,7.6vw,56px)}
   #compass,#location{max-width:min(34vw,calc(100vw - var(--left) - var(--right) - 348px))}
   #instrument{top:calc(var(--top) + 100px)}
-  #hud #status{max-width:clamp(140px,26.3vw,176px)}
+  #hud #status{max-width:clamp(164px,26.3vw,176px);padding-inline:.42rem}
   #actions .tips{display:none}
 }
-@media(max-width:610px) and (min-height:491px),(max-width:480px){
+@media(max-width:610px) and (orientation:portrait){
   #hud{--bar:calc(var(--top) + 62px)}
   #quick{
     display:flex;left:var(--left);right:var(--right);padding:0;gap:0;
@@ -100,12 +101,12 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
   }
   #quick button{
     flex:1;min-width:0;min-height:50px;background:none;box-shadow:none;
-    gap:4px;padding:0 1px;font-size:clamp(10.5px,2.89vw,13px);letter-spacing:0;
+    gap:4px;padding:0 1px;font-size:calc(clamp(10.5px,2.89vw,13px) * var(--text));letter-spacing:0;
     border-color:transparent;border-radius:4px
   }
   #quick button:is(:hover,:active){background:#58493172}
   #quick button b{top:-3px;min-width:19px;height:17px;font-size:10.5px;padding:0 2px}
-  #hud #status{width:calc(47vw - var(--left));max-width:232px;top:var(--bar);height:85px;padding:.25rem .42rem .38rem}
+  #hud #status{width:calc(49vw - var(--left));max-width:232px;top:var(--bar);height:85px;padding:.25rem .42rem .38rem}
   #status .who{margin-bottom:4px;line-height:1.25;gap:3px}
   #status .who b{font-size:1rem}
   #status .who span{font-size:.8rem}
@@ -128,13 +129,13 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
   body.touch:not(.reading,.opening) #alert{bottom:calc(var(--bottom) + 14rem)}
   #touchButtons .smallKeys{gap:7px}
 }
-@media(max-height:689px) and (max-width:610px) and (min-height:491px){
+@media(max-height:689px) and (max-width:610px) and (orientation:portrait){
   #objective small{display:none}
   #objective em{font-size:.82rem}
   #actions,.touch #actions{bottom:calc(var(--bottom) + 122px)}
 }
-@media(max-height:490px) and (orientation:landscape){
-  #hud #status{padding:.26rem .52rem}
+@media(max-height:490px) and (orientation:landscape),(max-width:610px) and (orientation:landscape){
+  #hud #status{padding:.26rem .42rem}
   #hud #objective{top:calc(var(--top) + 4.8rem);width:min(36vw,284px)}
   #hud #objective small,#hud #status .needs{display:none}
   #hud #objective b{font-size:1rem}
@@ -170,6 +171,9 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
   padding:.44rem .6rem;overflow-wrap:anywhere;
 }
 .promptRow .working{grid-area:1/1/2/4;justify-self:center;min-width:min(13rem,100%)}
+.working.passageLane{line-height:1.2;padding-top:5px;font-variant-numeric:tabular-nums}
+.passageLane svg{position:absolute;inset:auto 5% 2px;width:90%;height:41%}
+.reduce .passageLane g{display:none}
 .promptRow .prompt>span{min-width:0}
 .promptRow .prompt .itemLabel{white-space:nowrap}
 .promptRow:has(.cycle) .prompt{border-color:var(--brass)}
@@ -206,7 +210,7 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
 #touchButtons,#touchButtons .smallKeys,#touchButtons .combatKeys{gap:5px}
 #touchButtons button{
   flex-direction:column;min-width:46px;min-height:46px;border-radius:13px;
-  gap:2px;line-height:1;font-size:11px;letter-spacing:0;background:#0a1c24df;
+  gap:2px;line-height:1;font-size:calc(11px * var(--text));letter-spacing:0;background:#0a1c24df;
 }
 #touchButtons .combatKeys button{min-width:49px;min-height:49px}
 #touchButtons button:active{background:#67482b}
@@ -217,16 +221,16 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
 @media(max-width:1000px),(max-height:620px){
   #status .needs svg{display:none}
   #hud #status .needs{display:flex}
-  #hud #objective{top:calc(var(--top) + 105px)}
+  #hud #objective{top:calc(var(--top) + max(105px,6.8rem))}
   #hud #status .needs{gap:7px}
-  #hud #status .needs .meter{gap:2px;font-size:11px}
+  #hud #status .needs .meter{gap:2px;font-size:calc(11px * var(--text))}
   #hud #status .needs .meter span{font-size:inherit}
 }
 @media(max-width:773px){
   #touchButtons,#touchButtons .smallKeys,#touchButtons .combatKeys{gap:4px}
   #touchButtons button{min-width:44px;min-height:44px}
 }
-@media(max-width:610px) and (min-height:491px),(max-width:480px){
+@media(max-width:610px) and (orientation:portrait){
   #hud #status{min-width:138px;height:88px}
   #hud #objective{top:calc(var(--bar) + 94px)}
   .touch #hud #actions{bottom:calc(var(--bottom) + 168px);gap:5px}
@@ -235,19 +239,24 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
   #popup{padding:.26rem .58rem;font-size:.86rem}
 }
 @media(max-width:355px){
+  #hud #status{padding-inline:.23rem}
   #touchButtons,#touchButtons .smallKeys,#touchButtons .combatKeys{gap:2px}
   #hud #status .needs{gap:5px}
-  #hud #status .needs .meter{font-size:10.5px}
+  #hud #status .needs .meter{font-size:calc(10.5px * var(--text))}
+}
+@media(max-width:355px),(max-width:530px) and (orientation:landscape){
   .touch #stick{left:calc(var(--left) + 51px);width:96px;height:96px}
   .touch #stick i{top:28px;left:28px}
 }
-@media(max-height:490px) and (orientation:landscape){
+@media(max-height:490px) and (orientation:landscape),(max-width:610px) and (orientation:landscape){
   #hud #objective{top:calc(var(--top) + 86px)}
   #hud #status .meter{height:15px}
   #hud #status .needs .meter{height:17px}
   #hud #status .who{line-height:1.2}
   .touch .promptRow .prompt{padding:.4rem .5rem}
   #popup{padding:.26rem .5rem;font-size:.85rem}
+}
+@media(max-height:490px) and (orientation:landscape),(max-width:773px) and (min-width:611px),(max-width:610px) and (orientation:landscape){
   /* Reserve space for the stick on the left and four controls on the right. */
   .touch #hud #actions{max-width:calc(100vw - 342px - var(--left) - var(--right));left:calc(50% - 37px + (var(--left) - var(--right))/2);gap:3px}
   body:not(.touch) #hud #actions{max-width:76vw}
@@ -264,7 +273,50 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
   body:not(.reading,.opening) #alert.battle{top:calc(var(--top) + 238px);bottom:auto;padding:.44rem .7rem;font-size:.87rem}
 }
 
+/* On short phones the goal and the action row once met over the rider.
+   Keep the goal short enough to leave a clear strip of ground. */
+@media (orientation:portrait) and (max-height:620px),(orientation:portrait) and (max-width:355px){
+  #hud:not(:has(#instrument>*)) #objective{width:min(92vw,19rem)}
+}
+@media (orientation:portrait) and (max-height:620px){
+  #hud #objective button{min-width:0;max-width:100%;padding:.36rem .52rem;gap:.38rem}
+  #hud #objective small{display:none}
+  #hud #objective b{font-size:1rem}
+  #hud #objective em{line-height:1.15;text-wrap:wrap;margin-top:.1rem}
+  body.touch:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 182px),var(--above-actions,0px))}
+}
+/* On a short phone three lines of speech can cover the whole traveller.
+   Borrow the status row for the line, leaving the task and stick in view. */
+@media (orientation:portrait) and (max-width:610px) and (max-height:690px){
+  body.touch:not(.reading,.opening) #alert.lesson{
+    top:calc(var(--top) + 62px);bottom:auto;left:var(--left);transform:none;
+    width:calc(100vw - var(--left) - var(--right));max-width:none;
+    padding:.35rem .55rem;line-height:1.25;text-wrap:balance;background:#091923;
+  }
+}
+@media (orientation:portrait) and (max-height:560px){
+  #objective em:has(+.roadHint){display:none}
+  #hud #objective button{min-height:44px}
+  /* Use the gap above the stick. The centre holds the player and the prompt. */
+  body.touch:not(.reading,.opening) #alert{
+    left:var(--left);transform:none;bottom:calc(var(--bottom) + 111px);
+    max-width:calc(100vw - var(--left) - var(--right) - 148px);
+    padding:.1rem .34rem;line-height:1.1;text-wrap:balance;
+  }
+}
+@media(orientation:landscape) and (max-height:490px){
+  body:not(.reading,.opening) #alert:not(.sighting){
+    bottom:max(calc(var(--bottom) + 52px),var(--above-actions,0px));
+    padding:.38rem .55rem;text-wrap:balance;
+  }
+  body.touch:not(.reading,.opening) #alert:not(.sighting){
+    left:calc(50% - 37px + (var(--left) - var(--right))/2);
+    max-width:calc(100vw - 318px - var(--left) - var(--right));
+    font-size:.87rem;
+  }
+}
 #objective{z-index:1}
+#objective button>*{pointer-events:none}
 #objective.yieldGoal:not(:focus-within){visibility:hidden}
 #objective .roadHint{color:#fff1c6;display:block;font-weight:650}
 #location [data-do=flow]{
@@ -278,6 +330,8 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
 }
 @media(max-width:530px) and (orientation:landscape){
   #location [data-do=flow] span svg{display:none}
+  #hud #objective{width:42vw}
+  .touch #hud #actions{max-width:calc(100vw - 280px - var(--left) - var(--right));left:calc(50% - 26px + (var(--left) - var(--right))/2)}
 }
 /* Keep the crosshairs clear while looking through the beacon. */
 @media(max-height:620px) and (orientation:landscape){
@@ -285,3 +339,11 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
     top:65%;bottom:auto;max-width:min(44vw,30rem);padding:.44rem .7rem;text-wrap:balance;
   }
 }
+
+/* A selected keyboard pace is visible even after the player stops moving. */
+#runMode:empty{display:none}
+#runMode{
+  background:#0b1a23eb;border-left:2px solid var(--brass);padding:.3rem .55rem;
+  color:var(--ivory);font-size:.85rem;line-height:1.35;text-align:center;max-width:100%
+}
+#ride>#runMode{position:absolute;right:var(--right);top:calc(var(--top) + 62px);max-width:45vw;pointer-events:none}

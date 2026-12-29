@@ -7,7 +7,10 @@ import { stops } from '../experiments/exile/frontier/road-stops.js';
 import { roadTalk } from '../experiments/exile/frontier/road-talk.js';
 import { clearPath } from '../experiments/exile/frontier/combat.js';
 import { interactions } from '../experiments/exile/frontier/life.js';
-import { quote } from '../experiments/exile/frontier/economy.js';
+import { openValley, forSeat, snapshot, reopen } from '../experiments/exile/hf/host.js';
+import { bearing, distance, siteAt } from '../experiments/exile/frontier/valley.js';
+import { itinerary } from '../experiments/exile/frontier/roadbook.js';
+import { quote, lotQuote } from '../experiments/exile/frontier/economy.js';
 import { GOODS } from '../experiments/exile/frontier/progress.js';
 import { project } from '../experiments/exile/frontier/protocol.js';
 
@@ -171,4 +174,70 @@ test('the same gatherer reports success or a lost race only after the patch is s
     assert.match(cargo(), rival ? /Someone got to the yarrow/ : /2 bundles of yarrow/);
     assert.doesNotMatch(cargo(), /Buy 1/);
   }
+});
+
+test('a booked workshop sets its own price. Another traveller can change the eventual resale bid', () => {
+  const w = openValley({seed:1,difficulty:'hearth',lived:true});
+  const p = addPlayer(w,'p1'), q = addPlayer(w,'p2');
+  const send = (world,id,order) => {
+    const res = command(world,id,order);
+    assert.ok(res.ok,res.message);
+  };
+  function move(world,rider,target) {
+    const yaw = bearing(rider,target);
+    tick(world,{[rider.id]:{yaw,x:Math.sin(yaw),z:-Math.cos(yaw),run:true}});
+  }
+  function ferry(world,rider) {
+    const until = world.tick + 900;
+    while (siteAt(rider)!=='crossing' && world.tick<until) {
+      move(world,rider,itinerary(world,rider,'crossing').step);
+    }
+    assert.equal(siteAt(rider),'crossing');
+  }
+  send(w,q.id,{kind:'mount'});
+  ferry(w,q);
+  advance(w,521);
+  const shop = world => world.carriers.find(c=>c.trade==='joiner');
+  const at = () => carrierSpot(w,shop(w));
+  while (distance(p,at())>5 && w.tick<620) move(w,p,at());
+  const ask = world => {
+    const v = forSeat(world,'p1'), panel = {trade:'joiner',topic:'goods'};
+    const page = roadTalk({w:v,p:v.players.p1,panel,room:true});
+    const button = page.match(/data-do="act" data-value="([^"]+)"/);
+    assert.ok(button);
+    return JSON.parse(button[1].replaceAll('&quot;','"'));
+  };
+  assert.deepEqual(p.visited,['camp']);
+  const offered = ask(w), other = reopen(snapshot(w));
+  send(other,q.id,lotQuote(other,other.players.p2,'crossing','wood','sell',4));
+  assert.deepEqual(ask(other),offered);
+  assert.deepEqual([shop(w).cost,offered.price],[4,5]);
+  assert.equal(command(w,q.id,offered).ok,false,'the other buyer is too far away');
+  for (const [world,bid] of [[w,6],[other,5]]) {
+    const buyer = world.players.p1, seller = shop(world), start = seller.coin;
+    send(world,buyer.id,offered);
+    assert.equal(seller.coin,start+5);
+    assert.equal(buyer.bag.coin,10);
+    assert.equal(command(world,buyer.id,offered).ok,false);
+    ferry(world,buyer);
+    const lot = lotQuote(world,buyer,'crossing','wood','sell',1);
+    assert.equal(lot.price,bid);
+    send(world,buyer.id,lot);
+    assert.equal(buyer.bag.coin,10+bid);
+    assert.equal(buyer.bag.wood,4);
+    assert.equal(reopen(snapshot(world)).players.p1.bag.coin,10+bid);
+  }
+});
+
+test('a fresh field load goes to the stall first. A later seller prices gathered goods above zero', () => {
+  const { w, c, p } = marsh(false);
+  advance(w,c.trip.forage.finish);
+  assert.equal(c.count,2);
+  assert.equal(c.cost,0);
+  // Exercise the two projections without supplying any remote boards.
+  const seen = {...project(w,p.id),lived:1,market:{}};
+  assert.equal(schedule(seen,c,p).price,0);
+  const { trip } = passing().c;
+  const later = {...c,trip};
+  assert.equal(schedule(seen,later,p).price,7);
 });

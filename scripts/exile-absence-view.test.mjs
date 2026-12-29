@@ -4,6 +4,7 @@ import { createWorld, addPlayer, command } from '../experiments/exile/frontier/s
 import { conversation } from '../experiments/exile/frontier/story/treaty.js';
 import { context } from '../experiments/exile/frontier/life.js';
 import { currentGoal, dashboard, missionPin } from '../experiments/exile/frontier/wayfinding.js';
+import { renderPanel } from '../experiments/exile/frontier/panels.js';
 import { fieldGuide } from '../experiments/exile/frontier/front.js';
 import { wayfarer } from '../experiments/exile/frontier/wayfarers.js';
 import { residentSpot } from '../experiments/exile/frontier/economy.js';
@@ -159,6 +160,20 @@ test('a lost worker makes no supply promise. Historical recalls keep their actua
   assert.match(lost.text,/1 wool.*pack.*No payment/);
 });
 
+test('the watch oath at the keep shows the actual vote and appointment stakes',()=>{
+  const {w,p}=start();
+  p.story.endings.crown='reign';
+  const note=()=>placeNote(w,p,PLACES.keep);
+  assert.match(note(),/support 2\/4.*appoint an adviser/);
+  for(const [support,post,reading] of [[4,'',/Choose an adviser at home/],
+    [4,'guard',/Your adviser serves/],[1,'guard',/Your adviser serves/],[0,'',/Win all four votes/]]){
+    p.story.council={support,post};
+    assert(note().includes('support '+support+'/4'));
+    assert.match(note(),reading);
+    assert.doesNotMatch(note(),/recall/);
+  }
+});
+
 test('the keep names the current authority after the king returns the seal',()=>{
   const {w,p}=start();
   for(const crown of ['compact','reign','assembly']){
@@ -171,4 +186,26 @@ test('the keep names the current authority after the king returns the seal',()=>
   p.story.generation++;
   p.story.endings={};
   assert.doesNotMatch(placeNote(w,p,PLACES.keep),/brother/);
+});
+
+test('a closed workshop cannot teach a pattern or take back one already learned',t=>{
+  const {w,p}=start();
+  const original=globalThis.document;
+  const host={dataset:{},querySelectorAll:()=>[],querySelector:key=>key==='.scroll'?{scrollTop:0}:null};
+  globalThis.document={getElementById:()=>host};
+  t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
+  function cloak(){
+    renderPanel({w,p,panel:{page:'craft',category:'master'}});
+    return host.innerHTML.split('One-arm storm cloak')[1].split('</article>')[0];
+  }
+  assert.match(cloak(),/Find teacher.*Walk with the tailor/);
+  w.unavailable=['carrier-tailor'];
+  assert.match(cloak(),/Find teacher/);
+  delete w.unavailable;
+  w.deceased=['carrier-tailor'];
+  assert.match(cloak(),/Workshop closed/);
+  assert.doesNotMatch(cloak(),/Find teacher|Walk with|data-do="makeHere"/);
+  p.patterns.tailor={name:wayfarer(w.seed,'tailor').name,day:1,site:'hill',meters:50};
+  assert.doesNotMatch(cloak(),/Workshop closed|Find teacher|Walk with/);
+  assert.match(cloak(),/Make & equip/);
 });

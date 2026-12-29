@@ -9,6 +9,8 @@ const mark='Alder synthetic market study 1\n';
 const digest=text=>createHash('sha256').update(text).digest('hex');
 const settings=['seed','seats','difficulty','mode','opening','weatherFronts'];
 const same=(a,b)=>{
+  assert.equal(a.project,b.project,'Different first morning for a continued world');
+  assert.equal(!!a.lived,!!b.lived,'Different traveller rules for a continued world');
   for(const k of settings)assert.equal(a[k],b[k],'Different '+k+' for a continued world');
 };
 
@@ -76,7 +78,7 @@ function side([file,...logs]){
   assert(saved.post&&saved.extra?.civilians,'Missing actors');
   const {package:hf,build}=saved.post.copy.engine;
   assert(hf&&hf===rows[0].hf&&build.slice(0,12)===rows[0].build,'Wrong engine identity');
-  for(const row of [saved.post,saved.extra.civilians,saved.extra.road,saved.extra.raid]){
+  for(const row of [saved.post,saved.extra.civilians,saved.extra.road,saved.extra.raid,...Object.values(saved.travellers??{})]){
     if(row)assert(row.h&&typeof row.copy?.body==='string'&&row.copy.engine.build===build&&
       row.copy.engine.package===hf,'Incomplete or mixed actor copies');
   }
@@ -102,6 +104,10 @@ export function compareControls(before,after){
     const [x,y]=[a,b].map(({saved})=>key==='post'?saved.post:saved.extra[key]);
     if(!x&&!y)continue;
     end[key]={host:!!x&&!!y&&equal(x.h,y.h),body:!!x&&!!y&&x.copy.body===y.copy.body};
+  }
+  for(const id of new Set([a,b].flatMap(({saved})=>Object.keys(saved.travellers??{})))){
+    const [x,y]=[a,b].map(({saved})=>saved.travellers?.[id]);
+    end[id]={host:!!x&&!!y&&equal(x.h,y.h),body:!!x&&!!y&&x.copy.body===y.copy.body};
   }
   const match=!Object.keys(firstDifference).length&&Object.values(end).every(q=>q.host&&q.body);
   return {days,ticksPerDay,match,before:a.report,after:b.report,firstDifference,end};

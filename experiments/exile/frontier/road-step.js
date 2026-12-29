@@ -34,7 +34,7 @@ function ahead(points,length){
   return points.at(-1);
 }
 
-function clear(w,a,b,r,swim){
+export function clear(w,a,b,r,swim){
   const n=Math.ceil(distance(a,b)/.24);
   if(!n)return true;
   const checkWater=!swim&&nearRiver(a,b);

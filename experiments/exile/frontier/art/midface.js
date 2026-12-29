@@ -37,23 +37,25 @@ export function carve({rows,index}){
 
 // Counter-clockwise around each naris. The inner edge turns backwards
 // and up into the nose. The first and last section share the septum.
+// Each sample gives x, y, depth and local shade. The outer edge
+// recedes at the alar groove. A broad crest bridges the two lobes.
 const root=[
-  [0,13.1,121.3,.896],[3,13.2,121.7,.979],[6,13.1,122.4,1],[10.3,13.6,121.5,.985],[14.9,14.2,119.6,.973],
-  [19.2,15.7,117.9,.997],[22.9,19,117.08,.965],[25.1,23.2,117.11,.95],[24.17,28.4,117.85,.953],
-  [21.4,32,119.25,.964],[17.1,35.6,122.91,.981],[10.4,38.71,129.11,1.013],[5,39.8,133.9,1.018],
-  [0,40.4,135.7,1.032],[0,34,138.55,1.102],[0,28.8,139.54,1.108],[0,23.5,137.1,.997],[0,17.8,128.5,.884]
+  [0,14.2,122.7,.734],[3,14,122.6,.764],[6,13.8,122.38,.78],[10.3,13.6,121.35,.769],[14.9,14.2,119.85,.833],
+  [19.2,15.7,117.13,.721],[22.9,19,116.51,.607],[25.1,23.2,116.45,.691],[24.17,28.4,117.21,.693],[21.4,32,118.94,.725],
+  [17.1,35.6,122.9,.859],[11.4,38.71,129.44,.881],[7.21,39.8,134.54,1.072],[0,40.4,135.7,1.139],[0,34,138.55,1.201],
+  [0,28.8,139.43,1.099],[0,23.2,137.1,.953],[0,17.35,130.66,.735]
 ];
 const ala=[
-  [2.42,16.7,126.6,.875],[4.87,16.7,125.4,.931],[8.2,16.4,124.47,.951],[11.87,16.6,124.23,.976],[15.2,16.87,123.92,.993],
-  [18.6,17.9,123.27,1.005],[21.76,20.38,123.23,1.008],[22.36,23.91,123.79,1.026],[21.42,27.55,124.76,1.027],
-  [19.4,29.17,126.61,1.024],[16,30.22,128.57,1.009],[12.7,31.49,131.07,1.014],[10.5,33.72,134.81,1.059],
-  [7.37,34.32,136.8,1.071],[4,32.07,138.81,1.097],[3.37,28.6,139.27,1.104],[3.3,24,136.66,1.014],[2.63,19.73,131.1,.902]
+  [2.42,17.33,127.39,.883],[4.87,16.54,125.62,.892],[8.2,16.4,124.81,.904],[11.87,16.6,125.23,.957],[15.2,16.87,125.47,1.037],
+  [18.6,17.9,124.82,1.061],[21.76,20.38,124.57,1.125],[22.36,23.91,125.02,1.201],[21.42,27.55,126.12,1.229],[19.4,29.17,127.59,1.171],
+  [16,30.22,129.31,1.055],[12.72,31.49,131.54,1.009],[11.29,33.72,135.13,1.118],[9.37,34.32,137.33,1.305],[6.09,32.07,138.91,1.405],
+  [5.25,28.6,139.21,1.307],[4.11,24.2,137.03,1.156],[3.42,19.36,131.8,.963]
 ];
 const lobe=[
-  [3.29,18.5,129.94,.757],[5.09,18.24,127.94,.791],[7.78,18.1,126.91,.776],[11.09,18,126.94,.788],[14.03,18.29,127.33,.851],
-  [16.92,19.19,127.71,.976],[19.05,21.07,128.47,1.037],[19.58,23.74,129.48,1.094],[18.71,25.86,130.42,1.105],
-  [17.06,27.39,131.04,1.067],[14.37,27.97,131.48,1.014],[11.77,27.65,133.14,1.008],[9.28,27.81,135.77,1.064],
-  [7.29,27.92,137.58,1.091],[5.83,26.69,137.86,1.088],[4.59,24.57,136.65,1.013],[3.81,22.95,134.76,.923],[3.46,20.42,132.42,.839]
+  [3.29,18.5,129.94,.782],[5.09,18.24,127.95,.81],[7.78,18.1,126.99,.791],[11.09,18,127.2,.81],[14.03,18.29,128.06,.948],
+  [16.92,19.19,128.5,1.131],[19.05,21.07,129.26,1.294],[19.58,23.74,130.27,1.417],[18.71,25.86,131.21,1.431],[17.06,27.39,131.8,1.362],
+  [14.37,27.97,132.12,1.237],[11.89,27.65,133.49,1.197],[10.06,27.81,135.9,1.257],[8.45,27.92,137.64,1.319],[6.76,26.69,137.88,1.307],
+  [4.97,24.57,136.65,1.213],[4.32,22.8,134.41,1.121],[3.69,20.37,132.55,.945]
 ];
 // A pear shape seen from below, with its narrow end toward the septum.
 const rim=[
@@ -67,15 +69,20 @@ const cavity=rim.filter((_,i)=>i%3===0).map(([x,y,z])=>[lerp(x,10,.461),lerp(y,2
 
 export function midface(g,p,j,first,data,skin,lip,bias,age){
   const {arc}=data;
-  const f=p.likeness;
-  const width=Math.min(31.6,(p.female?8.37:9.98)+p.lipWidth*586),side=1.37*f.slant+1.14*bias;
-  const height=p.lipHeight*(p.female?1.024:.893)*(1-.175*age);
+  const f=p.likeness,shape=f.lips;
+  const curve=shape?.curve??.29+.482*f.cupid;
+  // Keep the jaw and lip-width controls independent. A broad jaw
+  // otherwise stretches the already wider mouth a second time.
+  const width=((p.female?13.41:13.97)+p.lipWidth*392+(shape?.span??0))/(1+.51*((p.profile?.jaw??1)-1));
+  const side=.861*f.slant+.686*bias;
+  const height=1+.619*(p.lipHeight-.977)-.047*age;
   const tilt=f.turn*.76-.79*age-.055;
   const lean=(p.nose-1)*48+(p.female?-.44:.18);
-  const rose=mix(skin,lip,p.female?.884:.634),septum=mix(lip,0x2f131e,.88);
-  const gum=mix(0x331623,lip,.039),scarlet=mix(lip,0x631d2b,.261);
-  const bright=tint(rose,1.108),upper=mix(rose,scarlet,.352);
-  const beryl=mix(skin,lip,.29),cheek=mix(skin,lip,.081);
+  const rose=mix(skin,lip,(p.female?.892:.847)-.097*age),septum=mix(lip,0x682530,.85);
+  const gum=mix(0x652839,rose,.058),scarlet=mix(rose,0x521b25,.336);
+  const lining=mix(0x802e39,rose,.134);
+  const bright=tint(rose,1.138),upper=mix(rose,scarlet,.578);
+  const beryl=mix(skin,lip,.409),cheek=mix(skin,lip,.081);
   // Carry the maxillary arch forward. The centre of the upper lip
   // sits about 10 mm behind the pronasale in a neutral head.
   const ease=x=>sat(x)**2*(3-2*sat(x));
@@ -116,17 +123,20 @@ export function midface(g,p,j,first,data,skin,lip,bias,age){
       const length=sat((z-117)/22);
       const lift=tilt*(.28+.72*length)*sat((46-y)/15)+.51*length;
       const bridge=sat((y-29)/12)*sat((17-x)/13);
-      const wing=sat((x-4)/10)*sat((36-y)/7);
-      const taper=1-.143*ease((z-114)/11);
-      const X=x*(.146+.866*p.noseWidth)*taper+.73*wing*f.wing;
+      const wing=ease((x-4)/11)*ease((36-y)/9);
+      const taper=1-.126*ease((z-114)/11);
+      const nostril=i===3?.86:1;
+      const X=(10+(x-10)*nostril)*(.146+.866*p.noseWidth)*taper+.73*wing*f.wing;
       const Z=z+lean*length+.72*f.ridge*bridge+.37*f.wing*wing
         -2.31*wing*length-2.98*ease((y-28)/16);
-      const rootLift=i===0&&x>20?1.18:0;
-      const inner=i===3?sat((22.45-y)/3.3):0;
+      const inner=i===3?ease((22.45-y)/3.3):0;
       const ink=i===5?gum:i===4?septum:mix(mix(cheek,lip,.146*length+.169*wing),septum,.48*inner);
-      const axis=i>=3?.101*(10.02-x):0;
-      const shade=i>3?.647:i===3?.98-.326*inner:i===2?1.023:i===1?1.012:1;
-      return point(X,y+lift+axis,Z+rootLift,ink,d*shade,j.head,i>2?0:5);
+      const axis=i>=3?.037*(10.02-x)-.15*(y-20.5):0;
+      const shade=i===5?.491:i===4?.655:i===3?.796-.437*inner:1;
+      // Couple the alar base to the adjacent cheek. Leave the tip,
+      // bridge and septum on the skull throughout speech.
+      const flare=wing*ease((28-y)/9);
+      return point(X,y+lift+axis,Z,ink,d*shade,weight(j.head,j.smile,.073*flare),i===3?1:i>3?0:5);
     };
     const rings=[root,ala,lobe,rim,recess,cavity].map((loop,i)=>loop.map(t=>nose(t,i)));
     for(let i=1;i<rings.length;i++)row(rings[i-1],rings[i],true);
@@ -143,52 +153,81 @@ export function midface(g,p,j,first,data,skin,lip,bias,age){
       for(const u of sections){
         if(top&&u===1)break;
         const wide=u*u,x=width*u;
-        const rise=(1-wide)**.756;
-        const peak=Math.exp(-((u-.249)**2)/.028);
-        const dip=Math.exp(-wide/.043);
-        const smile=p.smile*468+1.13-.954*age;
-        const hollow=Math.exp(-((u-.64)**2)/.085);
-        const curl=rise*(.623*peak-.421*dip-1.09*hollow);
-        const y=-6.39+curl+(smile+.862)*wide-1.53*u**9;
-        const h=rise*height;
-        const topLip=h*(6.01+1.83*peak*f.cupid-.31*dip-1.02*wide);
-        const bottom=h*(8.66+.39*f.mouth-3.35*wide);
-        const z=119.66-(9.55+.248*(width-29))*wide*(.864+.136*wide);
-        const root=top?(j.lip??j.head):(j.lower??j.jaw);
-        const sidewall=sat((u-.598)/.411);
-        const seal=mix(scarlet,gum,.689-.117*hollow);
+        const rise=(1-wide)**.89;
+        const peak=Math.exp(-((u-.211-.032*curve)**2)/(.06-.022*curve));
+        const dip=Math.exp(-wide/(.057-.016*curve));
+        const hollow=Math.exp(-((u-.618)**2)/.053);
+        const curl=rise*(.536*peak-.777*dip-1.101*hollow)*curve;
+        const corner=shape?.corner??.268*f.turn;
+        const y=-6.14+curl+(p.smile*246+.258-1.146*age+corner)*wide-.683*u**7;
+        // The two lower tubercles carry the highlight. Preserve fullness
+        // lateral to them as the lips narrow in a rounded vowel.
+        const lobes=Math.exp(-((u-.277)**2)/.066);
+        const h=rise*height*(1+.139*hollow);
+        const topLip=h*(shape?.upper??1)*(8.14+1.64*peak*f.cupid-.322*dip+.55*hollow-1.641*wide);
+        const bottom=h*(shape?.lower??1)*(11.78+.623*f.mouth-3.04*wide+.526*peak-.364*dip);
+        const z=119.16-(5.02+.131*(width-27))*wide*(.813+.187*wide);
+        const root=top?j.lip:j.lower;
+        const sidewall=ease((u-.708)/.292);
+        const arc=sat((u-.764)/.236),roll=4*arc*(1-arc);
+        const seal=mix(scarlet,0x3f1722,.704+.118*sidewall);
+        // Leave the centre free, then roll the two wet margins inwards.
+        // Ease the upper peaks down and the lower centre up.
+        const rollIn=ease((u-.076)/.54)**2;
+        const closure=top?lerp(rollIn,ease(u/.266),.128):rollIn+.079*dip;
         const at=(pad,k,d,ink,shade,sheen=3,pull=1)=>{
-          const smileWeight=wide*(.852+.148*wide);
+          // The lip centres stay broad. The corners move with both
+          // margins and taper into the cheeks without a separate slit.
+          const smile=lerp(wide,1-(1-wide)**.554,.769);
+          const corner=lerp(smile,1,ease((u-.845)/.185));
           const anchor=top?j.head:j.jaw;
-          const muscle=pull<1&&u<.55?weight(anchor,root,pull*.83):weight(root,j.smile,smileWeight*pull);
-          const tint=sidewall?mix(ink,cheek,.73*sidewall):ink;
-          const retreat=sidewall*sidewall*sat((pad+1.34)/1.241);
-          const outline=top?0:curl*sat(-k*.23);
-          return point(x+u*pad,y+k-outline-.196*pad*sidewall,z+d*rise-pad*u*.487-.36*retreat,
-            tint,lerp(shade,.799,Math.max(0,.67*sidewall-.147*retreat))*(1-.087*wide-.091*retreat),muscle,Math.round(sheen*(1-retreat)),side*wide);
+          const muscle=weight(root,j.smile,corner);
+          const blend=sheen?.87:pad> -1.6?.61:.136;
+          const pigment=sidewall?mix(ink,cheek,blend*sidewall):ink;
+          const rim=sidewall*sat((pad+1.29)/5.7);
+          const outline=top?0:curl*sat(-k*.197);
+          const bend=roll*(top?.63:-.612)*Math.max(0,pad+.37);
+          const depth=pad< -3?1-wide*wide:rise;
+          const crease=sidewall*ease(1-Math.abs(pad-.78)/3.7);
+          const Z=z+d*depth-pad*u*.472-rim*(1.85+.42*wide)-.132*crease;
+          const coat=sheen*(1-sidewall*sat((1.92-pad)/2.43));
+          const tone=lerp(shade,sheen?.956:pad> -1.6?.52:.27,.878*sidewall)*(1-.104*wide-.056*rim-.143*crease);
+          const index=point(x+u*pad-.796*rim,y+k+bend-outline+.014*pad*sidewall,Z,
+            pigment,tone,muscle,sheen?Math.max(1,Math.round(coat)):0,side*wide);
+          // Carry lateral compression through the seam and the lining.
+          // Outer loops soften into the skull above and the jaw below.
+          const wing=top?j.lipWing:j.lowerWing;
+          const close=pull===1&&pad>-3?closure*(.112+.888*ease((1.22-pad)/2.34)):0;
+          if(pull<1||close>0)for(let i=index;i<=other(index);i++){
+            const fixed=Math.round(g.weights[4*i]*(1-pull+close));
+            g.weights[4*i]-=fixed;
+            g.weights[4*i+2]=fixed;
+            g.bones[4*i+2]=close>0?wing:anchor;
+          }
+          return index;
         };
         const a=top?[
-          at(4.41,topLip+4.35*rise,.344+.82*peak,cheek,.976,5,.42),
-          at(2.62,topLip+1.82*rise,1.82+1.08*peak,beryl,1.014,5,.69),
-          at(1.51,topLip+.42*rise,3.24+.61*peak,beryl,1.073,5),
-          at(.47,topLip*.918,3.95,rose,.967,6),
-          at(-.14,topLip*.667,4.13,upper,.891,6),
-          at(-.49,topLip*.371,3.47,upper,.76,6),
-          at(-.81,.721*rise,2.57,scarlet,.612),
-          at(-1.093,.078*rise,.917,seal,.544,0),
-          at(-1.98,.771*rise,-3.61,gum,.432,0),
-          at(-4.24,2.97*rise,-15.4,gum,.362,0)
+          at(4.41,topLip+3.42*rise,.612+1.61*peak-.679*dip,cheek,.882,5,.243),
+          at(2.62,topLip+1.97*rise,2.07+1.48*peak-.411*dip,cheek,1.01,5,.569),
+          at(1.51,topLip+.46*rise,3.21+.991*peak+.271*hollow,beryl,1.17,6),
+          at(.47,topLip*.831,4.288+.413*peak+.874*hollow,rose,1.205-.331*wide,7),
+          at(-.14,topLip*.596,4.44+.583*dip+.81*hollow,upper,.914-.21*wide,5),
+          at(-.49,topLip*.346,4.16+.989*dip+.628*hollow,upper,.661-.096*wide,5),
+          at(-.81,.708*rise,3.62+.832*dip+.267*hollow,seal,.429),
+          at(-1.093,.051*rise,2.53+.311*dip,seal,.504,0),
+          at(-1.98,1.41*rise,-3.81,lining,.456,0),
+          at(-4.24,6.31*rise,-42.7,gum,.304,0)
         ]:[
-          at(4.41,-bottom-6.28*rise,-4.08,cheek,.88,5,.42),
-          at(2.62,-bottom-2.49*rise,-3.18,cheek,.858,5,.69),
-          at(1.51,-bottom-.28*rise,-.41,beryl,.888,6),
-          at(.47,-bottom*.788,1.65,rose,1.011,9),
-          at(-.14,-bottom*.531,2.33,bright,1.063,14),
-          at(-.49,-bottom*.323,2.21,rose,1.026,11),
-          at(-.81,-.721*rise,1.43,rose,.808,7),
-          at(-1.093,-.071*rise,.342,seal,.573,0),
-          at(-1.98,-1.141*rise,-3.12,gum,.612,0),
-          at(-4.24,-3.91*rise,-15.4,gum,.382,0)
+          at(4.41,-bottom-4.94*rise,-3.47,cheek,.843,5,.196),
+          at(2.62,-bottom-2.14*rise,-2.67,cheek,.798,5,.553),
+          at(1.51,-bottom-.21*rise,.048,beryl,.893,6),
+          at(.47,-bottom*.833,2.14+.56*lobes-.317*dip,rose,.926-.109*wide,7),
+          at(-.14,-bottom*.612,3.27+1.06*lobes-.29*dip,bright,1.16+.351*lobes-.247*wide,12),
+          at(-.49,-bottom*.354,3.47+.83*lobes+.304*hollow,rose,1.021+.193*lobes-.162*wide,10),
+          at(-.81,-.946*rise,3.075+.23*lobes,rose,.663,5),
+          at(-1.093,-.058*rise,2.04+.166*peak,seal,.537,0),
+          at(-1.98,-1.87*rise,-5.21,lining,.532,0),
+          at(-4.24,-9.1*rise,-42.4,gum,.327,0)
         ];
         for(let k=0;k<a.length;k++)(bands[k]??=[]).push(a[k]);
       }
@@ -205,23 +244,25 @@ export function midface(g,p,j,first,data,skin,lip,bias,age){
     }
     const face=(x,y,z,shade,bone)=>point(x,y,z,cheek,shade,bone);
     const lower=(x,y,z,d,w=0)=>point(x,y,z,cheek,d,weight(j.jaw,j.smile,w));
-    const chin=f.chin*.569;
+    const chin=.54+f.chin*.619;
     const edge=Math.max(34.5,width+7.81);
     const hollow=1.9*(edge-33)/9;
-    const fold=age*(p.beard?.38:1);
+    // Carve the nasolabial fold into the connected face so it follows
+    // the actual commissure through speech and jaw movement.
+    const fold=(.052+.99*age)*(p.beard?.46:1);
     const outline=[
-      lower(0,-23.6,114.12+chin-(f.cleft??f.mark==='cleft'?2:0),.86),
-      lower(5,-23.6,114.29+chin,.88),lower(10,-23,114.11+chin,.899),lower(14,-22,113.86+chin*.84,.946),
-      lower(17.2,-21,113.1+chin*.64,.941),lower(22,-20,110.9,.956,.18),
+      lower(0,-26.4,114.12+chin-(f.cleft??f.mark==='cleft'?2:0),.86),
+      lower(5,-26.2,114.29+chin,.88),lower(10,-25.5,114.11+chin,.899),lower(14,-24.1,113.86+chin*.84,.946),
+      lower(17.2,-22.6,113.1+chin*.64,.941),lower(22,-20.1,110.9,.956,.18),
       lower(28,-17.6,109.7,.92,.29),lower(edge*.829,-15.1,109.47-hollow,.91,.39),
       lower(edge*.941,-11.9,107.66-hollow,.893,.54),lower(edge*.986,-8.1,106.83-hollow,.872,.639),
       lower(edge-.24,-4.3,106.2-hollow*.78-fold*.41,.924-fold*.121,.73),
-      face(edge-.39,1.3,107.1-hollow*.82-fold*1.34,.934-fold*.112,weight(j.head,j.smile,.66)),
-      face(edge-3.1,9,109.8-hollow*.64-fold*1.4,.98-fold*.104,weight(j.head,j.smile,.43)),
+      face(edge-.39,1.3,107.1-hollow*.82-fold*1.48,.944-fold*.148,weight(j.head,j.smile,.66)),
+      face(edge-3.1,8.1,109.8-hollow*.64-fold*1.54,.98-fold*.179,weight(j.head,j.smile,.43)),
       face(27.7,10.78,113.63-fold*1.86,.994-fold*.197,weight(j.head,j.smile,.24)),
-      face(21.8,11.67,115.7,.981),face(17.5,11.5,117.43,.991),
+      face(21.8,11.67,115.7,.981,weight(j.head,j.smile,.19)),face(17.5,11.5,117.43,.991,weight(j.head,j.smile,.13)),
       face(13,10.3,119.16,.99),face(8.7,10.84,120.6,1.04),
-      face(5.7,10.71,122.27,1.041),face(3.1,10,121.76,1.012),face(0,9.9,120.94,.975)
+      face(5.7,10.71,122.67,1.087),face(3.1,10,121.56,.98),face(0,9.9,120.74,.793)
     ];
     row(outline,mouth[0]);
     const n=rings[0];
@@ -235,9 +276,9 @@ export function midface(g,p,j,first,data,skin,lip,bias,age){
       face(25.37,31.7,116.3,1),face(21,37.9,117.8,1.087),
       face(16,40.6,121.1+f.ridge*.1,1.02),
       face(11.5,42.4,122.83+lean*.33+f.ridge*.44,1.03),
-      face(6.4,44.4,126.37+lean*.54+f.ridge*.79,1.07),
-      face(3.4,45.2,128.56+lean*.71+f.ridge*.94,1.09),
-      face(0,45.5,129.67+lean*.77+f.ridge,1.11)
+      face(7.08,44.4,127.06+lean*.54+f.ridge*.79,1.035),
+      face(4.06,45.2,129.06+lean*.71+f.ridge*.94,1.216),
+      face(0,45.5,129.67+lean*.77+f.ridge,1.237)
     ];
     tri(sidewall[6],sidewall[7],n[5]);
     tri(sidewall[7],n[6],n[5]);
@@ -253,28 +294,81 @@ export function midface(g,p,j,first,data,skin,lip,bias,age){
   const high=p.quality==='high',offset=high?at-data.index.length:at;
   if(high)subdivide(g,data,first,offset);
   g.tones.push([start,g.xyz.length/3,1]);
+  g.midface=[start,g.xyz.length/3];
   const relief=surface(g.index,g.xyz,1.552,.01,20,.07,0,offset)(g.xyz);
-  const enamel=mix(0xc0a68e,0xfff6da,p.age>47?.52:.876);
+  oralCavity(g,p,j,rose,gum,width,arch);
+  return relief;
+}
+
+// Two continuous arches. An incisor's bevel shares the edge of its
+// neighbour. The teeth at the side recede into the cheek. Root and
+// canine tones stay dimmer than the central cutting edges.
+function oralCavity(g,p,j,rose,gum,width,arch){
+  const enamel=mix(0xc0a68e,0xfff4d8,p.age>47?.453:.814);
+  const neck=mix(gum,enamel,.129),edgeTint=mix(gum,enamel,.829);
+  const scale=width/28,high=p.quality==='high';
   g.incisor=g.xyz.length;
-  g.bind=j.teeth;
-  for(const sign of [-1,1]){
-    const xs=[0,7.78,14.11,19.3];
-    for(let i=0;i<3;i++){
-      const left=xs[i]*width/29,right=xs[i+1]*width/29;
-      const edge=(u,v)=>{
-        const x=lerp(left,right,u),drop=[7.58,7.22,6.92][i];
-        return [sign*.001*x,1.59752-.001*drop*v,.11427+.001*arch(x)-.0000162*x*x,.093+.57*v-.058*i];
-      };
-      g.face(enamel,[edge(0,0),edge(.014,.81),edge(.077,1),
-        edge(.86,1),edge(.98,.83),edge(1,0)]);
+  for(const lower of [false,true]){
+    g.bind=lower?j.jaw:j.teeth;
+    const span=lower?[0,5.3,11.13,16.2]:[0,7.81,14.47,19.96,24.1];
+    for(const s of [-1,1]){
+      let prev;
+      const steps=high?[0,.21,.736,1]:[0,.5,1];
+      for(let i=0;i<span.length-(high?1:2);i++){
+        for(const u of steps){
+          if(i&&u===0)continue;
+          const x=lerp(span[i],span[i+1],u)*scale;
+          const bevel=u===0||u===1;
+          const side=sat(1-(x/(scale*24.1))**3);
+          const shade=(lower?.102:.438)*(.996-.137*i)*(.14+.86*side*side)*(bevel?.739:1);
+          const z=.001*(113.87+arch(x)-.0241*x*x-.000027*x**4-(lower?3.66:0)-(bevel?.347:0));
+          const exposure=p.likeness.lips?.edge??p.likeness.slant*.146;
+          const length=(lower?.00667:.00893+exposure*.001*(1-.17*i))-i*.00063-(bevel?.00049:0);
+          const y=lower?1.584:1.6002;
+          const edge=y+(lower?1:-1)*length;
+          const row=[
+            g.v(s*.001*x,y,z-.00129,neck,shade*.656),
+            g.v(s*.001*x,lerp(y,edge,.611),z,edgeTint,shade*.846),
+            g.v(s*.001*x,edge,z-.00036,enamel,shade)
+          ];
+          if(high)row.push(g.v(s*.001*x,edge,z-.00232,edgeTint,shade*.396));
+          if(prev)for(let k=0;k<row.length-1;k++){
+            if(lower===(s>0))g.quad(prev[k],row[k],row[k+1],prev[k+1]);
+            else g.quad(row[k],prev[k],prev[k+1],row[k+1]);
+          }
+          prev=row;
+        }
+      }
     }
   }
-  if(j.tongue!=null){
-    g.bind=j.tongue;
-    const red=mix(gum,rose,.53);
-    g.loft(red,[[1.578,.011,.007,0,.111,.274],[1.583,.017,.008,0,.111,.482],
-      [1.587,.014,.006,0,.112,.73],[1.589,.006,.004,0,.113,.615]],8);
+  // Keep the root on the jaw. The middle of the blade lifts ahead
+  // of its sides and its underside curls back behind the lower teeth.
+  const red=mix(gum,rose,.329),n=high?6:3;
+  let prev;
+  // Upper and lower surfaces share the same path, width and weights.
+  // Rolling the thickness off to zero brings them together at the sides.
+  const sections=[
+    [85,1.58,.006,18,0,-.0016,.237,.141],
+    [98,1.58924,.0042,18.4,.49,.0011,.359,.398],
+    [108,1.58646,.00116,14,.831,.00197,.667,.781],
+    [112,1.5856,0,11.5,1,.0021,.615,.615]
+  ];
+  const edges=[];
+  for(let ring=0;ring<7;ring++){
+    const [z,h,d,w,reach,arc,t,b]=sections[ring<=3?ring:6-ring];
+    const row=[];
+    for(let i=0;i<=n*2;i++){
+      const u=i/n-1,v=u*u;
+      const blade=weight(j.jaw,j.tongue,reach*(1-.089*v));
+      const groove=Math.exp(-v/.051);
+      const y=h+arc*v+(ring>3?-1:1)*d*Math.sqrt(1-v)-.00031*groove;
+      const Z=.001*z-(ring===3?.0096:.012)*v;
+      const shade=(ring>3?b:t)*(1-.801*v-.112*groove);
+      row.push(ring>3&&v===1?edges[6-ring][i]:g.v(.001*w*u,y,Z,red,shade,blade));
+      if(prev&&i)g.quad(prev[i-1],row[i-1],row[i],prev[i]);
+    }
+    if(ring<3)edges.push(row);
+    prev=row;
   }
   g.bind=j.head;
-  return relief;
 }

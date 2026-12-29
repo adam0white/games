@@ -5,12 +5,12 @@
 Open **Trade** at a stall to copy its posted prices and stock. The map and price
 list show live prices only where you stand. If you read a local quote there, you
 copy that item alone. A **?** on the map means you have no price for the item.
-Choosing a distant stall only marks a destination or shows your last dated note.
+Choosing a distant stall can show a dated note or a [dispatch](#a-bid-from-long-quay--2026-12-29).
 **Best** compares a price here with your best recorded price elsewhere. After
 your first purchase, **Above** and **Below** compare it with your average cost per unit.
 
-Visit at least two stalls and open **Trade → Trade routes**. Up to three estimates
-use your purse, the local asking prices and the last bids you copied elsewhere.
+Open **Trade → Trade routes** at a stall. Up to three estimates use your purse,
+the local asking prices and bids from your visits or a dispatch.
 The route may include a ford. Buying the load transfers goods to your pack, pays the source
 stall and sets a bearing. At the destination, open Market to compare the paid cost and
 the current bid. No sale happens until you accept. A route at a loss is possible.
@@ -37,19 +37,95 @@ before the next. Worker decisions precede meetings. Each workshop trades its own
 stock and spends its own money. The first arrival gets the first bid, whether players
 stay up or sleep.
 
+### When a trader changes course
+
+A trader can spend fifteen minutes arranging a purchase. If the stall
+changes its price in the meantime, the trader can try the new price or
+choose different work. Check **Walk together** before committing to a
+lesson. [Senna’s two mornings](../../docs/research/exile-2.2/senna.md)
+show the same lesson ending in different towns.
+
+### Buying on the road
+
+In a new 2.2 valley a workshop quotes from the cost of the lot it
+carries. It adds a quarter of the unit cost, rounded up to a whole
+crown. Goods gathered in the field use the usual price as their cost.
+A workshop standing at a stall can see the bid on that board. The
+[road test](../../scripts/exile-road-voices.test.mjs) follows the joiner
+and two travellers on Hearth seed 1.
+
+| Action | No sale ahead of you | Another traveller sells four timber at Bell Ferry first |
+| --- | ---: | ---: |
+| Buy one timber from the joiner | 5 crowns | 5 crowns |
+| Sell it at Bell Ferry | 6 crowns | 5 crowns |
+| Profit | 1 crown | 0 crowns |
+
+Your [materials bearing](../../scripts/exile-dispatch.test.mjs) can lead
+you to a usual supplier with unknown stock. A companion buying the last
+piece there cannot change your route until you get news of the sale.
+
 ### What a save keeps
 
 Continue on the same device to keep the price notes for that household. A new
 household, a backup restore or a file import starts with an empty notebook.
-A party notebook follows the same seat in this browser, whether you return
-from the title, enter a code or open an invitation. **Pack → Prices paid**
-uses crowns spent divided by units bought across the household’s recorded
-purchases. Gathering, gifts and goods already held on upgrade have no
+This browser keeps [separate notes](../../workers/exile/check-party-prices.mjs)
+for your last six party seats. Return from the title, enter a code or open
+an invitation to pick up that seat’s notes. When you open a seventh seat,
+the browser drops the least recently opened notebook. Notes stay on this
+device. If storage is blocked, they last until you close the game.
+
+**Pack → Prices paid** uses crowns spent divided by units bought across
+the household’s recorded purchases. Gathering, gifts and goods already held on upgrade have no
 assumed price. An open load still carries its original estimate and date. The game checks the
-dated bid against your note before you buy. The simulation checks your local
-purchase and pays the actual bid when you sell. Older recordings still check
+dated bid against your note or the local dispatch before you buy. The simulation
+checks your purchase and pays the actual bid when you sell. Older recordings still check
 the destination bid at departure. See the [map and replay checks](../../scripts/exile-trade-map.test.mjs)
 and the [browser checks](../../workers/exile/check-seen-prices.mjs).
+
+### A bid from Long Quay · 2026-12-29
+
+In a new household, learn **Counterweights** and build Greywood’s granary.
+Bring three timber, two iron and one rope to Greywood to set up the
+**Dispatch ledger**. A workshop carrying goods can bring a dated bid from
+the stall it left. The next stall posts the report only after handover.
+The report stays there. Your own note from the same day takes priority.
+
+In the [Chromium check](../../workers/exile/check-dispatch.mjs) on **Hearth**,
+[seed 1](../../workers/exile/dispatch-journey.mjs), Minta brought Long Quay’s
+16-crown bid for one medicine to Reed Marsh. The rider paid 12 and saved on
+the road. **Continue** kept the estimate. The rider had never visited Long
+Quay and had no copy of its board. On arrival the stall paid 14, a profit of
+two. Back at Reed Marsh after a second reload, the map and price list used
+the 14-crown bid the rider saw. A dispatch lets you plan a first visit
+without reserving a price.
+
+## Two ways home
+
+In [Hearth, seed 5](../../docs/research/exile-2.2/trout.mjs), we copied the board
+at Greywood and rode to Bell Ferry. At 08:16 we bought one trout for five
+crowns. Greywood had offered six. We saved there and tried both ways home.
+
+| Outcome | Walk to the stall | Pay for a cart |
+| --- | ---: | ---: |
+| First sale | 08:24 | 08:26 |
+| Cart fare | 0 | 1 |
+| Sale price | 6 | 6 |
+| Purse, starting from 15 | 16 | 15 |
+
+The walker could sell at the edge of Greywood. The driver stopped farther
+inside. A longer trip or a different bid could change the choice.
+
+Route estimates compare goods alone. On a cart bound for the buyer, check
+what you would earn at the recorded bid. Once you board, the driver holds
+the fare. If you get off early, only the amount the driver keeps goes on
+the receipt. Detours count while you track the load. Rescue fees stay separate.
+
+Earlier versions kept no cart receipts. **Goods margin** gives the difference
+between the sale and purchase price when those fares are unknown.
+
+```sh
+node docs/research/exile-2.2/trout.mjs
+```
 
 ### A trade through a reload · 2026-12-28
 

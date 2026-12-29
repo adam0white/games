@@ -1,8 +1,12 @@
 // Files and storage snapshots cross a boundary. Validate the world before it
 // can be used as a save, in the scene or during a server wake-up. Network
 // players send only intents. No room accepts a player-supplied world.
+import { validDispatches } from './dispatch.js';
+import { validSites } from './construction.js';
+import { validTraining } from './training.js';
 import { validPantry } from './road-kitchens.js';
 import { validAnnals, validYears } from './annals.js';
+import { customId } from './story/customs.js';
 import { validFields } from './village-fields.js';
 import { validCalendar, pulse, hourTicks, shift } from './workdays.js';
 import { validRace } from './millrace.js';
@@ -19,13 +23,16 @@ import { validPact } from './contracts.js';
 import { validPurchase } from './purchases.js';
 import { validSounders } from './sounder.js';
 import { validInquest } from './story/inquest.js';
+import { validCoatAccounts } from './story/coat.js';
+import { validGifts } from './story/notch.js';
 import { CAST, cast, journal, validHousehold } from './story/index.js';
 import { FOE_NAMES } from './combat.js';
 import { TRIALS, CIRCUIT, trialDuration } from './challenges.js';
-import { GOODS, WORKS, SKILLS, TECH, RECIPES, BASE_GEAR, itemSpec } from './progress.js';
+import { GOODS, WORKS, SKILLS, inventions, RECIPES, BASE_GEAR, itemSpec } from './progress.js';
 import { PLACES, LIMIT, hallAt } from './valley.js';
 import { DIFFICULTIES, DAY_LENGTH, HZ } from './mechanics.js';
 import { TRADE_SITES, roster, response, validSlip, validFreight, validWagonReceipt } from './economy.js';
+import { validCart } from './cart.js';
 import { peal } from './vaults.js';
 
 export const MAX_FILE=1024*1024;
@@ -81,7 +88,7 @@ function traveller(w,p,id,appearance){
   check(list(p.gear,24)&&validIds(p.gear.map(g=>g.id),text)&&p.gear.every(g=>validGear(w,g)));
   for(const [slot,key] of Object.entries(p.worn))check(p.gear.some(g=>g.id===key&&itemSpec(g).slot===slot));
   if(p.duel)check(p.duel!==id&&owns(w.players,p.duel)&&w.players[p.duel].duel===id);
-  if(p.work)check(nat(p.work.key)&&nat(p.work.nibble));
+  if(p.work&&!(w.lived===1&&Object.hasOwn(p.work,'build')))check(nat(p.work.key)&&nat(p.work.nibble));
   if(p.attack)check(fields(p.attack,['at','damage','yaw','reach'],finite));
   const s=p.story;
   check(validHousehold(s,p));
@@ -103,8 +110,9 @@ export function parseWorld(raw,revision,appearance,fullRevision=revision){
     nat(w.day)&&w.day>0&&nat(w.tick)&&nat(w.dayTime)&&w.dayLength===DAY_LENGTH&&w.dayTime<DAY_LENGTH&&
     w.tick===(w.day-1)*DAY_LENGTH+w.dayTime&&nat(w.serial)&&nat(w.seq));
   data(w);
+  check(w.lived===undefined||w.lived===1&&w.version===fullRevision&&w.version!==revision);
   check(record(w.players)&&record(w.regrow)&&record(w.stores)&&nat(w.stores.grain)&&
-    fields(w.built,Object.keys(WORKS),v=>nat(v)&&v<=3)&&validIds(w.tech,k=>owns(TECH,k))&&
+    fields(w.built,Object.keys(WORKS),v=>nat(v)&&v<=3)&&validIds(w.tech,k=>owns(inventions(w),k))&&
     fields(w.market,TRADE_SITES,count)&&finite(w.flood)&&finite(w.naturalFlood));
   check(validAnnals(w)&&validYears(w,TRADE_SITES));
   check(w.version===revision?w.kitchens===undefined:validPantry(w,TRADE_SITES));
@@ -117,8 +125,11 @@ export function parseWorld(raw,revision,appearance,fullRevision=revision){
   }
   const team=Object.entries(w.players);
   check(team.length<=6);
+  check(w.custom===undefined||w.lived===1&&team.length===1&&team[0][0]==='p1'&&customId(w.custom));
   for(const [id,p] of team){
     traveller(w,p,id,appearance);
+    check(validTraining(p,w.lived));
+    check(validCart(w,p));
     if(w.version===revision){
       const s=p.story;
       check(s.memorial===undefined&&!p.wagonReceipt?.closed&&!p.wagonReceipt?.resting&&!['closed','interrupted'].includes(p.lastPact?.kind)&&
@@ -126,9 +137,11 @@ export function parseWorld(raw,revision,appearance,fullRevision=revision){
         !s.legacy?.letter?.filed&&s.legacy?.letter?.answer!=='file');
     }
   }
+  check(validSites(w));
   check(validRace(w));
   check(validMarshBell(w,TRADE_SITES,DAILY_RECEIPTS));
   check(validRoads(w,w.version!==revision)&&validConsumption(w,TRADE_SITES)&&validFleet(w)&&validOrchard(w)&&validVisits(w));
+  check(validDispatches(w));
   const player=id=>owns(w.players,id);
   check(record(w.marks)&&Number.isSafeInteger(w.bellAt)&&w.bellAt>=-1&&w.bellAt<=w.tick);
   for(const id of ['summit','falls']){
@@ -193,6 +206,7 @@ export function parseWorld(raw,revision,appearance,fullRevision=revision){
     check(list(life.play,8)&&list(life.recollections,16)&&list(life.rules,32)&&list(r.grants)&&list(r.pressed)&&record(life.conditions)&&list(life.practices)&&list(life.encounters)&&list(life.credentials)&&list(life.purposes));
     for(const [,p] of team)check(finite(response(w,p,id).margin));
   }
-  check(validInquest(w)&&validTreaty(w)&&validSounders(w)&&validFields(w));
+  check(validCoatAccounts(w,w.version!==revision));
+  check(validGifts(w)&&validInquest(w)&&validTreaty(w)&&validSounders(w)&&validFields(w));
   return w;
 }

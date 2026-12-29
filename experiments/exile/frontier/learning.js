@@ -1,11 +1,22 @@
 // A plan reads the latest party state. Only an explicit study or research
 // command spends anything. Other travellers can finish a step in the meantime.
-import { available, funds, GOODS, SKILLS, TECH } from './progress.js';
-import { geography, distance, PLACES, nearestSite } from './valley.js';
+import { canStudy, funds, formatGoods, GOODS, talentIndex, inventions } from './progress.js';
+import { geography, distance, PLACES, siteAt, nearestSite } from './valley.js';
+import { canSpare, staples } from './economy.js';
+import { priceBook } from './price-book.js';
+import { batches } from './make-here.js';
 
-const talents=Object.fromEntries(SKILLS.map(s=>[s.id,s]));
+export function researchLock(w,p,id){
+  if(w.lived!==1||id!=='ledger')return '';
+  if(!w.built.granary)return 'Build the granary at Greywood Camp first.';
+  if(siteAt(p)!=='camp')return 'Return to Greywood’s granary.';
+  const {cost}=inventions(w)[id];
+  return funds(p.bag,cost)&&Object.entries(cost).some(([k,n])=>!canSpare(p,k,n))?
+    'Keep supplies for your load or agreement.':'';
+}
+
 export function pathTo(w,p,kind,id){
-  const personal=kind==='skills',index=personal?talents:TECH;
+  const personal=kind==='skills',index=personal?talentIndex(p):inventions(w);
   if(!Object.hasOwn(index,id))return null;
   const learned=personal?p.skills:w.tech;
   const steps=[],total={},seen=new Set();
@@ -23,25 +34,29 @@ export function pathTo(w,p,kind,id){
   const next=steps[0];
   const needed=personal?{}:Object.fromEntries(Object.entries(total)
     .map(([k,n])=>[k,n-(p.bag[k]||0)]).filter(([,n])=>n>0));
-  const ready=!!next&&(personal?available(p)>0:funds(p.bag,index[next].cost));
-  return {steps,total,needed,ready,next,index};
+  const lock=next&&!personal?researchLock(w,p,next):'';
+  const ready=!!next&&!lock&&(personal?canStudy(p,next):funds(p.bag,index[next].cost));
+  return {steps,total,needed,ready,next,index,lock};
 }
 
 // Show the closest renewable source for the next step. When no source is
-// available, prefer a stall that has stock. A bearing never reserves goods.
-export function researchGoal(w,p,id){
+// available, a new traveller uses the same dated information as Trade.
+// A bearing never reserves goods.
+export function researchGoal(w,p,id,seenPrices){
   const plan=pathTo(w,p,'tech',id);
   if(!plan?.next)return null;
-  const title=TECH[plan.next].name,tech=id;
+  const {name:title,cost}=plan.index[plan.next],tech=id;
+  if(plan.lock&&funds(p.bag,cost))return {title,text:plan.lock,point:PLACES.camp,site:'camp',tech,here:siteAt(p)==='camp'};
   if(plan.ready)return {title,text:'Materials ready · Learn now',point:p,tech,here:true};
-  const missing=Object.entries(TECH[plan.next].cost).filter(([k,n])=>n>(p.bag[k]||0));
+  const missing=Object.entries(cost).filter(([k,n])=>n>(p.bag[k]||0));
   let best=null,d=Infinity;
   function offer(k,point,label,site){
     const delta=distance(point,p);
     if(delta>=d)return;
     d=delta;
-    const n=TECH[plan.next].cost[k]-(p.bag[k]||0);
-    best={title,tech,point,site,text:label+' · '+n+' '+GOODS[k].name.toLowerCase()+' left'};
+    const n=cost[k]-(p.bag[k]||0);
+    const amount=n+' '+GOODS[k].name.toLowerCase();
+    best={title,tech,point,site,text:label+' · '+(w.lived===1?'Need '+amount:amount+' left')};
   }
   for(const [key] of missing){
     if(GOODS[key].verb){
@@ -55,6 +70,23 @@ export function researchGoal(w,p,id){
   if(best){
     const {site}=nearestSite(best.point);
     return {...best,site:site.id,place:'Near '+site.name};
+  }
+  if(w.lived===1){
+    const [batch]=batches(w,p,cost);
+    if(batch)return {title,tech,here:true,point:p,text:'Make '+formatGoods(batch.yield)+' in Inventions'};
+    const usual=[];
+    for(const [key] of missing){
+      for(const q of priceBook(w,p,key,seenPrices)){
+        const {site}=q;
+        if(q.here&&q.stock)return {title,tech,here:true,trade:true,point:p,site,
+          text:'Local stall · Need '+(cost[key]-p.bag[key])+' '+GOODS[key].name.toLowerCase()};
+        if(q.stock)offer(key,PLACES[site],(q.trade?'Report Day ':'Noted Day ')+q.day,site);
+        else if(q.unknown&&staples(site).includes(key))usual.push([key,site]);
+      }
+    }
+    // A stall's usual goods are public, but availability is an open question.
+    if(!best)for(const [key,site] of usual)offer(key,PLACES[site],'Check the stall',site);
+    return best||{title,tech,point:p,here:true,text:'Check Trade for new stock'};
   }
   for(const [key] of missing){
     for(const [site,market] of Object.entries(w.market)){

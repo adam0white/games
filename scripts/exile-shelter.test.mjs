@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorld,addPlayer,restore,command,tick} from '../experiments/exile/frontier/simulation.js';
-import {suffer, HZ} from '../experiments/exile/frontier/mechanics.js';
+import {suffer, HZ, pendingWork} from '../experiments/exile/frontier/mechanics.js';
 import {publicPlayer} from '../experiments/exile/frontier/protocol.js';
 import {context,nearby} from '../experiments/exile/frontier/life.js';
 import {conversation} from '../experiments/exile/frontier/story/treaty.js';
-import {homeFor} from '../experiments/exile/frontier/valley.js';
+import {homeFor, PLACES, siteAt} from '../experiments/exile/frontier/valley.js';
 
 for(const difficulty of ['winter','road','iron']){
   test('an absent traveller pays for one return, even through a reload in '+difficulty,()=>{
@@ -30,16 +30,60 @@ for(const difficulty of ['winter','road','iron']){
     suffer(after,q,10,'cold');assert.equal(q.health,hp-10);
   });
 }
+test('a cart home takes one second on the shared clock and bills once after restore',()=>{
+  let w=createWorld({seed:258,difficulty:'road'}),p=addPlayer(w,'p1');
+  const friend=addPlayer(w,'p2'),from=friend.x,cash=w.market.camp.coin;
+  Object.assign(p,{x:PLACES.mill.x,z:PLACES.mill.z});
+  p.bag.coin=100;
+  suffer(w,p,200,'cold');
+  const call={kind:'rise',since:p.since};
+  assert.equal(p.downUntil,9*HZ);
+  assert.equal(command(w,p.id,{kind:'rise'}).ok,false);
+  assert.equal(command(w,p.id,{...call,since:p.since-1}).ok,false);
+  assert.equal(p.downUntil,9*HZ);
+  assert(command(w,p.id,call).ok);
+  assert.deepEqual([p.downUntil,p.until,w.tick,p.health,p.bag.coin],[HZ,HZ,0,0,100]);
+  for(let i=0;i<HZ-1;i++)tick(w,{p2:{x:1}});
+  w=restore(JSON.stringify(w));p=w.players.p1;
+  assert.equal(w.dayTime,HZ-1);
+  assert.notEqual(w.players.p2.x,from);
+  assert(pendingWork(p));
+  assert.equal(command(w,p.id,call).ok,false);
+  assert.deepEqual([siteAt(p),p.health,p.downUntil,p.bag.coin],['mill',0,HZ,100]);
+  tick(w);
+  assert(!pendingWork(p));
+  assert.deepEqual([w.dayTime,siteAt(p),p.health,p.bag.coin,w.market.camp.coin],[HZ,'camp',63,94,cash+6]);
+  assert(p.recovering);
+  for(let i=HZ;i<=9*HZ;i++)tick(w);
+  assert.equal(p.bag.coin,94);
+});
+test('a companion can help on the last tick before pickup and no cart fare is due',()=>{
+  const w=createWorld({seed:258,difficulty:'road'}),p=addPlayer(w,'p1'),q=addPlayer(w,'p2');
+  Object.assign(p,{x:PLACES.mill.x,z:PLACES.mill.z});
+  Object.assign(q,{x:p.x+1,z:p.z});
+  p.bag.coin=100;
+  suffer(w,p,200,'cold');
+  assert(command(w,p.id,{kind:'rise',since:p.since}).ok);
+  for(let i=1;i<HZ;i++)tick(w);
+  assert.equal(p.downUntil,w.tick+1);
+  assert(command(w,q.id,{kind:'tend',id:p.id}).ok);
+  tick(w);
+  assert.deepEqual([siteAt(p),p.health,p.bag.coin,p.downUntil,q.stats.rescue],['mill',70,100,0,1]);
+});
 test('ordering food in camp leaves shelter. An injured fighter can still be hurt',()=>{
   const w=createWorld({seed:87201,difficulty:'iron'}),p=addPlayer(w,'p1');
   suffer(w,p,200,'cold');
-  assert(command(w,p.id,{kind:'rise'}).ok&&p.recovering);
+  assert(command(w,p.id,{kind:'rise',since:p.since}).ok);
+  for(let i=0;i<HZ;i++)tick(w);
+  assert(p.recovering);
   p.bag.grain=1;
   assert(command(w,p.id,{kind:'use',key:'grain'}).ok);
   assert(!p.recovering);
   for(let i=0;i<6*HZ;i++)tick(w);
   suffer(w,p,200,'cold');
-  assert(command(w,p.id,{kind:'rise'}).ok&&p.recovering);
+  assert(command(w,p.id,{kind:'rise',since:p.since}).ok);
+  for(let i=0;i<HZ;i++)tick(w);
+  assert(p.recovering);
   for(let i=0;i<6*HZ;i++)tick(w);
   suffer(w,p,10,'fire');
   assert(!p.recovering);

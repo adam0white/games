@@ -59,7 +59,7 @@ export function cart(g,o,r) {
   }
   // Folded canvas and hoops over the rear bed, leaving the sacks visible.
   const hoop=(i,z,r=1)=>[Math.sin(i*Math.PI/10)*.753*r,1.337+Math.cos(i*Math.PI/10)*.801*r,z];
-  for(let i=-5;i<5;i++) {
+  if(!o.passenger)for(let i=-5;i<5;i++) {
     for(const z of [-1.65,-.821,.242])g.beam(oak,hoop(i,z),hoop(i+1,z),.047,.047,5);
     const paint=i===2||i===-3 ? side : canvas;
     g.face(paint,[hoop(i,-1.73,1.05),hoop(i+1,-1.73,1.05),hoop(i+1,-1.278,.93),hoop(i,-1.278,.93)]);

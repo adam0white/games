@@ -9,7 +9,7 @@ to Safiye at the toll fort and gives an extra way to prove the order. Other camp
 Mara’s two personal visits remember this claim. Ivo remembers whether the player has already seen
 the dents in the bell. See `scripts/exile-story.test.mjs`.
 
-Use `index.js` for household state and `treaty.js` for conversations in a running world. Both the client and the room use the same modules. Keep `createStory({seed, difficulty, household})` with the player. `household` is the room's zero-based seat (0–5). Supply the player’s current `site`, `day` (from 1), `difficulty`, `bag`, `stats`, `visited`, `finds` and `activeContract: !!player.pact` alongside the world's `season`, `built` and `tech`.
+Use `index.js` for household state and `notch.js` for conversations in a running world. It wraps the treaty and inquest with one optional household gift. Both the client and the room use the same modules. Keep `createStory({seed, difficulty, household})` with the player. `household` is the room's zero-based seat (0–5). Supply the player’s current `site`, `day` (from 1), `difficulty`, `bag`, `stats`, `visited`, `finds` and `activeContract: !!player.pact` alongside the world's `season`, `built` and `tech`.
 
 | Player action | Host behaviour |
 | --- | --- |
@@ -22,6 +22,12 @@ Use `index.js` for household state and `treaty.js` for conversations in a runnin
 A post keeps its ID. Each holder has a separate `identity` and visual `seed`. Use both identity and role when caching a model. The first eight generations have 64 distinct neighbours with two personal visits each. After that, the pool of seven successor stories per post cycles. The current generation keeps its own relationships. The household can remember a relative’s post beyond that generation. A new child cannot court the holder of a family post. Names are disjoint across the six household seats, even when their generations differ.
 
 `family(story).years` counts household years since exile. The six most recent transfers record the ages of outgoing adults at handover. Household time advances only on transfer. A room’s day, guest speakers, public works and market never jump forward. A traveller can read a letter from an older relative, friend or witness through Home. A reply at home completes it. Carrying the note instead adds a journal entry for the new holder of the post. Offering work or materials settles the errand once. The household keeps the response until the next handover.
+
+In a lived valley, the new holder can teach any adult successor at the post named in a carried
+letter. The lesson replaces the inherited rank until the next handover. It settles the errand
+without the item or XP. The offer shows both ranks before and after the change. A matching
+rank or a target already at three gives no offer. Keep the signed nomination intact and use
+`benefits(story)` for the current ranks. See `scripts/exile-letter-lesson.test.mjs`.
 
 Call `validHousehold(story, player)` when a room or file opens. It checks adulthood, the minimum days for separate visits and each partner’s answer. It reconstructs each retained marriage in order. A tenant starts a new family line. That change cannot erase a kinship restriction on an earlier generation. The check also ties a letter to the preceding generation, pledges and commissions to the player’s work counters, and numbered tools to the six discoveries and household seat. Private visits change with the season, the public works on that map and the friends who actually helped.
 
@@ -89,7 +95,47 @@ The story tests exercise all sixteen original agreements. The two-household cont
 `scripts/exile-treaty.test.mjs` checks the changed sale price, a passive trade, the difference
 between the two players’ bids and the inherited account after a cold restore.
 
+## The Last Notch
+
+After a transfer in a full HF valley, **Mill door** appears at the chest. Bring seven
+barley to a staffed village post to make the same choice there. A stall can sell the
+barley to anyone. The preview shows that stall’s price before and after the gift.
+The road kitchens keep all seven portions for emergencies. Their count covers the
+whole valley. It cannot tell a donor who ate their grain.
+
+Only one gift passes through the family book. The host protects a marked load and
+accepted work, verifies the quote again, and debits the pack once. The shared market
+records one aid mark per sack. The kitchens add seven to stock and gifts together.
+The personal receipt stays in the donor’s story.
+
+On a later day, the donor can ask the current holder of that post about the
+drawing. A home gift belongs to the Greywood post. **After dark** uses a current
+local barley quote or the change in the kitchens’ total meals served. A closed
+post leaves its receipt at home. If the donor bakes, one flatbread from the
+regular recipe goes to the local stall and one to the pack. Teaching the count
+uses one timber. The dated barley price belongs only to the donor.
+
+Use `notchPractice(result)` on the host’s accepted result to identify `bake`
+or `tally`. A gift, opening the topic, a rejected action or a later transfer
+returns `null`. The account price book never supplies or receives these facts.
+
+At the next handover the donor can leave a signed count, a child's words or
+neither. The handover clears the private tally price. The next holder can use
+a note at **Thirty places** on the hill if they opened the reserve. This spends
+two flatbreads or one timber. Either regular choice stays available. A filed
+record cannot witness the new choice.
+
+Run `node --test scripts/exile-notch.test.mjs`. The browser check at
+`workers/exile/check-notch.mjs` reads the local source in a fresh Playwright context.
+
 ## The Fifteenth Bowl
+
+An heir can read a copy at home when the writer’s post has closed. A closed toll
+office cannot take new evidence. Only a serving steward can sign the terms.
+File the papers at home without payment. An island crossing already under way can
+still supply a copy. Only a previously accepted unsigned action in a solo replay
+can use the earlier directions. The authority still verifies the quoted ID, date,
+speaker, consent and full replay.
 
 After one transfer and one coastal agreement, in either order, an heir can take a petition from
 the household chest. Customs stopped the cook’s pay over an extra meal on the Tern’s bill.

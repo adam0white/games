@@ -37,7 +37,8 @@ test('Exile CLI joins a split journey once, keeps Convoy’s map and limits Alde
   const summary = { level: 4, days: 7, places: 9, generation: 2, charters: 3, trades: 8, wins: 1, works: 6, crafts: 12, note: 'SECRET' };
   const first = record('journey', '1.0.0', { part: 0, outcome: null, events: [event('action', { kind: 'SECRET' })] }, { player: 'SECRET-account' });
   const last = record('journey', '1.0.0', { part: 1, final: true, parts: 2, start, summary,
-    events: [event('milestone', { outcome: 'charter' }), setting('learning', 'tree', 'list'), event('error', { msg: 'SECRET' })] },
+    events: [event('milestone', { outcome: 'charter' }), setting('learning', 'tree', 'list'),
+      setting('keyboardRun', 'hold', 'toggle'), setting('keyboardRun', 'SECRET', 'SECRET'), event('error', { msg: 'SECRET' })] },
     { player: 'SECRET-account' });
   const convoy = record('old', '0.6-hf', { start: { build: '0.9.0', touch: true },
     events: [event('snap', { phase: 'Raid', t: 20, path: [2, 5, 8, 9], fps: 40, fpsMin: 25 }), event('raid')] });
@@ -51,6 +52,7 @@ test('Exile CLI joins a split journey once, keeps Convoy’s map and limits Alde
   for (const k of ['mode', 'camera', 'look', 'learning', 'touch']) assert.equal(journey[k], start[k]);
   for (const k of ['level', 'days', 'places', 'generation', 'charters', 'trades', 'wins', 'works', 'crafts']) assert.equal(journey[k], summary[k]);
   assert.match(journey.settings, /learning.*tree.*list/);
+  assert.match(journey.settings, /keyboardRun.*hold.*toggle/);
   const old = r.rows.find(v => v.edition === 'Convoy');
   assert.equal(old.phase, 'Raid');
   assert.equal(old.raid, true);
@@ -229,10 +231,16 @@ test('a renderer change records one fixed label and never the graphics exception
   const events=[],s=playSignals({event:(type,data)=>events.push([type,data])});
   const web={engine:'three'},unity={engine:'unity'},lost={engine:'three',unity:{reason:'SECRET'}};
   s.picture(unity);s.begin(web);
+  s.picture({atlas:true},true);s.picture(web);
+  assert.deepEqual(events,[],'a deliberate display choice is not a renderer failure');
   for(const view of [unity,unity,lost,lost,{atlas:true},{atlas:true}])s.picture(view);
   s.end();s.picture(unity);
+  // A failed loader on the title leaves no Unity object in the new scene.
+  const recovered={engine:'three',unityUnavailable:true};
+  s.begin(recovered);s.picture(recovered);s.picture(recovered);s.end();
   assert.deepEqual(events,[
     ['step',{step:'unityReady'}],['step',{step:'unityUnavailable'}],['step',{step:'mapFallback'}],
+    ['step',{step:'unityUnavailable'}],
   ]);
 });
 

@@ -24,7 +24,7 @@ const roadNights=Number(process.env.EXILE_ROAD_NIGHTS??(process.env.EXILE_ROAD==
 assert(Number.isSafeInteger(roadNights)&&roadNights>=0&&roadNights<=1600,'Set zero to 100 game years of nights.');
 // Each extra night still has its own acknowledgement deadline in checkRooms.
 const timeout=175000+Math.max(0,roadNights-3)*40000;
-test('SQLite retains both sides of the trade through an unclean room restart',{timeout},async t=>{
+async function localRoom(t){
   const port=await unusedPort(),origin='http://127.0.0.1:'+port;
   const store=await mkdtemp(join(tmpdir(),'exile-workerd-'));
   let child,reloads=0;
@@ -41,10 +41,10 @@ test('SQLite retains both sides of the trade through an unclean room restart',{t
     await stop();
     await rm(store,{recursive:true,force:true,maxRetries:3});
   });
-  async function start(){
+  async function start({cwd=new URL('../../../',import.meta.url),revision=wireVersion,assets=false}={}){
     child=spawn('pnpm',['exec','wrangler','dev','--local','--config','workers/exile/wrangler.jsonc',
-      '--port',String(port),'--ip','127.0.0.1','--persist-to',store],{
-      cwd:new URL('../../../',import.meta.url),detached:true,stdio:['ignore','pipe','pipe'],
+      '--port',String(port),'--ip','127.0.0.1','--persist-to',store,...(assets?['--assets','experiments']:[])],{
+      cwd,detached:true,stdio:['ignore','pipe','pipe'],
       env:{...process.env,WRANGLER_SEND_METRICS:'false'},
     });
     let log='';
@@ -65,13 +65,17 @@ test('SQLite retains both sides of the trade through an unclean room restart',{t
       try{res=await fetch(origin+'/exile-api/status',{signal:AbortSignal.timeout(1300)});}catch{}
       if(res?.ok){
         const status=await res.json();
-        assert.equal(status.game,'exile');assert.equal(status.revision,wireVersion);
+        assert.equal(status.game,'exile');assert.equal(status.revision,revision);
         return;
       }
       await delay(200);
     }
     throw Error('The disposable local Exile Worker did not start. '+log);
   }
+  return {origin,start,stop,trace:()=>t.diagnostic('Wrangler starts '+starts+', reloads '+reloads+'. '+events.join(', '))};
+}
+test('SQLite retains both sides of the trade through an unclean room restart',{timeout},async t=>{
+  const {origin,start,stop,trace}=await localRoom(t);
   await start();
   const sail=process.env.EXILE_SAIL==='1';
   const restart=async()=>{await stop();await start();};
@@ -80,7 +84,22 @@ test('SQLite retains both sides of the trade through an unclean room restart',{t
     // Repeating the opening used 31 join operations in one minute.
     await checkRooms(origin,{sail,roadNights,party:!sail||roadNights>0,restart});
   }catch(error){
-    t.diagnostic('Wrangler starts '+starts+', reloads '+reloads+'. '+events.join(', '));
+    trace();
     throw error;
   }
+});
+
+// Optional rehearsal with an actual previous checkout. Use only this
+// launcher's fresh local SQLite store and a disposable browser profile.
+const prior=process.env.EXILE_UPGRADE_FROM;
+if(prior)test('A revision 10 room crosses a wire upgrade without changing its household rules',{timeout},async t=>{
+  const {origin,start,stop,trace}=await localRoom(t);
+  const {upgrade}=await import('../check-upgrade.mjs');
+  try{
+    await start({cwd:prior,revision:10,assets:true});
+    await upgrade(origin,async(current=true)=>{
+      await stop();
+      await start(current?{assets:true}:{cwd:prior,revision:10,assets:true});
+    });
+  }catch(error){trace();throw error;}
 });

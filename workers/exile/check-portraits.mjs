@@ -29,6 +29,7 @@ try{
     sample.width=sample.height=294;
     const rows=[];
     let drift;
+    const glare=[];
     try{
       // The first HF shift can arrive just after Talk. The speaker is
       // already standing while the last visible assignment is still rest.
@@ -40,6 +41,24 @@ try{
         return view.project(x,y,z).y;
       }
       drift=Math.abs(eyeLine('rest')-eyeLine('haul'));
+      // At 1× resolution some eyelashes and catchlights are narrower
+      // than a pixel. Multisample antialiasing used to turn either eye
+      // into a white flare during a nod, even in the shadow of the hat.
+      for(const dt of [0,.102,.102]){
+        view.frame(w,p,{speaker:'mara',line:'Ooh',mood:'welcome',talkFrame:'medium',
+          quality:'high',look:'river',paused:true,dt});
+        const socket=view.actors.get('mara').getObjectByName('socket');
+        for(const s of [-1,1]){
+          const {x,y,z}=socket.localToWorld(new Vector3(s*.034,0,.019)),at=view.project(x,y,z);
+          read.drawImage(c,Math.round(at.x)-10,Math.round(at.y)-4,20,8,0,0,20,8);
+          const pixels=read.getImageData(0,0,20,8).data;
+          let hot=0;
+          for(let i=0;i<pixels.length;i+=4){
+            if(.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2]>182)hot++;
+          }
+          glare.push(hot);
+        }
+      }
       for(const look of ['river','north','ember'])for(let skin=0;skin<6;skin++){
         p.look={...p.look,style:'braid',sex:'female',face:3,hair:1,skin};
         view.reset();
@@ -57,10 +76,11 @@ try{
           nearWhite:red.filter(v=>v>250).length});
       }
     }finally{view.dispose();}
-    return {rows,drift};
+    return {rows,drift,glare};
   });
   assert.deepEqual(errors,[]);
-  const {rows,drift}=results;
+  const {rows,drift,glare}=results;
+  assert.ok(Math.max(...glare)<=4,'a catchlight obscured the iris · '+glare.join(', '));
   assert.ok(drift<5,'a new shift displaced the standing speaker by '+drift.toFixed(1)+' px');
   console.log(engine,'shift change moved the eye line by',drift.toFixed(2),'px');
   console.table(rows);

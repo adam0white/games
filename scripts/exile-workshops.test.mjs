@@ -92,6 +92,10 @@ test('A walk starts from the initial camp on foot. Only staying close and arrivi
   for(let n=0;n<4*HZ&&distance(p,carrierSpot(w,c))>2;n++)advance(carrierSpot(w,c),true);
   assert(interactions(w,p).some(a=>a.kind==='workshop'&&a.id===c.trade));
   for(const member of [p,other])assert(command(w,member.id,walk).ok);
+  // Compact screens display only the title, instruction and distance.
+  const departure=roadGoal(w,p,marker(c.trade));
+  assert.ok(departure.title.includes('0 / '+p.trek.needed+' m'));
+  assert.equal(departure.place,'Leaves in '+Math.ceil((c.trip.depart-w.tick)/HZ)+' s');
   assert(!project(w,other.id).players[p.id].trek);
   assert(!project(w,other.id).players[p.id].patterns);
   no(w,p,walk);
@@ -102,6 +106,10 @@ test('A walk starts from the initial camp on foot. Only staying close and arrivi
     advance(goal.point);
     if(w.tick===mid){
       assert(p.trek?.walked>0);
+      const live=roadGoal(w,p,marker(c.trade));
+      assert.ok(live.title.includes(Math.floor(p.trek.walked)+' / '+p.trek.needed+' m'));
+      assert.equal(live.place,'Stay within 12 m');
+      assert.equal(roadGoal(w,other,marker(c.trade)).place,'Catch up');
       assert.deepEqual(restore(JSON.stringify(w)),w);
     }
   }
@@ -109,6 +117,7 @@ test('A walk starts from the initial camp on foot. Only staying close and arrivi
   assert.equal(other.trek,null);
   assert.equal(c.site,arrival);
   assert.equal(other.patterns[c.trade],undefined);
+  assert.equal(roadGoal(w,p,marker(c.trade)).place,'To '+schedule(w,c,p).who.name);
   const lesson=p.patterns[c.trade];
   assert(lesson?.meters>=18);
   assert.equal(lesson.site,c.site);

@@ -48,7 +48,8 @@ async function status({page}){
     const party=Object.values(w.players);
     return {id:p.id,day:w.day,tick:w.tick,seed:w.seed,engine:view.atlas?'map':view.engine,
       count:party.filter(q=>q.online).length,opening:p.story.opening,crowns:p.bag.coin,
-      private:party.every(q=>q.id===p.id||(!q.bag&&!q.story.ties&&!q.story.history)),
+      lived:w.lived===1&&p.training?.generation===p.story.generation,
+      private:party.every(q=>q.id===p.id||(!q.bag&&!q.story.ties&&!q.story.history&&!q.training)),
       posts:Object.keys(w.postTraffic??{}).length};
   });
 }
@@ -58,7 +59,8 @@ const snapshot=async()=>{
   assert.equal(new Set(rows.map(r=>r.id)).size,6);
   for(const r of rows){
     assert.equal(r.count,6,'online seats');
-    assert.equal(r.private,true,'private packs and journals');
+    assert.equal(r.lived,true,'personal practice clock');
+    assert.equal(r.private,true,'private packs, practice and journals');
     assert.equal(r.posts,8,'village posts');
     assert.equal(r.seed,87201);
   }

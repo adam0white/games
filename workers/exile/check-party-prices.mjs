@@ -12,7 +12,11 @@ const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirna
 const browser=await pw[engine].launch(),errors=[];
 const url=origin+'/exile/?atlas=1&labRunSource=agent';
 const press=(page,id,value)=>page.locator('button[data-do="'+id+'"]'+(value?'[data-value="'+value+'"]':'')+':visible').first().click();
-const notes=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('exile:alder:prices:party')).rows);
+const notes=page=>page.evaluate(()=>{
+  const key='exile:alder:prices:party';
+  const position=JSON.parse(localStorage.getItem(key+':recent'))?.[0]??0;
+  return JSON.parse(localStorage.getItem(key+(position?':'+position:''))).rows;
+});
 const name=page=>page.locator('#hud .who b').innerText();
 
 async function host(){
@@ -36,13 +40,16 @@ async function enter(page,code,invite){
 }
 try{
   const {page,code}=await host();
+  assert.doesNotMatch(await page.locator('#panel').innerText(),/Earlier rules/);
   await press(page,'panel','market');
   await page.locator('.stall').waitFor();
   await press(page,'close');
   const board=await notes(page);
   assert(board.some(([key,site])=>key==='wood'&&site==='camp'));
   const original=await name(page);
-  await page.reload();await press(page,'title','party');await press(page,'resume');
+  await page.reload();await press(page,'title','party');
+  assert.match(await page.locator('#startPanel').innerText(),/Copy invite/);
+  await press(page,'resume');
   await page.locator('#hud:visible').waitFor();
   assert.deepEqual(await notes(page),board,'Return to party');
   await enter(page,code,false);
@@ -53,8 +60,15 @@ try{
   assert.deepEqual(await notes(page),board,'same seat by invitation');
   const other=await host();
   await enter(page,other.code,false);
-  assert.notEqual(await name(page),original);
+  const second=await name(page);
+  assert.notEqual(second,original);
   assert.deepEqual(await notes(page),[],'another seat on the same seed');
+  await enter(page,code,true);
+  assert.equal(await name(page),original);
+  assert.deepEqual(await notes(page),board,'returning to the first seat restores its board');
+  await enter(page,other.code,false);
+  assert.equal(await name(page),second);
+  assert.deepEqual(await notes(page),[],'returning to the second seat keeps its notebook empty');
   assert.deepEqual(errors,[]);
-  console.log(engine,'PASS party prices on rejoining by code, by invitation and changing seats');
+  console.log(engine,'PASS party prices on rejoining by code, by invitation and alternating two seats on one seed');
 }finally{await browser.close();}

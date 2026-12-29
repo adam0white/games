@@ -1,4 +1,8 @@
 import { travelPace } from './mechanics.js';
+import { roadTime } from './workdays.js';
+
+// The host quotes a duration. In a live party the departure keeps moving.
+export const passageTime=(w,ticks)=>roadTime(w,w.tick+ticks);
 
 // Use the same unassisted pace as the mover. The estimate excludes sprinting,
 // turns, loading, fighting and swimming. Climb and weather can add time.

@@ -77,6 +77,12 @@ try{
   await page.reload();await slots();
   const [head]=await heads();
   assert.equal(head.seed,17);
+  assert.equal(head.lived,undefined);
+  assert.match(await page.locator('[data-do=continue][data-value="1"]').innerText(),/Earlier rules/);
+  assert.match(await page.locator('#startPanel').innerText(),/New households gain speed with practice/);
+  await page.locator('[data-do=title][data-value=landing]').click();
+  assert.match(await page.locator('[data-do=new]').innerText(),/Get faster with practice/);
+  await page.locator('[data-do=title][data-value=slots]').click();await slots();
   await upload(page,forged);await slots();
   assert.match(await page.locator('#alert').innerText(),/crowns or goods differ/);
   assert.deepEqual(await heads(),[head]);
@@ -128,6 +134,13 @@ try{
   }
   await upload(page,clean,2);await enter(page);
   assert.equal((await heads()).find(h=>h.slot===2).seed,17);
+  const fresh=settle({seed:23,difficulty:'road',lived:true});
+  await page.reload();await slots();
+  await upload(page,exported(fresh.w,fresh.record),2);await enter(page);
+  await page.reload();await slots();
+  assert.equal((await heads()).find(h=>h.slot===2).lived,1);
+  assert.match(await page.locator('[data-do=continue][data-value="1"]').innerText(),/Earlier rules/);
+  assert.doesNotMatch(await page.locator('[data-do=continue][data-value="2"]').innerText(),/Earlier rules/);
   assert.deepEqual(errors,[]);
   console.log(engine,'PASS recovery, Escape, cancel, replacement, reload, forged balance and stale full and early-edition slots');
 }finally{await browser.close();}

@@ -85,28 +85,28 @@ export function portrait(g,p,j,tier='portrait'){
   const [red,green,blue]=tint(p.skin,1);
   const skin=[red*1.039,green*1.044,blue*1.142];
   const blush=[red*1.169,green*.534,blue*.827];
-  const lip=[red*.944+.014,green*(p.female?.513:.636),blue*.911+.007];
+  const lip=[red*.919+.023,green*(p.female?.437:.491),blue*.83+.012];
   const brow=mix(p.hair,0x1b1119,p.age>45?.746:.589);
   const mouth=mix(0x250f18,p.skin,.025);
   const scalp=p.style==='shaved'?mix(p.skin,brow,.476):null;
   const underLip=mix(lip,skin,.61);
-  const jaw=p.jaw*(p.female?.893:.963);
-  const volume=(p.female?.0017:.0007)-.0014-.0026*age+.00066*face.malar;
+  const jaw=p.jaw*(p.female?.933:.996);
+  const volume=(p.female?.0011:.00058)-.00113-.0036*age+.00056*face.malar;
   const fullness=p.lipHeight*(p.female?.924:.877);
   for(const row of data.rows){
     const {x,y,z,slot,cheek,side,wide,grin,bridge,orbitShift,chin,smile,
       cheekPad,hollow,chinPad,arch,groove,underEye,tip,philtrum,corner,drop,bow}=row;
     const adjust=(p.cheek-1)*cheek*side+(jaw-1)*wide*side;
-    const contour=.0035*row.jawAngle*(.11+1.39*face.angle)-.00314*row.outline*cheek
+    const contour=.00424*row.jawAngle*(.15+1.31*face.angle)-.00481*row.outline*cheek
       +row.outline*wide*(age*.0038);
     const boneWidth=1+adjust*(1-grin)+grin*.738*(p.lipWidth/.0307-1)+bridge*.67*(p.noseWidth-1);
     const X=x*boneWidth+orbitShift*(p.eyes-1)+contour+.00082*row.wing*face.wing;
     const seam=band(y-1.5964,.0035)*row.mouth;
     const Y=y+chin*p.chin+grin*(y-1.597)*(fullness-1)-seam*(y-1.5964)*.314+smile*(p.smile+.00021-.0012*age)
-      +.00065*bow*face.cupid*(1-.81*seam)+.00059*seam*band(x,.0058)-.0046*age*row.apple
+      +.00065*bow*face.cupid*(1-.81*seam)+.00059*seam*band(x,.0058)-.0058*age*row.apple-.00251*chinPad
       +(.00091*face.turn-.00121*age-.00073)*row.noseBase-.0011*row.columella;
     const Z=z+bridge*(tier==='distant'?(p.nose-1)*.048-.0052:(p.nose-1)*.094)+volume*cheekPad-hollow*(.00473+.0032*age)
-      -.003*row.temple-.0037*row.outline*row.front+.00141*row.mandible
+      -.00356*row.temple-.0042*row.outline*row.front+.00161*row.mandible+.00134*arch
       +chinPad*((p.female?.0012:.0023)+.001*face.chin)-groove*(.00181+.00306*age)
       -.0019*row.chinFold-((face.cleft??face.mark==='cleft')?.00216:0)*row.cleft
       +(.00131+.00112*face.ridge)*row.radix+.00297*row.wing-.0011*row.nostril+.00166*row.columella-.00117*row.alarFold
@@ -114,13 +114,13 @@ export function portrait(g,p,j,tier='portrait'){
       +(age*.00291+.00071)*underEye-.00076*philtrum+tip*.00216
       -.0006*row.mouth;
     const glow=age*.381;
-    const tinting=row.apple*(p.female?.651:.458)*(.673-glow)+.263*tip
+    const tinting=row.apple*(p.female?.579:.457)*(.822-glow)+.263*tip
       +.23*row.wing+.14*underEye+.183*row.orbit+.172*bridge;
     let colour=skin,shade=row.shade-(.137+.328*age)*underEye+.147*cheekPad-(.071+.347*age)*groove
       -.154*corner-.144*row.nostril+.21*row.wing+.183*row.tip-.196*row.alarFold-.145*philtrum-.045*row.chinFold;
-    shade*=1-(p.hat==='none'?.186:.319)*fade((y-1.684)/.049)*row.front;
+    shade*=1-(p.hat==='none'?.176:.283)*fade((y-1.684)/.049)*row.front;
     shade*=1-(p.beard?.484:0)*row.mandible;
-    shade*=1-.072*row.mandible-(.154+.146*age)*hollow;
+    shade*=1-.038*row.mandible-(.119+.163*age)*hollow;
     if(!slot)shade*=1+.026*Math.sin(1318*x+942*y)*Math.cos(1459*y);
     if(slot&&data===street){
       // At a distance, indicate a crease. The close guild version fits
@@ -133,7 +133,7 @@ export function portrait(g,p,j,tier='portrait'){
     else{
       const warm=sat(tinting);
       const cool=(.148*row.temple+.23*row.orbit+
-        (p.female?.123:.502)*row.mandible+.154*hollow+.102*row.outline+.111*age*underEye);
+        (p.female?.123:.502)*row.mandible+.131*hollow+.096*row.outline+.111*age*underEye);
       colour=mix(skin,blush,warm);
       colour[0]*=1-.389*cool;
       colour[1]*=1-.225*cool;

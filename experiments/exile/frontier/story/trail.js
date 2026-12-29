@@ -37,12 +37,17 @@ export function orchard(c) {
     ' Guard the acorn with fallen twigs.', []);
 }
 
+const mark = { ivo: 'ferry bell', tam: 'anvils', nell: 'mill wheel' };
+const closed = (s, c, id) => c.deceased.includes(id) || !!s.memorial?.[id];
+const inspect = (id, site) => 'Check the ' + mark[id] + ' at ' + SITES[site] + '.';
+
 export function trailEntry(s, c) {
   if (!s.trail || s.relic) return null;
   const npc = s.trail.npc;
   if (npc) {
     const p = person(s, npc);
-    return { id: 'trail', title, campaign: 'Trail', text: 'Show the six marks to ' + p.name + '.', npc, site: p.site, done: false };
+    const text = closed(s, c, npc) ? inspect(npc, p.site) : 'Show the six marks to ' + p.name + '.';
+    return { id: 'trail', title, campaign: 'Trail', text, npc, site: p.site, done: false };
   }
   const next = missing(c);
   return { id: 'trail', title, campaign: 'Trail', text: next ? 'Inspect the cache at ' + next[1] + '.' : 'Read all six marks at home.',
@@ -86,7 +91,11 @@ export function trail(s, c, npc) {
   if (npc === 'home') {
     if (s.relic) return scene('kept', npc, s.relic.name + ' · ' + s.relic.serial + '. ' + s.relic.text + ' +1 ' + s.relic.rank + ' across generations.');
     const next = missing(c);
-    if (t?.npc) return scene('route', npc, words(c) + '. Meet ' + person(s, t.npc).name + ' at ' + SITES[person(s, t.npc).site] + '.');
+    if (t?.npc) {
+      const p = person(s, t.npc);
+      const next = closed(s, c, t.npc) ? inspect(t.npc, p.site) : 'Meet ' + p.name + ' at ' + SITES[p.site] + '.';
+      return scene('route', npc, words(c) + '. ' + next);
+    }
     if (next) {
       return scene('search', npc, 'Six road marks and an empty seventh slot. Inspect the cache at ' + next[1] + '. ' + words(c),
         [option(t ? 'unpin' : 'track', t ? 'Stop tracking' : 'Track these marks', 'Your discoveries stay in the book.',
@@ -95,23 +104,29 @@ export function trail(s, c, npc) {
     return scene('follow', npc, words(c) + '. Where should we try it?',
       ['ivo', 'tam', 'nell'].map(id => {
         const p = person(s, id);
-        return option(id, SITES[p.site], 'Ask ' + p.name + '.', p.name + ' can take a look at the marks.', {
+        const detail = closed(s, c, id) ? 'Check the ' + mark[id] + '.' : 'Ask ' + p.name + '.';
+        const reply = c.lived === 1 && closed(s, c, id) ? inspect(id, p.site) : p.name + ' can take a look at the marks.';
+        return option(id, SITES[p.site], detail, reply, {
           apply: a => { a.trail = { npc: id }; },
         });
       }));
   }
   if (npc !== t?.npc || missing(c)) return null;
+  const record = c.record || closed(s, c, npc);
   if (npc !== 'tam') {
     const item = npc === 'ivo' ? 'bell' : 'wheel';
-    return scene('detour', npc, 'Our ' + item + ' has a maker’s mark too. See the little anvil? The smith made it up at Cinder Mine.',
+    const text = record ? (npc === 'ivo' ? 'A tiny anvil is stamped inside the bell.' :
+      'A tiny anvil is stamped on the iron band around the mill wheel.') + ' Two words beneath it read “Cinder Mine”.' :
+      'Our ' + item + ' has a maker’s mark too. See the little anvil? The smith made it up at Cinder Mine.';
+    return scene('detour', npc, text,
       [option('smith', 'Follow the maker’s mark', 'Visit Cinder Mine.', 'You copy the mark and take the road to the mine.', {
         apply: a => { a.trail.npc = 'tam'; },
       })]);
   }
   if (!t.open) return scene('anvil', npc,
-    (t.hint ? words(c) + '. ' : '') + 'The forge is hot. There’s an old anvil in the yard and a new one by the coals. What did the marks say?',
+    (t.hint ? words(c) + '. ' : '') + 'The road marks give an instruction. Which anvil will you tap, and how many times?',
     [
-      option('new', 'Tap the new one three times', '', 'Nothing moves. The smith turns the strips over in order.', {
+      option('new', 'Tap the new one three times', '', record ? 'Nothing moves. You lay the strips in order.' : 'Nothing moves. The smith turns the strips over in order.', {
         record: false, apply: a => { a.trail.hint = true; } }),
       option('old', 'Tap the old one three times', '', 'The base opens. Six sets of tools and a seventh slot. Someone left you a note.', {
         xp: 8, signal: 'bell', apply: a => { a.trail.open = true; } }),

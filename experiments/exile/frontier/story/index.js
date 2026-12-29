@@ -8,7 +8,7 @@ import { opening, bread, river, crown, earlyVisit, storyText } from './flood.js'
 import { favour, personal, relationship, visitMemory } from './friends.js';
 import { handLetter, letterEntry } from './letters.js';
 import { invitation, upcoming } from './invitations.js';
-import { home } from './house.js';
+import { home, benefits, rankEffect, lessonTerms } from './house.js';
 import { legacyMission } from './legacy.js';
 import { assembly, assemblyEntry } from './assembly.js';
 import { orchard, trail, trailEntry } from './trail.js';
@@ -19,7 +19,7 @@ export { CAST, SITES, cast } from './people.js';
 export { CAMPAIGNS, ENDINGS } from './scenes.js';
 export { validHousehold } from './valid.js';
 export { family } from './friends.js';
-export { benefits } from './house.js';
+export { benefits, rankEffect };
 export { campaigns } from './legacy.js';
 export { findClue } from './trail.js';
 
@@ -39,8 +39,8 @@ export function createStory({ seed = 1, difficulty = 'road', household = 0 } = {
 
 function context(s, c) {
   return { day: c.day ?? Math.max(s.day, 1), difficulty: c.difficulty || s.difficulty,
-    record: !!c.record, deceased: c.deceased || [], season: c.season, orchard: c.orchard, straits: c.straits, settlement: c.settlement, activeContract: !!c.activeContract,
-    stats: c.stats || {}, built: c.built || {}, bag: c.bag || {},
+    lived: c.lived, reserved: c.reserved, record: !!c.record, deceased: c.deceased || [], season: c.season, orchard: c.orchard, straits: c.straits, settlement: c.settlement, activeContract: !!c.activeContract,
+    stats: c.stats || {}, built: c.built || {}, bag: c.bag || {}, doorFree: c.doorFree,
     visited: c.visited || [], finds: c.finds || [], tech: c.tech || [] };
 }
 
@@ -88,7 +88,11 @@ export function journal(s, ctx = {}) {
 
 function topics(s, npc, c) {
   if (c.record || c.deceased.includes(npc) || s.memorial?.[npc]) {
-    return pending(s, c).filter(q => q.npc === npc).map(q => paper(q, s.generation === 1));
+    const records = pending(s, c).filter(q => q.npc === npc).map(q => paper(q, s.generation === 1));
+    // The marks are still on the bell, wheel and anvil at these desks.
+    const marks = trail(s, c, npc);
+    if (marks) records.push({ ...marks, record: true });
+    return records;
   }
   const table = tableScene(s, c, npc);
   const bowl = bowlScene(s, c, npc);
@@ -97,7 +101,7 @@ function topics(s, npc, c) {
   if (s.opening) {
     const road = trail(s, c, npc);
     if (road) list.unshift(road);
-    const letter = handLetter(s, c, npc);
+    const letter = handLetter(s, c, npc, lessonTerms);
     if (letter) list.unshift(letter);
     const item = assembly(s, c, npc);
     if (item) list.unshift(item);
@@ -129,8 +133,21 @@ function quote(s, q, o, c) {
   if (q.record) terms.push('record');
   if (q.settlement) terms.push(q.settlement);
   if (q.paper) terms.push(q.paper);
+  if (o.paper) terms.push(o.paper);
+  if (o.promise) terms.push('promise', ...Object.entries(o.promise).map(([k,n])=>k+n));
   const id = [s.turn, q.npc, q.stage, o.key, ...Object.entries(cost).map(([k, n]) => k + n), ...terms].join('.');
-  return { id, key: o.key, label: storyText(o.label), detail: o.detail, cost, reward, xp, disabled };
+  let detail=o.detail;
+  if (c.lived===1&&o.ending) {
+    const before=benefits(s),after=benefits({...s,endings:{...s.endings,[q.id]:o.ending}});
+    detail=Object.keys(ENDINGS[o.ending].gain).map(rank=>{
+      const n=after[rank]-before[rank];
+      return n?'+'+n+' '+rank+' · '+rankEffect(rank,n):rank+' at maximum';
+    }).join('. ');
+    if (s.decisions.grant === o.ending) detail += reward.coin ?
+      '. The crew pays you ' + reward.coin + ' crowns.' : '. The crew covers the cost.';
+  }
+  return { id, key: o.key, label: storyText(o.label), detail, cost, reward, xp, disabled,
+    ...(o.promise ? {promise:{...o.promise}} : {}) };
 }
 
 export function dialogue(s, npc, ctx = {}, topicId) {
@@ -143,6 +160,7 @@ export function dialogue(s, npc, ctx = {}, topicId) {
     title: storyText(scene.title), speaker: scene.record ? person(s, npc).name + ' · Record' : npc === 'home' ? 'Household' : person(s, npc).name,
     text: scene.text, topic: scene.id, topics: list.map(({ id, label }) => ({ id, label })),
     choices: scene.choices.map(o => quote(s, scene, o, c)),
+    ...(scene.delivery ? {delivery:scene.delivery} : {}),
   };
 }
 

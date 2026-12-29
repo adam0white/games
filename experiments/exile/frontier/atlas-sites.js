@@ -171,10 +171,33 @@ function deck(c,u,v,gap){
   }
 }
 
-export function footprint(c,w,b,yaw){
+export function footprint(c,w,b,yaw,frame){
   const angle=b.angle||0,kind=b.kind;
   let u=b.width*.5||b.radius||.64,v=b.depth*.5||b.radius||.64;
   c.save();c.translate(b.x,b.z);c.rotate(-angle);
+  if(frame){
+    // Leave the working building in service during an upgrade. Show the
+    // broken span under its new piers until the crossing is safe.
+    if(w.built[b.build]||kind==='bridge'){
+      c.restore();footprint(c,w,b,yaw);
+      c.save();c.translate(b.x,b.z);c.rotate(-angle);
+    }
+    if(kind==='bridge')u=3.4;
+    if(frame.stone&&kind!=='bridge'&&!w.built[b.build])box(c,u,v,'#938374');
+    if(kind!=='bridge'){
+      c.strokeStyle=ink;c.lineWidth=.22;c.strokeRect(-u,-v,2*u,2*v);
+      c.strokeStyle='#edb555';c.lineWidth=.124;c.setLineDash([.46,.22]);c.strokeRect(-u,-v,2*u,2*v);
+      c.setLineDash([]);
+      if(frame.wood)for(const side of [-1,1]){
+        line(c,-u,side*v,u,-side*v,ink,.21);
+        line(c,-u,side*v,u,-side*v,'#d79758',.11);
+      }
+    }
+    for(const x of [-u,u])for(const z of [-v,v]){
+      disc(c,x,z,.24,ink);disc(c,x,z,.15,'#ffc756');
+    }
+    c.restore();return;
+  }
   if(kind==='bridge'){
     // Match the shared deck and the remaining stubs at the broken span.
     deck(c,BRIDGE_LENGTH*.5+.3,1.72,w.built.bridge?0:BRIDGE_LENGTH*.21);

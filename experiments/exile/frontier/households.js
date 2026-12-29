@@ -54,10 +54,15 @@ async function transact(slot,expected,next){
   return new Promise((resolve,reject)=>{
     const txn=db.transaction([table,rows],next?'readwrite':'readonly');
     const heads=txn.objectStore(table),copies=txn.objectStore(rows);
+    // The first save of a new branch depends on two households. Read
+    // both heads in this write transaction, in request order, before
+    // replacing anything. Later saves belong to the new household alone.
+    const source=next?.source;
+    const parent=source&&heads.get(source.slot);
     const request=heads.get(slot);
     let read,backup,error;
     request.onsuccess=()=>{
-      if(request.result?.revision!==expected){
+      if(request.result?.revision!==expected||parent&&parent.result?.revision!==source.revision){
         error=stale();txn.abort();return;
       }
       if(next){

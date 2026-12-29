@@ -1,5 +1,26 @@
 # Exile · The Medieval Hunt
 
+## Alder Valley 2.2.0 · 2026-12-29
+
+**Returning to a valley?** Keep your household. Carts, ferry crossings and tows now take game time. Try **Trade → Play a shift** at a solo stall. You can change who eats first without spending your supplies.
+
+Choose **New household** or **Host a party** for personal practice, building in stages, Dispatch ledger and assembly deliveries. In these valleys a trader can try a stall again after a price change. Earlier households keep one-step building and task pledges.
+
+- In new households and parties, Human Framework tracks [each traveller’s practice](hf/KERNEL.md#traveller-practice). Travel, work and meals affect the person you play. **Skills** shows time spent, the benefit you have earned and what to practise next. **Hearth** and **Long winter** teach safe crossings in place of combat.
+- Check the fare and arrival time before leaving. You can get off a cart on safe ground. Friends share one clock. If you leave, your ride pauses. Everyone still online must agree to sleep. An empty valley waits.
+- Mark a load to track cart fares. If you’re about to cook the last fish you meant to sell, **Craft** warns you first. Recipes show possible equipment stats. **Familiarity** improves one pattern.
+- After a fall, **Return to camp** calls a cart in one second. Wait up to nine seconds for a friend to help you for free.
+- In **Town**, leave a job unfinished and return to the parts you fitted. In a party, someone else can fit the next part. If a friend calls a rest vote indoors, **Find bed** shows where to go.
+- After Counterweights, bring 3 timber, 2 iron and 1 rope to Greywood Camp’s granary to invent **Dispatch ledger**. A travelling workshop can bring one dated bid from its last stall. The price can change before you arrive.
+- Ask a trader where they’re going before you [join a lesson](../../docs/research/exile-2.2/senna.md).
+- An assembly promise names the goods, the deadline and the people waiting. A pledge leaves the supplies in your pack until you deliver. Follow **The Borrowed Coat** across three generations. A household that earns a custom can take one into a fresh solo valley with **New Game+**.
+- At Greywood, Mara tells you what you keep and what the guild takes. The Journal lists the goods Ren needs for each job. Later it shows who will cover a bill and when you can use a public building for free. Open **Journal → History** to see which stalls missed breakfast each year. The ferry rescue and the cart defense show what the camp can lose before you start.
+- After the first charter, **Household progress** in the Journal tracks your charters, patterns, research, sketches and flags. **Use pattern** opens the recipe with your household’s costs, even when you lack an ingredient.
+- **Map → Places** lists unfinished buildings. Check what you need before leaving town. If someone is already fitting a part, the map shows the work in progress.
+- Your horse nickers when you feed it. The dog answers your greeting. The new portraits give each speaker a different mouth shape. Watch Tam’s lips round under his moustache.
+- A party remembers each traveller’s price notes in this browser. Before you switch valleys, save the link under **Party → Copy invite**. If the connection fails, Exile waits for a final try. **Cancel retry** returns you to the party menu.
+- **Households** marks earlier rules. Keep an old game beside a new one. An export of a New Game+ household includes its earlier journey so an import can verify the inheritance.
+
 ## Alder Valley 2.1.1 · 2026-12-29
 
 - An action for an unknown speaker now stops before it can change a visit, job or conversation. Choose the person again. Existing households and party invitations still work.
@@ -140,8 +161,10 @@ level keeps all XP and skills. The level display stops at 22. The prompts
 stop when you spend the last point.
 Both pages remember Tree or List. Select a destination on the tree to see the
 remaining prerequisites, next cost and total. **Track supplies** points to an
-unharvested source, a woolly sheep or a stall with stock. When a companion
-finishes the next step the bearing updates. Spending still takes a command.
+unharvested source or a woolly sheep. New travellers can also use an available
+recipe, local stock, a dated reading or a dispatch. **Check the stall** suggests
+a regular supplier whose stock you haven't seen. When a companion finishes the
+next step the bearing updates. Spending still takes a command.
 
 Learning Waterwheel opens a spring at Barley Mill. The miller keeps four
 sacks for the house. The rest can go through the wheel when the pond has

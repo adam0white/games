@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { notebook, partyCopy } from '../experiments/exile/frontier/notebook.js';
 import { addPlayer, createWorld, tick } from '../experiments/exile/frontier/simulation.js';
 import { newSave, loadSlot, exportFile } from '../experiments/exile/frontier/archive.js';
+import { accountGroup } from '../experiments/kit/account-sync.js';
+import { travels } from '../experiments/kit/move.js';
 import { householdCopy } from '../experiments/exile/frontier/households.js';
 
 function start(t){
@@ -43,8 +45,8 @@ test('The notebook follows Continue but never another seat, fresh game, import o
   copy(replacement);
   w.seed++;
   assert.equal(open().seenPrices.size,0);
-  assert.equal(local.size,3);
-  for(const v of local.values())assert.deepEqual(Object.keys(JSON.parse(v)).sort(),['copy','difficulty','rows','seed']);
+  assert.equal(local.size,6); // Two solo slots, three distinct party seats and their order.
+  for(const [k,v] of local)if(k!==recent)assert.deepEqual(Object.keys(JSON.parse(v)).sort(),['copy','difficulty','rows','seed']);
 });
 
 test('Future dates, unknown stalls, corrupt bids and unvisited sites are ignored separately',t=>{
@@ -173,4 +175,112 @@ test('Return to party needs the same seat. An unavailable digest leaves the book
   assert.deepEqual((await open('first-synthetic-seat')).seenPrices,first.seenPrices);
   assert.doesNotMatch([...local.values()].join(''),/synthetic-seat/);
   assert.equal((await open('other-synthetic-seat')).seenPrices.size,0);
+});
+
+const party='exile:alder:prices:party',recent=party+':recent';
+
+test('Two parties on the same seed keep separate boards on A → B → A → B',t=>{
+  const {w,p,copy,local}=start(t);
+  const open=id=>notebook(w,p,'party',true,id);
+  const a=open(11);copy(a,4);
+  local.delete(recent); // A browser with the original single party book.
+  const b=open(12);
+  assert.equal(b.seenPrices.size,0);
+  copy(b,5);
+  assert.deepEqual(open(11).seenPrices,a.seenPrices);
+  assert.deepEqual(open(12).seenPrices,b.seenPrices);
+  w.difficulty='hearth';
+  assert.equal(open(12).seenPrices.size,0);
+  w.difficulty='road';
+  assert.deepEqual(open(11).seenPrices,a.seenPrices);
+  w.seed++;
+  const newWorld=open(11);
+  assert.equal(newWorld.seenPrices.size,0);
+  copy(newWorld,6);
+  copy(a,3);
+  assert.deepEqual(open(11).seenPrices,newWorld.seenPrices,'a stale world cannot replace the new one');
+});
+
+test('A seventh seat retires only the least recently opened book, even with an old tab open',t=>{
+  const {w,p,copy,local}=start(t);
+  const open=id=>notebook(w,p,'party',true,id);
+  const books=[10,11,12,13,14,15].map((id,i)=>{const b=open(id);copy(b,i+1);return b;});
+  assert.deepEqual(open(10).seenPrices,books[0].seenPrices);
+  const seventh=open(16);
+  assert.equal(seventh.seenPrices.size,0);
+  copy(seventh,5);
+  const saved=new Map(local);
+  copy(books[1],6);
+  assert.deepEqual(local,saved,'the evicted tab cannot reclaim its slot');
+  for(const i of [0,2,3,4,5])assert.deepEqual(open(10+i).seenPrices,books[i].seenPrices);
+  assert.deepEqual(open(16).seenPrices,seventh.seenPrices);
+  assert.equal(local.size,7);
+  assert.equal(open(11).seenPrices.size,0);
+});
+
+test('Alternate tabs keep changes to both parties and merge separate stalls in one seat',t=>{
+  const {w,p,copy}=start(t);
+  const open=id=>notebook(w,p,'party',true,id);
+  const first=open(10);copy(first,4);
+  const otherTab=open(10),second=open(11);copy(second,3);
+  const change=(book,site,stock,day=6)=>{
+    const rows=book.seenPrices.get('wood');
+    rows.set(site,{...rows.get(site),day,stock,buy:4});
+    book.rememberPrices();
+  };
+  change(first,'camp',2);
+  change(second,'camp',9);
+  change(otherTab,'mill',7);
+  change(otherTab,'camp',8,5);
+  const a=open(10).seenPrices.get('wood');
+  assert.equal(a.get('camp').stock,2);
+  assert.equal(a.get('mill').stock,7);
+  assert.deepEqual(open(11).seenPrices,second.seenPrices);
+});
+
+test('Party storage keeps one local marker per seat and only validated prices, outside transfers and sync',async t=>{
+  const {w,p,copy,local}=start(t);
+  p.visited.push('fort');
+  const seen=new Set();
+  for(let n=0;n<6;n++){
+    const id=await partyCopy('synthetic-seat-'+n);seen.add(id);
+    const book=notebook(w,p,'party',true,id);copy(book);
+    book.seenPrices.get('wood').set('fort',{day:6,buy:2,sell:1,stock:1,bids:[1],selector:'synthetic-seat-'+n});
+    book.seenPrices.get('wood').set('mill',{day:6,buy:2,sell:1,stock:1,bids:[1,0]});
+    book.rememberPrices();
+  }
+  assert.equal(local.size,7);
+  for(const [key,text] of local){
+    assert.equal(accountGroup(key),null);
+    for(const mode of ['same-browser','another-device'])assert.equal(travels(key,mode),false);
+    assert.doesNotMatch(key+text,/synthetic-seat/);
+    const book=JSON.parse(text);
+    if(key===recent){assert.deepEqual(book.sort(),[0,1,2,3,4,5]);continue;}
+    assert.match(key,/^exile:alder:prices:party(?::[1-5])?$/);
+    assert.deepEqual(Object.keys(book).sort(),['copy','difficulty','rows','seed']);
+    assert(seen.delete(book.copy));
+    assert.deepEqual(book.rows.map(r=>r[1]),['camp','mill','fort']);
+    assert.deepEqual(book.rows[1],['wood','mill',5,6,0,2,[]]);
+    assert.deepEqual(book.rows[2],['wood','fort',6,2,1,1,[1]]);
+  }
+  assert.equal(seen.size,0);
+});
+
+test('A full disk, interrupted write or lost order cannot discard an existing party book',t=>{
+  const {w,p,local,store,copy}=start(t);
+  const open=id=>notebook(w,p,'party',true,id);
+  for(let id=1;id<=6;id++)copy(open(id),id);
+  const saved=new Map(local),write=store.setItem;
+  for(const fail of [key=>key===recent,key=>key!==recent]){
+    store.setItem=(key,v)=>{if(fail(key))throw Error('quota');write(key,v);};
+    const book=open(7);copy(book,3);
+    assert.equal(book.seenPrices.get('wood').get('mill').day,3);
+    assert.deepEqual(local,saved);
+  }
+  store.setItem=write;
+  local.set(recent,'[5,5,5,5,5,5]');
+  const damaged=new Map(local);
+  copy(open(7),6);
+  assert.deepEqual(local,damaged);
+  for(let id=1;id<=6;id++)assert.equal(open(id).seenPrices.get('wood').get('mill').day,id);
 });

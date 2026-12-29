@@ -1,4 +1,7 @@
-import { leaveLetter, letterOption, readLetter } from './letters.js';
+import { reading, readWork, reviewWork } from './keepsake.js';
+import { coatNotice } from './coat.js';
+import { passNote, reviewNote } from './mill-note.js';
+import { leaveLetter, legacyRank, letterOption, readLetter } from './letters.js';
 import { CAST, heirName, person, YEARS } from './people.js';
 import { CAMPAIGNS, ENDINGS, option, topic } from './scenes.js';
 import { passTable, tableBenefits, tableNotice } from './table.js';
@@ -9,7 +12,7 @@ const issue = { harvest: 'Seed stock', trade: 'Cart routes', craft: 'Workshop', 
 
 export function benefits(s) {
   const ranks = { trade: 0, harvest: 0, craft: 0, guard: 0, rest: 0 };
-  if (s.legacy) ranks[s.legacy.rank] = 1;
+  if (s.legacy) ranks[legacyRank(s.legacy)] = 1;
   for (const id of Object.values(s.endings)) {
     for (const [key, value] of Object.entries(ENDINGS[id].gain)) ranks[key] = Math.min(3, ranks[key] + value);
   }
@@ -25,17 +28,52 @@ function successor(s, name, age, rank, family = false) {
   return { name, age, rank, family, text: issue[rank] + ' · +1 ' + rank };
 }
 
-function appoint(key, label, who) {
-  return option(key, label, 'Age ' + who.age + ' at handover · ' + who.text,
+// Keep the nomination itself stable in old households. The explanation
+// follows the active valley's rules and the same three-rank cap as benefits.
+export function rankEffect(rank,n=1) {
+  if (rank==='guard') return 'Use '+10*n+'% less stamina while swimming';
+  if (rank==='rest') return 'Warm up '+25*n+'% faster at fires';
+  if (rank==='harvest') return 'Gather '+n+' more in the wild';
+  if (rank==='craft') return 'Save up to '+n+' of each gear material';
+  return 'Earn up to '+n+' extra '+(n===1?'crown':'crowns')+' per item sold';
+}
+export function lessonTerms(s, c, to) {
+  const from = s.legacy.rank;
+  if (c.lived !== 1 || from === to) return null;
+  const before = benefits(s);
+  if (before[to] === 3) return null;
+  const after = benefits({ ...s, legacy: { ...s.legacy, rank: to } });
+  const shift = key => key + ' ' + before[key] + ' → ' + after[key];
+  return {
+    detail: 'Replace your inherited +1 ' + from + ' until handover. ' + shift(from) + ' · ' + shift(to) +
+      ' · max 3. ' + rankEffect(to) + '.',
+    stamp: [from, before[from], after[from], to, before[to], after[to]].join('.'),
+  };
+}
+
+function legacyText(who,c){
+  return who.text+(c.lived===1?' · '+rankEffect(who.rank):'');
+}
+function appoint(key, label, who, c) {
+  return option(key, label, 'Age ' + who.age + ' at handover · ' + legacyText(who, c),
     who.family ? 'You leave the offer open for ' + who.name + ' to accept as an adult. Review the transfer at home before signing.' :
       who.name + ' agrees to carry on the work. Nothing changes until you sign the transfer at home.',
     { xp: 0, apply: a => { a.heir = who; a.handover = false; } });
+}
+
+// Waiting or starting a fresh review after a loss withdraws an unsigned
+// page. The next nomination never inherits an earlier candidate’s draft.
+function review(s, open) {
+  s.handover = open;
+  if (s.heir) delete s.heir.keepsake;
+  if (s.notch?.generation === s.generation) delete s.notch.note;
 }
 
 function inherit(s, c) {
   const heir = s.heir, parent = heir.parent || s.partner;
   const years = heir.parent ? 0 : YEARS;
   passBowl(s);
+  passNote(s);
   s.legacy = {
     rank: heir.rank, text: heir.text, endings: s.endings, from: s.name, letter: leaveLetter(s, years, parent, c.deceased),
     partner: person(s, parent)?.name || '', family: heir.family,
@@ -46,6 +84,7 @@ function inherit(s, c) {
   s.lineage.unshift({ generation: s.generation, name: s.name, age: s.age + YEARS,
     partner: s.legacy.partner, partnerAge: parent ? person(s, parent).age + years : null,
     ...(heir.parent ? { late: true } : {}),
+    ...(heir.keepsake ? { keepsake: heir.keepsake } : {}),
     heir: heir.name, family: heir.family, ...passTable(s, c) });
   if (s.lineage.length > 6) s.lineage.length = 6;
   // A closed post has no new holder. Remember the generation which
@@ -78,34 +117,39 @@ export function home(s, c) {
   const scene = (stage, title, text, choices = []) => topic('home', stage, 'home', 'Household', title, text, choices);
   if (!s.opening && c.deceased.includes('mara')) return scene('start', 'The campfire', 'Read the cart ledger by the fire and choose what to keep.');
   if (!s.opening) return scene('start', 'The campfire', 'Mara has a claim on the wreck. Find her by the fire and choose what to keep.');
-  const note = readLetter(s, c);
+  const note = readLetter(s, c, lessonTerms);
   if (note) return note;
   const done = CAMPAIGNS.filter(q => s.endings[q.id]).length;
   const heir = s.heir;
   if (!done && !c.built?.house && !heir && !s.legacy)
-    return scene('chest', 'The spare key', 'Mara has scratched your name on one key. A second hangs on a nail. Build a longhouse or settle a charter to choose who keeps it.');
+    return scene('chest', 'The spare key', 'The household book has a page for the next person. Build a longhouse or settle a charter before you name a successor.');
   const blocked = c.activeContract ? 'Close your delivery agreement in Work or the journal before signing.' :
     s.legacy?.letter?.carry ? 'Answer the letter from home first.' :
     s.pledge ? 'Settle or withdraw from your assembly case first.' :
     done === CAMPAIGNS.length ? '' : 'Finish all three campaigns.';
   if (s.handover && heir) {
+    const page = reviewNote(s, blocked), work = reviewWork(s, c, blocked);
     return scene('confirm', 'The household transfer',
-      'Your household moves ahead 22 years. The shared day, valley, goods and unfinished investigations stay. ' +
+      'The next generation takes over 22 years later. The shared day and valley do not advance. You keep your goods and unfinished investigations. ' +
+        (c.lived === 1 ? 'Your successor keeps your XP, points and learned talents. Personal practice starts over. ' : '') +
         (c.deceased.length ? 'Closed posts stay closed. ' : 'New people take office. ') + 'Three new charters await you. ' +
         (s.partner ? s.name + ' and ' + person(s, s.partner).name + ' hand over the keys together. ' : '') +
         (heir.parent ? 'You and the late ' + person(s, heir.parent).name + ' chose ' + heir.name + ' together. ' : '') +
         (s.council?.post ? 'Your adviser leaves. ' : '') +
         (s.court ? 'Your courtship with ' + person(s, s.court).name + ' ends here. ' : '') +
-        'Your charter bonuses give way to ' +
-        heir.text + '.' + (s.relic ? ' You keep the marked tools.' : '') + tableNotice(s, c) + bowlNotice(s),
+        'Your charter bonuses end. The successor receives ' +
+        legacyText(heir, c) + '.' + (s.relic ? ' You keep the marked tools.' : '') + tableNotice(s, c) + bowlNotice(s) + page.line + coatNotice(s) + work.line,
       [
         option('sign', 'Play as ' + heir.name + ', ' + heir.age, 'Sign the transfer. You cannot undo this.',
-          'Twenty-two years later, ' + heir.name + ' chooses to take the keys. The flood line is still carved into the door. A letter waits in the household book.', {
+          'Twenty-two years later, ' + heir.name + ' chooses to take the keys. The flood line is still carved into the door. A letter waits in the household book.' +
+            reading(heir.keepsake, s.name), {
             disabled: blocked || (Number.isSafeInteger(heir.age) && heir.age >= 18 && (!heir.family || s.partner || s.ties[heir.parent]?.state === 'widowed')
               ? '' : 'Name an adult successor first.'),
             xp: 0, apply: a => inherit(a, c), signal: 'bell' }),
-        option('wait', 'Keep playing this household', 'Return to the transfer later.',
-          'You put the papers back in the drawer.', { xp: 0, apply: a => { a.handover = false; } }),
+        option('wait', 'Keep playing this household',
+          s.notch?.note && s.notch.generation === s.generation ? 'Put the note back. Choose again later.' : 'Return to the transfer later.',
+          'You put the papers back in the drawer.', { xp: 0, apply: a => review(a, false) }),
+        ...work.choices, ...page.choices,
       ]);
   }
   if (heir) return scene('transfer', 'A name in the book',
@@ -115,10 +159,10 @@ export function home(s, c) {
       option('plan', 'Review the handover', 'Read the changes before you decide.',
         'Your household gathers at the table. Read the transfer before signing.', {
           disabled: blocked,
-          xp: 0, record: false, apply: a => { a.handover = true; } }),
+          xp: 0, record: false, apply: a => review(a, true) }),
       option('change', 'Name someone else', heir.parent ? 'This ends the joint nomination permanently.' : 'Choose a new successor.',
         'The nomination is open again.', { xp: 0, record: false, apply: a => { a.heir = null; } }),
-      ...letterOption(s),
+      ...letterOption(s), ...readWork(s),
     ]);
 
   const [first, second, child] = candidates(s);
@@ -126,9 +170,9 @@ export function home(s, c) {
     'You’ll keep playing as ' + s.name + '. A nomination changes nothing until you sign after all three charters.' +
       (s.partner ? ' ' + person(s, s.partner).name + ' also supports a grown child taking over in 22 years.' : ''),
     [
-      appoint('apprentice', 'Nominate ' + first.name + ', an apprentice', first),
-      appoint('tenant', 'Nominate ' + second.name + ', a tenant', second),
-      ...(s.partner ? [appoint('family', 'Pass it to your future adult child', child)] : []),
-      ...letterOption(s),
+      appoint('apprentice', 'Nominate ' + first.name + ', an apprentice', first, c),
+      appoint('tenant', 'Nominate ' + second.name + ', a tenant', second, c),
+      ...(s.partner ? [appoint('family', 'Nominate ' + child.name + ', your future adult child', child, c)] : []),
+      ...letterOption(s), ...readWork(s),
     ]);
 }

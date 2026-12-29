@@ -7,7 +7,7 @@ import { ORBS } from './orbs.js';
 import { plan } from './interior.js';
 import { DOORS, OFFSETS, stationPoint, hallAt, distance, findSpace, bearing } from './valley.js';
 import { gain, give, hand, skill, wear, formatGoods } from './progress.js';
-import { event, pass, fail, perform, endHorseCall } from './mechanics.js';
+import { event, pass, fail, perform, endHorseCall, restReading } from './mechanics.js';
 
 export const HALLS={
   inn:{name:'The longhouse',subtitle:'A table under your own roof'},
@@ -21,7 +21,7 @@ export const HALLS={
 const MARKS={switch1:'Bell',switch2:'Wheel',switch3:'Reed'};
 const names={rest:'Fire',worker:'Refuge',ore1:'Iron',ore2:'Iron',crystal:'Glass',relic:'Archive',den:'Den',
   storage:'Chest',craft:'Kitchen',exit:'Exit',...MARKS};
-export const markName=id=>names[id]||'';
+export const markName=(id,site)=>site==='inn'&&id==='rest'?'Bed':names[id]||'';
 export const lostWorker=(w,site)=>gone(w,site==='mine'?'ferrin':site==='ruins'?'sedge':null);
 export function newHalls(){
   return Object.fromEntries(['mine','ruins'].map(id=>[id,{lit:[],rescued:false,returns:{}}]));
@@ -77,7 +77,7 @@ export function hallGoal(w,p,marker){
   const find=id=>stations.find(q=>q.id===id);
   const step=(at,text)=>({point:stationPoint(site,at||exit),title:hall.subtitle,text,indoor:true});
   if(marker==='exit')return step(exit,'Back to the valley');
-  if(find(marker))return step(find(marker),marker==='worker'&&lostWorker(w,site)?'Empty refuge':markName(marker));
+  if(find(marker))return step(find(marker),marker==='worker'&&lostWorker(w,site)?'Empty refuge':markName(marker,site));
   if(site==='inn')return step(find('rest'),'A bed, a hearth and your family chest');
   const h=w.halls[site];
   if(!h.rescued&&!lostWorker(w,site))return step(find('worker'),'Find '+hall.person+' in the refuge');
@@ -99,7 +99,7 @@ export function hallActions(w,p,add){
     const station=(label,method)=>add({kind:'station',id:q.id,label,...(method?{method}:{})},at,1);
     switch(q.kind){
       case 'rest':
-        if(site==='inn')add({kind:'rest',label:'Sleep until dawn'},at,2);
+        if(site==='inn')add({kind:'rest',label:'Sleep to dawn · Food '+restReading(w,p).food.join('→')},at,2);
         else station('Warm up by the brazier');
         break;
       case 'craft':add({kind:'page',page:'craft',label:'Cook or craft'},at,2);break;

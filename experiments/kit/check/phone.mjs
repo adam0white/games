@@ -1,6 +1,7 @@
-// Phone runs for the live experiments. Run before and after any change to experiments/kit/ or to a game's page:
-//   node experiments/kit/check/phone.mjs            every registered page, WebKit iPhone 13 and Chromium Pixel 7
-//   node experiments/kit/check/phone.mjs lantern webkit
+// Phone runs for live experiments. The default checks changed pages on WebKit iPhone 13 and Chromium Pixel 7.
+//   node experiments/kit/check/phone.mjs --list       preview the local checks
+//   node experiments/kit/check/phone.mjs lantern      include Lantern's help and scenarios
+//   node experiments/kit/check/phone.mjs all          every registered check on both browsers
 // It serves this checkout the way production does (/<slug>/, the 301 from /proto/<slug>/, /notes/button.js), seeds saves in the
 // formats players already have, and fails on any page error. Playwright is not a dependency of this repository:
 // set PLAYWRIGHT to a directory that has it installed, or install it anywhere Node can resolve it.
@@ -17,6 +18,7 @@ import { experimentPath, ROOT_ICONS } from '../../../src/worker.mjs';
 import { rootRedirects } from '../../../worker-settings.mjs';
 import { experimentRoots } from '../../../scripts/experiments.mjs';
 import { scopedHeaders } from '../../../scripts/lib.mjs';
+import { changedPhones } from '../../../scripts/phone-local.mjs';
 import { pages, pageRuns, smallPath, pickLang } from './pages.mjs';
 import { SMALL } from '../../small/catalog.js';
 import { labPages } from './lab-pages.mjs';
@@ -69,6 +71,19 @@ const server = createServer(async (req, res) => {
   catch { res.writeHead(404); res.end('not found'); }
 });
 const LIST = process.argv.includes('--list');
+const MUTATE = process.argv.includes('--mutate');
+const [requested = MUTATE ? 'lantern ripples' : undefined, onlyPhone, ...extra] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
+if (requested === '' || onlyPhone === '' || extra.length) {
+  console.error('Usage: phone.mjs [game[,game...]|all] [webkit|chromium] [--list]');
+  process.exit(1);
+}
+const local = requested === undefined;
+const onlyGame = local ? changedPhones(root) : requested;
+if (!onlyGame) {
+  console.log('No changed phone pages. Name a game before editing, e.g. phone.mjs exile, or use all for every check.');
+  process.exit(0);
+}
+if (local && !LIST) console.log(`Changed pages (quick, both browsers): ${onlyGame}`);
 if (!LIST) await new Promise(done => server.listen(0, '127.0.0.1', done));
 const base = LIST ? '' : `http://127.0.0.1:${server.address().port}`;
 
@@ -155,6 +170,9 @@ async function savedPhone(page, g) {
   url.searchParams.set('labRunSource', 'agent');
   await page.goto(url.href);
   await until(page, g.state, 'game script');
+  // Sling starts its daily worker as soon as the menu opens. Let its module imports
+  // finish before the seeded reload, as in the music check below.
+  if (url.pathname === '/sling/') await page.waitForLoadState('networkidle');
   await page.evaluate(seeds => { for (const [k, v] of Object.entries(seeds)) localStorage.setItem(k, v); localStorage.setItem('notes.k', 'check'); }, g.seeds);
   await page.reload(); await until(page, g.state, 'game script after seeded reload');
   await readyRenderer(page, g);
@@ -5858,18 +5876,32 @@ GAMES.exile = async page => {
   await page.locator('#seed').fill('87201');
   await touch('button[data-do=begin]');
   await until(page, () => document.querySelector('#hud [data-do=use]')?.innerText.includes('Mara'), 'first conversation', 25000);
+  // Switching to a solo household must leave every party price book alone.
+  const partyBooks=await page.evaluate(()=>{
+    const key='exile:alder:prices:party';
+    const entries=Array.from({length:6},(_,i)=>[key+(i?':'+i:''),JSON.stringify({
+      seed:87201,difficulty:'road',copy:i+1,rows:[['wood','camp',1,0,3,0,[3,6]]],
+    })]);
+    entries.push([key+':recent','[1,5,2,0,3,4]']);
+    for(const [k,v] of entries)localStorage.setItem(k,v);
+    return entries;
+  });
   const chapter=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('exile:alder:story')));
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('hub:results')).exile.last), 'started');
   assert.equal(await chapter(), null, 'opening a valley is not a story decision');
   assert.equal(await page.locator('#stick').isVisible(), true);
   assert.equal(await page.locator('[data-hold=strike]').count(), 0, 'combat stays out of Hearth');
   await touch('#actions [data-do=use]');
-  assert.match(await page.locator('#panel .speech').innerText(), /father’s seal/);
+  assert.match(await page.locator('#panel .speech').innerText(), /your brother Varric says you killed your father, the king.*king’s seal/i);
   await touch('#panel .choices button:first-child');
   await until(page, () => document.querySelector('#panel [data-do=reply]'), 'accepted claim', 10000);
   assert.equal(await chapter(), 'choice', 'the accepted claim earns Story credit');
   await touch('#panel [data-do=close]');
   assert.match(await page.locator('#objective').innerText(), /The last sowing/);
+  await touch('#quick [data-value=journal]');
+  await page.locator('#panel .leadQuest [data-do=pin]').waitFor();
+  assert.equal(await page.locator('#panel [data-do=questCart]').count(), 0, 'the journal cannot unlock an unvisited cart stop');
+  await touch('#panel [data-do=close]');
   await touch('#quick [data-value=map]');
   assert.equal(await page.locator('#destination').inputValue(), 'mill');
   await touch('#panel [data-do=pin][data-value=mill]');
@@ -5880,6 +5912,7 @@ GAMES.exile = async page => {
   await touch('button[data-do=continue]');
   await until(page, () => document.querySelector('#objective')?.innerText.includes('The last sowing'), 'restored campaign', 25000);
   assert.equal(await chapter(), 'choice', 'restoring a household can recover Story credit');
+  assert(await page.evaluate(entries=>entries.every(([k,v])=>localStorage.getItem(k)===v),partyBooks),'private price notes survived a solo save and reload');
   await touch('#quick [data-value=pack]');
   const grain=page.locator('#panel .supplies [data-value="grain"]');
   assert.match(await grain.innerText(), /[Bb]arley/);
@@ -5888,16 +5921,30 @@ GAMES.exile = async page => {
   assert.equal(await page.locator('#panel [data-value="packView|paid"]').getAttribute('aria-pressed'), 'true');
   await touch('#panel [data-value="packView|icons"]');
   assert.equal(await grain.locator('b').innerText(), '× 7', 'comparing prices leaves the same barley in the pack');
+  await touch('#panel [data-do=close]');
+  await touch('#quick [data-value=map]');
+  await touch('#panel .subTabs [data-value=trials]');
+  await touch('#panel [data-do=act]');
+  await touch('#objective [data-value=trials]');
+  await touch('#panel .leadQuest [data-do=trialWay]');
+  await until(page, () => document.querySelector('#hud')?.dataset.forward==='true', 'following the first ferry route', 10000);
+  await touch('#quick [data-value=pause]');
+  await touch('#panel [data-do=panel][data-value=options]');
+  const live='#panel [data-value="display|map"]';
+  if(await page.locator(live).count()){
+    await touch(live);
+    assert.equal(await page.locator(live).getAttribute('aria-pressed'),'true');
+    assert.match(await page.locator('#scene').getAttribute('aria-label'),/live map/);
+    await touch('#panel [data-value="display|auto"]');
+  }
+  await touch('#panel [data-do=close]');
+  assert.equal(await page.locator('#stick').isVisible(),true);
 };
-const MUTATE = process.argv.includes('--mutate'); // only 'lantern ripples' reads it: its check must then fail
-const [onlyGame, onlyPhone] = process.argv.slice(2).filter(a => a !== '--mutate' && a !== '--list');
-// The first argument is 'all' or a comma list of experiments. An experiment's name picks its own check, its
-// first-time help check, and for Lantern the three checks below that play Lantern.
+// Explicit names include help and extra scenarios unless the caller requests a quick check.
 const WITH = { lantern: ['lantern round twenty-two', 'lantern round twenty-one', 'lantern round twenty', 'lantern round nineteen', 'lantern round eighteen-B', 'lantern round eighteen', 'lantern owner calls', 'lantern full hearts', 'lantern revisit', 'lantern site mark', 'lantern tomorrow', 'lantern round seventeen', 'lantern round sixteen', 'lantern round fifteen', 'lantern round fourteen', 'lantern round thirteen', 'lantern round twelve', 'lantern round eleven', 'lantern round ten', 'lantern round nine', 'lantern round eight', 'lantern round seven', 'lantern round six', 'lantern round five', 'lantern round four', 'old links', 'lab down', 'leaving mid-run', 'lantern ripples', 'lantern dare', 'lantern first screen', 'lantern first run', 'lantern stranger question', 'lantern controls', 'lantern tilt asks in the Play tap', 'lantern cards fit sideways', 'lantern tutorial retry', 'lantern shop taps', 'lantern blocked storage', 'lantern review fixes', 'lantern compact menu and results', 'lantern hazard round', 'lantern flame'], duel: ['duel friend'], cinderhill: ['cinderhill painter', 'hint cinderhill painter', 'cinderhill check', 'cinderhill orders', 'cinderhill hud', 'cinderhill colony', 'cinderhill days', 'cinderhill looks', 'cinderhill crews', 'cinderhill crew levels', 'cinderhill speed', 'cinderhill keys'] };
-// PHONE_QUICK=1 (pull requests) runs only each named experiment's own check: no help checks and no WITH extras.
-// Those run nightly and by hand, where the first argument is 'all'.
-const QUICK = process.env.PHONE_QUICK === '1' && onlyGame && onlyGame !== 'all';
-const pickedByName = game => !onlyGame || onlyGame === 'all' || onlyGame.split(',').some(only => game === only || (!QUICK && (game === `hint ${only}` || game.startsWith(`hint ${only} `) || WITH[only]?.includes(game))));
+// Local changes and pull requests run each selected page's own check. Nightly runs always take all scenarios.
+const QUICK = onlyGame !== 'all' && (local || process.env.PHONE_QUICK === '1');
+const pickedByName = game => onlyGame === 'all' || onlyGame.split(',').some(only => game === only || (!QUICK && (game === `hint ${only}` || game.startsWith(`hint ${only} `) || WITH[only]?.includes(game))));
 // PHONE_SHARD=1/2 (the full nightly run) takes every second check, counted over the checks the names picked, so the
 // run is split across runners and each half keeps headroom under the job's time limit. Unset: every picked check.
 const [shard, shards] = (process.env.PHONE_SHARD || '1/1').split('/').map(Number);
@@ -5913,7 +5960,7 @@ WITH.small = ['small live', 'small tried', 'small music', 'music carries', ...Ob
 {
   // Pages with no check here, each named with why. A name on neither list fails.
   const NONE = { about: 'a static text page', saves: 'check/save-export.mjs checks all five pages at phone widths', 'small/night-sand': 'only its own check.mjs, not run in CI yet', 'small/night-saltplate': 'only its own check.mjs, not run in CI yet' };
-  const named = onlyGame && onlyGame !== 'all' ? onlyGame.split(',') : [];
+  const named = onlyGame !== 'all' ? onlyGame.split(',') : [];
   for (const only of named.filter(only => Object.hasOwn(NONE, only))) console.log(`skip ${only}: no phone check (${NONE[only]})`);
   const unknown = named.filter(only => !Object.hasOwn(GAMES, only) && !Object.hasOwn(NONE, only));
   if (onlyPhone && !Object.hasOwn(PHONES, onlyPhone)) unknown.push(`phone ${onlyPhone}`);

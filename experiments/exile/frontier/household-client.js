@@ -66,9 +66,9 @@ export class Household {
     const timer=setTimeout(()=>this.fail('Opening the household took too long. Try again.'),20000);
     try{
       const message=await this.request('ready');
-      // A cached 2.0 worker would advance the household without recording
-      // purchase totals or the active horse route. Check before opening.
-      if(!message.ready||message.householdReplay!==2){
+      // Check before opening. Older workers cannot maintain a traveller’s
+      // practice, a building site or the earlier journey in a New Game+ file.
+      if(!message.ready||message.householdReplay!==3){
         this.close();
         throw Error('Reload Exile to open this household.');
       }

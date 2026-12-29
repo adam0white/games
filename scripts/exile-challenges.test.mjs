@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, addPlayer, command, tick, restore } from '../experiments/exile/frontier/simulation.js';
 import { PLACES, findSpace, distance, bearing } from '../experiments/exile/frontier/valley.js';
-import { trialGoal, trialNotice } from '../experiments/exile/frontier/challenges.js';
+import { stepTrials, trialGoal, trialNotice, trialQuote } from '../experiments/exile/frontier/challenges.js';
 import { HZ } from '../experiments/exile/frontier/mechanics.js';
 import { exported, readJourney } from '../experiments/exile/frontier/record.js';
 import { settle, move, choose, replay } from '../experiments/exile/hf/playback.js';
@@ -81,6 +81,43 @@ test('replaying a rescue improves the record without creating another shipment',
   run(HZ*20);
   assert.equal(w.market.camp.grain,morning+7);
   assert.equal(p.xp,first+25);
+});
+
+test('the stake shown before a challenge matches the first loss at the stall, even after a win',()=>{
+  const w=createWorld({seed:7}),p=addPlayer(w,'p1');
+  const risk=id=>trialQuote(w,p,id).risk;
+  assert.match(risk('ferry'),/first failed rescue each day costs the camp stall up to 3 barley/);
+  assert.match(risk('raid'),/first defeat each day costs the camp stall up to 3 barley/);
+  assert.equal(risk('relay'),'');
+  act(w,p,'trial',{id:'ferry'});
+  while(w.trial){next(w,p);tick(w);}
+  assert(p.lastTrial.won);
+  const afterWin=w.market.camp.grain;
+  assert.match(risk('ferry'),/up to 3 barley/);
+  const lose=id=>{
+    act(w,p,'trial',{id});
+    if(id==='raid')w.trial.integrity=0;
+    else w.tick=w.trial.until;
+    stepTrials(w);
+    assert(!p.lastTrial.won);
+    assert.equal(w.trial,null);
+  };
+  lose('ferry');
+  assert.equal(w.market.camp.grain,afterWin-3);
+  assert.match(risk('ferry'),/already counted today/);
+  assert.doesNotMatch(risk('raid'),/already counted today/);
+  lose('ferry');lose('relay');
+  assert.equal(w.market.camp.grain,afterWin-3);
+  w.market.camp.grain=2;
+  lose('raid');
+  assert.equal(w.market.camp.grain,0);
+  w.market.camp.grain=4;
+  lose('raid');
+  assert.equal(w.market.camp.grain,4);
+  w.day++;
+  assert.doesNotMatch(risk('ferry'),/already counted today/);
+  lose('ferry');
+  assert.equal(w.market.camp.grain,1);
 });
 
 test('an interruption between completing the relay and its next tick settles once',()=>{

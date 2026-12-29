@@ -309,7 +309,10 @@ export function occupation(a,state,act,t) {
   const hold=speaking?relaxedGrip:reach;
   const distant=sat(((state.distance??10)-2.21)/3.71);
   const busy=speaking?0:distant*(.65+.35*Math.sin(t*.833));
-  const work=Math.sin(t*4.219), breath=Math.sin(t*2.031);
+  // Hold the net, spindle or fletching low while listening. A speaker
+  // can lift it on a phrase without resuming the whole work cycle.
+  const breath=Math.sin(t*2.031);
+  const work=speaking?.163*breath+.46*(a.voice?.gesture??0):Math.sin(t*4.219);
   b.root.position.x+=(speaking?.006:.019)*Math.sin(t*1.412);
   b.head.rotation.x+=.381*busy+.027*breath;
   if(!speaking)b.head.rotation.y+=.136*Math.sin(t*1.271)*distant;
@@ -374,8 +377,9 @@ export function occupation(a,state,act,t) {
       case 'fletch':
         hold(b,1,.161,.219,.391,1,-.54,-.27);
         carryTool(b,1,0,-.061,.089);
-        hold(b,-1,-.133,.27+.051*work,.467+.023*breath,-1,-.33,-.297);
-        carryTool(b,-1,.271*Math.cos(t*4.219),0,0);
+        // Keep the thread above the arrow as it crosses the feathers.
+        hold(b,-1,-.173,.312+.042*work,.316+.026*breath,-1,-.33,-.297);
+        carryTool(b,-1,speaking?.123*work:.271*Math.cos(t*4.219),0,0);
         break;
       case 'trade':
         hold(b,1,.227,.144+.016*breath,.327,1,-.746,-.142);

@@ -26,7 +26,7 @@ function campDog() {
   const dog={
     point:null,
     linger(){stay=7;},
-    greet(gate){reply??={gate,time:0};}
+    greet(gate,answer){reply??={gate,time:0,answer};}
   };
   return (w,p,show,t,dt,sparse,reduced,shadow,opts)=>{
     const away=sq(p,x,z);
@@ -92,6 +92,7 @@ function campDog() {
       if(reply||stay>0&&!greet){
         yaw=turn(yaw,Math.atan2(p.x-x,p.z-z),dt*7);
         if(reply){
+          if(reply.answer){reply.answer(x,z);reply.answer=null;}
           reply.time+=dt;
           action=!reduced&&reply.time<.92?'bow':reply.gate?'gate':'listen';
           if(reply.time>3.5){reply=null;stay=2;}

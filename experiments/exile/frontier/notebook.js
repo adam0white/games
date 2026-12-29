@@ -39,12 +39,45 @@ export async function partyCopy(selector){
 // the local revision keeps their markers separate from full households.
 const identity=owner=>typeof owner==='string'?-1-fnv1a(owner):Number.isSafeInteger(owner)?owner:null;
 
+// The Worker remembers six seats. Leave each book in its own slot, including
+// the original single-book key. Recency stores positions, never seat markers.
+const partyKeys=Array.from({length:6},(_,i)=>'exile:alder:prices:party'+(i?':'+i:''));
+const recentKey=partyKeys[0]+':recent';
+function recent(){
+  const value=readJson(recentKey,[0]);
+  return Array.isArray(value)?[...new Set(value.slice(0,6).filter(i=>Number.isInteger(i)&&partyKeys[i]))]:[];
+}
+function partySlot(copy){
+  const books=partyKeys.map(key=>readJson(key));
+  const found=books.findIndex(b=>b?.copy===copy);
+  if(found>=0)return found;
+  const empty=books.indexOf(null);
+  if(empty>=0)return empty;
+  const order=recent();
+  return order.length===partyKeys.length?order.at(-1):-1; // Never guess who to evict.
+}
+
+// Reserve the position before replacing any book. If the book won't fit,
+// undo our change to the order unless another tab has since changed it.
+function openParty(i,book){
+  const before=recent(),after=[i,...before.filter(n=>n!==i)];
+  const changed=before[0]!==i;
+  if(changed&&!writeJson(recentKey,after))return false;
+  if(!book||writeJson(partyKeys[i],book))return true;
+  if(changed&&recent().join()===after.join())writeJson(recentKey,before);
+  return false;
+}
+
 export function notebook(w,p,slot,resume,owner){
   const seenPrices=new Map();
   if(!SLOTS.includes(slot)&&slot!=='party')return {seenPrices};
   const {seed,difficulty}=w;
-  const key='exile:alder:prices:'+slot,last=readJson(key);
-  let copy=identity(owner),stored=last?.copy;
+  const party=slot==='party';
+  let copy=identity(owner);
+  const index=party&&copy!==null&&copy>=0&&copy<2**48?partySlot(copy):-1;
+  if(party&&index<0)copy=null;
+  const key=party?partyKeys[index]:'exile:alder:prices:'+slot,last=key&&readJson(key);
+  let stored=last?.copy;
   let linked=resume&&copy!==null&&copy===stored&&last.seed===seed&&last.difficulty===difficulty&&Array.isArray(last.rows);
   let written=new Map();
   if(linked)for(const row of last.rows.slice(0,maxRows)){
@@ -62,6 +95,8 @@ export function notebook(w,p,slot,resume,owner){
     if(copy===null)return;
     const live=readJson(key);
     if(live?.copy!==stored)return;
+    if(party&&linked&&(live.seed!==seed||live.difficulty!==difficulty))return;
+    if(party&&!linked&&partySlot(copy)!==index)return;
     // A second tab can have read another board. Each local reading replaces
     // its record object. Write only those changes over the latest copy.
     const rows=new Map(),current=new Map();
@@ -71,9 +106,13 @@ export function notebook(w,p,slot,resume,owner){
     for(const [item,values] of seenPrices)for(const [site,q] of values){
       const id=item+'/'+site;
       current.set(id,q);
-      if(q!==written.get(id)||!rows.has(id))rows.set(id,[item,site,q.day,q.buy,q.sell,q.stock,q.bids]);
+      if(q===written.get(id)&&rows.has(id))continue;
+      if(party&&written.has(id)&&rows.get(id)?.[2]>q.day)continue;
+      const row=[item,site,q.day,q.buy,q.sell,q.stock,q.bids];
+      if(entry(row))rows.set(id,row);
     }
-    if(writeJson(key,{seed,difficulty,copy,rows:[...rows.values()]})){
+    const book={seed,difficulty,copy,rows:[...rows.values()]};
+    if(party&&!linked?openParty(index,book):writeJson(key,book)){
       stored=copy;
       written=current;
       linked=true;
@@ -81,11 +120,13 @@ export function notebook(w,p,slot,resume,owner){
     }
   }
   function pricesSaved(owner){
+    if(party)return;
     const next=identity(owner);
     if(next===copy&&!dirty)return;
     copy=next;
     rememberPrices();
   }
   if(!linked)rememberPrices();
+  else if(party)openParty(index);
   return {seenPrices,rememberPrices,pricesSaved};
 }

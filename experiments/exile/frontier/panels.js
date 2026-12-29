@@ -1,22 +1,29 @@
+import { CUSTOMS } from './story/customs.js';
 import { driverTalk } from './driver.js';
 import { button as btn, icon, symbol, esc, key } from './icons.js';
 import { INNS, innDoor, PLACES, siteAt, distance, bearing } from './valley.js';
-import { activeSite, currentGoal, missionPin } from './wayfinding.js';
+import { activeSite, currentGoal, missionPin, playerGoal } from './wayfinding.js';
 import { fieldReading, nearbyList, syncNearby } from './field-list.js';
 import { almanac, surveyGoal, surveyReading } from './survey.js';
+import { trialLeg, legButtons } from './trial-road.js';
 import { TRIALS, trialQuote, trialGoal, trialStart, trialBlock, secondsLeft } from './challenges.js';
-import { conversation, entries as missions, speaker } from './story/treaty.js';
+import { speaker } from './story/treaty.js';
+import { conversation, entries as missions } from './story/coat-scenes.js';
+import { leadMission, selected } from './story/lead.js';
+import { mends } from './story/coat-work.js';
+import { sleeve } from './story/sleeve.js';
 import { openWork } from './contracts.js';
 import { fieldAvailable, bellCost, census } from './sounder.js';
-import { CAMPAIGNS, cast, family, timeline, benefits } from './story/index.js';
+import { CAMPAIGNS, cast, family, timeline, benefits, rankEffect } from './story/index.js';
 import { tableTerms } from './story/table.js';
-import { TRADE_SITES, response, deliveryStock } from './economy.js';
+import { TRADE_SITES, response, deliveryStock, canSpare, openSlip } from './economy.js';
 import { ORBS, orbFor, sales, socketCost } from './orbs.js';
-import { packSize, available, GOODS, goods, skillSummary, equipped, needsForge, skill, hand, itemSpec, originOf, funds, formatGoods, RECIPES, TECH,
-  SKILLS, PATHS, WORKS, buildQuote, recipeQuote, knows } from './progress.js';
+import { researchLock } from './learning.js';
+import { packSize, available, GOODS, goods, skillSummary, equipped, needsForge, skill, hand, itemSpec, originOf, funds, formatGoods, quantity, RECIPES, inventions,
+  talentIndex, pathTitle, PATHS, WORKS, buildQuote, recipeQuote, knows, bodyArmour, weaponDamage, possibleGrades } from './progress.js';
 import { gone, unavailable } from './absence.js';
 import { context, farmState, repairCost, nearby, byWorker, byRecord, warmSeat, recoverySeconds } from './life.js';
-import { HZ, peaceful, players, clockText } from './mechanics.js';
+import { HZ, passenger, peaceful, players, clockText, restReading, restFood } from './mechanics.js';
 import { marshBellPanel } from './bell-house.js';
 import { newsPage, worldHistory } from './valley-news.js';
 import { dawnLetter } from './dawn-letter.js';
@@ -26,14 +33,15 @@ import { illustrate } from './goods-art.js';
 import { preferences, fieldGuide } from './front.js';
 import { displayCode } from './room.js';
 import { GUILDS } from './guilds.js';
-import { roadTalk, cargoLine, sleepingPage, passingTalk, unavailablePage } from './road-talk.js';
+import { roadTalk, cargoLine, patternLink, closedWorkshop, sleepingPage, passingTalk, unavailablePage } from './road-talk.js';
 import { schedule, marker as tradePin } from './wayfarers.js';
 import { appeal } from './errands.js';
-import { restStatus, restFood, sheltered, granaryShare } from './simulation.js';
+import { FULL_REVISION, restStatus, sheltered, granaryShare } from './simulation.js';
 import { atSea, seaAt, ISLANDS } from './tidewater.js';
-import { courseFor, dockAt, withinLine, meetingAt, aboard, joinable, windAt } from './navigation.js';
+import { passageTime } from './journey.js';
+import { CROSSING_TICKS, courseFor, dockAt, withinLine, meetingAt, aboard, joinable, windAt } from './navigation.js';
 import { seaChart } from './sea-chart.js';
-import { seaVisit, seaGoal } from './story/straits.js';
+import { seaVisit, sailingLead } from './story/straits.js';
 import { onDuty, coastClerk, wakeAt, urgentTopics, urgent } from './attendance.js';
 import { clockAt } from './workdays.js';
 import { shiftNote } from './shifts.js';
@@ -47,8 +55,10 @@ import { observePrices } from './seen-prices.js';
 import { goodsPickers } from './goods-picker.js';
 import { makeHere } from './make-here.js';
 import { sluicePage } from './sluice.js';
+import { duration, practiceLock } from './training.js';
+import { practiceBook, feelingLine } from './practice-book.js';
 import { tree, switchView, learnButton, recipeLinks, learnedInvention } from './learning-view.js';
-import { mapReading, overland } from './overland.js';
+import { mapReading, overland, cartButton, workLeft } from './overland.js';
 import { atlas } from './chart.js';
 import { photographic, renderField, clearFilm } from './album.js';
 import { miniature, paintPeople } from './miniatures.js';
@@ -57,12 +67,12 @@ const jump=(site,label)=>btn('place',esc(label||PLACES[site].name),{icon:'marker
 const act=(a,label,opts)=>btn('act',label,{...opts,value:JSON.stringify(a)});
 const hint=text=>'<p class="small">'+esc(text)+'</p>';
 const heading=text=>'<h3>'+esc(text)+'</h3>';
-const row=(title,desc,tools='',css='')=>'<div class="row '+css+'"><div><b>'+esc(title)+'</b>'+(desc?'<small>'+esc(desc)+'</small>':'')+'</div><div class="line">'+tools+'</div></div>';
+const row=(title,desc,tools='',css='',plainTitle=false)=>'<div class="row '+css+'"><div><b'+(plainTitle?' data-plain':'')+'>'+esc(title)+'</b>'+(desc?'<small>'+esc(desc)+'</small>':'')+'</div><div class="line">'+tools+'</div></div>';
 const tokens=(bag,cost)=>'<div class="tokens">'+Object.entries(cost||{}).map(([k,n])=>'<span class="'+((bag[k]||0)<n?'short':'')+'">'+n+' '+esc(GOODS[k]?.name||k)+' · Have '+(bag[k]||0)+'</span>').join('')+'</div>';
 function insideChart(app,site){
   const {w,p,roomMark}=app,goal=currentGoal(w,p,null,roomMark);
   const h=w.halls[site],story=HALLS[site];
-  const mark=(id)=>btn('roomMark',markName(id),{value:id,active:id===roomMark});
+  const mark=(id)=>btn('roomMark',markName(id,site),{value:id,active:id===roomMark});
   const stages=h?peal(w.seed,site):[];
   const line=h&&onDuty(w,site==='mine'?'ferrin':'sedge')?.task==='fish';
   const lost=h&&lostWorker(w,site);
@@ -96,6 +106,16 @@ function drawSea(app,host){
     panel.selected=id;renderPanel(app,true);
   });
 }
+function drawLand(app,host,goal,reading){
+  const {w,p,panel}=app;
+  panel.chartTick=w.tick;
+  atlas(host.querySelector('canvas'),w,p,goal,reading,id=>{
+    panel.selected=id;renderPanel(app,true);
+    const option=host.querySelector('.mapDeal button,.mapWays button,#destination:only-child')||host.querySelector('#destination');
+    if(option&&option.getBoundingClientRect().bottom>host.querySelector('.scroll').getBoundingClientRect().bottom)
+      option.scrollIntoView({block:'nearest'});
+  });
+}
 // A room keeps moving while its menus are open. Touch only the readings so
 // a passenger can choose an island while the helm is turning the boat.
 export function syncPanelReadings(app,host){
@@ -105,11 +125,27 @@ export function syncPanelReadings(app,host){
     if(el&&el.textContent!==text)el.textContent=text;
   };
   set('time[data-clock]',clockText(w));
-  if(atSea(p.x))set('[data-location]',activeSite(w,p));
+  for(const time of host.querySelectorAll?.('[data-arrival]')||[]){
+    const value=passageTime(w,Number(time.dataset.arrival));
+    const previous=time.textContent;
+    if(previous===value)continue;
+    time.textContent=value;
+    const button=time.closest?.('button');
+    if(button&&previous)for(const field of ['title','aria-label']){
+      const label=button.getAttribute(field);
+      if(label?.includes(previous))button.setAttribute(field,label.replace(previous,value));
+    }
+  }
+  if(atSea(p.x)||p.cart)set('[data-location]',activeSite(w,p));
   if(panel.page!=='map')return;
   if(panel.nearbyTick==null||w.tick<panel.nearbyTick||w.tick-panel.nearbyTick>=HZ/4){
     panel.nearbyTick=w.tick;
     syncNearby(w,p,host);
+  }
+  if(p.cart&&w.tick-panel.chartTick>=HZ/2){
+    const goal=playerGoal(app),reading=mapReading(w,p,panel,goal,app.seenPrices);
+    set('[data-cart-left]',Math.ceil(goal.meters)+' m');
+    drawLand(app,host,goal,reading);
   }
   if(!atSea(p.x)||w.tick-panel.chartTick<HZ/2)return;
   set('[data-bearing]',courseLine(p,ISLANDS[panel.selected]||courseFor(w,p)));
@@ -119,7 +155,7 @@ export function syncPanelReadings(app,host){
 function crossingPage(app){
   const {w,p,panel}=app,to=ISLANDS[panel.selected]||courseFor(w,p),from=dockAt(p);
   const here=!p.aboard&&seaAt(p.x,p.z);
-  const goal=seaGoal(w,p);
+  const goal=sailingLead(w,p);
   return '<div class="mapBody"><div class="paper"><canvas id="atlas" aria-label="Chart of the Straits. Select a quay or choose an island from the list."></canvas></div><div>'+
     '<select aria-label="Choose an island" id="destination">'+Object.values(ISLANDS).map(i=>
       '<option '+(to===i?'selected':'')+' value="'+i.id+'">'+esc(i.name)+'</option>').join('')+'</select>'+
@@ -148,19 +184,27 @@ function deliveryFee(book,job){
     job.fee+' crowns reserved'+(book.bonus?' plus possible commission':'');
   return price+(book.extra?' and a flatbread':'');
 }
+function sailingText(p,goal){
+  const first=goal.id==='straits'&&!goal.course&&!p.straits;
+  return (first?'The Tern never returned. Customs lists fourteen people as missing. ':'')+esc(goal.text);
+}
 function seaEntry(w,p){
-  const goal=seaGoal(w,p);
+  const goal=sailingLead(w,p);
   return '<article class="entry '+(goal.done?'settled':'')+'"><div class="kicker">'+icon('sail',16)+' The Straits · '+
-    p.coasts.length+'/5 islands · '+w.signals.length+' signals</div><h3>'+esc(goal.title)+'</h3><p>'+esc(goal.text)+'</p>'+
+    p.coasts.length+'/5 islands · '+w.signals.length+' signals</div><h3>'+esc(goal.title)+'</h3><p>'+sailingText(p,goal)+'</p>'+
     (p.cargo?hint('A sealed crate for '+ISLANDS[p.cargo.to].name+' · '+p.cargo.fee+' crowns reserved. It passes to your successor.'):'')+
     (atSea(p.x)?'<div class="line">'+nav('map','Chart')+(p.aboard?nav('crew'):dockAt(p)?nav('quay'):'')+'</div>':
-      hint('A cutter came back with no salt on board. Five accounts survive. Take the free ferry from Long Quay to find out why.')+jump('harbour','Find Long Quay'))+
+      hint('Take the free ferry from Long Quay.')+jump('harbour','Find Long Quay'))+
     '</article>';
 }
 function joinList(w,p){
   return joinable(w,p).map(b=>row(w.players[b.id].title+' · '+aboard(w,b.id).length+'/6 aboard',
     'Any passenger can row or step ashore at a pier.',
     act({kind:'join',id:b.id},'Board',{icon:'party'}))).join('');
+}
+function passageButton(w,order,label,opts){
+  const ticks=CROSSING_TICKS;
+  return act({...order,ticks},label+' · 30 min · Arrive <span data-arrival="'+ticks+'">'+esc(passageTime(w,ticks))+'</span>',opts);
 }
 function crewPage(app){
   const {w,p}=app,boat=w.ships[p.aboard];
@@ -180,17 +224,18 @@ function crewPage(app){
       act({kind:'offerHelm',id:boat.offer===x.id?p.id:x.id},boat.offer===x.id?'Withdraw offer':'Offer helm',{disabled:x.health<=0}))).join(''):'')+
     (people.length===1?joinList(w,p):'')+
     row('Request a tow','Return alone to '+rescuer.name+'. Keep your pack and any sealed cargo.',
-      act({kind:'tow',id:rescuer.id},'Return to '+esc(rescuer.name)));
+      passageButton(w,{kind:'tow',id:rescuer.id},'Return to '+esc(rescuer.name)));
 }
 function ferryPage({w,p,room}){
   if(siteAt(p)!=='harbour')return hint('Meet the packet boat at Long Quay.')+jump('harbour');
+  const goal=sailingLead(w,p);
   return '<section class="ferry"><div class="kicker">Across the Straits</div><h3>Long Quay to South Roads</h3>'+
-    '<p>The packet boat takes you to the islands for free. You arrive at once with your pack.</p>'+
+    '<p>Take your pack on the free ferry. The crossing takes 30 game minutes.</p>'+
     (room?hint('Each player boards separately.'):'')+
     hint('For the free return trip, open Boats and freight at the same pier in South Roads.')+
-    '<div class="line">'+act({kind:'passage'},'Board now',{icon:'sail',css:'mainBtn'})+btn('close','Stay here')+'</div></section>'+
-    '<article class="entry"><div class="kicker">Beyond the pier</div><h3>The Last Sounding</h3>'+
-    '<p>A cutter returned empty. Five island records trace the missing salt. Start with the customs roll at South Roads.</p></article>';
+    '<div class="line">'+passageButton(w,{kind:'passage'},'Board now',{icon:'sail',css:'mainBtn'})+btn('close','Stay here')+'</div></section>'+
+    '<article class="entry"><div class="kicker">Beyond the pier</div><h3>'+esc(goal.title)+'</h3>'+
+    '<p>'+sailingText(p,goal)+'</p></article>';
 }
 function quayPage(app){
   const {w,p}=app,i=dockAt(p);
@@ -202,7 +247,7 @@ function quayPage(app){
   const fee=job=>deliveryFee(book,job);
   return '<h3>'+esc(i.name)+'</h3>'+
     '<div class="line">'+act({kind:'sail',id},'Take the helm',{icon:'sail',css:'mainBtn'})+
-    nav('map','Chart')+(id==='roads'?act({kind:'packet',id},'Free ferry to Long Quay · instant',{icon:'anchor'}):'')+'</div>'+
+    nav('map','Chart')+(id==='roads'?passageButton(w,{kind:'packet',id},'Free ferry to Long Quay',{icon:'anchor'}):'')+'</div>'+
     joinList(w,p)+hint('Hold forward to sail. Crews of up to six share the boat. Take the ferry from South Roads to return to the valley.')+
     heading('Freight office')+
     (cargo?row('Crate for '+ISLANDS[cargo.to].name,fee(cargo)+' on delivery',
@@ -222,7 +267,7 @@ function soundingPage(app){
   if(unavailable(w,coastClerk(site))){
     const rest=restStatus(w,p);
     return '<h2 id="heading">'+esc(d.speaker)+' is resting</h2>'+hint('Try again later. You can still use the pier.')+
-      restNotice(w,p,rest)+'<div class="line">'+nav('map','Chart')+(rest?'':restButton(w,p))+btn('close','Leave')+'</div>';
+      restNotice(w,p,rest)+(!rest?restPreview(w,p):'')+'<div class="line">'+nav('map','Chart')+(rest?'':restButton(w,p))+btn('close','Leave')+'</div>';
   }
   const wake=wakeAt(w,coastClerk(site));
   if(wake&&!panel.reply)return sleepingPage(app,d.speaker,wake,nav('map','Chart'));
@@ -230,14 +275,17 @@ function soundingPage(app){
   if(paper)panel.npc=null;
   panel.mood=panel.reply?.ending?'welcome':'attentive';
   const t=panel.reply,head='<div class="dialogTop"><div class="kicker">'+esc(d.speaker)+' · '+esc(ISLANDS[site].name)+'</div>'+symbol('close','x','Leave station')+'</div>';
-  if(t)return head+'<h2 id="heading">'+esc(t.title)+'</h2>'+(wake||paper?'<p>':'<p class="speech">')+esc(t.message)+'</p>'+
+  if(t)return head+'<h2 id="heading">'+esc(t.title)+'</h2><p>'+esc(t.message)+'</p>'+
     '<div class="line">'+(wake?'':btn('reply','Continue',{icon:'book'}))+nav('map','Chart')+btn('close','Leave',{css:'mainBtn',icon:'go'})+'</div>';
   const rest=restStatus(w,p);
   return head+'<h2 id="heading">'+esc(d.title)+'</h2>'+(paper?'<p>':'<p class="speech">')+esc(d.text)+'</p>'+shiftLine(w,coastClerk(site))+
     '<div class="choices">'+d.choices.map((c,n)=>act({kind:'straits',id:site,choice:c.id},
       '<span class="ordinal">'+(n+1)+'</span><span><b>'+esc(c.label)+'</b><small>'+esc(c.detail)+'</small>'+
       choiceTerms(p,c)+'</span>',{disabled:!!c.disabled})+makeHere(w,p,c.cost)).join('')+'</div>'+
-    restNotice(w,p,rest)+
+    (d.coat?'<details class="coatStop" data-fold="coatStop"><summary>The Borrowed Coat</summary><div class="choices">'+
+      act({kind:'straits',id:site,choice:d.coat.id},'<span><b>'+esc(d.coat.label)+'</b><small>'+esc(d.coat.detail)+'</small></span>')+
+      '</div></details>':'')+
+    restNotice(w,p,rest)+(!rest?restPreview(w,p):'')+
     '<div class="line">'+nav('map','Chart')+(rest?'':restButton(w,p))+btn('close','Leave',{icon:'go'})+'</div>';
 }
 function chartPage(app,reading){
@@ -281,7 +329,7 @@ function jobStock(w,p,q){
   const own=p.bag[q.key],usable=deliveryStock(p,q.site,q.key);
   const short=Math.max(0,q.units-usable),excluded=usable<own;
   const detail=excluded?(usable===1?'1 counts. ':usable+' count. '):'';
-  return '<p class="jobStock">In your pack · '+esc(formatGoods({[q.key]:own})||'0 '+GOODS[q.key].name.toLowerCase())+
+  return '<p class="jobStock">In your pack · '+esc(quantity(q.key,own??0))+
     '<small>'+detail+(short?'You need '+short+' more.':'Ready to deliver.')+
     (excluded?' Goods bought '+(siteAt(p)===q.site?'here':'at '+esc(PLACES[q.site].name))+' today don’t count.':'')+'</small></p>'+
     makeHere(w,p,{[q.key]:q.units},q.site);
@@ -318,27 +366,65 @@ function workPage(w,p,npc,offer=npc&&openWork(w,p,npc)){
 const fold=(id,title,body,open=false)=>body?'<details class="notebook" data-fold="'+id+'"'+(open?' open':'')+
   '><summary>'+esc(title)+'</summary>'+body+'</details>':'';
 
+const availableTrials=w=>Object.keys(TRIALS).filter(id=>id!=='raid'||!peaceful(w));
+
+// Each generation has its own three charters. The household keeps its work.
+// A closed workshop can no longer teach, but never erases a learned pattern.
+function householdProgress(w,p,active){
+  const {generation,endings}=p.story;
+  const settled=CAMPAIGNS.filter(c=>endings[c.id]).length;
+  if(generation===1&&!settled)return '';
+  const next=active.find(q=>CAMPAIGNS.some(c=>c.id===q.id));
+  const missingPatterns=w.carriers.filter(c=>!p.patterns[c.trade]);
+  const teachers=missingPatterns.filter(c=>!gone(w,tradePin(c.trade)));
+  const learned=w.carriers.length-missingPatterns.length,closed=missingPatterns.length-teachers.length;
+  const patterns=[learned+' learned',teachers.length&&teachers.length+' to learn',closed&&closed+' no longer taught'].filter(Boolean);
+  const tree=inventions(w),plans=Object.keys(tree),pending=plans.filter(id=>!knows(w,id));
+  const plan=pending.find(id=>!tree[id].parent||knows(w,tree[id].parent));
+  const {sites,seen}=census(w,p);
+  const trail=sites.find(s=>!p.artifacts.includes('sketch-'+s.id));
+  const trials=availableTrials(w),missing=trials.filter(id=>!p.records[id]?.pennant);
+  const flags=missing.map(id=>TRIALS[id].colour).join(', ');
+  return fold('progress','Household progress',
+    row('Generation '+generation,settled+' of '+CAMPAIGNS.length+' charters settled',
+      next?btn('pin','Track '+esc(next.campaign||next.title),{value:missionPin(p,next),icon:'compass'}):nav('history','Review choices'))+
+    row('Workshop patterns',patterns.join(' · '),teachers.length===1?
+      btn('workshop','View teacher',{value:teachers[0].trade,icon:'craft'}):nav('workshops',teachers.length?'Find teachers':'View workshops'))+
+    row('Valley research',(plans.length-pending.length)+' of '+plans.length+' inventions',plan?
+      btn('researchLink','Plan '+esc(tree[plan].name),{value:plan,icon:'branch'}):nav('tech','Review plans'))+
+    (sites.length?row('Wildlife',seen+' of '+sites.length+' sketches',
+      trail?btn('pin','Find next trail',{value:trail.id,icon:'compass'}):''):'')+
+    row('Challenges',(trials.length-missing.length)+' of '+trials.length+' flags',flags?hint('Still to win · '+flags):''));
+}
+
 function journalPage(app){
   const {w,p}=app,entries=missions(w,p,context(w,p));
   const sea=atSea(p.x)||siteAt(p)==='harbour';
   const active=entries.filter(q=>!q.done);
-  const local=q=>!!q.npc&&(q.record?byRecord(w,p,q.npc):nearby(w,p,q.npc));
-  const chosen=active.find(q=>missionPin(p,q)===app.pin);
-  const lead=chosen||active.find(q=>!q.optional)||active[0];
+  const local=q=>q.id==='coatReturn'?siteAt(p)===q.site:!!q.npc&&(q.record?byRecord(w,p,q.npc):nearby(w,p,q.npc));
+  const chosen=selected(p,active,app.pin);
+  const lead=leadMission(p,active,app.pin);
   function entry(q){
     const site=PLACES[q.site],who=q.npc==='home'?'Household':(speaker(w,q.npc)||cast(p.story).find(c=>c.id===q.npc))?.name;
     const here=local(q);
-    const target=q.site?btn('pin',here?'Follow':esc((who&&!q.record?who+' · ':'')+site.name),{value:missionPin(p,q),icon:'marker',active:app.pin===missionPin(p,q)}):'';
+    const pin=missionPin(p,q),stop=site&&((who&&!q.record?who+' · ':'')+site.name);
+    const cart=site&&!q.done&&!here&&q.npc?cartButton(w,p,q.site,{pin,npc:q.npc,record:!!q.record}):'';
+    const way=q.record?'Track':'Set route';
+    const target=site&&!(here&&q.id==='coatReturn')?btn('pin',here?'Follow':cart?'<span>'+way+'<small>'+esc(who&&q.text.includes(who)?site.name:stop)+'</small></span>':esc(stop),
+      {value:pin,icon:'marker',active:app.pin===pin,title:cart?way+' · '+stop:''}):'';
     const wake=here&&wakeAt(w,q.npc);
     const call=wake&&urgentTopics(w,p,q.npc).includes(q.topic||q.id);
-    const speak=!here?'':unavailable(w,q.npc)?hint(esc(who)+' is resting. Try again later.'):wake&&!call?hint(esc(who)+' is asleep. Try around '+clockAt(w,wake)+'.'):
+    const speak=!here?'':q.id==='coatReturn'?nav('market','Return at the stall'):unavailable(w,q.npc)?hint(esc(who)+' is resting. Try again later.'):wake&&!call?hint(esc(who)+' is asleep. Try around '+clockAt(w,wake)+'.'):
       btn('mission',q.record?'Read the record':q.npc==='home'?'Open chest':(call?'Call ':'Speak to ')+esc(who),{value:missionPin(p,q),icon:q.record?'book':'talk',css:'mainBtn'});
     return '<article class="entry '+(q.done?'settled':q===lead?'leadQuest':'')+'">'+
       (!q.done&&!q.record&&q.npc&&q.npc!=='home'&&who?miniature(q.npc):'')+'<div class="kicker">'+
       (q.done?icon('check',14)+' Settled':q===chosen?'Following':q.campaign&&q.campaign!==q.title?esc(q.campaign):'On the road')+'</div>'+
-      '<h3>'+esc(q.title)+'</h3><p>'+esc(q.text)+'</p>'+(!q.done?'<div class="line">'+speak+target+'</div>':'')+'</article>';
+      '<h3>'+esc(q.title)+'</h3><p>'+esc(q.text)+'</p>'+(q.needs?makeHere(w,p,q.needs):'')+(!q.done?'<div class="line'+(cart?' questTrip':'')+'">'+speak+target+cart+'</div>':'')+'</article>';
   }
-  const head=(trialGoal(w,p)?nav('trials','Challenge in progress'):'')+workPage(w,p,null)+
+  const inherited=CUSTOMS[w.custom];
+  const family=app.solo&&p.story.coat?.end?'<p class="tip">New Game+ is ready in Households.</p>':
+    inherited?'<p class="tip">'+inherited.name+' · '+inherited.detail+'</p>':'';
+  const head=family+(trialGoal(w,p)?nav('trials','Challenge in progress'):'')+workPage(w,p,null)+
     (sea?seaEntry(w,p):'')+(lead?entry(lead):'');
   const ridge=()=>fold('ridge','Mountain survey',surveyPage(w,p),app.pin==='survey');
   if(!p.story.opening&&!sea)return head+(w.marks.falls||w.marks.summit?ridge():'')+
@@ -366,32 +452,45 @@ function journalPage(app){
       (hallAt(p.x)?nav('map','Floor plan'):btn('pin','Find the entrance',{value:'door-'+site,icon:'compass'}))+'</article>';
   }).join('');
   return head+main.slice(0,2).map(entry).join('')+
-    (!active.some(q=>!q.optional)?row('Charters settled','Keep governing or name a successor at the chest.',nav('family','Household')):'')+
+    (!active.some(q=>!q.optional||q.id==='keys')?row('Charters settled','Keep governing or name a successor at the chest.',nav('family','Household')):'')+
     fold('elsewhere','More quests · '+(main.slice(2).length+optional.length),main.slice(2).concat(optional).map(entry).join(''))+
     (sea?'':fold('sail','The Straits · Five islands',seaEntry(w,p)))+
     ridge()+
     fold('deep','Below the valley',below,!!hallAt(p.x))+
     fold('prints','Wildlife',fieldBook(w,p),!!app.pin?.startsWith('sow'))+
     fold('settled','Settled · '+settled.length,settled.map(entry).join(''))+
+    householdProgress(w,p,active)+
     '<div class="line">'+nav('album','Field album')+nav('trials')+'</div>';
 }
 function familyPage(app){
   const {w,p}=app,f=family(p.story);
   const visitor=f.people.find(q=>q.id===app.panel.fromTalk);
   const together=visitor&&f.table?.npc===visitor.id;
-  const summary=Object.entries(benefits(p.story)).filter(([,n])=>n>0).map(([k,n])=>'+'+n+' '+k).join(' · ');
+  const active=Object.entries(benefits(p.story)).filter(([,n])=>n>0);
+  const summary=active.map(([k,n])=>'+'+n+' '+k).join(' · ');
+  const details=summary&&w.lived?'<details class="guide" data-fold="bonuses"><summary>'+esc(summary)+'</summary>'+
+    active.map(([k,n])=>hint('+'+n+' '+k+' · '+rankEffect(k,n)+
+      (k==='guard'&&!peaceful(w)?'. Take up to '+n+' less damage per hit.':
+        k==='rest'&&w.difficulty!=='hearth'?'. Recover '+n+' more health per second while resting.':''))).join('')+'</details>':'';
   const profile='<p class="lead">'+esc(f.name)+' · '+f.age+' years old'+(f.generation>1?' · Generation '+f.generation:'')+'</p>'+
     hint([f.partner?(gone(w,p.story.partner)?'Late spouse · ':'Married to ')+f.partner:f.court&&!gone(w,p.story.court)?'Courting '+f.court:'',f.heir?'Nominated · '+f.heir:'',f.legacy,f.relic].filter(Boolean).join(' · ')||'You play as '+f.name+'. Your neighbours choose their own work.')+
-    (summary?hint(summary):'')+
+    (details||(summary?hint(summary):''))+
     (nearby(w,p,'home')?btn('talk','Household chest',{value:'home',icon:'home'}):jump('camp','Find the chest by the west tent'));
   const table=f.table&&!gone(w,f.table.npc)?row(f.table.title,f.table.text,nearby(w,p,f.table.npc)&&!unavailable(w,f.table.npc)?
     btn('table','Visit',{value:f.table.npc,icon:'talk'}):jump(f.table.site)):'';
+  function visit(q){
+    if(unavailable(w,q.id))return hint('Resting · try later');
+    if(!nearby(w,p,q.id))return '';
+    if(!wakeAt(w,q.id)&&conversation(w,p,q.id,context(w,p),'personal')?.topic==='personal')
+      return btn('personal','Personal',{value:q.id});
+    return btn('talk','Visit',{value:q.id});
+  }
   const person=q=>gone(w,q.id)?
       '<article class="entry"><b>'+esc(q.name)+'</b> · '+esc(q.role)+hint(q.relation==='Late spouse'?'In memory · Late spouse':'In memory')+'</article>':'<article class="entry resident">'+
       btn('likeness',miniature(q.id),{title:'Portrait of '+q.name,value:q.id,css:'likeness',active:app.panel.person===q.id})+
       '<div><div class="kicker">'+esc(q.role)+' · '+q.age+'</div><h3>'+esc(q.name)+'</h3>'+
       '<small>'+esc(q.relation)+'</small><p>'+esc(q.text)+'</p>'+hint(q.hint)+
-      '<div class="line">'+jump(q.site)+(unavailable(w,q.id)?hint('Resting · try later'):nearby(w,p,q.id)?btn('talk','Visit',{value:q.id}):'')+'</div></div></article>';
+      '<div class="line">'+jump(q.site)+visit(q)+'</div></div></article>';
   return (together?table:'')+(visitor?person(visitor):'')+profile+(together?'':table)+
     heading(visitor?'Other people':'People')+f.people.filter(q=>q!==visitor).map(person).join('')+
     (f.lineage.length?heading('Lineage')+f.lineage.map(g=>row('Generation '+g.generation,g.name+' ('+g.age+')'+(g.partner?(g.late?' and the late ':' and ')+g.partner+' ('+g.partnerAge+')':'')+' · succeeded by '+g.heir)).join(''):'');
@@ -429,30 +528,32 @@ function expression(topic,reply,p){
 // A price is still relevant when the choice is unavailable. Keep a
 // relationship, quest or timing restriction alongside the pack count.
 function choiceTerms(p,c){
-  const costs=Object.entries(c.cost||{}).filter(([,n])=>n>0);
-  const price=costs.length?'<span class="tokens">'+costs.map(([k,n])=>{
+  const costs=Object.entries(c.promise||c.cost||{}).filter(([,n])=>n>0);
+  const price=costs.length?'<span class="tokens">'+(c.promise?'Due later · ':'')+costs.map(([k,n])=>{
     const own=p.bag[k]||0;
     return '<span class="'+(own<n?'short':'')+'">'+n+' '+esc(GOODS[k]?.name||k)+' · You have '+own+'</span>';
   }).join('')+'</span>':'';
   const lock=c.disabled&&(!costs.some(([k,n])=>(p.bag[k]||0)<n)||!c.disabled.startsWith('Need '));
   return price+(lock?'<em>'+esc(c.disabled)+'</em>':'');
 }
-function followUp(w,p,t){
-  if(!t.campaign||t.ending)return '';
-  const q=missions(w,p,context(w,p)).find(q=>q.id===(t.campaign==='opening'?
-    (p.story.opening==='case'?'crown':'bread'):t.campaign)&&!q.done);
-  if(!q?.site||!PLACES[q.site])return '';
-  const who=q.record?'Read the record':(speaker(w,q.npc)||cast(p.story).find(c=>c.id===q.npc))?.name;
-  if(!who)return '';
-  const label=q.record?'Track record':'Track '+who;
-  return '<div class="nextContact">'+btn('pin',esc(label+' · '+PLACES[q.site].name),{value:missionPin(p,q),icon:'compass'})+'</div>';
+function followUp(app,t){
+  const {w,p,panel,pin}=app;
+  if(!t.campaign&&!['coat','home','notch','treaty','bowl','inquest','letter','assembly','trail'].includes(t.topic))return '';
+  if(pin&&!pin.startsWith('task-')||w.trial)return '';
+  const rows=missions(w,p,context(w,p)),q=leadMission(p,rows,pin);
+  if(!q?.site||!PLACES[q.site]||q.npc===panel.npc&&t.topic===(q.topic||q.id))return '';
+  const who=q.npc==='home'?'Home':(speaker(w,q.npc)||cast(p.story).find(c=>c.id===q.npc))?.name;
+  const label=q.record?'Track record':who?'Track '+who:'Track '+q.title;
+  const action=panel.npc===q.npc?btn('mission',esc(q.title),{value:missionPin(p,q),icon:'book'}):
+    btn('pin',esc(label+' · '+PLACES[q.site].name),{value:missionPin(p,q),icon:'compass'});
+  return '<div class="nextContact">'+action+'</div>';
 }
 function sleepingVisit(app,name,wake){
   const {w,p}=app;
   const text=sleepingPage(app,name,wake,nav('journal','Journal'));
   if(!INNS[siteAt(p)])return text;
   const rest=restStatus(w,p);
-  return text+innWait(w,p)+(rest?restNotice(w,p,rest):p.mounted?'':restButton(w,p));
+  return text+innWait(w,p)+(rest?restNotice(w,p,rest):p.mounted?'':restPreview(w,p)+restButton(w,p));
 }
 function talkPage(app){
   if(app.panel.wagon)return driverTalk(app);
@@ -499,12 +600,14 @@ function talkPage(app){
     const terms=t.topic==='table'&&p.story.table?.post===npc?tableTerms(p.story):'';
     const more=t.topic==='opening'?nav('help','Field guide'):
       terms||t.topic==='personal'||t.topic==='favour'?nav('family'):nav('journal','Journal');
-    const next=t.topic==='home'?(p.story.legacy?.letter?.open?'Read letter':'Household book'):'Keep talking';
-    return head+'<h2 id="heading">'+esc(t.title||d.speaker)+'</h2>'+(wake||t.receipt||t.topic==='opening'?'<p>':'<p class="speech">')+esc(t.message)+'</p>'+
+    const next=t.topic==='coat'&&t.sleeve==='count'?'Choose the ending':t.topic==='home'?(p.story.legacy?.letter?.open?'Read letter':'Household book'):'Keep talking';
+    // The result describes what happened. Only a separately attributed
+    // reply belongs to the person on screen, even when a record quotes them.
+    return head+'<h2 id="heading">'+esc(t.title||d.speaker)+'</h2>'+sleeve(panel,t.sleeve)+'<p>'+esc(t.message)+'</p>'+
       (t.speech&&!wake?'<p class="speech">'+esc(t.speech)+'</p>':'')+
       (terms?hint(terms):'')+
       (reward||t.xp?hint([reward?'Received '+reward:'',t.xp?'+'+t.xp+' XP':''].filter(Boolean).join(' · ')):'')+
-      followUp(w,p,t)+
+      followUp(app,t)+
       '<div class="line">'+(wake?'':btn('reply',next,{icon:t.topic==='home'?'book':'talk'}))+more+btn('close','Leave',{css:'mainBtn',icon:'go'})+'</div>';
   }
   const help=topic==='assistance'&&r;
@@ -545,18 +648,21 @@ function talkPage(app){
       '<p class="speech">'+esc(r.reason+(r.word?' '+r.word:''))+'</p>'+actions+gift+workPage(w,p,npc,offer);
   }
   const sceneHeading=namedBy?'':'<h2 id="heading">'+esc(title)+'</h2>';
-  return head+tabs+sceneHeading+(wake?'<p>':'<p class="speech">')+esc(d.text)+'</p>'+shiftLine(w,npc)+
+  const deposit=d.returnSite?siteAt(p)===d.returnSite?nav('market','See returns at this stall'):
+    btn('pin','Find '+esc(PLACES[d.returnSite].name),{value:missionPin(p,{id:'coatReturn'}),icon:'marker'}):'';
+  return head+tabs+sceneHeading+(wake||npc==='home'||d.topic==='coat'||d.topic==='assembly'?'<p>':'<p class="speech">')+esc(d.text)+'</p>'+shiftLine(w,npc)+deposit+
+    (d.delivery?.canCraft?makeHere(w,p,d.delivery.goods):'')+
     '<div class="choices">'+choices.map((c,i)=>act({kind:'choice',npc,choice:c.id},
       '<span class="ordinal">'+(i+1)+'</span><span><b>'+esc(c.label)+'</b><small>'+esc(c.detail)+'</small>'+
-        choiceTerms(p,c)+'</span>',
-      {disabled:!!c.disabled,css:d.topic==='home'&&c.key==='sign'?'signTransfer':''})+makeHere(w,p,c.cost)).join('')+'</div>'+
+        (d.delivery?'':choiceTerms(p,c))+'</span>',
+      {disabled:!!c.disabled,css:d.topic==='home'&&c.key==='sign'?'signTransfer':''})+(d.delivery?'':makeHere(w,p,c.cost))).join('')+'</div>'+
     (!choices.length?btn('close','Leave',{icon:'go'}):'');
 }
 function gearLabel(item){
   const spec=itemSpec(item);
   const perk=item.orb?.key==='ruins'?10:0;
-  const effect=spec.slot==='hand'?(spec.damage+item.grade*3)+' damage · '+spec.reach+' m':
-    ((spec.protection||0)+(spec.slot==='body'?item.grade:0))+' armour · '+(spec.warmth+perk)+' warmth';
+  const effect=spec.slot==='hand'?weaponDamage(spec,item.grade)+' damage · '+spec.reach+' m':
+    (spec.slot==='body'?bodyArmour(spec,item.grade)+' armour · ':'')+(spec.warmth+perk)+' warmth';
   return item.wear?effect+' · '+item.wear+'% condition':'Broken · After repair · '+effect;
 }
 function saleName(g){
@@ -572,6 +678,9 @@ function gearPage(app){
     const s=itemSpec(item),worn=p.worn[s.slot]===item.id,cost=repairCost(w,p,siteAt(p),item);
     const socket=orbFor(p,item),orb=item.orb&&ORBS[item.orb.key];
     const trade=TRADE_SITES.includes(siteAt(p));
+    const stitch=worn&&s.slot==='body'?mends(w,p):[];
+    const needle=stitch.map(q=>act(q.action,'<span><b>'+esc(q.label)+'</b><small>'+esc(q.detail)+
+      (q.disabled?' · '+esc(q.disabled):'')+'</small></span>',{css:'mend',disabled:!!q.disabled})).join('');
     const other=equipped(p,s.slot);
     const compare=worn||!other?'':hint('Wearing '+other.name+' · '+gearLabel(other));
     const short=cost&&Object.fromEntries(Object.entries(cost).filter(([k,n])=>p.bag[k]<n).map(([k,n])=>[k,n-p.bag[k]]));
@@ -580,19 +689,19 @@ function gearPage(app){
     const history=sales(item);
     const more=hint(originOf(item)+' · '+item.id)+history.map(hint).join('')+
       (short&&Object.keys(short).length?hint('Still need '+formatGoods(short)+'.'):'')+
-      (item.wear<100&&!trade?hint('Repair at a valley market.'+(atSea(p.x)?' Take the free ferry from South Roads.':'')):'')+
+      (item.wear<100&&!trade&&!needle?hint('Repair at a valley market.'+(atSea(p.x)?' Take the free ferry from South Roads.':'')):'')+
       (orb?hint(orb.name+' fitted on day '+item.orb.day+' · '+orb.text):'')+
       (socket?hint(ORBS[socket].text+' Fit permanently at Greywood or Cinder Mine for 1 river glass and 1 iron.'):'')+
-      '<div class="line">'+place+
+      '<div class="line">'+needle+place+
       (socket?btn('fit','Fit '+esc(ORBS[socket].name),{value:item.id,disabled:!funds(p.bag,socketCost)||!['camp','mine'].includes(siteAt(p))}):'')+
       (!worn&&!orb?btn('salvage','Dismantle · +1 stone',{value:item.id,css:'faint'}):'')+
       (!worn&&app.room&&trade?nav('offers','Exchange'):'')+'</div>';
     return '<article class="kitPiece"><div class="line apart"><div><div class="kicker">'+icon(s.slot==='hand'?'sword':'shield',14)+' '+
-      filters[s.slot]+(worn?' · Equipped':'')+'</div><b>'+esc(item.name)+(item.grade?' '+['','I','II','III','IV'][item.grade]:'')+'</b></div>'+
+      filters[s.slot]+(worn?' · Equipped':'')+'</div><b>'+esc(item.name)+(item.grade?' '+gradeLabels[item.grade]:'')+'</b></div>'+
       act({kind:'equip',id:item.id},worn?'Unequip':!item.wear?'Broken':'Equip',{disabled:!worn&&!item.wear,css:worn?'':'accent'})+
       '</div>'+hint(gearLabel(item))+compare+
       fold('piece-'+item.id,item.wear<100?'Repair & history':socket?'Fit orb & history':history.length?'Trade history':'Details',more,
-        !!history.length||!!socket||!item.wear)+'</article>';
+        !!history.length||!!socket||!!needle||!item.wear)+'</article>';
   });
   const showOrbs=Object.keys(ORBS).some(k=>p.artifacts.includes(k)||p.fittings[k]);
   return '<div class="stockFilters" role="group" aria-label="Equipment">'+Object.entries(filters).map(([id,name])=>
@@ -601,6 +710,15 @@ function gearPage(app){
     (rows.join('')||row('Nothing here','Make a piece or learn a pattern.',nav('craft')))+
     (showOrbs?fold('orbs','Expedition orbs',Object.entries(ORBS).map(([k,o])=>row(o.name,p.fittings[k]?'Set in '+p.fittings[k]:
       (p.artifacts.includes(k)?'Ready to fit on a '+o.part:'Found at '+o.source)+' · '+o.text)).join('')):'');
+}
+const gradeLabels=['','I','II','III','IV'];
+function recipeEffect(p,id,r){
+  if(!r.slot)return 'Makes '+formatGoods(r.yield);
+  const grades=possibleGrades(p,id);
+  const result=r.slot==='hand'?grades.map(g=>weaponDamage(r,g)).join(' or ')+' damage · '+r.speed+' s · '+r.reach+' m':
+    r.slot==='body'?grades.map(g=>bodyArmour(r,g)).join(' or ')+' armour · '+r.warmth+' warmth':
+    grades.map(g=>'Grade '+gradeLabels[g]).join(' or ')+' · '+r.warmth+' warmth';
+  return result+(p.practice[id]?' · Familiarity '+p.practice[id]:'');
 }
 function recipeCard(w,p,name,desc,cost,lock,tools,project){
   return '<article class="entry"'+(project?' data-project="'+esc(project)+'"':'')+'><b>'+esc(name)+'</b>'+(desc?hint(desc):'')+
@@ -616,12 +734,12 @@ function workshopsPage({w,p,panel,pin,room}){
     roster.sort((a,b)=>Number(b.c.trade===focus)-Number(a.c.trade===focus)||distance(p,a.at)-distance(p,b.at));
     panel.roster=roster.map(q=>q.c.trade);
   }
-  return hint('Meet a craftsperson and walk to their next stall together. Each teaches one pattern.')+
-    roster.map(({c,who,at,lesson,status,need,close,canLearn,sleeping,open,paused})=>{
+  return (roster.some(q=>!q.closed)?hint('Meet a craftsperson and walk to their next stall together. Each teaches one pattern.'):'')+
+    roster.map(({c,who,at,lesson,status,need,close,canLearn,sleeping,open,paused,closed})=>{
       const g=GUILDS[c.trade],known=p.patterns[c.trade],item=RECIPES[g.pattern];
       const active=focus===c.trade;
       const title=who.name+' · '+g.role;
-      if(gone(w,who.id))return row(title,'Workshop closed · '+(known?'Pattern learned':'No lessons'),known?nav('craft','Use pattern'):'');
+      if(closed)return closedWorkshop(w,p,c.trade);
       const talk=paused||sleeping?'':btn('meet','Talk',{value:c.trade,icon:'talk',css:'mainBtn'});
       const point=btn('pin','Find · '+Math.ceil(distance(p,at))+' m',{value:tradePin(c.trade),icon:'compass'});
       const expand=btn('workshop','Details',{value:c.trade});
@@ -631,15 +749,26 @@ function workshopsPage({w,p,panel,pin,room}){
         sleeping?'Come back when '+who.name+' is awake.':lesson?Math.floor(lesson.walked)+' of '+lesson.needed+' m together. Stay within 12 m through arrival.':
         known?'Learned at '+PLACES[known.site].name+' on day '+known.day+'.':
         canLearn?'Walk '+need+' m together. Stay within 12 m until arrival. Join before the last 28 m.':
-        p.trek?'Finish the current lesson first.':open?'No route yet. '+(room?'A job may still come up today.':'Close this page to let time pass.'):'Ask again after dawn.';
+        p.trek?'Finish the current lesson first.':open?'No route yet. '+(room?'A job may still come up today.':'Close the menu to resume time.'):'Ask again after dawn.';
       const account=close&&!paused&&!sleeping&&cargoLine(c);
       return '<article class="entry"><div class="kicker">'+esc(status)+'</div><h3>'+esc(title)+'</h3>'+
         (account?hint(who.name+' · “'+account+'”'):'')+
-        '<b>'+esc(item.name)+'</b> · To craft'+tokens(p.bag,item.cost)+hint(description)+
-        '<div class="line">'+(close?talk:point)+(known?nav('craft','Use pattern'):'')+
+        '<b>'+esc(item.name)+'</b> · To craft'+tokens(p.bag,recipeQuote(w,p,g.pattern).cost)+hint(description)+
+        '<div class="line">'+(close?talk:point)+(known?patternLink(g):'')+
         (lesson?act({kind:'road',action:'leave',id:c.trade,day:w.day},'Part company'):'')+
         btn('workshop','Collapse',{value:''})+'</div></article>';
     }).join('');
+}
+function craftWarning(p,cost){
+  const s=openSlip(p);
+  if(s&&cost[s.key]){
+    const used=s.amount-s.sold-(p.bag[s.key]-cost[s.key]);
+    if(used>0)return 'Uses '+quantity(s.key,used)+' from your load. Tracking ends.';
+  }
+  const job=p.pact;
+  if(job?.held&&cost[job.key]&&!canSpare(p,job.key,cost[job.key]))
+    return 'You may need more '+GOODS[job.key].name.toLowerCase()+' for your agreement.';
+  return '';
 }
 function craftPage(app){
   const {w,p,panel}=app;
@@ -649,20 +778,25 @@ function craftPage(app){
     const forge=needsForge(w,r,place);
     return {id,r,forge,ready:!r.lock&&!forge&&funds(p.bag,r.cost)};
   });
-  // A recipe opened from Inventions stays first even if it lacks materials.
+  // A recipe opened from Inventions or a teacher stays first even without supplies.
   // Changing categories clears panel.item and restores the usual order.
   const focus=RECIPES[panel.item];
-  const category=panel.category||(focus?focus.slot?'kit':'supply':'ready'),filters={ready:'Ready',supply:'Supplies',kit:'Gear',master:'Patterns'};
+  const category=panel.category||(!focus?'ready':focus.master?'master':focus.slot?'kit':'supply');
+  const filters={ready:'Ready',supply:'Supplies',kit:'Gear',master:'Patterns'};
   const match=({r,ready})=>category==='ready'?ready:category==='master'?!!r.master:!r.master&&(category==='kit'?!!r.slot:!r.slot);
   const list=plans.filter(match).sort((a,b)=>Number(b.id===panel.item)-Number(a.id===panel.item)||Number(b.ready)-Number(a.ready));
   const cards=list.map(({id,r,forge,ready})=>{
-    const desc=r.slot==='hand'?r.damage+' damage · '+r.speed+' s · '+r.reach+' m':r.slot?((r.protection||0)+' armour · '+r.warmth+' warmth'):'Makes '+formatGoods(r.yield);
+    const desc=recipeEffect(p,id,r);
+    const lesson=r.master&&!p.patterns?.[r.master];
+    if(lesson&&gone(w,tradePin(r.master)))return closedWorkshop(w,p,r.master);
     const reason=r.lock||(forge?'Requires a forge at Cinder Mine or a camp smithy.':'');
-    const tools=r.lock&&r.master&&!p.patterns?.[r.master]?gone(w,tradePin(r.master))?hint('Workshop closed'):btn('workshop','Find teacher',{value:r.master,icon:'compass'}):
+    const tools=lesson?btn('workshop','Find teacher',{value:r.master,icon:'compass'}):
       r.lock&&r.tech&&!knows(w,r.tech)?btn('researchLink','Inventions',{value:r.tech,icon:'branch'}):
       !r.lock&&forge?jump('mine','Find forge'):act({kind:'craft',id},r.slot?'Make & equip':'Make',{disabled:!ready,icon:'craft'});
     const held=r.slot?p.gear.filter(piece=>piece.type===id).length:p.bag[Object.keys(r.yield)[0]];
-    return recipeCard(w,p,r.name,desc+' · '+held+' in pack',r.cost,reason,tools);
+    const warning=ready?craftWarning(p,r.cost):'';
+    const description=desc+' · '+held+' in pack'+(warning?' · '+warning:'');
+    return recipeCard(w,p,r.name,description,r.cost,reason,tools);
   });
   return '<div class="stockFilters" role="group" aria-label="Recipes">'+Object.entries(filters).map(([id,name])=>
     btn('goods',name,{active:category===id,value:id})).join('')+'</div>'+
@@ -672,55 +806,79 @@ function craftPage(app){
 }
 function skillsPage(app){
   if(app.settings.get('learning')==='tree')return tree(app);
-  const {p}=app,n=available(p);
-  return switchView(app,'Personal skills')+'<p class="lead">'+skillSummary(p)+'</p>'+
-    Object.entries(PATHS).map(([id,[title]])=>heading(title)+SKILLS.filter(s=>s.path===id).map(s=>{
+  const {p}=app,n=available(p),talents=talentIndex(p);
+  return switchView(app,'Personal skills')+practiceBook(p,app.room)+'<p class="lead">'+skillSummary(p)+'</p>'+
+    Object.keys(PATHS).map(id=>heading(pathTitle(p,id))+Object.values(talents).filter(s=>s.path===id).map(s=>{
       const own=skill(p,s.id),locked=s.parent&&!skill(p,s.parent);
-      const desc=locked?s.desc+' Requires '+SKILLS.find(t=>t.id===s.parent).name+'.':s.desc;
-      return row(s.name,desc,own?icon('check')+'Learned':learnButton(s.id,true,!!locked||!n));
+      const pending=own?'':practiceLock(p,s.id);
+      const desc=s.desc+(locked?' Requires '+talents[s.parent].name+'.':'')+(pending?' '+pending+'.':'');
+      return row(s.name,desc,own?icon('check')+'Learned':learnButton(s.id,p,!!locked||!!pending||!n));
     }).join('')).join('');
 }
 function techPage(app){
   if(app.settings.get('learning')==='tree')return tree(app);
-  const {p,w}=app;
+  const {p,w}=app,TECH=inventions(w);
   return switchView(app,'Shared inventions')+hint('Everyone in this valley shares discoveries.')+
     Object.entries(TECH).map(([id,s])=>{
       if(knows(w,id))return '<article class="entry done" data-project="'+id+'"><b>'+esc(s.name)+'</b>'+hint(s.text)+
         learnedInvention(s)+'<div class="line">'+recipeLinks(id)+'</div></article>';
-      const lock=atSea(p.x)?'Return to the valley first.':s.parent&&!knows(w,s.parent)?'Learn '+TECH[s.parent].name+' first.':'';
+      const lock=atSea(p.x)?'Return to the valley first.':s.parent&&!knows(w,s.parent)?'Learn '+TECH[s.parent].name+' first.':researchLock(w,p,id);
       return recipeCard(w,p,s.name,s.text,s.cost,lock,learnButton(id,false,!!lock||!funds(p.bag,s.cost),atSea(p.x))+recipeLinks(id),id);
     }).join('');
 }
 function innWait(w,p){
   const seat=warmSeat(w,p),sitting=p.motion==='warm';
-  const cost=restFood(w),delay=recoverySeconds(w,p);
+  const delay=recoverySeconds(w,p);
   const wait=sitting?'Warming at the inn. Move to stand up.':
     seat?'Sit here to warm up while you wait.':
     (p.mounted?'Dismount':'Stand')+' at the door under the tankard sign to warm up.';
   const button=seat&&!sitting?act({kind:'warm',id:seat.site},'Warm up and wait',{icon:'fire'}):
     !innDoor(p)?btn('faceNearby','Face inn door',{value:'inn-'+siteAt(p),icon:'compass'}):'';
-  return row('Inn',wait,button)+hint('Dawn is 08:00.'+(cost?' Rest uses up to '+cost+' food.':'')+
-    (delay?' Stay clear of harm for '+delay+'s in play before resting.':''));
+  return row('Inn',wait,button)+(delay?hint('Stay clear of harm for '+delay+'s in play before resting.'):'');
+}
+function restPreview(w,p){
+  if(!sheltered(w,p)||p.health<=0)return '';
+  const {food,health,sleep}=restReading(w,p);
+  const feeling=feelingLine(p);
+  return hint((feeling?feeling+' ':'')+'At dawn 08:00 · Food '+food.join(' → ')+' · Health '+health.join(' → ')+
+    ' · Warmth and stamina 100 · Dry clothes.'+
+    (sleep===undefined?'':sleep?' Up to '+duration(sleep)+' of sleep.':' Less than 30 min to sleep.')+
+    (w.lived===1&&food[1]<15?' Shelter broth lasts until dawn.':'')+
+    (p.practiceWaiting?' Rest now and you’ll skip the remaining practice.':''));
 }
 function restButton(w,p,label='Rest until dawn'){
-  if(!sheltered(w,p))return atSea(p.x)?nav('map','Find a station'):jump('camp','Show camp on map');
+  if(!sheltered(w,p)){
+    const hall=hallAt(p.x);
+    if(hall==='inn')return btn('roomMark','Find bed',{value:'rest',icon:'bed'});
+    if(hall)return btn('roomMark','Path outside',{value:'exit',icon:'leave'});
+    return atSea(p.x)?nav('map','Find a station'):jump('camp','Show camp on map');
+  }
   return act({kind:'rest'},label,{icon:'bed',disabled:!!w.trial||p.mounted||p.health<=0||INNS[siteAt(p)]&&recoverySeconds(w,p)>0});
+}
+function restVotes(w,r){
+  const waiting=players(w).filter(q=>!r.ids.includes(q.id));
+  if(!waiting.length)return 'Everyone online has voted. Confirm when all are sheltered.';
+  if(r.mine)return 'Waiting for '+(waiting.length===1?waiting[0].title:waiting.length+' companions')+'.';
+  if(r.ids.length===1)return w.players[r.ids[0]].title+' wants to rest until dawn.';
+  return 'Everyone online must agree to rest.';
 }
 function restNotice(w,p,r){
   if(!r)return '';
-  const where=atSea(p.x)?'Meet at any island station.':'Find shelter on foot.';
+  const hall=hallAt(p.x);
+  const where=hall==='inn'?'Stand by the bed.':hall?'Find shelter outside.':
+    atSea(p.x)?'Meet at any island station.':'Find shelter on foot.';
   const note=p.mounted?'Dismount to rest.':!sheltered(w,p)?where:
-    p.ready?.until>w.tick?'Resting cancels your challenge request.':'Everyone online must agree to advance to dawn.';
+    p.ready?.until>w.tick?'Resting cancels your challenge request.':restVotes(w,r);
   const agree=!r.mine||r.ids.length===r.total?restButton(w,p,r.mine?'Rest until dawn':'Agree to rest'):'';
   const withdraw=r.mine?act({kind:'rest',cancel:true},'Withdraw',{icon:'x'}):'';
-  return row('Rest · '+r.ids.length+'/'+r.total+' · '+r.seconds+'s',note,agree+withdraw);
+  return restPreview(w,p)+row('Rest · '+r.ids.length+'/'+r.total+' · '+r.seconds+'s',note,agree+withdraw);
 }
 function campPage(app){
   const {p,w}=app,here=siteAt(p),field=farmState(w),rest=restStatus(w,p);
   const amount=granaryShare(w,p),plot=here==='camp'&&field&&fieldReading(p);
   return heading(meetingAt(p)?.name||PLACES[here]?.name||'On the road')+
     (INNS[here]?innWait(w,p):'')+
-    restNotice(w,p,rest)+
+    restNotice(w,p,rest)+(!rest?restPreview(w,p):'')+
     (!rest&&p.mounted?hint('Dismount to rest.'):!rest&&p.ready?.until>w.tick?hint('Resting cancels your challenge request.'):'')+
     '<div class="line">'+(rest?'':restButton(w,p))+
     (nearby(w,p,'home')?btn('talk','Household chest',{value:'home',icon:'home'}):'')+'</div>'+
@@ -728,31 +886,57 @@ function campPage(app){
       (plot.here?'':btn('faceNearby','Find field',{value:plot.id,icon:'compass'}))+
       act({kind:'farm',id:field.action},field.label,
         {disabled:!field.action||field.action==='sow'&&!p.bag.grain,icon:field.label.includes('barley')?'':'grain'})):'')+
-    (here==='camp'&&w.built.granary?row('Granary · '+w.stores.grain+' barley in store','One share per traveller per day.',
+    (here==='camp'&&w.built.granary?row('Granary · '+w.stores.grain+' barley in store',
+      'One share per traveller per day.'+(w.kitchens?.fromGranary?' '+w.kitchens.fromGranary+' barley sent to the road kitchens so far.':''),
       act({kind:'claim',day:w.day,amount},amount?'Collect '+amount+' barley':p.collected===w.day?'Collected today':'Empty until dawn',
         {disabled:!amount})):'')+
-    (here==='camp'&&fieldAvailable(w)?hint(w.crop.rooted?'Sows have flattened the barley. Stand it up before harvest.':'A sow visits ripening grain after dusk. Stay to clap her away or guard the field through harvest.')+
+    (here==='camp'&&fieldAvailable(w)?hint(w.crop.rooted?'Sows have flattened the barley. Stand it up before harvest.':'A sow visits ripening barley after dusk. Stay to clap her away or guard the field through harvest.')+
       (w.crop.rooted?'':act({kind:'wild',id:'sow0',action:'hang'},'Hang wind bells · '+formatGoods(bellCost(w,p)),{icon:'grain',disabled:!funds(p.bag,bellCost(w,p))})+makeHere(w,p,bellCost(w,p))):'' )+
     (here==='camp'&&w.crop?.warded?hint('The barley is protected until harvest.'):'')+
     (p.wetness>.38?hint('Your clothes are wet. A fire dries them quickly. A woven cloak sheds rain.'):'')+
     (knows(w,'waterwheel')?row('Mill pond',w.race.pond+' m³ · '+w.race.queued+' sacks waiting',nav('mill')):'')+
-    forecast(w)+hint(w.season+' · '+w.weather+' · '+(app.room?'Everyone online must agree to rest.':'Rest advances the whole valley.'))+
+    hint(w.season[0].toUpperCase()+w.season.slice(1)+' · '+w.weather+
+      (rest?'':app.room?' · Everyone online must agree to rest.':' · Rest advances the whole valley.'))+forecast(w)+
     publicWorks(app,here);
 }
 function workEffect(w,p,q){
   const rank=Math.min(q.limit,q.rank+1);
   const next=q.rank<q.limit&&q.rank?'At rank '+rank+' · ':'';
   switch(q.id){
-    case 'house':return next+'Rest heals '+12*rank+' extra health.'+(!q.rank?' Opens the longhouse.':'');
+    case 'house':return next+'Rest heals '+12*rank+' extra health.'+
+      (!q.rank?' Includes a bed and household chest.':'')+(rank===1&&restFood(w,0)>restFood(w,1)?' Rest uses up to '+restFood(w,1)+' Food instead of '+restFood(w,0)+'.':'');
     case 'clinic':return next+'Rest heals '+8*rank+' extra health.'+(!q.rank?' Opens the Marsh Bell project.':'');
     case 'field':return (q.rank?next:'Sow 1 more barley after building. ')+'Harvest '+(2+2*rank)+' barley, or '+((4+2*rank)*(skill(p,'orchard')?2:1))+' if you tend it.';
-    case 'granary':return next+'Store '+2*rank+' barley each dawn, up to 16. Take up to '+(2+rank)+' a day.';
+    case 'granary':return next+'Store '+2*rank+' barley each dawn, up to 16. Take up to '+(2+rank)+' a day.'+
+      (w.version===FULL_REVISION?' Road kitchens can take the surplus.':'');
     case 'tower':return peaceful(w)?'No raiders in this valley. The tower will stand idle.':
       next+'Hit one enemy within '+(16+2*rank)+' m for 12 damage every '+Math.ceil(30/rank)/HZ+' s.';
     case 'forge':return next+'Forge gear at camp. Repairs cost up to '+rank+' crown'+(rank>1?'s':'')+' less here.';
     case 'levee':return next+'Cut natural floodwater by '+Math.round(100*(1-1/(1+.62*rank)))+'%. Mill pond holds '+(480+120*Math.min(2,rank))+' m³.';
     default:return q.text;
   }
+}
+function siteCard(app,q,title,effect,costLeft){
+  const {p,w}=app;
+  const done=q.jobs.filter(j=>j.paid).length;
+  const line=done?' · '+done+'/'+q.jobs.length+' fitted':'';
+  const cost=job=>formatGoods({[job.material]:job.amount});
+  const jobs=q.jobs.map(job=>{
+    const {material,amount,paid,worker,seconds,label}=job;
+    if(paid)return '<span class="fitted">'+icon('check')+' '+label+'<small>'+cost(job)+' fitted</small></span>';
+    if(worker){
+      const who=w.players[worker],left=Math.ceil((who.until-w.tick)/HZ);
+      return '<span>'+label+'<small>'+esc(who.title)+' · '+left+' s left</small></span>';
+    }
+    const spare=canSpare(p,material,amount);
+    const note=!spare&&p.bag[material]>=amount?'Reserved':'Have '+p.bag[material];
+    const action={kind:'build',id:q.id,rank:q.rank,material,amount};
+    return act(action,label+' · '+seconds+' s<small>'+cost(job)+' · '+note+'</small>',
+      {disabled:p.mounted||p.swimming||!spare||!!p.work});
+  }).join('');
+  const wait=p.mounted?'Dismount to work.':p.swimming?'Stand on dry ground.':'';
+  return '<article class="entry" data-project="'+q.id+'"><b>'+esc(title+line)+'</b>'+hint(effect)+
+    '<div class="workParts">'+jobs+'</div>'+(wait?hint(wait):makeHere(w,p,costLeft))+'</article>';
 }
 function publicWorks(app,here){
   const {w,p}=app;
@@ -764,16 +948,34 @@ function publicWorks(app,here){
   }
   const bell=marshBellPanel(app);
   const cards=site=>(site==='marsh'&&w.built.clinic?bell:'')+sites.get(site).map(q=>{
-    const title=q.name+' · '+q.rank+'/'+q.limit,effect=workEffect(w,p,q);
+    const progress=w.lived===1?(q.rank?' · Rank '+q.rank:''):' · '+q.rank+'/'+q.limit;
+    const first=w.lived===1&&q.rank&&w.annals?.find(([,id])=>id===q.id);
+    const year=first&&Math.ceil(first[0]/16);
+    const age=year&&year<Math.ceil(w.day/16)?' · Built in Year '+year:'';
+    const title=q.name+progress+age,effect=workEffect(w,p,q);
+    const {cost,note}=workLeft(q);
+    if(w.lived===1&&(q.rank===q.limit||q.today)){
+      const info=workEffect(w,p,{...q,limit:q.rank});
+      const next=q.today?fold('upgrade-'+q.id,'Upgrade after dawn',
+        hint(effect)+tokens(p.bag,q.cost)+hint((q.lock?q.lock+' · ':'')+note)):'';
+      return '<div data-project="'+q.id+'">'+row(title,info,icon('check'),'done')+next+'</div>';
+    }
     if(q.rank===q.limit)return row(title,effect,icon('check'),'done');
+    if(q.jobs&&!q.lock&&site===here)return siteCard(app,q,title,effect,cost);
     const control=q.lock?btn('researchLink','Inventions',{value:q.rank>=2?'hoist':q.tech,icon:'branch'}):
       site!==here?jump(site):act({kind:'build',id:q.id,rank:q.rank},q.rank?'Upgrade':'Build',
       {icon:'hammer',disabled:!!q.lock||!funds(p.bag,q.cost)});
-    return recipeCard(w,p,title,effect,q.cost,q.lock,control,q.id);
+    return recipeCard(w,p,title,effect+(note?' · '+note:''),cost,q.lock,control,q.id);
   }).join('')+(site==='marsh'&&!w.built.clinic?bell:'');
-  const local=sites.has(here)?heading('Build here')+cards(here):'';
+  const note=w.lived===1&&app.room?hint('Fit different parts together. Move to stop.'):'';
+  const local=sites.has(here)?heading('Build here')+note+cards(here):'';
   return local+heading(local?'Elsewhere':'Public works')+[...sites.keys()].filter(k=>k!==here).map(site=>{
-    const list=sites.get(site).map(q=>q.name);
+    const list=sites.get(site).map(q=>{
+      if(w.lived!==1)return q.name;
+      if(q.jobs?.some(j=>j.worker))return q.name+' (building)';
+      const fitted=q.jobs?.filter(j=>j.paid).length;
+      return q.name+(fitted?' ('+fitted+'/'+q.jobs.length+' fitted)':q.rank===q.limit?' ✓':'');
+    });
     if(site==='marsh'&&bell)list.push('Marsh Bell');
     return '<details class="guide" data-fold="works-'+site+'"><summary>'+esc(PLACES[site].name)+
       '<small>'+esc(list.join(' · '))+'</small></summary>'+cards(site)+'</details>';
@@ -781,12 +983,26 @@ function publicWorks(app,here){
 }
 function trialsPage(app){
   const {w,p}=app,g=trialGoal(w,p),block=trialBlock(w,p);
+  if(g){
+    const q=TRIALS[g.id],leg=trialLeg(app),record=p.records[g.id];
+    const action=leg?leg.label:g.action?g.label:'Guard the cart';
+    const progress=leg?.text||g.text;
+    const advice=g.id==='relay'?(leg.mode==='road'&&!leg.detour?
+      'After each beacon, '+(app.touch?'tap Face and push forward.':'press R and hold W.'):
+      'Set a route to the beacons. A companion can ride ahead.'):q.summary;
+    const mark=q.mark?'Finish in '+q.mark+' seconds':'Keep the cart undamaged';
+    const back=leg?legButtons(leg,p):btn('close','Back to field',{icon:'flag'});
+    return '<article class="entry leadQuest"><div class="kicker">'+esc(q.name)+'</div>'+
+      '<h3>'+esc(PLACES[g.site].name)+' · '+g.time+'s</h3><p>'+esc(action)+' · '+esc(progress)+'</p>'+
+      '<div class="line">'+back+(leg?.detour?jump(g.site,'Map'):nav('map','Map'))+'</div></article>'+
+      '<p>'+esc(advice)+'</p>'+hint(mark+' for the '+q.colour.toLowerCase()+' flag.')+
+      (record?hint('Best '+record.best.toFixed(1)+' s'+(record.day===w.day?' · Paid today':'')):'');
+  }
   const start=atSea(p.x)?jump('roads','Chart South Roads'):hallAt(p.x)?nav('map','Show the exit'):jump('camp','Show Greywood on map');
-  return (g?row(TRIALS[g.id].name,g.text,jump(g.site)):'')+
-    (p.sleepUntil>w.tick?hint('Joining a challenge withdraws your request to rest.'):'')+
+  return (p.sleepUntil>w.tick?hint('Joining a challenge withdraws your request to rest.'):'')+
     (block?hint(block)+(!trialStart(p)?start:''):hint((players(w).length>1?'Everyone online must join here within 45 seconds. ':'')+
       'Earn 25 XP, 14 crowns and a river glass for your first contribution to a win in each challenge each day. Win a flag to fly by the campfire.'))+
-    Object.keys(TRIALS).filter(id=>id!=='raid'||!peaceful(w)).map(id=>{
+    availableTrials(w).map(id=>{
       const q=trialQuote(w,p,id),record=p.records[id];
       const mark=q.mark?'Finish in '+q.mark+' seconds':'Keep the cart undamaged';
       const ready=Object.values(w.players).filter(v=>v.online&&v.ready?.id===id&&v.ready.until>w.tick);
@@ -795,6 +1011,7 @@ function trialsPage(app){
         (ready.length?hint('Ready · '+ready.map(v=>v.title+' '+secondsLeft(w,v.ready.until)+' s'+(trialStart(v)?'':' · away from camp')).join(', ')):'')+
         (id==='ferry'?hint('Volunteers · '+(q.help.map(n=>response(w,p,n).name).join(' and ')||'No volunteers yet. Ask about Work at camp and at the ferry.')):'')+
         (record?hint(record.wins+(record.wins===1?' win':' wins')+' · Best '+record.best.toFixed(1)+' s'+(record.day===w.day?' · Paid today':'')):'')+
+        (q.risk?hint(q.risk):'')+
         act({kind:'trial',id},players(w).length>1?'Ready':'Start',{disabled:!!block,icon:'flag'})+'</article>';
     }).join('');
 }
@@ -808,7 +1025,7 @@ function offersPage(app){
     (w.offers.length?w.offers.map(o=>row(w.players[o.owner].title+' · '+PLACES[o.site].name,
       (o.piece?saleName(o.piece):formatGoods({[o.key]:o.count}))+' for '+formatGoods({[o.want]:o.amount}),
       o.owner===p.id?act({kind:'withdraw',id:o.id},'Withdraw'):site!==o.site?jump(o.site):act({kind:'accept',id:o.id},
-        o.piece?'Buy · '+o.amount+' crowns':'Accept offer',{disabled:p.bag[o.want]<o.amount||o.piece&&packSize(w,p)>=24})+makeHere(w,p,{[o.want]:o.amount}))).join(''):hint('No offers yet.'))+
+        o.piece?'Buy · '+quantity('coin',o.amount):'Accept offer',{disabled:p.bag[o.want]<o.amount||o.piece&&packSize(w,p)>=24})+makeHere(w,p,{[o.want]:o.amount}))).join(''):hint('No offers yet.'))+
     (!posted&&trade?heading('Post an exchange')+
       '<div class="tradeForm"><label>Give<select id="giveItem" data-goods="Give">'+options(goods,app.panel.giveItem||'wood')+'</select></label><label>Units<input id="giveCount" type="number" value="1" min="1" max="20"></label>'+
       '<label>Receive<select id="wantItem" data-goods="Receive">'+options([...goods,'coin'],app.panel.wantItem||'coin')+'</select></label><label>Units<input id="wantCount" type="number" value="4" min="1" max="100"></label></div>'+
@@ -826,10 +1043,14 @@ function partyPage(app){
     btn('exit','Save and return to title',{icon:'go'});
   return '<div class="partyCode"><span class="kicker">Invite only</span><strong>'+esc(displayCode(room.code))+'</strong>'+btn('share','Copy invite',{icon:'copy'})+'</div>'+
     restNotice(w,p,restStatus(w,p))+
-    hint('Send the link only to people you trust. A seat stays on this browser. The server keeps this valley for 30 days after the last visit.')+
+    (w.lived===1?'':hint('Earlier rules · Start a new party for practice and building in stages.'))+
+    hint('Keep the link private. Open it in this browser to return. The valley closes after 30 days without a visit.')+
     Object.values(w.players).map(q=>{
       const me=q.id===p.id;
-      const status=me?'You':!q.online?'Away':q.health<=0?'Needs aid':activeSite(w,q);
+      const trip=q.online&&passenger(q);
+      const mode=trip&&(q.motion==='cart'?'Cart':q.motion==='ferry'?'Ferry':'Tow');
+      const status=trip?(me?'You · ':'')+mode+' · Arrive '+passageTime(w,q.until-w.tick):
+        me?'You':!q.online?'Away':q.health<=0?'Needs aid':activeSite(w,q);
       const ready=q.sleepUntil>w.tick?' · Ready to rest':q.ready?.until>w.tick?' · Ready for '+TRIALS[q.ready.id].name:'';
       const following=app.pin===q.id;
       const stop=following?btn('pin','Stop tracking',{value:'',icon:'x'}):'';
@@ -838,9 +1059,9 @@ function partyPage(app){
       // Only the invitation requires standing together. Archers can
       // call off a bout while keeping their distance.
       const action=p.duel===q.id?act({kind:'duel',id:'leave'},'End bout'):
-        me||!q.online||far||peaceful(w)||w.trial||p.duel||q.duel?'':
+        me||!q.online||far||trip||passenger(p)||peaceful(w)||w.trial||p.duel||q.duel?'':
         act({kind:'duel',id:q.id},q.invite?.to===p.id&&q.invite.until>w.tick?'Accept bout':'Invite to bout');
-      return row(q.title,status+ready,stop+find+action);
+      return row(q.title,status+ready,stop+find+action,'',true);
     }).join('')+
     '<div class="line">'+nav('trials')+nav('offers')+btn('exit','Leave party',{icon:'leave'})+'</div>';
 }
@@ -895,7 +1116,19 @@ function putBack(host,place){
   const scroll=host.querySelector('.scroll');
   scroll.scrollTop=top;
   const anchor=project&&host.querySelector('[data-project="'+project+'"]');
-  if(anchor&&Number.isFinite(y))scroll.scrollTop+=anchor.getBoundingClientRect().top-y;
+  if(anchor&&Number.isFinite(y)){
+    let shift=anchor.getBoundingClientRect().top-y;
+    // Adding “1/2 fitted” can wrap the cost onto another line. Move only
+    // as far as needed to keep the title and both parts visible together.
+    const parts=anchor.querySelector('.workParts');
+    if(parts){
+      const view=scroll.getBoundingClientRect();
+      const min=parts.getBoundingClientRect().bottom-view.bottom+3;
+      const max=anchor.querySelector('b').getBoundingClientRect().top-view.top-3;
+      if(min<=max)shift=Math.max(min,Math.min(shift,max));
+    }
+    scroll.scrollTop+=shift;
+  }
   if(positions.size)for(const node of host.querySelectorAll('[data-pane]')){
     if(positions.has(node.dataset.pane))node.scrollTop=positions.get(node.dataset.pane);
   }
@@ -916,13 +1149,15 @@ export function renderPanel(app,keep=false){
   const [ic,label]=pages[page],site=hallAt(p.x);
   const title=page==='map'&&atSea(p.x)?'The Straits':page==='map'&&site?HALLS[site].name:label;
   const land=page==='map'&&!site&&!atSea(p.x);
-  const goal=land?currentGoal(w,p,app.pin):null;
+  const goal=land?playerGoal(app):null;
   const reading=land?mapReading(w,p,panel,goal,app.seenPrices):null;
-  if(reading)panel.selected=reading.selected; // a changing bid must never redirect a purchase
+  // Follow a companion's handoff until the rider picks a place. Trade
+  // selections stay fixed so a changing bid cannot redirect a purchase.
+  if(reading&&(reading.trade||!goal?.trial))panel.selected=reading.selected;
   const body=renderers[page](app,reading);
   host.innerHTML=talk?'<div class="scroll">'+body+'</div>':frame(app,title,body);
   const resume=host.querySelector('[data-do=finishWork]');
-  if(resume)for(const action of host.querySelectorAll(
+  if(resume||passenger(p))for(const action of host.querySelectorAll(
     '[data-do=act],[data-do=makeHere],[data-do=loadRoute],[data-do=dismissLoad],[data-do=salvage],[data-do=fit]'
   ))action.disabled=true;
   goodsPickers(host);
@@ -931,22 +1166,17 @@ export function renderPanel(app,keep=false){
   if((page==='tech'||page==='skills')&&!place?.positions.has('paths')){
     const selected=host.querySelector('.studyNode[aria-pressed=true]');
     if(selected)selected.scrollIntoView({block:'nearest'});
-    else if(!place&&page==='tech'&&panel.detail&&Object.hasOwn(TECH,panel.detail))
+    else if(!place&&page==='tech'&&panel.detail&&Object.hasOwn(inventions(w),panel.detail))
       host.querySelector('[data-project="'+panel.detail+'"]')?.scrollIntoView({block:'start'});
   }
-  observePrices(app,host);
+  if(!passenger(p))observePrices(app,host);
   if(page==='journal'||page==='family')paintPeople(host,w,p);
   if(page==='map'&&site)hallChart(host.querySelector('canvas'),w,p,currentGoal(w,p,null,app.roomMark),id=>{
     app.roomMark=id;
     renderPanel(app,true);
   });
   else if(page==='map'&&atSea(p.x))drawSea(app,host);
-  else if(reading)atlas(host.querySelector('canvas'),w,p,goal,reading,id=>{
-    panel.selected=id;renderPanel(app,true);
-    const option=host.querySelector('.mapDeal button,.mapWays button,#destination:only-child')||host.querySelector('#destination');
-    if(option&&option.getBoundingClientRect().bottom>host.querySelector('.scroll').getBoundingClientRect().bottom)
-      option.scrollIntoView({block:'nearest'});
-  });
+  else if(reading)drawLand(app,host,goal,reading);
   if(!keep)(resume||host.querySelector(talk?'button':'#heading'))?.focus({preventScroll:true});
   if(talk){
     // The signature can land under a double click on Review. Confirm on

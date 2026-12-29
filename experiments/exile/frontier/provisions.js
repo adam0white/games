@@ -1,9 +1,10 @@
 // One reading for the pack, shortcuts, and settlement on the authority.
 // A cold traveller still needs the right food. Bread never raises warmth.
+import { healing } from './training.js';
 import { skill } from './progress.js';
 
 export function provision(p,k){
-  const amounts=k==='salve'?{health:skill(p,'healer')?69:44}:k==='herb'?{health:14}:
+  const amounts=k==='salve'?{health:(skill(p,'healer')?69:44)+healing(p)}:k==='herb'?{health:14}:
     k==='meal'?{hunger:75,warmth:50}:k==='bread'?{hunger:40}:k==='grain'?{hunger:12}:null;
   if(!amounts)return null;
   const gains=Object.entries(amounts).map(([key,n])=>({

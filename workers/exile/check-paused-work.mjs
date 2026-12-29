@@ -25,10 +25,12 @@ try{
   const camp=panel.locator('[data-do=panel][data-value=camp]');
   const resume=panel.locator('[data-do=finishWork]');
   const action=id=>panel.locator('button[data-do=act][data-value*=\"\\\"id\\\":\\\"'+id+'\\\"\"]');
+  const field=panel.locator('[data-project=field]');
+  const part=key=>field.locator('.workParts button[data-value*="'+key+'"]');
   const state=()=>page.evaluate(()=>{
     const {w,p,panel}=window.__exile;
     return {tick:w.tick,until:p.until,wood:p.bag.wood,grain:p.bag.grain,
-      field:w.built.field,tended:w.crop?.tended,warded:!!w.crop?.warded,panel};
+      field:w.built.field,fence:w.sites?.field?.done.wood,tended:w.crop?.tended,warded:!!w.crop?.warded,panel};
   });
   async function town(){
     if(touch){
@@ -37,8 +39,8 @@ try{
     }else await press('t');
     await page.locator('#panel[data-page=camp]:visible').waitFor();
   }
-  async function work(id){
-    await tap(action(id));
+  async function work(id,button=action(id)){
+    await tap(button);
     await panel.waitFor({state:'hidden'});
     await town();
     const held=await state();
@@ -66,13 +68,25 @@ try{
   await page.locator('#hud:visible').waitFor();
   await town();
   const start=await state();
-  const built=await work('field');
+  const fence=await work('field',part('wood'));
+  assert.equal(fence.wood,start.wood);
+  await part('grain').waitFor();
+  const half=await state();
+  assert.equal(half.field,0);
+  assert.equal(half.fence,3);
+  assert.equal(half.wood,start.wood-3);
+  assert.equal(half.grain,start.grain);
+  assert.ok(half.tick>=fence.until);
+  const planted=await work('field',part('grain'));
+  assert.equal(planted.grain,start.grain);
+  await action('sow').waitFor();
+  const built=await state();
   assert.equal(built.field,1);
+  assert.equal(built.fence,undefined);
   assert.equal(built.grain,start.grain-2);
   assert.equal(built.wood,start.wood-3);
-  await action('sow').waitFor();
   assert(await action('sow').isEnabled());
-  assert((await state()).tick>=built.until);
+  assert(built.tick>=planted.until);
   const sown=await work('sow');
   assert.equal(sown.grain,start.grain-3);
   // Escape interrupts the planned return. It must pause immediately.

@@ -5,10 +5,12 @@ import { trialDuration } from './challenges.js';
 import { HZ } from './mechanics.js';
 import { visitAfter, workTime } from './workdays.js';
 import { treatyView } from './story/treaty.js';
+import { siteAt } from './valley.js';
 import { equipped } from './progress.js';
 export const ROOM_PATTERN=/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/;
-// Messages and solo files evolve independently. Revision 10 adds night progress.
-export const wireVersion=10;
+// The world stays at revision 10. All rooms quote travel times. New
+// rooms add personal practice and public works completed in stages.
+export const wireVersion=11;
 const viewFields=['id','title','look','x','z','yaw','speed','online','wetness','health','block','swimming','sailing','climb','aboard',
  'mounted','horse','horseDue','motion','since','until','attack','duel','combo','protectedUntil','ready','hitAt','downUntil'];
 export function publicPlayer(q,viewer,tick=0){
@@ -16,6 +18,7 @@ export function publicPlayer(q,viewer,tick=0){
   const out={};
   for(const k of viewFields)out[k]=q[k]??null;
   if(q.online&&Number.isSafeInteger(q.sleepUntil)&&q.sleepUntil>tick)out.sleepUntil=q.sleepUntil;
+  if(q.work?.build)out.work={build:q.work.build,material:q.work.material};
   out.story={age:q.story.age,generation:q.story.generation};
   out.invite=q.invite?.to===viewer?q.invite:null;
   out.gear=['body','back','hand'].map(k=>equipped(q,k)).filter(Boolean).map(({id,type,name,wear,grade,orb})=>({id,type,name,wear,grade,...orb?{orb:{key:orb.key}}:{}}));
@@ -52,15 +55,32 @@ function availability(w,id,publicPost){
   }
   return result;
 }
+function localBoard(w,id){
+  if(!w.dispatches||!w.players[id])return;
+  const here=siteAt(w.players[id]),r=w.dispatches[here];
+  if(r)return {[here]:r};
+}
 export function project(w,id){
   const party=Object.fromEntries(Object.entries(w.players).map(([k,p])=>[k,publicPlayer(p,id,w.tick)]));
-  const carriers=w.carriers.map(({roadDays,holds,...publicTrip})=>publicTrip);
+  const carriers=w.carriers.map(({roadDays,holds,...publicTrip})=>{
+    if(publicTrip.trip?.dispatch){
+      const {dispatch,...trip}=publicTrip.trip;
+      publicTrip.trip=trip;
+    }
+    return publicTrip;
+  });
   const residents=Object.fromEntries(Object.entries(w.residents).map(([k,{holds,...r}])=>[k,{...r,
     ...availability(w,k,r),
     life:{...r.life,encounters:r.life.encounters.filter(e=>e.other===id)},
     pressed:r.pressed.filter(x=>x===id),grants:r.grants.filter(x=>x===id)}]));
   const caravan={...w.caravan,consignments:w.caravan.consignments.filter(o=>o.id===id)};
-  return {...w,players:party,residents,carriers,caravan,treaty:treatyView(w,id),events:publicEvents(w,id)};
+  const view={...w,players:party,residents,carriers,caravan,treaty:treatyView(w,id),events:publicEvents(w,id)};
+  if(w.dispatches){
+    const board=localBoard(w,id);
+    if(board)view.dispatches=board;
+    else delete view.dispatches;
+  }
+  return view;
 }
 // Movement must obey the same visibility rules as the full snapshot.
 // The socket layer makes sparse changes relative to its previous rows.
@@ -89,10 +109,14 @@ export function motion(w,id){
   for(const q of Object.values(w.players))if(q.online)rows.push(movement(q,q.id!==id));
   for(const e of w.enemies)if(awake(e)&&(e.target||e.speed||e.attack||e.hitAt>w.tick-6))rows.push(movement(e));
   for(const a of w.herds)if(awake(a))rows.push(movement(a));
-  return {type:'frame',ships:Object.keys(w.ships).length?w.ships:undefined,tick:w.tick,time:w.dayTime,flood:w.flood,rows,shots:w.shots};
+  const msg={type:'frame',ships:Object.keys(w.ships).length?w.ships:undefined,tick:w.tick,time:w.dayTime,flood:w.flood,rows,shots:w.shots};
+  if(w.dispatches)msg.dispatches=localBoard(w,id)??null;
+  return msg;
 }
 export function applyMotion(w,msg){
   if(!w||msg.tick<w.tick)return;
+  if(msg.dispatches)w.dispatches=msg.dispatches;
+  else if(msg.dispatches===null)delete w.dispatches;
   w.ships=msg.ships||{};
   w.tick=msg.tick;w.dayTime=msg.time;w.flood=msg.flood;w.shots=msg.shots;
   const party=Object.values(w.players);

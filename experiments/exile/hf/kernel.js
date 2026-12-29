@@ -60,13 +60,14 @@ function busy(w, h, id, from, until) {
 
 // A trusted same-host snapshot carries all outstanding requests. Never
 // restore a recent HF copy from an imported file or a guest's room message.
-export function attach(w, saved, { onCommit } = {}) {
+export function attach(w, saved, { onCommit, travellers } = {}) {
   if (w.version !== FULL_REVISION) throw Error('This valley has no full actor clock.');
   if (host(w)) throw Error('Actors are already running in this valley.');
   if (onCommit !== undefined && typeof onCommit !== 'function') throw Error('Invalid actor callback.');
   if (!saved && w.tick !== 0) throw Error('Missing actor checkpoint.');
   const s = saved ? continuing(w, saved) : begin(w, { workshops: true, live: true });
   bind(w, {
+    travellers,
     workshops: true,
     visits: true,
     before(resting) {
@@ -83,6 +84,7 @@ export function attach(w, saved, { onCommit } = {}) {
         trimRun(s.run);
       }
       onCommit?.(w, w.tick);
+      travellers?.advance(resting);
     },
     deceased: id => !!s.h.posts[id]?.deceased,
     unavailable: id => !!s.h.posts[id]?.unavailable,

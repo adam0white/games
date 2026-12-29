@@ -73,11 +73,13 @@ function reducedRow(row,prior){
   }
   return out[1]?out:null;
 }
+const letterIn=msg=>msg.dispatches?Object.values(msg.dispatches)[0]:undefined;
 export function downlink(id,portrait=project){
-  let base=null,index=0;
+  let base=null,index=0,letter;
   const recent=new Map();
   function state(w,force=false){
     const next=portrait(w,id);
+    letter=letterIn(next);
     recent.clear();
     if(force||!base){
       base=copy(next);
@@ -96,6 +98,13 @@ export function downlink(id,portrait=project){
   }
   function frame(w){
     const msg=motion(w,id),fresh=[];
+    // A rider can cross the entire stall between full party snapshots.
+    // Send only the changed local board on entry or exit.
+    if(msg.dispatches!==undefined){
+      const next=letterIn(msg);
+      if(next===letter)delete msg.dispatches;
+      else letter=next;
+    }
     for(const row of msg.rows){
       const small=reducedRow(row,recent.get(row[0]));
       if(small){

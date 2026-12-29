@@ -1,17 +1,21 @@
 import { button, esc, icon } from './icons.js';
 import { itemIcon } from './goods-art.js';
 import { SITES_LIST, PLACES, placeNote, siteAt, nearestSite, distance } from './valley.js';
-import { TRADE_SITES, openSlip, lotQuote } from './economy.js';
+import { TRADE_SITES, openSlip, loadMargin, loadResult, lotQuote, canSpare } from './economy.js';
+import { dispatchSource } from './dispatch.js';
 import { priceBook, rememberedRoutes } from './price-book.js';
 import { paidComparison, paidLine, seenComparison } from './paid-price.js';
-import { GOODS, goods, funds } from './progress.js';
-import { travelCost } from './life.js';
+import { GOODS, goods, funds, WORKS, buildQuote } from './progress.js';
+import { cartOffer, cartRoute } from './cart.js';
+import { HZ } from './mechanics.js';
+import { cartWait } from './life.js';
 import { onStairs, surveyGoal } from './survey.js';
 import { HALLS } from './vaults.js';
 import { itinerary } from './roadbook.js';
-import { travelTime } from './journey.js';
+import { travelTime, passageTime } from './journey.js';
 import { direction, NEEDLE_GATE } from './chart.js';
 import { nav } from './folio.js';
+import { trialLeg, legButtons } from './trial-road.js';
 import { shifts } from './shifts.js';
 import { nearbyList } from './field-list.js';
 
@@ -41,7 +45,7 @@ export function mapReading(w,p,panel,goal,seenPrices){
   const selected=gate?NEEDLE_GATE.id:[panel.selected,focus,nearestSite(p).site.id].find(id=>sites.some(q=>q.id===id))||sites[0].id;
   const survey=!trade&&(gate||selected==='summit'||selected==='falls')?surveyGoal(w,p):null;
   // An ascent has no road leg left. A road back to the beacon points down.
-  const route=gate&&onStairs(p)&&survey?.down===false?null:itinerary(w,p,gate?survey?.site:selected);
+  const route=p.cart?.id===selected?cartRoute(w,p):gate&&onStairs(p)&&survey?.down===false?null:itinerary(w,p,gate?survey?.site:selected);
   const values={};
   if(good){
     for(const q of price){
@@ -67,12 +71,14 @@ function tools(m){
 
 function scale(p,m){
   if(m.trade){
-    const legend=!m.good?'Estimates from notes':(m.mode==='stock'?'Stock':m.mode==='sell'?'Sell':'Buy')+' · ? Unknown';
+    const legend=!m.good?(m.load?.dispatch?'Estimated profit':'Estimates from notes'):(m.mode==='stock'?'Stock':m.mode==='sell'?'Sell':'Buy')+' · ? Unknown';
     return '<span class="mapUnits">'+(m.mode!=='stock'||!m.good?itemIcon('coin'):'')+legend+'</span>';
   }
   return '<span class="mapUnits">'+p.visited.length+' / '+SITES_LIST.length+' visited</span>';
 }
-function journey(p,{here,selected,route}){
+function journey(w,p,{here,selected,route}){
+  if(p.cart?.id===selected)return '<dl class="roadLength">'+row('On cart','<span data-cart-left>'+Math.ceil(route.meters)+' m</span>')+
+    row('Arrival',passageTime(w,p.until-w.tick))+row('Fare',p.cart.fare?cash(p.cart.fare):'Free')+'</dl>';
   if(!route)return '<p class="mapHere">'+icon('marker',16)+(here===selected?'You are here':'Off the road')+'</p>';
   const feet=travelTime(p,route.meters),ride=travelTime(p,route.meters,true);
   return '<dl class="roadLength">'+row('By road',Math.ceil(route.meters)+' m')+row('Walk','~'+feet)+row('Ride','~'+ride)+'</dl>'+
@@ -95,23 +101,40 @@ function surveyButton(w,{selected,survey}){
   return button('pin','<span>Follow survey<br>'+esc(stops.join(' → '))+'</span>',
     {value:'survey',icon:'compass',css:selected===NEEDLE_GATE.id?'mainBtn':''});
 }
-function mapButtons(w,p,pin,m){
+export function cartButton(w,p,id,task){
+  const offer=cartOffer(w,p,id);
+  if(offer?.wait)return button('cartWait','Cart · '+offer.wait,{css:'cartAction',disabled:true});
+  const ticket=offer?.ticket;
+  if(!ticket)return '';
+  const fare=ticket.fare,cost={coin:fare};
+  const wait=cartWait(w,p),short=!funds(p.bag,cost);
+  const label=wait||(fare?(short?'Need ':'Pay ')+cash(fare):'Free');
+  const action={...ticket,...task};
+  const load=openSlip(p);
+  const net=!wait&&!short&&load?.to===id&&!load.sold?
+    'If sold for '+cash(load.estimate)+' · '+loadResult(loadMargin(load,load.estimate)-fare,true):'';
+  const name='Cart · '+Math.ceil(ticket.ticks/HZ)+'s';
+  const eta='<span data-arrival="'+ticket.ticks+'">'+passageTime(w,ticket.ticks)+'</span>';
+  return button(task?'questCart':'act','<span>'+name+'<small>Arrive '+eta+'</small><small>'+label+'</small>'+(net?'<small>'+net+'</small>':'')+'</span>',{
+    value:JSON.stringify(action),icon:'horse',css:'cartAction',disabled:!!wait||short,
+    title:name+' to '+PLACES[id].name+' · Arrive '+passageTime(w,ticket.ticks)+' · '+label+(net?' · '+net:'')+(fare>1?' · Stop early for a partial refund.':'')});
+}
+function mapButtons(w,p,pin,m,leg){
   const {route,selected:id}=m;
   if(id===NEEDLE_GATE.id){
     const forecast=w.bellAt>=0?nav('camp','Two-day forecast'):'';
-    return '<div class="mapWays">'+surveyButton(w,m)+forecast+'</div>';
+    return '<div class="mapWays">'+(w.trial?'':surveyButton(w,m))+forecast+'</div>';
   }
-  const fare=travelCost(w,p,id);
-  const fast=fare&&!w.trial?button('act','Cart now · '+(fare.coin?cash(fare.coin):'free'),{
-    value:JSON.stringify({kind:'travel',id}),icon:'horse',disabled:!funds(p.bag,fare)}):'';
+  if(p.cart?.id===id)return p.cart.fare?'<p class="small">Get off early and pay for the distance travelled, rounded up to a whole crown.</p>':'';
+  const fast=cartButton(w,p,id);
   const road=route&&pin!=='road-'+id?button('pin','Set route',{value:'road-'+id,icon:'compass',css:m.load?'':'mainBtn'}):'';
   const pointer=pin===id||pin==='road-'+id?set('Clear route',''):'';
   const stall=m.here===id&&markets.has(id)?nav('market','Open stall'):'';
   const straight=route&&!m.trade&&pin!==id?set('Direct · '+Math.ceil(distance(p,PLACES[id]))+' m '+direction(p,PLACES[id]),id):'';
-  const extras=!m.trade?surveyButton(w,m)+
+  const extras=!m.trade&&!w.trial?surveyButton(w,m)+
     (['mine','ruins'].includes(id)||id==='camp'&&w.built.house?
       button('pin',esc(id==='camp'?'Longhouse door':HALLS[id].name),{value:'door-'+(id==='camp'?'inn':id),icon:'gate'}):''):'';
-  const all=road+pointer+stall+fast+straight+extras;
+  const all=(leg?legButtons(leg,p,id)+stall:road+pointer+stall+fast+straight)+extras;
   return all?'<div class="mapWays">'+all+'</div>':'';
 }
 
@@ -125,7 +148,7 @@ function goodsDetail(w,p,m,seenPrices){
   }else if(q){
     const open=q.open?cash(q.buy):'Sold out';
     const bid=q.bidding?cash(q.sell):'No funds';
-    content='<small>'+(q.here?'Local stall · Live':'Last seen here · Day '+q.day)+'</small>'+
+    content='<small>'+(q.here?'Local stall · Live':q.trade?'Day '+q.day+' report · '+esc(dispatchSource(w,q)):'Last seen here · Day '+q.day)+'</small>'+
       '<dl class="mapQuotes"'+(q.here?' data-local-price="'+good+'"':'')+'>'+row('Buy',open)+row('Sell',bid)+row('Stock',q.stock)+'</dl>';
     const paid=p.purchases?.[good];
     const gap=paid?paidComparison(paid,q):seenComparison(seenPrices,good,selected,q);
@@ -151,7 +174,8 @@ function goodsDetail(w,p,m,seenPrices){
       '<h3><span>'+bill.amount+' '+esc(GOODS[bill.key].name)+'</span><strong>Est. +'+cash(profit)+'</strong></h3>'+
       '<p>'+esc(PLACES[bill.site].name)+' → '+esc(PLACES[to].name)+'</p>'+
       '<p>Pay '+cash(bill.price)+' · Day '+bill.notedDay+' bid '+cash(revenue)+'</p>'+
-      '<p class="small">Check the new bid on arrival.</p>'+
+      (load.dispatch&&!q?'<small>'+esc(dispatchSource(w,load.dispatch))+'</small>':'')+
+      '<p class="small">Before cart fares. Check the new bid on arrival.</p>'+
       button('loadRoute','Buy & mark · '+cash(bill.price),{value:JSON.stringify({bill,to,revenue}),icon:'basket',css:'mainBtn'})+
       '</div>';
   }else if(!good){
@@ -164,13 +188,64 @@ function goodsDetail(w,p,m,seenPrices){
   return content;
 }
 
-export function overland({w,p,pin,seenPrices},m){
-  const {trade,selected,good}=m;
+// Someone else's fitting can still be cancelled. Name the work until it
+// finishes, but never quote a second bundle of supplies for the same part.
+export function workLeft(q){
+  if(!q.jobs)return {cost:q.cost,note:''};
+  const open=q.jobs.filter(j=>!j.paid&&!j.worker);
+  const cost={...q.cost};
+  for(const j of q.jobs)if(j.worker)delete cost[j.material];
+  const tasks=q.jobs.filter(j=>j.worker).map(j=>j.label);
+  const notes=tasks.length?['In progress · '+tasks.join(', ')]:[];
+  if(open.length)notes.push(open.reduce((s,j)=>s+j.seconds,0).toFixed(1)+' s solo');
+  return {cost,note:notes.join(' · ')};
+}
+
+function unfinished({w,p,practice},m){
+  if(w.lived!==1||practice||m.trade||w.trial)return '';
+  const active=new Set(Object.keys(w.sites||{}));
+  for(const q of Object.values(w.players))if(q.work?.build)active.add(q.work.build);
+  if(!active.size)return '';
+  const other=new Map();
+  let cards='';
+  for(const id of Object.keys(WORKS)){
+    if(!active.has(id))continue;
+    const q=buildQuote(w,p,id);
+    if(q.site!==m.selected){
+      if(!other.has(q.site))other.set(q.site,[]);
+      other.get(q.site).push(q.name);
+      continue;
+    }
+    const {cost,note}=workLeft(q);
+    const parts=Object.entries(cost).map(([key,n])=>{
+      // Use the same reservation rules as the job. A full pack can still
+      // fall short if its timber already belongs to a marked load.
+      const held=p.bag[key]||0;
+      let free=Math.min(n,held);
+      while(free&&!canSpare(p,key,free))free--;
+      return '<span class="'+(free<n?'short':'')+'">'+n+' '+esc(GOODS[key].name)+' · '+
+        (free<n?'Need '+(n-free)+' more'+(held>free?' · '+(held-free)+' reserved':''):'Ready')+'</span>';
+    });
+    const local=m.here===q.site?button('siteWork','View in Town',{icon:'hammer',value:id,title:'View '+q.name+' in Town'}):'';
+    const name=q.name+(q.rank?' · Upgrade to rank '+(q.rank+1):'');
+    const fitted=q.jobs.filter(j=>j.paid).length;
+    cards+='<article class="entry" data-work="'+esc(id)+'"><b>'+esc(name)+' · '+fitted+'/'+q.jobs.length+
+      ' fitted</b><p class="small">'+esc(note)+'</p><div class="line apart"><div class="tokens">'+
+      parts.join('')+'</div>'+local+'</div></article>';
+  }
+  return cards+(!other.size?'':'<div class="line">'+[...other].map(([site,names])=>
+    button('place','Show '+esc(names.length===1?names[0]:names.length+' projects')+' · '+esc(PLACES[site].name),
+      {icon:'hammer',value:site})).join('')+'</div>');
+}
+
+export function overland(app,m){
+  const {w,p,pin,seenPrices}=app,{trade,selected,good}=m;
+  const leg=trialLeg(app),task=!trade&&leg?.site===selected;
   const gate=selected===NEEDLE_GATE.id,site=PLACES[selected];
   const label=trade?(good?'Market':'Destination'):'Place';
   const destination='<label class="mapPlace">'+icon('marker',19)+'<select aria-label="'+label+'" id="destination">'+
     m.sites.map(s=>option(s.id,s.name,selected)).join('')+(trade?'':option(NEEDLE_GATE.id,NEEDLE_GATE.name,selected))+'</select></label>';
-  const note=trade?'':gate?surveyNote(w,m.survey):selected==='marsh'&&m.bell?
+  const note=task?leg.label+' · '+(leg.ready?'In reach':Math.ceil(leg.range)+' m'):trade?'':gate?surveyNote(w,m.survey):selected==='marsh'&&m.bell?
     (m.bell===3?'Marsh Bell · The clinic can order food.':'Marsh Bell · Stage '+m.bell+' of 3.'):placeNote(w,p,site);
   const lead=note?'<p class="siteNote">'+esc(note)+'</p>':'';
   const footer=trade?button('compare','Price list',{value:good,icon:'list'}):
@@ -182,6 +257,6 @@ export function overland({w,p,pin,seenPrices},m){
   return '<div class="landMap"><div class="mapPlate">'+
     '<canvas id="atlas" aria-label="Alder Valley, north up. Select a place here or from the list."></canvas>'+
     '<div class="mapKey"><span>50 m · '+travelTime(p,50)+' on foot</span>'+scale(p,m)+'</div></div>'+
-    '<article class="mapStop">'+tools(m)+destination+(gate?'':journey(p,m))+lead+(trade?goodsDetail(w,p,m,seenPrices):'')+
-    mapButtons(w,p,pin,m)+(trade?'':nearbyList(w,p))+footer+'</article></div>';
+    '<article class="mapStop">'+tools(m)+destination+(gate||task&&!m.route?'':journey(w,p,m))+lead+(trade?goodsDetail(w,p,m,seenPrices):'')+
+    mapButtons(w,p,pin,m,leg)+unfinished(app,m)+(trade?'':nearbyList(w,p))+footer+'</article></div>';
 }

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { crossingTrip } from './exile-timetable.mjs';
 import { addPlayer, createWorld, command, connect, restore, tick } from '../experiments/exile/frontier/simulation.js';
 import { residentSpot, residentTime, response, quote } from '../experiments/exile/frontier/economy.js';
 import { readExperience } from '../experiments/exile/hf/residents.js';
@@ -111,7 +112,7 @@ test('the journal can give notice from South Roads, but delivery still requires 
   ok(act(w,p,'read'));ok(act(w,p,'sign'));
   const {serial,held}=p.pact;
   Object.assign(p,findSpace(w,PLACES.harbour.x,PLACES.harbour.z));
-  ok(command(w,p.id,{kind:'passage'}));
+  crossingTrip(w,p,{kind:'passage'});
   assert.ok(atSea(p.x));
   const notice={kind:'contract',action:'release',npc:'mara',id:serial};
   assert.equal(act(w,p,'deliver').ok,false);

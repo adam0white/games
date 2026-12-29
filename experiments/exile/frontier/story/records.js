@@ -11,7 +11,7 @@ const papers={
   ren:'The ink has bled where the paper touched the bottom of the boat.',
 };
 
-const recordName={opening:'the cart ledger',bread:'the grain roll',river:'the flood register',crown:'the court roll'};
+const recordName={opening:'the cart ledger',bread:'the grain roll',river:'the flood register',crown:'the court roll',inquest:'the tally book',trail:'the road book'};
 export function filedMission(q,name,site){
   return {...q,record:true,text:name+' died. Read '+recordName[q.id]+' at '+site+'.'};
 }
@@ -25,7 +25,7 @@ const note={
   order:'Two hands on the same sheet. Your father gave the order. Varric signed for the key.',
   ring:'The flattened edge matches a dent in the gate. The clerk files the ring beside the charge.',
   assembly:'The order goes on the court door. The families take their seats on the steps.',
-  reign:'On the steps of the keep you swear that the town can call you back. Nobody moves until you sign.',
+  reign:'On the keep steps you swear to answer to the assembly. Nobody moves until you sign.',
 };
 export function paper(q,founder){
   const firstCrown=founder&&q.npc==='varric';

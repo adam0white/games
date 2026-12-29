@@ -1,4 +1,6 @@
 // All gameplay times are ticks. Only clients read performance.now().
+import { stateChanged } from '../hf/roles.js';
+import { stride, riverSafety, rainRate } from './training.js';
 import { approachHorse, saddleDistance } from './horse-path.js';
 import { atSea, seaAt } from './tidewater.js';
 import { grade, toward } from '../../kit/curve.js';
@@ -6,6 +8,7 @@ import { hallAt, OFFSETS, clamp, floorAt, depth, blocked, distance, deltaAngle, 
 import { gain, armorOf, skill } from './progress.js';
 import { benefits } from './story/index.js';
 export const HZ=20;
+export const CART_PACE=24; // metres per second on the surveyed road
 export const DAY_LENGTH=HZ*300;
 export const DIFFICULTIES={
   hearth:{name:'Hearth',peace:true,needs:.28,damage:0,days:'No combat. Rest by a fire to warm up and eat.'},
@@ -16,7 +19,14 @@ export const DIFFICULTIES={
 export const difficulty=w=>DIFFICULTIES[w.difficulty];
 export const peaceful=w=>difficulty(w).peace;
 export const players=w=>Object.values(w.players).filter(p=>p.online);
-export const playing=w=>players(w).filter(p=>p.health>0);
+export const crossing=p=>p.motion==='ferry'||p.motion==='tow';
+// Peers see the motion and due tick, never another player's ticket.
+export const passenger=p=>p.motion==='cart'||crossing(p);
+// A fall ends a trip and starts a recovery on the same tick. Hosts need
+// to commit the first fare even while a second pickup is pending.
+export const pendingWork=p=>p.health<=0?'pickup':passenger(p)?p.motion:p.work?.build?'building':'';
+// Passengers cannot fight, attract a pursuit or catch a bystander’s arrow.
+export const playing=w=>players(w).filter(p=>p.health>0&&!passenger(p));
 export const hour=w=>(8+24*w.dayTime/w.dayLength)%24;
 // Convert ticks directly. Rounding a fractional hour a second time can
 // leave the HUD a minute behind the notice board at an exact departure.
@@ -29,6 +39,27 @@ export const light=w=>clamp(.5+.68*Math.sin((hour(w)-6)*Math.PI/12),.03,1);
 export const RUN_LIGHT=.37;
 export const nightRun=w=>w.season!=='winter'&&w.weather!=='storm'&&w.weather!=='snow'&&light(w)<RUN_LIGHT;
 export const busy=(w,p)=>p.until>w.tick;
+// The same night settlement supplies the preview and the authority's wake-up.
+export const restFood=(w,house=w.built.house)=>w.difficulty==='hearth'?0:house?10:18;
+export function restRecovery(w,p){
+  const cost=restFood(w);
+  return {hunger:cost?Math.max(1,p.hunger-cost):p.hunger,
+    health:Math.min(100,p.health+26+w.built.house*12+w.built.clinic*8)};
+}
+// A night offers at most eight hours for sleep. In the party preview,
+// round the upper bound to half hours so a vote stays readable.
+export const sleepTicks=ticks=>Math.min(ticks,DAY_LENGTH/3);
+export function restReading(w,p){
+  const after=restRecovery(w,p);
+  const reading={food:[Math.ceil(p.hunger),Math.ceil(after.hunger)],
+    health:[Math.ceil(p.health),Math.ceil(after.health)]};
+  if(w.lived===1){
+    const ticks=sleepTicks(w.dayLength-w.dayTime),halfHour=DAY_LENGTH/48;
+    reading.sleep=ticks<halfHour?0:30*Math.ceil(ticks/halfHour);
+  }
+  return reading;
+}
+
 export function event(w,kind,point,text='',actor='',extra={}){
   const item={seq:++w.seq,t:w.tick,kind,x:point.x,z:point.z,text,actor,...extra};
   w.events.push(item);
@@ -56,7 +87,7 @@ export function intent(input={}){
   return {x:x/n,z:z/n,yaw:Number.isFinite(input?.yaw)?clamp(input.yaw,-Math.PI*2,Math.PI*2):0,
     sprint:input?.sprint===true,block:input?.block===true,aim:input?.aim===true};
 }
-export const travelPace=(p,riding)=>riding?(skill(p,'rider')?12.5:10):4.75;
+export const travelPace=(p,riding)=>(riding?(skill(p,'rider')?12.5:10):4.75)*stride(p,riding);
 export function moveHero(w,p,input){
   const m=input||intent({yaw:p.yaw});
   const inAction=busy(w,p);
@@ -77,8 +108,11 @@ export function moveHero(w,p,input){
   if(inAction&&!fighting&&!rolling){p.speed=0;return;}
   const wantingRun=m.sprint&&!p.block&&!swimming&&!m.aim&&dir>0&&p.stamina>4;
   const rider=p.mounted;
-  const base=travelPace(p,rider);
-  const speed=rolling?9.6:(swimming?(p.sailing?7.4:2.65):
+  const crossingSkill=water>0&&riverSafety(p);
+  const wading=crossingSkill&&!swimming&&!rider&&skill(p,'veteran');
+  const stroke=crossingSkill&&swimming&&skill(p,'draw');
+  const base=travelPace(p,rider)*(wading?1.1:1);
+  const speed=rolling?9.6:(swimming?(p.sailing?7.4*(stroke?1.05:1):2.65*(stroke?1.1:1)):
     base*(p.block?.46:m.aim?.54:wantingRun?1.59:1)*(fighting?.26:1)*(p.hunger<15||p.warmth<12?.75:1));
   const dx=(rolling?p.dodgeX:m.x)*speed/HZ,dz=(rolling?p.dodgeZ:m.z)*speed/HZ;
   const x=p.x,z=p.z;
@@ -100,7 +134,10 @@ export function moveHero(w,p,input){
   }
   if(rider){p.horse.x=p.x;p.horse.z=p.z;}
   const wind=skill(p,'wind')?.65:1;
-  const effort=(wantingRun?(rider?3:8)*wind:0)+(swimming&&!p.sailing?6*wind:0)+(climb&&!skill(p,'guide')?4:0);
+  // The Watch teaches crossings as well as defence. The cost stays
+  // positive even with all three guard ranks and the Wind talent.
+  const crossing=swimming&&!p.sailing?6*wind*(w.lived?1-.1*benefits(p.story).guard:1):0;
+  const effort=(wantingRun?(rider?3:8)*wind:0)+crossing+(climb&&!skill(p,'guide')?4:0);
   if(!inAction)p.stamina=clamp(p.stamina+(effort?-effort:p.block?2:14)/HZ,0,100);
 }
 export function whistle(w,p){
@@ -153,10 +190,32 @@ export function suffer(w,p,amount,cause){
   p.hitAt=w.tick;
   event(w,'hit',p,'',p.id,{amount:Math.round(amount)});
   if(p.health>0)return;
+  if(p.cart)settleCart(w,p);
   p.stats.falls++;
   p.downUntil=w.tick+HZ*9;p.mounted=false;p.block=false;p.work=null;p.attack=null;p.speed=0;
   perform(w,p,'fall',9);
   event(w,'fall',p,p.title+' fell to '+cause+'. Give aid or return to camp.',p.id);
+}
+export function openSlip(p){
+  const s=p.tradeSlip;
+  return s&&!s.finished&&!s.split?s:null;
+}
+// The driver holds the fare until arrival. At an early stop, pay the
+// fraction already travelled, rounded up to the next whole crown.
+export function cartCost(w,p,at=w.tick){
+  const c=p.cart;
+  return Math.ceil(c.fare*((c.paused??at)-p.since)/(p.until-p.since));
+}
+export function settleCart(w,p,at=w.tick){
+  const paid=cartCost(w,p,at),refund=p.cart.fare-paid;
+  p.bag.coin+=refund;w.market.camp.coin+=paid;
+  // Charge the marked load once per leg, including detours. Only the
+  // amount the driver kept counts. A rescue is a separate expense.
+  const slip=openSlip(p);
+  if(slip&&paid)slip.fares=(slip.fares||0)+paid;
+  delete p.cart;
+  stateChanged(w);
+  return refund;
 }
 export const cartFare=(w,p)=>Math.min(p.bag.coin,Math.floor(p.bag.coin*(w.difficulty==='iron'?.18:.06)));
 export function rise(w,p,rescuer=null){
@@ -196,16 +255,17 @@ export function maintain(w,p){
   const byFire=island?distance(p,island.goal)<5:site?site==='inn'||(Math.abs(p.x-OFFSETS[site])<5.9&&Math.abs(p.z)<4):['camp','woods','hollow','summit'].some(id=>distance(p,PLACES[id])<=5.6);
   // Wet clothes retain the cost of a crossing after leaving the river.
   // A cloak sheds rain. Fire and shelter dry faster than open air.
-  const rain=site||sheltered?0:w.weather==='rain'?.035:w.weather==='storm'?.062:0;
+  const rain=site||sheltered?0:(w.weather==='rain'?.035:w.weather==='storm'?.062:0)*rainRate(p);
   // A seated guest gets heat and drying only. Meals, healing and the
   // vote to advance the clock have their own rules.
   const heating=byFire||p.motion==='warm';
-  const dry=(heating||sheltered)?.17:site?.065:w.season==='summer'?.04:.022;
+  const dry=((heating||sheltered)?.17:site?.065:w.season==='summer'?.04:.022)*(riverSafety(p)&&skill(p,'parry')?1.25:1);
   const wet=p.wetness;
   p.wetness=p.swimming&&!p.sailing?1:clamp(wet+(rain&&!heating?rain*(p.worn.back?.32:1):-dry),0,1);
   if(wet<.65&&p.wetness>=.65)event(w,'rain',p,'Wet clothes draw heat. Find shelter or sit near a fire.',p.id);
   const rest=byFire&&!p.speed&&w.tick-p.hitAt>HZ*5;
-  p.warmth=clamp(p.warmth+(heating?4:((.72+warm*.027)*(1-.46*p.wetness)-cold-(p.swimming&&!p.sailing?3:0))*needs),0,100);
+  const fire=heating&&w.lived?4+benefits(p.story).rest:4;
+  p.warmth=clamp(p.warmth+(heating?fire:((.72+warm*.027)*(1-.46*p.wetness)-cold-(p.swimming&&!p.sailing?3:0))*needs),0,100);
   p.hunger=clamp(p.hunger-needs*(.135+Math.min(p.speed,8)*.011)+(rest&&w.difficulty==='hearth'?2:0),0,100);
   if(w.difficulty!=='hearth'&&(!p.warmth||!p.hunger)){
     suffer(w,p,(!p.hunger?1:0)+(!p.warmth?1.6:0),p.hunger?'the cold':'hunger');

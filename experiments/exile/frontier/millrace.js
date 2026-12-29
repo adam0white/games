@@ -7,7 +7,7 @@ import { knows, give, gain } from './progress.js';
 
 export const SLUICES={
   share:['Share','Water the paddocks, then run the wheel. Flush a blocked channel first.'],
-  mill:['Grind','Use all available shifts for bread. The paddocks get rain only.'],
+  mill:['Grind','Use all available shifts for flatbread. The paddocks get rain only.'],
   field:['Irrigate','Water the paddocks and keep the rest. The mill stands still.'],
   hold:['Store','Hold the spring in the pond. Keep a trickle running downstream.'],
   scour:['Flush','Send water through the bottom gate to lift silt. No milling or irrigation.']

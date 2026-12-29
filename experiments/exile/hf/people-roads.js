@@ -8,7 +8,7 @@ import { GOODS } from '../frontier/progress.js';
 import { PLACES } from '../frontier/valley.js';
 import { canForage, fieldTrip } from '../frontier/fieldwork.js';
 import {
-  wayfarer, marker, plan, purchase, eat, mealQuote, standing, timetable, stallLimit,
+  wayfarer, marker, plan, purchase, eat, mealQuote, standing, timetable, stallLimit, localLotPrices,
 } from '../frontier/wayfarers.js';
 import { protectedOffer, reservation, freeFor } from './people-time.js';
 import { stateChanged } from './roles.js';
@@ -104,6 +104,10 @@ function meal(w, c) {
   return food && food.price <= c.coin ? food : null;
 }
 
+const offerId = (action, to, key, units, price, bell) =>
+  [action, to, key, units, price, Number(!!bell)].join('-');
+const leadValue = q => q.wage - .55 * q.food;
+
 function cargo(w, c, h, r) {
   const { live } = h, { need } = r;
   // These are the posted choices before the experience planner picks
@@ -117,9 +121,9 @@ function cargo(w, c, h, r) {
     const { depart, end } = timetable(w, c, line.meters);
     const action = lot ? lot.fee ? 'provision' : 'lot' : 'scout';
     const price = lot?.spent ?? 0;
-    const id = [action, to, lot?.key, lot?.units, price, Number(!!lot?.bell)].join('-');
+    const id = offerId(action, to, lot?.key, lot?.units, price, lot?.bell);
     let expected = lot?.fee ?? lot?.gain ?? 0;
-    if (prospect) expected += prospect.wage - .55 * prospect.food;
+    if (prospect) expected += leadValue(prospect);
     return { id, action, to, depart, end, price, item: lot?.key, expected, line, lot, prospect };
   });
   // Four crowns can buy a small load, yet fall short of breakfast.
@@ -230,8 +234,7 @@ function choices(w, h, r, c, at) {
   }
 
   if (!booked && hour >= 8 && hour < 15) {
-    // Preserve the board until a change in personal circumstances or
-    // a refused offer brings this workshop back to read it again.
+    // A refused private purchase can update its own local cost only.
     if (!r.offers) {
       r.offers = cargo(w, c, h, r).map(({ line, lot, trip, ...q }) => q);
     }
@@ -316,6 +319,27 @@ export function roadEligible(w, h, person, a, at) {
   return !c.trip || at + a.duration <= toHF(w, c.trip.depart);
 }
 
+// A changed local ask says nothing about distant stalls. Keep the same
+// route, quantity, estimated revenue and leads. The next booking still
+// takes a quarter hour and must pass load() against the live board.
+function reprice(w, c, r, a) {
+  if (a.action !== 'lot' || c.count || c.trip || r.loaded) return;
+  const q = r.offers?.find(o => o.id === a.id);
+  if (!q || q.depart !== a.depart || w.tick >= q.depart) return;
+  // Match the stored ID without parsing it or adding checkpoint fields.
+  const id = (units, price) => offerId('lot', q.to, q.item, units, price, false);
+  const prices = localLotPrices(w, c, q.item);
+  const index = prices.findIndex((_, i) => id(i + 1, q.price) === q.id);
+  if (index < 0) return;
+  const price = prices[index], next = id(index + 1, price);
+  if (r.refused.includes(next)) return;
+  const expected = q.expected + (q.price - price);
+  // A possible later wage cannot fund the purchase or the planned meal.
+  if (expected <= (q.prospect ? leadValue(q.prospect) : 0)) return;
+  if (price + (q.prospect?.food ?? 0) > c.coin) return;
+  Object.assign(q, { id: next, price, expected });
+}
+
 export function applyRoad(w, h, person, a, actual) {
   const r = h.posts[person], c = traveler(w, person);
   if (r.unavailable && !['rest', 'sleep', 'nap'].includes(a.action)) return false;
@@ -323,6 +347,7 @@ export function applyRoad(w, h, person, a, actual) {
     if (a.sold) return false;
     if (load(w, c, r, a, actual, h)) return true;
     r.refused.push(a.id);
+    if (w.lived === 1) reprice(w, c, r, a);
     r.report = 'The offer changed';
     return false;
   }

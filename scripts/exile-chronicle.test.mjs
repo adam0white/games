@@ -57,7 +57,13 @@ test('History shows public hardship in a year without a single building or inven
   w.day=17;
   const history=worldHistory(w);
   assert.match(history,/Year 1.*Reed Marsh missed 4 of 15 breakfasts.*1 wagon turned back.*3 storm days/);
+  assert.match(history,/<details data-fold="meals-1"><summary>Reed Marsh missed 4 of 15 breakfasts\. 1 other stall<\/summary><dl aria-label="Missed breakfasts"><dt>Toll Fort<\/dt><dd>1 of 15<\/dd><\/dl><\/details>/);
   assert.doesNotMatch(history,/p1|Rowan|[Tt]omorrow/);
+  const afterStorm={...w,years:[{year:1,mornings:1,turns:0,storms:0,missed:{fort:1}}]};
+  assert.match(worldHistory(afterStorm),/Toll Fort missed breakfast\./);
+  assert.doesNotMatch(worldHistory(afterStorm),/data-fold="meals-/);
+  afterStorm.years[0].missed={fort:1,marsh:1,mill:1};
+  assert.match(worldHistory(afterStorm),/Toll Fort missed breakfast\. 2 other stalls<\/summary>.*<dt>Reed Marsh<\/dt><dd>1 of 1<\/dd><dt>Barley Mill<\/dt><dd>1 of 1<\/dd>/);
   assert.equal(worldHistory(project(w,p.id)),history);
   assert.ok(validYears(w,TRADE_SITES));
   const year=w.years[0];

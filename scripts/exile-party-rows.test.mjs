@@ -16,12 +16,29 @@ function invitation(t) {
     if (original) globalThis.document = original;
     else delete globalThis.document;
   });
-  function render(view, id) {
-    renderPanel({ w: view, p: view.players[id], panel: { page: 'party' }, room: { code: '' } }, true);
+  function render(view, id, page = 'party') {
+    renderPanel({ w: view, p: view.players[id], panel: { page }, room: { code: '' } }, true);
     return host.innerHTML;
   }
   return { w, a, b, render };
 }
+
+test('Player trade shows the price before accepting and uses the same currency on the button', t => {
+  const { w, a, b, render } = invitation(t);
+  const offer = action => {
+    const result = command(w, a.id, action);
+    assert.ok(result.ok, result.message);
+    const text = render(project(w, b.id), b.id, 'offers').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    assert.ok(command(w, a.id, { kind: 'withdraw', id: w.offers[0].id }).ok);
+    return text;
+  };
+  assert.match(offer({ kind: 'post', key: 'wood', count: 2, want: 'coin', amount: 1 }), /2 timber for 1 crown\b/);
+  assert.match(offer({ kind: 'post', key: 'arrow', count: 1, want: 'coin', amount: 11 }), /1 arrow for 11 crowns\b/);
+  const id = a.gear.find(g => g.type === 'bow').id;
+  const price = offer({ kind: 'list', id, amount: 1 });
+  assert.match(price, /for 1 crown\b/);
+  assert.match(price, /Buy · 1 crown\b/);
+});
 
 test('each archer can end an active bout outside invitation range', t => {
   const { w, a, b, render } = invitation(t);

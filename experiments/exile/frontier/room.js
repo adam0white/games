@@ -3,7 +3,7 @@
 import { newLabel } from './routing.js';
 import { receiver } from './stream.js';
 import { ROOM_PATTERN, wireVersion } from './protocol.js';
-import { intent, moveHero, HZ } from './mechanics.js';
+import { intent, moveHero, HZ, passenger } from './mechanics.js';
 import { distance } from './valley.js';
 
 export function cleanCode(code){return String(code||'').replace(/[-–\s]/g,'').toUpperCase();}
@@ -16,6 +16,8 @@ export function inviteCode(href){
 export const displayCode=value=>value.slice(0,5)+'–'+value.slice(5);
 export const shareUrl=code=>new URL('#party='+code,location.origin+'/exile/').href;
 const endpoint='/exile-api/';
+const reloadParty='Reload Exile. Choose Play with friends → Return to party.';
+const quickRetries=6;
 const uncertain=()=>({ok:false,message:'We couldn’t confirm the outcome. Check your pack and journal before retrying.'});
 export async function enterRoom(op,options={}){
   const result=await fetch(endpoint+op,{method:'POST',credentials:'same-origin',
@@ -31,7 +33,7 @@ export class RoomClient {
   constructor(joined,handlers){
     this.id=joined.id;this.code=joined.code;this.selector=joined.selector;this.handlers=handlers;
     this.n=0;this.acks=new Map();this.held=[];this.online=false;this.done=false;
-    this.retry=0;this.nextPulse=0;this.last=0;this.active=true;this.motion=null;
+    this.retry=0;this.retryAt=0;this.firstLoss=0;this.nextPulse=0;this.last=0;this.active=true;this.motion=null;
     this.input=intent();this.prediction=null;this.space=null;
   }
   waitForWorld(ws){
@@ -42,7 +44,13 @@ export class RoomClient {
   }
   async connect(){
     if(this.done||this.connecting||!this.active||this.socket)return;
-    this.connecting=true;
+    const wait=this.retryAt-performance.now();
+    if(wait>0){
+      clearTimeout(this.timer);
+      this.timer=setTimeout(()=>this.connect(),Math.ceil(wait));
+      return;
+    }
+    this.retryAt=0;this.connecting=true;
     const url=new URL(endpoint+'play',location.href);
     url.protocol=url.protocol==='https:'?'wss:':'ws:';
     const receive=receiver();
@@ -63,11 +71,11 @@ export class RoomClient {
       this.last=performance.now();
       if(msg.type==='world'){
         if(msg.id!==this.id||msg.revision!==wireVersion){
-          this.close();this.handlers.broken('This party changed. Return to the title.');return;
+          this.close();this.handlers.broken(msg.revision!==wireVersion?reloadParty:'This traveller changed. Return to the title.');return;
         }
         // A wake snapshot may precede the very action that woke the room.
         // Keep later requests in flight without ever resending them.
-        clearTimeout(this.handshake);this.retry=0;this.online=this.active;this.nextPulse=0;
+        clearTimeout(this.handshake);this.retry=0;this.firstLoss=0;this.online=this.active;this.nextPulse=0;
         this.n=Math.max(msg.seq,...this.acks.keys());
         this.resting=false;this.previous=null;this.prediction=null;this.space=receive(msg);
         this.handlers.ready(msg.world,this.id);
@@ -100,17 +108,28 @@ export class RoomClient {
       }else if(msg.type==='sequence')ws.close(4000,'Refresh');
     };
     ws.onerror=()=>{};
-    ws.onclose=({code})=>{
+    ws.onclose=({code,reason})=>{
       if(this.socket!==ws||this.done)return;
       clearTimeout(this.handshake);this.online=false;this.socket=null;
-      if([1008,4001,4003].includes(code)||this.retry>=6){
-        this.close();this.handlers.broken(code===4001?'You opened this traveller in another tab.':'The party went away. Rejoin from the title.');return;
+      if([1008,4001,4003].includes(code)||this.retry>quickRetries){
+        this.close();
+        this.handlers.broken(code===4001?'You opened this traveller in another tab.':
+          code===4003&&reason==='This valley has expired.'?'This valley has expired.':
+          code===4003?reloadParty:'Couldn’t reconnect. Check your connection, then choose Return to party.');
+        return;
       }
       this.endRequests(true);
-      this.handlers.lost();
+      // A browser does not expose the HTTP status of a failed upgrade.
+      // One last attempt lets a shared network clear its one-minute limit.
+      const now=performance.now();
+      if(!this.retry)this.firstLoss=now;
+      if(this.retry===quickRetries)this.retryAt=Math.max(this.firstLoss+61000,now+1000);
+      this.handlers.lost(this.retryAt||undefined);
+      if(this.done)return;
+      const delay=this.retryAt?this.retryAt-now:Math.min(8000,420*2**this.retry)+Math.random()*490;
+      this.retry++;
       if(!this.active)return;
-      const delay=Math.min(8000,420*2**this.retry++)+Math.random()*490;
-      this.timer=setTimeout(()=>this.connect(),delay);
+      this.timer=setTimeout(()=>this.connect(),Math.ceil(delay));
     };
   }
   send(value){
@@ -166,7 +185,7 @@ export class RoomClient {
   local(dt){
     const w=this.space,p=w?.players[this.id];
     if(!p||!this.online||!this.active)return p;
-    if(p.aboard||this.prediction&&distance(this.prediction,p)>10){
+    if(passenger(p)||p.aboard||this.prediction&&distance(this.prediction,p)>10){
       this.prediction=null;this.lag=0;return p;
     }
     const q=this.prediction||{x:p.x,z:p.z,yaw:p.yaw,speed:p.speed};

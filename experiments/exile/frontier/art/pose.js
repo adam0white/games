@@ -15,7 +15,8 @@ import { contactTime, pole, stroke } from './swing.js';
 import { fingers } from './hands.js';
 import { brace } from './helm.js';
 import { packPose } from './packs.js';
-import { hand, hasBlade, pommelZ, slingFor } from './gear.js';
+import { hand, hasBlade, poleAngle, poleLoop, pommelZ, slingFor } from './gear.js';
+import { wearsApron } from './tailoring.js';
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi,x));
 const ease = t => sat(t) ** 2 * (3-2*sat(t));
@@ -79,15 +80,25 @@ const hipX=p=>.243*p.build+(p.variant==='sabre'?.073:.061);
 const beltAngle=2.759;
 const carryAngle=p=>p.variant==='longsword'?.662:.736;
 
+function onBack(b,item,joint=b.cloak) {
+  for(;joint!==b.root;joint=joint.parent){
+    item.position.applyQuaternion(joint.quaternion).add(joint.position);
+    item.quaternion.premultiply(joint.quaternion);
+  }
+}
+
 function outfit(b,p,state,act,move,phase,ride,stroke,t,steady,gesture) {
-  const scabbard=hasBlade(p);
+  const scabbard=hasBlade(p),width=p.build*p.figure.waist;
+  const depth=wearsApron(p)?.19:.166;
   // The two pouches hang on separate belt loops. Lift each one as its
   // thigh comes forward, including climbing, sitting and riding poses.
   for(const s of [-1,1]){
     const hip=b['hip'+s],bag=b['pouch'+s];
     const lift=Math.min(1.25,Math.max(0,-hip.rotation.x));
-    bag.position.set(s*(.154+.036*lift)-(s===1&&scabbard?.017:0),.053+.036*lift,.183+.018*lift);
-    bag.rotation.set(-.862*lift,s*(.163+.213*lift),s*lift*.071);
+    bag.scale.setScalar(.864);
+    bag.position.set(s*(.132+.051*(width-1)+.003*lift)-(s===1&&scabbard?.011:0),
+      .059+.079*lift,depth+.033*lift);
+    bag.rotation.set(-.162-.899*lift,s*(.467+.131*lift),s*(.062+.012*lift));
   }
   const bow=p.weapon==='bow', staff=pole.has(p.weapon);
   const working=act==='strike'||act==='work'||act==='bow'||act==='block'||act==='parry';
@@ -147,6 +158,13 @@ function outfit(b,p,state,act,move,phase,ride,stroke,t,steady,gesture) {
   } else if (scabbard) {
     item.position.copy(sheath.position);
     item.quaternion.copy(sheath.quaternion);
+  } else if(staff&&!p.shield&&!prone&&!rolling){
+    // A staff on the back travels with the outside of the cloak.
+    // Slide it through the sling as the bearer sits or crouches.
+    item.position.fromArray(poleLoop(p));
+    item.rotation.set(p.cape?(seated?.282:.13):.303*move,0,-poleAngle);
+    item.translateY(-.185+.281*crouch+(ride?.144:0));
+    onBack(b,item,p.cape?b.cloak:b.chest);
   } else if (staff || bow || twoHands.has(p.weapon)) {
     item.position.set(-.124,.269+(p.variant==='longbow'?.482:.364)*crouch,p.cape?-.331:-.236);
     if(ride&&(staff||bow))item.position.y+=.166;
@@ -210,13 +228,11 @@ function outfit(b,p,state,act,move,phase,ride,stroke,t,steady,gesture) {
       // Keep the shield against the upper back, over the wool. It leans
       // with the torso even when the wearer swims, kneels or carries a sack.
       const lift=p.cape?(seated?1:move*.16):ride?.47:0;
-      const back=p.cape||p.style==='braid'||p.style==='long'?.084:.039;
+      const hair=p.hat!=='helm'&&(p.style==='braid'||p.style==='long');
+      const back=p.cape||hair||ride||act==='swim'?.084+.027*move:.011+.051*move;
       shield.position.set(-.011,-.514+.073*lift,-back-.044*lift);
       shield.rotation.set(.026,Math.PI/2,.147+.014*lift);
-      for(let joint=b.cloak;joint!==b.root;joint=joint.parent){
-        shield.position.applyQuaternion(joint.quaternion).add(joint.position);
-        shield.quaternion.premultiply(joint.quaternion);
-      }
+      onBack(b,shield);
       const sling=!draw&&slingFor(p.weapon);
       if(sling){
         // Slide a pole up through both loops when the bearer crouches.
@@ -313,22 +329,24 @@ export function pose(a,state) {
   const personal=!state.mood||state.mood==='personal';
   const warm=state.mood==='welcome'||personal&&familiar;
   const listening=speak&&state.tie!=='parted';
-  const smile=concerned?-.0049:strain||state.tie==='parted'?-.0036:warm?.00498:
+  const smile=concerned?-.00342:strain||state.tie==='parted'?-.0036:warm?.00427*(p.likeness.lips?.warm??1):
     listening&&personal&&p.role!=='king'&&state.tie!=='declined'?.0014+.0018*sat(.54+.68*sway):0;
   const round=voiced?Math.max(0,speaking.lip):speak?cadence*ease(.42+.61*Math.sin(t*11.42+.61)):0;
   const spread=voiced?Math.max(0,-speaking.lip):word;
   const accent=speaking?.accent||0;
-  mouth(b,speaking,smile,word,round,spread,accent,breath,warm,concerned,strain);
+  mouth(b,speaking,smile,word,round,spread,accent,breath,warm,concerned,strain,p.profile);
   // The upper lid falls more quickly than it lifts. A second, shallower
   // blink occasionally follows while listening.
   const beat=t%4.79-.18;
   const blink=dozing||act==='sleep'?1:quietIdle?0:speaking?speaking.blink:Math.max(1-ease(Math.abs(beat)/(beat<0?.078:.124)),
     p.timing>4&&!state.reduced?.74*(1-ease(Math.abs(beat-.309)/.073)):0);
   const lidTravel=p.eyeHeight*(p.profile?.forehead??1)+.00061;
-  const squint=strain?.00151:warm?.00086*(.83+.17*accent):concerned?-.00021:0;
-  b.cheek.position.y=.08+squint;
-  b.cheek.position.z=.092+.348*squint;
-  const lid=.553*squint+(listening?.00019:0)+(speaking?(warm?.00034:-.00027)*accent-.42*speaking.y:0);
+  const squint=strain?.00147:warm?.00104*(.698+.302*accent):concerned?-.00012:0;
+  const lift=squint+.00051*spread-.00052*word+.00046*accent;
+  b.cheek.position.y=.08+lift;
+  b.cheek.position.z=.092+.546*lift-.00038*round;
+  b.cheek.rotation.z=speaking?.side*accent*.0089||0;
+  const lid=.348*squint+(listening?.00014:0)+(speaking?(warm?.00021:-.00042)*accent-.42*speaking.y:0);
   b.lids.position.y=.111-lidTravel*blink-(strain?.0012:0)-lid*(1-blink);
   b.lids.position.z=.095+.00131*blink;
   b.socket.scale.y=1-.97*blink;
@@ -342,17 +360,17 @@ export function pose(a,state) {
   }
   for(const s of [-1,1]){
     const brow=b['brow'+s];
-    const emphasis=voiced?accent*(.00261+.00121*s*speaking.side)-.00045*blink:
+    const emphasis=voiced?accent*(.00211+.00164*s*speaking.side)-.00051*blink:
       speak?cadence*(.00216+.00135*s*Math.sin(t*2.42))+.00167*word:0;
-    brow.position.y=.125+(strain?-.0032:emphasis)+s*.00122*sway+(concerned?.00091:warm?.00061:0);
+    brow.position.y=.125+(strain?-.0032:emphasis)+s*.000879*sway+(concerned?.00081:warm?.00031:0);
     const lift=voiced?accent:word;
-    brow.rotation.z=s*(strain?.23:concerned?-.237-.034*lift:speak?-.087*lift:0);
+    brow.rotation.z=s*(strain?.23:concerned?-.164-.054*lift:speak?-.061*lift:0);
   }
   b.braid.rotation.set(.23*move,.075*swing,.165*swing);
   for(const s of [-1,1]) {
     stride(b,s,(u+(s===1?.5:0))%1,move,run,span,root.position.y,duty);
     arms(b,s,-s*swing*(.51+.30*run)+.079+.020*breath,-.24-.68*run,
-      .124+.038*move+.17*Math.max(p.build-1,0),-s*.048,.034);
+      .124+.038*move+.156*run*(1-swing*swing)+.17*Math.max(p.build-1,0),-s*.048,.034);
   }
 
   const free=!ride&&!move&&!state.sailing&&!state.drawn;
@@ -393,7 +411,7 @@ export function pose(a,state) {
   else if((state.drawn??true)&&(act==='walk'||act==='idle'||act==='run')){
     if(pole.has(p.weapon)){
       const y=(p.weapon==='staff'?-.029:.038)+.094*move+.028*Math.max(0,swing);
-      reach(b,-1,-.363-.032*run,y,.263+.105*swing,-1,-.71,-.21);
+      reach(b,-1,-.363-.032*run,y,.263+.105*swing,-.397,-.767,-.618);
     }else if(p.weapon==='bow'){
       reach(b,1,.373,.136+.043*swing,.282-.116*swing,1,-.72,-.31);
     }
@@ -597,9 +615,16 @@ export function pose(a,state) {
     b.head.rotation.x=(concerned?.081:.034)+nod+.013*sway;
     b.head.rotation.y=.579*stress-(state.dialogue?.092:0)+.029*Math.sin(t*1.189)+.028*(speaking?.turn||0);
     b.head.rotation.z=.025*Math.sin(t*2.11)-.052*side;
-    arms(b,1,.128-.064*sway,-.718-.27*breath,.146,-.223,.032,.183);
+    // The relaxed hand clears the belt. Begin a gesture outside the
+    // purse, then turn the palm toward the listener above the hip.
     const emphasis=gesture??cadence;
-    arms(b,-1,-.042-.16*emphasis,-.997-.537*emphasis,.125+.069*emphasis,.393,.116,.224);
+    const width=.218+.331*p.figure.shoulder;
+    const arc=4*emphasis*(1-emphasis);
+    const lift=concerned?.257:.314;
+    reach(b,1,width,-.091+.011*breath+.068*emphasis,.09+.08*emphasis,.32,-1,-.727);
+    reach(b,-1,-width-.026*arc+.048*emphasis,-.087+.013*breath+lift*emphasis,
+      .097+.044*arc+.303*emphasis,-.337,-1,-.742);
+    b['hand-1'].rotation.set(.051+.23*emphasis,-.149*emphasis,-.154*emphasis);
   } else if(act==='idle'&&p.role==='hero'&&!state.drawn) {
     const winded=sat((36-(state.stamina??100))/31),hurt=sat((41-(state.health??100))/31);
     const chilled=sat((34-(state.warmth??100))/29),stiff=.035*chilled*Math.sin(t*27.5);
@@ -622,9 +647,12 @@ export function pose(a,state) {
   const travelling=act==='walk'||act==='run'||act==='talk'||act==='idle';
   const freeHand=!ride&&!state.task&&!state.freight&&!state.sailing&&hasBlade(p);
   const steady=freeHand&&stowed&&travelling&&(act!=='idle'||(state.health??100)>41&&(state.warmth??100)>34);
-  if(freeHand&&!stowed&&p.shield&&(travelling||act==='gather')){
-    // Carry the shield ahead of the belt while the scabbard is empty.
-    reach(b,1,.37,.16+.018*swing,.23+.041*swing,1,-.63,-.64);
+  if(!stowed&&p.shield&&p.weapon!=='bow'&&(travelling||act==='gather'||act==='ride')){
+    // Carry the shield ahead of the belt. Keeping the arm on its
+    // ordinary stride would swing the rim through the shoulder.
+    const blade=hasBlade(p)&&!ride;
+    const height=ride?.083:blade?.16:-.054+.039*move;
+    reach(b,1,.37,height+.018*swing,(ride?.252:blade?.23:.177)+.041*swing,blade?1:.274,-.673,-.735);
   }else if(steady){
     // The off hand steadies the pommel while the blade is sheathed.
     pommel.set(0,0,pommelZ(p)-hand[2]).applyEuler(offset.set(carryAngle(p),beltAngle,0));
@@ -641,7 +669,8 @@ export function pose(a,state) {
   b.head.rotation.x+=clamp(state.pitch??0,-.52,.53);
   const hung=p.shield&&stowed&&act!=='strike'&&act!=='block'&&act!=='parry';
   const sit=act==='sit';
-  drape(a,t,dt,move,swing,ride,sit,hung,speed);
+  const poleOnBack=p.cape&&stowed&&pole.has(p.weapon);
+  drape(a,t,dt,move,swing,ride,sit,hung||poleOnBack,speed);
   if(p.cape&&hasBlade(p)){
     // The sheath holds back the loose hem when a turn leads into a step.
     // A slung shield already limits the swing of the cloth.
@@ -673,7 +702,7 @@ export function pose(a,state) {
     speaking.pitch=b.head.rotation.x;
     speaking.yaw=b.head.rotation.y;
   }
-  const opening=Math.max(ease((b.jaw.rotation.x-.016)/.069),speaking?.bite||0);
+  const opening=Math.max(ease((b.jaw.rotation.x-.011)/.038),speaking?.bite||0,.77*(speaking?.tongue||0));
   b.teeth.scale.y=opening;
   b.teeth.position.y=.034+((p.incisor??.034)-.034)*(1-opening);
   b.teeth.position.z=.1-.00175*(1-opening)**3;

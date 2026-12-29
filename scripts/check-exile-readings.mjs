@@ -1,5 +1,6 @@
 // Use projected room states and the real menu renderer. No server, login,
 // local player files or external requests. Live-network timing is separate.
+import { crossingTrip } from './exile-timetable.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -29,7 +30,7 @@ act(p,{...offer.bill,to:offer.to,estimate:offer.revenue});
 p.gear[0].wear=0;
 for(const me of [p,q]){
   Object.assign(me,{x:PLACES.harbour.x,z:PLACES.harbour.z});
-  act(me,{kind:'passage'});
+  crossingTrip(w,me,{kind:'passage'});
 }
 act(p,{kind:'sail',id:'roads'});act(q,{kind:'join',id:p.id});
 const start=view(q),load=view(p);
@@ -108,7 +109,7 @@ try{
       syncPanelReadings(app,host);
       check(document.activeElement===select&&select.value==='roads'&&scroll().scrollTop===top,'selection or scroll lost');
       check(chart===host.querySelector('canvas')&&chart.getAttribute('aria-label')!==before,'chart did not move');
-      check(host.querySelector('[data-bearing]').textContent==='Direct bearing · 227°','wrong bearing');
+      check(host.querySelector('[data-bearing]').textContent==='Direct bearing · 226°','wrong bearing');
       check(host.querySelector('[data-location]').textContent==='The Straits','still at pier');
       await show(land,'p1','camp','Collect 3 barley');
       await show(land,'p1','workshops','Joiner',{trade:'joiner'});

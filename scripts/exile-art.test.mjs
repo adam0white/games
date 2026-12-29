@@ -7,6 +7,7 @@ import { person, animal, setGear, prop, sizes, animate, dispose } from '../exper
 import { effects } from '../experiments/exile/frontier/art/effects.js';
 import { motion } from '../experiments/exile/frontier/art/rig.js';
 import { seasons } from '../experiments/exile/frontier/art/seasons.js';
+import { canopy } from '../experiments/exile/frontier/art/canopy.js';
 import { fauna } from '../experiments/exile/frontier/art/fauna.js';
 import { billStrike } from '../experiments/exile/frontier/art/river.js';
 import { habitats } from '../experiments/exile/frontier/art/habitats.js';
@@ -1149,6 +1150,23 @@ test('Exile timber falls from its stump only after the harvest, then the tree re
   }
   woods.dispose();
   assert.equal(scene.children.length,0);
+});
+
+test('Exile spring blossoms leave the leaves visible above Mara’s tent',()=>{
+  const scene=new Scene(),trees=canopy(scene,{value:0},{value:0});
+  trees.begin('spring');
+  trees.add({key:3,variant:1,x:0,y:0,z:0,scale:1,angle:0});
+  trees.end();
+  const {index,attributes:{position},drawRange}=scene.getObjectByName('Seasonal crowns').geometry;
+  assert.ok(drawRange.count>0,'keep the blossoms');
+  // A single blossom spans up to 26 cm. The old overlay joined
+  // vertices over a metre apart and covered the entire branch.
+  const point=i=>new Vector3().fromBufferAttribute(position,index.getX(i));
+  for(let i=0;i<drawRange.count;i+=3){
+    const a=point(i),b=point(i+1),c=point(i+2);
+    assert.ok(Math.max(a.distanceTo(b),b.distanceTo(c),c.distanceTo(a))<.30);
+  }
+  trees.dispose();
 });
 
 test('Exile seasonal canopies follow felling and regrowth, and keep the verge dry and the air quiet at pause',()=>{

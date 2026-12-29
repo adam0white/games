@@ -77,9 +77,32 @@ export function subdivide(g,data,first,offset){
     const m=g.v(coord(0),coord(1),coord(2),[pigment(0),pigment(1),pigment(2)]);
     if(sheen)sheen[m]=Math.round((sheen[a]+sheen[b])*.5);
     if(!bones)return;
-    // Each original has at most two influences. Preserve the exact pair
-    // from both ends of the edge. Four weights still add up to 255.
-    const p=4*a,q=4*b,h=4*m,x=(weights[p+1]+1)>>1,y=weights[q+1]>>1;
+    const p=4*a,q=4*b,h=4*m;
+    // A lip margin shares the corner, the lip and either its parent
+    // or its lateral fibres. Merge repeated influences before dividing.
+    if(weights[p+2]||weights[q+2]){
+      let count=0,total=0;
+      for(const slot of [p,q]){
+        for(let i=slot;i<slot+3;i++){
+          if(!weights[i])continue;
+          let k=0;
+          while(k<count&&bones[h+k]!==bones[i])k++;
+          if(k===count){
+            if(count===4)throw Error('Too many joints at a face edge');
+            bones[h+k]=bones[i];
+            weights[h+k]=0;
+            count++;
+          }
+          const half=((total+weights[i])>>1)-(total>>1);
+          weights[h+k]+=half;
+          total+=weights[i];
+        }
+      }
+      return;
+    }
+    // Two pairs of influences fit in four slots. Give the first
+    // endpoint the odd unit so the four integer weights sum to 255.
+    const x=(weights[p+1]+1)>>1,y=weights[q+1]>>1;
     bones[h]=bones[p];bones[h+1]=bones[p+1];bones[h+2]=bones[q];bones[h+3]=bones[q+1];
     weights[h]=128-x;weights[h+1]=x;weights[h+2]=127-y;weights[h+3]=y;
   }

@@ -1,0 +1,35 @@
+diff --git a/experiments/exile/hf/people-world.js b/experiments/exile/hf/people-world.js
+index bb429779eb838fcdda1c41048634987054c46c73..8df35d78720df3d9471531288c6c58325961d524 100644
+--- a/experiments/exile/hf/people-world.js
++++ b/experiments/exile/hf/people-world.js
+@@ -17 +17 @@
+-import { HOUR, DAY, actions, jobs, personalActions } from './people-cast.js';
++import { time, HOUR, DAY, actions, jobs, personalActions } from './people-cast.js';
+@@ -110,0 +111,6 @@
++function homeMeal(r) {
++  if (r.meals) return null;
++  if (r.pot) return 'pot';
++  return !r.trip.site && r.cargo?.key === 'grain' && r.cargo.count > 0 ? 'basket' : null;
++}
++
+@@ -142 +148,6 @@
+-    add('bring', r.trip.duration / HOUR, { safety: .45, meaning: .42, competence: .22 });
++    const walk = r.trip.duration, together = walk + HOUR / 2;
++    const ration = h.live && homeMeal(r);
++    const purpose = { safety: .45, meaning: .42, competence: .22 };
++    add('bring', walk / HOUR, purpose);
++    if (ration && at + together < time(w, w.tick - w.dayTime + w.dayLength) && freeFor(w, c.id, post, at, together))
++      add('bring', together / HOUR, { ...purpose, food: .76 }, {}, ration);
+@@ -282 +293,2 @@
+-    case 'bring':
++    case 'bring': {
++      const breakfast = a.item && a.item === homeMeal(r);
+@@ -293,0 +306,6 @@
++      if (breakfast) {
++        if (a.item === 'pot') r.pot = null;
++        else { m.grain--; r.drew = 'grain'; }
++        r.meals++;
++        actual.consumed = { food: .76 };
++      }
+@@ -296,0 +315 @@
++    }

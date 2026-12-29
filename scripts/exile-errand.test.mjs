@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { barleyPractice, errand } from '../experiments/exile/hf/barley.js';
+import { ridePanel } from '../experiments/exile/frontier/ride-copy.js';
 import { nearby } from '../experiments/exile/frontier/life.js';
 import { siteAt } from '../experiments/exile/frontier/valley.js';
 import { clockAt } from '../experiments/exile/frontier/workdays.js';
@@ -48,6 +49,11 @@ for(const [buy,action,coins,carried,stock,rope] of [
   const camp=result.scene.market.camp.grain;
   const home=play('deliver'),p=home.scene.players.p1;
   check(home,'home','10:45',coins,carried-4,stock);
+  const arrival=clockAt(home.scene,home.scene.tick);
+  const preview=ridePanel({stage:'result',m:result});
+  assert(preview.html.includes(clockAt(result.scene,result.scene.tick)+' → '+arrival));
+  assert(ridePanel({stage:'lost',m:result}).html.includes('Arrive '+arrival));
+  assert(ridePanel({stage:'home',m:home}).html.includes('Tutorial complete · '+arrival));
   assert.equal(siteAt(p),'camp');
   assert(nearby(home.scene,p,'mara'));
   assert.equal(home.delivered,4);
@@ -59,6 +65,7 @@ for(const [buy,action,coins,carried,stock,rope] of [
   if(!home.carried)reject('feed');
   else{
     const fed=play('feed'),at=fed.scene.players.p1;
+    assert(ridePanel({stage:'home',m:fed}).html.includes('Tutorial complete · '+clockAt(fed.scene,fed.scene.tick)));
     assert.equal(fed.carried,0);
     assert.equal(fed.fed,1);
     assert.equal(fed.fed+fed.delivered,result.carried);

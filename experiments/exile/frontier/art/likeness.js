@@ -3,25 +3,36 @@
 import { random } from './forms.js';
 import { eyeShades } from '../faces.js';
 
+// For each founder, span adjusts the half width of the lips. Corner
+// height and incisor edge also use millimetres. Upper and lower adjust
+// height separately. Curve controls the seam and warm the greeting.
 const originals={
   // High left brow with a break, long nose and an off-centre smile.
-  mara:{open:1.011,tilt:.00095,fold:.00012,ridge:3.2,turn:-2.1,wing:1.1,chin:1.6,angle:-.43,malar:2.5,
+  mara:{lips:{span:.32,upper:.98,lower:1,curve:1.13,corner:.66,edge:.18,warm:1},
+    open:1.011,tilt:.00095,fold:.00012,ridge:3.2,turn:-2.1,wing:1.1,chin:1.6,angle:-.43,malar:2.5,
     arch:2.6,slope:-1.3,brow:.93,mouth:1.10,cupid:.78,slant:1.56,mark:'brow',iris:0x466d61},
   // A high cheek line and a short, upturned tip.
-  ivo:{open:.928,tilt:-.00101,fold:-.00124,ridge:-1.7,turn:2.8,wing:-1,chin:-1,angle:.34,malar:1.8,
+  ivo:{lips:{span:1.16,upper:.93,lower:.91,curve:.39,corner:-.87,edge:-.42,warm:.75},
+    open:.928,tilt:-.00101,fold:-.00124,ridge:-1.7,turn:2.8,wing:-1,chin:-1,angle:.34,malar:1.8,
     arch:-1.2,slope:-1.8,brow:1.24,mouth:.92,cupid:1.44,slant:-1.1,mark:'cheek',iris:0x587b7a},
-  nell:{open:1.09,tilt:.00188,fold:.00023,ridge:-2.1,turn:3.4,wing:.42,chin:1.1,angle:-.84,malar:3.1,
+  nell:{lips:{span:-.38,upper:1.07,lower:.9,curve:1.27,corner:1.23,edge:.29,warm:1.09},
+    open:1.09,tilt:.00188,fold:.00023,ridge:-2.1,turn:3.4,wing:.42,chin:1.1,angle:-.84,malar:3.1,
     arch:3.4,slope:1.9,brow:.71,mouth:.89,cupid:1.26,slant:.51,mark:'mole',iris:0x697133},
   // A flattened bridge, wider alae and straight, heavy brows.
-  tam:{open:.879,tilt:.00031,fold:-.0017,ridge:1.1,turn:-.7,wing:2.7,chin:2.9,angle:.94,malar:-1.1,
+  tam:{lips:{span:-.06,upper:.93,lower:.96,curve:.13,corner:-.36,edge:-.52,warm:.68},
+    open:.879,tilt:.00031,fold:-.0017,ridge:1.1,turn:-.7,wing:2.7,chin:2.9,angle:.94,malar:-1.1,
     arch:-1.4,slope:-2.4,brow:1.38,mouth:1.12,cupid:.34,slant:-.81,mark:'brow',iris:0x507a88},
-  sefa:{open:.991,tilt:.0021,fold:-.00089,ridge:1.8,turn:-2.7,wing:-.91,chin:-1.4,angle:-.26,malar:1.2,
+  sefa:{lips:{span:-.71,upper:1.06,lower:1.01,curve:.54,corner:.71,edge:-.21,warm:.84},
+    open:.991,tilt:.0021,fold:-.00089,ridge:1.8,turn:-2.7,wing:-.91,chin:-1.4,angle:-.26,malar:1.2,
     arch:1.76,slope:.4,brow:1.16,mouth:1.03,cupid:.71,slant:-1.52,mark:'lip',iris:0x77411c},
-  varric:{open:.862,tilt:.00148,fold:-.00115,ridge:4.4,turn:-3.3,wing:1.3,chin:3.3,angle:.82,malar:-1.7,
+  varric:{lips:{span:.95,upper:.91,lower:.96,curve:.69,corner:-1.64,edge:-.24,warm:.51},
+    open:.862,tilt:.00148,fold:-.00115,ridge:4.4,turn:-3.3,wing:1.3,chin:3.3,angle:.82,malar:-1.7,
     arch:-.4,slope:2.3,brow:1.19,mouth:.94,cupid:.49,slant:.7,mark:'cleft',iris:0x566979},
-  oda:{open:.893,tilt:-.00147,fold:-.00058,ridge:3.8,turn:-3.7,wing:.4,chin:3.8,angle:-.58,malar:-3.2,
+  oda:{lips:{span:.88,upper:.95,lower:.96,curve:.34,corner:-.22,edge:-.54,warm:.76},
+    open:.893,tilt:-.00147,fold:-.00058,ridge:3.8,turn:-3.7,wing:.4,chin:3.8,angle:-.58,malar:-3.2,
     arch:1.76,slope:-2.9,brow:.91,mouth:1.12,cupid:.41,slant:-.58,mark:'mole',iris:0x655427},
-  ren:{open:.981,tilt:.00064,fold:.00087,ridge:-1.6,turn:1.5,wing:2,chin:-1.3,angle:-.64,malar:1.4,
+  ren:{lips:{span:1.91,upper:.98,lower:.89,curve:.72,corner:-1.06,edge:.14,warm:.87},
+    open:.981,tilt:.00064,fold:.00087,ridge:-1.6,turn:1.5,wing:2,chin:-1.3,angle:-.64,malar:1.4,
     arch:.23,slope:.77,brow:.74,mouth:1.03,cupid:1.21,slant:1.3,mark:'cleft',iris:0x704b24}
 };
 
@@ -64,7 +75,7 @@ export function likeness(p){
   p.jaw*=1.019;
   p.noseWidth*=.943;
   const age=Math.min(1,Math.max(0,(p.age-30)/40));
-  p.eyeHeight=(shape.open??p.profile?.open??1)*.01056*
+  p.eyeHeight=(shape.open??p.profile?.open??1)*.01154*
     ((p.female?1:.945)-age*.105+.008*shape.arch);
 }
 

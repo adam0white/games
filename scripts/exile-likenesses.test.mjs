@@ -114,6 +114,137 @@ test('Mara closes her lips for M, opens for A and exposes just the incisors abov
   }
 });
 
+// Cast rays through the posed head at 0.5 mm intervals, 2 mm off centre by default.
+// A beard, a lip or an incisor can hide the next surface. Inspect the
+// nearest triangle, including its interpolated pigment in linear colour.
+function mouthSection(actor){
+  const {mesh,b}=motion(actor);
+  const {index,drawRange,attributes:{position:p,skinIndex:joint,color}}=mesh.geometry;
+  const bones=mesh.skeleton.bones;
+  const vertices=new Map(),faces=[];
+  const vertex=i=>{
+    if(!vertices.has(i))vertices.set(i,new Vector3());
+    return vertices.get(i);
+  };
+  for(let i=drawRange.start;i<drawRange.start+drawRange.count;i+=3){
+    const a=index.getX(i);
+    if(Math.abs(p.getX(a))>.02||p.getY(a)<1.54||p.getY(a)>1.638||p.getZ(a)<.07)continue;
+    const ids=[a,index.getX(i+1),index.getX(i+2)];
+    faces.push({ids,pts:ids.map(vertex)});
+  }
+  const ray=new Ray(new Vector3(),new Vector3(0,0,-1)),hit=new Vector3(),w=new Vector3();
+  return (x=2)=>{
+    actor.updateMatrixWorld(true);
+    const inv=new Matrix4().copy(b.head.matrixWorld).invert().multiply(mesh.matrixWorld);
+    for(const [i,v] of vertices)mesh.getVertexPosition(i,v).applyMatrix4(inv).multiplyScalar(1000);
+    const row=[];
+    for(let y=4;y<=51;y+=.5){
+      let face,z=-Infinity;
+      ray.origin.set(x,y,350);
+      for(const f of faces){
+        if(!ray.intersectTriangle(...f.pts,false,hit)||hit.z<=z)continue;
+        z=hit.z;face=f;
+      }
+      if(!face)continue;
+      ray.origin.z=z;
+      Triangle.getBarycoord(ray.origin,...face.pts,w);
+      const [a,d,c]=face.ids;
+      const sample=fn=>w.x*fn(a)+w.y*fn(d)+w.z*fn(c);
+      const i=w.x>w.y&&w.x>w.z?a:w.y>w.z?d:c;
+      const part=bones[joint.getY(i)].name==='tongue'?'tongue':bones[joint.getX(i)].name;
+      row.push({part,y,z,hue:sample(i=>color.getY(i))/sample(i=>color.getZ(i))});
+    }
+    return row;
+  };
+}
+
+test('Both lip margins remain visible at rest and while smiling in a close view',()=>{
+  for(const id of ['mara','oda','tam'])for(const quality of ['full','high']){
+    const actor=person({...villagers.find(n=>n.id===id),quality});
+    try{
+      const section=mouthSection(actor);
+      for(const mood of ['attentive','welcome']){
+        animate(actor,{action:'talk',dialogue:true,mood,time:0,utterance:{line:'',time:0}});
+        // The vermilion has less green per unit blue than adjacent skin.
+        // Use each person's own skin as the reference, including stubble.
+        const row=section().filter(p=>p.part==='lip'||p.part==='lower');
+        const skin=Math.max(...row.map(p=>p.hue));
+        const height=part=>row.filter(p=>p.part===part&&p.hue<.8*skin).length*.5;
+        const top=height('lip'),bottom=height('lower'),h=top+bottom;
+        assert.ok(top>=5&&bottom>=7&&h>=(id==='tam'?12:14)&&h<=23,
+          [id,quality,mood,top,bottom].join(' '));
+      }
+    }finally{dispose(actor);}
+  }
+});
+
+test('The lip opening narrows at the sides on Ooh while the centre stays open',()=>{
+  for(const id of ['mara','oda','tam'])for(const quality of ['full','high']){
+    const actor=person({...villagers.find(n=>n.id===id),quality});
+    try{
+      const time=.218;
+      animate(actor,{action:'talk',dialogue:true,mood:'welcome',time,utterance:{line:'Ooh',time}});
+      const section=mouthSection(actor);
+      // Sample the visible cavity at the centre and 8 mm to each side.
+      // In these three heads, 85 mm lies behind the lips and in front
+      // of the tongue on this vowel. Rays are half a millimetre apart.
+      const opening=x=>{
+        const row=section(x).filter(p=>p.y>=6&&p.y<=45);
+        assert.equal(row.length,79,id+' missing surface at '+x);
+        return row.filter(p=>p.z<85).length*.5;
+      };
+      const heights=[-8,0,8].map(opening);
+      const [left,centre,right]=heights;
+      assert.ok(centre>=8&&Math.max(left,right)<=3,id+' '+quality+' '+heights.join(' '));
+    }finally{dispose(actor);}
+  }
+});
+
+test('On TH the tongue appears under the upper incisors and stays behind both lips',()=>{
+  for(const id of ['mara','oda','tam'])for(const quality of ['full','high']){
+    const actor=person({...villagers.find(n=>n.id===id),quality});
+    try{
+      const line='There. The fifth one.';
+      for(let i=0;i<=60;i++){
+        const time=i/100;
+        animate(actor,{action:'talk',dialogue:true,mood:'attentive',time,utterance:{line,time}});
+        if(motion(actor).voice.tongue>=.98)break;
+      }
+      const row=mouthSection(actor)();
+      // Sample from chin toward nose. Require at least one visible
+      // millimetre each of tongue and enamel between the lip margins.
+      const key={lower:'L',tongue:'D',teeth:'T',lip:'U'};
+      const visible=row.map(p=>key[p.part]??'_').join('');
+      assert.match(visible,/L{6,}D{2,}T{2,}U{6,}/,id+' '+quality+' '+visible);
+      const front=name=>Math.max(...row.filter(p=>p.part===name).map(p=>p.z));
+      assert.ok(front('tongue')+1<Math.min(front('lip'),front('lower')),id+' '+quality);
+    }finally{dispose(actor);}
+  }
+});
+
+test('Skin grain keeps comparable density on both cheeks',()=>{
+  for(const quality of ['full','high']){
+    const actor=person({...villagers.find(n=>n.id==='mara'),quality});
+    try{
+      const {attributes:{position:p,uv,portrait,sheen},index,drawRange}=actor.children[0].geometry;
+      const sides=[[],[]];
+      for(let i=drawRange.start;i<drawRange.start+drawRange.count;i+=3){
+        const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2),x=Math.abs(p.getX(a));
+        if(x<.043||x>.066||p.getY(a)<1.594||p.getY(a)>1.638||p.getZ(a)<.064||
+          portrait.getX(a)!==1||sheen.array[a]!==5)continue;
+        const area=t=>Math.abs((t.getX(a)-t.getX(b))*(t.getY(a)-t.getY(c))-
+          (t.getY(a)-t.getY(b))*(t.getX(a)-t.getX(c)));
+        if(area(p)>1e-6)sides[p.getX(a)>0?1:0].push(area(uv)/area(p));
+      }
+      const [left,right]=sides.map(side=>{
+        assert.ok(side.length>20);
+        return side.sort((a,b)=>a-b)[side.length>>1];
+      });
+      assert.ok(Math.min(left,right)>.68*Math.max(left,right),[quality,left,right].join(' '));
+    }finally{dispose(actor);}
+  }
+});
+
 // Trace the selected surface in the coordinates of the carried item.
 // Include every corner of a triangle when it spans a seam between bones.
 function surfaceOf(mesh,names){
@@ -203,8 +334,8 @@ test('A rolling traveller keeps each handle in the palm and clears the ground',(
   }
 });
 
-test('The captain keeps the cape and forearm clear of a stowed shield',()=>{
-  const actor=person({role:'captain',seed:'captain'});
+function checkShieldCover(role,actions,drawn){
+  const actor=person({role,seed:role});
   try{
     const mesh=actor.children[0],surface=surfaceOf(mesh,['shield']),{attributes}=mesh.geometry;
     const shield=actor.getObjectByName('shield'),bones=mesh.skeleton.bones;
@@ -216,9 +347,10 @@ test('The captain keeps the cape and forearm clear of a stowed shield',()=>{
     assert.ok(testPoints.length>100);
     const p=new Vector3(),hit=new Vector3(),matrix=new Matrix4();
     const ray=new Ray(new Vector3(),new Vector3(-1,0,0));
-    for(const action of ['ride','sit','doze','sleep']){
+    for(const action of actions){
       for(const phase of [.12,.47,.81]){
-        animate(actor,{action,phase,time:phase*3.91,dt:.033,drawn:false,mounted:action==='ride',speed:action==='ride'?6.7:0});
+        animate(actor,{action,phase,time:phase*3.91,dt:drawn?undefined:.033,drawn,mounted:action==='ride',
+          stride:drawn?phase:undefined,speed:action==='ride'?6.7:action==='walk'?1.9:action==='run'?5:0});
         actor.updateMatrixWorld(true);
         matrix.copy(shield.matrixWorld).invert().multiply(mesh.matrixWorld);
         const faces=surface(matrix);
@@ -233,6 +365,131 @@ test('The captain keeps the cape and forearm clear of a stowed shield',()=>{
             if(ray.intersectTriangle(faces[j],faces[j+1],faces[j+2],false,hit))front=Math.max(front,hit.x);
           }
           if(front>.09)assert.ok(p.x<front+.001,action+' exposed cloth or skin through the shield');
+        }
+      }
+    }
+  }finally{dispose(actor);}
+}
+
+test('The captain keeps the cape and forearm clear of a stowed shield',()=>{
+  checkShieldCover('captain',['ride','sit','doze','sleep'],false);
+});
+
+test('A guard keeps the shield in front of the sleeve through each patrol stride',()=>{
+  checkShieldCover('guard',['idle','walk','run','ride'],true);
+});
+
+test('Oda’s back-mounted crook clears the cloak as she walks, runs and sits',()=>{
+  const actor=person(villagers.find(n=>n.id==='oda'));
+  try{
+    const mesh=actor.children[0],pole=actor.getObjectByName('weapon');
+    const coat=surfaceOf(mesh,['chest','cloak','tailR','tailL','spine','braid']);
+    const matrix=new Matrix4(),hit=new Vector3();
+    const probes=[[0,0],[.02,0],[-.02,0],[0,.02],[0,-.02]].map(([x,z])=>
+      new Ray(new Vector3(x,-.911,z),new Vector3(0,1,0)));
+    for(const action of ['talk','walk','run','sit','ride']){
+      for(const stride of [0,.23,.5,.74]){
+        animate(actor,{action,time:1.17+stride,stride,drawn:false});
+        actor.updateMatrixWorld(true);
+        const faces=coat(matrix.copy(pole.matrixWorld).invert().multiply(mesh.matrixWorld));
+        for(let j=0;j<faces.length;j+=3)for(const ray of probes){
+          if(ray.intersectTriangle(faces[j],faces[j+1],faces[j+2],false,hit)&&hit.y<1.12){
+            assert.fail('The crook crossed the cloak on '+action+' at '+stride);
+          }
+        }
+      }
+    }
+  }finally{dispose(actor);}
+});
+
+// Cast each exposed edge of the accessory through the posed forearm
+// and hand. A wrist or palm position alone misses the fingertips.
+function touches(gear,arm){
+  const ray=new Ray(),hit=new Vector3();
+  for(let i=0;i<gear.length;i++){
+    const b=gear[i%3===2?i-2:i+1];
+    ray.origin.copy(gear[i]);
+    ray.direction.subVectors(b,ray.origin);
+    const d=ray.direction.lengthSq();
+    if(!d)continue;
+    ray.direction.normalize();
+    for(let j=0;j<arm.length;j+=3){
+      if(ray.intersectTriangle(arm[j],arm[j+1],arm[j+2],false,hit)&&hit.distanceToSquared(ray.origin)<d)return true;
+    }
+  }
+  return false;
+}
+
+test('A speaker can listen, gesture and run without putting a hand through a belt pouch',()=>{
+  const bones=['elbow','hand','palm','digits','little','index','thumb','thumbTip','indexTip','digitsTip','littleTip'];
+  const line='Who gave you that lantern? The day ends here.',identity=new Matrix4();
+  for(const id of ['mara','oda','tam','ren']){
+    const actor=person(villagers.find(n=>n.id===id));
+    try{
+      const mesh=actor.children[0],pouches=surfaceOf(mesh,['pouch-1','pouch1']);
+      const arms=surfaceOf(mesh,bones.flatMap(k=>[k+'-1',k+'1']));
+      for(const [action,time] of [['idle',1.48],['talk',0],['talk',2.64],['run',.217],['run',.729]]){
+        animate(actor,{action,time,drawn:false,stride:time%1,dialogue:action==='talk',utterance:{line,time,start:0}});
+        actor.updateMatrixWorld(true);
+        assert.ok(!touches(pouches(identity),arms(identity)),id+' touched a pouch on '+action+' at '+time);
+      }
+    }finally{dispose(actor);}
+  }
+});
+
+test('The tunic stays behind Mara’s belt where the two skirt panels meet',()=>{
+  const actor=person(villagers.find(n=>n.id==='mara'));
+  try{
+    animate(actor,{action:'idle',time:1.48,drawn:false});
+    actor.updateMatrixWorld(true);
+    const root=actor.getObjectByName('root'),mesh=actor.children[0];
+    const red=mesh.geometry.attributes.color;
+    const sample=(x,y)=>{
+      const ray=new Raycaster(new Vector3(x,y,-.36).applyMatrix4(root.matrixWorld),
+        new Vector3(0,0,1).transformDirection(root.matrixWorld));
+      const [hit]=ray.intersectObject(mesh,false);
+      return red.getX(hit.face.a);
+    };
+    const leather=sample(0,.059);
+    for(const x of [-.075,-.05,.05,.075])for(const y of [.034,.08]){
+      assert.ok(sample(x,y)<2*leather,'tunic showing at '+x+', '+y);
+    }
+  }finally{dispose(actor);}
+});
+
+test('Oda steadies the spindle to listen and lifts it again when she resumes work',()=>{
+  const actor=person(villagers.find(n=>n.id==='oda'));
+  try{
+    const spindle=actor.getObjectByName('job1'),root=actor.getObjectByName('root');
+    const travel=action=>{
+      const levels=[];
+      for(let i=0;i<20;i++){
+        const time=5+i/10;
+        animate(actor,{action,task:'shear',dialogue:action==='talk',time,utterance:{line:'Ready?',time,start:0}});
+        assert.equal(spindle.scale.x,1);
+        levels.push(root.worldToLocal(spindle.getWorldPosition(new Vector3())).y);
+      }
+      return Math.max(...levels)-Math.min(...levels);
+    };
+    assert.ok(travel('talk')<.04);
+    assert.ok(travel('idle')>.12);
+  }finally{dispose(actor);}
+});
+
+test('The fletcher’s arrow stays outside the other sleeve',()=>{
+  const actor=person(villagers.find(n=>n.id==='sefa'));
+  try{
+    const mesh=actor.children[0],arm=surfaceOf(mesh,['elbow-1','palm-1','hand-1']);
+    const arrow=actor.getObjectByName('job1'),matrix=new Matrix4(),hit=new Vector3();
+    const ray=new Ray(new Vector3(-.435,.016,.035),new Vector3(1,0,0));
+    for(const time of [.24,1.51,2.79,4.72]){
+      animate(actor,{action:'talk',dialogue:true,task:'fletch',time,utterance:{line:'Who called?',time,start:0}});
+      actor.updateMatrixWorld(true);
+      assert.equal(arrow.scale.x,1);
+      const faces=arm(matrix.copy(arrow.matrixWorld).invert().multiply(mesh.matrixWorld));
+      for(let i=0;i<faces.length;i+=3){
+        if(ray.intersectTriangle(faces[i],faces[i+1],faces[i+2],false,hit)&&hit.x<.308){
+          assert.fail('The arrow crossed the other hand or cuff at '+time);
         }
       }
     }

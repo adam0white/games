@@ -34,6 +34,7 @@ test('Practice points require the Travel prerequisite and never reach the travel
   assert.equal(available(preview()),1);
   assert(chooseSkill(app,'inspect','rider'));
   assert.match(rideSkills(app),/Learn Horse whisperer · 1 point/);
+  assert.match(rideSkills(app),/new household.*walk or ride for 90 in-game minutes/i);
   assert(chooseSkill(app,'study','rider'));
   assert(!chooseSkill(app,'study','rider'));
   assert.equal(available(preview()),0);

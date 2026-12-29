@@ -44,6 +44,19 @@ try{
         heights:[bounds,tree,card].map(n=>[n.clientHeight,n.scrollHeight]),
       };
     });
+    if(width===320||width===844){
+      await press(panel.locator('.studyNode[data-value=rider]'));
+      const terms=await panel.locator('.studyCard').evaluate(card=>{
+        const rows=[...card.querySelectorAll('.planCost')],box=card.getBoundingClientRect();
+        return rows.filter(n=>n.getBoundingClientRect().top>=box.top&&n.getBoundingClientRect().bottom<=box.bottom)
+          .map(n=>n.innerText).join(' ');
+      });
+      assert.match(terms,/2 points.*71 XP/);
+      assert.match(terms,/Walk or ride · 0 of 90 min/);
+      const bar=panel.locator('.studyCard progress');
+      assert.deepEqual(await bar.evaluate(n=>[n.value,n.max]),[0,90]);
+      assert.match(await bar.getAttribute('aria-label'),/Horse whisperer.*in-game minutes/i);
+    }
     const last=panel.locator('.studyNode').last();
     await last.scrollIntoViewIfNeeded();
     await press(last);

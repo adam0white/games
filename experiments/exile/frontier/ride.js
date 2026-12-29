@@ -7,7 +7,7 @@ import { rideBook, reveal } from './ride-book.js';
 import { available } from './progress.js';
 import { inTown, quick, roadArrow } from './wayfinding.js';
 import { trailGoal } from './roadbook.js';
-import { fieldBar, fieldCue, rideMenu, ridePanel } from './ride-copy.js';
+import { errandArrival, fieldBar, fieldCue, rideMenu, ridePanel } from './ride-copy.js';
 import { button, esc } from './icons.js';
 import { illustrate } from './goods-art.js';
 import { bearing, deltaAngle, distance, floorAt, siteAt } from './valley.js';
@@ -25,7 +25,7 @@ export function firstRide(app,{inGame,audio,mark,prepare,leave}){
   const {scene,host,restore}=practiceScreen(control,'Mara’s errand');
   show(host,'<div class="errandGame"><nav class="errandNav" aria-label="Tutorial">'+
     button('ride','Exit',{value:'exit',icon:'x',title:'Exit tutorial'})+'</nav>'+
-    button('ride','Skip ride',{value:'direct',css:'errandSkip'})+
+    button('ride','<span>Skip ride<br>Arrive '+errandArrival+'</span>',{value:'direct',css:'errandSkip'})+
     '<div class="errandPin" aria-hidden="true"></div><div class="errandAnchor" aria-hidden="true"></div>'+
     '<div class="errandCue" role="status" aria-atomic="true"></div>'+
     '<div class="errandSheet" tabindex="-1"></div></div>'+
@@ -131,7 +131,7 @@ export function firstRide(app,{inGame,audio,mark,prepare,leave}){
     if(next==='home'){
       if(!m.fed&&!m.missed)mark('finished');
       if(m.fed)feeding=performance.now();
-      audio.cue('page');
+      audio.cue(m.fed?'mount':'page');
       if(!m.carried||m.missed)worker.close();
     }
     if(next==='call')control.align(path.p.yaw);
@@ -145,7 +145,7 @@ export function firstRide(app,{inGame,audio,mark,prepare,leave}){
     const active=worker;
     reset();
     busy=!action?'Opening Greywood…':action==='arrive'?'Opening the stall…':
-      action==='deliver'?'Back at Greywood…':action==='feed'?'Calling your horse…':
+      action==='deliver'?'Returning to Greywood…':action==='feed'?'Calling your horse…':
       action==='four'||action==='five'?'Breakfast at Lambing Hill…':'The morning shift…';
     // Keep the speaker in view on fast replies. A slower host gets a
     // status, and an exit, without flashing an extra card on every tap.
@@ -283,7 +283,7 @@ export function firstRide(app,{inGame,audio,mark,prepare,leave}){
     if(value==='orient'&&['walk','ride','homeward'].includes(stage))return orient();
     if(!path.act(value))return;
     if(value==='accept')chapter=1;
-    audio.cue(value==='whistle'?'whistle':'page');
+    audio.cue(value==='whistle'||value==='mount'?value:'page');
     showStage(path.stage);
     if(stage==='ride')orient();
   }
@@ -342,7 +342,7 @@ export function firstRide(app,{inGame,audio,mark,prepare,leave}){
       path.step(input,dt);
       if(path.stage!==stage)showStage(path.stage);
       else paint();
-      audio.stepWorld(w,p,dt,now,control.yaw);
+      audio.stepWorld(w,p,dt,now,control.yaw,app.view.atlas);
     }
     const speaker=menu||feeding||host.dataset.stage==='loading'?null:names[stage];
     app.view.frame(w,p,{...options,dt,practice:true,mode:'follow',yaw:control.yaw,pitch:control.pitch,zoom:control.zoom,

@@ -9,7 +9,7 @@ import { studyLives } from './exile-kernel-lives.mjs';
 import { watchFood } from './exile-food-flow.mjs';
 import { marketMonth } from './exile-market-month.mjs';
 import { resumeControl, saveControl } from './exile-market-copy.mjs';
-import { addPlayer, restInSteps, tick } from '../experiments/exile/frontier/simulation.js';
+import { addPlayer, command, restInSteps, tick } from '../experiments/exile/frontier/simulation.js';
 import { openValley, forSeat, snapshot, reopen } from '../experiments/exile/hf/host.js';
 
 const [days = '1', seats = '1', seed = '11', difficulty = 'road', mode = 'tick', opening = 'prime'] = process.argv.slice(2);
@@ -27,10 +27,18 @@ const { EXILE_MARKET_INPUT: input, EXILE_MARKET_PREVIOUS: previous, EXILE_MARKET
 if (output) assert.equal(mode, 'tick', 'The market study uses ordinary ticks');
 const weatherFronts = true;
 const lives = process.env.EXILE_STUDY_LIVES === '1';
-const prior = resumeControl(input, previous, { seed: +seed, seats: +seats, difficulty, mode, opening, weatherFronts });
+const lived = process.env.EXILE_STUDY_TRAVELLERS === '1';
+const project = process.env.EXILE_STUDY_PROJECT;
+if (project !== undefined) {
+  assert(['cancel', 'granary'].includes(project));
+  assert(lived && +seats === 6 && mode === 'tick' && opening === 'prime' && difficulty === 'road',
+    'The building study needs six travellers on the Road with a primed clock and ordinary ticks');
+}
+const prior = resumeControl(input, previous, { seed: +seed, seats: +seats, difficulty, mode, opening, weatherFronts, lived, project });
 const first = prior?.first ?? 1;
 const start = now();
-let w = prior ? reopen(prior.saved) : openValley({ seed: +seed, difficulty });
+let w = prior ? reopen(prior.saved) : openValley({ seed: +seed, difficulty, lived });
+assert.equal(!!w.lived,lived,'A continuation must use the original traveller rules');
 if (!prior) for (const id of people) addPlayer(w, id);
 const seated = now();
 if (!prior && opening === 'prime') assert(prime(w));
@@ -45,7 +53,7 @@ if (prior) {
 }
 console.log(JSON.stringify({
   node: process.version, version: w.version, days: +days, seats: +seats, seed: w.seed,
-  difficulty, mode, opening, weatherFronts, ticksPerDay: w.dayLength,
+  difficulty, mode, opening, weatherFronts, lived, project, ticksPerDay: w.dayLength,
   ...(prior ? { first, previous: prior.previous } : {}),
   openMs: ms(seated - start), planMs: ms(ready - seated), readyMs: ms(ready - start),
 }));
@@ -70,9 +78,10 @@ function verify() {
   // Use real numeric references in the header. Exclude replay and DB overhead.
   let slot = 0;
   const header = JSON.stringify(snapshot(w, () => slot++));
-  const groups = [saved.post, saved.extra.civilians, saved.extra.road, saved.extra.raid].filter(Boolean);
+  const groups = [saved.post, saved.extra.civilians, saved.extra.road, saved.extra.raid,
+    ...Object.values(saved.travellers ?? {})].filter(Boolean);
   assert.equal(groups.length, slot);
-  const counts = groups.map(row => Object.keys(row.h.posts ?? row.h.rows).length);
+  const counts = groups.map(row => row.h.id ? 1 : Object.keys(row.h.posts ?? row.h.rows).length);
   const runBytes = groups.map(row => Buffer.byteLength(row.copy.body));
   const runGzip = groups.map(row => gzipSync(row.copy.body).byteLength);
   const arrivals = w.carriers.filter(c => c.receipt?.day === w.day - 1);
@@ -94,6 +103,24 @@ function verify() {
     arrivals: arrivals.length, fields, world: digest(saved.world), paired, room,
     ...(lives ? { lives: census } : {}),
   };
+}
+
+// Match the transfers and the start of both jobs. In the control both
+// builders stop before fitting the first part. The jobs run once per world.
+function firstMorning(i) {
+  function act(id, action) {
+    const result = command(w, id, action);
+    assert(result.ok, result.message);
+  }
+  if (i === 0 || i === 8) act('p3', {
+    kind: 'post', key: i === 0 ? 'wood' : 'stone', count: i === 0 ? 1 : 2, want: 'coin', amount: 1,
+  });
+  if (i === 4 || i === 12) act(i === 4 ? 'p1' : 'p2', { kind: 'accept', id: w.offers[0].id });
+  if (i === 22 || i === 26) act(i === 22 ? 'p1' : 'p2', {
+    kind: 'build', id: 'granary', rank: 0, material: i === 22 ? 'wood' : 'stone', amount: i === 22 ? 5 : 4,
+  });
+  if (project === 'cancel' && (i === 31 || i === 33)) act(i === 31 ? 'p1' : 'p2', { kind: 'cancel' });
+  if (i === 125) assert.equal(w.built.granary, Number(project === 'granary'));
 }
 
 const market = marketMonth(w, people);
@@ -120,6 +147,7 @@ for (let day = first; day < first + +days; day++) {
         market.close(w);
         food?.close(w);
       }
+      if (project && w.tick <= 125) firstMorning(w.tick);
       const t = now();
       tick(w);
       durations.push(now() - t);
@@ -135,5 +163,6 @@ for (let day = first; day < first + +days; day++) {
     p999Ms: ms(durations[Math.ceil(0.999 * durations.length) - 1]), maxMs: ms(durations.at(-1)),
     over50Ms: durations.filter(value => value > 50).length, ...verify(), market: market.dawn(w),
     ...(food ? { food: food.dawn(w) } : {}),
+    ...(project ? { granary: { rank: w.built.granary, grain: w.stores.grain, sent: w.kitchens?.fromGranary ?? 0 } } : {}),
   }));
 }

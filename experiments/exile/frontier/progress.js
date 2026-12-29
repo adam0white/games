@@ -1,5 +1,6 @@
 // No rolls on purchase. Materials, maker, wear and provenance stay with an object.
 // Local gear and shared inventions unlock different ways to live in the valley.
+import { workmanship, buildTime, practiceLock, riverSafety, safetyName } from './training.js';
 import { GUILDS } from './guilds.js';
 import { levelAt, xpFor, share } from '../../kit/econ.js';
 import { benefits } from './story/index.js';
@@ -22,20 +23,27 @@ export function give(bag,reward,sign=1){
   for(const [key,n] of Object.entries(reward))bag[key]=(bag[key]||0)+sign*n;
 }
 export const debit=(bag,cost)=>give(bag,cost,-1);
-export const formatGoods=price=>Object.entries(price||{}).filter(([,n])=>n).map(([key,n])=>n+' '+(GOODS[key]?.name||key).toLowerCase()).join(' · ');
+export function quantity(key,n){
+  const name=n===1&&key==='coin'?'crown':n===1&&key==='arrow'?'arrow':(GOODS[key]?.name||key).toLowerCase();
+  return n+' '+name;
+}
+export const formatGoods=price=>Object.entries(price||{}).filter(([,n])=>n).map(([key,n])=>quantity(key,n)).join(' · ');
 export const skill=(p,id)=>p.skills.includes(id);
 export const knows=(w,id)=>w.tech.includes(id);
 // The original XP thresholds also govern recovery. A long-running
 // household must replay the same health and milestone fields after the
 // last skill. Only thresholds with a real point count as player levels.
-const threshold=xp=>1+levelAt(xp,25,1.35);
+// First point at 25 XP in either ruleset. Longer lives space later
+// choices out without changing an existing household's learned talents.
+const exponent=p=>p?.training?1.5:1.35;
+const threshold=(xp,p)=>1+levelAt(xp,25,exponent(p));
 const skillMessage='Choose a talent in Skills.';
-export const level=p=>Math.min(MAX_LEVEL,threshold(p.xp));
-export const xpAt=l=>Math.ceil(xpFor(l-1,25,1.35));
+export const level=p=>Math.min(MAX_LEVEL,threshold(p.xp,p));
+export const xpAt=(l,p)=>Math.ceil(xpFor(l-1,25,exponent(p)));
 export const available=p=>Math.max(0,level(p)-1-p.skills.length);
 export function skillMilestone(p){
   const b=p.banner;
-  return b?.detail===skillMessage&&available(p)>0&&threshold(b.at)<=MAX_LEVEL?b.title:'';
+  return b?.detail===skillMessage&&spendable(p)>0&&threshold(b.at,p)<=MAX_LEVEL?b.title:'';
 }
 export function milestone(p){
   const b=p.banner;
@@ -43,10 +51,10 @@ export function milestone(p){
   return b.title+' · '+b.detail;
 }
 export function gain(p,amount,craft){
-  const before=threshold(p.xp);
+  const before=threshold(p.xp,p);
   p.xp+=amount;
   if(craft)p.practice[craft]=(p.practice[craft]||0)+1;
-  const after=threshold(p.xp);
+  const after=threshold(p.xp,p);
   if(after>before){
     if(p.health>0)p.health=Math.min(100,p.health+18);
     p.banner={title:'Level '+after,detail:skillMessage,at:p.xp};
@@ -54,7 +62,7 @@ export function gain(p,amount,craft){
 }
 export const PATHS={
   fieldcraft:['Fieldcraft',[
-    ['glean','Gleaner','Take another unit from a stand of grain or yarrow.'],
+    ['glean','Gleaner','Take another unit from a stand of barley or yarrow.'],
     ['angler','River keeper','Keep the line steady for a longer catch. Land one more trout.'],
     ['orchard','Good earth','Double the yield of a tended field.'],
   ]],
@@ -66,7 +74,7 @@ export const PATHS={
   road:['Travel',[
     ['wind','Second wind','Sprinting and swimming cost a third less stamina.'],
     ['rider','Horse whisperer','Ride a quarter faster, call your horse sooner and carry three sacks in the rescue.'],
-    ['guide','Ridge guide','Climb and fast travel without a stamina or fare cost.'],
+    ['guide','Ridge guide','Climb without using stamina. Ride carts for free. Travel still takes time.'],
   ]],
   guard:['Guard',[
     ['parry','Riposte','A wider parry window, then a stronger counter.'],
@@ -86,22 +94,43 @@ export const PATHS={
   trade:['Trade',[
     ['factor','Factor','Keep one more crown on sales of valuable goods.'],
     ['bargain','Market eye','Buy valuable goods for one less crown.'],
-    ['caravan','Caravan master','Earn a second commission for every fulfilled order.'],
+    ['caravan','Caravan master','Earn more for stall orders and wagon deliveries.'],
   ]],
 };
 export const SKILLS=Object.entries(PATHS).flatMap(([path,[,entries]])=>entries.map(([id,name,desc],i)=>({
   id,path,name,desc,parent:entries[i-1]?.[0],tier:i+1
 })));
+// Branch names and effects vary. Save IDs, order and prerequisites
+// come from the same rows the study command checks.
+const original=Object.fromEntries(SKILLS.map(s=>[s.id,s]));
+const river={...original,
+  parry:{...original.parry,name:'Dry clothes',desc:'Wet clothes dry 25% faster.'},
+  draw:{...original.draw,name:'Strong stroke',desc:'Swim 10% faster. Travel 5% faster in the fishing boat.'},
+  veteran:{...original.veteran,name:'Sure footing',desc:'Wade 10% faster on foot in shallow water.'},
+};
+export const talentIndex=p=>riverSafety(p)?river:original;
+export const pathTitle=(p,id)=>id==='guard'&&riverSafety(p)?safetyName:PATHS[id][0];
 export const MAX_LEVEL=1+SKILLS.length;
+const talents=new Map(SKILLS.map(s=>[s.id,s]));
+const taught=(p,s)=>!!s&&!skill(p,s.id)&&(!s.parent||skill(p,s.parent));
+export const canStudy=(p,id)=>available(p)>0&&taught(p,talents.get(id))&&!practiceLock(p,id);
+// Points remain banked when the next step needs practice. Show the
+// spend prompt only while an actual choice is possible.
+export function spendable(p){
+  const n=available(p);
+  if(!n||!p.training)return n;
+  return SKILLS.some(s=>taught(p,s)&&!practiceLock(p,s.id))?n:0;
+}
 export function skillSummary(p){
   const n=available(p);
-  if(n)return n+' unspent '+(n===1?'point':'points');
+  if(n)return n+' unspent '+(n===1?'point':'points')+(spendable(p)?'':' · Practice first');
   if(p.skills.length===SKILLS.length)return 'All '+SKILLS.length+' skills learned';
-  return (xpAt(level(p)+1)-p.xp)+' XP to next point';
+  return (xpAt(level(p)+1,p)-p.xp)+' XP to next point';
 }
 export function study(p,id){
-  const s=SKILLS.find(s=>s.id===id);
-  if(!s||skill(p,id)||available(p)<1||s.parent&&!skill(p,s.parent))return 'Choose an available talent.';
+  if(!taught(p,talents.get(id))||available(p)<1)return 'Choose an available talent.';
+  const lock=practiceLock(p,id);
+  if(lock)return lock+'.';
   p.skills.push(id);
 }
 export const TECH={
@@ -117,6 +146,12 @@ export const TECH={
   waterwheel:{name:'Waterwheel',parent:'garden',cost:{iron:2,wood:5,stone:4},text:'Unlocks irrigation, water storage and baking at the mill.'},
   dikes:{name:'River works',parent:'waterwheel',cost:{stone:7,rope:2},text:'Unlocks a levee to reduce peak floodwater.'},
 };
+// Portable campaigns and first-edition households retain their own tree.
+export const LIVED_TECH={...TECH,
+  ledger:{name:'Dispatch ledger',parent:'hoist',cost:{wood:3,iron:2,rope:1},
+    text:'Set up at Greywood’s granary. Workshops carrying goods bring one dated bid from the stall they left. Check Trade routes at their next stop.'},
+};
+export const inventions=w=>w.lived===1?LIVED_TECH:TECH;
 export const WORKS={
   house:{name:'Longhouse',cost:{wood:6,stone:2},text:'Sleep warm. Your household gains a permanent hearth.'},
   field:{name:'Barley field',cost:{wood:3,grain:2},text:'Sow, tend and reap at your own field.'},
@@ -128,14 +163,41 @@ export const WORKS={
   clinic:{name:'Marsh clinic',cost:{wood:5,stone:3,herb:4},tech:'medicine',text:'Recover more health at dawn. Opens the Marsh Bell project.'},
   levee:{name:'Levee',cost:{stone:8,wood:4,rope:1},tech:'dikes',text:'Reduce high water and protect riverside harvests.'},
 };
+// The crew can prepare different components in parallel. Quote a part to
+// its maker, so only their own material gets the artisan discount.
+export const parts={
+  house:{stone:'Lay footings',wood:'Raise rafters'},
+  field:{wood:'Set fences',grain:'Fill seed bins'},
+  granary:{stone:'Set piers',wood:'Build bins'},
+  tower:{stone:'Lay footings',wood:'Frame lookout'},
+  forge:{stone:'Line hearth',wood:'Frame shed',iron:'Fit grate'},
+  bridge:{stone:'Set piers',wood:'Cut decking'},
+  boat:{wood:'Shape hull',rope:'Rig lines'},
+  clinic:{stone:'Lay footings',wood:'Raise rafters',herb:'Stock shelves'},
+  levee:{stone:'Pack stone',wood:'Drive piles',rope:'Bind piles'},
+};
+export const buildPrice=(n,rank,artisan)=>Math.max(1,Math.ceil(n*(1+.55*rank))-Number(artisan));
+const limitOf=id=>['boat','bridge'].includes(id)?1:3;
+// Round up to tenths (two ticks). Use the same clock on the button and the host.
+export const buildSeconds=(p,amount)=>Math.ceil((17+2*amount)*buildTime(p))/10;
 export function buildQuote(w,p,id) {
   const base=Object.hasOwn(WORKS,id)&&WORKS[id];
   if(!base)return null;
   const site=PLOTS[id][0],rank=w.built[id]||0;
-  const cost=Object.fromEntries(Object.entries(base.cost).map(([k,n])=>[k,Math.max(1,Math.ceil(n*(1+.55*rank))-Number(skill(p,'artisan')))]));
+  const cost=Object.fromEntries(Object.entries(base.cost).map(([k,n])=>[k,buildPrice(n,rank,skill(p,'artisan'))]));
   const tech=rank>=2?'hoist':base.tech;
-  const limit=['boat','bridge'].includes(id)?1:3;
-  return {...base,site,rank,cost,limit,lock:rank>=limit?'Complete':tech&&!knows(w,tech)?'Learn '+TECH[tech].name:''};
+  const limit=limitOf(id);
+  const q={...base,site,rank,cost,limit,lock:rank>=limit?'Complete':tech&&!knows(w,tech)?'Learn '+TECH[tech].name:''};
+  if(w.lived!==1||rank>=limit)return q;
+  const done=w.sites?.[id]?.done;
+  q.today=rank>0&&w.annals?.some(([day,k])=>day===w.day&&k===id);
+  q.jobs=Object.entries(parts[id]).map(([material,label])=>{
+    const paid=done?.[material],amount=paid||cost[material];
+    if(paid)delete cost[material];
+    const worker=Object.values(w.players).find(b=>b.work?.build===id&&b.work.material===material);
+    return {material,label,amount,paid,worker:worker?.id,seconds:buildSeconds(p,amount)};
+  });
+  return q;
 }
 const recipe=(name,cost,yieldGoods,gate,kit)=>({name,cost,yield:yieldGoods,tech:gate,...kit});
 const weapon=(kind,damage,speed,reach)=>({slot:'hand',kind,damage,speed,reach});
@@ -171,17 +233,19 @@ export const RECIPES={
 export const BASE_GEAR={sword:{name:'Exile’s sword',...weapon('sword',18,.51,2.6)},coat:{name:'Travel coat',...armor('cloth',1,4)}};
 export const itemSpec=item=>RECIPES[item.type]||BASE_GEAR[item.type];
 export const equipped=(p,slot)=>p.gear.find(x=>x.id===p.worn[slot]&&x.wear>0);
+export const weaponDamage=(spec,grade)=>spec.damage+grade*3;
+export const bodyArmour=(spec,grade)=>(spec.protection||0)+grade;
 export const hand=p=> {
   const item=equipped(p,'hand');
   if(!item)return {...weapon('none',6,.47,1.7),name:'Hands'};
   const s=itemSpec(item);
-  return {...s,name:item.name,damage:s.damage+item.grade*3};
+  return {...s,name:item.name,damage:weaponDamage(s,item.grade)};
 };
 export const carriesShield=weapon=>!['bow','hammer','pick'].includes(weapon);
 export const armorOf=p=> {
   const item=equipped(p,'body'),cape=equipped(p,'back');
   const suit=item&&itemSpec(item);
-  return {kind:suit?.kind||'cloth',protection:(suit?.protection||0)+(item?.grade||0),warmth:(suit?.warmth||0)+(cape?itemSpec(cape).warmth:0)+(item?.orb?.key==='ruins'?10:0)};
+  return {kind:suit?.kind||'cloth',protection:item?bodyArmour(suit,item.grade):0,warmth:(suit?.warmth||0)+(cape?itemSpec(cape).warmth:0)+(item?.orb?.key==='ruins'?10:0)};
 };
 const SIGNATURE=['Alder','Beech','Tarn','Bell','Salt','Moss','Hearth','Storm','Sun','Flint','Hart','Quay','Kite','Frost'];
 export function makeGear(w,p,type,site,grade=0){
@@ -218,6 +282,16 @@ export function recipeQuote(w,p,key) {
   return {...r,cost,lock:r.master&&!p.patterns?.[r.master]?'Walk with the '+GUILDS[r.master].role.toLowerCase():r.tech&&!knows(w,r.tech)?'Learn '+TECH[r.tech].name:r.slot&&packSize(w,p)>=24?'Pack full':''};
 }
 export const needsForge=(w,r,site)=>!!r.slot&&['smith','steel'].includes(r.tech)&&site!=='mine'&&!(site==='camp'&&w.built.forge);
+function craftGrade(p,key,draw){
+  const familiarity=share(p.practice[key]||0,3);
+  return clamp(Math.floor(1+familiarity*2+workmanship(p)+(skill(p,'temper')?1:0)+draw),1,4);
+}
+// One uniform 32-bit roll can cross at most one grade boundary. Show the
+// attainable outcomes without predicting which serial the next crafter gets.
+export function possibleGrades(p,key){
+  const low=craftGrade(p,key,0),high=craftGrade(p,key,1-2**-32);
+  return low===high?[low]:[low,high];
+}
 export function craft(w,p,key,site){
   const r=recipeQuote(w,p,key);
   if(!r||r.lock)return r?.lock||'Unknown recipe.';
@@ -225,13 +299,12 @@ export function craft(w,p,key,site){
   if(needsForge(w,r,site))return 'Use the forge at Cinder Mine or build a smithy at camp.';
   debit(p.bag,r.cost);
   if(r.slot){
-    const familiarity=share(p.practice[key]||0,3);
-    const grade=clamp(Math.floor(1+familiarity*2+(skill(p,'temper')?1:0)+roll(w.seed,w.serial,key)),1,4);
+    const grade=craftGrade(p,key,roll(w.seed,w.serial,key));
     const item=makeGear(w,p,key,site,grade);
     if(r.master)item.teacher=p.patterns[r.master].name;
     p.worn[r.slot]=item.id;
   } else give(p.bag,r.yield);
   p.stats.craft++;gain(p,r.slot?9:3,key);
 }
-export const skillTreeText=p=>level(p)+' · '+p.xp+(level(p)===MAX_LEVEL?'':' / '+xpAt(level(p)+1))+' XP';
+export const skillTreeText=p=>level(p)+' · '+p.xp+(level(p)===MAX_LEVEL?'':' / '+xpAt(level(p)+1,p))+' XP';
 export const originOf=item=>(PLACES[item.site]?.name||'On the road')+' · Day '+item.day+' · '+item.maker+(item.teacher?' · Taught by '+item.teacher:'');

@@ -1,11 +1,13 @@
 // The score follows the shared music switch. Effects use the game sound switch.
 import { sound } from '../../kit/audio.js';
+import { foley } from './foley.js';
+import { mountCycle, mountPhase } from './art/equitation.js';
 import { jaySites } from './nature-sites.js';
-import { atSea, seaFlow, seaAt } from './tidewater.js';
-import { distance, bank, hallAt, depth, onBridge, BUILDINGS } from './valley.js';
+import { atSea, seaFlow, seaAt, seaFloor, PIER_HEIGHT } from './tidewater.js';
+import { distance, bank, hallAt, depth, onBridge, roadDistance, BUILDINGS } from './valley.js';
 import { millPower } from './millrace.js';
 import { warning } from './defence.js';
-import { peaceful } from './mechanics.js';
+import { CART_PACE, peaceful, players } from './mechanics.js';
 
 const fires=BUILDINGS.filter(b=>b.kind==='campfire');
 const mill=BUILDINGS.find(b=>b.kind==='mill');
@@ -38,6 +40,54 @@ export function windups(){
   return {take,reset};
 }
 
+// Read the same walkable ground as the renderer, including a flooded deck.
+export function contactSurface(w,point){
+  if(atSea(point.x))return seaFloor(w.seed,point.x,point.z)===PIER_HEIGHT?'wood':'road';
+  const hall=hallAt(point.x);
+  if(depth(w,point.x,point.z)>.09)return 'water';
+  if(onBridge(w,point.x,point.z)||hall==='inn')return 'wood';
+  if(hall||roadDistance(point.x,point.z)<2.45)return 'road';
+  return 'turf';
+}
+
+// Four bits in fore-left, fore-right, hind-left, hind-right order.
+export function hoofCount(feet){return (feet&1)+((feet>>1)&1)+((feet>>2)&1)+((feet>>3)&1);}
+
+// The map has no horse rig. Advance its contact clock only for observed
+// movement, so a stale speed or a resumed/teleported traveller is silent.
+// Its phase and stagger are shared with the animated rig.
+export function mapHooves(){
+  const tracks=new Map();
+  const clear=()=>tracks.clear();
+  function take(id,point,speed,dt,now){
+    if(!(speed>.35)||!Number.isFinite(speed)||!(dt>0&&dt<=.25)){
+      tracks.delete(id);return 0;
+    }
+    let track=tracks.get(id);
+    if(!track||now-track.at>250){
+      tracks.set(id,{point:{x:point.x,z:point.z},at:now,moved:now,actor:{},phases:null});return 0;
+    }
+    track.at=now;
+    const elapsed=distance(track.point,point)/speed;
+    track.point.x=point.x;track.point.z=point.z;
+    if(elapsed<.0001){
+      if(now-track.moved>250)tracks.delete(id);
+      return 0;
+    }
+    if(elapsed>.25){tracks.delete(id);return 0;}
+    track.moved=now;
+    const cycle=mountCycle(track.actor,{},speed,Math.min(elapsed,.1));
+    const phases=[mountPhase(true,-1,cycle),mountPhase(true,1,cycle),
+      mountPhase(false,-1,cycle),mountPhase(false,1,cycle)];
+    let feet=0;
+    if(track.phases)for(let i=0;i<4;i++)if(track.phases[i]-phases[i]>.5)feet|=1<<i;
+    track.phases=phases;
+    return feet;
+  }
+  function retain(ids){for(const id of tracks.keys())if(!ids.has(id))tracks.delete(id);}
+  return {take,clear,retain};
+}
+
 export function cues(settings){
   // A sound keeps its own direction until its tail ends. Never move an
   // existing panner to play a second note. The kit owns pause and mute.
@@ -53,28 +103,35 @@ export function cues(settings){
     }
     return lanes.get(side);
   }
-  const audio=sound({on:()=>settings.get('sound')==='1',dest:outlet,music:{preset:'river',volume:.26,seed:4881}});
-  let walked=0,step=0,next=0,nextHull=0;
+  const audio=sound({on:()=>settings.get('sound')==='1',dest:outlet,setup:ctx=>effects.loadCalls(ctx),music:{preset:'river',volume:.26,seed:4881}});
+  let held=false;
+  const effects=foley({context:()=>audio.ctx,destination:outlet,enabled:()=>!held&&settings.get('sound')==='1'});
+  let walked=0,lastFoot=null,next=0,nextHull=0;
+  const mapContacts=mapHooves();
   const heard=new Map(),incoming=windups();
   const flow={};
   function reset(){
-    walked=step=next=nextHull=side=0;heard.clear();incoming.reset();
+    walked=next=nextHull=side=0;lastFoot=null;heard.clear();incoming.reset();mapContacts.clear();effects.stop();
   }
-  function hoof(w,p,point,yaw,contacts){
+  function hoof(w,p,point,yaw,contacts,feet=0){
     const d=distance(p,point);
     if(d>=24)return;
-    const g=(1-d/24)*(contacts>1?1.16:.84);
-    const wet=depth(w,point.x,point.z)>.09;
-    const wood=!wet&&onBridge(w,point.x,point.z);
+    if(!(contacts>0))return;
+    const surface=contactSurface(w,point),g=(1-d/24)*.26;
+    const front=!!(feet&3)||!feet;
+    const hit=(isFront,level,delay=0)=>effects.play('hoof-'+surface+(isFront?'-front':'-hind'),g*level,delay);
     side=ear(p,point,yaw);
-    audio.noise(wet?.22:.09,g*(wet?.086:.055),wet?2140:wood?1120:611);
-    if(!wet)audio.tone(wood?197:contacts>1?108:126,wood?.18:.124,g*.052,'triangle',-42);
+    hit(front,contacts>1?.89:1);
+    // Diagonal pairs strike almost together. The forefoot bears more load;
+    // the hind foot follows and scuffs. A delayed frame cannot replay a stride.
+    if(contacts>1)hit(!!(feet&3)&&!(feet&12),.74,.012);
     side=0;
   }
   function cue(kind,g=1,p,source,yaw){
     side=source&&source.actor&&source.actor!==p.id?ear(p,source,yaw):0;
     const tap=(f,t,a,slide=0,voice='sine')=>audio.tone(f,t,g*a,voice,slide);
     const noise=(t,a,f)=>audio.noise(t,g*a,f);
+    const play=(name,level)=>effects.play(name,g*level);
     switch(kind){
       case 'hit':noise(.15,.17,490);tap(128,.21,.079,-85);break;
       case 'swing':noise(.23,.14,1420);break;
@@ -84,21 +141,62 @@ export function cues(settings){
       case 'torch':noise(.42,.096,1680);break;
       case 'parry':case 'block':tap(1320,.52,.033,-95);tap(2166,.58,.025,-70);noise(.12,.09,2210);break;
       case 'cast':case 'splash':noise(.33,.13,1840);tap(300,.14,.036,144);break;
-      case 'nibble':tap(712,.27,.041,91);break;
-      case 'build':case 'gather':case 'shear':noise(.22,.18,870);tap(160,.18,.055,-63,'triangle');break;
+      case 'nibble':play('nibble',.34);break;
+      case 'gather':
+        if(source?.item==='wood'){play('chop',.24);break;}
+        if(source?.item==='grain'){play('cut-grain',.36);break;}
+        // Generic work still uses the existing cue.
+      case 'build':case 'shear':noise(.22,.18,870);tap(160,.18,.055,-63,'triangle');break;
       case 'idea':case 'discover':case 'victory':tap(443,.64,.04);tap(666,.82,.026);break;
+      case 'hound':play('hound',.22);break;
+      case 'mount':play('nicker',.24);break;
+      case 'eat':if(p?.motion==='feed'&&source?.actor===p.id)play('nicker',.23);break;
       case 'whistle':tap(1430,.38,.022,510);tap(1570,.31,.01,450);break;
       case 'horn':tap(185,1.3,.044,11,'triangle');tap(277,.9,.021,14);break;
       case 'bell':case 'dawn':tap(389,1.65,.042);tap(779,1.55,.015);break;
-      case 'take':case 'coin':case 'equip':tap(1055,.12,.032,230);tap(1571,.24,.018,-20);break;
+      case 'take':
+        if(source?.item==='wood'){play('timber',.29);break;}
+        if(source?.item==='grain'){play('grain',.34);break;}
+        if(source?.item==='fish'){play('fish',.27);break;}
+      case 'coin':case 'equip':tap(1055,.12,.032,230);tap(1571,.24,.018,-20);break;
       case 'page':noise(.097,.055,1260);tap(292,.11,.02,-96);break;
       case 'refuse':tap(159,.23,.036,-65,'triangle');break;
     }
     side=0;
   }
-  function stepWorld(w,p,dt,now,yaw){
+  function stepOnFoot(w,p,dt,now){
+    const last=lastFoot;
+    lastFoot={x:p.x,z:p.z,at:now,moved:last?.moved??now,swimming:p.swimming};
+    if(!last||last.swimming!==p.swimming||now-last.at>250||!(dt>0&&dt<=.25)){
+      walked=0;return;
+    }
+    const moved=distance(last,p);
+    if(moved>p.speed*.25){walked=0;return;}
+    if(moved<.001){
+      if(now-lastFoot.moved>250)walked=0;
+      return;
+    }
+    lastFoot.moved=now;
+    walked+=moved;
+    if(walked<(p.swimming?1.28:1))return;
+    walked=0;
+    if(p.swimming)cue('splash',.36);
+    else effects.play('foot-'+contactSurface(w,p),.28);
+  }
+  function stepWorld(w,p,dt,now,yaw,map=false){
     const sea=atSea(p.x),ship=w.ships[p.aboard],inside=hallAt(p.x);
-    if(!ship&&!peaceful(w)&&settings.get('warnings')==='1'&&settings.get('sound')==='1'){
+    if(map){
+      const ids=new Set();
+      for(const q of players(w)){
+        const riding=q.motion==='cart',speed=riding?CART_PACE:q.mounted?q.speed:q.horseDue?q.horse.speed:0,point=riding||q.mounted?q:q.horse;
+        if(!point||distance(p,point)>=24)continue;
+        ids.add(q.id);
+        const feet=mapContacts.take(q.id,point,speed,dt,now);
+        if(feet)hoof(w,p,point,yaw,hoofCount(feet),feet);
+      }
+      mapContacts.retain(ids);
+    }else mapContacts.clear();
+    if(!ship&&!p.cart&&!peaceful(w)&&settings.get('warnings')==='1'&&settings.get('sound')==='1'){
       const threat=incoming.take(w,p);
       if(threat){
         side=Math.round(6*Math.sin(threat.yaw-yaw));
@@ -113,18 +211,9 @@ export function cues(settings){
         audio.noise(.59,.031+p.speed*.002,720+p.speed*49);
         if(Math.abs(ship.turn)>.25||ship.sail>.65)audio.tone(118+p.speed*3,.37,.01,'triangle',-38);
       }
-      walked=0;
-    }else if(p.mounted){
-      // The four feet report their own contacts from the horse rig.
-      walked=0;
-    }else if(p.speed>.3){
-      walked+=dt*p.speed;
-      if(walked>=(p.swimming?1.28:1)){
-        walked=0;step=1-step;
-        if(p.swimming)cue('splash',.36);
-        else audio.noise(.10,.054,step?670:545);
-      }
-    }
+      walked=0;lastFoot=null;
+    }else if(!p.mounted&&Number.isFinite(p.speed)&&p.speed>.3&&!(p.motion==='roll'&&p.until>w.tick))stepOnFoot(w,p,dt,now);
+    else{walked=0;lastFoot=null;}
     if(!sea&&!inside)for(const site of jaySites()){
       const flight=w.orchard[site.id];
       if(heard.get(site.id)===flight.since||distance(p,site)>18)continue;
@@ -174,5 +263,7 @@ export function cues(settings){
     if(river||rain)audio.noise(2.45,rain?.037:.025,rain?3700:990);
     if(w.weather==='storm')audio.noise(2.3,.07,165);
   }
-  return {cue,stepWorld,hoof,reset,unlock:()=>audio.unlock(),hold:()=>audio.hold(),release:()=>audio.release()};
+  return {cue,stepWorld,hoof,reset,unlock:()=>audio.unlock(),
+    hold(){held=true;effects.stop();mapContacts.clear();walked=0;lastFoot=null;audio.hold();},
+    release(){held=false;audio.release();}};
 }

@@ -41,7 +41,7 @@ export function sluicePage(app){
   const controls=(action,label,fields={},disabled=false,css='')=>button('act',esc(label),{css,disabled:!here||disabled,
     value:JSON.stringify({kind:'mill',day:w.day,revision:r.revision,action,...fields})});
   const pair=(name,value)=>'<div><small>'+esc(name)+'</small><b>'+esc(value)+'</b></div>';
-  const bread=n=>n+' loaves';
+  const bread=n=>n+' flatbread';
   const loaves=q=>2*(q.privateSacks+q.publicSacks);
   const shelf=p.milling,field=millWatch(w);
   const ownShelf=shelf?'Here for you · '+shelf.grain+' barley and '+shelf.bread+' flatbread.':
@@ -69,7 +69,7 @@ export function sluicePage(app){
        (field.point?button('pin','Find the field · '+esc(formatGoods(bellCost(w,p))),{value:'paddock',icon:'marker'}):'')+'</div>':'')+
     '<h3>Your sacks</h3>'+(note?'<b class="millPause">'+esc(note)+'</b>':'')+'<p>'+esc(ownShelf)+'</p>'+
     (here?'<div class="line">'+(shelf?controls('take','Collect all',{},false,'mainBtn'):[1,2,3].map(n=>
-      controls('leave','Leave '+n,{count:n},n>p.bag.grain)).join(''))+button('panel','Market',{icon:'basket',value:'market'})+'</div>':'')+
+      controls('leave','Leave '+n+' barley',{count:n},n>p.bag.grain)).join(''))+button('panel','Market',{icon:'basket',value:'market'})+'</div>':'')+
     '<p class="small">You carry '+p.bag.grain+' barley. The mill has '+m.grain+' barley and '+m.wood+
     ' timber. The ovens burn one timber for up to three sacks. Your turn comes before the stall. Every household gets a turn before any gets a second.</p>'+
     (here&&m.wood<6?'<div class="line">'+controls('fuel','Give 1 timber',{},!p.bag.wood)+'</div>':'')+

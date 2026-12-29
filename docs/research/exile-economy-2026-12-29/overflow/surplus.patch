@@ -1,0 +1,23 @@
+--- a/experiments/exile/frontier/economy.js
++++ b/experiments/exile/frontier/economy.js
+@@ -595,7 +595,19 @@
+     collectSupplies(w);
+   }
+   for(const o of [...w.offers])if(o.until<=w.day)cancelOffer(w,w.players[o.owner],o.id);
+-  if(host(w))stockKitchens(w);
++  if(host(w)){
++    const previous=w.kitchens?.fromGranary??0;
++    stockKitchens(w);
++    if(w.lived===1&&w.built.granary===3&&w.tech.includes('ledger')){
++      const given=(w.kitchens?.fromGranary??0)-previous;
++      const spare=Math.max(0,w.stores.grain+6-16)-given;
++      const n=Math.max(0,Math.min(2,spare,8-w.market.camp.grain));
++      if(n){
++        w.market.camp.grain+=n;
++        noteMarket(w,'camp','grain',n,'aid');
++      }
++    }
++  }
+   if(w.built.granary)w.stores.grain=Math.min(16,w.stores.grain+w.built.granary*2);
+   w.caravan=newCaravan(w);
+   if(!w.caravan.arrived)noteWagon(w);

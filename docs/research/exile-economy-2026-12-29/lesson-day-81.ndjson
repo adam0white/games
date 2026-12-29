@@ -1,0 +1,36 @@
+{"event":"start","day":81,"tick":480000,"previous":"2b093bc0ceddb176acd83e85ebfc78a44c049d476d666076e5977a3f44299e02","teacher":"Cora","site":"mine","purse":15,"iron":{"kind":"deal","site":"camp","day":81,"key":"iron","side":"buy","price":14,"amount":1}}
+{"event":"command","day":81,"tick":480000,"seat":"Merryn","action":{"kind":"deal","site":"camp","day":81,"key":"iron","side":"buy","price":14,"amount":1},"result":{"ok":true,"message":""},"coin":1,"site":"camp"}
+{"event":"command","day":81,"tick":480000,"seat":"Merryn","action":{"kind":"mount"},"result":{"ok":true,"message":"In the saddle."},"coin":1,"site":"camp"}
+{"event":"dawn","day":81,"tick":480000,"site":"camp","food":44,"hp":63,"teacher":"At Cinder Mine · possible departure by 13:50","falls":0}
+{"event":"command","day":81,"tick":480191,"seat":"Merryn","action":{"kind":"mount"},"result":{"ok":true,"message":"Dismounted."},"coin":1,"site":"mine"}
+{"event":"command","day":81,"tick":483440,"seat":"Merryn","action":{"kind":"use","key":"bread"},"result":{"ok":true,"message":"Flatbread used."},"coin":1,"site":"mine"}
+{"event":"dawn","day":82,"tick":486000,"site":"mine","food":52.99182318493626,"hp":63,"teacher":"Sleeping at Cinder Mine","falls":0}
+{"event":"command","day":82,"tick":491340,"seat":"Merryn","action":{"kind":"use","key":"bread"},"result":{"ok":true,"message":"Flatbread used."},"coin":1,"site":"mine"}
+{"event":"dawn","day":83,"tick":492000,"site":"mine","food":62.61682318493631,"hp":63,"teacher":"At Cinder Mine · possible departure by 14:00","falls":0}
+{"event":"dawn","day":84,"tick":498000,"site":"mine","food":32.24182318493622,"hp":63,"teacher":"At Cinder Mine · possible departure by 13:40","falls":0}
+{"event":"command","day":84,"tick":499240,"seat":"Merryn","action":{"kind":"use","key":"grain"},"result":{"ok":true,"message":"Barley used."},"coin":1,"site":"mine"}
+{"event":"command","day":84,"tick":501620,"seat":"Merryn","action":{"kind":"use","key":"grain"},"result":{"ok":true,"message":"Barley used."},"coin":1,"site":"mine"}
+{"event":"command","day":84,"tick":503980,"seat":"Merryn","action":{"kind":"use","key":"grain"},"result":{"ok":true,"message":"Barley used."},"coin":1,"site":"mine"}
+{"event":"dawn","day":85,"tick":504000,"site":"mine","food":37.86682318493614,"hp":63,"teacher":"At Cinder Mine · possible departure by 13:40","falls":0}
+{"event":"dawn","day":86,"tick":510000,"site":"mine","food":7.491823184936052,"hp":63,"teacher":"At Cinder Mine · possible departure by 13:36","falls":0}
+{"event":"command","day":86,"tick":511740,"seat":"Merryn","action":{"kind":"use","key":"salve"},"result":{"ok":true,"message":"Salve used."},"coin":1,"site":"mine"}
+{"event":"dawn","day":87,"tick":516000,"site":"mine","food":31.609233026886486,"hp":63,"teacher":"At Cinder Mine · possible departure by 13:55","falls":1}
+{"event":"dawn","day":88,"tick":522000,"site":"mine","food":1.234233026886411,"hp":63,"teacher":"At Cinder Mine · possible departure by 13:50","falls":1}
+{"event":"dawn","day":89,"tick":528000,"site":"mine","food":20.977983026886456,"hp":63,"teacher":"At Cinder Mine · possible departure by 13:45","falls":2}
+{"event":"dawn","day":90,"tick":534000,"site":"mine","food":36.6717330268865,"hp":63,"teacher":"At Cinder Mine · possible departure by 14:00","falls":3}
+{"event":"dawn","day":91,"tick":540000,"site":"","food":41.22006974287516,"hp":63,"teacher":"At Cinder Mine · possible departure by 13:50","falls":5}
+{"event":"dawn","day":92,"tick":546000,"site":"mine","food":32.01423302688649,"hp":63,"teacher":"At Cinder Mine · possible departure by 13:31","falls":6}
+{"event":"dawn","day":93,"tick":552000,"site":"mine","food":1.6392330268864113,"hp":63,"teacher":"At Cinder Mine · possible departure by 14:00","falls":6}
+{"event":"dawn","day":94,"tick":558000,"site":"mine","food":40.31673302688651,"hp":63,"teacher":"At Cinder Mine · possible departure by 13:40","falls":8}
+{"event":"dawn","day":95,"tick":564000,"site":"mine","food":32.62173302688649,"hp":63,"teacher":"At Cinder Mine · possible departure by 13:45","falls":9}
+{"event":"dawn","day":96,"tick":570000,"site":"mine","food":37.8867330268865,"hp":63,"teacher":"At Cinder Mine · possible departure by 14:00","falls":11}
+{"event":"dawn","day":97,"tick":576000,"site":"mine","food":30.19173302688648,"hp":32.59999999999997,"teacher":"Resting · try again later","falls":12}
+{"event":"dawn","day":98,"tick":582000,"site":"mine","food":34.849233026886495,"hp":63,"teacher":"Resting · try again later","falls":14}
+{"event":"dawn","day":99,"tick":588000,"site":"mine","food":39.20298302688651,"hp":63,"teacher":"Resting · try again later","falls":16}
+{"event":"dawn","day":100,"tick":594000,"site":"mine","food":30.19173302688648,"hp":21.399999999999963,"teacher":"Resting · try again later","falls":17}
+{"event":"dawn","day":101,"tick":600000,"site":"mine","food":34.545483026886494,"hp":63,"teacher":"Resting · try again later","falls":19}
+{"event":"dawn","day":102,"tick":606000,"site":"mine","food":38.797983026886506,"hp":63,"teacher":"Resting · try again later","falls":21}
+{"event":"dawn","day":103,"tick":612000,"site":"mine","food":8.42298302688642,"hp":63,"teacher":"Resting · try again later","falls":21}
+{"event":"dawn","day":104,"tick":618000,"site":"mine","food":28.166733026886476,"hp":63,"teacher":"Resting · try again later","falls":22}
+{"event":"death-confirmed","day":104,"tick":619791,"teacher":"Cora","earned":false}
+{"event":"stop","day":104,"tick":619791,"reason":"teacher died before lesson","lessons":0,"death":{"day":104,"tick":619791},"site":"mine","rode":143.390732579406,"walked":3259.5713218707983,"gap":1.5666344512299324}

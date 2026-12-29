@@ -31,12 +31,12 @@ function camp(t){
 
 test('The cart has one claim. Each choice names its use and leaves a record of the result.',t=>{
   for(const [key,before,after,road] of [
-    ['grain', /4 barley.*eat.*sow.*sell.*3.*camp stall/i, /four.*barley.*three.*stall/i, /Nell.*Mill/],
-    ['cart', /3 crowns.*2 timber.*free.*camp.*town/i, /free.*camp/i, /Nell.*Mill/],
-    ['case', /evidence.*Safiye.*Toll Fort/i, /order.*evidence/i, /Safiye.*Toll Fort/],
+    ['grain', /4 barley.*eat.*sow.*sell.*3.*camp stall.*guild takes the cart and case/i, /four.*barley.*three.*stall/i, /Nell.*Mill/],
+    ['cart', /3 crowns.*2 timber.*free.*camp.*discovered place.*guild takes the barley and case/i, /free.*camp/i, /Nell.*Mill/],
+    ['case', /evidence.*Safiye.*Toll Fort.*guild takes the cart and barley/i, /order.*evidence/i, /Safiye.*Toll Fort/],
   ]){
     const {w,p,read,act}=camp(t);
-    assert.match(read('opening'),/seven sacks of barley.*guild takes the rest/i);
+    assert.match(read('opening'),/my cart, seven sacks of barley, and a case.*pick one of the three\. The guild takes the rest\./i);
     const q=conversation(w,p,'mara',context(w,p),'opening').choices.find(c=>c.key===key);
     assert.match(q.detail,before);
     const result=act({kind:'choice',choice:q.id});

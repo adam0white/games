@@ -82,9 +82,16 @@ export const burnished=new T.MeshPhongMaterial({
 });
 burnished.onBeforeCompile=shader=>{
   shader.uniforms.fibres={value:fibres};
+  // At conversation distance a lash, eyelid or tooth can occupy a
+  // single MSAA sample. The pixel centre may be outside its triangle.
+  // Read vertex colour at a covered point to prevent bright extrapolated
+  // values from lighting the adjacent cheek through the lens pass.
+  const covered=source=>source.replace('varying vec4 vColor','centroid varying vec4 vColor');
   shader.vertexShader='attribute float sheen;\nattribute float portrait;\nvarying float surface;\nvarying float polish;\n'+shader.vertexShader
+    .replace('#include <color_pars_vertex>',covered(T.ShaderChunk.color_pars_vertex))
     .replace('#include <color_vertex>','#include <color_vertex>\npolish=sheen; surface=portrait;');
   shader.fragmentShader='uniform sampler2D fibres;\nvarying float surface;\nvarying float polish;\n'+shader.fragmentShader
+    .replace('#include <color_pars_fragment>',covered(T.ShaderChunk.color_pars_fragment))
     .replace('#include <specularmap_fragment>','float specularStrength=surface>.5?polish*.37:polish;')
     .replace('#include <opaque_fragment>',`
       if(surface>.5){
@@ -174,7 +181,7 @@ burnished.onBeforeCompile=shader=>{
       }
       #include <opaque_fragment>`);
 };
-burnished.customProgramCacheKey=()=> 'exile-finish-base-9';
+burnished.customProgramCacheKey=()=> 'exile-finish-base-10';
 
 export function finishes(p){
   const swatch=new Map([

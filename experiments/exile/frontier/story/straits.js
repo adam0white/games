@@ -3,8 +3,8 @@
 // The host starts w.signals = [] and p.straits = null. The host checks the
 // traveller has landed and can reach ISLANDS[site].goal on foot. On success,
 // apply cost, reward, xp and (once) the returned island ID in signal to
-// w.signals in the same transaction. The optional Fifteenth Bowl action
-// records a visit in p.story. Other choices change only p.straits.
+// w.signals in the same transaction. Tickets and optional coat readings
+// record a visit in p.story. Other choices change only p.straits.
 // seaVisit, seaGoal, seaLife and validStraits are pure.
 //
 // The wreck, keeper and signal lights follow the room calendar. An unfinished
@@ -15,7 +15,8 @@
 import { fnv1a } from '../../../kit/seed.js';
 import { gone } from '../absence.js';
 import { hard } from './scenes.js';
-import { bowlGoal, bowlReceipt, bowlTicket, collectTicket } from './bowl.js';
+import { islandNote, readIsland } from './coat-islands.js';
+import { bowlGoal, bowlReceipt, bowlTicket, closedOffice, collectTicket } from './bowl.js';
 
 export const seaPeople = [
   { id: 'maud', site: 'roads', name: 'Maud', role: 'Keeper', age: 54, sex: 'female',
@@ -66,12 +67,12 @@ const renewal = {
 // accounts. No one must surrender a passenger's name to prove a rescue.
 const accounts = {
   roads: {
-    first: 'The Tern failed to return. Three crew and eleven salt workers entered as lost. One of the lost came to my desk this morning to ask for her boots. There they are under the bucket.',
+    first: 'The Tern never returned, and the roll lists three crew and eleven salt workers as lost. One of those people came to my desk asking for her boots. The roll still says she’s missing.',
     choices: [
       ['roll', 'Open a roll of survivors', 'Check the head count without taking a fee.',
         'Maud draws fourteen little squares. “Bring back a mark for each one.”',
         'Maud opens the old roll beside the new one. There’s an empty column for unpaid work.'],
-      ['bond', 'Stand surety for the hull', 'Your deposit covers the charter. Maud returns it if you choose another agreement.',
+      ['bond', 'Stand surety for the hull', 'Your deposit covers the charter. Customs returns it if you sign a different agreement.',
         'Maud puts the money in the customs box. “They’ll have to give us time to hear the pilot.”',
         'The customs clerk puts your deposit against the next sailing and signs the receipt.'],
     ],
@@ -89,7 +90,7 @@ const accounts = {
     ],
   },
   green: {
-    first: 'Eleven pear grafts stand in wet moss. Each bears a different mark. “We cut these here the morning after the rescue. Three of us will speak at the hearing. The rest want the marks to stand.”',
+    first: 'Eleven pear grafts sit in wet moss. Each has a different mark. A note says, “We cut these here the morning after the rescue. Three of us will speak at the hearing. The rest want the marks to stand.”',
     again: 'Eleven young pear trees are listed in the priory book. The growers have offered fruit for the crews. Three will speak in public. The rest left their marks.',
     choices: [
       ['marks', 'Take the eleven marks', 'Keep the names at the priory. Count the kitchen pledges.',
@@ -113,7 +114,7 @@ const accounts = {
     ],
   },
   arch: {
-    first: 'Three hands aboard. Eleven workers on the flats. I ran the Tern ashore to give them a way up. The other two hands took them on to the priory. I cut up my own boat for a landing.',
+    first: 'There were three of us on the Tern and eleven workers stranded on the flats. I ran the boat ashore so the workers could climb up. The other two crew took them on to the priory. I cut up the Tern to make a landing.',
     again: 'The last page of my log is full. People keep finding the passage, which is good. They still ask me to go out with them every time. I’d like to teach somebody else.',
     choices: [
       ['crew', 'Ask Soren to teach a relief crew', 'Let the pilots and cooks organise the watches.',
@@ -208,12 +209,27 @@ export function seaGoal(w, p) {
       text: text + (renew ? ' You may renew the terms at any island.' : '') };
   }
   const site = destination(s);
-  const inherited = s.generation === p.story.generation ? '' : named(s,'roads') === 'bond' ?
-    'Customs still holds your household’s deposit. ' : 'Your household left this inquiry open. ';
+  const held = named(s, 'roads') === 'bond';
+  const inherited = s.generation !== p.story.generation && !held ? 'Your household left this inquiry open. ' : '';
+  const bond = held ? ' Customs still holds your deposit of ' + deposit(w) + ' crowns.' : '';
   const next = all(s) ? (decided(s) ? 'Set the terms' : 'Answer the three calls') + ' at South Roads or Crown Arch.' :
     s.marks.length ? s.marks.length + '/5 accounts · Try ' + places[site] + ' next. Any order works.' :
       (speakingPlace(site) && !seaRecord(w, site) ? 'Meet ' + voices[site] + ' at ' : 'Read the account at ') + places[site] + '. You can start on any island.';
-  return { id: 'straits', site, title: s.prior ? survey : title, done: false, text: inherited + next };
+  return { id: 'straits', site, title: s.prior ? survey : title, done: false, text: inherited + next + bond };
+}
+
+// A visitor may inspect a chart without changing the active inquiry. Keep
+// an accepted freight destination or a course above its next suggestion.
+export function sailingLead(w, p) {
+  const site = p.course || p.cargo?.to;
+  const hearing = seaGoal(w, p);
+  // Older households wrote the next station into course after every
+  // reading. Treat a matching suggestion as the inquiry, not a detour.
+  if (!site || !Object.hasOwn(places, site) || !w.lived && !p.cargo && site === hearing.site) return hearing;
+  const delivery = p.cargo?.to === site;
+  return { id: 'straits', site, course: true, title: delivery ? 'Deliver at ' + places[site] : 'Course · ' + places[site],
+    text: delivery ? 'Hand the sealed crate to the dock crew.' : 'Steer for the blue flags at ' + places[site] + '.',
+    done: false };
 }
 
 function ledger(w, p, s) {
@@ -296,7 +312,7 @@ function judgment(w, p, s, add) {
     named(s, 'green') === 'marks' ?
       'The cooks take the first watch. Eleven pear marks hang over the door. A traveller eats without having to give a name.' :
       'The three volunteers set the tables. The cooks and the boat crews alternate watches. Nobody works hungry.');
-  result('charter', 'Charge the ships carrying cargo', backed ? 'The bond is covered.' : 'Supply the missing bond.',
+  result('charter', 'Charge the ships carrying cargo', paid ? 'Your deposit is applied to the charter.' : backed ? 'The evidence covers the bond.' : 'Pay the missing bond.',
     backed ? {} : { coin: few + 2 },
     named(s, 'light') === 'order' ?
       'Maud reads her order in public. The merchants pay the crew for the lost freight and hire her to keep a new account.' :
@@ -389,7 +405,7 @@ function panel(w, p, site) {
       message: desk && site === 'arch' ? 'The bell rings clear. A boat answers from the other side of the arch.' : message,
       xp: 3, cost: { [key]: hard(w) ? 2 : 1 }, signal: site, apply: a => { a.raised.push(site); } });
   }
-  return { title: heading, speaker: desk ? desk[0].toUpperCase()+desk.slice(1) : voices[site], text, actions };
+  return { record, title: heading, speaker: desk ? desk[0].toUpperCase()+desk.slice(1) : voices[site], text, actions };
 }
 
 export function seaVisit(w, p, site) {
@@ -398,16 +414,27 @@ export function seaVisit(w, p, site) {
   const choices = q.actions.map(a => a.offer);
   // Only the three unstaffed stations can have a ticket. Their ordinary
   // menu has at most two readings and one lamp, even during a fresh survey.
+  // Keep an existing crossing and its recorded course intact. Even
+  // after an office closes the station still has the original papers.
   const slip = bowlTicket(p.story, w.day, site);
-  if (slip) choices.push(slip);
-  return { title: q.title, speaker: q.speaker, text: q.text, choices };
+  if (slip) {
+    const office = closedOffice(p.story, id => gone(w, id));
+    if (office) slip.detail = office + ' Keep a copy for your household.';
+    choices.push(slip);
+  }
+  const coat = islandNote(w, p, site, q.record);
+  return { title: q.title, speaker: q.speaker, text: q.text, choices, ...(coat ? { coat } : {}) };
 }
 
 export function seaChoose(w, p, site, id) {
   const q = panel(w, p, site);
+  if (q && typeof id === 'string' && id.startsWith('coat.')) return readIsland(w, p, site, q.record, id);
   if (q && typeof id === 'string' && id.startsWith('bowl.')) {
     if (!p.coasts?.includes(site)) return { ok:false, message:'Land at that station first.' };
-    return collectTicket(p.story, w.day, site, id);
+    const result = collectTicket(p.story, w.day, site, id);
+    const office = closedOffice(p.story, post => gone(w, post));
+    if (result.ok && office) result.message = office + ' Your copy is safe. File the papers at your household chest.';
+    return result;
   }
   const action = q?.actions.find(a => a.offer.id === id);
   if (!action) return { ok: false, message: 'The watch has changed. Read the current offer ashore.' };

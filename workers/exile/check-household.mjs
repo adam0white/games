@@ -125,6 +125,38 @@ async function clean(failure=''){
   });
   return context;
 }
+// A choice made on the title can go stale while a worker is opening.
+// The old edition writes localStorage, beyond the worker’s IndexedDB transaction.
+async function staleNewHousehold(){
+  const context=await clean();
+  const page=await title(context),other=await title(context);
+  await click(page,'new','1');
+  await click(page,'title','world');
+  await delayReply(page,'ready');
+  await click(page,'begin');
+  await page.waitForFunction(()=>!!window.finishReply);
+  const revision=await other.evaluate(async()=>{
+    const {createWorld,addPlayer}=await import('./frontier/simulation.js');
+    const {loadSlot,newSave}=await import('./frontier/archive.js');
+    const w=createWorld({seed:91,difficulty:'hearth'});
+    addPlayer(w,'p1');
+    const error=newSave(1)(w);
+    if(error)throw Error(error);
+    return loadSlot(1).revision;
+  });
+  await page.evaluate(()=>window.finishReply());
+  await page.waitForFunction(()=>__exile.playing||document.querySelector('#opening[data-step=slots]'));
+  const active=await page.evaluate(async()=>{
+    const {households}=await import('./frontier/households.js');
+    const {loadSlot}=await import('./frontier/archive.js');
+    return {full:(await households()).length,revision:loadSlot(1).revision};
+  });
+  assert.deepEqual(active,{full:0,revision},'a stale title hid a household from the earlier edition');
+  await notice(page,'Household 1 changed');
+  await button(page,'continue','1').filter({hasText:'Early edition'}).waitFor();
+  await context.close();
+}
+
 // The previous page had neither of the two layout sheets nor a way
 // to interrupt a slow import. Test an old document with the new scripts.
 async function previousPage(){
@@ -215,6 +247,7 @@ async function interruptedRead(){
   await context.close();
 }
 try{
+  await staleNewHousehold();
   await previousPage();
   await retryStorage(false);
   await retryStorage(true);

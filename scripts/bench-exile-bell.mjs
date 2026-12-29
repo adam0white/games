@@ -1,5 +1,6 @@
 // Compare the same clinic one action before and after rigging the signal.
 // See experiments/exile/ALMANAC.md. Serialize batches with lab/scripts/suite-lock.ts.
+import { ride } from './exile-timetable.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
@@ -197,7 +198,7 @@ export function bellJourney(){
   trip('keep');trade('buy','glass',3);
   for(const id of ['steel','bellfounding'])act(w,{kind:'research',id});
   const before=p.bag.coin;
-  act(w,{kind:'travel',id:'camp'});fare=before-p.bag.coin;
+  ride(w,p,'camp');fare=before-p.bag.coin;
   trip('marsh');act(w,{kind:'build',id:'clinic',rank:0});
   step(w,0);
   const firstWork=w.dayTime/HZ;

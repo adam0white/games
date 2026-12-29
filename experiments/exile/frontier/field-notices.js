@@ -1,8 +1,10 @@
+import { loadResult } from './economy.js';
 import { provision } from './provisions.js';
-import { GOODS, RECIPES, SKILLS, TECH, itemSpec, formatGoods } from './progress.js';
+import { GOODS, RECIPES, bodyArmour, weaponDamage, talentIndex, LIVED_TECH as TECH, itemSpec, formatGoods } from './progress.js';
 import { distance, hallAt, INNS, siteAt } from './valley.js';
 import { warmMeal } from './life.js';
-import { cartFare } from './mechanics.js';
+import { linings } from './story/coat-work.js';
+import { cartFare, crossing } from './mechanics.js';
 import { atSea, seaAt } from './tidewater.js';
 
 // Use the recorded payment. Other recovery events describe a rescue.
@@ -25,12 +27,15 @@ export function warningText({w,p,touch,fall,returnFare,room,practice}){
   if(p.recovering)return (returnFare?returnFare.text+' · ':'')+'Sheltered until you move or act';
   const cold=p.warmth<34,hungry=p.hunger<34;
   if(!cold&&!hungry)return returnFare?.until>w.tick?returnFare.text:'';
+  if(crossing(p))return cold?'Cold · Landing soon':'Hungry · Landing soon';
+  if(p.cart)return (cold?'Cold':'Hungry')+' · Get off to '+(cold?'warm up':'eat');
   const food=touch?'Tap Eat':'1 to eat';
   const eat=(p.bag.bread||p.bag.grain||p.bag.meal)?food:'Find food';
   const island=atSea(p.x)&&!p.aboard&&seaAt(p.x,p.z);
   const meal=cold&&!practice&&warmMeal(w,p);
   const heat=p.swimming?'Get ashore':
-    meal?meal.cost?'Pack → Cook fish stew':'Pack → Fish stew':p.aboard?'Land and find fire':
+    meal?meal.cost?'Pack → Cook fish stew':'Pack → Fish stew':
+    cold&&!practice&&linings(w,p).length?'Pack → Line coat':p.aboard?'Land and find fire':
     INNS[siteAt(p)]?p.mounted?'Dismount at the inn':'Find the inn door':
     island&&distance(p,island.goal)<5?'Warming by the fire':island||hallAt(p.x)?'Find a fire':'Descend or find fire';
   const warn=[];
@@ -40,9 +45,19 @@ export function warningText({w,p,touch,fall,returnFare,room,practice}){
 }
 export const horseStatus=(p,meters=Math.ceil(distance(p,p.horse)))=>
   (p.horse.speed>0?'Horse approaching':'Horse called')+' · '+meters+' m';
+// This bonus belongs to one pattern, separate from elapsed Craft time.
+// Translate the legacy event at display time, including on an old household.
+const patternBonus=text=>text.replace(/\+1 practice with ([^.]+)\./,'$1 familiarity +1.');
+export const lessonNotice=text=>patternBonus(text).replace(/ Open Craft to make it\.$/,' Pack → Craft → Patterns.');
+
 export const mountHint=touch=>'Your horse is here · '+(touch?'Tap Mount':'Press G to mount');
 
 export function actionFeedback(action,result,p,touch){
+  const text=feedback(action,result,p,touch);
+  return [text,result.loadSplit&&'Tracking ended for your load.',result.restWithdrawn,result.practiceFull&&'Practice full. Let time pass to earn more.']
+    .filter(Boolean).join(' · ');
+}
+function feedback(action,result,p,touch){
   if(!result.ok){
     if(action.kind==='whistle'&&result.message==='Your horse is beside you. Mount when ready.')return mountHint(touch);
     if(action.kind==='mount'&&result.message==='Press H to call your horse.'){
@@ -50,14 +65,25 @@ export function actionFeedback(action,result,p,touch){
     }
     return result.message;
   }
+  if(action.kind==='road'&&action.action==='answer'&&result.message)return patternBonus(result.message);
+  if((action.kind==='order'||action.kind==='deal')&&Number.isFinite(result.margin)&&p.tradeSlip?.finished){
+    const {key,earned,fares}=p.tradeSlip;
+    const summary=fares?loadResult(result.margin):'Load total '+earned+(earned===1?' crown':' crowns');
+    return summary+' · '+p.bag[key]+' '+GOODS[key].name.toLowerCase()+' left';
+  }
   if(action.kind==='research'){
     const invention=TECH[action.id];
     return 'Learned '+invention.name+' · Spent '+formatGoods(invention.cost);
   }
-  if(action.kind==='study')return 'Learned '+SKILLS.find(s=>s.id===action.id).name+' · Spent 1 point';
+  if(action.kind==='study')return 'Learned '+talentIndex(p)[action.id].name+' · Spent 1 point';
   if(action.kind==='craft'){
     const made=p.gear.find(piece=>piece.type===action.id&&p.worn[itemSpec(piece)?.slot]===piece.id);
-    if(made)return 'Made and equipped · '+made.name;
+    if(made){
+      const spec=itemSpec(made);
+      const effect=spec.slot==='hand'?weaponDamage(spec,made.grade)+' damage':
+        spec.slot==='body'?bodyArmour(spec,made.grade)+' armour':spec.warmth+' warmth';
+      return 'Equipped · '+made.name+' · '+effect;
+    }
     const batch=RECIPES[action.id]?.yield;
     if(batch&&Object.keys(batch).length)return 'Made '+formatGoods(batch)+' · '+p.bag[Object.keys(batch)[0]]+' in pack';
   }
