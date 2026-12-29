@@ -404,7 +404,8 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
       await page.goto(`${origin}`);
       expect(await page.getByRole('link', { name: 'All games', exact: true }).isVisible()).toBe(false);
       await page.locator('#menu').click();
-      expect(await page.getByRole('link', { name: 'All games', exact: true }).isVisible()).toBe(true);
+      // isVisible() does not wait. It said no once on a hosted runner (2026-12-26); a menu that is gone still fails here.
+      await page.getByRole('link', { name: 'All games', exact: true }).waitFor({ timeout: 10_000 });
       await page.locator('#bp-close').click();
       await firstChoice(page);
       await page.getByRole('button', { name: 'Game menu', exact: true }).click();
@@ -474,7 +475,7 @@ describe('first-minute clarity', { timeout: 30_000 }, () => {
         }
       }
       await page.locator('#menu').click();
-      expect(await page.getByRole('dialog', { name: 'Game menu' }).isVisible()).toBe(true);
+      await page.getByRole('dialog', { name: 'Game menu' }).waitFor({ timeout: 10_000 });
       await page.locator('#bp-close').click();
       await page.evaluate(() => {
         (window as unknown as { __murmur: { fast: boolean } }).__murmur.fast = false;

@@ -9,6 +9,7 @@ export function checkLatestMainCI(commit, run) {
   // Main may have moved on while this commit's run finished. The commit still deploys when main contains it:
   // requiring it to be the newest commit left nothing deployed on a night of merges a few minutes apart.
   // Deploy runs one at a time in the order their CI runs finished, so an older commit never lands after a newer one.
-  const onMain = remote === commit || JSON.parse(run('gh', ['api', `repos/{owner}/{repo}/compare/${commit}...${remote}`])).status === 'ahead';
+  // Only the status: the whole answer holds the changed files, 1.2 MB on 2026-12-29, over the 1 MiB that execFileSync keeps.
+  const onMain = remote === commit || run('gh', ['api', '--jq', '.status', `repos/{owner}/{repo}/compare/${commit}...${remote}`]) === 'ahead';
   checkMainCI(commit, onMain ? commit : remote, [latest], pages.flatMap(p => p.jobs));
 }
