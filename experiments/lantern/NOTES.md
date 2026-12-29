@@ -3662,3 +3662,9 @@ A blind playtest finished the practice, then ended night 1 at 36, 36 and 51 s on
 - **The board question comes three times at most** without an answer (`lantern-asked`, a count from 0 to 3). Then the Leaderboard's own
   tick is the way in.
 - Versions: `pt1.9`, `words.js?v=38`, modes one up. Check: phone `lantern full hearts` (a WITH extra of `lantern`).
+
+## A rock's rim under the flame label (2026-12-29, from the phone check)
+
+- **A rock under "+n% flame" has its rim at once.** `clearHud` reads the HUD's boxes twice a second, and the label's box is only its
+  padding until the text is set. A rock under the label's right end had no rim for up to half a second. `fuelGain` now asks for a new
+  read in the same frame. Check: phone `lantern round twelve`, part 1b (without the fix: 28 of 74 frames bare in Chromium, 5 of 75 in WebKit).

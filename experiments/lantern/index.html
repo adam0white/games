@@ -3849,6 +3849,7 @@ function cue(el, cls, ms) { // restart a class-driven animation
 function fuelGain(text) {
   if (!text) return;
   const el = $('fuelGain'); el.textContent = text; cue(el, 'on', 1300);
+  hudRead = -1e9; // its box is wide only now: read the HUD's boxes this frame, so a rock under it has its rim at once (clearHud)
 }
 // The "−1 ♥" pill goes where it covers no HUD words (round five, 2026-12-01: in portrait it sat on "Dawn 40%"): beside the hearts,
 // else beside the flame bar, else under the HUD column. The text boxes are measured each time, so any language, heart count or width fits.
