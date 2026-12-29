@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { CHECKS, SKIPPED, allChecks, runChecks, shard, root } from './nightly-checks.mjs';
+import { CHECKS, SECONDS, SKIPPED, allChecks, runChecks, seconds, shard, root } from './nightly-checks.mjs';
 
 test('every check.mjs is run nightly or skipped with its tracker item', () => {
   const listed = CHECKS.map(([p]) => p), skipped = Object.keys(SKIPPED);
@@ -30,6 +30,14 @@ test('a browser check is told to run Chromium only, unless its line says it cann
 test('the shards cover every check once', () => {
   const both = [...shard(CHECKS, 1, 2), ...shard(CHECKS, 2, 2)].map(([p]) => p).sort();
   assert.deepEqual(both, CHECKS.map(([p]) => p).sort());
+});
+
+test('the nightly shards fit the job limit, and the measured times name real checks', () => {
+  const flow = readFileSync(join(root, '.github/workflows/game-checks.yml'), 'utf8');
+  const n = flow.match(/shard: \[(.*)\]/)[1].split(',').length, limit = Number(flow.match(/timeout-minutes: (\d+)/)[1]) * 60;
+  const work = lines => lines.reduce((sum, line) => sum + seconds(line), 0);
+  for (let k = 1; k <= n; k++) assert.ok(work(shard(CHECKS, k, n)) < limit * 0.8, `shard ${k}/${n} needs ${work(shard(CHECKS, k, n))} s of ${limit}: add a shard`);
+  for (const p of Object.keys(SECONDS)) assert.ok(CHECKS.some(([c]) => c === p), `${p} is timed but not run`);
 });
 
 test('known bad: a failing check and a hanging check fail the run, by name', async () => {

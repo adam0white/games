@@ -80,8 +80,48 @@ export function allChecks(dir = join(root, 'experiments'), out = []) {
   return out.sort();
 }
 
-// Shard k of n (1-based): every nth check, so the slow ones spread.
-export const shard = (list, k, n) => list.filter((_, i) => i % n === k - 1);
+// Seconds each check took on a hosted runner, the slower of the runs of 2026-12-25 and 2026-12-26. A check that is not
+// here counts as 60. These only balance the shards; the limits are on the CHECKS lines. Rough values are enough.
+export const SECONDS = {
+  'experiments/fox/check.mjs': 1475,
+  'experiments/duel/check.mjs': 872,
+  'experiments/borrowed/check.mjs': 855,
+  'experiments/substitute/path.check.mjs': 612,
+  'experiments/substitute/check.mjs': 553,
+  'experiments/small/ring/check.mjs': 543,
+  'experiments/vine/check.mjs': 488,
+  'experiments/substitute/v3.check.mjs': 467,
+  'experiments/nighttrain/page.check.mjs': 412,
+  'experiments/harvest/check.mjs': 407,
+  'experiments/ducklings/check.mjs': 404,
+  'experiments/grapevine/check.mjs': 388,
+  'experiments/small/wild-pour/check.mjs': 357,
+  'experiments/small/pitch/check.mjs': 340,
+  'experiments/small/night-podwire/check.mjs': 311,
+  'experiments/small/wild2-face-shift/check.mjs': 307,
+  'experiments/alibi/check.mjs': 282,
+  'experiments/defence/check.mjs': 252,
+  'experiments/threecrowns/check.mjs': 237,
+  'experiments/small/night-splitlight/check.mjs': 230,
+  'experiments/sling/check.mjs': 180,
+  'experiments/bucketline/check.mjs': 167,
+  'experiments/nighttrain/check.mjs': 154,
+  'experiments/shadow/check.mjs': 147,
+  'experiments/small/night-bells/check.mjs': 127,
+  'experiments/small/night-sand/check.mjs': 107,
+};
+export const seconds = ([path]) => SECONDS[path] ?? 60;
+
+// Shard k of n (1-based): the slowest check first, each to the shard with the least work so far. Every nth check was not
+// enough: removing one line on 2026-12-26 put the three slowest in one shard, which ran past the job's 90 minutes.
+export function shard(list, k, n) {
+  const shards = Array.from({ length: n }, () => ({ total: 0, lines: new Set() }));
+  for (const line of [...list].sort((a, b) => seconds(b) - seconds(a))) {
+    const least = shards.reduce((a, b) => (b.total < a.total ? b : a));
+    least.lines.add(line); least.total += seconds(line);
+  }
+  return list.filter(line => shards[k - 1].lines.has(line));
+}
 
 // Runs each check in turn, each in its own process group, killed after timeoutMs. Resolves to the failed lines.
 export async function runChecks(list, { timeoutMs = 600_000, cwd = root, log = console.log } = {}) {

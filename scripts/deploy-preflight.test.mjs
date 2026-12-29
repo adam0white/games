@@ -24,7 +24,7 @@ test('a green commit that main has moved past still deploys; one that main does 
   const sha = 'a'.repeat(40), head = 'b'.repeat(40);
   const preflight = status => checkLatestMainCI(sha, (command, args) => {
     if (command === 'git') return `${head}\trefs/heads/main`;
-    if (args.at(-1).includes('/compare/')) { assert.equal(args.at(-1), `repos/{owner}/{repo}/compare/${sha}...${head}`); return JSON.stringify({ status }); }
+    if (args.at(-1).includes('/compare/')) { assert.equal(args.at(-1), `repos/{owner}/{repo}/compare/${sha}...${head}`); assert.deepEqual(args.slice(0, -1), ['api', '--jq', '.status'], 'the whole answer can pass the 1 MiB that execFileSync keeps'); return status; }
     if (args.at(-1).includes('/jobs?')) return JSON.stringify([{ jobs: [{ name: 'ci', status: 'completed', conclusion: 'success' }] }]);
     return JSON.stringify({ workflow_runs: [{ id: 42, head_sha: sha, head_branch: 'main', event: 'push', status: 'completed', conclusion: 'success' }] });
   });
