@@ -50,13 +50,13 @@ The games are made by one person in spare time, with help from AI tools.</p>
 <ul>
   <li><b>New every day.</b> The <a href="/today/">Daily</a> page has new daily games each day. Everyone gets the same
   ones.</li>
-  <li><b>Your saves stay in this browser</b> on this device. Clearing the browser's data removes them, unless you chose an
-  optional <a href="/you/">account</a>, which keeps a copy for another device.</li>
-  <li><b>Copies for playing offline.</b> On pocketpicnic.party this browser keeps copies of the pages and games you open, so they open
-  again without a connection (for now in Chrome, Edge and browsers built on them; not yet in Safari, Firefox or on an iPhone or iPad, where it is still being tested). They
-  stay on this device and are not sent anywhere. Clearing this site's data in the browser's settings removes them, with
-  your saves. To keep it off in one browser, switch "Offline" off in
-  <a href="/#settings">Settings</a> on the main page; that deletes the copies at once.</li>
+  <li><b>Clearing this site’s data removes local saves.</b> Check your backups on the
+  <a href="/you/">Account page</a> first. In Exile, choose Households → Export for each solo household.</li>
+  <li><b>Playing offline.</b> Chrome, Edge and related browsers can keep game files on this device as you play
+  on pocketpicnic.party. We’re still testing Safari, Firefox, iPhone and iPad.
+  While online, visit <a href="/">Games</a>, then open each solo Exile household you plan to play offline.
+  Repeat after an update or if your browser removes game files. Parties and account copies need a connection.
+  Turning off “Offline” in <a href="/#settings">Settings</a> removes the game files and keeps your saves.</li>
   <li><b>Feedback and problems.</b> Report a problem or suggest a change on
   <a href="https://github.com/adam0white/games">GitHub</a>. To ask for a name or play records to be removed, use the
   private report form described under <a href="#privacy">Privacy</a>.</li>
@@ -70,7 +70,7 @@ The games are made by one person in spare time, with help from AI tools.</p>
 <h2 id="terms">Terms of play</h2>
 <ul>
   <li>The games are provided as is, with no warranty: no promise that they work on every device or keep working. Saves live in
-  your browser and can be lost if you clear its data; an optional account keeps a copy, with the same lack of warranty.</li>
+  your browser and can be lost if you clear its data. The same warranty terms apply to optional account copies.</li>
   <li>Names you type for a shared board or a dare link can be seen by other players. Do not use your real name, and keep
   names clean. Names that are rude or that impersonate someone may be removed without notice.</li>
   <li>Do not try to break the servers, cheat the shared boards, or send automated traffic.</li>
@@ -112,18 +112,20 @@ The games are made by one person in spare time, with help from AI tools.</p>
   time, the path, the status, the IP address and other request headers such as the user agent. Cloudflare keeps these
   logs for at most seven days.</li>
   <li>For the shared boards, friends' clubs, Lantern's shared river, "Request another language" and Haul's limit on seats per address, the server keeps a scrambled form of your IP address (a keyed hash), only to limit abuse, and deletes it within a day. For the boards, clubs, river and language requests the key is stored beside the scrambled forms until midnight UTC, so until then someone holding that stored data could check whether a given address made one. Accounts work the same way for the limit of three new accounts per address a day: the account server keeps a day-scoped scrambled form of your address (a keyed hash, with its key beside it) for one day, until just after midnight UTC.</li>
-  <li><b>Exile households.</b> An exported file contains your character, the valley and a record of movement and choices that recreates the game. It has no party access or account details. Keep it private.</li>
+  <li><b>Exile households.</b> An exported file contains your traveller’s name and appearance, the valley and a record of movement and choices that recreates the game. It has no party access or account details. Keep it private.</li>
   <li><b>Exile parties.</b> Anyone with an invitation can join a free seat. The party server keeps the valley,
   each traveller’s story, equipment, progress and a random key for each seat for 30 days after the last visit.
-  Other players can see your character, movement, visible equipment, trades and shared projects.
+  Other players can see the traveller name you choose, appearance, movement, visible equipment, trades and shared projects.
   The <code>exile_party</code> cookie lets this browser return to the six most recent parties for up to 30 days.
-  A party is separate from your site account.</li>
+  Without that cookie, neither an invitation nor your account can restore your seat.</li>
   <li id="accounts"><b>Accounts (optional).</b> On pocketpicnic.party you can make an account with a passkey on the
-  <a href="/you/">Account page</a>. You never need one to play. An account keeps each game's saves and settings from your
-  browser as the browser stores them (a game's save can hold a name you typed in that game), the copy each one replaced
-  (to undo one bad overwrite), the site's own settings, and when each was saved. The site's settings include which games
+  <a href="/you/">Account page</a>. You never need one to play. An account keeps supported game saves and settings,
+  the site’s settings and the time of each save. A save can include a name you typed in a game.
+  If space permits, the server also keeps the previous copy. The site's settings include which games
   you opened, your results list on the Pocket page, and your friends' club memberships (each club's code and your
-  member key). New Alder Valley households stay in this browser. Export them in Exile under Households. Your field album, private party access and original Unity campaign saves also stay here. Accounts can still back up earlier Alder Valley saves. For each passkey your account keeps the public key,
+  member key). Exile saves Alder Valley households automatically in this browser. Choose Households → Account copy to back up one household or update its copy. Saves marked “Early edition” can sync automatically. Your field album, private party access and original Unity campaign saves stay in this browser. A manual copy includes your character, the valley, movement and choices.
+  Removing it in Exile erases the account copy and any previous copy. The version number remains to prevent an older tab from restoring the save.
+  For each passkey your account keeps the public key,
   the passkey's id, its use counter, the ways the browser said it connects (such as "internal" or "usb"), and when it
   was added. The account itself is an id the server makes. No email,
   no password and no name. A
@@ -170,18 +172,20 @@ The games are made by one person in spare time, with help from AI tools.</p>
   Do Not Track veya Global Privacy Control açıksa ikisini de kapatırız.</li>
   <li>Fener’in ortak tablosuna veya bir meydan okuma bağlantısına yazdığın ad diğer oyunculara görünür. Gerçek adını
   kullanma. Haul’da takma adın ve puanın yalnızca ilgili kutuyu işaretlersen başkalarına gösterilir.</li>
-  <li><b>Exile haneleri.</b> Dışa aktardığın dosyada karakterin, vadi ve oyunu yeniden kurmak için gereken hareket ve seçim kayıtları yer alır. Grup erişimi ve hesap bilgileri dosyaya girmez. Dosyayı kendine sakla.</li>
+  <li><b>Exile haneleri.</b> Dışa aktardığın dosyada karakterinin adı ve görünüşü, vadi ve oyunu yeniden kurmak için gereken hareket ve seçim kayıtları yer alır. Grup erişimi ve hesap bilgileri dosyaya girmez. Dosyayı kendine sakla.</li>
   <li><b>Exile grupları.</b> Davet kodunu bilen herkes boş bir yere katılabilir. Grup sunucusu vadiyi, her
   yolcunun hikâyesini, eşyalarını ve ilerlemesini, ayrıca her yer için rastgele bir anahtarı son ziyaretten sonra
-  30 gün saklar. Diğer oyuncular karakterini, hareketlerini, görünen eşyalarını, takaslarını ve ortak projeleri
+  30 gün saklar. Diğer oyuncular karakterin için seçtiğin adı, karakterinin görünüşünü, hareketlerini, görünen eşyalarını, takaslarını ve ortak projeleri
   görebilir. <code>exile_party</code> çerezi, bu tarayıcıdan son altı gruba 30 güne kadar geri dönmeni sağlar.
-  Gruplar site hesabından ayrıdır.</li>
+  Bu çerez olmadan davet kodu veya site hesabın eski yerine dönmeni sağlamaz.</li>
   <!-- The accounts item (2026-12-09): this Turkish has not been read by a native speaker. -->
   <li><b>Hesap (isteğe bağlı).</b> pocketpicnic.party adresindeki <a href="/you/">Hesap sayfasında</a> geçiş anahtarıyla
-  bir hesap açabilirsin; oynamak için hiç gerekmez. Hesap, tarayıcındaki her oyunun kayıtlarını ve ayarlarını (bir oyunun
-  kaydı o oyunda yazdığın bir adı tutabilir), her birinin yerini aldığı önceki kopyayı (kötü bir üzerine yazmayı geri almak
-  için), sitenin ayarlarını ve her birinin ne zaman kaydedildiğini tutar. Sitenin ayarlarına hangi oyunları açtığın, küçük
-  oyunlar sayfasındaki sonuç listen ve arkadaş kulübü üyeliklerin (her kulübün kodu ve üye anahtarın) da dahildir. Yeni Alder Valley haneleri bu tarayıcıda kalır. Exile’da Households menüsünden dışa aktarabilirsin. Fotoğraf albümün, özel gruplara erişimin ve ilk Unity sürümünün kayıtları da burada kalır. Hesabın eski Alder Valley kayıtlarını yedekleyebilir. Her geçiş anahtarı için açık anahtarını, kimliğini,
+  bir hesap açabilirsin; oynamak için hiç gerekmez. Hesap, desteklenen oyun kayıtlarını ve ayarlarını,
+  site ayarlarını ve her kaydın zamanını tutar. Bir kayıt, oyunda yazdığın adı içerebilir.
+  Yeterli yer varsa sunucu önceki kopyayı da saklar. Sitenin ayarlarına hangi oyunları açtığın, küçük
+  oyunlar sayfasındaki sonuç listen ve arkadaş kulübü üyeliklerin (her kulübün kodu ve üye anahtarın) da dahildir. Exile, Alder Valley hanelerini bu tarayıcıya otomatik kaydeder. Bir haneyi hesabına yedeklemek veya yedeği güncellemek için Households → Account copy seçeneğini kullan. “Early edition” etiketli kayıtlar otomatik eşitlenebilir. Fotoğraf albümün, özel gruplara erişimin ve ilk Unity sürümünün kayıtları bu tarayıcıda kalır. Elle oluşturduğun kopya karakterini, vadiyi, hareketlerini ve seçimlerini içerir.
+  Kopyayı Exile’da kaldırırsan hesaptaki kopya ve varsa önceki kopya silinir. Eski bir sekmenin kaydı geri getirmesini önlemek için sürüm numarası saklanır.
+  Her geçiş anahtarı için açık anahtarını, kimliğini,
   kullanım sayacını, tarayıcının bildirdiği bağlantı yollarını (“internal” ya da “usb” gibi) ve ne zaman eklendiğini tutar. Hesabın kendisi sunucunun verdiği bir kimliktir. E-posta, şifre ve ad
   yoktur. Giriş yapan tarayıcı tek bir çerez
   alır, <code>__Host-acct</code>: 90 gün ya da çıkış yapana kadar geçerli rastgele bir giriş anahtarı (sunucu yalnızca
@@ -198,10 +202,10 @@ The games are made by one person in spare time, with help from AI tools.</p>
   <a href="https://github.com/adam0white/games/security/advisories/new">gizli bildirim formunu</a> aç (deponun Security
   sekmesi, “Report a vulnerability”); bunu yalnızca sen ve deponun bakımcıları görür. Yalnızca adı ya da oyunun gösterdiği oyuncu veya
   oyun numarasını yaz, başka kişisel bilgi yazma. Ad veya numarayı herkese açık bir konuya (issue) yazma.</li>
-  <li>pocketpicnic.party'de bu tarayıcı açtığın sayfaların ve oyunların kopyalarını saklar, böylece bağlantı olmadan da
-  açılırlar (şimdilik Chrome, Edge ve onlara dayanan tarayıcılarda; Safari'de, Firefox'ta, iPhone ve iPad'de henüz değil, orada hâlâ deneniyor). Kopyalar bu cihazda kalır ve hiçbir yere gönderilmez. Tarayıcı ayarlarında bu sitenin verilerini silmek
-  onları kaydedilmiş oyunlarınla birlikte siler. Bir tarayıcıda kapalı tutmak için ana
-  sayfadaki <a href="/#settings">Ayarlar</a>’da “Çevrimdışı” anahtarını kapat; kopyalar hemen silinir.</li>
+  <li>Chrome, Edge ve benzeri tarayıcılar, pocketpicnic.party’de oynadıkça oyun dosyalarını bu cihazda saklayabilir.
+  Safari, Firefox, iPhone ve iPad’de denemeler sürüyor. Exile’da tek kişilik haneni önce internete bağlıyken aç.
+  Grup oyunu ve hesap kopyaları için internet gerekir. <a href="/#settings">Ayarlar</a>’da “Çevrimdışı” seçeneğini
+  kapatırsan oyun dosyaları silinir, kayıtların kalır. Tarayıcıdan site verilerini silersen yerel kayıtların da silinir.</li>
   <li>Oyunlar 13 yaşından küçük çocuklara yönelik değildir.</li>
 </ul>
 </section>

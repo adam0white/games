@@ -35,7 +35,7 @@ function town(world,seat){
   const w=forSeat(world,seat.id),p=w.players[seat.id],old=globalThis.document;
   const host={dataset:{},querySelector:()=>null,querySelectorAll:()=>[]};
   globalThis.document={getElementById:()=>host};
-  try{renderPanel({w,p,panel:{page:'camp'}});}
+  try{renderPanel({w,p,panel:{page:'camp',detail:'house'}});}
   finally{if(old)globalThis.document=old;else delete globalThis.document;}
   return host.innerHTML.match(/<article [^>]*data-project="house"[^>]*>([\s\S]*?)<\/article>/)?.[1]||'';
 }

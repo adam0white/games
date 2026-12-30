@@ -24,16 +24,19 @@
 <link rel="stylesheet" href="./frontier/folio.css">
 <link rel="stylesheet" href="./frontier/hud.css">
 <link rel="stylesheet" href="./frontier/ride.css">
+<link rel="stylesheet" href="./frontier/survival-warning.css">
+<script defer src="./frontier/loading.js"></script>
 <script type="module" src="../kit/took.js"></script>
-<script type="module" src="./frontier/main.js"></script>
+<script type="module" id="client" src="./frontier/main.js"></script>
 </head>
 <body class="opening">
-<canvas id="scene" tabindex="0" aria-label="Alder Valley, third-person game. Move with WASD, drag to look and press E to interact. Press Escape for controls."></canvas>
+<canvas id="scene" tabindex="0" aria-label="Alder Valley, third-person game. Move with WASD, drag to look or tap Alt for mouse look in 3D, and press E to interact. Press Escape for controls."></canvas>
 <div id="shade"></div>
 <div id="loading">
   <img src="./frontier/mark.svg" alt="">
   <div class="kicker">Exile</div>
   <div id="loadText" role="status">Opening the Alder Valley…</div>
+  <button id="retryLoad" type="button" hidden>Reload Exile</button>
   <noscript>Enable JavaScript to play Exile.</noscript>
 </div>
 <main id="opening" hidden>

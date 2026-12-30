@@ -1,11 +1,11 @@
-import { loadResult } from './economy.js';
-import { provision } from './provisions.js';
+import { canSpare, loadResult } from './economy.js';
+import { provision, visibleGain } from './provisions.js';
 import { GOODS, RECIPES, bodyArmour, weaponDamage, talentIndex, LIVED_TECH as TECH, itemSpec, formatGoods } from './progress.js';
 import { distance, hallAt, INNS, siteAt } from './valley.js';
-import { warmMeal } from './life.js';
+import { quickUse, warmMeal } from './life.js';
 import { linings } from './story/coat-work.js';
 import { cartFare, crossing } from './mechanics.js';
-import { atSea, seaAt } from './tidewater.js';
+import { atSea, seaAt, ISLANDS } from './tidewater.js';
 
 // Use the recorded payment. Other recovery events describe a rescue.
 export function recoveryText(text){
@@ -29,8 +29,11 @@ export function warningText({w,p,touch,fall,returnFare,room,practice}){
   if(!cold&&!hungry)return returnFare?.until>w.tick?returnFare.text:'';
   if(crossing(p))return cold?'Cold · Landing soon':'Hungry · Landing soon';
   if(p.cart)return (cold?'Cold':'Hungry')+' · Get off to '+(cold?'warm up':'eat');
-  const food=touch?'Tap Eat':'1 to eat';
-  const eat=(p.bag.bread||p.bag.grain||p.bag.meal)?food:'Find food';
+  const portion=hungry&&!cold&&!practice&&quickUse(w,p,'food');
+  const food=(touch?'Tap Eat':'1 to eat')+(portion?.action?
+    ' · '+GOODS[portion.action.key].name+' +'+visibleGain(portion.gains[0]):'');
+  const eat=['bread','grain','meal'].some(k=>p.bag[k]&&canSpare(p,k,1))?food:
+    p.bag.bread||p.bag.grain||p.bag.meal?'Reserved food in Pack':p.bag.fish?'Cook trout in Craft':'Find food';
   const island=atSea(p.x)&&!p.aboard&&seaAt(p.x,p.z);
   const meal=cold&&!practice&&warmMeal(w,p);
   const heat=p.swimming?'Get ashore':
@@ -52,6 +55,15 @@ export const lessonNotice=text=>patternBonus(text).replace(/ Open Craft to make 
 
 export const mountHint=touch=>'Your horse is here · '+(touch?'Tap Mount':'Press G to mount');
 
+// A party snapshot can arrive while the hammer is still being made, or
+// even before the reply to Make. Keep that result with its own receipt.
+export function forgeNotice(events,id,after,work){
+  const e=events.find(q=>q.seq>after&&q.kind==='forgeLesson'&&q.actor===id);
+  if(!e)return;
+  if(!work?.smith)return e.text;
+  work.receipt=[work.receipt,e.text].filter(Boolean).join('\n');
+}
+
 export function actionFeedback(action,result,p,touch){
   const text=feedback(action,result,p,touch);
   return [text,result.loadSplit&&'Tracking ended for your load.',result.restWithdrawn,result.practiceFull&&'Practice full. Let time pass to earn more.']
@@ -65,7 +77,12 @@ function feedback(action,result,p,touch){
     }
     return result.message;
   }
+  if(action.kind==='course'&&p.aboard)return 'Your chart · '+ISLANDS[action.id].name;
   if(action.kind==='road'&&action.action==='answer'&&result.message)return patternBonus(result.message);
+  if(action.kind==='road'&&action.action==='learn')return touch?
+    'Tap Face and hold the stick forward to follow.':'Press R and hold W to follow.';
+  if(action.kind==='feed'&&p.training&&!result.practiceFull)
+    return 'Horse fed. With Care practice, medicine restores more health.';
   if((action.kind==='order'||action.kind==='deal')&&Number.isFinite(result.margin)&&p.tradeSlip?.finished){
     const {key,earned,fares}=p.tradeSlip;
     const summary=fares?loadResult(result.margin):'Load total '+earned+(earned===1?' crown':' crowns');
@@ -87,7 +104,7 @@ function feedback(action,result,p,touch){
     const batch=RECIPES[action.id]?.yield;
     if(batch&&Object.keys(batch).length)return 'Made '+formatGoods(batch)+' · '+p.bag[Object.keys(batch)[0]]+' in pack';
   }
-  if(action.kind==='use'){
+  if(action.kind==='use'&&action.amount===undefined){
     const item=provision(p,action.key);
     if(item)return GOODS[action.key].name+' used · '+item.gains.map(g=>g.name+' '+Math.ceil(p[g.key])).join(' · ');
   }

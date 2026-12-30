@@ -1,7 +1,7 @@
 // Every span is paid for with elapsed game time. A finished job permits
 // practice. HF can decline the practice without undoing the player's work.
-import { inspect, step, trimRun } from './engine.js';
-import { HOUR, source, unit } from './ensemble-cast.js';
+import { inspect, step, trimRun } from './runtime.js';
+import { HOUR, source } from './ensemble-cast.js';
 import { exercises, read, returnTraveller } from './traveller-cast.js';
 
 const quiet = id => id === 'sleep' || id === 'rest';
@@ -42,9 +42,9 @@ function provisions(h,send,food){
   }});
 }
 
-export function reflect(s,ticks,key,food,quality){
+export function reflect(s,ticks,key,food,quality,instruction){
   const {run,h}=s,person=h.id;
-  const until=h.at+ticks*unit,start=h.at+Number(h.n>0);
+  const until=h.at+ticks*s.clock.unit,start=h.at+Number(h.n>0);
   const inputs=[],duration=until-start-1;
   function send(kind,data){
     const id='life:'+h.n+':'+inputs.length;
@@ -79,7 +79,7 @@ export function reflect(s,ticks,key,food,quality){
       if(!active||activityId!==active.activityId)throw Error('Mismatched practice receipt.');
       p.disposition=stage==='interrupt'?'interrupted':'completed';
       const actual={exposures:[],observedProgress:[]};
-      if(!quiet(key))actual.practice={quality};
+      if(!quiet(key))actual.practice=instruction?{quality,instruction}:{quality};
       p.outcome={...active,end,status:p.disposition,evidenceId:'work:'+requestId,
         actual,fulfills:[],advances:[]};
       active=null;
@@ -88,18 +88,23 @@ export function reflect(s,ticks,key,food,quality){
       put:[],remove:[],hostState:null};
     return {id:'answer:'+q.id,source,at:end,kind:q.kind+'.resolved',payload:p};
   }
-  let batch={inputs,until};
+  let batch={inputs,until},credited=0;
   for(let i=0;i<24;i++){
     const result=read(step(run,batch));
+    // A receipt can arrive at an intermediate boundary. Keep only actual
+    // time on this person's work. A witness or transfer earns no minutes.
+    for(const row of result.learning??[]){
+      if(row.kind==='practice'&&row.person===person&&row.skill===key)credited+=row.practicedMsDelta;
+    }
     if(result.events.some(e=>e.person===person&&e.data.kind==='body-change'&&e.data.change.kind==='died'))died=true;
     if(result.boundary.type==='until'){
       if(active||result.at!==until)throw Error('Unfinished traveller activity.');
       h.at=until;
       if(died){
-        s.run=returnTraveller(run,h);
+        s.run=returnTraveller(run,h,s.clock);
         h.offered=false;
       }else if(h.at>=h.trimAt){trimRun(run);h.trimAt=h.at+6*HOUR;}
-      return;
+      return credited;
     }
     batch={until,inputs:result.boundary.requests.map(resolve)};
   }

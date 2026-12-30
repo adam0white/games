@@ -37,8 +37,8 @@ test('Alder ships intact gzip streams and the Web player for this campaign',()=>
 
 test('the compiled display and household resolve the published assets separately',async()=>{
   for(const [kind,from] of [['view','frontier'],['solo','hf']]){
-    const {code,imports,modules}=await exileBundle('.',kind);
-    const runtime=kind==='solo'?['engine','residents']:['residents'];
+    const {code,imports,modules,dynamicImports}=await exileBundle('.',kind);
+    const runtime=kind==='solo'?['engine-5.2','residents']:['residents'];
     for(const name of runtime){
       const bytes=readFileSync('experiments/exile/hf/'+name+'.js');
       const prefix=kind==='solo'?'./':'../hf/';
@@ -46,7 +46,16 @@ test('the compiled display and household resolve the published assets separately
       assert(imports.includes(id),'Stale HF cache key in '+kind+' for '+name);
       assert(code.includes(id));
     }
-    assert.equal(imports.some(p=>p.split('?')[0].endsWith('/engine.js')),kind==='solo');
+    assert(!imports.some(p=>p.split('?')[0].endsWith('/engine.js')));
+    const old=createHash('sha256').update(readFileSync('experiments/exile/hf/engine.js')).digest('hex').slice(0,16);
+    assert.equal(dynamicImports.includes('./engine.js?v='+old),kind==='solo');
+    if(kind==='view'){
+      for(const filename of ['engine.js','engine-5.2.js']){
+        const digest=createHash('sha256').update(readFileSync('experiments/exile/hf/'+filename)).digest('hex').slice(0,16);
+        assert.ok(code.includes('./hf/'+filename+'?v='+digest),'Title must check the exact asset in the offline cache');
+      }
+      assert.ok(code.includes('./hf/solo.js?v='),'A compatible worker needs its own cache key');
+    }
     assert.equal(imports.some(p=>p.endsWith('/three.module.js')),kind==='view');
     assert.equal(modules.some(p=>p.endsWith('/hf/kernel.js')),kind==='solo');
     for(const id of imports){

@@ -1,25 +1,25 @@
 # Alder Valley · Human Framework 5
 
-The [valley](../index.html) and the [party Worker](../../../workers/exile/README.md)
-use the same pinned npm release. The [solo worker](solo.js) and room authority
-load the [full HF runtime](engine.js). The display only needs the [experience
-module](residents.js). Both assets ship with the game. See the [actor host](KERNEL.md)
-and [resident census](ENSEMBLE.md).
-The people, market and road state live on the authority for the current game. Each
-resident keeps a private reading of each encounter. Travellers can inspect only
-their own relationships.
+The [solo worker](solo.js) and [party Worker](../../../workers/exile/README.md)
+start new valleys on [HF 5.2.0](engine-5.2.js). Every resident and occupied
+seat uses the edition stored on the world. Older households keep [HF 5.1.3](engine.js).
+The display uses the shared [experience module](residents.js). A fresh solo
+game downloads only the current engine. A replay or a local save can request
+the older engine. If it cannot load, both local copies remain intact.
 
-Run from the games root after publication. `--check` compares the generated
-bytes with the checked-in asset without touching it. Omit `--check` to rebuild.
+New Game+ can cross editions. Each ancestor replays on its original engine
+before a new generation inherits a custom. The [edition tests](../../../scripts/exile-hf-editions.test.mjs)
+also check a rejected archive swap and a partial practice window. Only the
+owner sees the last gain in Skills. The host adds HF’s direct practice
+credits for the last window with paid work. The book subtracts the two
+displayed totals so a change from 30 to 43 minutes shows a gain of 13.
+The private readings and receipts stay
+on the [host](KERNEL.md). See the [resident census](ENSEMBLE.md).
+
+Run this from the games root to compare the HF 5.2.0 and 5.1.3 world runtimes, their shared projection and the HF 5.3.0 price appraisal against their published packages byte for byte. The build uses separate temporary npm installations with lifecycle scripts disabled. Omit `--check` to rebuild only the current assets. To check one existing installation, set `EXILE_HF_BUILD` to its directory instead of using `--published`. Add `--earlier` for HF 5.1.3 or `--appraisal` for the HF 5.3.0 display module alone.
 
 ```sh
-(
-  set -eu
-  scratch=$(mktemp -d)
-  trap 'rm -rf "$scratch"' EXIT
-  npm install --prefix "$scratch" --no-audit --no-fund esbuild@0.28.2 @adam0white/human-framework@5.1.3
-  EXILE_HF_BUILD="$scratch" node experiments/exile/hf/build-residents.mjs --check
-)
+node experiments/exile/hf/build-residents.mjs --published --check
 ```
 
 The game supplies the available actions, stakes, observations, travel times,

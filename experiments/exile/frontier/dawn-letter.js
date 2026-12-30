@@ -7,14 +7,14 @@ import { person } from './story/people.js';
 import { weatherFor } from './survey.js';
 
 const salvage = {
-  grain: ['Seven sacks and a bit', 'Three sacks for the stall, four for you. That makes seven. Come by the cart and tell me what to do with the odd handful.'],
+  grain: ['Seven sacks and a bit', 'Three sacks for the stall, four for you. I found a handful in my cap. Come by the fire and tell me where to sow it.'],
   cart: ['The spare seat', 'You mended my wheel. You ride home free. Come sit beside me and help me settle who gets that seat when you’re away.'],
   case: ['The seal', 'You took your father’s papers. If you’ve a minute for something he never put in writing, ask me about the gull.'],
 };
 const mill = {
   seed: ['A straight answer', 'I tied the seed with red thread, straight as you please. Come up to the mill and look at something I can’t get straight.'],
   pot: ['An honest opinion', 'You had an idea for stretching the flour with fish. Come look at a loaf for me. I’d like a second opinion.'],
-  loan: ['A small favour', 'You took a little sack on loan. Come back to the mill when you can. I’d like to borrow your eyes for a minute.'],
+  loan: ['A small favour', 'That sack of barley is yours to keep. Can you come by the mill? I need an honest opinion about a loaf.'],
 };
 
 // The two replies to a first visit lead to the same conversation tomorrow.

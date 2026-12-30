@@ -5,7 +5,7 @@ import { fnv1a } from '../../kit/seed.js';
 import { appearance, FULL_REVISION, restore } from './simulation.js';
 import { customId } from './story/customs.js';
 import { intent, DAY_LENGTH, DIFFICULTIES } from './mechanics.js';
-import { MAX_FILE } from './checkpoint.js';
+import { LEARNING_HF, MAX_FILE } from './checkpoint.js';
 
 const format='alder-journey/1';
 export const MAX_JOURNEY=16*1024*1024;
@@ -20,14 +20,19 @@ export function journey(look){
   return {look:appearance(look),moves:[]};
 }
 
+// JSON.stringify writes -0 as 0. Match that when recording live walks
+// in every edition. A signed zero can reverse atan2 at π.
+const step=v=>Math.round(v*100000)||0;
 export function controls(raw){
   const {x,z,yaw,sprint,block,aim}=intent(raw);
-  return [Math.round(x*100000),Math.round(z*100000),Math.round(yaw*100000),+sprint|(+block<<1)|(+aim<<2)];
+  return [step(x),step(z),step(yaw),+sprint|(+block<<1)|(+aim<<2)];
 }
 
-export function input([,x,z,yaw,flags]){
-  return {p1:{x:x/100000,z:z/100000,yaw:yaw/100000,sprint:!!(flags&1),block:!!(flags&2),aim:!!(flags&4)}};
+function unpack(x,z,yaw,flags){
+  return {x:x/100000,z:z/100000,yaw:yaw/100000,sprint:!!(flags&1),block:!!(flags&2),aim:!!(flags&4)};
 }
+export const recordedIntent=raw=>unpack(...controls(raw));
+export const input=([,x,z,yaw,flags])=>({p1:unpack(x,z,yaw,flags)});
 
 // Store the simulation's movement vector once per change of direction.
 // Do not keep keystrokes, screen positions, real time or account data.
@@ -51,26 +56,31 @@ export function passages(w,record,over=invalid){
   for(let i=0;i<record.moves.length;i++){
     const row=record.moves[i];
     if(row[0]!==-1){walk+=row[0];continue;}
-    const [,seed,difficulty,tick,look,lived,custom]=row;
-    if(row.length!==7||i===from||!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||
+    const [,seed,difficulty,tick,look,lived,custom,hf]=row;
+    // New Game+ may cross the upgrade once. Each ancestor must earn the
+    // custom with its own clock. Existing seven-field boundaries stay exact.
+    if((row.length!==7&&!(row.length===8&&hf===LEARNING_HF&&lived===1))||
+        (parts.at(-1)?.hf&&!hf)||i===from||!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||
         typeof difficulty!=='string'||!Object.hasOwn(DIFFICULTIES,difficulty)||
         !Number.isSafeInteger(tick)||tick<walk||!agrees(appearance(look),look)||
         (lived!==0&&lived!==1)||(!lived&&parts.length)||!customId(custom))invalid();
-    parts.push({from,end:i,seed,difficulty,tick,look,lived,custom});
+    parts.push({from,end:i,seed,difficulty,tick,look,lived,custom,hf});
     total+=tick;walk=0;from=i+1;
   }
-  if(walk>w.tick||parts.at(-1)?.custom!==w.custom||parts.length&&!w.lived)invalid();
+  if(walk>w.tick||parts.at(-1)?.custom!==w.custom||parts.length&&!w.lived||parts.at(-1)?.hf&&!w.hf)invalid();
   if(total>DAY_LENGTH*2000)over();
-  parts.push({from,end:record.moves.length,seed:w.seed,difficulty:w.difficulty,tick:w.tick,look:record.look,lived:w.lived});
+  parts.push({from,end:record.moves.length,seed:w.seed,difficulty:w.difficulty,tick:w.tick,look:record.look,lived:w.lived,hf:w.hf});
   return {parts,total};
 }
 
 export function exported(w,record){
-  if(w.version!==FULL_REVISION)invalid();
+  if(w.version!==FULL_REVISION||w.hf&&!w.lived)invalid();
   if(record.past?.length)invalid();
   checkLength(w,record.moves.length);
   if(w.custom)passages(w,record,tooLong);
-  const body=JSON.stringify(w),steps=JSON.stringify(record);
+  // No new rows yet. The original file already has this same cutoff.
+  const {legacyRows,...history}=record;
+  const body=JSON.stringify(w),steps=JSON.stringify(legacyRows===record.moves.length?history:record);
   const raw=JSON.stringify({format,body,steps,sum:stamp(body,steps)});
   if(new TextEncoder().encode(raw).length>MAX_JOURNEY)tooLong();
   return raw;
@@ -107,7 +117,7 @@ export function readJourney(raw,{recover=false}={}){
     w=restore(JSON.stringify(source));
   }
   const record=JSON.parse(steps);
-  if(w.version!==FULL_REVISION||Object.keys(w.players).length!==1||!w.players.p1?.online||
+  if(w.version!==FULL_REVISION||w.hf&&!w.lived||Object.keys(w.players).length!==1||!w.players.p1?.online||
     !record?.look||!Array.isArray(record.moves)||!within(w,record.moves.length))invalid();
   for(const row of record.moves){
     if(!Array.isArray(row))invalid();
@@ -121,8 +131,14 @@ export function readJourney(raw,{recover=false}={}){
         Math.abs(row[2])>100000||Math.abs(row[3])>628319||row[4]<0||row[4]>7)invalid();
     }
   }
-  passages(w,record);
-  return {w,record:{look:appearance(record.look),moves:record.moves},
+  const {parts}=passages(w,record);
+  const history={look:appearance(record.look),moves:record.moves};
+  const {legacyRows}=record;
+  if(legacyRows!==undefined){
+    if(!Number.isSafeInteger(legacyRows)||!parts.some(p=>!p.hf&&p.from<=legacyRows&&legacyRows<=p.end))invalid();
+    history.legacyRows=legacyRows;
+  }
+  return {w,record:history,
     ...(checksum||notices||wording?{damage:{checksum,notices,wording}}:{})};
 }
 

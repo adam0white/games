@@ -10,7 +10,7 @@ Adding a player does not duplicate a resident or a purse.
 | [Quays and guests](ensemble.js) | 7 | One HF run, current tasks, meal and recovery decisions |
 | [Road watch](ensemble-watch.js) | 6 where present | A separate run for the local opponents |
 | [Current raid](ensemble-watch.js) | Varies | A separate run for the active wave |
-| [Travellers](travellers.js) in a new 2.2 valley | 1–6 | One private HF run per seat, including unpaid time, practice and recovery |
+| [Travellers](travellers.js) from 2.2 onward | 1–6 | One private HF run per seat, including unpaid time, practice and recovery |
 
 Each group uses the full HF engine at ordinary resolution. The groups can
 see the effects of one another's work through Exile. They have no automatic
@@ -18,6 +18,54 @@ access to one another's memories or private plans. Offstage relatives
 and animals have no independent HF run. The player chooses their own actions.
 Exile still supplies dialogue, missions, family history, routes, combat and
 prices. An offer lists only opportunities the host has authored.
+
+## Price memory
+
+Exile 2.3 uses the read-only `appraiseExchange` projection from
+`@adam0white/human-framework/experience` 5.3.0 in the browser. The [builder](build-residents.mjs)
+bundles it separately. Run `node experiments/exile/hf/build-residents.mjs --published --check`
+from the games root to check that file and both simulation editions.
+Changing this impression cannot change a host’s engine identity, sell
+an item or enter a command into a replay.
+
+The [notebook](../frontier/notebook.js) stores a dated board per good and
+place. [Field notes](../frontier/field-notes.js) keep at most 12 recent
+acquisitions per good for this traveller. Purchases come from increases
+in settled units and crowns. Harvest time comes from completed work in
+the traveller’s own event stream. Another player’s pick, a rejected offer
+and a gift returning from escrow do not count as purchases. An inherited
+household average alone cannot supply a personal receipt.
+
+Both histories stay on this device. The [tests](../../../scripts/exile-appraisal.test.mjs)
+check how a changed stall, a cancelled purchase, an unfinished harvest,
+a promised load and a new generation affect the same person’s estimate.
+For the player’s side see [A day of trade](../TRADE.md#a-day-of-trade).
+
+## A lesson at Cinder Mine
+
+The [host](host.js) starts new 2.3 valleys on HF 5.2.0. Earlier worlds
+stay on HF 5.1.3. A missing edition means the earlier engine. A 2.2
+traveller already has a private clock. Continuing that journey keeps its
+original rules. [New Game+](../../../scripts/exile-hf-editions.test.mjs)
+replays the original before creating the next household.
+
+Learn the Charcoal kiln and Bloomery. Take two timber, three iron and
+one charcoal to the mine. While Tam is smelting, **Pack → Craft** can
+offer **Make & equip with Tam** beside the ordinary sledgehammer.
+The [smith](forge.js) weighs the request, including strain, time left on
+the shift and previous pressure from this traveller. The traveller needs
+room to improve. Only one traveller can learn at a time. When the bench
+is free another can ask, even on the same shift. Each traveller can earn
+the lesson once.
+
+The traveller pays for the hammer up front. The host checks the same
+teacher and shift throughout the 36 ticks. If either leaves early, the
+traveller keeps the hammer. Remaining ticks can earn ordinary practice
+when the traveller is active. Only finishing together can earn guided
+practice. It improves Craft for later gear. It cannot change the hammer
+already in your hand.
+The [paired runs](../../../scripts/exile-forge.test.mjs) include a restart
+mid-lesson, an interrupted lesson and different outcomes on later gear.
 
 ## Traveller practice
 
@@ -44,9 +92,10 @@ In [Rowan’s first morning](../README.md#what-changes-with-practice),
 the saddle increased riding speed by 3%. The two records give Rowan 74 of the
 90 in-game minutes for Horse whisperer.
 
-The [work budget](travellers.js) is 125 ticks per half-hour in the
-valley. The six initial windows end after 125, 114, 103, 92, 81 and 70
-active ticks. They spread the work again after a shared night. A timed
+The [work budget](travellers.js) is half a game hour. On a five-minute day
+it lasts 125 ticks. The six initial windows end after 125, 114, 103, 92,
+81 and 70 active ticks. New 2.3 parties double these tick counts.
+The windows spread the work again after a shared night. A timed
 job can close the preceding window early. The host credits it only when
 the goods arrive or the part fits. An instant action such as a purchase
 can use only later ticks. Up to one hour of instant work per discipline
@@ -63,7 +112,11 @@ tow takes one traveller back and leaves the others in control. A rest
 request waits for every online traveller to agree.
 
 [Five batches of flatbread](../../../workers/exile/check-learner.mjs)
-in one visit to the bench earn 43 minutes of Craft once time resumes.
+in one visit to the bench earn 43 minutes of Craft on a five-minute day
+and 22 minutes on a ten-minute day. From 2.3 onward
+each batch takes 36 ticks. The cook spends that time on Craft. Queued
+Trade practice waits for a free tick. The [stew comparison](../../../scripts/exile-craft-clock.test.mjs)
+accounts for all 60 minutes in the first hour.
 The first 2.2 test build lost the last 13 minutes if you baked all five
 with the menu open. The book lists pending disciplines separately from
 minutes HF has credited.
@@ -106,13 +159,29 @@ story, family ties, pack and public actions. A resident who dies stays
 dead. Some quests can [continue from the records](../../../scripts/exile-absence.test.mjs).
 
 A [handover](../../../scripts/exile-travellers.test.mjs) starts another adult.
-The household keeps XP, talents, goods and buildings. Personal practice
-starts over. The new adult’s traits, values and fitness depend on the
+The household keeps XP, talents, goods, buildings and recipe familiarity.
+The new adult starts without personal practice and can ask Tam for a
+lesson. The new adult’s traits, values and fitness depend on the
 valley, seat, generation and chosen successor. Two adults who share a
 name can still have different lives. The 22 years in the
 household book are a story interval. Signing does not run 22 years of HF,
 age the shared cast or change a companion’s clock. The short teaching
 scenes and households saved before 2.2 use the earlier player rules.
+
+The [two-seat handover](../../../scripts/exile-travellers.test.mjs) tests
+what happens to a favour. In a new Road party on seed 271828, neither
+traveller can get spare timber. After one gives Mara barley she offers that
+household two timber. The test stages stock and position to settle the
+charters. At tick 501, the signing seat sees Clove at the cart and starts
+with no Trail practice. The other seat still sees Mara. The carter's HF
+history has stayed with the post, including the first household's standing.
+After saving and reopening, Clove gives the successor two timber.
+
+There are two updates to follow. The [stall](../frontier/economy.js)
+can answer immediately from its HF experience projection. The
+[host](kernel.js) queues the encounter for the shared run. It can combine
+repeated encounters within a window. A change to the first offer alone
+does not establish what the full run has processed.
 
 [Work windows](../../../scripts/exile-work-windows.test.mjs),
 [bulk sales](../../../scripts/exile-trade-units.test.mjs),
@@ -151,7 +220,8 @@ Residents get their own local observations. A traveller learns prices by reading
    menu or an unsuccessful delivery cannot. The host settles that
    interruption at the next admitted actor input.
 
-A day is 6,000 game ticks at 20 Hz. The main run can deliberate privately
+A day takes 6,000 ticks in solo households and earlier parties, or 12,000
+in new 2.3 parties. Both run at 20 Hz. The main run can deliberate privately
 up to the next request, a workshop boundary or a half-hour observation.
 It never grants public stock or starts a trip before the relevant tick.
 People at the quays and on watch have short staggered opening observations.
@@ -183,7 +253,7 @@ solvent over a whole year.
 
 ### When a workshop loses its quote
 
-In new 2.2 households and parties a workshop can try again after a price
+From 2.2 onward a workshop can try again after a price
 change. It remembers its destination, the quantity and the expected
 proceeds. It asks the stall where it stands for the current price of the
 same lot. It needs enough money for that lot and any meal it counted on.

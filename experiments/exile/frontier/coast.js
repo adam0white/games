@@ -9,10 +9,15 @@ import { GOODS, gain, skill } from './progress.js';
 import { recordPurchase } from './purchases.js';
 import { event, pass, fail } from './mechanics.js';
 import { distance } from './valley.js';
+import { canSpare } from './economy.js';
+import { learningRules } from './rules.js';
 
 const ports=Object.keys(ISLANDS);
 const crops={roads:'rope',light:'coal',green:'bread',salt:'meal',arch:'salve'};
 const cargo=Object.values(crops);
+export const importTarget=4;
+export const quayGoods=Object.freeze(cargo);
+const surcharge=n=>Math.max(1,4-Math.floor(n/2));
 export const portId=id=>typeof id==='string'&&Object.hasOwn(ISLANDS,id);
 export function newPorts(){
   return Object.fromEntries(ports.map(id=>[id,{
@@ -44,9 +49,18 @@ export function portLedger(w,p,id,authority=false){
   const cargo=p.cargo,open=!p.manifests.includes(id)&&stock[run.key]>=run.count&&w.ports[run.to].coin>=run.fee;
   const {fare,stock:bread}=seaLife(w,p);
   const items=Object.entries(stock).map(([key,n])=>{
-    const local=key===crops[id],charged=local?0:Math.max(1,4-Math.floor(n/2));
+    const local=key===crops[id],charged=local?0:surcharge(n);
     const price=Math.max(1,GOODS[key].price+(local?-1:charged-fare)-(skill(p,'bargain')?1:0));
-    return {key,n,price,local};
+    const item={key,n,price,local};
+    if(learningRules(w)&&!local&&n<importTarget){
+      // Keep one crown between the bid and the next buyer's best price,
+      // including both the charter and Bargain discounts. Shipping fees
+      // have already left this till when the crate was booked.
+      item.bid=GOODS[key].price+surcharge(n+1)-3;
+      item.funded=w.ports[id].coin>=item.bid;
+      item.spare=canSpare(p,key,1);
+    }
+    return item;
   });
   const receiving=cargo?.to===id;
   const bonus=skill(p,'caravan')&&(!receiving||w.ports[id].coin>0)?1:0;
@@ -57,10 +71,23 @@ export function portLedger(w,p,id,authority=false){
 export function settlePort(w,p,id,a){
   const {run,open,cargo,items,extra,bonus,payout}=portLedger(w,p,id,true);
   const here=w.ports[id];
+  if(a.method==='sell'){
+    const item=items.find(i=>i.key===a.key);
+    if(!item?.bid||a.day!==w.day||a.stock!==item.n||a.price!==item.bid)
+      return fail('Check the current offer at this pier.');
+    if(!item.funded)return fail('The quay cannot pay for that now.');
+    if(!item.spare)return fail('Bring one spare '+GOODS[item.key].name.toLowerCase()+'.');
+    if(!Number.isSafeInteger(p.bag.coin+item.bid))return fail('This trade is too large.');
+    here.stock[item.key]++;here.coin-=item.bid;
+    p.bag[item.key]--;p.bag.coin+=item.bid;p.stats.trade++;
+    event(w,'coin',p,'',p.id);
+    return pass('Sold 1 '+GOODS[item.key].name.toLowerCase()+' · +'+item.bid+' crowns');
+  }
   if(a.method==='buy'){
     const item=items.find(i=>i.key===a.key);
-    if(!item||!item.n)return fail('Sold out. More cargo arrives tomorrow.');
-    if(a.price!==item.price)return fail('The price has changed. Check the stall again.');
+    if(!item||!item.n)return fail('Sold out.');
+    if(a.price!==item.price||a.day!==undefined&&a.day!==w.day||a.stock!==undefined&&a.stock!==item.n)
+      return fail('The offer has changed. Check the stall again.');
     if(p.bag.coin<item.price)return fail('You need '+item.price+' crowns.');
     if(!recordPurchase(p,item.key,1,item.price))return fail('This trade is too large.');
     here.stock[item.key]--;here.coin+=item.price;p.bag.coin-=item.price;p.bag[item.key]++;p.stats.trade++;

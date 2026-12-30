@@ -36,7 +36,7 @@ departures and five movement ticks directly. A fresh process reopened the
 saved room for each stage. The simulated 29-day wait belongs to the Node
 test above.
 
-In both histories the paused state matched between runtimes at tick 768,000.
+In all six histories the paused state matched between runtimes at tick 768,000.
 Each runtime recovered its own state exactly after the walk and another restart.
 **The cross-runtime snapshot comparison failed at tick 768,005.**
 We compared every field. Only the fourth traveller’s heading differed.
@@ -51,19 +51,56 @@ let yaw = -0.76;
 const target = Math.atan2(0, 1);
 for (let i = 0; i < 5; i++) {
   const difference = target - yaw;
-  yaw += Math.atan2(Math.sin(difference), Math.cos(difference)) * 0.48;
+  const sin = Math.sin(difference), cos = Math.cos(difference);
+  const angle = Math.atan2(sin, cos);
+  yaw += angle * 0.48;
+  console.log(i + 1, sin, cos, angle, yaw);
 }
 ```
 
-| Runtime | Second angular difference (rad) | Final heading (rad) |
-| --- | ---: | ---: |
-| Node 26.12.0 | 0.39520000000000005 | −0.028895506432 |
-| Local workerd | 0.3952 | −0.028895506431999996 |
+| Runtime | Turn 2 angle (rad) | Turn 4 angle (rad) | Final heading (rad) |
+| --- | ---: | ---: | ---: |
+| Node 26.12.0 | 0.39520000000000005 | 0.10686208 | −0.028895506432 |
+| Local workerd | 0.3952 | 0.10686208000000001 | −0.028895506431999996 |
 
-On the second turn, `atan2` received identical sine and cosine inputs. Its
-outputs differed by one representable value. The reduced case predicted
+On turns 2 and 4, `atan2` received identical sine and cosine inputs in the
+two runtimes. The angle differed by one representable value each time.
+After turn 3, both headings were exactly −0.10686208 radians. The second
+difference accounts for the final gap. The reduced case predicted
 each runtime’s final heading exactly. Substituting just that number in a
-diagnostic copy reproduced the other digest in both histories. We kept
-the original failure and made no change to the game or either save.
+diagnostic copy reproduced the other digest in all six histories. Changing
+any of four control values still failed comparison. We kept the original
+failures. No saved world was edited.
 For a party, the room is authoritative. This test establishes no general
 bound on how far two independent simulations could diverge.
+
+## When it matters to a player
+
+We found a separate case where a player can face the wrong way. From
+camp, walk north for 55 ticks with the camera one millionth of a radian
+east of north. Reverse for a tick. The westward component rounds to
+negative zero. JSON turns that into positive zero. The two signs make
+`atan2` choose opposite sides of a half-turn. At 48% per tick the headings
+end up 172.8° apart. A shield can miss, and replay can reject a valid export.
+
+From 2.3, the camera preview and newly recorded solo controls use the
+same zero as the exported file. Earlier saves keep their turn calculation.
+Fresh 5.2 households and rooms take the shortest signed difference
+directly. Within 10⁻¹² radians of a half-turn they turn toward positive π.
+The [transfer check](../../../scripts/exile-account.test.mjs) compares a
+fresh export, its replay and the complete HF state for each edition.
+The [shield check](../../../scripts/exile-guard.test.mjs) compares the host
+with the same seat after JSON transport.
+
+Three synthetic files written by 2.2 reproduced the failure. They came
+from one household under the earlier rules, one under the 2.2 rules and
+one with two reversals. The importer now tries one more replay if an
+otherwise intact file fails after an ambiguous legacy reversal. It uses
+negative zero on the last such row before the mismatch and recomputes
+the whole journey. No field repairs are permitted on that pass. All
+three recovered exports matched byte for byte. The check also rejected
+an extra crown and left the previous slot intact.
+
+An affected import may take twice as long. A different reversal, several
+lost signs, or another discrepancy can still prevent recovery. The
+importer never searches combinations.

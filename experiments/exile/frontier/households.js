@@ -3,7 +3,8 @@
 export const RESIDENTS='exile:alder:residents';
 const table='households';
 const rows='copies';
-const stale=()=>Error('Another tab saved this household. Return to the title to load its latest day.');
+export const SAVED_ELSEWHERE='Another tab saved this household. Return to the title to load its latest day.';
+const stale=()=>Error(SAVED_ELSEWHERE);
 export const NO_STORAGE='Storage unavailable. Export your household before leaving.';
 
 // Before the first save after an update, all tabs must agree on the

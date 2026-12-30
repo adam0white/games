@@ -8,8 +8,8 @@ import { batches, makeHere } from '../experiments/exile/frontier/make-here.js';
 import { marketPage } from '../experiments/exile/frontier/stall.js';
 import { renderPanel } from '../experiments/exile/frontier/panels.js';
 
-function hill(t){
-  const w=createWorld({seed:3170027960,difficulty:'road'}),p=addPlayer(w,'p1');
+function hill(t,difficulty='road'){
+  const w=createWorld({seed:3170027960,difficulty}),p=addPlayer(w,'p1');
   const {x,z}=residentSpot(w,'oda');
   Object.assign(p,{x,z});
   const saved=globalThis.document;
@@ -32,6 +32,24 @@ function offers(html){
   return [...html.matchAll(/<button [^>]*data-do="makeHere"[^>]*>([\s\S]*?)<\/button>/g)].map(m=>
     m[1].replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim());
 }
+
+test('A winter delivery shows the recipe before a batch is possible or a promise is made',t=>{
+  const {p,talk,act,job}=hill(t,'winter');
+  const link=/data-do="recipeLink" data-value="salve"[^>]*>[^]*?View recipe<br>2 yarrow → 1 medicine/;
+  assert.equal(p.bag.herb,1);
+  assert.match(talk(),link);
+  assert.equal(p.pact,null);
+  job('read');assert.match(talk(),link);
+  assert.equal(p.pact.held,0);
+  job('sign');assert.match(talk(),link);
+  assert.deepEqual(offers(talk()),[]);
+  p.bag.herb++;
+  assert.doesNotMatch(talk(),link);
+  assert.equal(offers(talk()).length,1);
+  act({kind:'craft',id:'salve'});
+  assert.doesNotMatch(talk(),link);
+  assert.match(talk(),/Ready to deliver/);
+});
 
 test('One batch is a separate choice before, during and after negotiation',t=>{
   const {w,p,talk,act,job}=hill(t);

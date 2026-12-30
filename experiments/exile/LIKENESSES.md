@@ -47,13 +47,33 @@ reference crops pixel for pixel.
 
 ## Listening and speaking
 
+In 2.3 the lids cover the iris during a blink. Speakers make short glances
+between gestures and return to the listener. The [speech track](frontier/art/articulation.js)
+lets the jaw settle in a pause. A question can land on a different beat
+from a statement. The public game uses timing derived from text. The private
+recordings are absent from the game.
+
+For a recorded performance, mark the last word of each question in
+`track.questions` with a time in seconds from the start of the clip.
+Use increasing times strictly between zero and `duration`. The gaze
+uses the same clock as the phonemes. A missing or invalid list leaves
+the lip movements intact. Reduced motion suppresses the look.
+
+The ride tutorial brings the speaker closer on tall phones at Medium.
+Ordinary conversations keep more space for hands and tools. In the
+390 × 844 comparison, moving the camera in further put Mara’s rope
+hand behind the choice card. Ivo and Varric have separate locks above
+the lip so that the beard no longer moves like one solid piece.
+
 [Delivery](frontier/art/articulation.js) leaves short replies to the face. A free hand starts moving 460 ms before a selected accent and settles within 680 ms afterwards. A new line lets an unfinished gesture return over 440 ms. [Mara](frontier/art/chores.js) follows the moving strap with her free hand. The [speech tests](../../scripts/exile-speech.test.mjs) check her fingertips, grip, interruptions and reduced motion.
 
 On 28 December, Mara's opening at seed 321 lasted 16 seconds. In Chromium at 1200 × 740 with Medium and River light, her projected palm travelled up to 137 CSS pixels while speaking and 12 while listening. The old Unity listening pose travelled 144. At 390 × 844 the new movement was 93 and 7 pixels. Both renderers agreed within one pixel. These phone dimensions ran on the Mac.
 
 For mouth visibility, sample a 10 × 12 CSS pixel area around the centre of the lips during the first 5.6 seconds. Using the [actor check](../../workers/exile/check-unity-actors.mjs) thresholds for jaw angle and luma, Unity averaged 7.3 dark pixels open and 1.6 closed on desktop, 5.2 and 0.1 at phone size. Three.js averaged 30.2 and 5.1 on desktop, 18.7 and 2.4 at phone size. Compare each renderer with its own closed pose. Lighting affects the count.
 
-The [Medium camera](frontier/view.js) follows the posed stance. A resident can stand up to speak while the last reported task still says rest. The [portrait check](../../workers/exile/check-portraits.mjs) switches that assignment from rest to haul. The standing speaker's eye line previously moved 107 pixels. It held steady in Chromium and WebKit after the correction.
+The [portrait camera](frontier/view.js) follows the eye socket as a seated speaker leans forward to stand. An unquoted receipt keeps the resident listening in place. With reduced motion the pose can change in one frame. The [portrait check](../../workers/exile/check-portraits.mjs) switches Mara between rest and haul and checks that the camera keeps up.
+
+When the two shots show opposite sides of the same person, [interpolate](frontier/frame-change.js) their projected position and log depth. A straight line between camera positions can run through the face. The [camera test](../../scripts/exile-camera.test.mjs) interrupts the turn and drags the view on return. The [traveller check](../../workers/exile/check-traveller.mjs) measures both turns between the title and the fitting, then checks the camera stays fixed during edits.
 
 ## Clothing and movement
 

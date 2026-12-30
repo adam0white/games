@@ -1,7 +1,8 @@
 // The host supplies two local appointments in the first fictional spring.
 // HF chooses whether to keep them. Neither repeats on the 16-day crop year.
-import { DEFAULT_NORMS } from './engine.js';
-import { protectTime, hourTicks } from '../frontier/workdays.js';
+// Both supported editions publish the identical Eid appointment.
+import { DEFAULT_NORMS } from './engine-5.2.js';
+import { protectTime, workday } from '../frontier/workdays.js';
 
 const hour = 3_600_000, day = 24 * hour;
 const spring = 3; // calendar day index 3 is the fourth day of play
@@ -48,6 +49,7 @@ export function personalPlan(person) {
 export function bookPlan(w, h, c) {
   const plan = plans[c.id];
   if (!plan || w.day !== spring) return;
+  const { hourTicks } = workday(w);
   const from = spring * w.dayLength + (plan.from - 8) * hourTicks;
   h.posts[c.id].booked = protectTime(w, c.id, { from, until: from + hourTicks });
 }
@@ -61,6 +63,6 @@ export function planned(r, id, at) {
 export function recollection(w, story, id, r) {
   const q = plans[id], tie = story?.ties?.[id]?.state;
   if (!q || story?.generation !== 1 || !tie || tie === 'known' || w.day < spring + 1 || w.day > spring + 2) return;
-  if (w.day === spring + 1 && w.dayTime <= (q.from - 7) * hourTicks) return;
+  if (w.day === spring + 1 && w.dayTime <= (q.from - 7) * workday(w).hourTicks) return;
   return { title: q.title, text: r.attended ? q.kept : q.missed };
 }

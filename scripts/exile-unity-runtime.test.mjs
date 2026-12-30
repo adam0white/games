@@ -28,7 +28,7 @@ async function harness(t) {
   const connect=()=>unityView({after:target=>assert.equal(target,canvas)},T,'full','auto');
   const view=connect();
   const scene=new T.Scene(),camera=new T.PerspectiveCamera();
-  const submit=(live=true)=>view.submit(scene,camera,'full',true,live);
+  const submit=(live=true,start=true,quality='full')=>view.submit(scene,camera,quality,true,live,start);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(submit(),false,'Three draws while the player starts');
   await player.promise;
@@ -47,10 +47,44 @@ async function harness(t) {
   return {view,draw,visible,submit,canvas,connect,stopUnity,spend:ms=>{now+=ms;},quits:()=>quit};
 }
 
+test('a delayed first presentation cannot replace the measured field until the menu',async t=>{
+  const {view,canvas,draw,submit,spend,stopUnity}=await harness(t);
+  submit(false);
+  const bytes=canvas.alder.take();
+  assert.ok(bytes?.length);
+  assert.equal(submit(true,false),false);
+  canvas.alder.displayed(new DataView(bytes.buffer).getUint32(8,true));
+  assert.equal(view.active,false);
+  assert.equal(view.presented,0);
+  spend(80000);
+  assert.equal(submit(true,false),false);
+  assert.equal(canvas.alder.take(),null);
+  draw(16,false);
+  assert.equal(view.active,true);
+  assert.equal(submit(true,false),true);
+  assert.ok(canvas.alder.take()?.length);
+  stopUnity();
+});
+
+test('choosing Light during startup defers the first Unity frame until Standard returns',async t=>{
+  const {view,canvas,draw,submit,stopUnity}=await harness(t);
+  assert.equal(submit(false,true,'light'),false);
+  assert.equal(canvas.alder.take(),null,'a late player cannot take over Light');
+  draw(16,false);
+  assert.equal(view.active,true);
+  assert.equal(submit(false,true,'light'),true,'a running player stays in place');
+  stopUnity();
+});
+
 test('a hidden tab and quiet menus do not cost Unity its place, sustained slow motion does',async t=>{
   const {view,draw,visible,submit,canvas,spend,quits,connect}=await harness(t);
   for(let i=0;i<40;i++)draw(16);
+  assert.equal(view.presented,641);
+  const last=view.presented;
+  submit();
+  assert.equal(view.presented,last,'submission does not count as a presentation');
   submit();visible(false);spend(90000);
+  assert.equal(view.presented,0);
   assert.equal(canvas.alder.take(),null);
   visible(true);draw(17);
   for(let i=0;i<35;i++)draw(150,false);

@@ -106,9 +106,9 @@ traveller. [Did you put the wool back?](wool.md) follows one debt through
 three generations. Selling and returning wool can leave the stall with
 identical stock and the family with different obligations.
 
-[What a granary changed](granary.md) follows six travellers for eight
-years in one earlier comparison. It separates the residents who survived
-from those who could stand and counts deliveries in the final year.
+[What a granary changed](granary.md) follows three pairs of valleys for
+eight years. It separates the residents who survived from those who could
+stand and counts deliveries in the final year.
 [After a restart](wake.md) explains a one-ULP difference in one heading
 between Node and local workerd. Each runtime restored its own save exactly.
 

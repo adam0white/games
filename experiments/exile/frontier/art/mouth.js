@@ -1,7 +1,7 @@
 // The jaw opens behind a pair of independently mobile lip margins.
 // Both share a commissure. It follows part of the jaw's downward arc.
 // Keep the controls continuous through blends between speech contacts.
-export function mouth(b,voice,smile,word,round,spread,accent,breath,warm,concerned,strain,profile){
+export function mouth(b,voice,smile,word,round,spread,accent,breath,warm,concerned,strain,profile,oda){
   const seal=voice?.seal||0,bite=voice?.bite||0;
   const open=word*(1-seal)*(1-.69*bite);
   const purse=round*(1-seal)*(1-.81*bite),stretch=spread*(1-seal);
@@ -14,7 +14,14 @@ export function mouth(b,voice,smile,word,round,spread,accent,breath,warm,concern
   b.smile.scale.x=1+pull*12.77-.365*purse+.118*stretch-.046*open-.021*seal;
   b.smile.position.z=.093+.00611*purse-.00356*stretch-.00161*open-.641*pull;
   b.smile.rotation.z=side*(accent*(warm?.03:concerned?-.023:.014)+4.17*pull)*(1-.77*purse);
-  const hinge=(voice?.phrase?voice.jaw??word:word)*(1-seal)*(1-.69*bite);
+  // Keep the corners high on spread vowels and on the labiodental
+  // contact. Let the chin carry less of the opening than the lips.
+  const travel=oda?1-.24*stretch-.24*open+.12*purse*open:1;
+  if(oda){
+    b.smile.position.y+=.0017*stretch+.0034*bite+.0016*open+.0009*purse;
+    b.smile.scale.x+=.059*purse-.066*stretch;
+  }
+  const hinge=(voice?.phrase?voice.jaw??word:word)*(1-seal)*(1-.69*bite)*travel;
   const tongue=(voice?.tongue||0)*(1-Math.max(seal,bite));
   const liftTip=Math.min(1,tongue/.45),dental=Math.max(0,(tongue-.45)/.55);
   const room=Math.min(1,dental*1.94);
@@ -33,6 +40,14 @@ export function mouth(b,voice,smile,word,round,spread,accent,breath,warm,concern
   b.lower.scale.x=1-.382*purse+.108*stretch-.023*seal;
   b.lower.scale.y=1+.097*purse-.064*stretch-.159*seal-.049*wide;
   b.lower.rotation.x=-.327*bite-.156*purse;
+  if(oda){
+    // The lower vermilion is already set back. Follow the upper
+    // margin on a pucker and meet the incisors without passing them.
+    b.lower.position.z+=.0021*bite-.0031*purse+.00063*dental;
+    // At small jaw angles the lower lip has less hinge travel.
+    b.lower.position.z-=.00163*purse*(1-open)**2;
+    b.lip.position.z-=.0017*purse;
+  }
   // Close from both sides on rounded vowels. Compression follows the
   // distance between the wet margins. A small central aperture remains.
   const gap=Math.max(0,.099*b.jaw.rotation.x+lift-.00439*purse-.00191*bite-.00031);

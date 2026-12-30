@@ -6,6 +6,22 @@ import { emptyPantry } from '../experiments/exile/frontier/road-kitchens.js';
 import { meals } from '../experiments/exile/frontier/marsh-bell.js';
 import { foodYear, watchFood } from './exile-food-flow.mjs';
 
+test('The dawn observer records the same breakfast as the household on both editions.',()=>{
+  for(const hf of [undefined,'5.2.0']){
+    const w=openValley({seed:461,difficulty:'road',lived:true,hf});
+    Object.assign(w.market.mine,{grain:0,bread:1,fish:0,meal:3});
+    const watch=watchFood(w);
+    w.dayTime=w.dayLength-1;
+    watch.close(w);
+    w.dayTime=0;w.day=2;
+    dawnMarkets(w);
+    const q=watch.dawn(w).mine;
+    assert.equal(w.consumption.mine.food,hf?'meal':'bread');
+    assert.deepEqual(q.food,hf?[0,0,0,1]:[0,1,0,0]);
+    assert.deepEqual(q.boundary,[0,0,0,0]);
+  }
+});
+
 function morning(levee){
   const w=openValley({seed:461,difficulty:'road'});
   w.kitchens={...emptyPantry(),short:1};

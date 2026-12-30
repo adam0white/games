@@ -1,5 +1,5 @@
 // Browser runs of the site's service worker (kit/sw.js at /sw.js, kit/offline.js; bead lab-wece), one engine a run:
-//   PLAYWRIGHT=<dir with playwright> node experiments/kit/check/offline.mjs webkit|chromium [--bytes]
+//   node experiments/kit/check/offline.mjs webkit|chromium [--bytes]
 // The checkout is served through the real Worker module (createHandler) by a local server that answers the way
 // production does: Cache-Control public, max-age=0, must-revalidate on files and pages, an ETag, and 304 for a match.
 // http://localhost:<port> stands in for pocketpicnic.party and http://127.0.0.1:<port> for play.adamwhite.work.
@@ -22,7 +22,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const engine = process.argv[2];
 assert.ok(['webkit', 'chromium', 'firefox'].includes(engine), 'usage: offline.mjs webkit|chromium|firefox [--bytes]');
 const BYTES = process.argv.includes('--bytes');
-const require = createRequire(join(resolve(process.env.PLAYWRIGHT || '.'), 'x.js'));
+const require = createRequire(resolve(process.env.PLAYWRIGHT || join(root, 'lab'), 'package.json'));
 const pw = require('playwright');
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
@@ -391,7 +391,8 @@ await ok('(9) Exile: resume one household offline in Unity, Three and the map', 
   }, renderer, { timeout: 20000 });
   const save = async () => {
     await click('panel','pause');
-    await page.locator('details.gameFile').waitFor();
+    await click('files','open');
+    await page.locator('#panel[data-page=pause] section.gameFile').waitFor();
     await click('exit');
     await button('continue').waitFor();
   };
@@ -400,10 +401,11 @@ await ok('(9) Exile: resume one household offline in Unity, Three and the map', 
     await page.locator('#objective').filter({ hasText: /Safiye|Toll Fort/ }).waitFor();
     const state = await page.evaluate(() => {
       const { p, w } = __exile;
-      return [w.seed, p.story.opening, p.bag.grain, p.bag.coin, p.title];
+      return [w.seed, p.story.opening, p.bag.grain, p.bag.coin, p.title, w.hf];
     });
     assert.equal(state[0], 87201);
     assert.equal(state[1], 'case');
+    assert.equal(state[5], '5.2.0');
     return state;
   };
   try {
@@ -426,13 +428,23 @@ await ok('(9) Exile: resume one household offline in Unity, Three and the map', 
     const state = await play();
     await save();
     const build = ['loader.js','data.unityweb','framework.js.unityweb','wasm.unityweb'].map(name => '/exile/Alder/Alder.' + name);
-    const want = [...build, ...entries.map(([file]) => '/exile/' + file), '/exile/hf/engine.js', '/exile/hf/residents.js'];
-    // The site worker copies files after sending the response.
-    await page.waitForFunction(async paths => {
-      const c = await caches.open('pp-offline-v1');
-      const here = (await c.keys()).map(k => new URL(k.url).pathname);
-      return paths.every(p => here.includes(p));
-    }, want);
+    const asset = file => '/exile/hf/' + file + '?v=' + createHash('sha256')
+      .update(readFileSync(join(root, 'experiments/exile/hf', file))).digest('hex').slice(0, 16);
+    const current = asset('engine-5.2.js'), prior = asset('engine.js');
+    const { BUILD } = await import('../../exile/frontier/signals.js');
+    const solo = '/exile/hf/solo.js?v=' + BUILD;
+    // waitForFunction sees a truthy Promise even when it resolves false.
+    // Poll the result, including the exact content hash of each HF import.
+    const waitCopied = async paths => {
+      for (let n = 0; n < 100; n++) {
+        const keys = await page.evaluate(async () => (await (await caches.open('pp-offline-v1')).keys())
+          .flatMap(k => [new URL(k.url).pathname, k.url.slice(location.origin.length)]));
+        if (paths.every(p => keys.includes(p))) return;
+        await sleep(50);
+      }
+      assert.fail('Missing offline copies: ' + paths.join(', '));
+    };
+    await waitCopied([...build, ...entries.map(([file]) => '/exile/' + file), solo, current, asset('residents.js')]);
     const sizes = await page.evaluate(async paths => {
       const c = await caches.open('pp-offline-v1');
       const entries = (await c.keys()).filter(k => paths.includes(new URL(k.url).pathname));
@@ -465,6 +477,44 @@ await ok('(9) Exile: resume one household offline in Unity, Three and the map', 
     await click('continue');
     assert.deepEqual(await play(), state);
     await ready('three');
+    if (engine === 'chromium') {
+      await save();
+      assert.ok(!log.some(r => r.path === prior), 'a current-only household fetched HF 5.1.3');
+      const { settle: earlier } = await import('../../exile/hf/playback.js');
+      const { exported } = await import('../../exile/frontier/record.js');
+      const { w, record } = earlier({ seed: 87202, lived: true });
+      const file = { name: 'earlier.json', mimeType: 'application/json', buffer: Buffer.from(exported(w, record)) };
+      const opened = () => page.waitForFunction(() => window.__exile?.playing &&
+        __exile.w.seed === 87202 && __exile.w.lived === 1 && __exile.w.hf === undefined);
+      await click('title', 'slots');
+      await page.setInputFiles('#householdFile', file);
+      await click('adopt', '2'); await opened(); await save();
+      await waitCopied([prior]);
+      const cdp = await context.newCDPSession(page);
+      for (const missing of [solo, current, prior]) {
+        await page.evaluate(async ([key, upgrade]) => {
+          const c = await caches.open('pp-offline-v1');
+          if (!await c.delete(key)) throw Error('No copy to evict');
+          if (upgrade) await c.put('/exile/hf/solo.js', new Response(
+            'onmessage=({data})=>postMessage({id:data.id,ready:true,householdReplay:3})',
+            { headers: { 'Content-Type': 'text/javascript' } }));
+        }, [missing, missing === solo]);
+        if (missing === prior) {
+          // Still offline. A valid old file must explain how to recover.
+          await click('title', 'slots'); await page.setInputFiles('#householdFile', file);
+          await click('adopt', '3');
+          await page.locator('#alert').filter({ hasText: /online.*No save was changed/i }).waitFor();
+        }
+        // No Continue online. Only the title can restore the missing files.
+        await context.setOffline(false); await page.goto(go('map')); await ready('map');
+        await waitCopied([solo, current, prior]);
+        await cdp.send('Network.clearBrowserCache');
+        const result = await goOffline(context, page, go('map'));
+        assert.ok(!result.error, result.error); await ready('map');
+        await click('continue', '2'); await opened(); await save();
+      }
+      await cdp.detach();
+    }
     assert.deepEqual(page.errors, []);
     console.log('    ', engine, 'Exile Alder bytes', sizes.join(' '));
   } finally {

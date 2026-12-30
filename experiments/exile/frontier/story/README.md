@@ -9,7 +9,7 @@ to Safiye at the toll fort and gives an extra way to prove the order. Other camp
 Mara’s two personal visits remember this claim. Ivo remembers whether the player has already seen
 the dents in the bell. See `scripts/exile-story.test.mjs`.
 
-Use `index.js` for household state and `notch.js` for conversations in a running world. It wraps the treaty and inquest with one optional household gift. Both the client and the room use the same modules. Keep `createStory({seed, difficulty, household})` with the player. `household` is the room's zero-based seat (0–5). Supply the player’s current `site`, `day` (from 1), `difficulty`, `bag`, `stats`, `visited`, `finds` and `activeContract: !!player.pact` alongside the world's `season`, `built` and `tech`.
+Use `index.js` for household state and `notch.js` for conversations in a running world. It combines the treaty and inquest with optional household stories. Both the client and the room use the same modules. Keep `createStory({seed, difficulty, household})` with the player. `household` is the room's zero-based seat (0–5). Supply the player’s current `site`, `day` (from 1), `difficulty`, `bag`, `stats`, `visited`, `finds` and `activeContract: !!player.pact` alongside the world's `season`, `built` and `tech`.
 
 | Player action | Host behaviour |
 | --- | --- |
@@ -70,6 +70,82 @@ HF clock. Each seat keeps its own letters and family history.
 The [absence tests](../../../../scripts/exile-absence.test.mjs) use actual
 HF lifecycle inputs. The [household tests](../../../../scripts/exile-story.test.mjs)
 cover approval, refusal, a second transfer and claims after a loss.
+
+## The dry shelf
+
+In an HF 5.2 household, finish any opening claim. Choose the wet sack in the
+shepherd’s Personal conversation or follow The dry shelf in the Journal.
+After a death, use the barn book at Lambing Hill. Reading starts no clock.
+Tying the thread starts one test for this household, including future heirs.
+No charter, treaty or handover requires the test.
+
+| When | Household choice |
+| --- | --- |
+| Next day | Lift the seed onto slats for one uncommitted timber. A built levee supplies the board. Gleaner allows one more day. |
+| Any day after tying the thread | Hang the fleece for free instead. The lambs get the seed. This remains open after the seed spoils. |
+| From the dawn after either choice | Use the blanket once when wet or cold. It clears wetness and restores 100 warmth. |
+| With slats and no levee | Send the frame to Barley Mill or Reed Marsh instead. The household can recall it for the blanket before use. A later levee leaves the blanket available. |
+
+At a stormy dawn without a levee, `dawnMarkets` checks the chosen stall
+after breakfast. One frame prevents the actual loss of one or two barley.
+An empty stall uses no frame. Earlier orders go first, with ties by seat.
+The stall keeps its barley. Only the owner gets the story entry. Ask the
+shepherd about the flood mark that day or the next. No inventory gets a
+second copy. `story.shelf` holds at most eight fields.
+
+Run `node --test scripts/exile-shelf.test.mjs` for branches, attendance, contested
+stock, succession and restore. Run `node workers/exile/check-shelf.mjs chromium`
+and repeat with `webkit` for the ride, touch controls, three dawns, file export,
+strict replay and a changed input.
+
+## The second key
+
+An HF 5.2 household can read the toll book after any crown verdict. Only an
+explicit answer starts the story. The journal can track it at any stage.
+A dead witness leaves a book at the original desk. A traveller must wait
+for a living witness to return. Each step can wait for a later generation.
+
+| Holder | Choice |
+| --- | --- |
+| First | Recommend who should hold a spare key. The next holder can disagree. |
+| Later | Build a chest at Barley Mill for two timber and one iron. A measured flood notch at King’s Ford or River keeper saves one timber. |
+| Later still | Review a deed at Bell Ferry. Sign separately or change the terms. An unsigned draft lapses at handover. |
+
+The deed binds this household and its heirs. At each pickup of finished
+bread, keep both keys to choose whether to give one flatbread, or let the
+ferry families send it each time. A full kitchen leaves every loaf with the
+owner. Only the overnight wheel can produce the next batch. No deed changes
+the gate, the queue, the clock or another household’s share.
+
+The mill checks the order against the current lot, household, kitchen stock
+and cumulative deposits. A transfer earns the same Care practice as a gift
+at a stall. The private receipt holds the latest pickup and a running total.
+Later servings count all food in the pool. A receipt identifies no guest.
+
+Run `node --test scripts/exile-second-key.test.mjs` for the three verdicts,
+later heirs, the mill, two-seat updates, changed orders and cold restores.
+
+## Count again
+
+In new HF 5.2 households, attending Tam’s chapel invitation leaves a drawing in
+the family book. A duck on the door inspires a low bell pull. The twelve on the
+beam inspire a folding sign. The sketch passes with the keys. It leaves the
+household’s choice of a keepsake open.
+
+In the second generation, at Cinder Mine, the smith offers to fit the family’s
+boat for one rope or one timber. Passengers can stop a crossing. Back at Bell
+Ferry the ferryman describes Marit’s first use of the signal. A second signed
+transfer carries the fitting into the mill fire. The third generation can call
+Marit’s boat while she is alongside at Bell Ferry. At Reed Marsh, one flatbread
+pays for her help carrying the grain home with the workers.
+
+An Assembly pledge, a signed job or a marked load reserves its own goods.
+The smith and Marit can take only what remains.
+
+The household can decline at each step. The original routes and rescues stay
+open. A paper cannot call a boat or take food. The two marks belong to the
+family’s six most recent transfers. Shared boats and markets stay unchanged.
+Run `node --test scripts/exile-ducks.test.mjs` for both signals and the controls.
 
 ## The Long Table
 

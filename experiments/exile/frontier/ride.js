@@ -10,6 +10,7 @@ import { trailGoal } from './roadbook.js';
 import { errandArrival, fieldBar, fieldCue, rideMenu, ridePanel } from './ride-copy.js';
 import { button, esc } from './icons.js';
 import { illustrate } from './goods-art.js';
+import { recordedLine } from './dialogue-voice.js';
 import { bearing, deltaAngle, distance, floorAt, siteAt } from './valley.js';
 
 const byId=id=>document.getElementById(id);
@@ -96,7 +97,7 @@ export function firstRide(app,{inGame,audio,mark,prepare,leave}){
     host.removeAttribute('aria-busy');
     cue.hidden=false;
     sheet.hidden=focus;
-    const data={stage,m,touch,previous,inGame,fromGuide:app.title.step==='help',chapter,hasSave:!!app.saves.length};
+    const data={stage,m,touch,previous,inGame,fromGuide:app.title.step==='help',chapter,hasSave:app.title.unavailable||!!app.saves.length};
     line='';
     if(focus){
       current=fieldCue(t,{touch,following:control.following,stuck:path.stuck,offCourse});
@@ -109,6 +110,10 @@ export function firstRide(app,{inGame,audio,mark,prepare,leave}){
         t==='loading'?{html:'<div role="status" class="errandWait">'+busy+'</div>'}:ridePanel(data);
       line=text.line||'';
       show(sheet,text.html);
+      if(app.settings.get('sound')==='1'&&app.settings.get('voices')==='1'&&recordedLine(names[stage],line)){
+        sheet.querySelector('#rideHeading')?.insertAdjacentHTML('afterend',
+          button('ride','<span>Replay</span>',{value:'listen',icon:'sound',title:'Replay voice',css:'hearAgain'}));
+      }
       sheet.setAttribute('role',t==='loading'?'status':'region');
       if(line||menu)sheet.setAttribute('aria-labelledby','rideHeading');
       else sheet.removeAttribute('aria-labelledby');
@@ -134,7 +139,7 @@ export function firstRide(app,{inGame,audio,mark,prepare,leave}){
       audio.cue(m.fed?'mount':'page');
       if(!m.carried||m.missed)worker.close();
     }
-    if(next==='call')control.align(path.p.yaw);
+    if(next==='call')control.align(path.p.yaw,true);
     if(next==='market')mark('arrived');
     if(next==='mara')mark('met');
     if(next==='face')mark('mounted');
@@ -162,6 +167,7 @@ export function firstRide(app,{inGame,audio,mark,prepare,leave}){
       if(closed||worker!==active)return;
       if(!moment?.scene?.players?.p1)throw Error('Practice unavailable');
       m=moment;
+      book.visit(m.scene);
       // No decision remains when four sacks leave both shifts supplied.
       // Resolve the actual shift without an acknowledgement screen.
       if(m.stage==='choice'&&!m.short)return ask('keep');
@@ -217,6 +223,7 @@ export function firstRide(app,{inGame,audio,mark,prepare,leave}){
   }
   function choose(value,event){
     if(closed)return;
+    if(value==='listen'){audio.speech.stop();return;}
     if(event?.detail>0&&value!=='exit'&&value!=='parts'){
       // One location can change from opening Pack to spending a sack,
       // or from spending to leaving. Check before the new page acts.
@@ -342,14 +349,15 @@ export function firstRide(app,{inGame,audio,mark,prepare,leave}){
       path.step(input,dt);
       if(path.stage!==stage)showStage(path.stage);
       else paint();
-      audio.stepWorld(w,p,dt,now,control.yaw,app.view.atlas);
+      audio.stepWorld(w,p,dt,now,control.visibleYaw,app.view.atlas);
     }
     const speaker=menu||feeding||host.dataset.stage==='loading'?null:names[stage];
-    app.view.frame(w,p,{...options,dt,practice:true,mode:'follow',yaw:control.yaw,pitch:control.pitch,zoom:control.zoom,
+    app.view.frame(w,p,{...options,dt,practice:true,mode:'follow',yaw:control.frameYaw(dt),pitch:control.pitch,zoom:control.zoom,
       motionTick:path?.motionTick,
       approach:path?.p.mounted&&['ride','market','homeward','handoff'].includes(stage)?path.target:null,
       feeding:feeding?Math.max(0,now-feeding)/1000:undefined,
-      speaker,line,paused:!active,hoof:active?audio.hoof:null});
+      speaker,line,reading:audio.speech.read(speaker,line,book.visible),mood:stage==='choice'?'concern':line?'welcome':null,
+      paused:!active,hoof:active?audio.hoof:null});
     if(active)place(app.view);
   }
   mark('start');

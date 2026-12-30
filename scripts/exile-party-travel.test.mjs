@@ -6,7 +6,9 @@ import { project } from '../experiments/exile/frontier/protocol.js';
 import { cartTicket } from '../experiments/exile/frontier/cart.js';
 import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
 import { renderPanel } from '../experiments/exile/frontier/panels.js';
-import { openValley } from '../experiments/exile/hf/host.js';
+import { fresh, openValley } from '../experiments/exile/hf/host.js';
+import { seaObjective, windDial } from '../experiments/exile/frontier/sailing-guide.js';
+import { actionFeedback } from '../experiments/exile/frontier/field-notices.js';
 
 function show(w,p,page='party',solo=false){
   const view=structuredClone(project(w,p.id)),self=view.players[p.id];
@@ -34,6 +36,18 @@ function paused(w,p,mode){
   }
   assert.doesNotMatch(show(w,p,'pack').html,/Resume (cart|ferry|tow)/);
 }
+
+test('the ferry distinguishes play time from valley time before boarding',()=>{
+  for(const [dayLength,seconds] of [[6000,6.25],[12000,12.5]]){
+    const w=openValley({seed:258,difficulty:'road',...fresh,dayLength});
+    const p=addPlayer(w,'p1');
+    Object.assign(p,{x:PLACES.harbour.x,z:PLACES.harbour.z});
+    const {html}=show(w,p,'ferry');
+    assert.ok(html.includes(seconds+'s of play'));
+    assert.ok(html.includes('30 game minutes'));
+    assert.ok(html.includes('08:30'));
+  }
+});
 
 test('Only public motion and arrival identify a passenger. No bout can start until both travellers are free.',()=>{
   for(const lived of [null,false,true]){
@@ -65,6 +79,48 @@ test('Only public motion and arrival identify a passenger. No bout can start unt
     act(w,p,{kind:'duel',id:q.id});
     assert.equal(p.duel,q.id);
   }
+});
+
+test('Passing the helm changes who steers and keeps each chart private',()=>{
+  const w=openValley({seed:7,difficulty:'hearth',...fresh});
+  const a=addPlayer(w,'p1'),b=addPlayer(w,'p2');
+  for(const p of [a,b]){
+    Object.assign(p,{x:PLACES.harbour.x,z:PLACES.harbour.z});
+    act(w,p,{kind:'passage',ticks:125});
+  }
+  wait(w,125);
+  const goal=p=>{
+    const v=structuredClone(project(w,p.id));
+    return seaObjective(v,v.players[p.id]);
+  };
+  const crew=p=>show(w,p,'crew').html;
+  act(w,a,{kind:'sail',id:'roads'});
+  act(w,b,{kind:'join',id:a.id});
+  act(w,a,{kind:'course',id:'green'});
+  assert.equal(goal(a).title,'Make for Orchard Priory');
+  assert.equal(goal(b).title,a.title+' steers');
+  assert.equal(goal(b).here,true);
+  assert.match(crew(b),/Your chart · No course set.*Only the skipper steers.*Land at South Roads/);
+  assert.doesNotMatch(crew(b),/Orchard Priory|Offer helm/);
+  assert.match(show(w,b,'map').html,/Set my course/);
+  act(w,a,{kind:'offerHelm',id:b.id});
+  assert.match(crew(b),/Take the helm/);
+  act(w,b,{kind:'helm',id:a.id});
+  assert.equal(goal(b).title,'Choose a course');
+  assert.equal(goal(a).title,b.title+' steers');
+  assert.equal(goal(a).place,'Your chart · Orchard Priory');
+  assert.match(crew(b),/Your chart · No course set.*Offer helm/);
+  assert.doesNotMatch(crew(a),/Offer helm/);
+  const order={kind:'course',id:'salt'};
+  assert.equal(actionFeedback(order,command(w,a.id,order),a),'Your chart · Salt Pans');
+  assert.match(show(w,a,'map').html,/Your chart · Salt Pans.*The skipper steers/);
+  assert.equal(goal(b).title,'Choose a course');
+  assert.equal(project(w,b.id).players[a.id].course,undefined);
+  act(w,b,{kind:'course',id:'roads'});
+  assert.equal(goal(b).title,'Line ready');
+  assert.equal(goal(a).place,'Your chart · Salt Pans');
+  const pilot={...a,straits:{ending:{ending:'pilot'},marks:[],raised:[]}};
+  assert.match(windDial(w,pilot),/Your chart · |Shoal ahead/);
 });
 
 test('The party sees departure, absence, revised arrival and landing. Paused menus resume the ferry and tow.',()=>{

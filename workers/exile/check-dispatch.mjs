@@ -4,7 +4,7 @@
 // One synthetic import, a ride each way and two full reloads. Read the projected
 // position and purse for checks. Use ordinary controls for every action.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import pw from './browsers.mjs';
 import { resolve } from 'node:path';
 import { dispatchJourney } from './dispatch-journey.mjs';
 
@@ -12,7 +12,6 @@ const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const file=await dispatchJourney();
 const browser=await pw[engine].launch();
 try{
@@ -31,8 +30,8 @@ try{
   const close=async()=>{await page.keyboard.press('Escape');await page.locator('#panel').waitFor({state:'hidden'});};
   const market=()=>click('#quick [data-value=market]');
   const map=async()=>{await page.keyboard.press('m');await click('[data-do=mapLayer][data-value=trade]');};
-  const dispatch=()=>click('[data-fold=dispatch] summary');
-  const compare=()=>click('[data-fold=dispatch] [data-do=compare]');
+  const dispatch=()=>click('[data-do=readSection][data-value=dispatch]');
+  const compare=()=>click('.dispatch [data-do=compare]');
   const quay=()=>read(page.locator('.marketQuote').filter({hasText:'Long Quay'}));
   const state=()=>page.evaluate(()=>{
     const {w,p}=__exile;
@@ -69,12 +68,20 @@ try{
   await click('[data-do=adopt][data-value="1"]');await ready();
   const start=await state();
   assert.deepEqual(start.visited,['camp','marsh']);assert.equal(start.coin,17);
-  await market();await dispatch();
-  assert.match(await text('[data-fold=dispatch]'),/Long Quay · Day 1 bid 16 crowns.*Minta · Arrived Day 1/);
+  await market();
+  assert.match(await text('[data-do=readSection][data-value=dispatch]'),/Long Quay.*Day 1 bid 16 crowns for 1 medicine/i);
+  await click('.subTabs [data-value=prices]');
+  const terms=/Carry the goods yourself.*Sell at the new bid on arrival.*Estimates exclude fares/;
+  assert.match(await text('#panel .scroll'),terms);
+  assert.match(await text('.tradeRun'),/1 Medicine.*Est\. \+4 crowns.*Reed Marsh.*Pay 12 now.*Long Quay.*Day 1 bid 16.*~\d+[sm].*walk.*~\d+[sm].*ride.*Buy & mark · 12.*Mark only/);
+  assert.deepEqual(await state(),start,'reading the plan does not pay the stall or move goods');
+  await click('.subTabs [data-value=market]');await dispatch();
+  assert.match(await text('.dispatch'),/Long Quay · Day 1 bid 16 crowns.*Minta · Arrived Day 1/);
   await compare();
-  assert.match(await quay(),/Report Day 1 · Stock 3.*Sell 16.*Minta/);
+  assert.match(await quay(),/Report Day 1 · Stock 3.*Bid 16.*Minta/);
   await click('[data-do=tradeMap]');
   assert.match(await select('harbour'),/Day 1 report · Minta.*Sell 16 crowns.*Est. \+4 crowns.*Pay 12 crowns/);
+  assert.match(await text('.mapDeal'),terms);
   await shot('plan');
   await click('[data-do=loadRoute]');
   await page.waitForFunction(()=>__exile.p.tradeSlip?.estimate===16);
@@ -88,7 +95,7 @@ try{
   await shot('arrival');await close();await market();
   assert.match(await text('article.receipt'),/Paid 12 · Day 1 bid 16.*Current bid for 1 · 14 crowns.*Sell 1 for 14/);
   await click('article.receipt [data-do=act]');
-  await click('.receipt.complete summary');
+  await page.locator('article.receipt.complete').waitFor();
   assert.match(await text('.receipt.complete'),/Profit 2 crowns.*Paid 12. Expected 16. Sold for 14 crowns/);
   const sold=await state();
   assert.deepEqual([sold.coin,sold.medicine,sold.load.earned],[19,0,14]);
@@ -98,10 +105,10 @@ try{
   // The household saw the new board after the sale. On the same day its
   // own observation must win over the report in both views and the next plan.
   await ride('Reed Marsh');await market();await dispatch();
-  assert.match(await text('[data-fold=dispatch]'),/bid 16 crowns.*Your Day 1 note takes priority/);
+  assert.match(await text('.dispatch'),/bid 16 crowns.*Your Day 1 note takes priority/);
   await compare();
   const newer=await quay();
-  assert.match(newer,/Noted Day 1 · Stock 6.*Buy 23 · Sell 14/);
+  assert.match(newer,/Noted Day 1 · Stock 6.*Asked 23 · Bid 14/);
   assert.doesNotMatch(newer,/Minta|Report Day/);
   await shot('returned');await close();await reopen();
   await market();await dispatch();await compare();

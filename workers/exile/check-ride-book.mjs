@@ -1,8 +1,7 @@
 // Ordinary player input and rendered text only. Run against a local static site.
 // node workers/exile/check-ride-book.mjs chromium http://127.0.0.1:4563 map touch
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 
 const [engine='chromium',address='http://127.0.0.1:4563',renderer='map',device='keyboard']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
@@ -10,7 +9,6 @@ assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
 assert(['unity','three','map'].includes(renderer));
 assert(['touch','keyboard'].includes(device));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium',args:['--enable-gpu','--enable-webgl']}:{});
 const touch=device==='touch',portrait={width:360,height:660},landscape={width:660,height:360};
 try{
@@ -64,7 +62,8 @@ try{
       await place.click({trial:true});
       const label=await place.innerText();
       assert.ok(label.includes(name),label);
-      assert.match(label,new RegExp('\\b'+count+'\\b'));
+      if(count===null)assert(label.includes('?'),'unvisited stall should be unknown');
+      else assert.match(label,new RegExp('\\b'+count+'\\b'));
     }
     await hit(button(book,'mapLayer','places'));
   }
@@ -137,7 +136,7 @@ try{
   await press('map');await shown('map');
   await key('r');await key('w');await close('face',true);
   await press('journal');await shown('journal');
-  await hit(button(book.locator('.scroll'),'panel','map'));await shown('map');await stocks(16,15);
+  await hit(button(book.locator('.scroll'),'panel','map'));await shown('map');await stocks(16,null);
   await panel('pack');
   assert.equal(await book.locator('[data-value=market],[data-value=prices],[data-do=compare]').count(),0);
   await panel('map');
@@ -166,7 +165,7 @@ try{
   await book.getByText(/4 for Mara/i).click({trial:true});
   assert.match(await book.locator('.packItem h3').innerText(),/barley\s*×\s*5/i);
   await key('1');await key('2');await panel('market');await panel('map');
-  await stocks(15,9);await close('choice');
+  await stocks(16,9);await close('choice');
   // Test both outcomes. The two paid shifts can use more stock after a sale.
   await press(touch?'keep':'sell');await unlocked('result','skills');
   const badge=page.locator('#ride #quick [data-value=skills] b');
@@ -180,7 +179,13 @@ try{
   await hit(pocket);await shown('pack');
   await hit(button(book,'compare','grain'));await shown('prices');
   assert.match(await text(),/Greywood Camp/);
-  await panel('map');await stocks(14,touch?7:6);
+  assert.match(await text(),/08:00/,'retain the camp price from the start');
+  assert.match(await text(),/Loss.*3 crowns/);
+  await hit(button(book,'compare','salve'));
+  assert.match(await text(),/Medicine/i);
+  assert.match(await text(),/Profit.*4 crowns/);
+  await hit(button(book,'compare','grain'));
+  await panel('map');await stocks(16,touch?7:6);
   await panel('journal');await panel('outlook');
   const receipt=touch?/Dena stopped/i:/Dena supplied 3 rope/i;
   await book.getByText(receipt).click({trial:true});

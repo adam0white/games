@@ -1,11 +1,10 @@
 // Local, synthetic households only. Save through the cabinet, then let
 // the normal solo worker own every decision, retry and subsequent save.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { join, resolve } from 'node:path';
+import pw from './browsers.mjs';
+import { join } from 'node:path';
 
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
-const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
+const [engine='chromium',address='http://127.0.0.1:4563',only]=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
 
@@ -14,7 +13,13 @@ async function seed(mode){
   const {settle,move}=await import('/exile/hf/playback.js');
   const options={difficulty:'hearth',seed:87201};
   let session;
-  if(mode==='records'){
+  if(mode==='share'){
+    const {fresh}=await import('/exile/hf/host.js');
+    const {relief}=await import('/exile/hf/relief.js');
+    session=settle({...options,...fresh});
+    session.w.built.granary=1;session.w.stores.grain=16;
+    relief(session.w,'mara','camp',{alive:true,health:.38,satiety:.05,hydration:.9});
+  }else if(mode==='records'){
     // Two actual HF lifecycle transitions. Both desks are a cart ride apart.
     const {openValley,snapshot,reopen}=await import('/exile/hf/host.js');
     const {journey}=await import('/exile/frontier/record.js');
@@ -82,6 +87,51 @@ async function check(mode){
     await page.evaluate(seed,mode);
     await resume();
     const panel=page.locator('#panel');
+    if(mode==='share'){
+      const visit=async()=>{
+        await tap('panel','map');
+        await panel.locator('[data-do=panel][data-value=camp]').tap();
+      };
+      await visit();
+      const before=await read();
+      const give=panel.locator('button[data-value*="giveShare"]');
+      await give.evaluate(b=>b.scrollIntoView({block:'center'}));
+      assert.match(await panel.innerText(),/up to 2 barley if you leave your share, none if you collect/);
+      assert.match(await panel.innerText(),/Today’s share · 3 barley · Stall (?:price|pays) \d+ crowns/i);
+      assert(await give.evaluate(b=>{
+        const scroll=b.closest('.scroll');
+        return scroll.scrollWidth<=scroll.clientWidth+1&&b.scrollWidth<=b.clientWidth&&b.getBoundingClientRect().height>=44;
+      }));
+      await shot('offer');await give.tap();await stock(3);
+      assert.equal((await read()).pantry.gifts,3);
+      await panel.getByText('Share used today',{exact:true}).waitFor();
+      assert.equal(await give.count(),0);
+      await resume();await visit();
+      assert.equal(await give.count(),0);
+      assert.equal((await read()).pantry.stock,3);
+      assert.deepEqual((await read()).bag,before.bag);
+      await shot('used');
+      // A new delivery belongs to Day 1 even if breakfast or a hungry
+      // neighbour takes something out of the pantry at dawn on Day 2.
+      await panel.getByRole('button',{name:'Rest until dawn',exact:true}).tap();
+      await page.waitForFunction(()=>__exile.w.day===2);
+      const report=async()=>{
+        await tap('panel','journal');
+        await panel.locator('.subTabs [data-value="history"]').tap();
+        await tap('readSection','valley');
+        const row=panel.locator('[data-section="reserve-1"]');
+        assert.match(await row.locator('h4').innerText(),/3 in reserve/);
+        await row.locator('dl').waitFor();
+        const labels=await row.locator('dt,dd').allTextContents();
+        assert.deepEqual(labels,['At the start','0','From travellers','+3','Left after Day 1','3']);
+        assert(await row.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&
+          el.closest('.scroll').scrollWidth<=el.closest('.scroll').clientWidth+1));
+        await shot('history');
+      };
+      await report();
+      await resume();await report();
+      return;
+    }
     if(mode==='records'){
       const reply=async(who,label,result)=>{
         await page.locator('#hud [data-do=use]').filter({hasText:'Read the record'}).tap();
@@ -116,8 +166,8 @@ async function check(mode){
       assert.equal((await read()).history.length,2);
       return;
     }
-    const fold=panel.locator('[data-fold=kitchens]'),summary=fold.locator('summary');
-    const open=async()=>{await tap('panel','market');await summary.tap();};
+    const kitchen=panel.locator('.kitchenBook'),summary=kitchen.locator('h3');
+    const open=async()=>{await tap('panel','market');await tap('readSection','kitchens');};
     if(mode==='before')await open();
     else{
       await tap('panel','journal');
@@ -129,11 +179,15 @@ async function check(mode){
       await link.scrollIntoViewIfNeeded();
       await shot('news');
       await link.tap();
-      assert.equal(await summary.evaluate(n=>n.parentNode.open&&n===document.activeElement),true);
+      assert.equal(await summary.evaluate(n=>n===document.activeElement),true);
       assert.deepEqual(await read(),before);
       await page.waitForTimeout(360);
     }
-    const gifts=fold.locator('button');
+    // A gift can show a local price without copying a board.
+    const notes=await page.evaluate(()=>JSON.parse(localStorage.getItem('exile:alder:prices:1')).rows);
+    assert.equal(notes.length,mode==='before'?14:0,'only the stall copies the board');
+    const gifts=kitchen.locator('.kitchenGifts button');
+    for(const text of await gifts.allInnerTexts())assert.match(text,/Stall (price|pays) \d+ crown/);
     const fit=await gifts.evaluateAll(buttons=>buttons.map(button=>{
       const b=button.getBoundingClientRect(),at=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
       return button.contains(at)&&b.height>=44&&button.scrollWidth<=button.clientWidth&&button.innerText.includes('in pack');
@@ -160,7 +214,7 @@ async function check(mode){
     await shot('given');
     if(last){
       assert.equal(await gifts.count(),0);
-      assert.match(await fold.innerText(),/Full for now/);
+      assert.match(await kitchen.innerText(),/Full for now/);
     }else{
       // Replay a stale quote after the tap guard. It must reach the worker,
       // return a refusal and replace the button without spending another gift.
@@ -183,13 +237,15 @@ async function check(mode){
     const saved=await read();
     await resume();
     assert.deepEqual(await read(),saved);
-    if(last){await open();assert.equal(await gifts.count(),0);assert.match(await fold.innerText(),/Full for now/);}
+    if(last){await open();assert.equal(await gifts.count(),0);assert.match(await kitchen.innerText(),/Full for now/);}
   }finally{
     await page.close();assert.deepEqual(errors,[]);
   }
 }
 try{
-  for(const mode of ['before','drought','last','records']){
+  const modes=['before','drought','last','records','share'];
+  if(only)assert(modes.includes(only));
+  for(const mode of only?[only]:modes){
     const start=performance.now();
     await check(mode);
     console.log(engine,mode,'PASS',Math.round(performance.now()-start),'ms');

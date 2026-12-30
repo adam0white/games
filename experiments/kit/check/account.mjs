@@ -3,12 +3,14 @@
 // the real origin, https://pocketpicnic.party, through Playwright routing, as check/move.mjs does; /account-api/* goes
 // to a local run of workers/account (wrangler dev), so the RP ID and origin are the production ones and the cookie is
 // the browser's own.
-//   cd workers/account && npx wrangler d1 migrations apply games-account --local --persist-to <dir>
-//   npx wrangler dev --port 8790 --ip 127.0.0.1 --persist-to <dir>
-//   PW_CHROMIUM=<playwright dir> ACCOUNT_API=http://127.0.0.1:8790 ACCOUNT_DB=<dir> node experiments/kit/check/account.mjs
-// PW_WEBKIT=<dir> adds WebKit: the guest checks, and the passkey run with Playwright's context.credentials (WebKit has no CDP).
+//   node experiments/kit/check/account.mjs    Both Lab browsers, a fresh local D1 and an ephemeral port.
+// PW_CHROMIUM and PW_WEBKIT select specific installations. ACCOUNT_DB reuses a disposable wrangler dev database
+// on port 8790 (or set ACCOUNT_API to its loopback origin). Never point the test at existing accounts.
+// --households selects the focused Exile transfer after the first sign-in and ordinary restore. Local D1 only.
 import { createRequire } from 'node:module';
-import { readFile, readdir } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdtempDisposable, readFile, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -18,7 +20,9 @@ import { decodeBody } from '../account-sync.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const SITE = 'https://pocketpicnic.party';
-const API = process.env.ACCOUNT_API ?? 'http://127.0.0.1:8790';
+let database = process.env.ACCOUNT_DB, API = process.env.ACCOUNT_API;
+const manual = process.argv.includes('--households');
+if (API && (!database || !/^http:\/\/127\.0\.0\.1:\d+$/.test(API))) throw Error('Use an isolated local account Worker and ACCOUNT_DB.');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon' };
 const ASSETS = {
   async fetch(request) {
@@ -39,6 +43,7 @@ const handler = createHandler([], [], null);
 function holdAnswer(context, path) { const h = { path }; const seen = new Promise(r => { h.seen = r; }); h.gone = new Promise(r => { h.go = r; }); context.hold = h; return { seen, go: h.go }; }
 async function serve(context) {
   context.accountCalls = [];
+  if (manual) await context.route('**/*', route => route.abort());
   await context.route(`${SITE}/**`, async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.pathname.startsWith('/account-api/')) {
@@ -68,7 +73,7 @@ async function serve(context) {
 
 // Read the local D1 the dev server writes (wrangler --persist-to).
 async function readDb(read) {
-  const dir = join(process.env.ACCOUNT_DB, 'v3/d1/miniflare-D1DatabaseObject');
+  const dir = join(database, 'v3/d1/miniflare-D1DatabaseObject');
   const file = (await readdir(dir)).find(f => f.endsWith('.sqlite') && f !== 'metadata.sqlite');
   const db = new DatabaseSync(join(dir, file), { readOnly: true });
   try { return read(db); }
@@ -82,10 +87,12 @@ const writeHousehold = page => page.evaluate(async () => {
   const { createWorld, addPlayer, tick } = await import('/exile/frontier/simulation.js');
   const { newSave } = await import('/exile/frontier/archive.js');
   const { access } = await import('/exile/frontier/plates.js');
-  const { settle } = await import('/exile/hf/playback.js');
+  const { settle, move } = await import('/exile/hf/playback.js');
   const { cabinet } = await import('/exile/hf/cabinet.js');
   const files = await cabinet(1);
-  const head = await files.save(settle({ seed: 731, difficulty: 'hearth' }));
+  const session = settle({ seed: 731, difficulty: 'hearth' });
+  move(session, 250, {});
+  const head = await files.save(session);
   if (!head.full || head.seed !== 731) return false;
   const world = createWorld({ seed: 87201 }), save = newSave(1);
   addPlayer(world, 'p1');
@@ -117,7 +124,7 @@ const householdOnly = copy => Object.keys(copy.indexedDB).length === 0
 // Makes every session's last passkey use old, as five minutes passing would (the dev server's clock cannot be moved), so
 // the next delete or passkey change must ask for the passkey again.
 async function staleConfirm() {
-  const dir = join(process.env.ACCOUNT_DB, 'v3/d1/miniflare-D1DatabaseObject');
+  const dir = join(database, 'v3/d1/miniflare-D1DatabaseObject');
   const file = (await readdir(dir)).find(f => f.endsWith('.sqlite') && f !== 'metadata.sqlite');
   const db = new DatabaseSync(join(dir, file));
   try { db.prepare('UPDATE sessions SET confirmed_at = 0').run(); } finally { db.close(); }
@@ -154,6 +161,108 @@ const AUTH = {
   },
 };
 
+async function manualHouseholds(A, B, step) {
+  const here = A.page, there = B.page, path = '/account-api/household';
+  const visit = async page => {
+    await page.goto(`${SITE}/exile/?households=1&atlas=1`, { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-do=accountCopy]').waitFor();
+  };
+  const open = page => page.locator('[data-do=accountCopy]').click();
+  const tap = (page, name) => page.getByRole('dialog').getByRole('button', { name }).click();
+  const closed = page => page.waitForFunction(() => !document.querySelector('dialog.importReview') && !document.querySelector('#opening').inert);
+  const heads = page => page.evaluate(async () => (await (await import('/exile/frontier/households.js')).households()).map(h => [h.slot, h.seed]));
+  const entry = () => readDb(db => db.prepare('SELECT version, body, prev_body FROM "groups" WHERE slug = ?').get('@exile'));
+  const prepare = async () => { await open(here); await tap(here, /^Copy 1 to account/); };
+  const review = async () => { await open(there); await tap(there, /Review import to household 2/); await there.getByText(/This saves a separate copy/).waitFor(); };
+  await visit(here); await visit(there);
+  const exported = async action => {
+    const file = here.waitForEvent('download');
+    await here.locator('[data-do="'+action+'"][data-value="1"]').click();
+    return JSON.parse(await readFile(await (await file).path(), 'utf8'));
+  };
+  // A received the earlier edition after its complete household already
+  // existed. Both files must remain reachable despite the slot collision.
+  const early = await exported('exportEarly'), complete = await exported('exportSlot');
+  step('slot 1 keeps both exports accessible and distinct', early.format === 'exile-alder' && JSON.parse(early.body).seed === 87201
+    && complete.format === 'alder-journey/1' && JSON.parse(complete.body).seed === 731);
+  await here.setInputFiles('#householdFile', { name: 'early.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(early)) });
+  await here.locator('[data-do=adopt][data-value="2"]').waitFor();
+  step('the earlier edition can import beside the full household without offering to replace it', !await here.locator('[data-do=adopt][data-value="1"]').count());
+  await visit(here);
+  step('ordinary sync and opening Exile never request a manual copy', ![A, B].some(d => d.context.accountCalls.some(c => c.endsWith(path))));
+  // Replay can finish between two Playwright calls. Observe actual progress
+  // in the page and require that it precede consent and leave Cancel focused.
+  await here.evaluate(() => {
+    window.observedReplay = [];
+    const watch = new MutationObserver(() => {
+      const bar = document.querySelector('dialog progress');
+      if (!bar) return;
+      window.observedReplay.push([bar.value, bar.getAttribute('aria-label'), document.activeElement.textContent]);
+      if (bar.value === 99) watch.disconnect();
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['value'] });
+  });
+  await prepare(); await here.getByText(/Your account will store/).waitFor();
+  const replay = await here.evaluate(() => window.observedReplay);
+  step('checking the replay stays cancellable before consent', replay.some(([n]) => n === 50)
+    && replay.every(([, label, action]) => label === 'Checking household' && action === 'Cancel'));
+  await tap(here, 'Cancel'); await closed(here);
+  step('cancelling leaves the account empty', !await entry());
+  await prepare();
+  await here.route('**' + path, r => r.fulfill({ status: 413, json: { error: 'account full' } }), { times: 1 });
+  await tap(here, 'Save to account'); await here.getByText(/No room for this account copy/).waitFor();
+  await tap(here, 'Check again'); await here.getByText(/No household in this account/).waitFor();
+  step('quota failure and retry only recheck the account', !await entry());
+  await tap(here, /^Copy 1 to account/); await tap(here, 'Save to account'); await closed(here);
+  const group = await decodeBody((await entry()).body);
+  step('the single portable file omits the private databases and all other keys', Object.keys(group.indexedDB).length === 0
+    && Object.keys(group.localStorage).join() === 'journey' && JSON.parse(group.localStorage.journey).format === 'alder-journey/1');
+  await open(there);
+  const download = there.waitForEvent('download');
+  await tap(there, 'Export account file'); await closed(there);
+  step('export works before importing and leaves free slots alone',
+    await readFile(await (await download).path(), 'utf8') === group.localStorage.journey && !(await heads(there)).length);
+  // A blocked local database must not make the only portable copy unreachable.
+  const blocked = await B.context.newPage();
+  try {
+    await blocked.addInitScript(() => {
+      const open = IDBFactory.prototype.open;
+      IDBFactory.prototype.open = function (...args) {
+        if (args[0] === 'exile:alder:residents') throw new DOMException('Unavailable', 'UnknownError');
+        return open.apply(this, args);
+      };
+    });
+    await blocked.goto(`${SITE}/exile/?atlas=1`, { waitUntil: 'domcontentloaded' });
+    await blocked.locator('[data-do=retrySlots]').waitFor();
+    await blocked.locator('[data-do=title][data-value=slots]').click();
+    await open(blocked);
+    await blocked.getByRole('dialog').getByText(/Device storage unavailable/).waitFor();
+    const copy = blocked.waitForEvent('download');
+    await tap(blocked, 'Export account file'); await closed(blocked);
+    step('an unreadable household list still allows account export',
+      await readFile(await (await copy).path(), 'utf8') === group.localStorage.journey);
+  } finally { await blocked.close(); }
+  await review();
+  step('review leaves the destination empty', !(await heads(there)).length);
+  await prepare(); await tap(here, 'Replace account copy'); await closed(here);
+  await tap(there, 'Import household'); await there.getByText(/account or copy changed/).waitFor();
+  step('a replacement during review stops the import', !(await heads(there)).length);
+  await tap(there, 'Check again'); await tap(there, /Review import to household 2/);
+  await tap(there, 'Import household'); await closed(there);
+  const saved = await heads(there);
+  step('the empty slot receives the household and the early household survives', saved.length === 1 && saved[0][0] === 2 && saved[0][1] === 731
+    && await there.evaluate(async () => (await import('/exile/frontier/archive.js')).loadSlot(1)?.w.seed === 87201));
+  await open(there); await tap(there, /Review import to household 3/); await there.getByText(/This saves a separate copy/).waitFor();
+  await there.evaluate(async () => (await import('/kit/account.js')).signOut());
+  await tap(there, 'Import household'); await closed(there);
+  step('sign-out during review blocks a second import', (await heads(there)).length === 1);
+  await open(here); await tap(here, /Remove account copy/); await tap(here, 'Remove from account'); await closed(here);
+  const removed = await entry();
+  step('removal erases both account bodies and keeps local saves', removed.body === '' && !removed.prev_body && (await heads(here)).length === 1);
+  await openYou(here); await here.click('#delete'); await here.click('#confirmYes'); await settled(here);
+  step('account deletion also erases the version marker', !await entry() && (await dbCounts()).accounts === 0);
+}
+
 async function passkeyRun(name, engine, kind, results) {
   const browser = await engine.launch();
   const step = (label, ok) => { results.push(`${ok ? 'ok  ' : 'FAIL'} ${name} (${kind} authenticator): ${label}`); assert.ok(ok, label); };
@@ -181,6 +290,12 @@ async function passkeyRun(name, engine, kind, results) {
     await seed(A.page, { 'lantern-night': '6', 'lantern-bank': '240', 'lantern-start': '1', 'kitchen-save': '{"day":3}', 'kit:music': '0', 'hub:opened': '{"lantern":1}', 'hf-lab-player': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'hf-lab-kit-queue': '[{"g":"vine"}]' }, { cast: 'a', turn: 12 });
     step('a guest on /you/ sees the guest view', (await openYou(A.page)).view === 'guest');
     step('a guest made no request to /account-api/', A.context.accountCalls.length === 0);
+    if (manual) {
+      await A.page.goto(`${SITE}/exile/?households=1&atlas=1`);
+      await A.page.locator('[data-do=import]').waitFor();
+      step('guest Households has no account action or request', !await A.page.locator('[data-do=accountCopy]').count() && !A.context.accountCalls.length);
+      await openYou(A.page);
+    }
     step('a guest has no cookie', (await A.context.cookies()).length === 0);
     const full = A.page.locator('#local-games [data-slug="exile-households"]');
     await full.waitFor({ state: 'visible' });
@@ -233,6 +348,11 @@ async function passkeyRun(name, engine, kind, results) {
     step(`B brought A's games in (taken ${b1.last?.taken}, conflicts ${b1.last?.conflicts?.length})`, b1.view === 'account' && b1.last.conflicts.length === 0 && b1.last.taken.includes('lantern'));
     step('B has A\'s Lantern night, kitchen save and settings', bs['lantern-night'] === '6' && bs['kitchen-save'] === '{"day":3}' && bs['kit:music'] === '0');
     step('B can load both household revisions without A’s party reminder or field album', b1.last.taken.includes('exile') && await restoredHousehold(B.page));
+    if (manual) {
+      await manualHouseholds(A, B, step);
+      step('no page errors during the manual transfer', errors.length === 0);
+      return;
+    }
     // B never opened Small Works here, so its database does not exist: it is not created (the game's own open at its
     // version could then fail), and the page says to open the game once first.
     const names = () => B.page.evaluate(async () => (await indexedDB.databases()).map(d => d.name));
@@ -427,7 +547,9 @@ async function passkeyRun(name, engine, kind, results) {
     step('two tabs: a take waits for the pass of another tab', (await storage(B.page))['lantern-night'] !== '30');
     held.go(); await settled(B.page);
     const marked = (await recordB()).groups.lantern;
-    step(`two tabs: then it is written, with its marker on record (${Object.keys(marked)})`, (await storage(B.page))['lantern-night'] === '30' && marked.pk && marked.tk && !marked.pend);
+    const night = (await storage(B.page))['lantern-night'];
+    const state = await B.page.evaluate(() => window.youState());
+    step(`two tabs: then it is written, with its marker on record (${night}, ${Object.keys(marked)}, taken ${state.last?.taken}, waiting ${state.last?.waiting})`, night === '30' && marked.pk && marked.tk && !marked.pend);
     // A tab that never gets its answer keeps the others for about half a minute, no longer.
     held = holdAnswer(B.context, '/account-api/state');
     await second.goto(`${SITE}/`, { waitUntil: 'load' }); await held.seen;
@@ -509,6 +631,27 @@ async function passkeyRun(name, engine, kind, results) {
     step('delete: the passkey no longer opens an account', (await A.page.evaluate(() => window.youState().view)) === 'guest' && /does not open an account/.test(await A.page.textContent('#status')));
 
     step(`no page errors (${errors.join(' | ')})`, errors.length === 0);
+    // WebKit can deliver a Web Lock before the previous holder's last storage writes. Exercise many
+    // handoffs. Each granted turn must see its predecessor's write and keep its mark across an await.
+    const sibling = await A.context.newPage();
+    await Promise.all([A.page, sibling].map(tab => tab.goto(`${SITE}/kit/i18n.js`)));
+    const rounds = 48;
+    const steps = await Promise.all([A.page, sibling].map(tab => tab.evaluate(async count => {
+      const { turn } = await import('/kit/account.js');
+      const sequence = [], key = 'turn-check';
+      for (let i = 0; i < count; i++) await turn(localStorage, async mark => {
+        mark();
+        const next = Number(localStorage.getItem(key)) + 1;
+        await new Promise(resolve => setTimeout(resolve, 2));
+        mark();
+        localStorage.setItem(key, String(next));
+        sequence.push(next);
+      });
+      return sequence;
+    }, rounds)));
+    step('two tabs: each turn sees its predecessor’s write', new Set(steps.flat()).size === rounds * 2);
+    await sibling.close();
+    await A.page.evaluate(() => localStorage.removeItem('turn-check'));
     await A.context.close(); await B.context.close();
   } finally { await browser.close(); }
 }
@@ -549,10 +692,30 @@ async function guestRun(name, engine, results) {
 const results = [];
 let failed = false;
 const load = dir => createRequire(join(resolve(dir), 'x.js'))('playwright');
-try {
+async function run() {
   // Each passkey run starts from an empty account server (it ends by deleting the account it made).
-  if (process.env.PW_CHROMIUM) { const { chromium } = load(process.env.PW_CHROMIUM); await guestRun('chromium', chromium, results); await passkeyRun('chromium', chromium, 'cdp', results); }
-  if (process.env.PW_WEBKIT) { const { webkit } = load(process.env.PW_WEBKIT); await guestRun('webkit', webkit, results); await passkeyRun('webkit', webkit, 'playwright', results); }
+  const { PW_CHROMIUM, PW_WEBKIT, PLAYWRIGHT } = process.env;
+  const both = !PW_CHROMIUM && !PW_WEBKIT && (PLAYWRIGHT || join(root, 'lab'));
+  if (PW_CHROMIUM || both) { const { chromium } = load(PW_CHROMIUM || both); await guestRun('chromium', chromium, results); await passkeyRun('chromium', chromium, 'cdp', results); }
+  if (PW_WEBKIT || both) { const { webkit } = load(PW_WEBKIT || both); await guestRun('webkit', webkit, results); await passkeyRun('webkit', webkit, 'playwright', results); }
+}
+try {
+  if (database) {
+    API ||= 'http://127.0.0.1:8790';
+    await run();
+  } else {
+    await using tmp = await mkdtempDisposable(join(tmpdir(), 'picnic-accounts-'));
+    database = tmp.path;
+    const cwd = join(root, 'workers/account');
+    execFileSync('pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', 'games-account', '--local', '--persist-to', database], { cwd });
+    const { unstable_dev } = await import('wrangler');
+    const local = await unstable_dev(join(cwd, 'src/index.mjs'), {
+      config: join(cwd, 'wrangler.jsonc'), local: true, ip: '127.0.0.1', port: 0, persistTo: database,
+      experimental: { disableExperimentalWarning: true, watch: false },
+    });
+    API = 'http://127.0.0.1:' + local.port;
+    try { await run(); } finally { await local.stop(); }
+  }
 } catch (error) { failed = true; results.push(`FAIL ${error.message}`); }
 console.log(results.join('\n'));
 process.exit(failed ? 1 : 0);

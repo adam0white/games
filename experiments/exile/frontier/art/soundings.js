@@ -212,6 +212,14 @@ function westBeam(root,map,mat){
 }
 
 const clues={roads:customs,light:splice,green:grafts,salt:drum,arch:salvaged};
+// The lamp and its additive sprite share one visibility flag. Match the
+// cutaway in interior.js at the centre of the lamp's painted housing.
+function cutLamp(point,eye,target){
+  const x=eye.x-target.x,z=eye.z-target.z,range=Math.max(.001,Math.hypot(x,z));
+  const u=point.x-target.x,v=point.z-target.z,depth=(u*x+v*z)/range;
+  return point.y>target.y+.063&&depth>.258&&depth<range+1&&Math.abs(v*x-u*z)/range<.574+depth*.71;
+}
+
 function station(root,i,map,mat){
   const site=i.id,base=new T.Group(),g=new Form(),head=new Form();
   const light=site==='salt'?[-.566,7.952,-.201]:site==='roads'?[-.674,3.19,-.212]:
@@ -255,11 +263,12 @@ function station(root,i,map,mat){
   lamp.position.set(...light);lamp.position.y+=.243;
   lamp.name='Signal lamp';aura.position.z=.073;lamp.add(aura);
   base.add(sounder,lamp);root.add(base);
+  const lampPoint=lamp.getWorldPosition(new T.Vector3());
   let wasActive,started=-8;
-  return (time,opts,active)=>{
+  return (time,opts,active,eye)=>{
     if(active&&wasActive===false)started=time;
     wasActive=active;
-    lamp.visible=active;
+    lamp.visible=active&&!(opts.cutaway&&cutLamp(lampPoint,eye,opts.cutaway));
     sounder.visible=active||site==='arch';
     if(site==='arch'){
       sounder.position.set(active?0:-.307,active?2.84:1.424,active?0:.118);
@@ -277,12 +286,12 @@ function station(root,i,map,mat){
 export function signals(root,map){
   const mat=lantern(root),tower=westBeam(root,map,mat);
   const ports=map.islands.map(i=>station(root,i,map,mat));
-  return (time,opts)=>{
+  return (time,opts,eye)=>{
     const raised=opts.signals;
     for(let k=0;k<ports.length;k++){
       const id=map.islands[k].id;
       const active=raised instanceof Set?raised.has(id):!!raised?.includes(id);
-      ports[k](time,opts,active);
+      ports[k](time,opts,active,eye);
       if(id==='light')tower(time,active,opts);
     }
   };

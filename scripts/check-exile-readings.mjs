@@ -100,7 +100,7 @@ try{
         count++;
       }
       await show(load,'p1','prices','Chart South Roads');
-      await show(load,'p1','gear','Repair at a valley market');
+      await show(load,'p1','gear','Repair at a valley market',{category:'hand',item:load.players.p1.worn.hand});
       await show(start,'p2','map','Direct bearing · 000°',{selected:'roads'});
       const select=host.querySelector('#destination'),chart=host.querySelector('canvas');
       select.focus();scroll().scrollTop=130;

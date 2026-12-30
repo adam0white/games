@@ -40,7 +40,7 @@ export function createStory({ seed = 1, difficulty = 'road', household = 0 } = {
 function context(s, c) {
   return { day: c.day ?? Math.max(s.day, 1), difficulty: c.difficulty || s.difficulty,
     lived: c.lived, reserved: c.reserved, record: !!c.record, deceased: c.deceased || [], season: c.season, orchard: c.orchard, straits: c.straits, settlement: c.settlement, activeContract: !!c.activeContract,
-    stats: c.stats || {}, built: c.built || {}, bag: c.bag || {}, doorFree: c.doorFree,
+    stats: c.stats || {}, built: c.built || {}, bag: c.bag || {}, doorFree: c.doorFree, ducks: c.ducks,
     visited: c.visited || [], finds: c.finds || [], tech: c.tech || [] };
 }
 
@@ -108,7 +108,7 @@ function topics(s, npc, c) {
     if (bowl) list.unshift(bowl);
     const visit = personal(s, c, npc);
     if (visit) list.push(visit);
-    const guest = invitation(s, npc, c.day);
+    const guest = invitation(s, npc, c.day, c.ducks);
     if (guest) list.push(guest);
     const errand = favour(s, c, npc);
     if (errand) list.push(errand);
@@ -161,6 +161,7 @@ export function dialogue(s, npc, ctx = {}, topicId) {
     text: scene.text, topic: scene.id, topics: list.map(({ id, label }) => ({ id, label })),
     choices: scene.choices.map(o => quote(s, scene, o, c)),
     ...(scene.delivery ? {delivery:scene.delivery} : {}),
+    ...(scene.transfer ? {transfer:scene.transfer} : {}),
   };
 }
 
@@ -203,6 +204,12 @@ export function choose(s, npc, choiceId, ctx = {}) {
       }
       const result = { ok: true, title: storyText(title), message: storyText(o.message), cost: offer.cost, reward: offer.reward, xp: offer.xp,
         topic: q.id, campaign: q.campaign ? q.id : null, ending: o.ending || null };
+      // Keep the journal verbatim. At the fire Mara can speak for herself.
+      // Don't send the traveller to someone who has already died.
+      if (o.speech && !q.record && !c.deceased.includes(o.refers) && !s.memorial?.[o.refers]) {
+        result.speech = o.speech;
+        if (o.lead) result.message = o.lead;
+      }
       if (kind) result.signal = { site: ctx.site, kind, text: title };
       return result;
     }

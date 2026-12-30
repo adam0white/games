@@ -92,7 +92,7 @@ export function ridePanel({stage,m,touch,previous,inGame,hasSave,chapter}){
   let eyebrow='Mara',line='',body='',buttons='';
   const replay=option('chapter2','Replay market','','grain');
   if(stage==='mara'){
-    line='Easy, girl… There. Will you fetch me four sacks of barley from Oda? Keep the change.';
+    line='I need four sacks of barley for my mare. Will you ride up to Lambing Hill and buy them from Oda? Here. Keep the change.';
     body='<div class="errandGift">'+crowns(m.coins)+'</div>';
     buttons=answer(touch,'accept','I’ll ride to Lambing Hill',1,true);
   }else if(stage==='lost'&&m?.stage==='result'){
@@ -116,18 +116,18 @@ export function ridePanel({stage,m,touch,previous,inGame,hasSave,chapter}){
   }else{
     eyebrow='Oda · Lambing Hill';
     if(stage==='offer'){
-      line='Four for Mara. Want a fifth for your horse? That comes out of your change. Lev needs grain for bread, Dena needs straw for rope, and the kitchen needs barley too.';
+      line='Four for Mara. Want a fifth for your horse? Each sack comes with a bundle of straw. Dena might need that last bundle for rope.';
       body='<div class="errandOffer">'+crowns(m.coins)+'<span>·</span>'+barley(m.stock)+' at the stall</div>';
       buttons=stallChoices(stage,m,touch);
     }else if(stage==='choice'){
       eyebrow='Oda · Breakfast';
-      line='I took a sack for porridge. Six are for the kitchen. Lev needs grain from two sacks for bread. Dena needs straw from two for rope. If you keep the fifth, Dena will be short. Will you sell one back?';
+      line='I made porridge. The lambs got the straw. Lev can still bake, but Dena needs one more bundle for rope. Would you sell a sack back?';
       body=shelf(m);
       buttons=stallChoices(stage,m,touch);
     }else if(stage==='result'){
       eyebrow='Back to Mara';
       line=!m.rope?'One sack short. Dena ran out of straw.':
-        m.sold?'Dena made rope with straw from the sack you sold back.':
+        m.sold?'Dena made rope with the bundle you sold back.':
           'Oda took one for breakfast. Dena still had straw for rope.';
       body=outcome(m,previous);
       buttons=option('direct','Skip ride','mainBtn','go')+option('return','Ride to Mara','','horse')+replay;
@@ -138,6 +138,6 @@ export function ridePanel({stage,m,touch,previous,inGame,hasSave,chapter}){
     if(stage==='result')eyebrow+=' → '+errandArrival;
   }
   const spoken=['mara','offer','choice'].includes(stage)||stage==='home'&&!m.missed;
-  return {line:spoken?line:'',html:'<article class="errandCard"><h2 class="kicker" id="rideHeading">'+eyebrow+'</h2>'+
+  return {line:spoken?line:'',html:'<article class="errandCard"><header><h2 class="kicker" id="rideHeading">'+eyebrow+'</h2></header>'+
     '<p class="'+(spoken?'speech':'rideNarrative')+'">'+esc(line)+'</p>'+body+'<div class="errandAnswers">'+buttons+'</div></article>'};
 }

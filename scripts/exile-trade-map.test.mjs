@@ -4,23 +4,99 @@ import { addPlayer, command, createWorld, restore } from '../experiments/exile/f
 import { goods } from '../experiments/exile/frontier/progress.js';
 import { quote, TRADE_SITES, openSlip, lotQuote, resale } from '../experiments/exile/frontier/economy.js';
 import { localPrice, recordedBid, rememberedRoutes } from '../experiments/exile/frontier/price-book.js';
-import { marketPage, pricePage } from '../experiments/exile/frontier/stall.js';
+import * as stall from '../experiments/exile/frontier/stall.js';
 import { mapReading, overland } from '../experiments/exile/frontier/overland.js';
 import { PLACES, SITES_LIST, distance } from '../experiments/exile/frontier/valley.js';
 import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
 import { project } from '../experiments/exile/frontier/protocol.js';
+import { training } from '../experiments/exile/frontier/training.js';
 
+const {marketPage,pricePage,saleReview}=stall;
 function start(){
   const w=createWorld({seed:87201,difficulty:'hearth'});
   return {w,p:addPlayer(w,'p1')};
 }
 const trade={layer:'trade'};
+test('Long Quay quotes the better local sale for the same two charcoal and honours the chosen price',()=>{
+  const {w,p}=start();
+  Object.assign(p,{x:PLACES.harbour.x,z:PLACES.harbour.z,training:training(1)});
+  const stall=w.market.harbour;
+  stall.coal=1;p.bag.coal=2;
+  const view=()=>marketPage({w,p,panel:{},seenPrices:new Map()});
+  const money=p.bag.coin,xp=p.xp;
+  const sale=lotQuote(w,p,'harbour','coal','sell',2);
+  assert.equal(sale.price,31);
+  assert.match(view(),/Earn 27 crowns \+ 11 XP/);
+  assert.match(view(),/Sell 2 instead · 31 crowns · 2 XP/);
+  stall.coal=4;
+  assert.doesNotMatch(view(),/Sell 2 instead/);
+  assert.ok(!command(w,p.id,sale).ok);
+  assert.equal(p.bag.coal,2);
+  stall.coal=1;stall.coin=30;
+  assert.doesNotMatch(view(),/Sell 2 instead/);
+  stall.coin=31;
+  assert.ok(command(w,p.id,sale).ok);
+  assert.equal(p.bag.coin,money+31);
+  assert.equal(p.xp,xp+2);
+  assert.deepEqual(p.orders,[]);
+  assert.equal(stall.coin,0);
+  assert.equal(stall.coal,3);
+  assert.doesNotMatch(view(),/Sell 2 instead/);
+});
+test('Buying below another stall’s ask can still break even or lose money on resale',()=>{
+  const {w,p}=start();
+  const seenPrices=copied(w,p,['fort']);
+  const app={w,p,panel:{good:'grain'},seenPrices};
+  const here=localPrice(w,p,'grain'),there=seenPrices.get('grain').get('fort');
+  assert.equal(here.buy,3);
+  assert.equal(there.sell,5);
+  assert.match(marketPage(app),/Resale.*\+2/);
+  assert.match(marketPage(app),/class="bidAt"[^>]*>→ Toll Fort</);
+  assert.match(pricePage(app),/Resell 1 there · Profit 2 crowns/);
+  // A competing seller undercuts us. Until we visit, all we have is the old bid.
+  w.market.fort.coin=0;
+  assert.match(marketPage(app),/Resale.*\+2/);
+  for(const [sell,result] of [[3,'Break even'],[2,'Loss 1 crown'],[0,null]]){
+    // Keep the big retail discount while changing only the buyer's offer.
+    Object.assign(there,{sell,bids:sell?[sell]:[]});
+    const market=marketPage(app),prices=pricePage(app);
+    assert.doesNotMatch(market,/resaleCue|>Best</);
+    if(result)assert.ok(prices.includes('Resell 1 there · '+result),result);
+    else assert.doesNotMatch(prices,/Resell 1/);
+  }
+  Object.assign(there,{sell:5,bids:[5]});
+  p.bag.coin=2;
+  assert.doesNotMatch(marketPage(app),/resaleCue/);
+  p.bag.coin=30;
+  w.market.camp.grain=0;
+  assert.doesNotMatch(marketPage(app)+pricePage(app),/resaleCue|Resell 1/);
+});
 function copied(w,p,sites=['fort'],keys=['grain']){
   return new Map(keys.map(key=>[key,new Map(sites.map(site=>{
     const {x,z}=PLACES[site];
     return [site,localPrice(w,{...p,x,z},key)];
   }))]));
 }
+test('off the road the routes tab compares paid goods to dated, funded bids without refreshing them',()=>{
+  const {w,p}=start();
+  const seenPrices=copied(w,p,['fort'],['grain']);
+  p.bag.grain=2;
+  p.purchases={grain:{units:2,crowns:7}};
+  Object.assign(p,{x:141,z:-52});
+  const app={w,p,panel:{},seenPrices};
+  assert.match(marketPage(app),/Nearest markets/);
+  const view=pricePage(app);
+  assert.doesNotMatch(view,/Nearest markets|data-do="act"/);
+  assert.match(view,/Bids for your pack.*Barley · 5 crowns.*Toll Fort · Day 1.*Average paid · 3.5 crowns each/);
+  w.market.fort.coin=0;
+  w.day=2;
+  assert.equal(pricePage(app),view,'a distant empty till cannot change a stored note');
+  p.bag.grain=0;
+  assert.doesNotMatch(pricePage(app),/Toll Fort/);
+  p.bag.grain=2;
+  seenPrices.get('grain').get('fort').sell=0;
+  assert.doesNotMatch(pricePage(app),/Toll Fort/);
+});
 test('the Places map respects the actual road, scale and water, without discovering a settlement',()=>{
   const {w,p}=start();
   const before=JSON.stringify(w);
@@ -207,4 +283,71 @@ test('At Bell Ferry a copied asking price can suggest the trip back, never a rem
   seenPrices.clear();
   assert.match(view(),/Visit another stall/);
   assert.doesNotMatch(view(),/Greywood Camp asked/);
+});
+
+test('Prices offers the spare barley first. Selling the promise still uses the funded quote.',()=>{
+  const {w,p}=start(),panel={good:'grain'};
+  const prices=()=>pricePage({w,p,panel});
+  const state=()=>panelStateKey(w,p,'prices',panel);
+  p.bag.grain=5;
+  p.pact={name:'Mara',site:'camp',key:'grain',units:2};
+  const unsigned=state();
+  assert.match(prices(),/>Sell 5 for /);
+  p.pact.held=10;
+  const spare=lotQuote(w,p,'camp','grain','sell',3),all=lotQuote(w,p,'camp','grain','sell',5);
+  const html=prices();
+  assert.match(html,new RegExp('>Sell 3 for '+spare.price+'<'));
+  assert.match(html,/2 promised to Mara/);
+  assert.match(html,new RegExp('>Sell all 5 · '+all.price+' crowns<'));
+  assert.notEqual(state(),unsigned);
+  assert.equal(saleReview(w,p,spare),'');
+  assert.match(saleReview(w,p,all),/Sell 5 barley.*\n.*Mara.*\n.*0.*Buying here today/);
+  const coins=p.bag.coin;
+  assert.ok(command(w,p.id,spare).ok);
+  assert.equal(p.bag.coin,coins+spare.price);
+  assert.equal(p.bag.grain,2);
+  assert.match(marketPage({w,p,panel:{}}),/Sell 1 Barley .*2 promised to Mara/);
+  assert.doesNotMatch(prices(),/>Sell 2 for /);
+  const one=lotQuote(w,p,'camp','grain','sell',1);
+  assert.match(saleReview(w,p,one),/Mara/);
+  assert.equal(saleReview(w,p,lotQuote(w,p,'camp','grain','buy',1)),'');
+  assert.ok(command(w,p.id,one).ok,'the traveller can still sell against the plan');
+});
+test('Only funded lots appear. Orders, unlike sales, use imported stock even at the same stall.',()=>{
+  const {w,p}=start(),panel={good:'stone'};
+  const prices=()=>pricePage({w,p,panel});
+  p.bag.stone=5;
+  p.pact={name:'Nell',site:'camp',key:'stone',units:2,held:20};
+  const before=panelStateKey(w,p,'prices',panel);
+  p.bought['camp/stone']=2;
+  assert.notEqual(panelStateKey(w,p,'prices',panel),before);
+  const two=lotQuote(w,p,'camp','stone','sell',2);
+  assert.equal(saleReview(w,p,two),'');
+  assert.match(saleReview(w,p,{kind:'order',id:'camp-1'}),/Deliver 2 stone.*\n.*Nell.*\n3 left. Only 1 of 2/);
+  w.market.camp.coin=two.price;
+  assert.match(prices(),new RegExp('>Sell 2 for '+two.price+'<'));
+  assert.doesNotMatch(prices(),/Sell all/);
+  const other=addPlayer(w,'p2');
+  assert.ok(command(w,other.id,lotQuote(w,other,'camp','stone','sell',1)).ok);
+  assert.doesNotMatch(prices(),/>Sell 2 for /);
+  assert.equal(command(w,p.id,two).ok,false);
+  assert.equal(p.bag.stone,5);
+});
+test('A marked food load needs review elsewhere. Its buyer can take it without splitting it.',()=>{
+  const {w,p}=start(),panel={good:'fish'};
+  p.bag.fish=4;
+  p.tradeSlip={from:'marsh',to:'mine',key:'fish',amount:3,sold:1,earned:5,day:1,price:9,estimate:15};
+  const view=()=>pricePage({w,p,panel});
+  assert.match(view(),/>Sell 2 for /);
+  assert.match(saleReview(w,p,lotQuote(w,p,'camp','fish','sell',4)),/tracking/i);
+  p.pact={name:'Nell',site:'hill',key:'fish',units:2,held:18};
+  assert.match(saleReview(w,p,lotQuote(w,p,'camp','fish','sell',1)),/more for both/);
+  p.pact=null;
+  Object.assign(p,{x:PLACES.mine.x,z:PLACES.mine.z});
+  assert.match(view(),/>Sell 4 for /);
+  assert.equal(saleReview(w,p,lotQuote(w,p,'mine','fish','sell',4)),'');
+  assert.equal(saleReview(w,p,{kind:'order',id:'mine-1',load:2}),'');
+  p.pact={name:'Nell',site:'hill',key:'fish',units:2,held:18};
+  assert.equal(saleReview(w,p,lotQuote(w,p,'mine','fish','sell',2)),'');
+  assert.match(saleReview(w,p,lotQuote(w,p,'mine','fish','sell',4)),/Nell/);
 });

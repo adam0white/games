@@ -1,12 +1,11 @@
 // No server or account. A fresh browser context reads only repository assets.
 // The synthetic household is saved to that context and reopened by the normal solo worker.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve, extname, join } from 'node:path';
+import pw from './browsers.mjs';
+import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 
-const pw = createRequire(process.env.PLAYWRIGHT ? resolve(process.env.PLAYWRIGHT, 'package.json') : import.meta.url)('playwright');
 const [engine = 'chromium'] = process.argv.slice(2);
 const root = fileURLToPath(new URL('../../experiments/', import.meta.url));
 const origin = 'http://127.0.0.1:46983';
@@ -116,7 +115,7 @@ async function check(width, height, touch) {
     await resume();
     await press(page.locator('#quick [data-value=journal]:visible').first());
     const entry = panel.locator('article.entry').filter({ hasText: 'The Last Notch' });
-    if (!await entry.isVisible()) await press(panel.locator('[data-fold=elsewhere] summary').first());
+    if (!await entry.isVisible()) await press(panel.locator('button[data-do=readSection][data-value=elsewhere]').first());
     await press(entry.getByRole('button', { name: 'Open chest' }));
     const choices = panel.locator('.choices button[data-do=act]');
     await choices.first().waitFor();
@@ -169,7 +168,7 @@ async function check(width, height, touch) {
     };
     const findTask = async title => {
       const task = panel.locator('article.entry').filter({ hasText: title });
-      if (!await task.isVisible()) await press(panel.locator('[data-fold=elsewhere] summary').first());
+      if (!await task.isVisible()) await press(panel.locator('button[data-do=readSection][data-value=elsewhere]').first());
       await press(task.getByRole('button', { name: /Speak to / }).first());
     };
     const choose = async (index, name) => {

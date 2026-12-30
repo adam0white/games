@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { encounter } from '../experiments/exile/frontier/economy.js';
 import { crossingTrip } from './exile-timetable.mjs';
 import { addPlayer, command, createWorld, restore, tick, FULL_REVISION } from '../experiments/exile/frontier/simulation.js';
 import { project, applyMotion, motion } from '../experiments/exile/frontier/protocol.js';
@@ -10,6 +11,7 @@ import { NEEDLE_BELL } from '../experiments/exile/frontier/needle.js';
 import { clockText, HZ } from '../experiments/exile/frontier/mechanics.js';
 import { clockAt, departureTick } from '../experiments/exile/frontier/workdays.js';
 import { carrierSpot } from '../experiments/exile/frontier/wayfarers.js';
+import { playerGoal } from '../experiments/exile/frontier/wayfinding.js';
 import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
 import { renderPanel, syncPanelReadings } from '../experiments/exile/frontier/panels.js';
 import { merchantRoutes } from '../experiments/exile/frontier/price-book.js';
@@ -267,11 +269,37 @@ test('a pending morning job never sends a prospective apprentice away for an ent
   }
 });
 
+test('Part company still ends the walk after taking the ferry, without reopening a distant lesson',t=>{
+  const {w,p,open,act}=game(t);
+  const c=w.carriers.find(c=>c.site==='harbour');
+  place(p,carrierSpot(w,c));
+  const learn={kind:'road',id:c.trade,action:'learn',day:w.day};
+  act(learn);
+  crossingTrip(w,p,{kind:'passage'});
+  const html=open('workshops').html();
+  assert.match(html,/Part company/);
+  const [leave]=actions(html,'road');
+  const old={...learn,action:'leave'};
+  // A solo file records failed taps too. Its original refusal must
+  // leave the lesson in place before the next recorded decision.
+  const before=structuredClone(w);
+  assert.equal(command(w,p.id,old).ok,false);
+  assert.deepEqual(w,before);
+  assert.deepEqual(leave,{...old,fromSea:true});
+  assert(!command(w,p.id,{...leave,id:'joiner'}).ok);
+  assert.equal(p.trek.trade,c.trade);
+  act(leave);
+  assert.equal(p.trek,null);
+  assert(!command(w,p.id,leave).ok);
+  assert(!command(w,p.id,learn).ok);
+  assert(!command(w,p.id,{...learn,fromSea:true}).ok);
+});
+
 test('a broken worn sword can be taken off at sea. Only a local market can repair it at the quoted rate',t=>{
   const {w,p,open,act}=game(t);
   const sword=p.gear.find(g=>g.id===p.worn.hand);
   sword.wear=0;p.bag.stone=2;
-  const before={...p.bag},gear=()=>open('gear',{category:'hand'}).html();
+  const before={...p.bag},gear=()=>open('gear',{category:'hand',item:sword.id}).html();
   const [offer]=actions(gear(),'repair');
   assert.equal(offer.price,7);
   place(p,{x:141,z:-52});assert.equal(siteAt(p),'');
@@ -317,14 +345,14 @@ test('the store shows the actual share. Another traveller can reduce it before a
   act(actions(store(),'claim')[0]);
   assert.equal(p.bag.grain,before+1);assert.equal(w.stores.grain,0);
   assert.match(store(),/Collected today/);assert.deepEqual(actions(store(),'claim'),[]);
-  assert.match(open('camp').html(),/At rank 2 · Store 4 barley each dawn, up to 16. Take up to 4 a day/);
+  assert.match(open('camp',{detail:'granary'}).html(),/At rank 2 · Store 4 barley each dawn, up to 16. Take up to 4 a day/);
 });
 
 test('Town explains granary overflow and counts only what the kitchens accepted',t=>{
   const {w,open}=game(t);
-  assert.doesNotMatch(open('camp').html(),/Road kitchens/);
+  assert.doesNotMatch(open('camp',{detail:'granary'}).html(),/Road kitchens/);
   w.version=FULL_REVISION;
-  assert.match(open('camp').html(),/Road kitchens can take the surplus/);
+  assert.match(open('camp',{detail:'granary'}).html(),/Road kitchens can take the surplus/);
   w.built.granary=1;
   w.stores.grain=16;
   assert.doesNotMatch(open('camp').html(),/sent to the road kitchens/);
@@ -334,15 +362,17 @@ test('Town explains granary overflow and counts only what the kitchens accepted'
 
 test('a ranked public work gives a measurable reason to upgrade and a route to its invention',t=>{
   const {w,p,open,act}=game(t,'road');
-  assert.match(open('camp').html(),/Includes a bed and household chest/);
+  assert.match(open('camp',{detail:'house'}).html(),/Includes a bed and household chest/);
   Object.assign(w.built,{field:1,house:1,clinic:1,levee:2,tower:2,forge:2});
-  const panel=open('camp').html();
-  for(const text of ['Rest heals 24 extra health','Rest heals 16 extra health','Harvest 6 barley, or 8',
-    'Cut natural floodwater by 65%','within 22 m for 12 damage every 0.5 s','up to 3 crowns less here'])
+  const effects={house:'Rest heals 24 extra health',clinic:'Rest heals 16 extra health',field:'Harvest 6 barley, or 8',
+    levee:'Cut natural floodwater by 65%',tower:'within 22 m for 12 damage every 0.5 s',forge:'up to 3 crowns less here'};
+  for(const [detail,text] of Object.entries(effects)){
+    const panel=open('camp',{detail}).html();
     assert.ok(panel.includes(text),text);
-  assert.match(panel,/data-do="researchLink" data-value="hoist"/);
+    if(w.built[detail]===2)assert.match(panel,/data-do="researchLink" data-value="hoist"/);
+  }
   p.bag.wood=30;p.bag.grain=30;
-  act(actions(open('camp').html(),'build').find(a=>a.id==='field'));
+  act(actions(open('camp',{detail:'field'}).html(),'build').find(a=>a.id==='field'));
   while(p.until>w.tick)tick(w);
   w.crop={tended:true,ready:w.day};
   const stock=p.bag.grain;
@@ -385,4 +415,134 @@ test('a land sale note can be cleared on a ship without losing the load or chang
   act({kind:'dropSlip'});
   assert.equal(p.tradeSlip,undefined);assert.deepEqual(p.bag,before);
   assert.equal(p.course,course);assert.equal(command(w,p.id,{kind:'dropSlip'}).ok,false);
+});
+
+test('Browsing trials quotes one challenge, with its own stakes and no hidden vote',t=>{
+  const {w,p,open}=game(t,'road');
+  const inspect=detail=>open('trials',{detail}).html();
+  const rescue=inspect();
+  assert.equal((rescue.match(/data-do="briefing"/g)||[]).length,3);
+  assert.deepEqual(actions(rescue,'trial'),[{kind:'trial',id:'ferry'}]);
+  assert.match(rescue,/10 sacks.*54 s/);
+  assert.match(rescue,/25 XP, 14 crowns and one river glass/);
+  assert.match(rescue,/first failed rescue.*3 barley.*data-do="act"/);
+  assert.match(rescue,/45 seconds.*Unload a sack to earn a share/);
+  const raid=inspect('raid');
+  assert.match(raid,/three waves.*155 s/);
+  assert.match(raid,/undamaged/);
+  assert.match(raid,/first defeat.*3 barley/);
+  assert.deepEqual(actions(raid,'trial'),[{kind:'trial',id:'raid'}]);
+  assert.equal(w.trial,null);assert.ok(!p.ready);
+  w.relief={day:w.day,saved:0,raid:true,ferry:false};
+  p.records.raid={wins:2,best:78.05,pennant:true,day:w.day};
+  assert.match(inspect('raid'),/Red flag earned/);
+  assert.match(inspect('raid'),/Paid today · 25 XP.*2 wins · Best 78.05 s/);
+  assert.match(inspect('raid'),/Camp loss already counted today/);
+  assert.doesNotMatch(inspect('raid'),/first defeat/);
+});
+
+test('The ferry briefing refreshes its crew and keeps the selected trial through another vote',t=>{
+  const {w,p,q,open,act}=game(t,'road');
+  encounter(w,p,'mara',1);w.residents.mara.grants.push(p.id);
+  const view=open('trials');
+  assert.match(view.html(),/Volunteers · Mara/);
+  const before=view.key();
+  view.app.w.residents.mara.cannotFerry=true;
+  assert.notEqual(before,view.key());
+  assert.match(view.html(),/No volunteers.*Work/);
+  act({kind:'trial',id:'relay'},q);
+  const html=open('trials',{detail:'ferry'}).html();
+  assert.match(html,/Signal fires.*1 ready/);
+  assert.deepEqual(actions(html,'trial'),[{kind:'trial',id:'ferry'}]);
+  assert.match(open('trials',{},q).html(),/Light a beacon to earn a share/);
+});
+
+test('Signal fires explain pace and leave the rider’s bearing alone',t=>{
+  const {w,q,open,act}=game(t,'iron'),start={kind:'trial',id:'relay'};
+  const relay=open('trials',{detail:'relay'}).html();
+  assert.match(relay,/seven beacons in order.*Greywood Camp/);
+  assert.doesNotMatch(relay,/costs the camp stall/);
+  assert.deepEqual(actions(relay,'trial'),[start]);
+  act(start);act(start,q);
+  const {app,html}=open('trials');
+  assert.match(html(),/Set route follows roads.*Hold Shift \+ W/);
+  app.trialRoad={key:'relay-'+w.trial.start,mode:'road'};
+  app.settings={ids:['keyboardRun'],get:k=>k==='keyboardRun'?'toggle':'tree'};
+  assert.match(html(),/Press R.*Tap Shift to select Run, then hold W/);
+  app.touch=true;
+  assert.match(html(),/Tap Face.*stick to the top edge/);
+  app.w.trial.step=3;place(app.p,PLACES.summit);
+  assert.match(html(),/downhill.*King’s Ford/);
+  app.w.trial.step=6;place(app.p,PLACES.mill);
+  assert.match(html(),/King’s Ford avoids the swim/);
+  app.w.built.bridge=1;
+  assert.doesNotMatch(html(),/avoids the swim/);
+  app.w.trial.step=0;app.trialRoad.mode='direct';
+  assert.match(html(),/Direct points at the beacon/);
+  app.trialRoad.detour='mill';
+  assert.match(html(),/marker points to Barley Mill.*Set route for Lambing Hill/);
+  assert.equal(app.trialRoad.mode,'direct');
+});
+
+test('A relay retry teaches one alternative from the last result, without steering for the rider',t=>{
+  const {w,p,open}=game(t,'iron');
+  const view=()=>open('trials',{detail:'relay'});
+  assert.doesNotMatch(view().html(),/downhill|swim home/i);
+  // This fixture stages the previous result. The next attempt must use
+  // the same command and never assign a route or spend a point.
+  p.lastTrial={id:'relay',won:false,elapsed:67,at:1,contributed:true,
+    finish:{day:w.day,count:1,target:7,flag:'',paid:false,previous:null,condition:100,grain:0}};
+  const early=view();
+  assert.match(early.html(),/Hold Shift \+ W/);
+  early.app.touch=true;
+  assert.match(early.html(),/stick to the top edge/);
+  p.lastTrial.finish.count=4;
+  assert.match(view().html(),/downhill.*Greyspine.*King’s Ford/);
+  p.lastTrial.finish.count=6;
+  const late=view(),key=late.key();
+  assert.match(late.html(),/downhill.*Greyspine.*[Ss]wim.*Bell Ferry/);
+  assert.deepEqual(actions(late.html(),'trial'),[{kind:'trial',id:'relay'}]);
+  assert.deepEqual(late.app.trialRoad,undefined);
+  late.app.w.built.boat=1;
+  assert.notEqual(late.key(),key);
+  assert.match(late.html(),/boat.*Bell Ferry/);
+  assert.doesNotMatch(late.html(),/swim/i);
+  late.app.w.built.bridge=1;
+  assert.match(late.html(),/bridge.*Bell Ferry/);
+  assert.doesNotMatch(late.html(),/swim|boat/i);
+  p.lastTrial.won=true;p.lastTrial.finish.count=7;
+  p.records.relay={wins:1,best:62.1,pennant:false,day:w.day};
+  assert.match(view().html(),/downhill.*Greyspine/);
+  p.records.relay.pennant=true;
+  assert.doesNotMatch(view().html(),/downhill|swim|25% faster/i);
+  assert.equal(w.trial,null);
+});
+
+test('Repair restores the cart but a party cannot repair its way back to the red flag',t=>{
+  const {w,p,q,open,act}=game(t,'road'),start={kind:'trial',id:'raid'};
+  const card=open('trials',{detail:'raid'}).html();
+  assert.match(card,/between the thrower and the cart/);
+  assert.match(card,/hold Guard/);
+  act(start);act(start,q);
+  assert.match(open('trials').html(),/undamaged/);
+  for(let i=0;i<18*HZ&&w.trial.integrity===100;i++)tick(w);
+  assert(w.trial.scarred);
+  // On the thrower's side of the cart, the player is outside the
+  // repair radius. The marker must point back to its actual centre.
+  place(p,{x:-28.53,z:19.95});
+  const repair=playerGoal({w,p});
+  assert.equal(repair.point,PLACES.camp);
+  assert.match(repair.place,/campfire/);
+  assert(!command(w,p.id,{kind:'aid',action:'patch'}).ok);
+  place(q,PLACES.camp);
+  act({kind:'aid',action:'patch'},q);
+  assert.notEqual(playerGoal({w,p}).point,PLACES.camp);
+  const screen=open('trials'),read=screen.html();
+  assert.match(read,/Cart 100%/);
+  assert.match(read,/No red flag this run/);
+  assert.match(read,/still win/);
+  assert.doesNotMatch(read,/Keep the cart undamaged/);
+  const after=screen.key();
+  screen.app.w.trial.scarred=false;
+  assert.notEqual(screen.key(),after,'repair and damage may arrive in the same update');
 });

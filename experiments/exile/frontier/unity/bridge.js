@@ -7,6 +7,8 @@ import {classify} from './classify.js';
 export const FORMAT=0x414c4403;
 const OPEN=1,TEXTURE=2,MATERIAL=3,LIGHT=4,OBJECT=5,REMOVE=6,REUSE=7,DEFORM=8;
 const KEEP_FRAMES=120,MAX_BYTES=96*1024*1024;
+// Two triangles per print. A growing trail fits the first mesh without reallocating.
+const TRAIL_VERTICES=64*6;
 const white={r:1,g:1,b:1},black={r:0,g:0,b:0};
 
 export function createBridge(T){
@@ -191,13 +193,20 @@ export function createBridge(T){
     const split=!bones&&!o.isPoints&&a.position.usage===T.DynamicDrawUsage;
     let n=o.isPoints?first+count:a.position.count,range=limit;
     // Batches such as birds and leaves reserve more room than they draw.
-    // Only trim indexed dynamic geometry with an explicit active prefix.
+    // Trim a changing index buffer to the vertices its active prefix uses.
     if(split&&first===0&&count<limit&&g.index?.usage===T.DynamicDrawUsage){
       n=0;range=count;
       for(let i=0;i<count;i++)n=Math.max(n,g.index.array[i]+1);
     }
     const id=material(o,mat);
     const rec=use(o,OBJECT);
+    // Rain, footprints and projectiles share a non-indexed triangle buffer.
+    // Round the active prefix up to keep the same Unity mesh across small changes.
+    // Shrink at a quarter full, leaving room for the count to fluctuate.
+    if(split&&!g.index&&first===0&&count<limit&&count%3===0&&limit%3===0){
+      const keep=rec.geometry===g&&rec.n>=count&&rec.n<=limit&&rec.n<count*4;
+      n=range=keep?rec.n:Math.min(limit,Math.max(TRAIL_VERTICES,3*2**Math.ceil(Math.log2(count/3))));
+    }
     let version=g.index?.version??0;
     for(const k in a)if(!split||k!=='position')version+=(a[k].version??a[k].data?.version??0);
     const upload=rec.geometry!==g||rec.version!==version||rec.n!==n||rec.range!==range||rec.split!==split;

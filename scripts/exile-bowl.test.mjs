@@ -507,8 +507,13 @@ test('A second household can follow the clues in a room. The private verdict cha
   const rejected = () => assert.equal(command(w,p.id,{kind:'straits',...slips}).ok,false);
   rejected(); // At the pier. The book is at the station.
   assert.equal(goal('bowl').site,'harbour');
-  assert.deepEqual(currentGoal(w,p).point, ISLANDS.green.goal);
+  // From the dock the arrow follows the trail, ending at the book.
+  const trail = currentGoal(w,p);
+  assert.equal(trail.route,true);
+  assert.deepEqual(trail.landing,ISLANDS.green.goal);
+  assert.ok(distance(p,trail.point)>0 && distance(p,trail.point)<distance(p,trail.landing));
   station(true);
+  assert.deepEqual(currentGoal(w,p).point, ISLANDS.green.goal);
   reload();
   const view = privateView();
   assert.deepEqual(seaVisit(view,view.players.p1,site),seaVisit(w,p,site));

@@ -3,9 +3,46 @@ import assert from 'node:assert/strict';
 import { createWorld, addPlayer, tick, command, restore } from '../experiments/exile/frontier/simulation.js';
 import { bearing, distance, depth, blocked, floorAt, GRAIN_CART, PLACES } from '../experiments/exile/frontier/valley.js';
 import { spawnFoe } from '../experiments/exile/frontier/combat.js';
-import { canThrow, warning } from '../experiments/exile/frontier/defence.js';
+import { canThrow, guarding, warning } from '../experiments/exile/frontier/defence.js';
 import { makeGear } from '../experiments/exile/frontier/progress.js';
-import { HZ } from '../experiments/exile/frontier/mechanics.js';
+import { HZ, intent, moveHero } from '../experiments/exile/frontier/mechanics.js';
+import { project } from '../experiments/exile/frontier/protocol.js';
+import { LEARNING_HF } from '../experiments/exile/frontier/rules.js';
+
+test('A reversal guards the same side on the host and on the seat after JSON transport',()=>{
+  const w=createWorld({seed:7,full:true,lived:true}),p=addPlayer(w,'p1');
+  w.hf=LEARNING_HF;
+  const peer=JSON.parse(JSON.stringify(project(w,p.id))),seat=peer.players[p.id];
+  for(const epsilon of [-Number.EPSILON,0,Number.EPSILON]){
+    p.yaw=seat.yaw=epsilon;
+    const step=intent({x:-0,z:1});
+    moveHero(w,p,step);
+    moveHero(peer,seat,JSON.parse(JSON.stringify(step)));
+    assert.equal(p.yaw,seat.yaw);
+    assert.ok(Math.abs(p.yaw-.48*Math.PI)<1e-14);
+    for(const [world,actor] of [[w,p],[peer,seat]]){
+      moveHero(world,actor,intent({block:true,yaw:Math.PI/2}));
+      assert.ok(guarding(actor,Math.PI/2));
+      assert.ok(!guarding(actor,-Math.PI/2));
+    }
+  }
+});
+
+test('Near a reversal, turn the shorter way and retain earlier replays on their original bearing',()=>{
+  const w=createWorld({full:true,lived:true}),p=addPlayer(w,'p1');
+  p.yaw=-1e-16;
+  moveHero(w,p,intent({x:-0,z:1}));
+  assert.equal(p.yaw,-.48*Math.PI);
+  w.hf=LEARNING_HF;
+  for(const d of [-1e-6,1e-6]){
+    p.yaw=d;
+    moveHero(w,p,intent({x:0,z:1}));
+    assert.ok(Math.abs(p.yaw-(d+.48*(Math.sign(d)*Math.PI-d)))<1e-14);
+    p.yaw=Math.sign(d)*(2*Math.PI-Number.EPSILON*8);
+    moveHero(w,p,intent({}));
+    assert.ok(Math.abs(p.yaw)<1e-14);
+  }
+});
 
 function run(w,n,input={}){
   for(let i=0;i<n;i++)tick(w,{p1:input});
@@ -174,4 +211,33 @@ test('The last airborne torch still matters even after the bearer falls',()=>{
   assert.equal(p.lastTrial?.won,false);
   assert.equal(p.stats.wins,0);
   assert.equal(w.fires.length,0);
+});
+
+test('A raised shield only covers the torch on its flight path. Time first contact, not the cart centre.',()=>{
+  for(const inLane of [false,true]){
+    const {w,p,e,brand}=throwLane();
+    if(!inLane)Object.assign(p,{x:PLACES.camp.x,z:PLACES.camp.z});
+    const hold={yaw:bearing(p,e),block:true};
+    p.yaw=hold.yaw;
+    tick(w,{p1:hold});
+    const at=w.tick,wire=JSON.stringify(project(w,p.id));
+    const peer=JSON.parse(wire);
+    const cue=warning(peer,peer.players.p1);
+    const classic=warning(peer,peer.players.p1,{predictTorch:false});
+    assert.equal(classic.at,brand.until);
+    assert.equal(classic.covered,true);
+    assert.equal(JSON.stringify(peer),wire);
+    assert.equal(cue.covered,inLane);
+    assert.equal(cue.title,inLane?'Catch the torch':'Torch at the cart');
+    const saved=restore(JSON.stringify(w));
+    for(const world of [w,saved]){
+      while(world.tick<brand.until&&world.shots.some(s=>s.brand))tick(world,{p1:hold});
+      const event=world.events.find(q=>q.t>=at&&(q.kind==='torch'||q.kind==='catch'));
+      assert.equal(event.kind,inLane?'catch':'torch');
+      assert.equal(event.t,cue.at);
+      assert(event.t<brand.until);
+      assert.equal(world.trial.integrity===100,inLane);
+    }
+    assert.equal(JSON.stringify(saved),JSON.stringify(w));
+  }
 });

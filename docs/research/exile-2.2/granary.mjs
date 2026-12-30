@@ -5,12 +5,14 @@ import {mkdtempSync,mkdirSync,existsSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {resolve,join} from 'node:path';
 import {readControls,resumeControl} from '../../../scripts/exile-market-copy.mjs';
+import {fresh} from '../../../experiments/exile/hf/host.js';
 
 const root=resolve(import.meta.dirname,'../../..');
-const [mode,seedText='20261229',path,...extra]=process.argv.slice(2);
+const current=process.argv[2]==='--current';
+const [mode,seedText='20261229',path,...extra]=process.argv.slice(current?3:2);
 const create=mode==='--run', seed=Number(seedText);
 assert((create||mode==='--read')&&Number.isSafeInteger(seed)&&seed>=0&&!extra.length,
-  'Use --run [seed] [new-directory] or --read seed directory');
+  'Use [--current] --run [seed] [new-directory] or [--current] --read seed directory');
 assert(create||path,'Supply the directory holding both histories');
 const out=path?resolve(path):mkdtempSync(join(tmpdir(),'exile-build-'));
 if(create&&path)mkdirSync(out,{mode:0o700});
@@ -29,7 +31,8 @@ if(create){
       env.EXILE_MARKET_PREVIOUS=file(arm,i-1)+'.ndjson';
     }
     console.error('Year',i,arm);
-    const proc=spawnSync(process.execPath,['scripts/bench-exile-kernel.mjs','16','6',seedText,'road','tick','prime'],
+    const args=['scripts/bench-exile-kernel.mjs',...(current?['--current']:[]),'16','6',seedText,'road','tick','prime'];
+    const proc=spawnSync(process.execPath,args,
       {cwd:root,env,stdio:['ignore','pipe','inherit'],maxBuffer:4_000_000});
     if(proc.error)throw proc.error;
     assert.equal(proc.status,0,arm+' stopped in year '+i);
@@ -43,6 +46,7 @@ function report(arm){
   const rank=Number(arm==='granary');
   const logs=years.map(i=>file(arm,i)+'.ndjson');
   const {options:o,rows,trace}=readControls(logs);
+  assert.equal(o.edition,current?fresh.hf:undefined,'Wrong granary edition');
   for(const [key,val] of Object.entries({seed,project:arm,days:128,seats:6,lived:true,difficulty:'road',
     opening:'prime',ticksPerDay:6000,mode:'tick',weatherFronts:true}))assert.equal(o[key],val,key);
   const pop=[];
@@ -71,6 +75,7 @@ function report(arm){
       const {saved,first}=resumeControl(file(arm,batch)+'.gz',logs[batch-1],o);
       assert.equal(first,i+2);
       const w=JSON.parse(saved.world);
+      assert.equal(w.hf,o.edition,'Wrong saved edition');
       assert.deepEqual([w.day,w.tick,w.built.granary,w.stores.grain],[i+2,6000*(i+1),rank,r.granary.grain]);
       assert.equal(w.kitchens?.served??0,served);
       assert.equal(w.kitchens?.stock??0,stock);

@@ -9,6 +9,7 @@ import {entries,conversation} from '../experiments/exile/frontier/story/treaty.j
 import {CAST} from '../experiments/exile/frontier/story/people.js';
 import {WORKERS,homeFor,PLACES} from '../experiments/exile/frontier/valley.js';
 import {interactions,context,nearby,byRecord} from '../experiments/exile/frontier/life.js';
+import {renderPanel} from '../experiments/exile/frontier/panels.js';
 import {worldHistory} from '../experiments/exile/frontier/valley-news.js';
 import {gone} from '../experiments/exile/frontier/absence.js';
 import {schedule,marker,carrierSpot} from '../experiments/exile/frontier/wayfarers.js';
@@ -40,6 +41,55 @@ function loss(w,ids){
   assert(ids.every(id=>gone(live,id)));
   return reopen(snapshot(live));
 }
+
+test('Only the signer sees the returned pay and a price link for supplies still in the pack',t=>{
+  const start=openValley({seed:23047,difficulty:'hearth'}),npc='nell';
+  start.residents[npc].task='mill';
+  for(const id of ['p1','p2']){
+    const p=addPlayer(start,id);
+    walk(p,npc);
+    must(command(start,id,{kind:'contract',npc,action:'read',day:1}));
+    if(id==='p1')must(command(start,id,{kind:'contract',npc,action:'sign',id:p.pact.serial,price:p.pact.wage}));
+  }
+  const {held,key,units}=start.players.p1.pact;
+  start.players.p1.bag[key]=units+1;
+  const original=globalThis.document,host={dataset:{},querySelectorAll:()=>[],querySelector:()=>null};
+  globalThis.document={getElementById:()=>host};
+  t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
+  function page(w,id,name='journal'){
+    const v=forSeat(w,id),p=v.players[id];
+    renderPanel({w:v,p,panel:{page:name},room:{}});
+    return host.innerHTML;
+  }
+  const returned=held+' crowns went back to the stall';
+  assert.doesNotMatch(page(start,'p1'),/Nell died|went back to the stall/);
+  const paid=reopen(snapshot(start));
+  must(command(paid,'p1',{kind:'contract',npc,action:'deliver',id:paid.players.p1.pact.serial}));
+  assert(page(paid,'p1','history').includes('You delivered '+units+' yarrow and earned '+held+' crowns'));
+  const w=loss(start,[npc]),a=w.players.p1;
+  const first=page(w,'p1');
+  assert(first.includes(returned));
+  assert(first.includes('In your pack now · '+(units+1)+' yarrow'));
+  assert.match(first,/data-do="compare" data-value="herb"/);
+  assert.doesNotMatch(first,/observed|evidence|lifecycle|footing/);
+  assert(!worldHistory(w,a).includes(returned));
+  assert(!page(w,'p2').includes(returned));
+  assert.match(page(w,'p2','history'),/Unsigned offer closed/);
+  a.tradeSlip={key,to:'camp',amount:units+1,sold:0};
+  assert.doesNotMatch(page(w,'p1'),/data-do="compare" data-value="herb"/);
+  delete a.tradeSlip;
+  a.bag[key]=0;
+  const empty=page(w,'p1');
+  assert.match(empty,/In your pack now · 0 yarrow/);
+  assert.doesNotMatch(empty,/data-do="compare" data-value="herb"/);
+  w.day++;
+  assert(page(w,'p1').includes(returned));
+  w.day++;
+  assert(!page(w,'p1').includes(returned));
+  const history=page(w,'p1','history');
+  assert(history.includes(returned));
+  assert.doesNotMatch(history,/In your pack now/);
+});
 
 test('A public claim survives a lost witness. Personal conversations and terms do not.',()=>{
   const start=openValley({difficulty:'hearth'});

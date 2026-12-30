@@ -2,8 +2,7 @@
 // node workers/exile/check-sparring.mjs chromium http://127.0.0.1:4563 map touch
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 import {buffer} from 'node:stream/consumers';
 
 const [engine='chromium',address='http://127.0.0.1:4563',renderer='map',device='keyboard']=process.argv.slice(2);
@@ -12,7 +11,6 @@ assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
 assert(['unity','three','map'].includes(renderer));
 assert(['touch','keyboard'].includes(device));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium',args:['--enable-gpu','--enable-webgl']}:{});
 const touch=device==='touch',portrait={width:360,height:660},landscape={width:660,height:360};
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -40,8 +38,8 @@ try{
   const stage=name=>page.locator('#ride.sparring[data-stage="'+name+'"]').waitFor();
   const health=async()=>Number(await host.locator('.sparMeter span').innerText());
   const hit=()=>touch?ride('strike'):page.keyboard.press('j');
-  async function fit(){
-    assert.equal(await host.locator('button:visible').count(),3);
+  async function fit(count=3){
+    assert.equal(await host.locator('button:visible').count(),count);
     assert.equal(await button('ride','exit').innerText(),'Back');
     const bad=await host.evaluate(el=>{
       const problems=[];
@@ -95,7 +93,7 @@ try{
     await host.waitFor({state:'detached'});
     // The exit and guide back arrows overlap. Allow a deliberate second tap.
     if(touch)await page.waitForTimeout(350);
-    const lesson=page.locator(selector+' button[data-value=guard]:visible');
+    const lesson=page.locator(selector+' button[data-do=ride][data-value=guard]:visible');
     await lesson.waitFor();
     if(!touch)assert(await lesson.evaluate(b=>document.activeElement===b),'lost keyboard focus on exit');
   }
@@ -110,8 +108,9 @@ try{
     return hash(JSON.stringify([db,local]));
   }
   async function journey(){
-    const files=page.locator('#panel[data-page=pause] details.gameFile:visible');
-    if(!await files.evaluate(b=>b.open))await use(files.locator('summary'));
+    const files=page.locator('#panel[data-page=pause] section.gameFile:visible');
+    if(!await files.isVisible())await use(page.locator('#panel button.fileLink'));
+    await files.waitFor();
     const [file]=await Promise.all([page.waitForEvent('download'),go('export')]);
     const raw=await buffer(await file.createReadStream());
     const journey=JSON.parse(raw);
@@ -192,10 +191,58 @@ try{
   assert.equal(await saved(0),empty,'title practice created progression');
   if(touch)await page.setViewportSize(portrait);
   await go('title','landing');await go('new','1');await go('title','world');
-  await page.locator('#seed').fill('321');await go('begin');
+  const setup='#opening[data-step=world]',invite=button('ride','guard');
+  if(touch)await page.setViewportSize({width:320,height:568});
+  for(const level of ['hearth','winter','iron','road']){
+    await go('difficulty',level);
+    assert.equal(await invite.isVisible(),level==='road'||level==='iron',level);
+  }
+  if(touch)for(const b of [button('begin'),invite]){
+    const {y,height}=await b.boundingBox();
+    assert(y>=0&&height>=44&&y+height<=568,'both choices visible without scrolling');
+  }
+  await page.locator('#seed').fill('321');
+  const initial=await saved(0);
+  await ride('guard');await stage('face');await fit(2);await drawing();
+  assert.match(await hint.innerText(),touch?/Tap Foe/:/Press Tab/);
+  if(touch)await ride('face');else await page.keyboard.press('Tab');
+  await stage('guard');await fit();
+  assert.equal(await hint.innerText(),cue);
+  assert.match(await threat.innerText(),/Strike/);
+  await hold(async()=>{
+    await stage('blocked');await fit();
+    assert.equal(await hint.innerText(),'Blocked. '+release+'.');
+    assert.equal(await guard.getAttribute('aria-pressed'),'true');
+    assert(await strike.isDisabled());
+    assert.equal(await health(),100);
+  });
+  await stage('reply');
+  assert.match(await hint.innerText(),touch?/Tap Strike/:/Press J/);
+  assert.equal(await guard.getAttribute('aria-pressed'),'false');
+  assert(await strike.isEnabled());
+  await hit();await stage('landed');await fit();
+  assert.match(await hint.innerText(),/Strike landed.*[1-9]\d* damage/);
+  if(!touch){
+    // Activate the focused controls without holding a physical key.
+    await ride('again');await stage('face');
+    await page.keyboard.press('Enter');await stage('guard');
+    await page.keyboard.press('Enter');await stage('reply');
+    assert.match(await hint.innerText(),/Blocked/);
+    await page.keyboard.press('Enter');await stage('landed');
+  }
+  await ride('parry');await stage('guard');
+  assert.match(await threat.innerText(),/Two swings/);
+  await leave(setup);
+  await ride('guard');await stage('face');await leave(setup);
+  assert.equal(await page.locator('#seed').inputValue(),'321');
+  assert.equal(await saved(0),initial,'practice at difficulty selection wrote a save');
+  if(touch)await page.setViewportSize(portrait);
+  await go('begin');
   await page.locator('#hud button[data-do=use]').filter({hasText:'Mara'}).waitFor();
+  if(touch)for(const action of ['guard','strike'])assert(await page.locator('[data-hold='+action+']').isVisible());
   await go('panel','pause');
   const before=await journey(),stored=await saved(1);
+  if(await button('files','back').isVisible())await go('files','back');
   await go('panel','help');await enter();
   await hold(()=>stage('counter'));await hit();await stage('landed');
   await ride('live');await stage('hit');assert(await health()<100);
@@ -205,5 +252,5 @@ try{
   assert.equal(await saved(1),stored,'sparring changed saved progress');
   assert.deepEqual(errors,[]);
   console.log(engine,renderer,input?'touch':touch?'taps + pointer hold':device,
-    'guided hold and counter, hit, block, late strike, live counter, retry, title and household return passed');
+    'first block and strike, skip, guided hold and counter, hit, block, late strike, live counter, retry, title and household return passed');
 }finally{await browser.close();}

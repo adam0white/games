@@ -1,14 +1,15 @@
 // Files and storage snapshots cross a boundary. Validate the world before it
 // can be used as a save, in the scene or during a server wake-up. Network
 // players send only intents. No room accepts a player-supplied world.
+import { fieldWork } from './tools.js';
 import { validDispatches } from './dispatch.js';
 import { validSites } from './construction.js';
-import { validTraining } from './training.js';
+import { harvestTime, validTraining } from './training.js';
 import { validPantry } from './road-kitchens.js';
 import { validAnnals, validYears } from './annals.js';
 import { customId } from './story/customs.js';
 import { validFields } from './village-fields.js';
-import { validCalendar, pulse, hourTicks, shift } from './workdays.js';
+import { validCalendar, pulse, workday } from './workdays.js';
 import { validRace } from './millrace.js';
 import { validRoads, wayfarer } from './wayfarers.js';
 import { validMarshBell } from './marsh-bell.js';
@@ -27,15 +28,17 @@ import { validCoatAccounts } from './story/coat.js';
 import { validGifts } from './story/notch.js';
 import { CAST, cast, journal, validHousehold } from './story/index.js';
 import { FOE_NAMES } from './combat.js';
-import { TRIALS, CIRCUIT, trialDuration } from './challenges.js';
-import { GOODS, WORKS, SKILLS, inventions, RECIPES, BASE_GEAR, itemSpec } from './progress.js';
-import { PLACES, LIMIT, hallAt } from './valley.js';
-import { DIFFICULTIES, DAY_LENGTH, HZ } from './mechanics.js';
+import { TRIALS, CIRCUIT, trialDuration, validFinish } from './challenges.js';
+import { GOODS, WORKS, SKILLS, inventions, hasRecipe, BASE_GEAR, itemSpec } from './progress.js';
+import { PLACES, LIMIT, hallAt, geography } from './valley.js';
+import { DIFFICULTIES, DAY_LENGTH, PARTY_DAY, HZ } from './mechanics.js';
 import { TRADE_SITES, roster, response, validSlip, validFreight, validWagonReceipt } from './economy.js';
 import { validCart } from './cart.js';
 import { peal } from './vaults.js';
+import { LEARNING_HF, learningRules } from './rules.js';
 
 export const MAX_FILE=1024*1024;
+export { LEARNING_HF };
 const fields=(o,keys,test)=>record(o)&&keys.every(k=>test(o[k]));
 const record=o=>o!==null&&typeof o==='object'&&!Array.isArray(o);
 const nat=x=>Number.isSafeInteger(x)&&x>=0;
@@ -63,18 +66,23 @@ function data(x,d=0){
 }
 function validGear(w,g){
   return record(g)&&text(g.id)&&text(g.name)&&text(g.maker)&&
-    (owns(BASE_GEAR,g.type)||owns(RECIPES,g.type))&&itemSpec(g).slot&&
+    (owns(BASE_GEAR,g.type)||text(g.type)&&hasRecipe(w,g.type))&&itemSpec(g).slot&&
     (itemSpec(g).master?g.teacher===wayfarer(w.seed,itemSpec(g).master).name:g.teacher===undefined)&&
     nat(g.day)&&g.day>=1&&g.day<=w.day&&nat(g.wear)&&g.wear<=100&&nat(g.grade)&&g.grade<=4;
 }
 function traveller(w,p,id,appearance){
   check(/^p[1-6]$/.test(id)&&p.id===id&&text(p.title)&&typeof p.online==='boolean'&&(coords(p)||atSea(p.x)&&finite(p.x)&&finite(p.z))&&coords(p.horse));
   check(p.recovering===undefined||p.recovering===true);
+  check(p.lastPractice===undefined&&p.smithOffer===undefined); // Seat projections only.
   check(nat(p.horseDue)&&(!p.horseDue||!p.mounted)&&(p.horsePath===undefined||list(p.horsePath,20)&&p.horsePath.every(coords)));
   check(p.horseDetour===undefined||p.horseDetour===true&&p.horseDue>0);
   check(finite(p.wetness)&&p.wetness>=0&&p.wetness<=1);
   check(fields(p,['health','stamina','hunger','warmth'],n=>finite(n)&&n>=0&&n<=100)&&fields(p,['yaw','speed','until','since'],finite));
-  check(record(p.look)&&Object.entries(appearance(p.look)).every(([k,v])=>v===p.look[k]));
+  check(record(p.look));
+  const look=appearance(p.look);
+  check(Object.entries(look).every(([k,v])=>v===p.look[k])&&
+    Object.hasOwn(look,'alias')===Object.hasOwn(p.look,'alias')&&
+    Object.hasOwn(look,'scarfDye')===Object.hasOwn(p.look,'scarfDye'));
   check(count(p.bag)&&nat(p.xp)&&record(p.practice)&&record(p.stats)&&record(p.records)&&record(p.worn));
   check(validSlip(w,p)&&validWagonReceipt(w,p));
   if(p.purchases!==undefined)check(record(p.purchases)&&Object.entries(p.purchases).every(([key,r])=>
@@ -88,13 +96,30 @@ function traveller(w,p,id,appearance){
   check(list(p.gear,24)&&validIds(p.gear.map(g=>g.id),text)&&p.gear.every(g=>validGear(w,g)));
   for(const [slot,key] of Object.entries(p.worn))check(p.gear.some(g=>g.id===key&&itemSpec(g).slot===slot));
   if(p.duel)check(p.duel!==id&&owns(w.players,p.duel)&&w.players[p.duel].duel===id);
-  if(p.work&&!(w.lived===1&&Object.hasOwn(p.work,'build')))check(nat(p.work.key)&&nat(p.work.nibble));
+  if(!learningRules(w))check(!Object.hasOwn(p.practice,'stonePick'));
+  if(p.work&&!(w.lived===1&&Object.hasOwn(p.work,'build'))){
+    const {key,nibble,fast}=p.work;
+    check(nat(key)&&nat(nibble));
+    if(learningRules(w)){
+      const node=geography(w.seed).nodes[key];
+      check(node);
+      const job=fieldWork(w,p,node.kind);
+      if(job){
+        // A practice update may have changed speed since the work began.
+        const ticks=p.until-p.since;
+        const duration=ability=>Math.ceil(job.seconds*harvestTime({training:{skills:{field:{ability}}}})*HZ);
+        check(!job.blocked&&job.fast===fast&&nibble===p.until&&p.until>w.tick&&nat(p.since)&&p.since<=w.tick&&
+          p.online&&p.motion===(fast?'work':'gather')&&ticks>=duration(1000)&&ticks<=duration(0));
+      }
+    }
+  }
   if(p.attack)check(fields(p.attack,['at','damage','yaw','reach'],finite));
   const s=p.story;
-  check(validHousehold(s,p));
+  check(validHousehold(s,p,w));
   check(s.household===Number(id.slice(1))-1&&s.name===p.title&&s.seed===w.seed&&s.difficulty===w.difficulty&&nat(s.generation)&&s.generation>=1&&
     nat(s.age)&&s.age>=18&&nat(s.day)&&s.day<=w.day&&nat(s.turn)&&record(s.decisions)&&record(s.ties)&&record(s.endings)&&
     list(s.kin)&&list(s.lineage)&&list(s.history)&&(!s.partner||!s.kin.includes(s.partner)));
+  if(look.alias&&s.generation===1)check(p.title===look.alias||p.title===look.alias+' '+id.slice(1));
   check(validPact(w,p));
   const last=p.lastPact;
   check(last===null||record(last)&&text(last.who)&&nat(last.day)&&last.day<=w.day&&
@@ -107,10 +132,12 @@ export function parseWorld(raw,revision,appearance,fullRevision=revision){
   check(text(raw)&&raw.length<=MAX_FILE);
   const w=JSON.parse(raw);
   check((w?.version===revision||w?.version===fullRevision)&&owns(DIFFICULTIES,w.difficulty)&&nat(w.seed)&&w.seed<=0xffffffff&&
-    nat(w.day)&&w.day>0&&nat(w.tick)&&nat(w.dayTime)&&w.dayLength===DAY_LENGTH&&w.dayTime<DAY_LENGTH&&
-    w.tick===(w.day-1)*DAY_LENGTH+w.dayTime&&nat(w.serial)&&nat(w.seq));
+    nat(w.day)&&w.day>0&&nat(w.tick)&&nat(w.dayTime)&&
+    (w.dayLength===DAY_LENGTH||w.dayLength===PARTY_DAY&&w.hf===LEARNING_HF&&w.lived===1)&&
+    w.dayTime<w.dayLength&&w.tick===(w.day-1)*w.dayLength+w.dayTime&&nat(w.serial)&&nat(w.seq));
   data(w);
   check(w.lived===undefined||w.lived===1&&w.version===fullRevision&&w.version!==revision);
+  check(w.hf===undefined||w.hf===LEARNING_HF&&w.version===fullRevision&&w.version!==revision);
   check(record(w.players)&&record(w.regrow)&&record(w.stores)&&nat(w.stores.grain)&&
     fields(w.built,Object.keys(WORKS),v=>nat(v)&&v<=3)&&validIds(w.tech,k=>owns(inventions(w),k))&&
     fields(w.market,TRADE_SITES,count)&&finite(w.flood)&&finite(w.naturalFlood));
@@ -129,6 +156,7 @@ export function parseWorld(raw,revision,appearance,fullRevision=revision){
   for(const [id,p] of team){
     traveller(w,p,id,appearance);
     check(validTraining(p,w.lived));
+    check(validFinish(w,p.lastTrial));
     check(validCart(w,p));
     if(w.version===revision){
       const s=p.story;
@@ -189,6 +217,7 @@ export function parseWorld(raw,revision,appearance,fullRevision=revision){
   check(list(c.consignments,6)&&validIds(c.consignments.map(o=>o.id),player)&&c.consignments.every(o=>!c.arrived&&validFreight(w.day,o.price)));
   check(nat(c.count)&&list(c.route,6)&&c.key===(w.day%2?'wool':'grain')&&
     ['hill,camp,crossing,mill','hill,camp,crossing,falls,fort,mill'].includes((w.day%2?c.route:[...c.route].reverse()).join(',')));
+  const {hourTicks,shift}=workday(w);
   for(const {id} of CAST){
     const r=w.residents[id],life=r.life;
     check(validCalendar(w,r,id)&&!Object.hasOwn(r,'callAgain')&&!Object.hasOwn(r,'cannotFerry')&&nat(r.restUntil));

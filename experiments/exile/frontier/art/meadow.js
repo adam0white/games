@@ -1,7 +1,7 @@
 // Cosmetic detail grows in deterministic twelve metre plots, on demand.
 // The shared geography still chooses every tree, stone and harvest.
 import { mulberry32 } from '../../../kit/seed.js';
-import { LIMIT, PLACES, BUILDINGS, bank, ground, geography, inFootprint, noise, roadDistance,
+import { LIMIT, PLACES, BUILDINGS, WEST_FIELD, bank, ground, geography, inFootprint, noise, roadDistance,
   riverX, riverWidth } from '../valley.js';
 import { jaySites } from '../nature-sites.js';
 import { TAU, tint, mix } from './forms.js';
@@ -182,7 +182,7 @@ function generate(seed,i,j,clearings){
 }
 
 export function meadow(seed){
-  const plots=new Map(),clearings=BUILDINGS.concat(geography(seed).keys.all);
+  const plots=new Map(),clearings=BUILDINGS.concat(WEST_FIELD,geography(seed).keys.all);
   return (p,camera,dir,water,winter,sparse,add,planes)=>{
     const r=sparse?23:42,near=sparse?11.2:20;
     const eye=camera.position;

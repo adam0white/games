@@ -227,6 +227,8 @@ export function sailingLead(w, p) {
   // reading. Treat a matching suggestion as the inquiry, not a detour.
   if (!site || !Object.hasOwn(places, site) || !w.lived && !p.cargo && site === hearing.site) return hearing;
   const delivery = p.cargo?.to === site;
+  if (p.aboard && p.aboard !== p.id && !delivery) return { id: 'straits', site, course: true,
+    title: 'Your chart · ' + places[site], text: 'Hold forward to row. The skipper steers.', done: false };
   return { id: 'straits', site, course: true, title: delivery ? 'Deliver at ' + places[site] : 'Course · ' + places[site],
     text: delivery ? 'Hand the sealed crate to the dock crew.' : 'Steer for the blue flags at ' + places[site] + '.',
     done: false };
@@ -298,7 +300,7 @@ function judgment(w, p, s, add) {
     })[key] : s.prior ? renewal[s.prior.ending][key] : message;
     add({
       key, label, cost, reward: refund ? { coin: deposit(w) } : {}, xp: s.prior ? 16 : 36,
-      detail: [effects[key][1], detail, refund && 'Customs returns the deposit.'].filter(Boolean).join(' '),
+      detail: [effects[key][1], detail, refund && 'Customs returns ' + deposit(w) + ' crowns.'].filter(Boolean).join(' '),
       message: refund ? 'Customs returns your deposit. ' + reply : reply, ending: key,
       apply: a => { a.ending = { ending: key, generation: p.story.generation, day: w.day }; },
     });
@@ -312,7 +314,7 @@ function judgment(w, p, s, add) {
     named(s, 'green') === 'marks' ?
       'The cooks take the first watch. Eleven pear marks hang over the door. A traveller eats without having to give a name.' :
       'The three volunteers set the tables. The cooks and the boat crews alternate watches. Nobody works hungry.');
-  result('charter', 'Charge the ships carrying cargo', paid ? 'Your deposit is applied to the charter.' : backed ? 'The evidence covers the bond.' : 'Pay the missing bond.',
+  result('charter', 'Charge the ships carrying cargo', paid ? 'Customs keeps your deposit of ' + deposit(w) + ' crowns.' : backed ? 'The evidence covers the bond.' : 'Pay the missing bond.',
     backed ? {} : { coin: few + 2 },
     named(s, 'light') === 'order' ?
       'Maud reads her order in public. The merchants pay the crew for the lost freight and hire her to keep a new account.' :

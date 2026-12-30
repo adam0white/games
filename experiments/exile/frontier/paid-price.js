@@ -1,6 +1,6 @@
 import { itemIcon } from './goods-art.js';
 import { esc } from './icons.js';
-import { PLACES } from './valley.js';
+import { marketName } from './price-book.js';
 
 // Compare the next unit with the same household average shown in the pack.
 // Round first so a quote equal to the displayed average never gets a cue.
@@ -16,7 +16,8 @@ export function paidLine(record,gap){
   if(gap?.source){
     const {source,side}=gap,n=source[side];
     const amount='<span role="img" aria-label="'+n+(n===1?' crown':' crowns')+'">'+itemIcon('coin')+n+'</span>';
-    return '<span class="paidAverage seenAt"><span>Seen '+amount+' at '+esc(PLACES[source.site].name)+'</span> · Day '+source.day+'</span>';
+    const label=side==='buy'?'Buy price':'Sell price';
+    return '<span class="paidAverage seenAt"><span>'+label+' · Seen '+amount+' at '+esc(marketName(source.site))+'</span> · Day '+source.day+'</span>';
   }
   const amount=record?'<span role="img" aria-label="'+averagePaid(record)+'">'+itemIcon('coin')+each(record)+' each</span>':'No record yet';
   return '<span class="paidAverage">Your average paid · '+amount+'</span>';

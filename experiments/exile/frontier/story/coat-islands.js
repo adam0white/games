@@ -7,8 +7,8 @@ import { coatTitle, dated } from './coat.js';
 const notes = {
   roads: ['Trace the blue thread', 'Find two other uses for the lining.',
     'The thread holds two scraps. “For torn coats, Westlight.” “For part of a debt, Orchard Priory.” The ferry home is free.'],
-  light: ['Unpick the splice', 'Learn a mend for free. Later, use 1 rope in Pack to mend your coat or, at full condition when cold, line it for Warmth +25.',
-    'Inside the thick rope, a dozen fine threads. Untwist 1 rope to mend the coat you wear, even on the road.'],
+  light: ['Unpick the splice', 'Free lesson. Learn to mend your coat with 1 rope in Pack.',
+    'A dozen fine threads come loose. You can mend the coat you wear with 1 rope, even on the road. If the coat is at 100% and you’re cold, use the rope as lining for +25 Warmth.'],
   green: ['Read the two marks', 'Return borrowed wool one roll at a time.',
     'Two small marks for one house. You can return 1 wool at a time. The second roll clears the debt.'],
   salt: ['Read the salt line', 'Check the tide and the next low water.'],

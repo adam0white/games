@@ -13,7 +13,7 @@ import { receiver } from '../../../experiments/exile/frontier/stream.js';
 import { prime } from '../../../experiments/exile/hf/kernel.js';
 import { addPlayer } from '../../../experiments/exile/frontier/simulation.js';
 import { wireVersion } from '../../../experiments/exile/frontier/protocol.js';
-import { RoomClient } from '../../../experiments/exile/frontier/room.js';
+import { RoomClient, PartyUpdate, enterRoom } from '../../../experiments/exile/frontier/room.js';
 import { cartTicket } from '../../../experiments/exile/frontier/cart.js';
 import { context } from '../../../experiments/exile/frontier/life.js';
 import { conversation } from '../../../experiments/exile/frontier/story/treaty.js';
@@ -190,6 +190,63 @@ async function session(t, { difficulty = 'hearth', lived = false, prepare } = {}
   return { peer, pump, get client() { return client; }, get world() { return valley.w; }, holdNight, self: () => client.space.players[id], claim, visit,
     attach, receive, wake, advance, update, actions, closed, arrivals, sockets, refresh, reconnect, reenter };
 }
+
+test('a party walk reaches every visible frame without writing the projected or shared position', async t => {
+  const s = await session(t);
+  const { client } = s, initial = { ...s.self() };
+  const x = initial.x, z = initial.z;
+  const stride = () => {
+    s.advance(8);
+    client.step({ x: 1 }, performance.now());
+    return client.local(.008, performance.now());
+  };
+  const right = Array.from({length:5},stride);
+  for (const [index,p] of right.entries()) {
+    const step = p.x - (right[index-1]?.x ?? x);
+    assert(step > .01 && step < .049, 'No held positions or 50 ms jumps at 125 Hz');
+    assert.equal(p.z,z);
+    assert.equal(p.stamina,initial.stamina);
+  }
+  assert.equal(s.self().x, x);
+  assert.equal(s.world.players.p1.x, x);
+  s.advance(60);
+  s.receive();
+  assert(s.self().x > x);
+  const before = structuredClone(s.self());
+  client.step({ x: -1 }, performance.now());
+  const reverse = client.local(.008);
+  assert(reverse.x < right.at(-1).x);
+  assert.deepEqual(s.self(), before);
+  client.pause(true);
+  assert.equal(client.local(.008), s.self());
+});
+
+test('a late room stops movement, refuses stale purchases locally and recovers on a real position', async t => {
+  const s = await session(t);
+  const { client } = s, states = [];
+  client.handlers.waiting = waiting => states.push(waiting);
+  // Keep movement and pulse replies on the socket while the client waits.
+  const move = () => {
+    s.advance(10);
+    client.step({ x: 1, sprint: true }, performance.now());
+    return client.local(.01);
+  };
+  let stop;
+  for (let i = 0; i < 80; i++) {
+    const p = move();
+    if(i === 34) stop = p.x;
+    if(i > 34) assert.equal(p.x, stop, 'no blind travel across the valley');
+  }
+  assert.deepEqual(states,[true]);
+  assert.equal(client.input.x,0);
+  assert.equal((await client.act({kind:'deal',side:'buy',key:'wood'})).ok,false);
+  assert.deepEqual(s.actions,[]);
+  s.receive();
+  assert.deepEqual(states,[true,false]);
+  const actual=s.self();
+  assert(move().x > actual.x);
+  assert.deepEqual(s.actions,[]);
+});
 
 test('a rest vote delayed across dawn cannot count toward the following night', async t => {
   const s = await session(t);
@@ -779,22 +836,22 @@ async function roomTransport(t) {
     readyState = 0;
     constructor() { sockets.push(this); }
     send(raw) { sent.push(JSON.parse(raw)); }
-    close(code) {
+    close(code, reason) {
       this.readyState = 3;
-      this.onclose?.({ code });
+      this.onclose?.({ code, reason });
     }
-    attach(revision = wireVersion) {
+    attach(revision = wireVersion, id = 'p1') {
       this.readyState = 1;
       this.onopen();
       this.onmessage({ data: JSON.stringify({
-        type: 'world', revision, id: 'p1', seq: 0, stamp: 1,
+        type: 'world', revision, id, seq: 0, stamp: 1,
         world: { players: { p1: {} } },
       }) });
     }
   };
   const room = new RoomClient({ id: 'p1', selector: 'fixture' }, {
     ready: world => arrivals.push(world),
-    update() {}, lost: until => lost.push(until), broken: why => broken.push(why),
+    update() {}, lost: until => lost.push(until), broken: (message, reason) => broken.push({message, reason}),
   });
   t.after(() => {
     room.close();
@@ -852,6 +909,47 @@ test('a transient loss allows one final rejoin after the admission window and ne
   assert.equal(s.arrivals.length, 3);
   assert.deepEqual(s.sent.map(packet => packet.type), ['act']);
   assert.equal(s.broken.length, 0);
+});
+
+test('a wire change before the Return socket opens also offers a reload', async t => {
+  const version = 'Reload Exile for the latest version.';
+  let response;
+  t.mock.method(globalThis, 'fetch', async () => response);
+  for (const [op, status, body, reload] of [
+    ['resume', 409, {error:version}, true],
+    ['resume', 200, {code:'ABCDEF2345', revision:wireVersion + 1}, true],
+    ['resume', 409, {error:'That party belongs to the previous edition. Start a new valley.'}, false],
+    ['resume', 401, {error:'This browser no longer has your seat.'}, false],
+    ['resume', 410, {error:'This party has expired.'}, false],
+    ['new', 409, {error:version}, false],
+    ['enter', 409, {error:version}, false],
+  ]) {
+    response = Response.json(body, {status});
+    await assert.rejects(enterRoom(op), e => (e instanceof PartyUpdate) === reload);
+  }
+});
+
+test('only incompatible parties require a page reload before another admission', async t => {
+  for (const [name, finish, reload] of [
+    ['new world', ws => ws.attach(wireVersion + 1), true],
+    ['retained outdated socket', ws => ws.close(4003, 'Reload the game and rejoin the party.'), true],
+    ['expired', ws => ws.close(4003, 'This valley has expired.'), false],
+    ['unknown reason', ws => ws.close(4003), false],
+    ['another tab', ws => ws.close(4001), false],
+    ['another seat', ws => ws.attach(wireVersion, 'p2'), false],
+    ['policy', ws => ws.close(1008), false],
+  ]) await t.test(name, async t => {
+    const s = await roomTransport(t);
+    const pending = s.room.act({kind:'choice'});
+    finish(s.sockets[0]);
+    assert.equal((await pending).ok, false);
+    assert.equal(s.broken.length, 1);
+    assert.equal(s.broken[0].reason === 'version', reload);
+    assert.equal(s.arrivals.length, 1, 'replacement world entered play');
+    await s.advance(120_000);
+    assert.equal(s.sockets.length, 1, 'opened an extra socket');
+    assert.deepEqual(s.sent.map(packet => packet.type), ['act']);
+  });
 });
 
 test('the last rejoin has a finite budget and permanent failures stop immediately', async t => {

@@ -72,3 +72,28 @@ test('The tongue advances for th, lifts less for l and retracts before a seal or
   for(let t=0;t<1;t+=1/30)peak=Math.max(peak,delivery(a,{line:'Fifth.',time:t}).tongue);
   assert.equal(peak,1);
 });
+
+test('A recorded question looks up during its last word, even before another sentence',()=>{
+  const track={duration:2.5,questions:[.67],
+    cues:[[.19,'F'],[.41,'AO'],[.62,'R'],[.75,'sil'],[1.19,'sil'],[1.28,'M'],[1.45,'IY'],[1.7,'sil']]};
+  const a={p:{seed:'oda'}};
+  const read=(time,reduced=false)=>delivery(a,{reduced,utterance:{line:'Four? Me.',time:4+time,start:4,track}});
+  assert.equal(read(.1).ask,0);
+  assert.equal(read(.67).ask,1);
+  assert.equal(read(.67,true).ask,0);
+  assert.ok(read(1.28).seal===1&&read(1.28).ask<.6);
+  assert.equal(read(1.9).ask,0);
+  assert.equal(read(.67).ask,1,'seeking keeps the question on the clip clock');
+});
+
+test('Only explicit, valid question times change a recorded look',()=>{
+  const cues=[[.33,'M'],[.56,'IY'],[.8,'sil'],[1.65,'M'],[1.88,'IY']];
+  for(const questions of [undefined,null,{},[],[NaN],[0],[2],[.58,.4],[.58,.58],[.58,,1.8],['.58']]){
+    const track={duration:2,cues,questions},a={p:{seed:'mara'}};
+    const read=time=>delivery(a,{line:'Me? Me?',time,track});
+    assert.equal(read(.33).seal,1);
+    assert.equal(read(.58).ask,0);
+  }
+  const track={duration:2,cues,questions:[.58,1.85]},a={p:{seed:'mara'}};
+  for(const time of [.58,1.85])assert.equal(delivery(a,{line:'Me? Me?',time,track}).ask,1);
+});

@@ -1,6 +1,7 @@
 // Thirteen Keys belongs to the room. Its clock advances only at an actual
 // dawn. Household plans are public offers of help, never automatic votes.
 import { gone, lostPosts, unavailable } from '../absence.js';
+import { storyText } from './flood.js';
 import { filedMission, publicMission } from './records.js';
 import { GOODS } from '../progress.js';
 import { conversation as visit, decide as answer, entries as personal } from './inquest.js';
@@ -56,7 +57,12 @@ const who = (p, id) => has(guests, id) ? guests[id].name : person(p.story, id).n
 const places = { ...SITES, harbour: 'Long Quay' };
 const address = (w, p, id) => who(p, id) + ' at ' + places[siteOf(w, id)];
 
-export const settlementHistory = w => w.treaty?.outcome ? routes[w.treaty.outcome].result : '';
+const sibling = id => id === 'dena' ? 'lev' : 'dena';
+export function settlementHistory(w) {
+  const outcome = w.treaty?.outcome;
+  if (outcome === 'road' && (gone(w, 'dena') || gone(w, 'lev'))) return 'The families took paid work downriver.';
+  return outcome ? routes[outcome].result : '';
+}
 
 export function settlement(w) {
   const t = w.treaty, o = t?.outcome ? routes[t.outcome] : null;
@@ -141,6 +147,12 @@ function needs(t, route) {
   return list;
 }
 const ready = (t, route) => !needs(t, route).length;
+// A closed post blocks only unsigned work. Keep the ballot and any
+// other crews available, even if the household picked this plan first.
+function closedTask(w, pending) {
+  const id = pending.find(key => gone(w, work[key].host));
+  return id ? work[id].label + ' · Post closed.' : '';
+}
 
 function ballots(t) {
   const tally = { farm: 0, quay: 0, both: 0, road: 0 };
@@ -243,6 +255,7 @@ const tale = {
     },
   },
 };
+const account = (id, outcome) => guests[id].name + '’s account · “' + storyText(tale[id].voices[outcome]) + '”';
 const jobOrder = ['table', 'field', 'berth', 'brace', 'bench', 'seeds', 'passage'];
 
 function unresolved(t, id) {
@@ -268,20 +281,30 @@ function progress(w, p) {
   const m = t.members[p.id];
   if (t.outcome) {
     const route = routes[t.outcome];
-    const done = !m || Boolean(m.letter);
-    return { npc: route.host, text: route.result + (done ? '' : ' Hear from Dena or Lev.'),
-      optional: true, done, title: route.title };
+    const living = [route.host, sibling(route.host)].filter(id => !gone(w, id));
+    const npc = living[0] ?? null;
+    let text = settlementHistory(w);
+    // This household's signed account outlives the last 24 replies.
+    if (m?.letter) text += ' ' + account(m.letter, t.outcome);
+    else if (m && npc) text += living.length === 2 ? ' Hear from Dena or Lev.' : ' Hear from ' + guests[npc].name + '.';
+    else if (m) text += ' Neither sibling can leave an account.';
+    return { npc, text, optional: true, done: !m || Boolean(m.letter) || !npc, title: route.title };
   }
   if (!m) return { npc: 'oda', text: 'The vote closes at dawn on Day ' + (t.start + 4) +
     '. Join at the barn or with a crew on the road.', optional: true };
   if (w.day === t.start) {
     if (!t.jobs.table) return { npc: 'oda', text: 'Feed the families. Bring 1 flatbread, 2 barley or 1 trout to the barn.' };
-    const npc = !(m.heard & 1) ? 'dena' : !(m.heard & 2) ? 'lev' : null;
+    const npc = Object.keys(bit).find(id => !(m.heard & bit[id]) && !gone(w, id));
     if (npc) return { npc, text: 'Hear about the keys before ' + who(p, npc) + ' leaves. Work starts at dawn. You can also ask later.' };
-    return { npc: 'oda', text: 'The siblings offered to run a ferry. Rest at a shelter or keep exploring until work starts tomorrow.' };
+    const offer = m.heard === 3 ? 'The siblings offered to run a ferry. ' : '';
+    return { npc: 'oda', text: offer + 'Rest at a shelter or keep exploring until work starts tomorrow.' };
   }
   const open = stage(w) === 'vote', pending = needs(t, m.plan);
   if (m.vote) return { npc: 'oda', text: 'You chose ' + routes[m.vote].title + '. You may change your vote at the barn until dawn.', optional: true };
+  const closed = closedTask(w, pending);
+  if (closed) return { npc: 'oda', text: closed + (open
+    ? ' Vote for a ready plan at the barn before dawn.'
+    : ' Ask at the barn about other plans. Vote on Day ' + (t.start + 3) + '.') };
   if (pending.length) {
     const next = work[pending[0]];
     const task = typeof next.task === 'function' ? next.task(w, m) : next.task;
@@ -317,7 +340,13 @@ function restrict(w, p, m, requirement, day = w.day) {
   if (!requirement) return '';
   if (requirement === 'visit') return w.treaty.gale && day >= w.treaty.gale ? 'Floodwater erased the waterline. Use piles or rope.' :
     Array.isArray(p.visited) && p.visited.includes('harbour') ? '' : 'Walk to Long Quay first.';
-  if (requirement === 'letters') return m.heard === 3 ? '' : 'Ask both Dena and Lev about their keys.';
+  if (requirement === 'letters') {
+    const missing = Object.keys(bit).filter(id => !(m.heard & bit[id]));
+    if (!missing.length) return '';
+    if (missing.some(id => gone(w, id))) return 'The missing offer is no longer available. Choose another crossing.';
+    return missing.length === 2 ? 'Ask both Dena and Lev about their keys.' :
+      'Ask ' + guests[missing[0]].name + ' about the other key.';
+  }
   if (requirement === 'gale') return w.treaty.gale && day >= w.treaty.gale ? '' : 'Keep the piles for high water.';
   const level = w.built?.[requirement];
   return nat(level) && level > 0 ? '' : 'The village needs a ' + requirement + '.';
@@ -373,15 +402,17 @@ function hearing(w, p, npc) {
   if (!s.opening) return guest ? scene(tale[npc].intro + ' Speak to the carter at Greywood first.') : null;
   if (t?.outcome) {
     if (!guest && npc !== 'oda') return null;
-    const ending = routes[t.outcome], note = guest ? tale[npc].voices[t.outcome] : ending.result;
+    const note = guest ? tale[npc].voices[t.outcome] : settlementHistory(w);
+    const alone = guest && gone(w, sibling(npc));
     if (guest && m && !m.letter) {
       const didWork = Object.values(t.jobs).some(job => job.by === p.id);
-      add('letter', 'Keep ' + guests[npc].name + '’s account', 'One letter for the household. Both siblings will still speak with you.', () => {
+      const detail = 'One letter for the household.' + (alone ? '' : ' Both siblings will still speak with you.');
+      add('letter', 'Keep ' + guests[npc].name + '’s account', detail, () => {
         m.letter = npc;
         return note;
       }, { xp: m.vote || didWork ? 28 : 8 });
     }
-    if (guest) return scene(note);
+    if (guest) return scene(alone ? account(npc, t.outcome) : storyText(note));
     const morning = [t.stock.grain && '+' + t.stock.grain + ' barley at the hill',
       t.stock.fish && '+' + t.stock.fish + ' trout at the quay',
       t.stock.rope === 1 && '+1 rope at camp', t.stock.rope === -1 && '1 rope used at the quay'].filter(Boolean);
@@ -414,7 +445,8 @@ function hearing(w, p, npc) {
     for (const route of outcomes) {
       const lacking = needs(t, route);
       const disabled = m.vote === route ? 'Your current vote.' :
-        lacking.length ? 'Finish ' + work[lacking[0]].label.toLowerCase() + ' with ' + address(w, p, work[lacking[0]].host) + '.' : '';
+        closedTask(w, lacking) || (lacking.length ? 'Finish ' + work[lacking[0]].label.toLowerCase() + ' with ' +
+          address(w, p, work[lacking[0]].host) + '.' : '');
       add(route, routes[route].title, routes[route].promise, () => {
         m.vote = route;
         return 'Your household chose ' + routes[route].title + '. ' + stateLine(t) + '. Changes close at dawn.';
@@ -433,6 +465,8 @@ function hearing(w, p, npc) {
       add(method, label, job.label + ' · Shared by all crews.' + weather, () => {
         t.jobs[id] = { by: p.id, generation: s.generation, method, day: w.day };
         if (cost.coin) w.market[id === 'field' ? 'hill' : 'mill'].coin += cost.coin;
+        if (method === 'oars' && (gone(w, 'dena') || gone(w, 'lev')))
+          return 'The crews honour both offers. The clerk files them under a blue knot.';
         return text;
       }, { xp: 12, job: id, cost: { ...cost }, disabled: restrict(w, p, m, requirement) });
     }
@@ -509,6 +543,8 @@ export function decide(w, p, npc, choice, ctx) {
   s.day = w.day;
   const result = { ok: true, title: TITLE, message, xp, cost, reward, topic: 'treaty', campaign: null, ending: null };
   if (offer.key === 'letter') {
+    // A letter can outlast both witnesses. Keep its replay text intact.
+    result.message = storyText(message);
     s.history.unshift({ day: s.day, generation: s.generation, npc, title: routes[w.treaty.outcome].title,
       text: message, speaker: who(p, npc) });
     s.history.length = Math.min(s.history.length, 24);

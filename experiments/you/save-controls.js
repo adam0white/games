@@ -8,7 +8,7 @@ import { refuseEarlierUploads, resetInTurn } from '/kit/account.js';
 import { ALL, backupFile, readBackup, resetSelectedGames, restoreGames, savedGames, selectSaves, UnsupportedDatabase } from './local-saves.js';
 
 // Exile handles its own exports. A cached helper can predate its presence check.
-const hasHouseholds = () => saveFiles.hasRecords?.('exile:alder:residents', 'households').catch(() => false) ?? false;
+const hasHouseholds = () => saveFiles.hasRecords?.('exile:alder:residents', 'households').catch(() => null) ?? false;
 const archived = ['smallworks', 'neighbours', 'lefthand', 'warren', 'word'];
 const links = new Map([
   ...MAIN.map(([path]) => [slugOf(path), path]),
@@ -44,10 +44,20 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     const shape = [...saves.keys()].sort().map(slug => [slug, backups.has(slug), resets.has(slug)]);
     return { backups, resets, signature: JSON.stringify(shape) };
   };
+  // A household is managed only in Exile. Recheck on each press in case a game tab just saved.
+  async function selection(slug, reset = false) {
+    const [saves, alder] = await Promise.all([savedGames(), (slug === ALL || slug === 'exile') && hasHouseholds()]);
+    const result = selectSaves(only(saves, slug), { reset });
+    if (alder !== false) result.skipped.push('exile-households');
+    return result;
+  }
   let available;
   function draw() {
     if (!available) return;
-    $('local-retry').hidden = true;
+    // A failed household check says nothing about the other saves.
+    const unknown = available.alder === null;
+    $('local-retry').hidden = !unknown;
+    if (unknown) $('local-retry').firstElementChild.textContent = t('localAlderFailed');
     list.replaceChildren();
     if (available.alder) {
       const row = document.createElement('li');
@@ -55,8 +65,9 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
       const name = Object.assign(document.createElement('span'), { className: 'local-game' });
       name.append(Object.assign(document.createElement('img'), { src: '/all/previews/exile-s.webp', loading: 'lazy', alt: '' }), t('localAlder'));
       const actions = Object.assign(document.createElement('span'), { className: 'local-actions' });
-      actions.append(Object.assign(document.createElement('span'), { className: 'quiet', textContent: t('localAlderOnly') }),
-        Object.assign(document.createElement('a'), { href: '/exile/?households=1', textContent: t('localAlderExport') }));
+      actions.append(Object.assign(document.createElement('a'), {
+        className: 'local-jump', href: '/exile/?households=1', textContent: t('localAlderExport'),
+      }));
       row.append(name, actions);
       list.append(row);
     }
@@ -84,9 +95,9 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     }
     fillArt(list);
     const count = groups.size + Number(available.alder);
-    $('no-local-saves').hidden = count > 0;
+    $('no-local-saves').hidden = unknown || count > 0;
     $('local-count').textContent = String(count);
-    $('local-count').hidden = !count;
+    $('local-count').hidden = unknown || !count;
     $('restore-saves').disabled = false;
     $('backup-all').disabled = !available.backups.size;
     $('reset-all').disabled = !available.resets.size;
@@ -108,14 +119,14 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
       list.replaceChildren();
       $('local-count').hidden = $('no-local-saves').hidden = true;
       $('backup-all').disabled = $('restore-saves').disabled = $('reset-all').disabled = true;
+      $('local-retry').firstElementChild.textContent = t('localReadFailed');
       $('local-retry').hidden = false;
     }
   }
 
   function backup(slug) {
     return work(async () => {
-      const saves = only(await savedGames(), slug);
-      const { ready, skipped } = selectSaves(saves);
+      const { ready, skipped } = await selection(slug);
       if (ready.size) saveFiles.downloadSave(backupFile(ready, slug));
       say([
         ready.size ? t('localBackupDone') : t(skipped.length ? 'localNoBackup' : 'localEmpty'),
@@ -128,7 +139,7 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     if (busy || dialog.open) return;
     let confirm = false;
     await work(async () => {
-      const { ready, skipped } = selectSaves(only(await savedGames(), slug), { reset: true });
+      const { ready, skipped } = await selection(slug, true);
       if (!ready.size) { say(skipped.length ? t('localCannotReset', { names: labels(skipped) }) : t('localEmpty')); return; }
       const note = skipped.length ? t('localWillSkip', { names: labels(skipped) }) : '';
       selected = { ready, skipped, slug };
@@ -184,7 +195,7 @@ export function saveControls({ t, lang, names, signedIn, onChange }) {
     return work(async () => {
       let incoming;
       try { incoming = readBackup(await chosen.text()); }
-      catch (error) { say(t(error instanceof UnsupportedDatabase ? 'localUnsupported' : 'localInvalid')); return; }
+      catch (error) { say(t(error?.household ? 'localAlderImport' : error instanceof UnsupportedDatabase ? 'localUnsupported' : 'localInvalid')); return; }
       const { restored, kept } = await restoreGames(incoming);
       say([
         restored.length && t('localRestored', { names: labels(restored) }),

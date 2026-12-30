@@ -2,10 +2,9 @@
 // with a fresh path. Pass the engine, local origin and that synthetic export.
 // Compare the actual IndexedDB records before and after competing saves.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
+import pw from './browsers.mjs';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const [engine='chromium',base='http://127.0.0.1:4563',file,width='320',height='568']=process.argv.slice(2);
 assert(['chromium','webkit','firefox'].includes(engine));
 assert(file,'Pass the synthetic household export from scripts/exile-new-game-journey.mjs');
@@ -33,7 +32,7 @@ try{
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   };
   const enter=async()=>page.waitForFunction(()=>window.__exile?.playing&&__exile.ready);
-  const pause=async()=>{await click('panel','pause');await page.locator('details.gameFile').waitFor();};
+  const pause=async()=>{await click('panel','pause');await page.locator('#panel[data-page=pause] :is(.fileLink,section.gameFile)').waitFor();};
   const exit=async()=>{await click('exit');await step('landing');await click('title','slots');await step('slots');};
   const commitScreen=async(replace=false)=>{
     await click('inherit',1);await step('inherit');await shot('inherit');
@@ -92,12 +91,17 @@ try{
     await pause();
     const current=await page.evaluate(()=>{const {w,p}=__exile;return {seed:w.seed,lived:w.lived,custom:w.custom,g:p.story.generation,claims:p.story.opening,born:!!p.training};});
     assert.deepEqual(current,{seed:92132,lived:1,custom:'seam',g:1,claims:null,born:true});
+    assert.equal(await page.evaluate(()=>__exile.w.hf),'5.2.0');
     const fresh=await heads();assert.equal(fresh.length,2);
     assert.deepEqual(fresh[0],original);
+    assert.equal(fresh[1].hf,'5.2.0');
     assert.equal(fresh[1].custom,'seam');assert.equal(fresh[1].customs,undefined);
     assert.notEqual(fresh[0].priceCopy,fresh[1].priceCopy);
-    await exit();await click('continue','2');await enter();await pause();
+    await exit();
+    assert.doesNotMatch(await page.locator('[data-do=continue][data-value="2"]').innerText(),/2\.2 rules|Earlier rules/);
+    await click('continue','2');await enter();await pause();
     assert.equal(await page.evaluate(()=>__exile.w.custom),'seam');
+    assert.equal(await page.evaluate(()=>__exile.w.hf),'5.2.0');
     assert.deepEqual((await heads())[0],original);
     assert.deepEqual(faults,[]);
     await exit();
@@ -109,7 +113,8 @@ try{
       const {households}=await import('./frontier/households.js');
       const [parent,child]=await households();
       const from=await cabinet(1,parent.revision,true),to=await cabinet(3,undefined,false);
-      const next=newGamePlus(from.session,{lived:true,seed:98331,difficulty:'hearth'},'seam');
+      const {fresh}=await import('./hf/host.js');
+      const next=newGamePlus(from.session,{...fresh,seed:98331,difficulty:'hearth'},'seam');
       const changed=await from.save(from.session);
       let message='';
       try{await to.save(next,{slot:1,revision:parent.revision});}catch(e){message=e.message;}

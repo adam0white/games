@@ -1,8 +1,7 @@
 // Ephemeral browser and synthetic households only. Exercise the actual file
 // picker, replay worker, review dialog and both generations of save slots.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 import { settle, move, choose } from '../../experiments/exile/hf/playback.js';
 import { exported } from '../../experiments/exile/frontier/record.js';
 import { context } from '../../experiments/exile/frontier/life.js';
@@ -13,7 +12,6 @@ const site=new URL(base);
 assert(['127.0.0.1','localhost'].includes(site.hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
 const url=site.origin+'/exile/?atlas=1&households=1&debug=1&labRunSource=agent';
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 
 const game=settle({seed:17,difficulty:'hearth'}),p=game.w.players.p1;
 const choice=conversation(game.w,p,'mara',context(game.w,p),'opening').choices.find(o=>o.key==='cart');
@@ -140,7 +138,9 @@ try{
   await page.reload();await slots();
   assert.equal((await heads()).find(h=>h.slot===2).lived,1);
   assert.match(await page.locator('[data-do=continue][data-value="1"]').innerText(),/Earlier rules/);
-  assert.doesNotMatch(await page.locator('[data-do=continue][data-value="2"]').innerText(),/Earlier rules/);
+  const continued=await page.locator('[data-do=continue][data-value="2"]').innerText();
+  assert.doesNotMatch(continued,/Earlier rules/);
+  assert.match(continued,/2\.2 rules/);
   assert.deepEqual(errors,[]);
   console.log(engine,'PASS recovery, Escape, cancel, replacement, reload, forged balance and stale full and early-edition slots');
 }finally{await browser.close();}

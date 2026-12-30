@@ -5,24 +5,22 @@
 [Story](https://pocketpicnic.party/?who=story) · [Pocket](https://pocketpicnic.party/small/) · [Daily](https://pocketpicnic.party/today/) · [Party](https://pocketpicnic.party/party/) · [Experiments](https://pocketpicnic.party/party/notes/) · [Run locally](#run-locally) · [Source guide](#source-guide)
 
 <p align="center">
-  <a href="https://pocketpicnic.party/lantern/"><img src="docs/screenshots/hub-phone.webp" width="31%" alt="Play Lantern. A boat carries a flame down a dark river."></a>
-  <a href="https://pocketpicnic.party/?who=story"><img src="docs/screenshots/story-phone.webp" width="31%" alt="Browse Story. Exile opens with a rider approaching a broken bridge."></a>
-  <a href="https://pocketpicnic.party/small/"><img src="docs/screenshots/small.webp" width="31%" alt="Browse Pocket. Grapevine challenges you to pass news between villagers."></a>
+  <a href="https://pocketpicnic.party/lantern/"><img src="docs/screenshots/hub-phone.webp" width="45%" alt="Play Lantern. A boat carries a flame down a dark river."></a>
+  <a href="https://pocketpicnic.party/small/"><img src="docs/screenshots/small.webp" width="45%" alt="Browse Pocket. Grapevine challenges you to pass news between villagers."></a>
 </p>
 
-## Exile 2.2 · Alder Valley
+## Exile 2.3 · Alder Valley
 
-[**Begin your exile**](https://pocketpicnic.party/exile/). Mara hauled seven sacks of barley, a cart and a sealed case out of the flood. The guild allows one claim. What do you keep?
+[**Play Exile**](https://pocketpicnic.party/exile/) alone or with up to five friends. Explore Alder Valley, trade, learn skills and make a home. [Mara’s errand](https://pocketpicnic.party/exile/?lesson=ride) is a separate tutorial valley.
 
-[![Rowan rides toward Ivo at the broken bridge in Exile. The mill is on the far bank.](docs/screenshots/game-exile.webp)](https://pocketpicnic.party/exile/)
+<a href="https://pocketpicnic.party/exile/?lesson=ride"><picture>
+  <source media="(max-width: 575px)" srcset="docs/screenshots/exile-opening-phone.webp">
+  <img src="docs/screenshots/game-exile.webp" alt="A traveller faces Mara’s camp in the riding tutorial.">
+</picture></a>
 
-- **Tutorial** · [Ride to Lambing Hill](https://pocketpicnic.party/exile/?lesson=ride) for Mara. She needs four sacks. The fifth could feed your horse or keep Dena in work. Replay the market in its own valley.
-- **Practice** · In a new household, ride your horse to Lambing Hill and back. Open **Skills → Practice** to see your riding time and speed gain. Each traveller learns from their own work.
-- **Solo** · Choose Hearth to build in peace or Long winter to face the cold. Solo households save in this browser. Use **Households → Export** to take one with you.
-- **With friends** · Choose **Play with friends → Host a party**. Up to six travellers share [one clock](docs/research/exile-2.2/party-clock.md), markets and inventions. Fit a bridge together, one part at a time. An empty valley pauses. The server keeps it for 30 days after the last visit.
-- **Trade** · Read the board at each stall. The map remembers [the prices you saw](docs/research/exile-2.2/ferry.md). Carry a load yourself, or catch a passing wagon and send one item.
+Solo households save in your browser. From the title screen, use **Households → Export** to take a file with you. For a shared valley, choose **Play with friends → Host a party**.
 
-[Returning to an earlier valley](experiments/exile/NOTES.md) · [Controls and source](experiments/exile/README.md) · [Residents and travellers](experiments/exile/hf/KERNEL.md) · [A day with six travellers](docs/research/exile-2.2/README.md) · [What happens over years](experiments/exile/ALMANAC.md)
+[Controls and local setup](experiments/exile/README.md) · [Residents and travellers](experiments/exile/hf/KERNEL.md)
 
 ## Pick a game
 
@@ -35,7 +33,7 @@
 | [Lantern](https://pocketpicnic.party/lantern/) | Keep the flame lit on one phone, race online or pass it on by link. |
 | [Haul](https://pocketpicnic.party/haul/) | Split your ants between sugar and a cracker. Invite a friend or find a rival online. |
 | [Cinderhill](https://pocketpicnic.party/cinderhill/) | Invite a rival colony and lay scent trails to food. |
-| [Exile](https://pocketpicnic.party/exile/) | Share a private valley by link or code. Rebuild the bridge and decide who rules. |
+| [Exile](https://pocketpicnic.party/exile/) | Share a private valley by link or code. |
 | [Crumbwar](https://pocketpicnic.party/crumbwar/) | Hunt smaller ants and dodge larger ones in an online room. Share a link to bring friends. |
 | [Know Each Other](https://pocketpicnic.party/pair/) | Guess each other’s answers on one phone or by link. |
 

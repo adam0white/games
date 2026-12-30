@@ -19,6 +19,13 @@ button.rideLink{border-color:#68958f;background:linear-gradient(110deg,#16383dF2
   position:absolute;z-index:2;top:var(--top);right:var(--right);left:var(--left);
   display:flex;align-items:start;pointer-events:none;
 }
+#ride .errandCard>header:has(.hearAgain){display:flex;gap:.45rem;align-items:center;margin-block:-.46rem}
+#ride .errandCard>header:has(.hearAgain) h2{padding:0;border:none}
+#ride .hearAgain{margin-left:auto;min-width:44px;min-height:44px;padding:.32rem .56rem;color:var(--cool);font-size:.9rem}
+@media(max-width:670px),(max-height:480px){
+  #ride .errandCard>header:has(.hearAgain){margin-block:-.33rem}
+  #ride .hearAgain span{display:none}
+}
 .errandNav button{justify-self:start;background:#0b1c25e8;color:var(--ivory);border-color:#f2d3916e}
 #ride button.errandSkip{position:absolute;top:var(--top);left:calc(var(--left) + 106px);
   background:#091c26e8;font-size:.88rem;color:var(--ivory);padding:.34rem .72rem}
@@ -262,6 +269,9 @@ button.rideLink{border-color:#68958f;background:linear-gradient(110deg,#16383dF2
 .rideStall,.rideStall>div,.rideQuotes{display:grid;gap:.84rem;align-content:start}
 .rideStall>div>button{justify-self:start}
 .rideStall .mapDeal h3>.itemLabel{white-space:normal}
+.rideMargin{display:grid;gap:.24rem;flex:1 1 16rem}
+.rideMargin b{color:var(--brass)}
+.rideMargin small{color:var(--muted)}
 #rideBook .errandMenu{background:none;box-shadow:none;padding:0;border:0;align-self:center;width:min(100%,32rem)}
 #rideBook .errandMenu h2{font-size:1.72rem}
 #rideBook .errandMenu .heroBtn{min-height:50px;padding:.55rem .96rem}

@@ -96,12 +96,21 @@ export function illustrate(host){
     for(const m of n.data.matchAll(words)){
       const key=good(n.data,m);
       if(!key)continue;
-      frag.append(n.data.slice(offset,m.index));
+      const before=n.data.slice(offset,m.index);
+      // Keep small monetary amounts with their currency on a narrow card.
+      const amount=key==='coin'&&n.parentElement.closest('.itemWorth,.kitchenGifts,.row small,output')&&
+        before.match(/(?:^| )(\d{1,4}(?:\.\d{1,2})? )$/)?.[1];
+      frag.append(amount?before.slice(0,-amount.length):before);
       const e=doc.createElement('span');
       e.className='itemLabel';
       e.innerHTML=itemIcon(key);
       e.append(m[1]);
-      frag.append(e);
+      if(amount){
+        const price=doc.createElement('span');
+        price.className='coinAmount';
+        price.append(amount,e);
+        frag.append(price);
+      }else frag.append(e);
       offset=m.index+m[0].length;
     }
     if(!offset)continue;

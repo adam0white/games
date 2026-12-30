@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {addPlayer,command,createWorld,restore,tick} from '../experiments/exile/frontier/simulation.js';
-import {recordDay,validYears} from '../experiments/exile/frontier/annals.js';
+import {kitchenYear,recordDay,validYears} from '../experiments/exile/frontier/annals.js';
+import {emptyPantry} from '../experiments/exile/frontier/road-kitchens.js';
+import {fresh,openValley} from '../experiments/exile/hf/host.js';
 import {TRADE_SITES} from '../experiments/exile/frontier/economy.js';
 import {project} from '../experiments/exile/frontier/protocol.js';
 import {outlook,happenings,fieldNote,newsPage,worldHistory} from '../experiments/exile/frontier/valley-news.js';
@@ -41,6 +43,60 @@ test('The valley dates work after payment, keeps it across years and rejects for
     assert.throws(()=>restore(JSON.stringify({...w,annals:[...record,tail]})));
   }
 });
+test('Yearly food balances count gifts separately, exclude the next dawn and survive the rolling window',()=>{
+  const w=openValley({seed:461,difficulty:'hearth',...fresh});
+  const p=addPlayer(w,'p1');
+  w.kitchens={...emptyPantry(),stock:2,gifts:2};
+  recordDay(w);
+  for(w.day=2;w.day<=64;w.day++){
+    w.kitchens.fromGranary+=2;w.kitchens.fromStalls++;w.kitchens.served+=3;
+    recordDay(w);
+    if(w.day===16){
+      assert.deepEqual(kitchenYear(w.years[0]),{start:0,bins:30,stalls:15,gifts:2,served:45,left:2});
+      w.kitchens.stock++;w.kitchens.gifts++;
+    }
+  }
+  w.kitchens.fromGranary+=2;w.kitchens.stock+=2;
+  assert(validYears(w,TRADE_SITES));
+  assert.deepEqual(w.years.map(y=>y.year),[2,3,4]);
+  assert.deepEqual(kitchenYear(w.years[0]),{start:2,bins:32,stalls:16,gifts:1,served:48,left:3});
+  const text=worldHistory(project(w,p.id));
+  assert.match(text,/Year 4.*48 meals served.*From the granary.*\+32.*Left after Day 64.*<dd>3/);
+  assert.doesNotMatch(text,/Rowan|p1|Day 65<\/dt>/);
+  for(const change of [[0,1,1],[0,0,-200],[1,2,100],[1,3,1]]){
+    const copy=structuredClone(w.years),[end,col,n]=change;
+    copy[1].pantry[end][col]+=n;
+    assert(!validYears({...w,years:copy},TRADE_SITES));
+  }
+  assert(!validYears({...w,hf:undefined},TRADE_SITES));
+});
+
+test('The works list keeps early dates and actual granary transfers after three reports',()=>{
+  const w=openValley({seed:81283,difficulty:'hearth',lived:true});
+  const p=addPlayer(w,'p1'),peer=addPlayer(w,'p2');
+  w.built.granary=2;w.tech=['kiln'];
+  w.annals=[[1,'granary',1],[19,'kiln',0],[98,'granary',2]];
+  for(w.day=81;w.day<=128;w.day++)recordDay(w);
+  w.kitchens={...emptyPantry(),fromGranary:187,fromStalls:159,served:340,stock:6,
+    short:128,last:{id:'varric',day:128,site:'keep'}};
+  const page=id=>{const v=project(w,id);return worldHistory(v,v.players[id]);};
+  const before=JSON.stringify(w),html=page(p.id);
+  assert.match(html,/data-section="works".*Granary \(Year 1\).*The granary has sent 187 portions to the road kitchens\..*Charcoal kiln \(Year 2\)/);
+  assert.match(html,/Year 8.*Year 7.*Granary reached rank 2.*Year 6/);
+  assert.equal(html.match(/<li>/g).length,3);
+  assert.doesNotMatch(html,/Varric|p1|p2|Rowan|340|159|reserve-/);
+  assert.equal(page(peer.id),html);
+  assert.equal(JSON.stringify(w),before);
+  w.annals=[[98,'granary',2]];
+  w.kitchens={...emptyPantry(),fromGranary:1,stock:1};
+  assert.doesNotMatch(page(p.id),/Granary \(|Charcoal kiln \(/);
+  assert.match(page(p.id),/sent 1 portion to the road kitchens/);
+  w.kitchens={...emptyPantry(),gifts:1,fromStalls:3,stock:4};
+  assert.doesNotMatch(page(p.id),/has sent/);
+  delete w.kitchens;delete w.annals;
+  assert.doesNotMatch(page(p.id),/has sent|Granary \(/);
+});
+
 test('History shows public hardship in a year without a single building or invention',()=>{
   const {w,p}=setup();
   // Morning one starts with the cart. No kitchens have opened yet.
@@ -57,13 +113,13 @@ test('History shows public hardship in a year without a single building or inven
   w.day=17;
   const history=worldHistory(w);
   assert.match(history,/Year 1.*Reed Marsh missed 4 of 15 breakfasts.*1 wagon turned back.*3 storm days/);
-  assert.match(history,/<details data-fold="meals-1"><summary>Reed Marsh missed 4 of 15 breakfasts\. 1 other stall<\/summary><dl aria-label="Missed breakfasts"><dt>Toll Fort<\/dt><dd>1 of 15<\/dd><\/dl><\/details>/);
+  assert.match(history,/<section data-section="meals-1"><h4>Reed Marsh missed 4 of 15 breakfasts\. 1 other stall<\/h4><dl aria-label="Missed breakfasts"><dt>Toll Fort<\/dt><dd>1 of 15<\/dd><\/dl><\/section>/);
   assert.doesNotMatch(history,/p1|Rowan|[Tt]omorrow/);
   const afterStorm={...w,years:[{year:1,mornings:1,turns:0,storms:0,missed:{fort:1}}]};
   assert.match(worldHistory(afterStorm),/Toll Fort missed breakfast\./);
-  assert.doesNotMatch(worldHistory(afterStorm),/data-fold="meals-/);
+  assert.doesNotMatch(worldHistory(afterStorm),/data-section="meals-/);
   afterStorm.years[0].missed={fort:1,marsh:1,mill:1};
-  assert.match(worldHistory(afterStorm),/Toll Fort missed breakfast\. 2 other stalls<\/summary>.*<dt>Reed Marsh<\/dt><dd>1 of 1<\/dd><dt>Barley Mill<\/dt><dd>1 of 1<\/dd>/);
+  assert.match(worldHistory(afterStorm),/Toll Fort missed breakfast\. 2 other stalls<\/h4>.*<dt>Reed Marsh<\/dt><dd>1 of 1<\/dd><dt>Barley Mill<\/dt><dd>1 of 1<\/dd>/);
   assert.equal(worldHistory(project(w,p.id)),history);
   assert.ok(validYears(w,TRADE_SITES));
   const year=w.years[0];

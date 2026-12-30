@@ -50,6 +50,11 @@ const names = {
 };
 const heirs = earlier.map(row => row.map(n => names[n] || n));
 
+// Reserve both nomination lists. An older household in a party can
+// still transfer its seat to a previously nominated heir.
+const reserved=new Set([...earlier.flat(),...heirs.flat(),...CAST.map(p=>p.name)].map(n=>n.toLowerCase()));
+export const reservedName=key=>reserved.has(key);
+
 export function heirName(s, offset, nominated = false) {
   const list = (nominated ? earlier : heirs)[s.household];
   const recent = new Set([s.name, ...s.lineage.map(g => g.name)]);

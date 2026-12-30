@@ -2,11 +2,9 @@
 // and unavailable storage. Use a second tab for conflicts and Chromium's
 // origin quota for failed writes.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 import { buffer } from 'node:stream/consumers';
 import { fnv1a } from '../../experiments/kit/seed.js';
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const [engine='chromium',base='http://127.0.0.1:4563']=process.argv.slice(2);
 const site=new URL(base);
 assert(['127.0.0.1','localhost'].includes(site.hostname));
@@ -20,7 +18,7 @@ const playing=page=>page.waitForFunction(()=>window.__exile?.playing&&__exile.re
 const step=page=>page.evaluate(()=>__exile.w.tick);
 const pause=async page=>{
   await click(page,'panel','pause');
-  await page.locator('details.gameFile').waitFor();
+  await page.locator('#panel[data-page=pause] :is(.fileLink,section.gameFile)').waitFor();
   await page.waitForTimeout(180);
 };
 async function title(context){
@@ -68,7 +66,7 @@ async function delayedStop(page){
   assert(first.accepted>earlier);
   assert.equal(first.hud,'hidden','field controls disappear as soon as they stop accepting input');
   assert(!first.visible||first.tick===first.accepted,'the visible menu used a stale tick');
-  await page.locator('details.gameFile').waitFor();
+  await page.locator('#panel[data-page=pause] :is(.fileLink,section.gameFile)').waitFor();
   assert.equal(await step(page),first.accepted);
 }
 
@@ -182,7 +180,7 @@ async function previousPage(){
 async function retryStorage(competing){
   const context=await clean('once'),page=await title(context);
   await start(page);await pause(page);
-  const files=page.locator('details.gameFile[open]');
+  const files=page.locator('section.gameFile:visible');
   assert.match(await files.innerText(),/Storage unavailable/);
   if(competing){
     // Another tab claims the empty slot before the first worker can save.
@@ -246,7 +244,63 @@ async function interruptedRead(){
   assert.deepEqual(await storage(page),before,'a transient read must never rotate the backup');
   await context.close();
 }
+// The page can fail to list households while its Worker still has write access.
+async function missingList(){
+  const context=await clean();
+  try{
+    const page=await title(context);
+    await page.setViewportSize({width:320,height:568});
+    await page.evaluate(async()=>{
+      const {cabinet}=await import('./hf/cabinet.js');
+      const {settle}=await import('./hf/playback.js');
+      const {createWorld,addPlayer}=await import('./frontier/simulation.js');
+      const {newSave}=await import('./frontier/archive.js');
+      await (await cabinet(2)).save(settle({seed:721,difficulty:'hearth'}));
+      const old=createWorld({seed:299});
+      addPlayer(old,'p1');
+      if(newSave(2)(old))throw Error('Could not stage the early edition');
+    });
+    const versions=()=>page.evaluate(async()=>{
+      const {households}=await import('./frontier/households.js');
+      const {loadSlot}=await import('./frontier/archive.js');
+      return [loadSlot(2).revision,...(await households()).map(h=>h.revision)];
+    });
+    const before=await versions();
+    await page.addInitScript(()=>{
+      const getAll=IDBObjectStore.prototype.getAll;
+      IDBObjectStore.prototype.getAll=function(...args){
+        if(this.name==='households'&&this.transaction.db.name==='exile:alder:residents'){
+          IDBObjectStore.prototype.getAll=getAll;
+          throw new DOMException('Read interrupted','UnknownError');
+        }
+        return getAll.apply(this,args);
+      };
+    });
+    await page.goto(link+'&households=1');
+    await page.waitForFunction(()=>window.__exile?.ready);
+    const titleText=()=>page.locator('#startPanel').innerText();
+    assert.doesNotMatch(await titleText(),/Empty household|Replace|Import household/);
+    assert.equal(await button(page,'continue').count(),0);
+    await click(page,'retrySlots');
+    await button(page,'continue','2').waitFor();
+    assert.equal(await button(page,'exportEarly','2').count(),1);
+    assert.deepEqual(await versions(),before);
+    await page.goto(link);
+    await page.waitForFunction(()=>window.__exile?.ready);
+    assert.doesNotMatch(await titleText(),/Continue|New household/);
+    assert.match(await titleText(),/temporary game/i);
+    await start(page);
+    await pause(page);
+    assert.equal(await button(page,'save').count(),0);
+    assert.equal(JSON.parse((await exportData(page)).body).seed,321);
+    page.once('dialog',d=>d.accept());
+    await click(page,'exit');
+    await button(page,'continue','2').waitFor();
+    assert.deepEqual(await versions(),before,'The temporary game must never claim a household');
+  }finally{await context.close();}
+}
 try{
+  await missingList();
   await staleNewHousehold();
   await previousPage();
   await retryStorage(false);
@@ -293,13 +347,17 @@ try{
       recovered:JSON.stringify((await decodeBody(packed)).indexedDB[db])===JSON.stringify(stored)};
   });
   assert(sizes.excluded&&sizes.recovered);
-  console.log(engine,'one new household via account codec',sizes.chars,'of',sizes.cap,'characters. Backup present',kept.backup!==null);
+  console.log(engine,'one new household via generic account codec (excluded)',sizes.chars,'of',sizes.cap,'characters. Backup present',kept.backup!==null);
   const account=await context.newPage();
   await account.setViewportSize({width:320,height:568});
   await account.goto(site.origin+'/you/?labRunSource=agent');
   const local=account.locator('#local-games [data-slug="exile-households"]');
-  await local.waitFor();
-  assert.match(await local.innerText(),/On this device only/);
+  // The count, empty message and retry are all hidden until the list settles.
+  await account.locator('#local-count:visible,#no-local-saves:visible,#local-retry:visible').first().waitFor();
+  assert(await local.isVisible(),'Account finished listing saves without the Exile household');
+  assert.match(await local.innerText(),/Exile · Households/);
+  assert.equal(await local.locator('a').innerText(),'Export in Exile');
+  assert.equal(await local.locator('a').getAttribute('href'),'/exile/?households=1');
   assert.equal(await local.locator('button').count(),0);
   assert(await account.evaluate(()=>document.body.scrollWidth<=innerWidth));
   await local.locator('a').click();
@@ -319,7 +377,7 @@ try{
   await click(b,'continue');await playing(b);
   await b.waitForFunction(t=>__exile.w.tick>t+3,here);
   await pause(b);
-  for(const p of [a,b])await p.locator('details.gameFile summary').click();
+  for(const p of [a,b])await p.locator('button.fileLink').click();
   await click(b,'save');await notice(b,'Household saved');
   const won=await storage(b);
   assert.notEqual(won.revision,kept.revision);
@@ -329,7 +387,13 @@ try{
   assert.equal(file.format,'alder-journey/1');
   assert.equal(JSON.parse(file.body).seed,321);
   await a.close();
-  await storage(b,true);
+  // Reloading a live slot flushes the worker's known-good copy on pagehide.
+  // Damage the cold slot at the title so the flush cannot repair our fixture.
+  await b.reload();
+  await button(b,'continue').waitFor();
+  const cold=await storage(b,true);
+  assert.equal(cold.primary,won.primary);
+  assert.equal(cold.backup,won.backup);
   await b.reload();
   await click(b,'continue');await playing(b);
   await notice(b,'Recovered the last readable backup');
@@ -374,7 +438,7 @@ try{
   await start(guest);
   await notice(guest,'Storage unavailable');
   await pause(guest);
-  assert(await guest.locator('details.gameFile[open]').isVisible());
+  assert(await guest.locator('section.gameFile:visible').isVisible());
   assert.equal(JSON.parse((await exportData(guest)).body).seed,321);
   guest.once('dialog',d=>d.dismiss());
   await click(guest,'exit');

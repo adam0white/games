@@ -55,7 +55,12 @@ function visit(t){
     return {kind:'choice',npc,choice:row.id};
   }
   const nap=id=>{w.postTraffic={[id]:{action:'sleep',retryAt:w.tick+250}};};
-  return {w,p,show,ask,act,nap};
+  function report(){
+    const entry=show({page:'market'}).match(/data-do="readSection" data-value="(board)"[^>]*Stall report/);
+    assert(entry,'The local price list must link to the stall report.');
+    return show({page:'market',section:entry[1]});
+  }
+  return {w,p,show,ask,act,nap,report};
 }
 
 test('A household visit opens the personal conversation when the resident is ready',t=>{
@@ -99,6 +104,35 @@ test('An incoming lot stays in News through the last footstep and posts at the a
   assert.equal(clockAt(w,w.tick),'13:16');
   assert.equal(w.market.crossing.wood,before+3);
   assert.equal(board(),undefined);
+});
+
+test('The claim waits for Mara at camp even when she stops on the road',t=>{
+  const {w,p,show,nap}=visit(t);
+  const pages=['outlook','journal','history','help'];
+  const before=pages.map(page=>panelStateKey(w,p,page));
+  const claim=()=>outlook(w,p).find(q=>q.title==='Seven sacks on a cart').text;
+  assert.match(claim(),/waiting by the campfire/);
+  w.postTraffic={mara:{action:'rest',point:{...PLACES.mill},label:'To Barley Mill'}};
+  const old=JSON.stringify(w);
+  assert(!nearby(w,p,'mara'));
+  for(const [i,page] of pages.entries()){
+    assert.notEqual(panelStateKey(w,p,page),before[i]);
+    assert.match(show({page}),/Ask Mara about the wreck when she returns/);
+  }
+  assert.equal(JSON.stringify(w),old);
+  assert.match(show({page:'outlook'}),/Mara is still away/);
+  w.postTraffic.mara.action='sleep';
+  assert.match(claim(),/when she returns/);
+  place(p,PLACES.hill);
+  const distant=claim();
+  assert.doesNotMatch(distant,/Barley Mill|waiting|away|asleep|returns/);
+  delete w.postTraffic;
+  assert.equal(claim(),distant);
+  place(p,PLACES.camp);
+  assert.match(claim(),/waiting by the campfire/);
+  nap('mara');assert.match(claim(),/Mara is asleep/);
+  w.unavailable=['mara'];assert.match(claim(),/Mara is resting/);
+  w.deceased=['mara'];assert.match(claim(),/Read the cart ledger/);
 });
 
 test('A sleeping post gives a return time in the conversation, journal and pinned goal',t=>{
@@ -257,9 +291,8 @@ test('A vote belongs to one player household. A second player and the host keep 
 });
 
 test('Only a completed supply run reaches the stall ledger. A worker can come back empty-handed.',t=>{
-  const {w,p,show}=visit(t),site='crossing';
+  const {w,p,report}=visit(t),site='crossing';
   place(p,PLACES[site]);
-  const market=()=>show({page:'market'});
   const recent=()=>happenings(w,p).map(q=>q.text).join(' ');
   const next=()=>outlook(w,p).map(q=>q.text).join(' ');
   const post={action:'seek',label:'To Greywood Camp',point:{...PLACES.camp}};
@@ -269,7 +302,7 @@ test('Only a completed supply run reaches the stall ledger. A worker can come ba
   const key=panelStateKey(w,p,'market');
   post.action='bring';post.point.freight='wood';
   assert.notEqual(panelStateKey(w,p,'market'),key);
-  assert.match(market(),/Ivo is bringing back timber/);
+  assert.match(report(),/Ivo is bringing back timber/);
   assert.doesNotMatch(recent(),/Ivo/);
   delete post.point;
   post.action='rest';post.supplied='camp';
@@ -277,9 +310,9 @@ test('Only a completed supply run reaches the stall ledger. A worker can come ba
   assert.match(response(w,p,'ivo').word,/1 timber back from Greywood Camp/);
   assert.doesNotMatch(next(),/Ivo/);
   const crew=w.consumption[site]={purpose:'drying racks',key:'fish',used:2,wanted:2,food:'bread',local:12};
-  assert.match(market(),/Local households paid the stall 12 crowns/);
+  assert.match(report(),/Local households paid the stall 12 crowns/);
   crew.local=-1;
-  assert.match(market(),/The stall paid local hands 1 crown\./);
+  assert.match(report(),/The stall paid local hands 1 crown\./);
   delete post.supplied;
   post.action='glean';post.point={...PLACES.camp};
   assert.match(next(),/Ivo went to gather barley/);
@@ -287,18 +320,18 @@ test('Only a completed supply run reaches the stall ledger. A worker can come ba
   post.action='rest';post.report='Another pair of hands got to the barley first.';
   assert.match(recent(),/Ivo said “Another pair of hands/);
   place(p,PLACES.camp);
-  assert.doesNotMatch(market()+recent(),/Ivo said/);
+  assert.doesNotMatch(report()+recent(),/Ivo said/);
 });
 
 test('News and the stall follow a flooded wagon. Only the sender expects payment or returned goods.',t=>{
-  const {w,p,show,act}=visit(t),peer=addPlayer(w,'p2');
+  const {w,p,report:board,act}=visit(t),peer=addPlayer(w,'p2');
   w.weather='storm';
   const q=w.caravan;
   place(p,PLACES[q.route[0]]);
   place(peer,p);
   p.bag[q.key]++;
   const held=p.bag[q.key],budget=p.bag.coin;
-  const board=()=>show({page:'market'}),status=()=>panelStateKey(w,p,'market');
+  const status=()=>panelStateKey(w,p,'market');
   const news=id=>{
     const v=project(w,id);
     return outlook(v,v.players[id]).find(item=>/wagon/i.test(item.title));
@@ -495,7 +528,7 @@ for(const [site,id,name] of [['mine','ferrin','Ferrin'],['ruins','sedge','Sedge'
 }
 
 test('Local news follows a public purchase, two competing shifts and new stock. Remote charts omit live work and withdrawals.',t=>{
-  const {w,p,show}=visit(t);
+  const {w,p,show,report}=visit(t);
   place(p,PLACES.hill);
   const site='hill',m=w.market[site];
   Object.assign(m,{grain:10,wool:3,rope:4,bread:3});
@@ -512,7 +545,8 @@ test('Local news follows a public purchase, two competing shifts and new stock. 
   assert.notEqual(panelStateKey(w,p,'market'),key);
   m.grain--;
   assert.match(news(),/Dena and Lev need 1 more barley.*Oda took 1 barley.*Enough for one shift/);
-  assert.match(market(),/Oda took 1 barley.*barley straw and wool.*4 barley and 1 wool.*6 barley and 2 wool/);
+  assert.match(market(),/Dena and Lev need 1 more barley/);
+  assert.match(report(),/Oda took 1 barley.*barley straw and wool.*4 barley and 1 wool.*6 barley and 2 wool/);
   assert.match(map('rope'),/Dena and Lev need 1 more barley/);
   assert.doesNotMatch(map('grain'),/Oda took/);
   assert.doesNotMatch(results(),/Dena supplied|Lev supplied/);
@@ -524,15 +558,15 @@ test('Local news follows a public purchase, two competing shifts and new stock. 
   assert.doesNotMatch(news(),/Oda took/);
   m.rope=6;
   assert.doesNotMatch(market(),/Dena needs 1 more wool/);
-  assert.match(market(),/Dena may stop/);
+  assert.match(report(),/Dena may stop/);
   Object.assign(m,{grain:7,wool:3,rope:4,bread:5});
   w.ensemble.dena={site,action:'idle',task:'',missed:'grain'};
   w.ensemble.lev={site,action:'idle',task:'',finished:true};
   assert.match(results(),/Oda took 1 barley.*Dena stopped.*Lev supplied 2 flatbread/);
-  assert.match(market(),/Dena needs a stall with 8 barley and 3 wool/);
+  assert.match(report(),/Dena needs a stall with 8 barley and 3 wool/);
   assert.match(map('grain'),/Dena stopped/);
   place(p,PLACES.camp);
-  assert.doesNotMatch(results()+market(),/Oda took|Dena stopped/);
+  assert.doesNotMatch(results()+market()+report(),/Oda took|Dena stopped/);
   assert.doesNotMatch(map('grain'),/Oda took|Dena stopped/);
 });
 

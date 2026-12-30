@@ -60,7 +60,8 @@ export function costume(opts) {
   let hair = colour(hairs, base.hair, Math.floor(r() * 5));
   if (base.age > 45 && opts.hair == null) hair = mix(hair, hairs[5], Math.min(0.88, (base.age - 45) / 30));
   const bulky = role === 'smith' || role === 'captain';
-  const build = bulky ? 1.16 : (female ? 0.94 : 1.0) * (0.95 + 0.12 * r());
+  const natural = bulky ? 1.16 : (female ? 0.94 : 1.0) * (0.95 + 0.12 * r());
+  const build = role==='hero'&&base.frame ? (female?.94:1)+(base.frame===1?-.068:.087) : natural;
   const height = role === 'hero' ? 1 : (female ? 0.96 : 1) * (0.96 + r() * 0.09);
   const f = random(seed+'-face');
   const expression = ['carter','miller','healer'].includes(role) ? .002 : role==='captain' ? -.002 : 0;

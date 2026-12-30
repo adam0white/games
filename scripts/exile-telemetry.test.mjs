@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,6 +31,65 @@ function report(records, ...args) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+test('Exile distinguishes missing days and incomplete downloads without replacing a good report', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'exile-inbox-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const html = join(dir, 'report.html'), stub = join(dir, 'read.mjs');
+  const id = 'b'.repeat(32), player = 'a'.repeat(32);
+  const saved = record('c'.repeat(32), '2.3.0', {}, { player, session: 'e'.repeat(32) });
+  writeFileSync(stub, `
+    import { gzipSync } from 'node:zlib';
+    const mode = process.env.MODE;
+    if (process.argv[5].includes('/linked-index/')) {
+      if (mode === 'outage') { console.error('offline'); process.exit(1); }
+      if (mode === 'absent') { console.error('NoSuchKey'); process.exit(1); }
+      if (mode === 'invalid') { console.log('{'); process.exit(0); }
+      console.log(JSON.stringify({records: mode === 'empty' ? [] : [
+        { game: 'exile', id: '${id}', player: '${player}' },
+        { game: 'fox', id: 'f'.repeat(32), player: '${player}' }
+      ]}));
+    } else if (mode === 'truncated') {
+      process.stdout.write(gzipSync('{"game":'));
+    } else if (mode === 'bad-archive') {
+      process.stdout.write('incomplete');
+    } else if (mode === 'success' && process.argv[5].endsWith('/${id}.json.gz')) {
+      process.stdout.write(gzipSync(JSON.stringify(${JSON.stringify(saved)})));
+    } else { console.error('NoSuchKey'); process.exit(1); }
+  `);
+  const run = mode => spawnSync(process.execPath, [cli, dir, '--html=' + html, '--fetch=1'], {
+    encoding: 'utf8', env: { PATH: dir, LAB_WRANGLER: process.execPath + ' ' + stub, MODE: mode }
+  });
+  writeFileSync(html, 'last complete report');
+  for (const mode of ['outage', 'invalid', 'missing-record', 'bad-archive', 'truncated']) {
+    const result = run(mode);
+    assert.equal(result.status, 1, mode);
+    assert.match(result.stderr, /incomplete/i);
+    assert.doesNotMatch(result.stderr, new RegExp(id + '|' + player));
+    assert.equal(readFileSync(html, 'utf8'), 'last complete report');
+  }
+  assert.match(run('absent').stderr, /no index/);
+  const empty = run('empty');
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.doesNotMatch(empty.stderr, /no index/);
+  const good = run('success');
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.stdout, /2\.3\.0/);
+  assert.match(good.stderr, /1 new record/);
+  const again = run('cache');
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /2\.3\.0/);
+  assert.match(again.stderr, /0 new record/);
+  const file = join(dir, 'raw', id + '.json');
+  writeFileSync(file, '{"game":');
+  const before = readFileSync(html, 'utf8');
+  assert.equal(run('missing-record').status, 1);
+  assert.equal(readFileSync(html, 'utf8'), before);
+  const restored = run('success');
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.match(restored.stderr, /1 new record/);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), saved);
+});
 
 test('Exile CLI joins a split journey once, keeps Convoy’s map and limits Alder fields', () => {
   const start = { mode: 'party', difficulty: 'road', camera: 'follow', look: 'river', learning: 'tree', touch: 'auto', name: 'SECRET' };
@@ -82,6 +141,25 @@ test('load failures and preference changes survive a day with no runs', () => {
   assert.doesNotMatch(r.all, /SECRET|loaded/);
   assert.ok(r.rows.some(v => v.edition === 'Convoy' && v.event === 'loadFailed'));
   assert.ok(r.rows.some(v => v.edition === 'Alder Valley' && v.setting === 'camera' && v.to === 'eyes'));
+});
+
+test('private Notes markers describe a run separately from agent source, never a person or tutorial event', () => {
+  const env={known:true,name:'do not publish',tester:'do not publish'};
+  const inputs=[
+    record('a','2.2.0',{part:0,outcome:null,env}),
+    record('a','2.2.0',{part:1,parts:2,final:true,start:{mode:'solo'},events:[event('ride',{stage:'start'})]}),
+    record('b','2.2.0',{env:{known:'true'}}),
+    record('c','2.2.0',{}),
+    record('d','2.2.0',{env},{runSource:'agent'}),
+    record('e','2.2.0',{env,outcome:'between-runs',events:[event('loaded')]}),
+  ];
+  const regular=report(inputs),all=report(inputs,'--agents');
+  assert.deepEqual(regular.rows.filter(r=>r.record==='run').map(r=>[r.who,r.notes]),
+    [['unattributed','known'],['unattributed',''],['unattributed','']]);
+  assert.equal(all.rows.find(r=>r.who==='agent').notes,'known');
+  assert(all.rows.filter(r=>r.record!=='run').every(r=>r.notes===''));
+  assert.match(regular.text,/private Notes/);
+  assert.doesNotMatch(all.all,/do not publish/);
 });
 
 test('hidden sofar progress stays partial and bot flags apply to whole runs', () => {
@@ -159,6 +237,73 @@ test('Exile measures visible reading across a long absence and duplicate parts, 
   assert.equal(old.rows[0].visits, '');
   assert.equal(old.rows[0].menuMinutes, '');
   assert.equal(old.rows[0].refused, '');
+});
+
+test('A recipe counts once per batch and a permanent orb fitting counts only in household crafts',async()=>{
+  const {playSignals}=await import('../experiments/exile/frontier/signals.js');
+  const {createWorld,addPlayer,command}=await import('../experiments/exile/frontier/simulation.js');
+  const w=createWorld({difficulty:'winter'}),p=addPlayer(w,'p1');
+  const signals=playSignals({event(){}});
+  p.artifacts.push('mine');
+  p.bag.glass=p.bag.iron=1;
+  signals.begin(null,p);
+  assert.ok(command(w,p.id,{kind:'fit',key:'mine',id:p.worn.hand}).ok);
+  assert.equal(p.stats.craft,1);
+  assert.equal(signals.end(p).batches,0);
+  signals.begin(null,p);
+  assert.ok(command(w,p.id,{kind:'craft',id:'meal'}).ok);
+  assert.equal(p.bag.meal,2);
+  assert.ok(command(w,p.id,{kind:'craft',id:'axe'}).ok);
+  assert.equal(p.stats.craft,3);
+  assert.equal(signals.end(p).batches,2);
+});
+
+test('One Marsh Bell stage earns a work credit before the project is complete',async()=>{
+  const {playSignals}=await import('../experiments/exile/frontier/signals.js');
+  const {createWorld,addPlayer,command}=await import('../experiments/exile/frontier/simulation.js');
+  const {PLACES}=await import('../experiments/exile/frontier/valley.js');
+  const w=createWorld(),p=addPlayer(w,'p1'),signals=playSignals({event(){}});
+  w.tech.push('bellfounding');w.built.clinic=1;
+  Object.assign(p,{x:PLACES.marsh.x,z:PLACES.marsh.z});
+  Object.assign(p.bag,{wood:6,stone:3});
+  signals.begin(null,p);
+  assert.ok(command(w,p.id,{kind:'marshBell',phase:0,day:w.day}).ok);
+  assert.equal(w.marshBell.phase,1);
+  const summary=signals.end(p);
+  assert.equal(summary.worksFinished,1);
+  assert.match(report([record('bell','2.3.0',{summary})]).text,/each Marsh Bell stage/);
+});
+
+test('Only completed work in this visit counts, independent of accepted commands',async()=>{
+  const {playSignals}=await import('../experiments/exile/frontier/signals.js');
+  const events=[],signals=playSignals({event:(type,data)=>events.push(event(type,data))});
+  const p={title:'SECRET',stats:{harvest:42,fish:4,build:12,craft:26},patterns:{SECRET:{day:4}}};
+  signals.begin(null,p);
+  signals.took('build',true);
+  signals.took('build',true);
+  signals.took('gather',true);
+  signals.took('gather',true);
+  signals.took('road',false,'learn');
+  signals.took('road',true,'learn');
+  signals.took('road',true,'SECRET');
+  p.stats.build++;
+  const end={...p,stats:{...p.stats,harvest:43,fish:5},patterns:{...p.patterns,second:{name:'SECRET'}}};
+  const summary=signals.end(end);
+  assert.deepEqual(summary,{harvests:1,catches:1,worksFinished:1,batches:0,patternsLearned:1,walksStarted:1});
+  assert.deepEqual(signals.end(end),{});
+  signals.begin(null,end);
+  assert.deepEqual(signals.end(end),{harvests:0,catches:0,worksFinished:0,batches:0,patternsLearned:0,walksStarted:0});
+  signals.begin(null,end);
+  assert.deepEqual(signals.end(p),{},'a counter reset is missing evidence');
+  const r=report([record('new','2.3.0',{summary,events}),record('old','2.2.0',{}),
+    record('incomplete','2.3.0',{outcome:null,events:[event('milestone',summary)]}),
+    record('damaged','2.3.0',{summary:{...summary,harvests:'SECRET',irrelevant:'SECRET'}})]);
+  assert.doesNotMatch(r.all,/SECRET/);
+  for(const [name,n] of Object.entries(summary)){
+    assert.equal(r.rows[0][name],n);
+    for(const row of r.rows.slice(1))assert.equal(row[name],'');
+  }
+  assert.match(r.text,/Harvests include catches/);
 });
 
 test('A project returning to Town is visible time and never a second personal choice', async () => {
@@ -242,6 +387,24 @@ test('a renderer change records one fixed label and never the graphics exception
     ['step',{step:'unityReady'}],['step',{step:'unityUnavailable'}],['step',{step:'mapFallback'}],
     ['step',{step:'unityUnavailable'}],
   ]);
+});
+
+test('a stalled party, detail changes and an unknown display cannot enter a stable window',()=>{
+  const start={mode:'party',renderer:'unity',screens:1};
+  const trace=Array.from({length:12},(_,i)=>[10000*(i+1),'fps',15+i,23+i,50+i,540]);
+  const step=(t,name)=>({type:'step',t,data:{step:name}});
+  const events=[
+    step(10600,'autoLighter'),step(20290,'partyWaiting'),step(40500,'partyMoving'),
+    step(51000,'autoSharper'),{type:'setting',t:62200,data:{name:'quality',to:'auto'}},
+    {type:'setting',t:81110,data:{name:'display',to:'map'}},
+    {type:'setting',t:102200,data:{name:'display',to:'auto'}},
+  ];
+  const r=report([record('field','2.3.0',{start,trace,events,ended:at+120000})]);
+  for(const s of [r.text,r.page]){
+    assert.match(s,/party\s+unity\s+1\s+2\s+22\s+30\s+57/);
+    assert.match(s,/party\s+map\s+1\s+1\s+24\s+32\s+59/);
+    assert.doesNotMatch(s,/party\s+three\s+1/);
+  }
 });
 
 test('renderer timings keep complete, stable, visible field intervals separate from interactions',()=>{

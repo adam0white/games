@@ -2,13 +2,11 @@
 // all 21 personal skills. Stage just one unspent point on loopback. Use
 // ordinary buttons for the final purchase, Tree/List switch and save.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch();
 try{
   const page=await browser.newPage({viewport:{width:1280,height:760},hasTouch:true,serviceWorkers:'block'});
@@ -30,9 +28,17 @@ try{
   });
   await page.locator(skills+'.skillHint').waitFor();
   await page.locator('#alert').filter({hasText:'Level 22'}).waitFor();
+  await page.setViewportSize({width:320,height:568});
   await page.locator(skills).tap();
   await panel.getByRole('button',{name:/Learn Caravan master/}).tap();
   await panel.getByText(/All 21 skills learned/).first().waitFor();
+  // Selecting the last row used to scroll the point balance and view
+  // switch off the short screen, even though both were in the DOM.
+  assert(await panel.locator('.planHead').evaluate(head=>{
+    const r=head.getBoundingClientRect(),view=head.closest('.treeMap').getBoundingClientRect();
+    return r.top>=view.top-1&&r.bottom<=view.bottom+1;
+  }),'Keep mastery and Tree/List in view after the last purchase');
+  await page.setViewportSize({width:1280,height:760});
   assert.equal(await panel.locator('.pointBadge,.myXp progress').count(),0);
   await tap('[data-value="learning|list"]');
   await panel.getByText(/All 21 skills learned/).first().waitFor();

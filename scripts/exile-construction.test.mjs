@@ -268,21 +268,35 @@ test('Town shows active, fitted and completed parts over real state deltas',asyn
   const prior=globalThis.document,node={dataset:{},querySelectorAll:()=>[],querySelector:()=>null};
   globalThis.document={getElementById:()=>node};
   t.after(()=>{if(prior)globalThis.document=prior;else delete globalThis.document;});
-  function town(){
+  function town(detail='house'){
     const view=receive(JSON.parse(JSON.stringify(link.state(w))));
-    renderPanel({w:view,p:view.players.p2,panel:{page:'camp'},room:{}});
+    renderPanel({w:view,p:view.players.p2,panel:{page:'camp',detail},room:{}});
     return node.innerHTML;
   }
+  const board=town('');
+  assert.match(board,/data-do="siteWork" data-value="house"/);
+  assert.doesNotMatch(board,/<details|data-project=|Lay footings/);
   const before=town();
+  assert.equal((before.match(/data-project=/g)||[]).length,1);
+  assert.match(before,/Shared project.*Your supplies/);
+  assert.match(before,/progress aria-label="Parts fitted" max="2" value="0"/);
+  assert.match(before,/6 timber · Have 4 · Need 2 more/);
   assert.match(before,/Lay footings · 2\.5 s/);
   const action=before.match(/data-value="([^"]*house[^"]*stone[^"]*)"/);
   assert.deepEqual(JSON.parse(action[1].replaceAll('&quot;','"')),stone);
+  p2.tradeSlip={key:'stone',amount:1,sold:0,to:'mill'};
+  const blocked=town();
+  assert.match(blocked,/data-value="[^"]*house[^"]*stone[^"]*"[^>]*disabled[^>]*>Lay footings.*2 stone · Have 2 · 1 reserved · Need 1 more/);
+  delete p2.tradeSlip;
   const n=go(w,p1,stone);
   assert.match(town(),/Rowan · 3 s left/);
   at(p2,PLACES.mill);
-  assert.match(town(),/Longhouse \(building\)/);
+  assert.match(town('away'),/Longhouse<small>Building/);
+  assert.match(town(),/Away · Greywood Camp.*In progress · Lay footings/);
+  assert.doesNotMatch(town(),/data-do="act"|workParts/);
   advance(w,n);
-  assert.match(town(),/Longhouse \(1\/2 fitted\)/);
+  assert.match(town('away'),/Longhouse<small>1\/2 fitted/);
+  assert.match(town(),/progress aria-label="Parts fitted" max="2" value="1"/);
   at(p2,PLACES.camp);
   const partial=town();
   assert.match(partial,/2 stone fitted/);

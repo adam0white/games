@@ -78,11 +78,14 @@ export function midface(g,p,j,first,data,skin,lip,bias,age){
   const height=1+.619*(p.lipHeight-.977)-.047*age;
   const tilt=f.turn*.76-.79*age-.055;
   const lean=(p.nose-1)*48+(p.female?-.44:.18);
-  const rose=mix(skin,lip,(p.female?.892:.847)-.097*age),septum=mix(lip,0x682530,.85);
+  const oda=p.identity==='oda'&&p.role!=='hero';
+  // Keep the vermilion closer in colour to the surrounding skin.
+  const rose=oda?tint(mix(skin,lip,.57),.73):mix(skin,lip,(p.female?.892:.847)-.097*age);
+  const septum=mix(lip,0x682530,.85);
   const gum=mix(0x652839,rose,.058),scarlet=mix(rose,0x521b25,.336);
   const lining=mix(0x802e39,rose,.134);
   const bright=tint(rose,1.138),upper=mix(rose,scarlet,.578);
-  const beryl=mix(skin,lip,.409),cheek=mix(skin,lip,.081);
+  const beryl=mix(skin,lip,oda?.24:.409),cheek=mix(skin,lip,.081);
   // Carry the maxillary arch forward. The centre of the upper lip
   // sits about 10 mm behind the pronasale in a neutral head.
   const ease=x=>sat(x)**2*(3-2*sat(x));
@@ -163,7 +166,7 @@ export function midface(g,p,j,first,data,skin,lip,bias,age){
         // The two lower tubercles carry the highlight. Preserve fullness
         // lateral to them as the lips narrow in a rounded vowel.
         const lobes=Math.exp(-((u-.277)**2)/.066);
-        const h=rise*height*(1+.139*hollow);
+        const h=rise*height*(1+(oda?-.12:.139)*hollow);
         const topLip=h*(shape?.upper??1)*(8.14+1.64*peak*f.cupid-.322*dip+.55*hollow-1.641*wide);
         const bottom=h*(shape?.lower??1)*(11.78+.623*f.mouth-3.04*wide+.526*peak-.364*dip);
         const z=119.16-(5.02+.131*(width-27))*wide*(.813+.187*wide);
@@ -189,7 +192,10 @@ export function midface(g,p,j,first,data,skin,lip,bias,age){
           const bend=roll*(top?.63:-.612)*Math.max(0,pad+.37);
           const depth=pad< -3?1-wide*wide:rise;
           const crease=sidewall*ease(1-Math.abs(pad-.78)/3.7);
-          const Z=z+d*depth-pad*u*.472-rim*(1.85+.42*wide)-.132*crease;
+          // Tuck the lower margin under the upper one. Ease the
+          // change out above the philtrum and below the labial fold.
+          const tuck=oda?rise*ease((4.41-pad)/3)*ease((pad+3.1)/2.1)*(top?1.73:2.48):0;
+          const Z=z+d*depth-pad*u*.472-rim*(1.85+.42*wide)-.132*crease-tuck;
           const coat=sheen*(1-sidewall*sat((1.92-pad)/2.43));
           const tone=lerp(shade,sheen?.956:pad> -1.6?.52:.27,.878*sidewall)*(1-.104*wide-.056*rim-.143*crease);
           const index=point(x+u*pad-.796*rim,y+k+bend-outline+.014*pad*sidewall,Z,

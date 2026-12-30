@@ -124,6 +124,9 @@ export function selectSaves(groups, { reset = false } = {}) {
 
 export function readBackup(text) {
   const file = JSON.parse(text);
+  if (file?.format === 'alder-journey/1' || file?.format === 'exile-alder') {
+    throw Object.assign(new Error('Import this household in Exile.'), { household: true });
+  }
   if (file?.format !== FORMAT || !object(file.localStorage) || !object(file.indexedDB)) throw new Error('Invalid save file');
   const groups = ownSaves(file);
   for (const kind of ['localStorage', 'indexedDB']) {

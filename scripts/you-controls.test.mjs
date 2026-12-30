@@ -93,6 +93,7 @@ function setup(t, { data = {}, databases = {}, lookup = null, search = '' } = {}
   const nodes = new Map(), requests = [];
   const get = id => { if (!nodes.has(id)) nodes.set(id, new Element()); return nodes.get(id); };
   get('backup-all').disabled = get('reset-all').disabled = true;
+  get('local-retry').firstElementChild = new Element('p');
   const window = new Element();
   window.PublicKeyCredential = function () {};
   const document = {
@@ -155,6 +156,73 @@ for (const cached of [true, false]) test(`local saves render with the ${cached ?
   assert.equal(!!app.row('exile-households'), !cached);
   assert.equal(app.get('local-count').textContent, cached ? '1' : '2');
   assert.equal(app.get('backup-all').disabled, false);
+});
+
+for (const lang of ['en', 'tr']) test(`Exile’s household and Early edition save stay distinct in backup and reset (${lang})`, async t => {
+  const key = 'exile:alder:slot-1', native = 'exile:alder:residents';
+  const homes = store(null, [[1, { slot: 1 }]]);
+  const app = setup(t, { search: '?lang=' + lang, data: { [key]: 'early' }, databases: { [native]: db(1, { households: homes }) } });
+  const label = lang === 'tr' ? /Exile · Haneler/ : /Exile · Households/;
+  const early = lang === 'tr' ? /Eski kayıtlar/ : /Early saves/;
+  await app.run();
+  await until(() => app.row('exile-households'));
+  await app.get('backup-all').click();
+  const copy = await app.file();
+  assert.deepEqual(copy.localStorage, { [key]: 'early' });
+  assert.deepEqual(copy.indexedDB, {});
+  assert.match(app.get('local-status').textContent, label);
+  await app.row('exile').children[1].children[1].click();
+  assert.match(app.get('reset-saves-text').textContent, early);
+  assert.match(app.get('reset-saves-text').textContent, label);
+  await app.get('backup-first').click();
+  assert.match(app.get('reset-saves-status').textContent, label);
+  await app.get('reset-cancel').click();
+  assert.equal(app.storage.getItem(key), 'early');
+  await app.get('reset-all').click();
+  assert.match(app.get('reset-saves-text').textContent, label);
+  await app.get('reset-confirm').click();
+  await until(() => !app.get('local-saves').inert);
+  assert.match(app.get('local-status').textContent, label);
+  assert.equal(app.storage.getItem(key), null);
+  assert.ok(app.row('exile-households'));
+  assert.deepEqual([...homes.records.values()], [{ slot: 1 }]);
+});
+
+test('a failed Exile check offers retry, never an empty list, and leaves other backups available', async t => {
+  const dbName = 'exile:alder:residents';
+  const app = setup(t, { databases: { [dbName]: db(1, { households: store(null, [[1, { slot: 1 }]]) }) } });
+  const open = app.indexedDB.open;
+  app.indexedDB.open = () => { throw Error('Read interrupted'); };
+  await app.run();
+  await until(() => app.get('local-retry').hidden !== undefined);
+  assert.equal(app.get('local-retry').hidden, false);
+  assert.match(app.get('local-retry').firstElementChild.textContent, /check Exile households/);
+  assert.equal(app.get('no-local-saves').hidden, true);
+  app.storage.setItem('lantern-night', '3');
+  await window.handlers.focus();
+  assert.ok(app.row('lantern'));
+  assert.equal(app.get('backup-all').disabled, false);
+  await app.get('backup-all').click();
+  assert.deepEqual((await app.file()).localStorage, lantern);
+  assert.match(app.get('local-status').textContent, /Exile · Households/);
+  app.indexedDB.open = open;
+  await app.get('retry-saves').click();
+  assert.equal(app.get('local-retry').hidden, true);
+  assert.ok(app.row('exile-households'));
+});
+
+test('restore directs household files to Exile without writing a generic backup', async t => {
+  const app = setup(t);
+  await app.run();
+  for (const format of ['alder-journey/1', 'exile-alder']) {
+    app.get('save-file').files = [{ text: async () => JSON.stringify({ format }) }];
+    await app.get('save-file').handlers.change();
+    assert.match(app.get('local-status').textContent, /Exile.*Households.*Import household/);
+    assert.equal(app.storage.getItem('exile:alder:slot-1'), null);
+  }
+  app.get('save-file').files = [{ text: async () => '{' }];
+  await app.get('save-file').handlers.change();
+  assert.match(app.get('local-status').textContent, /not a valid game backup/);
 });
 
 test('a move backup restores Murmur whole and leaves unsupported games and queued records out', async t => {

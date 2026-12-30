@@ -1,8 +1,7 @@
 // Check the actual notice and UI. Intercept every upload in this process.
 // Never send test records to the Lab. No browser data is retained.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 import {gunzipSync} from 'node:zlib';
 import {ENDPOINT} from '../../experiments/kit/lab.js';
 import {BUILD,rideStages} from '../../experiments/exile/frontier/signals.js';
@@ -11,7 +10,6 @@ const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch();
 try{
   for(const entry of ['title','off','direct']){

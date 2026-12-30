@@ -95,9 +95,9 @@ test('A resident remembers today’s aid even when declining, and cannot offer a
   const aid=act('help',{npc:'mara',method:'help'});
   const q=response(w,p,'mara');
   assert.equal(q.agrees,false);
-  assert.doesNotMatch(aid.message,/Help me with/);
+  assert.doesNotMatch(aid.message,/Help me with|I need barley/);
   assert.match(q.reason,/helped|thank/i);
-  assert.match(response(w,other,'mara').reason,/Help me with/);
+  assert.match(response(w,other,'mara').reason,/I need barley\. I can’t spare timber\./);
   const first=game();
   first.act('help',{npc:'mara',method:'help'});
   assert.equal(response(first.w,first.p,'mara').agrees,true);

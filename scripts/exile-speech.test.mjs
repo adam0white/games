@@ -4,6 +4,7 @@ import { Raycaster, Vector3 } from '../experiments/kitchen/vendor/r187/three.mod
 import { animate, dispose, person } from '../experiments/exile/frontier/art/index.js';
 import { costume } from '../experiments/exile/frontier/art/cloth.js';
 import { faceListener } from '../experiments/exile/frontier/art/pose.js';
+import { motion } from '../experiments/exile/frontier/art/rig.js';
 import { CAST } from '../experiments/exile/frontier/story/people.js';
 
 function say(actor,line,time,options={}){
@@ -38,6 +39,62 @@ test('Exile a reply rounds, spreads and closes the lips, pauses at punctuation a
     assert.ok(sample('Wait. Go.').pause>sample('Wait go.').pause+.2);
     assert.ok(sample('').open<.01);
   }finally{dispose(actor);}
+});
+
+test('Halfway through a blink the upper lid covers the top of a round iris',()=>{
+  const actor=person(CAST[0]);
+  try{
+    const mesh=actor.children[0],head=actor.getObjectByName('head');
+    const {skinIndex,position}=mesh.geometry.attributes;
+    const iris=mesh.skeleton.bones.indexOf(actor.getObjectByName('eyes'));
+    const ids=[];
+    for(let i=0;i<position.count;i++)if(skinIndex.getX(i)===iris&&position.getX(i)>0)ids.push(i);
+    const sample=time=>{
+      animate(actor,{action:'talk',dialogue:true,time,utterance:{line:'At the mill.',time}});
+      actor.updateMatrixWorld(true);mesh.skeleton.update();
+      if(time&&Math.abs(motion(actor).voice.blink-.5)>.08)return;
+      const pts=ids.map(i=>head.worldToLocal(mesh.localToWorld(mesh.getVertexPosition(i,new Vector3()))));
+      const centre=(k)=>.5*(Math.max(...pts.map(v=>v[k]))+Math.min(...pts.map(v=>v[k])));
+      const span=Math.max(...pts.map(v=>v.y))-Math.min(...pts.map(v=>v.y));
+      const visible=dy=>{
+        const from=head.localToWorld(new Vector3(centre('x'),centre('y')+dy,.43));
+        const hit=new Raycaster(from,new Vector3(0,0,-1).transformDirection(head.matrixWorld)).intersectObject(mesh,false)[0];
+        return skinIndex.getX(hit.face.a)===iris;
+      };
+      return {span,upper:visible(.003),lower:visible(-.002)};
+    };
+    const open=sample(0);
+    assert.ok(open.upper&&open.lower);
+    let half;
+    for(let i=1;i<600&&!half;i++)half=sample(i/120);
+    assert.ok(half);
+    assert.ok(Math.abs(half.span-open.span)<.0001,'the iris changed diameter before the lids met');
+    assert.ok(!half.upper&&half.lower,'only the upper half should be covered');
+  }finally{dispose(actor);}
+});
+
+test('A question holds the listener’s gaze briefly and a quick answer releases the tilt smoothly',()=>{
+  for(const id of ['mara','oda']){
+    const actor=person(CAST.find(c=>c.id===id));
+    const pose=(line,time,start=0,reduced=false)=>{
+      say(actor,line,time,{reduced,utterance:{line,time,start}});
+      const {b}=motion(actor);
+      return {tilt:b.head.rotation.z,brows:b.brow1.position.y+b['brow-1'].position.y,
+        jaw:b.jaw.rotation.x,glance:b.eyes.position.length()};
+    };
+    try{
+      const t=.72;
+      const plain=pose('Here.',t),ask=pose('Here?',t);
+      assert.ok(ask.jaw<.005&&plain.jaw<.005,'both words have finished');
+      assert.ok(ask.brows>plain.brows+.004);
+      assert.ok(Math.abs(ask.tilt-plain.tilt)>.05);
+      assert.ok(ask.glance<plain.glance*.5);
+      const reply=pose('Yes.',t+1/30,t);
+      assert.ok(Math.abs(reply.tilt-ask.tilt)<.01,'head snapped back on a quick reply');
+      assert.deepEqual(pose('Here?',2),pose('Here.',2));
+      assert.deepEqual(pose('Here?',t,0,true),pose('Here.',t,0,true));
+    }finally{dispose(actor);}
+  }
 });
 
 test('Exile the listener can change shoulders without hiding either pupil or accumulating a turn',()=>{
@@ -195,4 +252,36 @@ test('The carter gestures during a line, keeps the coil in hand and settles to l
     }
     assert.ok(gap>=0&&gap<.016,'fingertips through the strap or floating above it');
   }finally{dispose(actor);}
+});
+
+test('The last e stays silent in horse and change. Horses and changes take two beats.',async()=>{
+  const {delivery}=await import('../experiments/exile/frontier/art/articulation.js');
+  for(const p of CAST){
+    const speaker={p};
+    const beats=line=>{
+      let n=0,held=false;
+      for(let i=0;i<120;i++){
+        const {open,force}=delivery(speaker,{line,time:i/60});
+        if(open>.4*force&&!held)n++;
+        held=open>.4*force;
+      }
+      return n;
+    };
+    for(const line of ['Horse.','Change.','Bridge.','Twelve.','Since.','Purse.'])
+      assert.equal(beats(line),1,p.name+' · '+line);
+    for(const line of ['Horses.','Changes.','Little.','I am.','See each.'])
+      assert.equal(beats(line),2,p.name+' · '+line);
+  }
+});
+
+test('Mara holds the shared lip contact across two words but lets go for a pause',async()=>{
+  const {delivery}=await import('../experiments/exile/frontier/art/articulation.js');
+  const speaker={p:CAST.find(p=>p.id==='mara')};
+  const closures=line=>{
+    let frames='';
+    for(let i=0;i<120;i++)frames+=delivery(speaker,{line,time:i/60}).seal>.8?'M':'-';
+    return frames.match(/M+/g);
+  };
+  assert.equal(closures('From Mara.').length,1);
+  assert.equal(closures('From… Mara.').length,2);
 });

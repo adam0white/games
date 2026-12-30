@@ -2,12 +2,13 @@
 // Only the service parses the room cookie. The response contains a public slot
 // and an invitation code, never the player's reconnect ticket.
 import { DurableObject } from 'cloudflare:workers';
-import { openValley, forSeat } from '../../../experiments/exile/hf/host.js';
+import { openValley, forSeat, fresh } from '../../../experiments/exile/hf/host.js';
+import { travellerName } from '../../../experiments/exile/frontier/traveller.js';
 import { store } from './store.mjs';
 import { prime } from '../../../experiments/exile/hf/kernel.js';
 import { addPlayer, connect, command, restInSteps, tick, MAX_PARTY } from '../../../experiments/exile/frontier/simulation.js';
-import { DIFFICULTIES, HZ, intent, pendingWork } from '../../../experiments/exile/frontier/mechanics.js';
-import { chooseSeat, valleyName } from '../../../experiments/exile/frontier/routing.js';
+import { DIFFICULTIES, HZ, PARTY_DAY, intent, pendingWork } from '../../../experiments/exile/frontier/mechanics.js';
+import { chooseSeat, currentLabel, valleyName } from '../../../experiments/exile/frontier/routing.js';
 import { stateRevision } from '../../../experiments/exile/hf/roles.js';
 import { downlink } from '../../../experiments/exile/frontier/stream.js';
 import { ROOM_PATTERN, wireVersion } from '../../../experiments/exile/frontier/protocol.js';
@@ -16,8 +17,12 @@ const BASE='/exile-api/',DAY=86400000,TTL=DAY*30;
 const alphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const key=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>alphabet[b%32]).join('');
 const cookie='exile_party';
+// An operator can pause adoption without downgrading either reader.
+// This choice affects creation only. An existing room names its own rules.
+const newRules=env=>env.EXILE_NEW_ROOMS==='2.2'?{lived:true}:{...fresh,dayLength:PARTY_DAY};
 const reply=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...headers}});
 const error=(message,status=400)=>reply({error:message},status);
+const noSeat=()=>error('This browser no longer has your seat. A code can give you a new traveller if there’s room.',401);
 // A non-secret selector binds a socket to one of this browser's six most
 // recent seats. Starting another party in a second tab cannot retarget a retry.
 // No invitation code, token or player ID goes into a URL or protocol header.
@@ -57,7 +62,8 @@ export default {
     const url=new URL(request.url);
     if(!url.pathname.startsWith(BASE)||url.search)return error('Unknown route.',404);
     const op=url.pathname.slice(BASE.length);
-    if(op==='status'&&request.method==='GET')return reply({game:'exile',revision:wireVersion,version:env.VERSION?.id||'local'});
+    if(op==='status'&&request.method==='GET')return reply({game:'exile',revision:wireVersion,
+      version:env.VERSION?.id||'local',newRoomHF:newRules(env).hf??'5.1.3'});
     if(!['new','enter','play','resume'].includes(op))return error('Unknown route.',404);
     const origin=request.headers.get('Origin');
     if(origin!==url.origin)return error('Open the valley from this site.',403);
@@ -69,8 +75,18 @@ export default {
       return error('Wait a minute before trying again.',429);
     const prior=seats(request);
     if(op==='play'){
-      const chosen=await chooseSeat(request.headers.get('Sec-WebSocket-Protocol'),prior);
-      if(!chosen)return error('Enter your party code.',401);
+      const label=request.headers.get('Sec-WebSocket-Protocol');
+      const chosen=await chooseSeat(label,prior);
+      if(!chosen)return noSeat();
+      // A suspended tab can reconnect without a new admission after a release.
+      // Reject it before waking the room or replacing a newer tab. A browser
+      // exposes the socket close reason, but not a failed upgrade's status.
+      if(!currentLabel(label)){
+        const [client,server]=Object.values(new WebSocketPair());
+        server.accept();
+        server.close(4003,'Reload the game and rejoin the party.');
+        return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':label}});
+      }
       const headers=new Headers(request.headers);
       // Cloudflare masks Authorization and Cookie in invocation logs. Keep
       // the single ticket on that protected path across the internal hop.
@@ -81,7 +97,7 @@ export default {
     if(!data||typeof data!=='object'||Array.isArray(data))return error('Invalid party request.');
     if(data.revision!==wireVersion)return error('Reload Exile for the latest version.',409);
     const code=op==='new'?key(10):op==='resume'?prior[0]?.code:data.code;
-    if(op==='resume'&&!code)return error('Enter your party code.',401);
+    if(op==='resume'&&!code)return noSeat();
     if(typeof code!=='string'||!ROOM_PATTERN.test(code))return error('Check the ten letters and numbers.');
     const chosen=prior.find(s=>s.code===code);
     const headers={'Content-Type':'application/json'};
@@ -140,6 +156,7 @@ export class Valley extends DurableObject {
     this.change=0;this.sentSeq=0;this.sentRevision=0;this.lastSave=0;this.lastFrame=0;
     this.until=this.kv.get('until')||0;
     this.store=store(ctx.storage);
+    this.newRules=newRules(env);
     this.w=this.store.load();
     this.retired=!this.w&&!!this.kv.get('save');
     this.night=null;
@@ -193,7 +210,7 @@ export class Valley extends DurableObject {
     const id=prior&&Object.entries(this.keys).find(([,t])=>t===prior)?.[0];
     if(this.w&&Date.now()>this.until)return error('This party has expired.',410);
     if(op==='play'||op==='resume'){
-      if(!id||!this.w)return error('Enter a new party code.',401);
+      if(!id||!this.w)return noSeat();
       if(op==='resume'){
         this.save(true);
         return reply({id,token:prior});
@@ -210,12 +227,16 @@ export class Valley extends DurableObject {
         headers:{'Sec-WebSocket-Protocol':request.headers.get('Sec-WebSocket-Protocol')}});
     }
     const {look,seed,difficulty}=await request.json();
+    // Validate before creating the world or consuming a seat. A returning
+    // player keeps their original character regardless of the new preview.
+    if(!id&&look&&Object.hasOwn(look,'alias')&&!travellerName(look.alias))
+      return error('Choose a different traveller name.');
     while(this.night)await this.night;
     if(op==='new'){
       if(this.w)return error('Please try again.',409);
       if(!Number.isInteger(seed)||seed<0||seed>0xffffffff||typeof difficulty!=='string'||!Object.hasOwn(DIFFICULTIES,difficulty))
         return error('Check the map and difficulty.');
-      this.w=openValley({seed,difficulty,lived:true});
+      this.w=openValley({seed,difficulty,...this.newRules});
     }
     if(!this.w)return error('No party with that code.',404);
     let slot=id;
@@ -390,11 +411,12 @@ export class Valley extends DurableObject {
     // Bound catch-up after an isolate pause. No wall time passes in an empty valley.
     const count=Math.min(5,Math.max(0,Math.floor((now-this.clock)/STEP)));
     for(let i=0;i<count;i++){
-      const seats=Object.values(this.w.players),pending=seats.map(pendingWork);
+      const trial=this.w.trial,seats=Object.values(this.w.players),pending=seats.map(p=>pendingWork(p,this.w));
       tick(this.w,inputs);
-      // Finish each journey, fitting or pickup before broadcasting it.
+      // Commit each journey, fitting, lesson or pickup before broadcasting it.
       // A fall during a ride can end one and start another on the same tick.
-      if(pending.some((job,index)=>job&&job!==pendingWork(seats[index])))this.save();
+      // A challenge can pay out on the tick after the last command.
+      if((trial&&!this.w.trial)||pending.some((job,index)=>job&&job!==pendingWork(seats[index],this.w)))this.save();
       // A short fall and recovery can fit in one catch-up batch.
       if(i+1<count){
         const revision=stateRevision(this.w);

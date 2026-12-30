@@ -4,7 +4,7 @@ import { bookPlan, planned } from './occasions.js';
 import { CAST } from '../frontier/story/people.js';
 import { resolveVisit, visitOffer, startVisit } from '../frontier/errands.js';
 import { stateChanged, stateRevision } from './roles.js';
-import { clearPast, toMs } from '../frontier/workdays.js';
+import { clearPast, hourTicks, toMs } from '../frontier/workdays.js';
 import { roster, quote } from '../frontier/economy.js';
 import { noteMarket } from '../frontier/story/inquest.js';
 import { regrowAt, reachable, clearWalk } from '../frontier/fieldwork.js';
@@ -20,6 +20,10 @@ const suppliers = new Map(CAST.map(c => [roster[c.id][0], c]));
 const ingredients = ['grain', 'bread', 'fish', 'meal'];
 const routeOpen = (w, a, b) => w.built.bridge || w.weather !== 'storm' || PLACES[a].x * PLACES[b].x > 0;
 const home = { drink: .25, relief: .25, rest: 2, sleep: 8 };
+
+// Preserve the original walking ticks for the outward and return legs.
+// The HF offer and any overlapping commitment use the local clock.
+const travelHours = (w, steps) => toMs((1 + steps) * hourTicks / 2, w) / HOUR;
 
 // A resident knows the local paths and the last field they picked. The
 // ground can change while they walk. Work at a node takes effect only at
@@ -55,7 +59,7 @@ function fields(w, c, r) {
   if (paths.length < 2) return null;
   const first = geography(w.seed).nodes[paths[0]];
   const meters = turn ? distance(start, turn) + distance(turn, first) : distance(start, first);
-  return { keys: paths, hours: .5 + Math.ceil(meters / 13) * .5, ...(turn ? { turn } : {}) };
+  return { keys: paths, hours: travelHours(w, Math.ceil(meters / 13)), ...(turn ? { turn } : {}) };
 }
 
 function missedField(w, c, r) {
@@ -152,7 +156,7 @@ function choices(w, h, c, at) {
     if (!h.quiet && m[need] < 4 && hour >= 8 && hour < 18) {
       const visit = visitOffer(w, c.id);
       if (visit) {
-        const span = toMs(visit.leave + visit.duration - w.tick);
+        const span = toMs(visit.leave + visit.duration - w.tick, w);
         // A possible gift is worth a fraction of its actual replacement
         // cost. The visitor cannot see a neighbour's pack or promise aid.
         const contact = post.life.encounters.find(q => q.other === visit.to);
@@ -176,7 +180,7 @@ function choices(w, h, c, at) {
     } else if (!r.collected && !r.emptyTrip) {
       const from = suppliers.get(need);
       if (from && h.posts[from.id].notice && routeOpen(w, from.site, c.site)) {
-        const hours = .5 + Math.ceil(distance(PLACES[c.site], PLACES[from.site]) / 55) * .5;
+        const hours = travelHours(w, Math.ceil(distance(PLACES[c.site], PLACES[from.site]) / 55));
         add('seek', hours, { competence: .13, meaning }, {
           risk: { chance: Math.min(1, w.flood), severity: .35, kind: 'crossing' },
         }, need, from);
@@ -205,7 +209,7 @@ function eligible(w, h, c, a, stage, at) {
     if (a.action === 'call') {
       if (h.quiet || r.trip) return false;
       const visit = visitOffer(w, c.id, a.item);
-      if (!visit || toMs(visit.leave + visit.duration - w.tick) > a.duration) return false;
+      if (!visit || toMs(visit.leave + visit.duration - w.tick, w) > a.duration) return false;
       r.invitation = visit;
       return true;
     }

@@ -1,10 +1,8 @@
 // Real downloads cross browser engines without going through the simulation's
 // JS API. Each action runs in an isolated context against the local static site.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 import { buffer } from 'node:stream/consumers';
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const site=new URL(process.argv[2]||'http://127.0.0.1:4563');
 assert(['127.0.0.1','localhost'].includes(site.hostname));
 const versions={};
@@ -36,6 +34,7 @@ async function check(engine,bytes){
       const barley=page.locator('.stall tr').filter({has:page.locator('[data-value=grain]')});
       const held=Number(await barley.locator('td:nth-child(3)').innerText());
       for(let n=1;n<=4;n++){
+        if(n>1)await page.waitForTimeout(380); // Separate deliberate purchases.
         await barley.locator('.buy').click();
         await barley.locator('td:nth-child(3)').filter({hasText:new RegExp('^'+(held+n)+'$')}).waitFor();
       }
@@ -69,13 +68,14 @@ async function check(engine,bytes){
     }
     await page.locator('#hud').waitFor({state:'visible',timeout:overnight?60000:25000});
     await page.keyboard.press('Escape');
-    await page.locator('details.gameFile summary').click();
+    await page.locator('button.fileLink').click();
     const [receipt]=await Promise.all([page.waitForEvent('download'),click('export')]);
     const raw=await buffer(await receipt.createReadStream());
     const w=JSON.parse(JSON.parse(raw).body);
     assert.equal(w.version,10);
+    assert.equal(w.hf,'5.2.0');
     assert.equal(w.day,overnight?2:1);
-    assert.doesNotMatch(raw.toString(),/alder-people|alder-ensemble|run-copy|"digest"/);
+    assert.doesNotMatch(raw.toString(),/alder-people|alder-ensemble|run-copy|lastPractice|"digest"/);
     assert.equal(w.seed,3);
     assert.equal(w.difficulty,'hearth');
     if(overnight)assert.equal(w.players.p1.bought['camp/grain'],undefined);

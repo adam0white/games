@@ -42,16 +42,18 @@ function visibleClock(d) {
 // Keep only complete ten-second samples with a single known renderer,
 // no navigation or connection change, and no time spent hidden.
 const pictures = ['unityReady', 'unityUnavailable', 'mapFallback'];
+const interruptions = ['lostSeat','backIn','partyWaiting','partyMoving','autoLighter','autoSharper'];
 const followed = ['pin','route','load','delivered','claimLesson','replayLesson','finishLesson','tradeMap','followNews'];
 function fieldIntervals(d) {
   const clock = visibleClock(d);
   let display = d.start?.renderer;
   if (!clock || !['three','unity','map'].includes(display)) return [];
   const events = list(d.events).filter(e => e?.type === 'screen' ||
-    e?.type === 'step' && (pictures.includes(e.data?.step) || ['lostSeat','backIn'].includes(e.data?.step)));
+    e?.type === 'setting' && ['quality','display'].includes(e.data?.name) ||
+    e?.type === 'step' && (pictures.includes(e.data?.step) || interruptions.includes(e.data?.step)));
   if (events.some((e,i) => !Number.isSafeInteger(e.t) || e.t < (events[i-1]?.t ?? 0))) return [];
   const windows = [];
-  let index = 0, previous = 0, visible = 0, field = true, connected = true;
+  let index = 0, previous = 0, visible = 0, field = true, connected = true, waiting = false;
   for (const [at,kind,mid,tail,peak,n] of d.trace) {
     if (kind !== 'fps') continue;
     const elapsed = clock(at);
@@ -64,11 +66,18 @@ function fieldIntervals(d) {
       const e = events[index++];
       changed = true;
       if (e.type === 'screen') field = e.data?.page === 'field';
+      // Switching to Auto can still leave a failed 3D request on the map.
+      // Wait for renderer evidence before attributing another interval.
+      else if (e.type === 'setting') {
+        if (e.data.name === 'display') display = e.data.to === 'map' ? 'map' : null;
+      }
       else if (e.data.step === 'lostSeat') connected = false;
-      else if (e.data.step === 'backIn') connected = true;
-      else display = e.data.step === 'unityReady' ? 'unity' : e.data.step === 'mapFallback' || display === 'map' ? 'map' : 'three';
+      else if (e.data.step === 'backIn') { connected = true; waiting = false; }
+      else if (e.data.step === 'partyWaiting') waiting = true;
+      else if (e.data.step === 'partyMoving') waiting = false;
+      else if (pictures.includes(e.data.step)) display = e.data.step === 'unityReady' ? 'unity' : e.data.step === 'mapFallback' || display === 'map' ? 'map' : 'three';
     }
-    if (!steady || changed || !field || !connected || !Number.isSafeInteger(n) || n < 10) continue;
+    if (!steady || changed || !field || !connected || waiting || !display || !Number.isSafeInteger(n) || n < 10) continue;
     if ([mid,tail,peak].every(Number.isFinite) && mid > 0 && mid <= tail && tail <= peak && peak <= 5000)
       windows.push({ display, mid, tail, peak });
   }

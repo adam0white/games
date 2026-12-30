@@ -1,5 +1,7 @@
 // One stroke width, round joins, no Unicode pictographs or remote fonts.
 const paths={
+ bearing:'M12 21V3m-7 7 7-7 7 7',
+ shuffle:'M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-2 4-4m4-5c1-2 2-3 4-3h3m-3-3 3 3-3 3',
  letter:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM3 6l9 7 9-7',
  landscape:'M4 6h16q2 0 2 2v8q0 2-2 2H4q-2 0-2-2V8q0-2 2-2ZM18.5 10v4M6 15l4-5 4 5Z',
  icons:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',

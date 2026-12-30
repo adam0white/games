@@ -182,7 +182,7 @@ function patient(ctx,a) {
     g.beam(cord,[-.48,1.478,.322],[-.48,1.298,.322],.027,.031,6);
   });
   lantern(ctx,x-.48*Math.cos(a.yaw)+.322*Math.sin(a.yaw),y+.941,z+.48*Math.sin(a.yaw)+.322*Math.cos(a.yaw),.761);
-  const state={action:'sit',health:21,time:0};
+  const state={action:'sit',fixedSeat:true,health:21,time:0};
   ctx.update((t,active,px,pz)=>{
     worker.visible=!active[a.id]&&(px-x)**2+(pz-z)**2<26**2;
     if(!worker.visible)return;

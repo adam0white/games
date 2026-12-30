@@ -3,13 +3,14 @@
 export function roadBookmark({p,pin},goal){
   if(!goal?.route||!goal.site||goal.here||goal.stop||goal.trial||goal.companion||goal.carrier||
     p.health<=0||p.swimming||p.aboard)return null;
-  const {site,npc,door}=goal;
+  // On one island the pier and the station can share the same site id.
+  const {site,npc,door,landing}=goal;
   const {id,x,z,mounted}=p;
-  return {id,x,z,mounted,pin,site,npc,door};
+  return {id,x,z,mounted,pin,site,npc,door,landing};
 }
 export function sameRoad(before,after){
   return !!(before&&after&&before.id===after.id&&before.mounted===after.mounted&&before.pin===after.pin&&
-    before.site===after.site&&before.npc===after.npc&&before.door===after.door&&
+    before.site===after.site&&before.npc===after.npc&&before.door===after.door&&before.landing===after.landing&&
     Math.hypot(before.x-after.x,before.z-after.z)<3);
 }
 
@@ -17,7 +18,7 @@ export function sameRoad(before,after){
 // change when a road floods, so take a new reading from the accepted world.
 // At the end of the route release forward before walking beyond the marker.
 export function roadBearing(){
-  let resolve=null,arrived=false,next=0,point=null;
+  let resolve=null,arrived=false,next=0,point=null,limit;
   function release(){resolve=null;arrived=false;next=0;point=null;}
   // The rider may stop at a bend. Recheck it on the very next stride.
   function pause(){if(arrived)release();else next=0;}
@@ -38,9 +39,10 @@ export function roadBearing(){
       blocked=!!goal?.stop;
       arrived=blocked||!goal?.point||!goal.route||!!goal.here;
       point=arrived?null:goal.point;
+      limit=arrived?undefined:goal.limit;
       next=now+90;
     }
-    return {stop:arrived,blocked,point};
+    return limit===undefined?{stop:arrived,blocked,point}:{stop:limit===0,blocked,point,limit};
   }
   return {face,pause,release,steer,get active(){return !!resolve&&!arrived;}};
 }

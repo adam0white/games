@@ -2,11 +2,9 @@
 // contexts. The main test uses only rendered controls. The optional local walk
 // also reads the test map and steers the camera, never setting a position.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import { chromium } from './browsers.mjs';
 import {gunzipSync} from 'node:zlib';
 import { pathToQuay } from './path-to-quay.mjs';
-const {chromium}=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const origin=new URL(process.argv[2]||'http://127.0.0.1:4564').origin;
 const sail=process.argv.includes('--sail'),mixed=process.argv.includes('--mixed');
 if(sail)assert(['127.0.0.1','localhost'].includes(new URL(origin).hostname),'Use loopback for the steered crossing.');
@@ -77,20 +75,26 @@ try{
   });
   await a.goto(host);
   await press(a,'title','party');
-  await press(a,'host');await press(a,'title','world');
+  await press(a,'host');await a.fill('#travellerName','Rowan');await press(a,'title','world');
   await a.locator('#seed').fill('87201');await press(a,'begin');await modal(a,'party');
   const code=(await a.locator('.partyCode strong').innerText()).replace('–','');
   assert.match(code,/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
   assert.ok(!await a.evaluate(()=>document.cookie.includes('exile_party')));
   let fitting;
   await b.goto(host+'#party='+code);
-  await press(b,'style','name|1');
+  await b.fill('#travellerName','Merryn Vale');
   if(sail){
     await press(b,'turn','focus');
+    if(await b.locator('[data-do=resetFace]').isEnabled())await press(b,'resetFace');
     await press(b,'style','pattern|1');
     await press(b,'style','detailMark|5');
     await press(b,'style','eyeShade|2');
     if(!mixed){
+      await b.waitForFunction(async()=>{
+        const {motion}=await import('/exile/frontier/art/rig.js');
+        const hero=motion(__exile.view.actors.get('p1'));
+        return hero?.p.eyeShade===2&&!hero.refit;
+      });
       fitting=await facialSurface(b);
       assert.ok(fitting.length>900,'fitted head has a facial surface');
     }
@@ -134,20 +138,34 @@ try{
   await selectGood(a,'wantItem','coin');
   await b.keyboard.press('p');await press(b,'panel','offers');await modal(b,'offers');
   await selectGood(b,'giveItem','herb');await selectGood(b,'wantItem','rope');
+  const draft=page=>page.locator('.tradeForm+output').first();
   await b.locator('#wantCount').fill('2');
+  assert.equal(await b.evaluate(()=>document.activeElement.id),'wantCount');
+  const barter=await draft(b).innerText();
+  assert.match(barter,/You give 1 yarrow.*\nYou get 2 rope/);
+  assert.doesNotMatch(barter,/\b(Bad|Good|Best)\b/);
+  // The preview was replaced by an input event, before the next snapshot.
+  for(const k of ['herb','rope'])assert.equal(await draft(b).locator('use[href="#item-'+k+'"]').count(),1);
   await b.locator('#giveItem').click();
-  await a.locator('#wantCount').fill('3');await press(a,'offer');
+  await a.locator('#wantCount').fill('3');
+  const sale=await draft(a).innerText();
+  assert.match(sale,/You give 1 timber.*\nYou get 3 crowns if accepted/);
+  await press(a,'offer');
   await a.locator('#panel button').filter({hasText:'Withdraw'}).waitFor();
   // The local crossing fixture can also prove that a remote update
   // arrived underneath the open picker. Live pages expose only the UI.
   if(sail)await b.waitForFunction(()=>__exile.w.offers.length===1);
   assert.equal(await b.locator('.goodsDialog[open]').count(),1);
   await b.locator('.goodsDialog [aria-label=Cancel]').click();
-  await b.getByRole('button',{name:'Accept offer',exact:true}).waitFor();
+  const purchase=b.locator('.peerOffer').getByRole('button',{name:'Buy · 3 crowns',exact:true});
+  await purchase.waitFor();
   assert.equal(await b.locator('#giveItem').getAttribute('value'),'herb');
   assert.equal(await b.locator('#wantItem').getAttribute('value'),'rope');
   assert.equal(await b.locator('#wantCount').inputValue(),'2');
-  await b.getByRole('button',{name:'Accept offer',exact:true}).click();
+  assert.equal(await draft(b).innerText(),barter);
+  assert.match(await b.locator('.peerOffer').innerText(),/You give 3 crowns\nYou get 1 timber/);
+  assert.match(await a.locator('.peerOffer').innerText(),/You give 1 timber.*\nYou get 3 crowns if accepted/);
+  await purchase.click();
   await b.getByText('No offers yet.',{exact:true}).waitFor();
   await crowns(b,12);
   await press(a,'close');await a.keyboard.press('b');await modal(a,'pack');
@@ -169,20 +187,23 @@ try{
   await press(a,'close');await a.keyboard.press('p');await press(a,'panel','offers');
   const id=await a.locator('#pieceId').inputValue();
   await a.locator('#price').fill('7');
+  assert.match(await a.locator('.tradeForm+output').last().innerText(),/condition.*\nNo previous sale\.\nYou get 7 crowns/);
   a.once('dialog',dialog=>dialog.accept());
   await press(a,'list');
   await a.locator('#panel button').filter({hasText:'Withdraw'}).waitFor();
   const buy=b.getByRole('button',{name:'Buy · 7 crowns',exact:true});
   await buy.waitFor();
   assert.equal(await b.locator('#wantCount').inputValue(),'27');
+  assert.match(await b.locator('.peerOffer').innerText(),/You give 7 crowns\nYou get .*condition/);
   await buy.click();
   await a.getByText('No offers yet.',{exact:true}).waitFor();
   await crowns(a,25);
   await press(b,'close');await b.keyboard.press('b');
   await crowns(b,5);
   await press(b,'panel','gear');
+  await b.locator('#panel .toolRow[data-value="'+id+'"]').click();
   const gear=b.locator('article').filter({hasText:id});
-  await gear.getByText(/Rowan to Merryn for 7 crowns/).waitFor();
+  await gear.getByText(/Rowan to Merryn Vale for 7 crowns/).waitFor();
   assert.equal(await gear.count(),1);
   if(sail){
     await press(a,'close');await press(b,'close');
@@ -192,7 +213,7 @@ try{
     await a.keyboard.press('t');await button(a,'Rest until dawn').click();
     await button(b,'Agree to rest').waitFor();
     await a.locator('#hud').getByRole('button',{name:/Rest.*1.*2/}).click();
-    await a.locator('#panel').getByText('Waiting for Merryn.').waitFor();
+    await a.locator('#panel').getByText('Waiting for Merryn Vale.').waitFor();
     await b.locator('#panel').getByText('Rowan wants to rest until dawn.').waitFor();
     for(const page of [a,b])await page.locator('#panel').getByText(/At dawn 08:00 · Food .*Health .*sleep/).waitFor();
     await button(a,'Withdraw').click();
@@ -210,15 +231,26 @@ try{
       await page.locator('#instrument button').click();
       await modal(page,'crew');
     }
+    const chart=page=>page.locator('#panel h3').filter({hasText:/^Your chart · /});
+    const personal=await chart(a).innerText();
+    assert.doesNotMatch(personal,/No course set/);
+    assert.equal(await chart(b).innerText(),'Your chart · No course set');
     await button(a,'Offer helm').click();
     await button(b,'Take the helm').waitFor();
     await button(a,'Withdraw offer').click();
     await button(b,'Take the helm').waitFor({state:'hidden'});
     await button(a,'Offer helm').click();
     await button(b,'Take the helm').click();
-    await a.locator('#panel').getByText('Merryn at the helm',{exact:true}).waitFor();
+    await a.locator('#panel').getByText('Merryn Vale at the helm',{exact:true}).waitFor();
+    // Accepting returns the new skipper to the controls. Reopen the chart.
+    await b.locator('#panel').waitFor({state:'hidden'});
+    await b.locator('#instrument button').click();
+    await modal(b,'crew');
+    await b.locator('#panel').getByText('Merryn Vale at the helm',{exact:true}).waitFor();
+    assert.equal(await chart(a).innerText(),personal);
+    assert.equal(await chart(b).innerText(),'Your chart · No course set');
     assert.equal(await button(a,'Offer helm').count(),0);
-    console.log('PASS two walks to Long Quay, live boarding, helm offer, withdrawal, reoffer and transfer');
+    console.log('PASS two walks to Long Quay, live boarding, helm offer, withdrawal, reoffer and transfer with private charts');
   }
   if(mixed)assert(await b.evaluate(()=>!!document.querySelector('#scene').getContext('2d')));
   if(!sail){
@@ -232,7 +264,7 @@ try{
       assert.ok(seen.some(({record})=>record.runSource==='agent'&&record.data.start?.mode==='party'),
         'expected a compressed party summary from each visitor');
       const report=seen.find(({record:r})=>r.data.start?.mode==='party').record;
-      assert.equal(report.build?.a,'2.2.0');
+      assert.equal(report.build?.a,'2.3.0');
       for(const view of [report.data.start.renderer,report.data.summary.renderer]){
         assert.ok(['three','unity','map'].includes(view));
         if(mixed&&page===b)assert.equal(view,'map');
@@ -242,6 +274,7 @@ try{
     }
     console.log('PASS read the actual compressed summaries locally for both party members');
   }
+  assert.ok(!reports.some(({record})=>/Rowan|Merryn|Vale\b|travellerName/.test(JSON.stringify(record))),'a character name entered the play report');
   assert.ok(!reports.some(({record})=>JSON.stringify(record).includes(code)),'invitation entered the play report');
   assert.deepEqual(errors,[]);
   console.log('PASS two rendered players, private link, independent choices, goods and equipment, live offers, movement and reload');
@@ -289,11 +322,13 @@ async function quay(page){
   await use.filter({hasText:'Free ferry · South Roads'}).click();
   await modal(page,'ferry');
   const board=page.getByRole('button',{name:'Board now'});
-  assert.deepEqual(await board.evaluate(b=>JSON.parse(b.dataset.value)),{kind:'passage',ticks:125});
+  const ticks=await page.evaluate(()=>window.__exile.w.dayLength/48);
+  assert([125,250].includes(ticks));
+  assert.deepEqual(await board.evaluate(b=>JSON.parse(b.dataset.value)),{kind:'passage',ticks});
   assert.match(await board.innerText(),/30 min/);
   // The next arrival changes while the player reads. Keep the control focused.
   await board.focus();
-  const initial=await board.locator('[data-arrival="125"]').innerText();
+  const initial=await board.locator('[data-arrival="'+ticks+'"]').innerText();
   assert.match(initial,/\d{2}:\d{2}$/);
   await page.waitForFunction(before=>{
     const arrival=document.querySelector('#panel[data-page=ferry] [data-arrival]');
@@ -308,7 +343,7 @@ async function quay(page){
   });
   assert.match(await page.locator('#objective').innerText(),/South Roads\s*Arrive (Day \d+ · )?\d{2}:\d{2}/);
   assert.equal(trip.motion,'ferry');
-  assert.equal(trip.ticks,125);
+  assert.equal(trip.ticks,ticks);
   assert.ok(trip.now<trip.due&&trip.landings===0);
   await use.filter({hasText:'Boats and freight'}).click();
   await modal(page,'quay');
@@ -318,5 +353,5 @@ async function quay(page){
       w.events.some(e=>e.actor===p.id&&e.kind==='travel'&&e.t===due);
   },trip.due));
   const back=page.getByRole('button',{name:'Free ferry to Long Quay'});
-  assert.deepEqual(await back.evaluate(b=>JSON.parse(b.dataset.value)),{kind:'packet',id:'roads',ticks:125});
+  assert.deepEqual(await back.evaluate(b=>JSON.parse(b.dataset.value)),{kind:'packet',id:'roads',ticks});
 }

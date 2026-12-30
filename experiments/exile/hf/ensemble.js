@@ -1,19 +1,23 @@
 // Only the authority imports HF. The seven civilians, fixed road party and
 // current raid wave have separate runs so successive trials can retire a
 // whole wave. No private checkpoint is ever part of a player projection.
-import { createRun,createPerson,inspect,step,trimRun,exportRunCopy,restoreRunCopy } from './engine.js';
+import { createRun,createPerson,inspect,step,trimRun,exportRunCopy,restoreRunCopy } from './runtime.js';
 import { FULL_REVISION } from '../frontier/simulation.js';
 import { attend,hasEnsemble } from '../frontier/attendance.js';
 import { caravanAt,closeWagon } from '../frontier/economy.js';
-import { author,specification,townsfolk,watchers,source,at,due,unit,interval } from './ensemble-cast.js';
+import { author,specification,townsfolk,watchers,source,at,due,HOUR } from './ensemble-cast.js';
 import { books,resolve,location,trapped,seaman } from './ensemble-work.js';
-import { notice,effort,stance } from './ensemble-watch.js';
+import { toMs } from '../frontier/workdays.js';
+import { notice,effort,stance,watchTicks } from './ensemble-watch.js';
 import { need, relief } from './relief.js';
 import { coatShift } from '../frontier/story/coat.js';
 import { stateChanged } from './roles.js';
 import { applyPauses,recordPauses } from './availability.js';
 
-const format='alder-ensemble/1',slot=unit*interval;
+const format='alder-ensemble/1';
+// A civilian checks the stall twice per local hour. Sentries and raiders
+// need their next observation before a physical alarm can expire.
+const slot=(w,key)=>key==='civilians'?HOUR/2:toMs(watchTicks,w);
 const order=(a,b)=>a.id<b.id?-1:a.id>b.id?1:0;
 const read=result=>{
   if(!result.ok)throw Error(JSON.stringify(result.error));
@@ -31,21 +35,21 @@ function group(w,key,people,saved){
   const actors=new Map(people.map(c=>[c.id,c]));
   if(people.length!==actors.size)throw Error('Repeated actor.');
   if(saved){
-    const h=structuredClone(saved.h),now=at(w.tick);
+    const h=structuredClone(saved.h),now=at(w.tick,w);
     if(!h?.rows||h.day!==w.day||h.key!==key||!Array.isArray(h.requests)||
-      !Number.isSafeInteger(h.at)||!Number.isSafeInteger(h.until)||h.at<now||h.at>h.until||h.until-now>slot||
+      !Number.isSafeInteger(h.at)||!Number.isSafeInteger(h.until)||h.at<now||h.at>h.until||h.until-now>slot(w,key)||
       Object.keys(h.rows).length!==actors.size||people.some(c=>!Object.hasOwn(h.rows,c.id)))throw Error('Actor group mismatch.');
-    const run=read(restoreRunCopy(saved.copy)),view=examine(run,actors);
+    const run=read(restoreRunCopy(w,saved.copy)),view=examine(run,actors);
     if(view.at!==h.at||view.people.length!==actors.size)throw Error('Actor clock mismatch.');
     return {key,actors,run,h,generation:1};
   }
-  const run=read(createRun(specification(w,people,key)));
+  const run=read(createRun(w,specification(w,people,key)));
   for(const c of people)read(createPerson(run,author(w,c)));
   // Posts, quays and sentries check their duties at slightly different
   // times. An opening look lasts 0.2 or 0.4 real seconds. No active
   // work is offered or authorized during it, even on restore.
   const first=key==='civilians'?4:key==='road'?8:0;
-  const start=at(w.tick+first);
+  const start=at(w.tick+first,w);
   let changes;
   if(first){
     const intro=read(step(run,{until:start,inputs:[]}));
@@ -147,7 +151,7 @@ function advance(w,s,through){
     let update;
     if(!inputs.length){
       update=observe(run,actors,h,world,inputs);
-      h.until=h.at+slot;
+      h.until=h.at+slot(w,s.key);
     }
     if(h.at<h.until){
       const time=h.started?h.at+1:h.at;
@@ -172,7 +176,7 @@ function advance(w,s,through){
     if(a?.action==='splice'&&!h.rows.dena.active&&a.day===w.day&&
         location(w,actors.get('dena'))===a.site&&!h.rows.dena.deceased&&!h.rows.dena.unavailable){
       const end=inputs.find(q=>q.payload?.outcome?.activityId===a.activityId)?.payload;
-      if(end?.stage==='finish'&&coatShift(w,a.site,a.day,due(a.start+a.duration),
+      if(end?.stage==='finish'&&coatShift(w,a.site,a.day,due(a.start+a.duration,w),
         end.disposition==='completed'?'made':h.rows.dena.missed))stateChanged(w);
     }
     if(update?.changed)stateChanged(w);
@@ -218,7 +222,7 @@ function visible(w,c,r){
   // A rescue can be confirmed while a call is in progress. The public
   // change is immediate, even if HF has yet to close that activity.
   if(a==='eat'&&r.active.item==='eel'&&trapped(w,c)){
-    return {action:'sit',task:'fish',site,status:'Checking the eel line',until:due(r.active.start+r.active.duration)};
+    return {action:'sit',task:'fish',site,status:'Checking the eel line',until:due(r.active.start+r.active.duration,w)};
   }
   const cart=c.job==='check'&&caravanAt(w);
   const obsolete=a==='call'&&!trapped(w,c)||a==='drive'&&!cart.speed;
@@ -236,7 +240,7 @@ function visible(w,c,r){
   const action=asleep?'sleep':cart||rest?'sit':'idle';
   return {action,task:work?.[0]??'',site,status,
     ...(supper==='rope'||supper==='salve'?{supper:true}:{}),
-    ...(work||asleep?{until:due(r.active.start+r.active.duration)}:{}),...(ready?{ready:true}:{}),
+    ...(work||asleep?{until:due(r.active.start+r.active.duration,w)}:{}),...(ready?{ready:true}:{}),
     ...(done[r.work]||r.paid?{finished:true}:{}),
     ...(!work&&['grain','wool','full'].includes(r.missed)?{missed:r.missed}:{})};
 }
@@ -289,7 +293,7 @@ export function ensemble(w,saved){
   return {
     commit(world,tick){
       if(world!==w||tick!==w.tick)throw Error('Actor clock mismatch.');
-      const through=at(tick);
+      const through=at(tick,w);
       advance(w,civilians,through);advance(w,road,through);advance(w,raid,through);
       const driver=civilians.h.rows.drover;
       if(driver.deceased||driver.unavailable)closeWagon(w,!!driver.unavailable);

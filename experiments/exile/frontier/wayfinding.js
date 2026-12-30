@@ -7,12 +7,14 @@ import { carrierSpot, marker as tradePin, roadGoal, wayfarer } from './wayfarers
 import { roadStep, trailGoal } from './roadbook.js';
 import { cartRoute } from './cart.js';
 import { warning } from './defence.js';
-import { showSight } from './sight.js';
+import { pickTarget, reachHint, showSight, turnThreat } from './sight.js';
 import { headingName as direction } from './field-list.js';
 import { warningText, horseStatus } from './field-notices.js';
+import { exchangeText, useWarning } from './appraisal.js';
 import { roadVoice } from './road-voices.js';
 import { appeal } from './errands.js';
 import { seaObjective, windDial, seaTip, seaName } from './sailing-guide.js';
+import { dockAt } from './navigation.js';
 import { atSea, seaAt, tideLevel, ISLANDS } from './tidewater.js';
 import { restStatus } from './simulation.js';
 import { wakeAt, urgentTopics } from './attendance.js';
@@ -21,26 +23,29 @@ import { clockAt, roadTime } from './workdays.js';
 import { seaPeople } from './story/straits.js';
 import { surveyGoal, surveyActions, onStairs } from './survey.js';
 import { NEEDLE_BELL, NEEDLE_ROUTE } from './needle.js';
-import { stairs, steering } from './road-step.js';
+import { stairs, steering, clear } from './road-step.js';
 import { localCast } from './residents.js';
 import { person } from './story/people.js';
 import { navigate } from './passage.js';
-import { HALLS, nearbyDoors } from './vaults.js';
-import { hallAt, DOORS, innDoor } from './valley.js';
+import { HALLS, nearbyDoors, nearStation } from './vaults.js';
+import { hallAt, DOORS, innDoor, stationPoint } from './valley.js';
 import { speaker } from './story/treaty.js';
 import { entries } from './story/coat-scenes.js';
 import { leadMission, missionPin, selected } from './story/lead.js';
 import { contractGoal } from './contracts.js';
-import { fieldGoal, millWatch } from './sounder.js';
+import { toolPrompt } from './tools.js';
+import { readSearch, deliveryNeed, gatherGoal, searchGoal, firstGather, guideOn } from './supply-route.js';
+import { BOAR_GUARD_COST, sowThreat } from './boar-charge.js';
+import { fieldGoal, guardCrop, millWatch } from './sounder.js';
 import { key, button as btn, symbol, esc, icon } from './icons.js';
-import { BARLEY_FIELD, GRAIN_CART, PLACES, SPAWN, placeNote, WORKERS, homeFor, siteAt, regionAt, bearing, distance, deltaAngle, clamp, floorAt, geography } from './valley.js';
+import { barleyField, GRAIN_CART, PLACES, SPAWN, placeNote, WORKERS, homeFor, siteAt, regionAt, bearing, distance, deltaAngle, clamp, floorAt, geography } from './valley.js';
 import { TRADE_SITES, residentSpot, openSlip, resale } from './economy.js';
 import { illustrate } from './goods-art.js';
 import { level, milestone, spendable, hand, GOODS, parts } from './progress.js';
 import { context, danger as inDanger, interactions, lambName, nearby, byRecord } from './life.js';
-import { trialGoal, trialNotice, TRIALS, TRIAL_REACH } from './challenges.js';
+import { secondsLeft, trialGoal, trialNotice, TRIALS, TRIAL_REACH } from './challenges.js';
 import { trialLeg } from './trial-road.js';
-import { cartCost, crossing, passenger, HZ, clockText, peaceful, hour } from './mechanics.js';
+import { cartCost, crossing, passenger, HZ, clockText, peaceful, hour, travelPace } from './mechanics.js';
 import { FOE_NAMES, clearPath } from './combat.js';
 
 export const activeSite=(w,p)=>atSea(p.x)?seaName(p):HALLS[hallAt(p.x)]?.name||(onStairs(p)?'Needle Gate':'')||PLACES[siteAt(p)]?.name||regionAt(p.x,p.z,w.seed);
@@ -70,6 +75,7 @@ function routeExists(w,p,pin){
   if(pin.startsWith('task-'))return !!pinnedMission(w,p,pin);
   if(pin.startsWith('door-'))return Object.hasOwn(DOORS,pin.slice(5))&&(pin!=='door-inn'||!!w.built.house);
   if(pin.startsWith('learn-'))return !!researchGoal(w,p,pin.slice(6));
+  if(pin.startsWith('find-'))return !!readSearch(pin);
   if(pin.startsWith('carrier-'))return w.carriers.some(c=>tradePin(c.trade)===pin)&&!gone(w,pin);
   if(pin.startsWith('sow'))return w.herds.some(q=>q.id===pin&&q.kind==='boar');
   if(pin==='agreement')return !!p.pact&&!gone(w,p.pact.npc);
@@ -77,39 +83,70 @@ function routeExists(w,p,pin){
   if(pin==='paddock')return !!millWatch(w)?.point;
   return Object.hasOwn(PLACES,pin.startsWith('road-')?pin.slice(5):pin);
 }
-function rememberPin(w,p,slot,pin){
+function rememberPin(w,p,slot,pin,viaFerry){
   if(!SLOTS.includes(slot))return;
   const routes=localRoutes();
   if(!routes)return;
-  if(routeExists(w,p,pin))routes.slots[slot]={seed:w.seed,generation:p.story.generation,pin};
+  if(routeExists(w,p,pin))routes.slots[slot]={seed:w.seed,generation:p.story.generation,pin,...viaFerry?{viaFerry:true}:{}};
   else if(Object.hasOwn(routes.slots,slot))delete routes.slots[slot];
   else return;
   writeJson(RESIDENTS,routes);
 }
-export function restorePin(w,p,slot){
+export function restoreRoute(w,p,slot){
   const saved=SLOTS.includes(slot)&&localRoutes()?.slots[slot];
-  if(saved?.seed===w.seed&&saved.generation===p.story.generation&&routeExists(w,p,saved.pin))return saved.pin;
+  if(saved?.seed===w.seed&&saved.generation===p.story.generation&&routeExists(w,p,saved.pin))
+    return {pin:saved.pin,ferryPin:saved.viaFerry===true&&atSea(p.x)?saved.pin:null};
   const load=openSlip(p);
-  return load?'road-'+load.to:null;
+  return {pin:load?'road-'+load.to:null,ferryPin:null};
 }
-export function bearingGoal(w,p,pin,seenPrices){
+export const restorePin=(w,p,slot)=>restoreRoute(w,p,slot).pin;
+export function bearingGoal(w,p,pin,seenPrices,guide=false){
   if(!routeExists(w,p,pin)&&!w.players[pin]?.online)return null;
-  const goal=currentGoal(w,p,pin,null,seenPrices);
+  const goal=currentGoal(w,p,pin,null,seenPrices,guide);
   if(!goal)return null;
   const label=pin.startsWith('door-')?HALLS[pin.slice(5)].name:goal.title;
   return {point:goal.point,label,here:goal.here};
 }
-// Find follows a person. The chart and pilot still use the skipper's course.
-// A packet crossing is a change of map, so point at its near end first.
+// A new challenge takes the marker. Choosing the teacher during that run
+// takes it back until the next explicit challenge route or the end of the walk.
+export function chooseMarker(app,pin){
+  const {w,p}=app;
+  app.pin=pin||null;
+  // Crossing to explore keeps the valley pin in the journal. Only an
+  // explicit request from this side of the water points back to the ferry.
+  app.ferryPin=atSea(p.x)&&routeExists(w,p,pin)?pin:null;
+  app.trialRoad=w.trial?.members.includes(p.id)&&p.trek&&pin===tradePin(p.trek.trade)?
+    {teacher:pin,start:w.trial.start}:null;
+  if(app.trialRoad){
+    const goal=playerGoal(app);
+    if(goal?.trek)return {point:goal.point,label:goal.title};
+  }
+  return bearingGoal(w,p,pin,app.seenPrices,guideOn(app));
+}
+// Give the next walkable leg. A personal marker never steers the ship.
+function ferryLeg(p,title){
+  const roads=ISLANDS.roads,here=seaAt(p.x,p.z);
+  const point=p.aboard?roads.launch:(here||roads).dock;
+  const text=p.aboard||here===roads?'Free ferry at South Roads':'Sail to South Roads for the ferry';
+  return {title,text,point,site:roads.id,place:roads.name,sea:true};
+}
+function mainlandTitle(w,p,pin){
+  if(pin.startsWith('task-'))return pinnedMission(w,p,pin)?.title;
+  if(pin.startsWith('door-'))return HALLS[pin.slice(5)].name;
+  if(pin.startsWith('carrier-'))return roadGoal(w,p,pin)?.title;
+  if(pin.startsWith('learn-'))return researchGoal(w,p,pin.slice(6))?.title;
+  if(pin.startsWith('find-'))return 'Find '+GOODS[readSearch(pin).key].name.toLowerCase();
+  if(pin==='agreement')return contractGoal(w,p).title;
+  if(pin==='survey')return surveyGoal(w,p).title;
+  if(pin==='paddock')return millWatch(w).title;
+  if(pin.startsWith('sow'))return fieldGoal(w,p,pin)?.title;
+  return PLACES[pin.startsWith('road-')?pin.slice(5):pin]?.name;
+}
+// Find follows a person without changing the traveller's chart.
 function seaRendezvous(w,p,q){
   if(!q?.online||q===p||p.aboard&&p.aboard===q.aboard)return seaObjective(w,p);
   const here=seaAt(p.x,p.z),companion=q.id,title=q.title;
-  if(!atSea(q.x)){
-    const roads=ISLANDS.roads;
-    const point=p.aboard?roads.launch:(here||roads).dock;
-    const text=p.aboard||here===roads?'Free ferry at South Roads':'Sail to South Roads for the ferry';
-    return {companion,title,text,point,site:roads.id,place:roads.name,sea:true};
-  }
+  if(!atSea(q.x))return {...ferryLeg(p,title),companion};
   const there=seaAt(q.x,q.z);
   const text=q.aboard?(p.aboard?'Meet on the water':'Take a boat at the pier'):
     p.aboard?'Tie up at their pier':here===there?'Meet on foot':'Sail to their island';
@@ -157,9 +194,33 @@ function surveyBearing(w,p,goal){
   return {...goal,point:roadStep(w,p,target),route:distance(p,target)>1.5,meters:distance(p,target),
     ...(down?{place:'Greyspine fire',text:'Warm up by the fire.'}:{})};
 }
-export function currentGoal(w,p,pin,marker,seenPrices){
-  const goal=destination(w,p,pin,marker,seenPrices);
-  if(!goal||goal.here||goal.indoor||goal.sea||goal.route)return goal;
+// The footpath bends around the station buildings. A straight line from
+// the tower to the pier misses the trail and can run into the pier rail.
+function islandPath(w,p,goal){
+  if(p.aboard||goal.here||goal.companion)return goal;
+  const i=seaAt(p.x,p.z),end=goal.point;
+  if(!i||end!==i.dock&&end!==i.goal)return goal;
+  if(distance(p,end)<(end===i.dock?3.6:2.6))return goal;
+  const path=end===i.dock?i.trail.toReversed():i.trail;
+  // Project onto the path in island coordinates. Steering back through
+  // the nearest vertex can reverse the bearing halfway along the pier.
+  const v=q=>(q.x-i.x)*i.s+(q.z-i.z)*i.c,along=v(p);
+  const ahead=path.findIndex(q=>end===i.dock?v(q)>=along:v(q)<=along);
+  // Beyond the last bend go straight to the endpoint.
+  const points=[p,...(ahead<0?[end]:path.slice(ahead))];
+  if(ahead>0){
+    const a=path[ahead-1],b=path[ahead],t=(along-v(a))/(v(b)-v(a));
+    const join={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t};
+    if(distance(p,join)>.35)points.splice(1,0,join);
+  }
+  let meters=0;
+  for(let k=1;k<points.length;k++)meters+=distance(points[k-1],points[k]);
+  return {...goal,route:true,landing:end,point:steering(w,points,false,false),meters};
+}
+export function currentGoal(w,p,pin,marker,seenPrices,guide=false){
+  const goal=destination(w,p,pin,marker,seenPrices,guide);
+  if(goal?.sea)return islandPath(w,p,goal);
+  if(!goal||goal.here||goal.indoor||goal.route)return goal;
   if(pin==='survey')return surveyBearing(w,p,goal);
   const local=siteAt(p)===goal.site;
   // A story pin stays a story. Follow the surveyed turns until the village
@@ -191,12 +252,16 @@ function trialBearing(w,p,g,follow){
   const local=siteAt(p)===site,detour=site!==g.site,arrived=detour?local:range<TRIAL_REACH;
   // A town starts before a beacon or landing is in reach.
   const road=!follow||arrived?null:local?{route:true,point:roadStep(w,p,target),meters:range}:trailGoal(w,p,site);
-  return {...g,site,point:road?.point||(g.id==='raid'?GRAIN_CART:target),
+  // Repair is admitted around the fire. A traveller can be three
+  // metres from the cart on the far side and still be out of range.
+  const raid=g.id==='raid',repair=g.action==='patch';
+  return {...g,site,point:road?.point||(raid&&!repair?GRAIN_CART:target),
+    place:raid?(repair?'Repair at campfire':'Grain cart'):g.place,
     meters:road?.meters,route:road?.route,stop:road?.stop,title:TRIALS[g.id].name,trial:true,
     text:road?.stop?road.text:detour?'Detour · Next '+PLACES[g.site].name:g.text};
 }
 export function playerGoal(app){
-  const {w,p,pin,roomMark}=app,leg=trialLeg(app);
+  const {w,p}=app;
   if(p.cart){
     const {id,help,fare}=p.cart,place=PLACES[id];
     const route=cartRoute(w,p),point=route.points.find(q=>distance(p,q)>7)||place;
@@ -205,21 +270,77 @@ export function playerGoal(app){
       meters:route.meters,place:Math.ceil((p.until-w.tick)/HZ)+'s left',
       text:help?'Stopping for '+w.players[help].title:refund?'Up to '+refund+' crown'+(refund===1?'':'s')+' back':fare?'Fare paid':'Free passage'};
   }
-  return leg?trialBearing(w,p,leg,leg.mode==='road'):currentGoal(w,p,pin,roomMark,app.seenPrices);
+  return routeGoal(app,trialLeg(app));
+}
+// Today and Help describe the chosen destination even without field steering.
+export function routeGoal(app,leg){
+  const {w,p,pin,roomMark,trialRoad:plan}=app;
+  if(plan?.teacher&&plan.teacher===pin&&plan.start===w.trial?.start&&!atSea(p.x)&&!hallAt(p.x)){
+    const goal=roadGoal(w,p,pin);
+    if(goal?.trek)return {...goal,title:goal.title+' · Trial '+secondsLeft(w,w.trial.until)+'s'};
+  }
+  const active=atSea(p.x)&&app.ferryPin!==pin&&!w.players[pin]?null:pin;
+  return leg?trialBearing(w,p,leg,leg.mode==='road'):currentGoal(w,p,active,roomMark,app.seenPrices,guideOn(app));
 }
 // A companion can light the next beacon before this rider reaches it.
 // Stop the held input at that handoff. Only a fresh Face can take a turn.
 export function roadReader(app,goal){
-  if(!goal?.route||goal.here||app.p.aboard)return null;
+  // Only follow a station the player chose. A shared bell or rescue must
+  // never carry a held stride towards the next part of the story.
+  if(goal?.indoor&&app.roomMark&&app.w.halls[hallAt(app.p.x)]){
+    if(!goal.trail.length)return null;
+    const {roomMark}=app,site=hallAt(app.p.x);
+    const path=goal.trail.slice(1).map(q=>stationPoint(site,q));
+    let at=0;
+    return ()=>{
+      const {w,p}=app;
+      if(app.roomMark!==roomMark||hallAt(p.x)!==site||nearStation(w.seed,p,roomMark))return null;
+      // Use the surveyed turns. The compass alone can point past a
+      // corner. Skip a bend only once the whole next leg is clear.
+      while(at<path.length){
+        const d=distance(p,path[at]);
+        if(d<.14||d<=2.7&&path[at+1]&&clear(w,p,path[at+1],.38,false))at++;
+        else break;
+      }
+      const point=path[at];
+      if(!point)return null;
+      const d=distance(p,point);
+      // Slow before a tight turn. A room can be several ticks behind.
+      return {route:true,point,limit:d<3?Math.min(1,d/2.7):undefined};
+    };
+  }
+  if(!(goal?.route||goal?.trek)||goal.here||app.p.aboard)return null;
   const {pin}=app,start=app.w.trial?.start;
   return ()=>{
-    if(pin!==app.pin||start!==app.w.trial?.start)return null;
+    if(pin!==app.pin||!goal.trek&&start!==app.w.trial?.start)return null;
     const next=playerGoal(app);
+    // A ripe patch can disappear. Stop the held walk before following a
+    // new patch or switching from harvest to handover.
+    if(goal.supply&&(next?.supply!==goal.supply||next.here||next.node?.key!==goal.node?.key||
+      next.node?.id!==goal.node?.id||next.site!==goal.site))return null;
+    if(goal.trek){
+      // Aim at the teacher on the HUD. Steer around a chest or a wall
+      // only while the player holds forward. Ease off before overtaking.
+      if(!next?.trek||next.carrier!==goal.carrier)return null;
+      const {w,p}=app,point=roadStep(w,p,next.point),gap=distance(p,next.point);
+      const limit=distance(p,point)<.01?0:gap>=7?undefined:
+        Math.min(1,Math.max(0,gap-(p.mounted?2.8:2))/(travelPace(p,p.mounted)*.6));
+      return {route:true,point,limit};
+    }
+    if(goal.landing&&goal.landing!==next?.landing)return null;
     return !goal.trial||next?.site===goal.site?next:null;
   };
 }
-function destination(w,p,pin,marker,seenPrices){
-  if(atSea(p.x))return seaRendezvous(w,p,w.players[pin]);
+function destination(w,p,pin,marker,seenPrices,guide){
+  if(atSea(p.x)){
+    if(!routeExists(w,p,pin))return seaRendezvous(w,p,w.players[pin]);
+    const title=mainlandTitle(w,p,pin);
+    if(!title)return seaObjective(w,p);
+    const leg=ferryLeg(p,title),roads=seaAt(p.x,p.z)===ISLANDS.roads;
+    if(p.aboard)return {...leg,viaFerry:true,place:'Ferry · South Roads'};
+    return {...leg,viaFerry:true,here:!!dockAt(p),place:roads?'Ferry to Long Quay':'Pier for South Roads',
+      text:roads?'Take the free ferry to Long Quay':leg.text};
+  }
   if(hallAt(p.x))return navigate(w,p,marker);
   if(pin?.startsWith('door-')){
     const door=DOORS[pin.slice(5)];
@@ -227,12 +348,17 @@ function destination(w,p,pin,marker,seenPrices){
   }
   const trial=trialGoal(w,p);
   if(trial?.site)return trialBearing(w,p,trial,pin==='road-'+trial.site);
+  if(pin?.startsWith('find-')){
+    const order=readSearch(pin);
+    if(order)return searchGoal(w,p,order);
+    pin=null;
+  }
   if(pin==='paddock'){
     const g=millWatch(w);if(g?.point)return {...g,mill:true};
     pin=null;
   }
   if(pin?.startsWith('learn-')){
-    const next=researchGoal(w,p,pin.slice(6),seenPrices);
+    const next=researchGoal(w,p,pin.slice(6),seenPrices,guide);
     if(next)return next;
     pin=null;
   }
@@ -264,6 +390,11 @@ function destination(w,p,pin,marker,seenPrices){
   if(pin?.startsWith('sow')){const g=fieldGoal(w,p,pin);if(g)return g;}
   if(pin==='agreement'){
     const route=!gone(w,p.pact?.npc)&&contractGoal(w,p);
+    if(route&&p.pact.held&&(guide||firstGather(w,p))){
+      const {site,key,units,name}=p.pact;
+      const source=gatherGoal(w,p,key,deliveryNeed(p,site,key,units),'journal',name);
+      if(source)return source;
+    }
     if(route)return visitGoal(w,p,route,p.pact.npc,'assistance');
     pin=null;
   }
@@ -325,7 +456,7 @@ export function roadArrow(angle){
 // door or field on arrival, even if the next step is across the street.
 function displayGoal(w,goal,site,field){
   if(!goal?.route||goal.here)return goal;
-  if(field&&!goal.site)return {point:BARLEY_FIELD};
+  if(field&&!goal.site)return {point:barleyField(w)};
   if(site!==goal.site)return goal;
   if(goal.trial)return {point:PLACES[goal.site]};
   if(goal.door)return {point:DOORS[goal.door]};
@@ -362,6 +493,9 @@ function meter(cls,n,id,label,hit){
   return '<div class="meter '+cls+(need&&n<34?' low':'')+'" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+rounded(n)+'" aria-label="'+label+'">'+
     icon(id,14)+(need?'<b>'+label+'</b>':'')+'<div><i style="width:'+clamp(n,0,100)+'%"></i></div>'+
     (hit?'<strong class="loss">−'+hit+' HP</strong>':'')+'<span>'+rounded(n)+'</span></div>';
+}
+function guardField(w,p,q){
+  return hand(p).kind!=='bow'&&p.stamina>=BOAR_GUARD_COST&&guardCrop(w,q);
 }
 export function attackCue(threat,tick,yaw,reduced){
   const degrees=deltaAngle(yaw,threat.yaw)*180/Math.PI;
@@ -426,12 +560,22 @@ function prompts(w,p,pin,goal){
       (a.kind==='survey'||a.kind==='plate')&&pin==='survey'||
       a.kind==='wild'&&(a.id===pin||goal?.mill&&a.action==='hang')||
       goal?.tech&&a.point===goal.point||
+      goal?.node&&goal.here&&(a.kind==='gather'&&a.key===goal.node.key||a.kind==='shear'&&a.id===goal.node.id)||
       goal?.trade&&goal.here&&a.page==='market'||
       goal?.indoor&&a.point&&distance(a.point,goal.point)<.01){
       first=a;
     }
   }
-  if(p.mounted&&(goal?.surveyStop||goal?.stop||goal?.atDoor&&!p.duel&&!w.trial)){
+  if(goal?.node&&goal.here&&!p.mounted){
+    const option=toolPrompt(w,p,goal.node.kind);
+    if(option&&(option.kind==='equip'||goal.node.kind==='iron')){
+      const ready=choices.find(a=>a.kind===option.kind&&a.id===option.id);
+      if(ready){ready.point=goal.node;first=ready;}
+    }
+  }
+  if(p.mounted&&goal?.node&&goal.here&&!p.duel&&!w.trial){
+    first=choices.find(a=>a.kind==='mount');
+  }else if(p.mounted&&(goal?.surveyStop||goal?.stop||goal?.atDoor&&!p.duel&&!w.trial)){
     first=choices.find(a=>a.kind==='mount');
     if(first)first.label='Dismount · '+(goal.stop?'Deep water':goal.surveyStop?'Survey':HALLS[goal.door].name);
   }
@@ -446,7 +590,12 @@ function prompts(w,p,pin,goal){
   // sowing or hanging bells the default action.
   const field=choices.find(a=>a.page==='camp'&&a.id==='field');
   const top=first||choices[0];
-  if(field&&(top.kind==='farm'||top.kind==='wild'&&top.action==='hang'))first=field;
+  if(field){
+    const save=choices.find(a=>a.kind==='farm'&&a.id==='lift')||
+      choices.find(a=>a.kind==='wild'&&a.id==='sow0'&&a.action==='turn');
+    if(save)first=save;
+    else if(top.kind==='farm'||top.kind==='wild'&&top.action==='hang')first=field;
+  }
   // Keep facing the contact until they come into reach. Q still offers
   // bystanders. Leave appeals and calls due before dawn in front.
   if(!first&&!field&&goal?.npc&&!goal.waiting&&goal.site===siteAt(p)){
@@ -482,7 +631,7 @@ function actionArrow(back,preview){
     title:side+' action'+(preview?' · '+preview.label:''),css:'cycle'
   });
 }
-function panelActions(app){
+function panelActions(app,shore){
   const {choices,p,w}=app;
   if(p.health<=0){
     const action=choices[0];
@@ -507,14 +656,17 @@ function panelActions(app){
       '<path fill="var(--gold)" d="M2 4q2 4 6 8H2zM-9 13.5Q0 15 10 13l-4 5H-6z"/></g></svg></div>';
   }
   let label='';
-  if(p.work&&geography(w.seed).nodes[p.work.key]?.kind!=='fish'){
+  if(p.motion==='work'&&p.until>w.tick&&!p.work||p.work&&geography(w.seed).nodes[p.work.key]?.kind!=='fish'){
     const f=Math.min(1,(w.tick-p.since)/(p.until-p.since));
-    const task=p.work.build?parts[p.work.build][p.work.material]:'Gathering';
+    const task=!p.work?'Working':p.work.build?parts[p.work.build][p.work.material]:'Gathering';
     label='<div class="working"><span style="width:'+(100*f)+'%"></span>'+task+'</div>';
   }else{
     const a=choices[app.cycleIndex]||choices[0];
     if(a){
-      label=btn('use',key('E')+'<span>'+esc(a.label)+'</span>',{css:'prompt'+(a.ready?' nibble':'')});
+      const suffix=shore&&a.kind==='quay'&&a.id===shore.id?' · '+shore.name:'';
+      const labelText=suffix&&a.label.endsWith(suffix)?
+        esc(a.label.slice(0,-suffix.length))+'<span class="a11y">'+esc(suffix)+'</span>':esc(a.label);
+      label=btn('use',key('E')+'<span>'+labelText+'</span>',{css:'prompt'+(a.ready?' nibble':a.kind==='gather'?' gather':'')});
       const count=choices.length;
       if(count>1){
         // Both arrows select. Only E or the centre button commits. Keep
@@ -528,34 +680,66 @@ function panelActions(app){
   }
   return label;
 }
+// The existing live line follows Q. Never put a private estimate in a
+// command label or change the size of the interaction buttons.
+function refugeNotice(app){
+  const a=app.choices[app.cycleIndex];
+  if(a?.kind!=='station'||a.id!=='worker'||!['bread','salve'].includes(a.method))return '';
+  const item=a.method,warning=useWarning(app.p,{[item]:1});
+  if(warning)return warning;
+  const value=exchangeText(app,item,{side:'give',unknown:''});
+  return value&&GOODS[item].name+' · '+value;
+}
 function guideHTML(app,goal,horseMeters){
   const {w,p}=app;
   // Hidden keyboard tips can replace a touch prompt on every metre of a horse call.
   if(app.touch||app.settings.get('hints')!=='1')return '';
   if(p.health<=0||p.recovering||passenger(p))return '';
-  if(atSea(p.x))return '<div class="tips">'+seaTip(p)+'</div>';
+  if(atSea(p.x))return '<div class="tips">'+seaTip(p,goal?.route&&!goal.stop)+'</div>';
   if(hallAt(p.x))return '<div class="tips">'+key('M')+' Floor plan <i>·</i> '+key('E')+' Interact <i>·</i> '+key('Q')+' Other actions</div>';
   const close=p.mounted||distance(p,p.horse)<=saddleDistance;
   if(p.horseDue)return '<div class="tips">'+horseStatus(p,horseMeters)+'</div>';
-  if(goal?.route&&!goal.stop){
+  if((goal?.route||goal?.trek)&&!goal.stop){
     if(app.pin==='survey'&&app.choices[app.cycleIndex]?.kind==='orient')
       return '<div class="tips">Hold '+key('W')+' to walk</div>';
-    const face=app.reading&&!app.room&&app.control.following?'':key('R')+' Face marker <i>·</i> ';
+    const face=(app.reading&&!app.room||goal.trek)&&app.control.following?'':key('R')+' Face marker <i>·</i> ';
     return '<div class="tips">'+face+'Hold '+key('W')+' to follow <i>·</i> '+
       key(close?'G':'H')+' '+(p.mounted?'Dismount':close?'Mount':'Whistle')+'</div>';
   }
   if(w.tick>130*HZ&&p.story.opening)return '';
-  return '<div class="tips">'+key('WASD')+' Move <i>·</i> '+key(',')+key('.')+' Turn or drag <i>·</i> '+key(close?'G':'H')+' '+(p.mounted?'Dismount':close?'Mount':'Whistle')+' <i>·</i> '+key('C')+' View</div>';
+  const look=app.view?.atlas?'':key('Alt')+' Mouse look <i>·</i> ';
+  return '<div class="tips">'+key('WASD')+' Move <i>·</i> '+key(',')+key('.')+' Turn or drag <i>·</i> '+look+key(close?'G':'H')+' '+(p.mounted?'Dismount':close?'Mount':'Whistle')+' <i>·</i> '+key('C')+' View</div>';
 }
 const touchBtn=(name,ic,title)=>'<button data-hold="'+name+'" aria-label="'+esc(title)+'">'+icon(ic,21)+'<span>'+esc(title)+'</span></button>';
 const tap=(value,ic,label,title=label,id='fire')=>btn(id,'<span>'+esc(label)+'</span>',{icon:ic,title,value,size:20});
+// Keep the button and its touch target in place as the bearing changes.
+// Show the turn only when a tap on Foe would really take it.
+function foeButton(node,app){
+  if(!node)return;
+  const {control,w,p,settings}=app;
+  const active=!!(control.target||control.turning);
+  const other=!active&&settings.get('warnings')==='1'&&turnThreat(w,p);
+  const facing=control.visibleYaw??control.yaw;
+  const cue=other&&!pickTarget(app,facing);
+  const label=active?'Release foe':cue?'Turn to face the attacker':'Face a foe';
+  if(node.title!==label){
+    node.title=label;node.setAttribute('aria-label',label);
+  }
+  if(node.getAttribute('aria-pressed')!==String(active))node.setAttribute('aria-pressed',String(active));
+  node.classList.toggle('offscreen',!!cue);
+  if(cue){
+    const unit=settings.get('motion')==='reduced'?45:10;
+    const angle=Math.round(deltaAngle(facing,bearing(p,other))*180/Math.PI/unit)*unit;
+    node.style.setProperty('--bearing',angle+'deg');
+  }
+}
 function touchButtons(w,p){
   if(p.health<=0||passenger(p))return '<div class="smallKeys">'+tap(undefined,'camera','View','View','camera')+'</div>';
   const care=tap('food','grain','Eat','Eat food')+tap('salve','health','Heal','Use medicine');
   if(atSea(p.x))return '<div class="smallKeys">'+tap(undefined,'camera','View','View','camera')+
     care+'</div><div class="combatKeys">'+
     (p.aboard?symbol('panel','sail','Sailing orders','crew')+(p.id===p.aboard?symbol('act','anchor','Anchor',JSON.stringify({kind:'hold'})):''):
-    symbol('panel','map','Open chart','map'))+'</div>';
+    tap('orient','compass','Face','Face your marker'))+'</div>';
   const bow=hand(p).kind==='bow';
   const close=p.mounted||distance(p,p.horse)<=saddleDistance;
   return '<div class="smallKeys">'+tap('orient','compass','Face','Face your marker')+
@@ -564,7 +748,7 @@ function touchButtons(w,p){
     tap(close?'mount':'whistle','horse',p.mounted?'Off':close?'Mount':p.horseDue?'Called':'Call',
       p.mounted?'Dismount':close?'Mount horse':p.horseDue?'Check horse distance':'Whistle for horse')+
     (peaceful(w)?'':tap('switch',bow?'sword':'bow',bow?'Sword':'Bow','Switch sword and bow')+
-      tap('lock','target','Foe','Face a foe'))+'</div><div class="combatKeys">'+
+      btn('fire',icon('target',20)+icon('bearing',20)+'<span>Foe</span>',{value:'lock',title:'Face a foe',active:false}))+'</div><div class="combatKeys">'+
     (peaceful(w)?tap('craft','craft','Craft','Craft','panel'):touchBtn('guard',bow?'eye':'shield',bow?'Aim':'Guard'))+
     touchBtn('roll','roll','Roll')+
     (peaceful(w)?tap('camp','home','Town','Settlement','panel'):touchBtn('strike','sword','Strike'))+'</div>';
@@ -590,9 +774,12 @@ function waypointSpace(dom){
     // Reuse these measurements for the close map. No layout reads while turning.
     mapSpace.top=height>width&&goalBox.height&&goalBox.right>width/2?goalBox.bottom+6:0;
     mapSpace.bottom=action.top-6;
+    // Only use the vacant action row when the entire notice fits there.
+    if(alert)alert.classList.toggle('shortNotice',alert.getBoundingClientRect().height<=46);
     alert?.style.setProperty('--above-actions',(action.height?Math.ceil(height-action.top)+8:0)+'px');
   });
   for(const node of [dom.pinOverlay,...fixed])observer.observe(node);
+  if(alert)observer.observe(alert);
   // A distant bearing can sit below the compass on a short landscape
   // screen. Keep names close to the speaker's head.
   const offsets={waypoint:[0,1,2.25],quest:[0,1],diamond:[0],person:[0],horse:[0,1]};
@@ -693,13 +880,15 @@ export function dashboard(app){
     if(app.pin?.startsWith('carrier-')&&gone(w,app.pin))app.pin=null;
     if(app.pin==='agreement'&&(!p.pact||gone(w,p.pact.npc)))app.pin=null;
     if(app.pin==='survey'&&!surveyGoal(w,p))app.pin=null;
-    const route=[app.pinSlot,p.story.generation,app.pin].join('/');
+    if(app.pin?.startsWith('find-')&&!guideOn(app))app.pin=null;
+    if(!atSea(p.x)||app.pin!==app.ferryPin)app.ferryPin=null;
+    const route=[app.pinSlot,p.story.generation,app.pin,app.ferryPin].join('/');
     if(route!==lastRoute){
       lastRoute=route;chosen=null;pinPending=true;
     }
     // A stale tab can still navigate. Retry the pin only after saving recovers.
     if(pinPending&&!app.solo?.problem){
-      rememberPin(w,p,app.pinSlot,app.pin);
+      rememberPin(w,p,app.pinSlot,app.pin,app.ferryPin);
       pinPending=false;
     }
     // A local field route borrows the objective until the player turns,
@@ -792,11 +981,17 @@ export function dashboard(app){
       put('quick',quick(p,app));
       const d=goal?Math.round(goal.meters??distance(goal.point,p)):0;
       const copy=objectiveCopy(w,p,app.pin,goal,app.roomMark);
-      const arrived=goal?.here&&goal.site&&!goal.npc;
-      const title=arrived?(goal.trade?'Open market':'Open journal'):goal?.trial?goal.title+' · '+goal.time+'s':copy?.title;
+      const arrived=goal?.here&&goal.site&&!goal.npc&&!goal.viaFerry&&!goal.supply;
+      const ferry=arrived&&goal.site==='harbour'&&!goal.trade&&!p.duel&&!w.trial&&!p.swimming;
+      const title=ferry?'Ferry to South Roads':arrived?(goal.trade?'Open market':'Open journal'):goal?.trial?goal.title+' · '+goal.time+'s':copy?.title;
       const contact=goal?.record?PLACES[goal.site].name:goal?.npc&&contactName(w,p,goal.npc);
       const name=contact&&!title.includes(contact)?'<span class="compactName">'+esc(contact)+' · </span>':'';
-      const point=goal?.record?'Record':copy?.place||(goal?.site?PLACES[goal.site].name:'');
+      // On foot the header names the island. Keep the station instruction
+      // beside the distance, even on screens that hide the second line.
+      const shore=!rest&&!p.aboard&&goal?.sea&&seaAt(p.x,p.z);
+      const station=shore&&goal.id==='straits'&&(goal.landing||goal.point)===shore.goal;
+      const detail=station?'<span class="a11y">'+esc(at)+'</span>':'<small>'+esc(copy?.text)+'</small>';
+      const point=station?copy.text:goal?.record?'Record':copy?.place||(goal?.site?PLACES[goal.site].name:'');
       const help=app.clockHeld&&goal?.route&&app.settings.get('hints')==='1';
       const guiding=!!control.following&&!goal?.stop&&!app.panel;
       dom.hud.dataset.forward=String(guiding);
@@ -808,22 +1003,29 @@ export function dashboard(app){
         const port=p.motion==='tow'?ISLANDS[w.ships[p.id].from]:atSea(p.x)?PLACES.harbour:ISLANDS.roads;
         objective('<i>'+icon('sail',18)+'</i><span><b>'+esc(port.name)+'</b><em>Arrive '+esc(roadTime(w,p.until))+'</em></span>','map');
       }else if(!goal)put('objective','');
+      else if(goal.viaFerry&&goal.here)objective('<i>'+icon('sail',18)+'</i><span><b>'+esc(goal.title)+
+        '</b><em>'+esc(goal.place)+'</em></span>','quay');
+      else if(ferry)objective('<i>'+icon('sail',18)+'</i><span><b>'+title+'</b><em>Free · 30 min</em>'+
+        (p.mounted?'<small>Dismount to board</small>':'')+'</span>','ferry');
       else objective('<i>'+icon(goal.trial?'flag':'star',18)+'</i><span><b'+(goal.companion?' data-plain':'')+'>'+esc(title)+'</b>'+
-        '<small>'+esc(copy.text)+'</small>'+(goal.here?'':'<em>'+name+esc(point)+(point?' · ':'')+
+        detail+(goal.here?'':'<em>'+name+esc(point)+(point?' · ':'')+
           '<span class="range">'+d+(goal.trek?' m away':' m')+'</span></em>')+tip+'</span>',
-        app.fieldRoute?'camp':goal.trade&&goal.here?'market':goal.companion?'party':goal.mill?'mill':goal.tech?'tech':goal.trial?'trials':goal.carrier?'workshops':goal.indoor||goal.sea||goal.route&&!goal.npc?'map':'journal');
-      const notice=warningText(app);
-      const blocked=app.blockedRoute&&!goal?.here?'<span>Blocked · Map → Set route</span>':'';
-      const line=passing(w,p,view,notice||blocked||app.clockHeld||goal?.here||urgentAction(app.choices[0]));
-      put('popup',notice?esc(notice):blocked||line);
+        app.fieldRoute?'camp':goal.back||(goal.trade&&goal.here?'market':goal.companion?'party':goal.mill?'mill':goal.tech?'tech':goal.trial?'trials':goal.carrier?'workshops':goal.indoor||goal.sea||goal.route&&!goal.npc?'map':'journal'));
+      const combat=app.fightTips?.hint();
+      const blocked=app.roomMark&&goal?.indoor&&!goal.trail.length?'<span>No clear route. Step back into the passage.</span>':
+        app.blockedRoute&&!goal?.here?'<span>Blocked · Map → Set route</span>':'';
+      const notice=app.survival?'':warningText(app)||refugeNotice(app)||reachHint(app)||(!blocked&&combat);
+      const line=passing(w,p,view,app.survival||notice||blocked||app.clockHeld||goal?.here||urgentAction(app.choices[0]));
+      put('popup',app.survival?'':notice?esc(notice):blocked||line);
       dom.actions.classList?.toggle('holdArrows',now<holdArrows);
-      put('actionBody','<div class="promptRow">'+panelActions(app)+'</div>'+(notice||app.clockHeld||blocked||line?'':guideHTML(app,goal,horseMeters)));
+      put('actionBody','<div class="promptRow">'+panelActions(app,shore)+'</div>'+(app.survival||notice||app.clockHeld||blocked||line?'':guideHTML(app,goal,horseMeters)));
       if(p.health<=0){
         const countdown=dom.actionBody.querySelector?.('[data-pickup]');
         const seconds=String(Math.ceil((p.downUntil-w.tick)/HZ));
         if(countdown&&countdown.textContent!==seconds)countdown.textContent=seconds;
       }
       put('touchButtons',touchButtons(w,p));
+      if(app.touch)foeButton(dom.touchButtons.querySelector?.('[data-value=lock]'),app);
       // Keep a receipt readable before showing a level or trial.
       const earned=app.awardUntil>now||document.getElementById('alert')?.matches?.('.lesson:not([hidden])');
       if(!earned&&!app.panel&&p.banner&&p.banner.at>lastBanner){
@@ -841,8 +1043,10 @@ export function dashboard(app){
       if(dangerTick!==w.tick){
         dangerTick=w.tick;
         danger=!passenger(p)&&app.settings.get('warnings')==='1'&&!peaceful(w)?warning(w,p):null;
+        if(danger?.kind==='boar'&&!danger.covered&&guardField(w,p,w.herds.find(q=>q.id===danger.actor)))
+          danger.title='Guard barley';
       }
-      put('instrument',danger?attackCue(danger,w.tick,control.yaw,app.settings.get('motion')==='reduced'):'');
+      put('instrument',danger?attackCue(danger,w.tick,control.visibleYaw??control.yaw,app.settings.get('motion')==='reduced'):'');
     }
     showSight(dom.cursor,app);
     const site=goal?.route?siteAt(p):'';
@@ -927,15 +1131,24 @@ export function dashboard(app){
       tag(e,height??(e.kind==='wolf'?1.4:2.35),esc(label)+'<i><b style="width:'+(100*e.health/e.max)+'%"></b></i>',e.id===control.target?'foe selected':'foe');
     }
     for(const q of w.herds)if(q.kind==='boar'&&distance(p,q)<14){
-      if(q.motion==='warn')tag(q,1.65,'Step aside · '+Math.max(0,(q.until-w.tick)/HZ).toFixed(1)+' s','foe');
+      // Keep a single cue per attack. With timing off, use a local hint
+      // over the animal only while this traveller remains in the lane.
+      if(sowThreat(w,q,p)&&danger?.actor!==q.id)
+        tag(q,1.65,guardField(w,p,q)?'Guard barley':'Step aside','foe');
       else if(q.motion==='charge')tag(q,1.65,'Charging','foe');
+      else if(q.id==='sow0'&&q.motion==='root'&&w.crop&&!w.crop.warded&&clearPath(w,p,q)){
+        const clap=app.choices.some(a=>a.kind==='wild'&&a.id===q.id&&a.action==='turn');
+        const label=w.crop.rooted?'Lift barley in Town':clap?'Clap the sow away':
+          p.mounted?'Dismount to clap':distance(p,q)>11?'Move closer':p.until<=w.tick&&distance(p,q)<=3.35?'Step back to clap':'';
+        if(label)tag(q,1.65,label,'quest');
+      }
     }else if(q.kind==='sheep'&&distance(p,q)<8){
       const name=lambName(p,q);
       if(name&&clearPath(w,p,q))tag(q,1.28,esc(name),'person');
     }
     const action=app.choices[app.cycleIndex];
     if(action?.kind==='enter')tag(action.point,1.45,'◆','quest');
-    if(action?.kind==='gather'&&action.point)tag(action.point,action.point.kind==='wood'?1.75:1.26,'✧','patch');
+    if(action?.point&&(action.kind==='gather'||action.kind==='equip'||action.page==='craft'&&action.id))tag(action.point,action.point.kind==='wood'?1.75:1.26,'✧','patch');
     for(let i=floats.length-1;i>=0;i--){
       const f=floats[i],t=now-f.at;
       if(t>960){floats.splice(i,1);continue;}

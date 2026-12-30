@@ -51,6 +51,9 @@ export const TRANSPORTS = ['ble', 'cable', 'hybrid', 'internal', 'nfc', 'smart-c
 // A credential id is at most 1,023 bytes (WebAuthn Level 3): 1,364 base64url characters.
 const MAX_CREDENTIAL_ID = 1364;
 export const SLUG = /^[a-z0-9-]{1,40}$/;
+// Deliberately outside SLUG. Only a manual copy can touch this row, even
+// from an older browser that knows nothing about Exile's replay checks.
+const HOUSEHOLD = '@exile';
 const BODY = /^[zj][A-Za-z0-9_-]+$/;
 const KINDS = ['register', 'signin', 'passkey', 'confirm'];
 const API = '/account-api/';
@@ -323,7 +326,8 @@ const routes = {
     // keys: each passkey's creation time and a reference to remove it by; never the credential id.
     return json(200, {
       account: await tagOf(me.account),
-      groups: groups.results.map(g => ({ slug: g.slug, version: g.version, updatedAt: g.updated_at, size: g.size })),
+      groups: groups.results.filter(g => g.slug !== HOUSEHOLD).map(g => ({ slug: g.slug, version: g.version, updatedAt: g.updated_at, size: g.size })),
+      householdVersion: groups.results.find(g => g.slug === HOUSEHOLD)?.version ?? 0,
       passkeys: keys.results.length,
       keys: await Promise.all(keys.results.map(async k => ({ ref: await refOf(k.credential_id), createdAt: k.created_at }))),
       maxBody: MAX_BODY, maxGroups: MAX_GROUPS, maxTotal: MAX_TOTAL,
@@ -331,6 +335,7 @@ const routes = {
   },
   async 'GET group'({ env, me, slug }) {
     const row = await env.DB.prepare('SELECT version, updated_at, body FROM "groups" WHERE account_id = ? AND slug = ?').bind(me.account, slug).first();
+    if (slug === HOUSEHOLD) return json(200, { version: row?.version ?? 0, updatedAt: row?.updated_at, body: row?.body || null });
     if (!row) return json(404, { error: 'none', version: 0 });
     return json(200, { slug, version: row.version, updatedAt: row.updated_at, body: row.body });
   },
@@ -374,7 +379,16 @@ const routes = {
   },
   // A group the page no longer sends anything of (kit/account.js deletes it on its next pass). The row goes with its
   // previous copy. No row is no error: two tabs may both delete it.
-  async 'DELETE group'({ env, me, slug }) {
+  async 'DELETE group'({ env, me, slug, body }) {
+    if (slug === HOUSEHOLD) {
+      // Erase both copies, retaining only the version to stop a late write
+      // (including a first upload from a tab that still sees version zero).
+      if (!Number.isSafeInteger(body.base) || body.base <= 0) throw new Refused(400, 'bad version');
+      const removed = await env.DB.prepare(`UPDATE "groups" SET body = '', prev_body = NULL, version = version + 1, updated_at = 0 WHERE account_id = ? AND slug = ? AND version = ? AND body <> ''`)
+        .bind(me.account, slug, body.base).run();
+      if (!removed.meta?.changes) throw new Refused(409, 'conflict');
+      return json(200, { ok: true, version: body.base + 1 });
+    }
     await env.DB.prepare('DELETE FROM "groups" WHERE account_id = ? AND slug = ?').bind(me.account, slug).run();
     return json(200, { ok: true });
   },
@@ -402,7 +416,8 @@ export async function handle(request, env, { now: clock = Date.now } = {}) {
   const rest = url.pathname.slice(API.length);
   const method = request.method;
   const group = /^group\/([^/]*)$/.exec(rest);
-  const name = `${method} ${group ? 'group' : rest}`;
+  const household = rest === 'household';
+  const name = `${method} ${group || household ? 'group' : rest}`;
   if (!Object.hasOwn(routes, name)) return json(method === 'GET' || method === 'POST' || method === 'PUT' ? 404 : 405, { error: 'not found' });
   const origin = request.headers.get('Origin');
   try {
@@ -413,7 +428,7 @@ export async function handle(request, env, { now: clock = Date.now } = {}) {
     if (group && !SLUG.test(group[1])) return json(400, { error: 'bad slug' });
     const now = clock();
     const ip = addressKey(request.headers.get('CF-Connecting-IP') || 'unknown');
-    const context = { request, env, origin, now, slug: group?.[1] };
+    const context = { request, env, origin, now, slug: household ? HOUSEHOLD : group?.[1] };
     // Limits come before the body is read. Options (both ceremonies, and confirm) count per address on SIGNIN_LIMIT,
     // which bounds the challenge rows a stranger can make; only a finished registration counts on CREATE_LIMIT, so a
     // cancelled passkey prompt does not use up account creation.
@@ -427,6 +442,9 @@ export async function handle(request, env, { now: clock = Date.now } = {}) {
       const refused = await Promise.all([limited(env, 'WRITE_LIMIT', `write:acct:${await tagOf(context.me.account)}`), limited(env, 'WRITE_LIMIT', `write:ip:${ip}`)]);
       if (refused.some(Boolean)) throw new Refused(429, 'busy');
     }
+    // The cookie can switch between opening the review and pressing Copy.
+    // Match the account the player actually reviewed before reading a body.
+    if (household && request.headers.get('X-Account') !== await tagOf(context.me.account)) throw new Refused(409, 'account changed');
     if (method !== 'GET') context.body = await readJson(request);
     return await routes[name](context);
   } catch (error) {

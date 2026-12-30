@@ -31,5 +31,6 @@ export function travellerModel(p){
   // Keep the fittings, markings and face shape across a succession.
   // Change the underlying proportions of the next adult.
   const seed='p'+(1+traits.pattern)+(generation>1?'/generation/'+generation:'');
-  return {...p.look,...traits,seed,seat:p.id,age:p.story.age,role:'hero',generation};
+  const {alias,...look}=p.look;
+  return {frame:0,scarfDye:null,...look,...traits,seed,seat:p.id,age:p.story.age,role:'hero',generation};
 }

@@ -53,9 +53,16 @@ test('No prompts for blocked points. Completing the required practice reopens ju
   assert.match(skillSummary(p),/8 unspent points.*[Pp]ractice/);
   assert.equal(skillMilestone(p),'');
   assert.doesNotMatch(quick(p,{}),/skillHint|to spend/);
+  exercise(p,'saddle',90);
+  assert.match(quick(p,{}),/1 point to spend/);
+  assert.match(skillSummary(p),/8 unspent points · 1 usable now/);
+  // One initial choice, but enough practice to buy both steps in sequence.
   exercise(p,'saddle',480);
   assert.match(quick(p,{}),/skillHint/);
-  learned(p,'rider');learned(p,'guide');
+  assert.match(quick(p,{}),/2 points to spend/);
+  learned(p,'rider');
+  assert.match(quick(p,{}),/1 point to spend/);
+  learned(p,'guide');
   assert.doesNotMatch(quick(p,{}),/skillHint/);
   for(const [id,key] of Object.entries({orchard:'field', artisan:'works', veteran:'defence', mariner:'sea', hearth:'care', caravan:'trade'})){
     assert.equal(pathTo(w,p,'skills',id).ready,false,id);

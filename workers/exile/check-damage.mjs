@@ -1,15 +1,13 @@
 // See the same captain's blow from a phone with either motion preference.
 // The player's loss belongs on the meter. The captain has taken no damage.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 
 const [engine='chromium',address='http://127.0.0.1:4563',view='map',motion='reduce']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit'].includes(engine));
 assert(['three','unity','map'].includes(view));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium'}:{});
 try{
   const page=await browser.newPage({viewport:{width:390,height:780},reducedMotion:motion,isMobile:true,hasTouch:true,serviceWorkers:'block'});

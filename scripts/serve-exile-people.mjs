@@ -63,13 +63,14 @@ export async function serve(port = 4624, workshops = false) {
   const files = new Map();
   const put = (name, type, body) => files.set(name, { body, type: type + '; charset=utf-8' });
   put('/exile/', 'text/html', html);
+  put('/exile/frontier/loading.js', 'text/javascript', await read('frontier/loading.js'));
   put('/exile/frontier/main.js', 'text/javascript', client);
   put('/people/session.js', 'text/javascript', worker);
   put('/people/recording.js', 'text/javascript', tape);
   put('/people/screen.css', 'text/css', sheet);
   put('/exile/frontier/mark.svg', 'image/svg+xml', await read('frontier/mark.svg'));
   put('/all/mark.svg', 'image/svg+xml', await read('../all/mark.svg'));
-  for (const file of ['style', 'learning', 'folio', 'hud']) {
+  for (const file of ['style', 'learning', 'folio', 'hud', 'survival-warning']) {
     put('/exile/frontier/' + file + '.css', 'text/css', await read('frontier/' + file + '.css'));
   }
   const server = createServer((req, res) => {

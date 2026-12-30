@@ -18,6 +18,132 @@ export function autoQuality(touch,cpus,memory){
   return 'full';
 }
 
+// The title normally paints at 24 Hz (1.25 Hz with reduced motion).
+// Allow the valley and shaders to settle, then briefly draw every refresh.
+// The visible renderer owns the sample. Never combine two renderers, count
+// a Unity submission, or wait on a download before admitting a player.
+export function titleProbe(tryHigh=false){
+  let source,start,ready,last,frame,burst=false;
+  let trial=0,considered=false,slow=0,previous,coldDeadline;
+  const gaps=[];
+  function reset(){
+    trial=0;considered=false;start=source=last=coldDeadline=null;burst=false;gaps.length=0;
+  }
+  reset();
+  return {reset,get high(){return trial>0;},get burst(){return burst;},sample(view,now,drawn=view.renderer?.info.render.frame){
+    start??=now;
+    const unity=view.engine==='unity'?view.unity:null;
+    if(source!==(unity||view)){
+      trial=0;source=unity||view;last=null;burst=false;gaps.length=0;
+      previous=now;slow=0;
+      ready=Math.max(start+1800,now+800);
+    }
+    const mark=unity?unity.presented:drawn;
+    // A cold first draw can consume the entire warm-up and measurement.
+    // Allow one sample of the frames after that draw. The Start button's
+    // separate deadline never moves. A stalled counter cannot extend either.
+    if(!burst&&!coldDeadline&&now>=ready&&now-previous>750&&mark!=null&&mark!==frame){
+      coldDeadline=now+3200;
+      considered=true;
+    }
+    if(now>=(coldDeadline??start+4000))return 'keep';
+    if(!burst){
+      // A slow display may have only three more refreshes before Start.
+      // In that case keep the presentation at the warm-up boundary as the
+      // baseline. Ignore the title cap, a single long compile or a stale frame.
+      const gap=now-previous;
+      slow=gap>110&&gap<=500&&mark!=null&&mark!==frame?slow+1:0;
+      frame=mark;previous=now;
+      if(now<ready)return;
+      burst=true;ready=now;
+      if(slow>=3||coldDeadline)last=unity?mark:now;
+      return;
+    }
+    if(now<ready)return;
+    // In Three the next animation callback witnesses the previous draw.
+    // Multipass rendering can advance the frame counter more than once.
+    const stamp=unity?unity.presented:drawn!=null&&frame===drawn?0:now;
+    frame=drawn;
+    if(stamp>ready&&stamp!==last){
+      if(last!==null){
+        if(stamp<last||stamp-last>750){
+          gaps.length=0;
+          if(coldDeadline)ready=stamp;
+        }else gaps.push(stamp-last);
+      }
+      last=stamp;
+    }
+    // A fast Standard scene only earns a trial. Check the actual High
+    // frame, including its shader pass. Discard the first presentations
+    // while the new materials settle. Never promote across a renderer change.
+    if(trial){
+      if(now-trial>=850)return 'keep';
+      if(now-trial<740)return;
+      if(!last||now-last>60||last-ready<530||gaps.length<25)return 'keep';
+      return gaps.every(ms=>ms<=50)&&gaps.filter(ms=>ms>25).length<=gaps.length*.1?'high':'keep';
+    }
+    if(tryHigh&&!considered&&now-ready>=510){
+      considered=true;
+      if(now-start<2900&&gaps.length>=23&&now-last<=48&&last-ready>=475&&
+        gaps.every(ms=>ms<=39)&&gaps.filter(ms=>ms>22).length<=gaps.length*.1){
+        trial=now;ready=now+140;last=null;gaps.length=0;
+        return;
+      }
+    }
+    // A renderer at four frames per second may never produce the six
+    // frames of a normal sample before Start. Require three consecutive
+    // long intervals and a live presentation span, never a stale loader.
+    if(gaps.length>=3&&last-ready>=900&&now-last<=350&&gaps.every(ms=>ms>110))return 0;
+    if(now-ready<1150)return;
+    if(gaps.length<5||now-last>350||last-ready<900){
+      if(now-ready<1750)return;
+      return 'keep';
+    }
+    gaps.sort((a,b)=>a-b);
+    const median=gaps[Math.floor(gaps.length/2)];
+    if(median>105)return 0;
+    if(median>74)return 1;
+    if(median>58)return 3;
+    if(median>46)return 4;
+    if(median>39)return 5;
+    return gaps.filter(ms=>ms>58).length>=Math.max(3,gaps.length*.12)?6:'keep';
+  }};
+}
+
+export const resolutions=[65,70,75,80,85,90,95,100];
+export function autoDetail(base){
+  const top=resolutions.length-1;
+  let level=top,retry=0,raised=-Infinity,high=false;
+  return {
+    get picture(){
+      const light=base==='light'||level<=2;
+      return {quality:light?'light':high?'high':'full',scale:resolutions[level]/100,
+        distant:!light&&level>=5,dynamic:!light&&level>=6};
+    },
+    // A failed attempt to restore detail needs a longer run at the
+    // sustainable setting before another attempt.
+    change(step,now){
+      if(step==='high'){
+        if(base==='light'||high||level!==top)return false;
+        high=true;
+      }else if(step==='standard'){
+        if(!high)return false;
+        high=false;
+      }else if(step==='recover'){
+        if(level===top||now<retry)return false;
+        level++;raised=now;
+      }else{
+        const next=step==='reduce'?level-1:step==='slow'?Math.max(0,level-3):step;
+        if(!Number.isInteger(next)||next<0||next>=level)return false;
+        if(step==='reduce'&&high){high=false;return true;}
+        high=false;level=next;
+        retry=Math.max(retry,now+(now-raised<9000?30000:8000));
+      }
+      return true;
+    }
+  };
+}
+
 // Keep the deadline on its own clock. Adding 33⅓ms to a rounded rAF
 // timestamp can skip the next eligible refresh at 60 Hz. Animate by the
 // actual gap between drawings, and discard missed frames after a stall.
@@ -47,6 +173,49 @@ export function displayPace(){
     if(quick===4)return 'ready';
     if(slow>=8){slow=0;return 'slow';}
   };
+}
+
+// Use the clock of the renderer the player sees. On a fast display
+// several browser callbacks can pass between two Unity presentations.
+// Ignore isolated stalls and require two good windows before adding pixels.
+export function frameBudget(){
+  let source,last,start,count,slow,jumps,fast,good,severe;
+  function clear(at){
+    start=at;count=slow=jumps=fast=severe=0;
+  }
+  function reset(){
+    source=last=null;good=0;clear(0);
+  }
+  reset();
+  return {reset,sample(view,now){
+    const unity=view.engine==='unity'?view.unity:null;
+    const stamp=unity?unity.presented:now;
+    if(!stamp)return;
+    if(source!==(unity||view)||stamp<last||stamp-last>1000){
+      source=unity||view;good=0;last=stamp;
+      clear(stamp+700);
+      return;
+    }
+    if(last===stamp)return;
+    const ms=stamp-last;
+    last=stamp;
+    if(stamp<start)return;
+    // Eight consecutive long presentations leave time to lower the
+    // drawing cost before Unity's 24-frame fallback, even on a fast panel.
+    severe=ms>70?severe+1:0;
+    if(severe>=8){good=0;clear(stamp+650);return 'slow';}
+    count++;
+    if(ms>42)slow++;
+    if(ms>58)jumps++;
+    if(ms<21)fast++;
+    if(count<32||stamp-start<1650)return;
+    const reduce=slow*2>=count||jumps*10>=count;
+    good=!reduce&&fast>=count*.86&&jumps*32<count?good+1:0;
+    const change=reduce?'reduce':good>=2?'recover':null;
+    if(change)good=0;
+    clear(stamp+(change?650:0));
+    return change;
+  }};
 }
 
 let runtime=null,failed=false;
@@ -163,7 +332,7 @@ function launch(surface){
     },
     displayed(sequence){
       const s=current;
-      if(stopped||!s)return;
+      if(stopped||!s||s.deferred)return;
       s.waitSince=null;
       s.frames=sequence;
       const now=performance.now();
@@ -220,16 +389,28 @@ function launch(surface){
     canvas.style.visibility='hidden';
     return {
       reconsider(){s.held=false;},
+      fallback(){if(current===s&&!s.explicit)fail('Slow rendering.');},
       get active(){return s.active;},
       get frames(){return s.frames;},
+      get presented(){return s.shown;},
       get reason(){return s.reason;},
       resize(width,height){
         if(stopped)return;
+        if(canvas.width!==width||canvas.height!==height)s.slow=0;
         if(canvas.width!==width)canvas.width=width;
         if(canvas.height!==height)canvas.height=height;
       },
-      submit(scene,camera,quality,shadows,live){
+      submit(scene,camera,quality,shadows,live,allowStart=true){
         if(s!==current||stopped)return false;
+        // Light can replace Standard while the player files are in flight.
+        // Keep Three until the next eligible tier, even after startup finishes.
+        s.deferred=!s.active&&!s.explicit&&(!allowStart||quality==='light');
+        if(s.deferred){
+          // A submission can still be in flight when the title closes.
+          // Neither its acknowledgement nor time in the field counts.
+          s.dirty=false;s.waitSince=null;
+          return false;
+        }
         if(!ready){
           if(pending&&!s.held&&!document.hidden){
             s.held=!allowed(quality,explicit?'unity':'auto');

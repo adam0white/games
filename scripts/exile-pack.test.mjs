@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { addPlayer, command, createWorld, restore } from '../experiments/exile/frontier/simulation.js';
 import { packPage } from '../experiments/exile/frontier/inventory.js';
 import { provision,relief } from '../experiments/exile/frontier/provisions.js';
-import { goods } from '../experiments/exile/frontier/progress.js';
+import { goods, hasRecipe, RECIPES } from '../experiments/exile/frontier/progress.js';
+import { boardPrice } from '../experiments/exile/frontier/economy.js';
 import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
 
 function camp(){
@@ -20,6 +21,7 @@ test('Mounted riders can tell how to feed a spare measure without offering their
   assert.doesNotMatch(select(),/Feed horse ·/);
   p.pact={held:22,key:'grain',units:2,site:'fort',name:'Nell'};
   assert.doesNotMatch(select(),/feed your horse/i);
+  assert.match(select(),/Review · Eat 1 barley<small>Reserved · 1 left · 0\.5 s/);
   p.pact=null;p.mounted=false;
   assert.doesNotMatch(select(),/Dismount to feed your horse/);
   assert.match(select(),/Feed horse · 1 barley/);
@@ -78,4 +80,43 @@ test('all pack views show held goods once, exclude money and keep the selection 
   const next=stamp();
   w.market.camp.coin=0;assert.notEqual(stamp(),next);
   assert.match(packPage({w,p,panel:{item:'meal'}}),/can’t pay/);
+});
+
+test('Pack grades only the local funded bid using this player’s observations',()=>{
+  const {w,p}=camp(),seenPrices=new Map();
+  const view=(item,mode='paid')=>packPage({w,p,seenPrices,panel:{item},settings:{get:()=>mode}});
+  p.purchases={grain:{crowns:59,units:4}};
+  assert.doesNotMatch(view('grain'),/grade(Bad|Good|Best)|My estimate/);
+  for(const key of ['grain','stone']){
+    const notes=new Map();
+    seenPrices.set(key,notes);
+    for(const site of ['mine','fort','keep'])notes.set(site,boardPrice(w,p,site,key));
+  }
+  const before=structuredClone(seenPrices),grain=view('grain');
+  assert.match(grain,/gradeBad">Bad<\/b> bid 1/);
+  assert.match(view('stone'),/gradeBest">Best<\/b> bid 6/);
+  assert.match(grain,/Avg\. paid · 14\.75 crowns each.*My estimate 7 crowns each.*Household · 59 crowns for 4/);
+  for(const mode of ['list','icons'])assert.doesNotMatch(view('grain',mode),/14\.75|My estimate|Household · 59/);
+  for(const site of ['mine','fort','keep'])w.market[site].grain=0;
+  assert.equal(view('grain'),grain);
+  w.market.camp.coin=0;
+  assert.match(view('grain'),/No bid/);
+  assert.doesNotMatch(view('grain'),/grade(Bad|Good|Best)/);
+  Object.assign(p,{x:-62,z:28});
+  assert.match(view('grain'),/No quote.*My estimate 7 crowns each/);
+  assert.doesNotMatch(view('grain'),/grade(Bad|Good|Best)|Local bid/);
+  assert.deepEqual(seenPrices,before);
+});
+
+test('Every stack opens its own prices. Recipes use the item or make the bow that fires the arrows.',()=>{
+  const {w,p}=camp(),before=JSON.stringify(w);
+  for(const item of goods){
+    const detail=packPage({w,p,panel:{item}}).split('<article class="packItem"')[1];
+    assert.match(detail,new RegExp('data-do="compare" data-value="'+item+'"'));
+    const recipe=detail.match(/data-do="recipeLink" data-value="(\w+)"/)?.[1];
+    if(provision(p,item)&&!['grain','herb'].includes(item))continue;
+    assert.ok(hasRecipe(w,recipe),item);
+    assert.ok(RECIPES[recipe].cost[item]||item==='arrow'&&recipe==='bow',item);
+  }
+  assert.equal(JSON.stringify(w),before);
 });

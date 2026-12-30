@@ -335,7 +335,7 @@ export function field(g,o,r,part) {
   const stage=o.stage??(o.ripe===false?'green':'ripe');
   const ready=stage==='ripe',tended=stage==='tended',rank=o.rank??1;
   const hue=ready?0xcd9b41:0x789742;
-  const plot=BUILDINGS.find(b=>b.kind==='field'&&
+  const plot=o.plot??BUILDINGS.find(b=>b.kind==='field'&&
     (b.id===o.seed||b.build==='field'&&(o.site==='camp'||!o.site)));
   const root=o.rooted&&stage!=='bare'&&plot&&rootingSpot(plot);
   const surface=plotHeight(plot,o.terrainSeed);

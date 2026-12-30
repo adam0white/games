@@ -389,15 +389,27 @@ export function mergeSite(here, account, base, { clubsBase = null, clubs = null 
 // Bodies: 'z' + base64url(gzip(JSON)) where the browser has CompressionStream, else 'j' + base64url(JSON).
 const b64url = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''); };
 const unb64url = text => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
-const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+async function through(bytes, stream, maxBytes = Infinity) {
+  let output = new Blob([bytes]).stream().pipeThrough(stream);
+  if (Number.isFinite(maxBytes)) {
+    let size = 0;
+    output = output.pipeThrough(new TransformStream({ transform(chunk, controller) {
+      size += chunk.byteLength;
+      if (size > maxBytes) throw new RangeError('account body too large');
+      controller.enqueue(chunk);
+    } }));
+  }
+  return new Uint8Array(await new Response(output).arrayBuffer());
+}
 export async function encodeBody(group) {
   const bytes = new TextEncoder().encode(JSON.stringify({ localStorage: group.localStorage ?? {}, indexedDB: group.indexedDB ?? {} }));
   return typeof CompressionStream === 'function' ? 'z' + b64url(await through(bytes, new CompressionStream('gzip'))) : 'j' + b64url(bytes);
 }
-export async function decodeBody(text) {
+export async function decodeBody(text, { maxBytes = Infinity } = {}) {
   if (typeof text !== 'string' || !/^[zj][A-Za-z0-9_-]*$/.test(text)) throw new Error('not an account body');
   const bytes = unb64url(text.slice(1));
-  const value = JSON.parse(new TextDecoder().decode(text[0] === 'z' ? await through(bytes, new DecompressionStream('gzip')) : bytes));
+  if (text[0] === 'j' && bytes.length > maxBytes) throw new RangeError('account body too large');
+  const value = JSON.parse(new TextDecoder().decode(text[0] === 'z' ? await through(bytes, new DecompressionStream('gzip'), maxBytes) : bytes));
   const plain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
   if (!plain(value) || !plain(value.localStorage) || !plain(value.indexedDB)) throw new Error('not an account body');
   return value;

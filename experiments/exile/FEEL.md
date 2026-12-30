@@ -11,17 +11,24 @@ The [Second Nature patterns](https://raw.githubusercontent.com/threepointone/sec
 
 ## Reading a fight
 
+- On **The road**, marking the den on your first solo journey points to **Esc** or **Menu**. Pause there to read how to face a foe, block, strike or retreat. A visible approach or an announced attack can bring up the shortcuts even without a route. The first reminder lasts up to eight seconds of play. Turning off key hints or attack warnings hides it.
+
 - Check distance before looking for a target on screen. Beyond 32 m, **Foe** reports **No targets nearby**. Turn for a nearby foe behind you. Walk around cover for one behind a wall.
 - Hold one finger on Guard while the horse arrives. The Call button changes to Mount. Pointer capture stays on the controls through the redraw. Releasing the finger ends the guard once. A second finger can still steer.
 - A hit shows health lost. A defeated field opponent falls over one second and stays down until the host removes or returns them. Reduced motion skips the fall. A raid ending or a confirmed resident death can remove a figure earlier.
 - An award goes straight to the victor’s pack. If the same hit earns a level, show the receipt first. A second player can see the fall without receiving the private receipt.
 - Solo play pauses when the window loses focus. A party keeps its shared clock.
+- In 3D tap Alt or Y to turn with the mouse. Tap again or press Escape to release it. Opening a menu releases it too. Alt-drag and keyboard shortcuts leave capture alone. Drag still works if the browser refuses mouse look.
 
 These checks extend the [Second Nature](https://github.com/threepointone/second-nature) review to releases and interruptions. In the failing touch case, a held shield dropped on the redraw and a blow took 22 health. In the corrected run it stayed up and the traveller kept all 100. See [the held input check](../../workers/exile/check-held.mjs) and [the field encounter](../../workers/exile/check-aftermath.mjs).
 
 ## Controls
 
 Tab favours a visible foe near the centre. Tap a foe or its marker to face it. Hold comma to turn left or period to turn right. These keys use Look sensitivity, 180° per second at Normal. Like dragging, a turn releases the road and the foe. Cover, passing the foe and opening a menu release the lock. Players cannot lock onto other players. A bow sight uses the same aim cone as a new strike. Its solid ring marks the current focus. A dashed ring shows free aim. The projectile can still miss. Reduced motion keeps the chosen lens while aiming.
+
+**Face** or **R** sets the heading for the compass, forward input and guard immediately. The view turns at most 6 radians per second and 0.2 radians per frame. A drag, comma or period takes over from the current view. Reduced motion goes straight to the new heading. See the [turn checks](../../scripts/exile-turn.test.mjs).
+
+At Greywood on Road seed 258, set a route to Lambing Hill, turn northeast and tap **Face**. On a 390 × 844 display, High trail used to lose the traveller near the end of that turn. The [camera check](../../scripts/exile-camera.test.mjs) measures the traveller’s position on screen at maximum zoom. The camera now turns about the traveller before limiting its remaining travel.
 
 The newest roll or strike can wait through the final three ticks of combat recovery. A roll retains the direction at the press. A strike uses the latest aim. The press expires after 200 ms, a change of action or a control reset. Commands still carry a direction. Only the simulation admits the action, spends stamina and resolves hits. Holding strike waits for enough stamina and arrows.
 
@@ -40,12 +47,14 @@ node --test scripts/exile-{input,cues,guard,stream,turn,aftermath,sparring}.test
 for engine in chromium webkit
 do
   node workers/exile/check-turn.mjs "$engine" http://127.0.0.1:4563
+  node workers/exile/check-look.mjs "$engine" http://127.0.0.1:4563
   node workers/exile/check-held.mjs "$engine" http://127.0.0.1:4563
   node workers/exile/check-damage.mjs "$engine" http://127.0.0.1:4563
   node workers/exile/check-aftermath.mjs "$engine" http://127.0.0.1:4563
   node workers/exile/check-feel.mjs "$engine" http://127.0.0.1:4563
   node workers/exile/check-cues.mjs "$engine" http://127.0.0.1:4563
 done
+node workers/exile/check-look.mjs chromium http://127.0.0.1:4563 unity
 ```
 
 The [keyboard check](../../workers/exile/check-turn.mjs) turns towards a rear wolf, locks and guards without moving in the live map and Three.js. It varies stamina during a fixed wind-up. The [timing check](../../scripts/exile-turn.test.mjs) samples all three sensitivities at 30, 60 and 144 Hz. The separate combat fixture combines keyboard and pointer input with synthetic touch holds and a controlled two-tick recovery. The audio check measures both browser output channels before the speakers. These checks cover local solo play and phone emulation. They do not measure live room latency, physical devices or human preference.
@@ -79,12 +88,12 @@ Map and Journal show the fare and arrival before boarding. The driver follows th
 
 On seed 258 the first traveller leaves Greywood at 08:00 for Barley Mill.
 
-| Road | Distance | Fare | Ticks | Arrival |
-| --- | ---: | ---: | ---: | ---: |
-| Via King's Ford | 312 m | 3 crowns | 265 | 09:03 |
-| Over the new bridge | 125 m | 2 crowns | 105 | 08:25 |
+| Road | Distance | Fare | Ticks | Arrival on a 5-minute day | Arrival on a 10-minute day |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Via King's Ford | 312 m | 3 crowns | 265 | 09:03 | 08:31 |
+| Over the new bridge | 125 m | 2 crowns | 105 | 08:25 | 08:12 |
 
-The valley clock runs at 20 ticks per second. A ferry or tow takes 125 ticks, or 30 game minutes. The day changes at 08:00. If a ferry leaves at 07:54 both passengers and friends on shore see the next day begin during the crossing. They see an arrival time of 08:24. If a passenger disconnects for 12 game minutes, their new arrival time is 08:36. The others keep playing. The world pauses when the last player leaves.
+The valley clock runs at 20 ticks per second. A ferry or tow takes 30 game minutes. That takes 125 ticks in solo households and earlier parties, or 250 in new 2.3 parties. The day changes at 08:00. If a ferry leaves at 07:54 both passengers and friends on shore see the next day begin during the crossing. They see an arrival time of 08:24. If a passenger disconnects for 12 game minutes, their new arrival time is 08:36. The others keep playing. The world pauses when the last player leaves.
 
 The driver holds one crown per 120 m or fraction, less any discount. Repairing Mara’s wheel gives free trips back to camp. Ridge guide covers every fare. Get off on safe ground and pay for the fraction of the scheduled ride you used. The driver rounds that share up to a whole crown and returns the rest. The rider gains no trail practice, riding practice or discoveries from the cart.
 
@@ -110,8 +119,49 @@ The last column links to Exile's own checks.
 | Reference | Question | Check in Exile |
 | --- | --- | --- |
 | [Kenshi](https://store.steampowered.com/app/233860/Kenshi/) gives a building a use after construction. | Can two players leave a project half done and finish it together? | [The town retains fitted parts](../../scripts/exile-construction.test.mjs). The longhouse improves rest once the last part fits. |
-| [Kingdom Come Deliverance II](https://www.kingdomcomerpg.com/) develops skills through use. | What did the last hour at the bench earn? | [Five batches of bread](../../scripts/exile-practice-batches.test.mjs) earn 43 minutes of Craft after time passes. Cancelling a cast earns none. |
+| [Kingdom Come Deliverance II](https://www.kingdomcomerpg.com/) develops skills through use. | What did the last hour at the bench earn? | [Five batches of bread](../../scripts/exile-practice-batches.test.mjs) earn 43 minutes of Craft on a five-minute day and 22 on a ten-minute day. Cancelling a cast earns none. |
 | [Stardew Valley](https://www.stardewvalley.net/) makes neighbours part of a working life. | Can the player visit a partner who also offers work? | [Household → Visit](../../scripts/exile-attendance.test.mjs) opens the personal conversation when it is available. The player can still ask about work. |
+
+## Hold the road at the grain cart
+
+A portrait player lost the cart while **Foe** reported no one in sight.
+Reproduced on Road seed 87201. Begin the challenge at spawn, wait for
+the first throw, turn south and press Foe. In the old build the second
+raider stood outside the frame with an open line to the traveller.
+The button left the view facing south.
+
+Foe and Tab prefer the visible target. With none, they can turn to
+a recent personal attack, a throw at the cart or a raider within 7 m
+of it. The traveller must have a clear path. A second press or drag
+cancels. The bearing changes by at most 0.2 radians per frame.
+A tap in the scene still needs a visible target. The
+[browser check](../../workers/exile/check-feel.mjs) drives both controls
+and measures each step. [Target selection](../../scripts/exile-input.test.mjs)
+also covers a hit behind cover, another traveller’s attacker and an
+expired warning.
+
+On 2026-12-30 the HF 5.2.0 Road guard on 2054619792 stopped 2.763 m
+from the second wave’s last bowman. The arrow fits between the crate
+and cart. The guard cannot take the last 16 cm straight ahead. Every
+steering probe failed at its first 35 cm sample, so the runner kept
+pushing forward and guarding. Both the original cutoff and the sword’s
+actual 2.6 m reach timed out at 155 s with a pristine cart. Reusing the
+road finder to circle won in 52.6 s. Switching to the starting bow on
+a clear shot won in 49.6 s with two arrows spent. Both earned red.
+These four runs diagnose a steering failure on one seed.
+
+Run the [matched tactics](../../scripts/bench-exile-trials.mjs) with
+
+```sh
+node lab/scripts/suite-lock.ts -- node scripts/bench-exile-trials.mjs --current 2054619792 road raid guard classic,reach,circle,bow
+```
+
+All four keep the original guard timing. For players, the shield cue
+now checks where the torch crosses a stationary shield. Standing at the
+fire and facing the thrower did not intercept it. A repair can restore
+100% and preserve a win. One hit still costs the red flag. See the
+[shield](../../scripts/exile-guard.test.mjs), [reach](../../scripts/exile-input.test.mjs)
+and [repair](../../scripts/exile-controls.test.mjs) checks.
 
 ## Challenges at Greywood
 

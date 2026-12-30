@@ -455,7 +455,7 @@ export function relationship(s, c) {
 }
 
 function hint(s, p, t) {
-  if (!s.opening) return 'Help Mara with the cart first.';
+  if (!s.opening) return 'Talk to Mara about the wreck first.';
   if (s.generation === 1) {
     if (p.id === 'varric' && !s.endings.crown) return 'Settle the charge at Stonemere Keep before you speak as family.';
     if (p.id === 'sefa' && !s.decisions.testimony) return 'Help Safiye get past the guards at Toll Fort first.';

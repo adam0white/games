@@ -4,11 +4,12 @@
 import { mulberry32 } from '../../kit/seed.js';
 
 export const FOLEY_RATE=24000;
-const variants=8,TAU=Math.PI*2;
+const variants=[0,1,2,3,4,5,6,7],TAU=Math.PI*2;
 const sizes={
   'hoof-road-front':.25,'hoof-road-hind':.29,'hoof-turf-front':.27,'hoof-turf-hind':.30,
   'hoof-wood-front':.25,'hoof-wood-hind':.28,'hoof-water-front':.34,'hoof-water-hind':.34,
   'foot-road':.27,'foot-turf':.28,'foot-wood':.26,'foot-water':.32,
+  page:.19,coin:.21,equip:.28,swing:.29,roll:.43,hit:.23,splash:.47,creak:.49,
   'chop':.32,'timber':.54,'cut-grain':.40,'grain':.62,'nibble':.36,'fish':.43
 };
 
@@ -110,14 +111,14 @@ function hoofContact(out,r,surface,front){
 function footContact(out,r,surface){
   // Heel and toe share a step. A soft sole compresses first, then rolls
   // onto the toes and brushes the floor for longer than a bare hoof.
-  const weight=.73+r()*.39,drag=.75+r()*.54,toe=.044+r()*.045;
+  const weight=.65+r()*.51,drag=.55+r()*.78,toe=.032+r()*.067;
   if(surface==='water'){waterContact(out,r,.56*weight,.70*drag);return;}
   const wood=surface==='wood',turf=surface==='turf';
-  modes(out,r,0,.12*weight,wood?plank:body);
-  burst(out,r,0,.115,.73*weight,76,wood?960:turf?650:810,.003,.025);
-  burst(out,r,0,.078,.28*weight,350,wood?2600:1600,.002,.016);
-  burst(out,r,toe,.19,.43*drag,wood?300:510,turf?4200:3050,.014,.050);
-  if(!wood)granules(out,r,toe,8+Math.floor(r()*7),.135,.15*drag,950,4800);
+  modes(out,r,0,.085*weight,wood?plank:body);
+  burst(out,r,0,.115,.68*weight,76,wood?920:turf?570:760,.005,.028);
+  burst(out,r,0,.078,.19*weight,350,wood?2350:1500,.004,.016);
+  burst(out,r,toe,.19,.36*drag,wood?300:510,turf?3500:2600,.017,.049);
+  if(!wood)granules(out,r,toe,5+Math.floor(r()*7),.135,.12*drag,930,4100);
 }
 
 function timber(out,r){
@@ -161,6 +162,42 @@ export function renderFoley(kind,seed){
     const [,surface,leg]=kind.split('-');hoofContact(out,r,surface,leg==='front');
   }else if(kind.startsWith('foot-'))footContact(out,r,kind.slice(5));
   else switch(kind){
+    case 'page':
+      burst(out,r,0,.14,.77,790,4900,.019,.035);
+      burst(out,r,.038+r()*.035,.11,.51,340,2200,.003,.021);
+      break;
+    case 'coin':
+      modes(out,r,0,.19,[[1234,.024,1],[2185,.019,.74],[3386,.012,.39]]);
+      modes(out,r,.032+r()*.05,.10,buckle);
+      burst(out,r,0,.062,.45,970,4200,.001,.01);
+      break;
+    case 'equip':
+      burst(out,r,0,.21,.88,220,1730,.011,.072);
+      modes(out,r,.044+r()*.055,.18,buckle);
+      break;
+    case 'swing':
+      burst(out,r,0,.24,1.21,430,2150,.049,.056);
+      burst(out,r,.028+r()*.034,.20,.68,950,3480,.016,.037);
+      break;
+    case 'roll':
+      burst(out,r,0,.33,1.25,78,840,.026,.081);
+      burst(out,r,.065+r()*.044,.32,.65,395,2540,.029,.079);
+      granules(out,r,.105,14,.20,.16,900,3140);
+      break;
+    case 'hit':
+      modes(out,r,.003,.24,body);
+      burst(out,r,0,.16,1.03,93,1090,.001,.029);
+      burst(out,r,.011,.15,.43,490,2950,.004,.030);
+      break;
+    case 'splash':
+      waterContact(out,r,.66,.87);
+      burst(out,r,.049+r()*.048,.35,.55,130,1550,.019,.099);
+      break;
+    case 'creak':
+      // A plank shifts under load, then settles in a few small slips.
+      burst(out,r,0,.38,.88,96,758,.04,.12);
+      for(let t=.023;t<.28;t+=.032+r()*.061)modes(out,r,t,.065+r()*.055,plank);
+      break;
     case 'chop':
       modes(out,r,.023,.30,plank);
       burst(out,r,0,.12,.31,310,2150,.014,.028);
@@ -209,7 +246,7 @@ export function renderFoley(kind,seed){
 export function foley({context,destination,enabled}){
   const buffers=new Map(),voices=new Set(),prior=new Map();
   const r=mulberry32(731821);
-  let owner=null;
+  let owner=null,air;
   // Two original animal calls made with Sound. The kit starts the load
   // once, inside the gesture that creates the context. Don't queue late
   // replies. An unavailable sample must not silence the other effects.
@@ -227,13 +264,47 @@ export function foley({context,destination,enabled}){
   }
   function end(voice){
     if(!voices.delete(voice))return;
-    voice.source.disconnect();voice.gain.disconnect();
+    voice.source.disconnect();voice.filter?.disconnect();voice.gain.disconnect();
   }
   function stop(){
     for(const voice of voices){
       try{voice.source.stop();}catch{}
       end(voice);
     }
+  }
+  function startVoice(ctx,filter){
+    if(owner!==ctx){stop();buffers.clear();prior.clear();air=null;owner=ctx;}
+    const source=ctx.createBufferSource(),gain=ctx.createGain();
+    if(filter)source.connect(filter).connect(gain);
+    else source.connect(gain);
+    gain.connect(destination()??ctx.destination);
+    const voice={source,gain,filter};
+    source.onended=()=>end(voice);
+    voices.add(voice);
+    return voice;
+  }
+  // Overlap soft swells. Each one reads a different slice of the same
+  // noise buffer. The filter and gain belong only to this swell.
+  function wash(span,level,hz){
+    const ctx=context();
+    if(!enabled()||ctx?.state!=='running'||!(level>0))return;
+    let voice;
+    try{
+      const filter=ctx.createBiquadFilter();
+      filter.type='bandpass';filter.frequency.value=hz*(.87+r()*.26);filter.Q.value=.8;
+      voice=startVoice(ctx,filter);
+      if(!air){
+        air=ctx.createBuffer(1,6*FOLEY_RATE,FOLEY_RATE);
+        const noise=mulberry32(1261),data=air.getChannelData(0);
+        for(let i=0;i<data.length;i++)data[i]=noise()*2-1;
+      }
+      const at=ctx.currentTime;
+      voice.source.buffer=air;
+      voice.gain.gain.setValueAtTime(0,at);
+      voice.gain.gain.linearRampToValueAtTime(level*(.88+r()*.24),at+span*.84);
+      voice.gain.gain.linearRampToValueAtTime(0,at+2*span);
+      voice.source.start(at,r()*(6-2*span),2*span);
+    }catch{if(voice)end(voice);}
   }
   function play(kind,level,delay=0){
     const ctx=context();
@@ -242,14 +313,18 @@ export function foley({context,destination,enabled}){
     if(call?call.ctx!==ctx||call.next>ctx.currentTime:!Object.hasOwn(sizes,kind))return;
     let voice;
     try{
-      if(owner!==ctx){stop();buffers.clear();prior.clear();owner=ctx;}
+      voice=startVoice(ctx);
       let buffer=call?.buffer;
       if(!buffer){
         let bank=buffers.get(kind);
         if(!bank)buffers.set(kind,bank=[]);
-        let slot=Math.floor(r()*variants);
-        if(slot===prior.get(kind))slot=(slot+1)%variants;
-        prior.set(kind,slot);
+        // Draw from the takes outside this material's last four contacts.
+        const recent=prior.get(kind)??[];
+        const available=variants.filter(i=>!recent.includes(i));
+        const slot=available[Math.floor(r()*available.length)];
+        recent.push(slot);
+        if(recent.length>4)recent.shift();
+        prior.set(kind,recent);
         if(!bank[slot]){
           const data=renderFoley(kind,slot+4823);
           bank[slot]=ctx.createBuffer(1,data.length,FOLEY_RATE);
@@ -257,16 +332,13 @@ export function foley({context,destination,enabled}){
         }
         buffer=bank[slot];
       }
-      const source=ctx.createBufferSource(),gain=ctx.createGain();
+      const {source,gain}=voice;
       source.buffer=buffer;
       source.playbackRate.value=call?.buffer ? .96+r()*.08 : .90+r()*.21;
       gain.gain.value=level*(.84+r()*.31);
-      voice={source,gain};voices.add(voice);
-      source.connect(gain).connect(destination()??ctx.destination);
-      source.onended=()=>end(voice);
       source.start(ctx.currentTime+delay);
       if(call)call.next=ctx.currentTime+(kind==='nicker'?6:3);
     }catch{if(voice)end(voice);} // An unavailable device stays quiet.
   }
-  return {play,stop,loadCalls};
+  return {play,wash,stop,loadCalls};
 }

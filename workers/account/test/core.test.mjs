@@ -32,8 +32,9 @@ const count = (env, table, where = '') => env.sqlite.prepare(`SELECT COUNT(*) AS
 let clock = Date.parse('2026-12-10T12:00:00Z');
 const now = () => clock;
 // A request as the account page sends it: JSON, the site's Origin, the cookie when there is one.
-function call(env, path, { method = 'POST', body, cookie, origin = ORIGIN, type = 'application/json', raw, ip = '203.0.113.7' } = {}) {
+function call(env, path, { method = 'POST', body, cookie, account, origin = ORIGIN, type = 'application/json', raw, ip = '203.0.113.7' } = {}) {
   const headers = { 'CF-Connecting-IP': ip };
+  if (account) headers['X-Account'] = account;
   if (origin !== null) headers.Origin = origin;
   if (cookie) headers.Cookie = cookie;
   if (body !== undefined || raw !== undefined) headers['Content-Type'] = type;
@@ -56,6 +57,69 @@ async function signIn(env, passkey, getOpts = {}, callOpts = {}) {
   return { done, cookie: cookieOf(done), id, options };
 }
 const put = (env, cookie, slug, base, body) => call(env, `group/${slug}`, { method: 'PUT', cookie, body: { base, body } });
+
+test('one manual Exile copy is private to this account, versioned across removal and outside ordinary sync', async () => {
+  const env = fakeEnv(), { cookie } = await register(env), other = await register(env);
+  const state = async () => (await call(env, 'state', { method: 'GET', cookie })).json();
+  const { account } = await state();
+  const copy = (method, base, body, opts) => call(env, 'household', {
+    method, account, cookie, body: method === 'GET' ? undefined : { base, body }, ...opts,
+  });
+  const current = async () => (await copy('GET')).json();
+  assert.equal((await copy('GET', null, null, { cookie: null })).status, 401);
+  assert.equal((await current()).version, 0);
+  assert.equal((await copy('PUT', 0, 'zFIRST')).status, 200);
+  for (const method of ['GET', 'PUT', 'DELETE']) {
+    for (const opts of [{ account: null }, { cookie: other.cookie }])
+      assert.equal((await copy(method, 1, 'zOTHER', opts)).status, 409);
+  }
+  assert.equal((await copy('PUT', 0, 'zSTALE')).status, 409);
+  assert.equal((await copy('PUT', 1, 'zSECOND')).status, 200);
+  assert.equal((await current()).body, 'zSECOND');
+  assert.equal((await state()).householdVersion, 2);
+  assert.deepEqual((await state()).groups, []);
+  assert.equal((await call(env, 'reset', { cookie, body: { slugs: ['exile'] } })).status, 200);
+  assert.equal((await call(env, 'reset', { cookie, body: { slugs: ['@exile'] } })).status, 400);
+  assert.equal((await call(env, 'group/@exile', { method: 'GET', cookie })).status, 400);
+  assert.equal((await copy('DELETE', 1)).status, 409);
+  assert.equal((await current()).body, 'zSECOND');
+  assert.equal((await copy('DELETE', 2)).status, 200);
+  assert.equal(env.sqlite.prepare('SELECT bytes FROM stored').get().bytes, 0, 'both bodies erased');
+  assert.equal(env.sqlite.prepare('SELECT updated_at FROM "groups"').get().updated_at, 0);
+  assert.equal((await current()).version, 3);
+  assert.equal((await copy('PUT', 0, 'zSTALE')).status, 409);
+  assert.equal((await copy('PUT', 3, 'zTHIRD')).status, 200);
+  assert.equal((await call(env, 'delete', { cookie, body: {} })).status, 200);
+  assert.equal(count(env, 'groups'), 0);
+  assert.equal(count(env, 'accounts'), 1);
+});
+
+test('manual copies share the existing write limits, site and account quotas', async () => {
+  const env = fakeEnv(), { cookie } = await register(env);
+  const { account } = await (await call(env, 'state', { method: 'GET', cookie })).json();
+  const copy = (method, base, body, opts) => call(env, 'household', { method, account, cookie, body: { base, body }, ...opts });
+  const large = 'z' + 'a'.repeat(MAX_BODY - 1);
+  assert.equal((await copy('PUT', 0, large + 'A')).status, 413);
+  assert.equal((await copy('PUT', 0, 'zA', { origin: null })).status, 403);
+  env.sqlite.prepare('UPDATE stored SET bytes = ? WHERE id = 1').run(SITE_MAX);
+  assert.equal((await copy('PUT', 0, 'zA')).status, 413);
+  env.sqlite.prepare('UPDATE stored SET bytes = 0 WHERE id = 1').run();
+  assert.equal((await copy('PUT', 0, large)).status, 200);
+  for (let i = 1; i < MAX_TOTAL / MAX_BODY; i++)
+    assert.equal((await put(env, cookie, 'game' + i, 0, large)).status, 200);
+  assert.equal((await put(env, cookie, 'new', 0, 'zAA')).status, 413);
+  assert.equal((await copy('PUT', 1, 'zB')).status, 200);
+  assert.equal((await put(env, cookie, 'new', 0, 'zAA')).status, 200);
+  assert.equal((await copy('PUT', 2, large)).status, 413);
+  const stored = await call(env, 'household', { method: 'GET', cookie, account });
+  assert.equal((await stored.json()).body, 'zB');
+  env.WRITE_LIMIT.allow = false;
+  for (const method of ['PUT', 'DELETE']) {
+    const n = env.WRITE_LIMIT.asked.length;
+    assert.equal((await copy(method, 2, 'zC', { raw: '{' })).status, 429);
+    assert.equal(env.WRITE_LIMIT.asked.length, n + 2);
+  }
+});
 
 test('register: discoverable passkey, fixed name, a hardened cookie only after verification, state and groups', async () => {
   const env = fakeEnv();

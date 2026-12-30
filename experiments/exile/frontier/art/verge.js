@@ -1,7 +1,7 @@
 // Meadow and forest-floor clumps in metres. Each clump grows around one
 // terrain sample. The stand pitches with the slope, the stems grow upright.
 import * as T from '../../../kitchen/vendor/r187/three.module.js';
-import { ground, roadDistance, BUILDINGS, inFootprint, LIMIT } from '../valley.js';
+import { ground, roadDistance, BUILDINGS, WEST_FIELD, inFootprint, LIMIT } from '../valley.js';
 import { needleReserved } from '../needle.js';
 import { Form, random, TAU, tint } from './forms.js';
 import { windMaterial } from './canopy.js';
@@ -100,7 +100,7 @@ function patch(season){
 
 function sample(seed,x,z,angle,scale){
   if(Math.max(Math.abs(x),Math.abs(z))>LIMIT||roadDistance(x,z)<1.59||
-    needleReserved(x,z,1.27)||BUILDINGS.some(b=>inFootprint(x,z,b,.21)))return null;
+    needleReserved(x,z,1.27)||inFootprint(x,z,WEST_FIELD,.21)||BUILDINGS.some(b=>inFootprint(x,z,b,.21)))return null;
   const y=ground(x,z,seed);
   if(y<.17)return null;
   const dx=(ground(x+.32,z,seed)-ground(x-.32,z,seed))/.64;

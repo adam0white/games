@@ -1,13 +1,11 @@
 // A thin strip of the next purchase can be a valid hit target. Require
 // a visible quote before moving money, including after the order folds up.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 const [engine='chromium',url='http://127.0.0.1:4563']=process.argv.slice(2);
 const {hostname,origin}=new URL(url);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['webkit','chromium','firefox'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch();
 try{
   const p=await browser.newPage({viewport:{width:320,height:568},hasTouch:true,isMobile:engine!=='firefox',serviceWorkers:'block'});
@@ -31,7 +29,10 @@ try{
   const request=panel.locator('.request');
   assert.match(await request.innerText(),/Give 2 stone.*Earn\s+16\s+crowns/is);
   await request.locator('button').filter({hasText:'Deliver'}).tap();
-  await purse(33);
+  // The filled request and new purse are part of the same redraw.
+  await request.waitFor({state:'detached'});
+  assert(await panel.locator('.myPurse').isVisible());
+  assert.match(await panel.locator('.myPurse').innerText(),/^\s*33\s+crowns/);
   assert.equal(await panel.locator('.request').count(),0);
   async function sliver(b,top){
     const count=await money();
@@ -62,6 +63,8 @@ try{
   }
   await sliver(trade(/Buy 1 Medicine/i),true);
   const herb=trade(/Buy 1 Yarrow/i);
+  // The compact completed order leaves Yarrow fully visible at 568px.
+  await p.setViewportSize({width:320,height:490});
   await sliver(herb,false);
   await herb.tap();await purse(24);
   await sliver(trade(/Sell 1 Medicine/i),true);

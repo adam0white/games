@@ -95,7 +95,7 @@ The field rule reduced misses at the Keep. It failed the local test.
 | 461 | 7 | Reed Marsh | 2 |
 | 461 | 8 | Reed Marsh | 2 |
 
-## When a teacher never sets off with you
+## The traveller who followed an old position
 
 On dawn 81 Merryn bought one iron at Greywood. It cost 14 of her 15
 crowns. She rode to Cinder Mine to learn joinery from Cora. The dawn
@@ -103,10 +103,36 @@ notice gave a possible departure. By day 104 Cora had died. No lesson
 started. Neither traveller learned the pattern. See the [original
 events](lesson-day-81.ndjson) from the historical host.
 
-The [driver](lesson.mjs) could only ask when Merryn could act. A missed
-meeting does not tell us whether the teacher had no trips, whether another
-traveller could have joined one or whether an earlier start would have
-worked. Both the purchase and the approach changed the control.
+**Correction, 30 December 2026.** The missing lessons in these
+traces cannot tell us how often Cora is available. The [original
+controller](lesson.mjs) held a reference to Cora from the start. The
+first tick replaced the carriers. Her old record had no journey. Merryn
+approached that old position and never sent a lesson request. Starting
+at dawn 17 with the same controller also produced no requests. Cora
+died on day 107 in that run.
+
+The first independent observer repeated that mistake and failed
+the dawn 83 check. Cora had recorded 62 trips and the observer reported
+61. The [new observer](forks.mjs) reads the current carrier after each
+step. It leaves the original controller untouched. A separate
+`follow` run updates the controller’s target too. Keep the two
+questions separate. A booking can end before anyone moves. A departure
+can end without a traveller learning a pattern.
+
+### What happened before dawn 97
+
+In [five runs of the same opening](forks-81.json) Cora started at
+Cinder Mine with 223 crowns. Buying the iron, making the original
+approach, doing both or doing neither changed no observed trip or sale
+count during those 16 days. In every run she booked, started and
+completed eight journeys, sold 14 units and earned 63 crowns. She ended
+at Greywood with 260 crowns, alive and resting. The effect of combining
+the two actions beyond their separate effects was zero on both counts.
+
+The daily reload matched all 16 control snapshots. Buying the iron or
+riding changed the world digest by the next dawn. Neither change proves
+that Cora changed her behaviour. The original controller never asked
+for a lesson. This comparison describes one saved valley on HF 5.1.3.
 
 To replay the attempt, reconstruct the saved dawns with the old host.
 Run this batch from the games root using Node 26.12.0, Git and tar.
@@ -126,11 +152,10 @@ cmp "$out/late/lesson.ndjson" "$study/lesson-day-81.ndjson"
 SH
 ```
 
-Two checks remain open on 29 December 2026. Use the printed directory
-as `out` below. The first uses the same rule at dawn 17. The
-[second](forks.mjs) separates buying the iron and pursuing the lesson.
-It ends at dawn 97 and therefore cannot establish what caused a death on
-day 104. Keep every outcome and any failed comparison.
+Use the printed directory as `out` below. The five branches from dawn 81
+test the effects of the purchase, approach and daily reload. The
+`follow` runs ask whether the same traveller can learn from a moving
+teacher starting on each date. The branches stop at dawn 97.
 
 ```sh
 out=/path/to/the/printed/directory
@@ -141,6 +166,9 @@ node "$study/repeat.mjs" lesson 20261229 "$out/early" "$out/1/dawn"
 node "$study/repeat.mjs" forks 20261229 "$out/forks" "$out/5/dawn"
 node "$study/forks.mjs" "$out/forks" > "$out/check.json"
 cmp "$out/check.json" "$out/forks/forks.json"
+cmp "$out/check.json" "$study/forks-81.json"
+node "$study/repeat.mjs" follow 20261229 "$out/follow-early" "$out/1/dawn"
+node "$study/repeat.mjs" follow 20261229 "$out/follow-late" "$out/5/dawn"
 SH
 ```
 

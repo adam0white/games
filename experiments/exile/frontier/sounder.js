@@ -1,9 +1,12 @@
 // A sow and her litter follow one walkable route. The young stay with their
 // mother. The shared authority moves one body and checks the charge against
 // every nearby traveller. Players can protect both fields without a weapon.
+import { learningRules } from './rules.js';
 import { clearPath } from './combat.js';
-import { boarSites, boarNext, boarRun, BOAR_HIT_RADIUS } from './boar-sites.js';
-import { bearing, distance, deltaAngle, siteAt, blocked, depth } from './valley.js';
+import { boarSites, boarNext, boarRun } from './boar-sites.js';
+import { BOAR_HIT_RADIUS, BOAR_GUARD_COST, boarExposed as exposed,
+  boarGuard, acrossPath, inChargePath } from './boar-charge.js';
+import { bearing, distance, siteAt, blocked, depth } from './valley.js';
 import { gain, funds, debit, formatGoods, armorOf, skill } from './progress.js';
 import { HZ, hour, event, fail, pass, perform, peaceful, difficulty, suffer } from './mechanics.js';
 
@@ -14,11 +17,10 @@ const studyRange=10;
 const name=q=>'sketch-'+q.id;
 const living=q=>q.kind==='boar';
 const armed=q=>q.motion==='warn'||q.motion==='charge';
-const onLine=(q,p)=>Math.abs((p.x-q.x)*Math.cos(q.yaw)+(p.z-q.z)*Math.sin(q.yaw));
 const dx=a=>Math.sin(a),dz=a=>-Math.cos(a);
 const label=site=>site.site==='mill'?'mill':'camp';
 export function newSounders(w){
-  for(const {id,home,wallow} of boarSites(w.seed))w.herds.push({
+  for(const {id,home,wallow} of boarSites(w.seed,w))w.herds.push({
     id,kind:'boar',home:{...home},...home,yaw:bearing(home,wallow)+Math.PI/2,speed:0,
     since:w.tick,until:0,motion:'sleep',attack:null,cool:0,turned:0,visited:0,warded:0
   });
@@ -37,6 +39,13 @@ function walk(w,q,p,speed){
 }
 const warded=(w,q)=>q.id==='sow0'?w.crop?.warded:q.warded===w.day;
 const ripening=(w,q)=>q.id==='sow0'?w.crop&&w.crop.ready<=w.day+1:w.market.mill.grain>=3;
+const threatened=(w,q)=>(hour(w)>=poolHour||hour(w)<leaveHour)&&q.turned!==w.day&&q.visited!==w.day&&ripening(w,q)&&!warded(w,q);
+export function guardCrop(w,q){
+  if(!learningRules(w)||q.id!=='sow0'||!q.attack||!threatened(w,q))return false;
+  // Only the run from the wallow to the barley counts as a defence.
+  const site=boarSites(w.seed,w).find(s=>s.id===q.id);
+  return !!site&&distance(q.attack,site.field)<=distance(site.wallow,site.field)+.01;
+}
 function visit(w,q,site){
   if(q.visited===w.day||q.turned===w.day||!ripening(w,q))return;
   q.visited=w.day;
@@ -72,7 +81,7 @@ export function overnightWatch(w){
 // Visits during sleep run on the same clock as arrivals. Reset the
 // sounders only after the rooting window and never take a second share.
 export function soundersAtRest(w){
-  for(const site of boarSites(w.seed)){
+  for(const site of boarSites(w.seed,w)){
     const q=w.herds.find(a=>a.id===site.id);
     if(!q)continue;
     q.attack=null;
@@ -84,9 +93,17 @@ function retreat(w,q){
   transition(w,q,'retreat');
   q.cool=w.tick+HZ*32;
 }
+// A repair the next morning must not recall a sow or pay for another turn.
+export function clearBarley(w){
+  if(!learningRules(w))return;
+  const q=w.herds.find(q=>q.id==='sow0');
+  if(q?.motion==='root'&&!q.attack){
+    q.turned=w.day;
+    retreat(w,q);
+  }
+}
 // Never launch at someone under shelter, someone in a bout, or a bystander
 // outside the line after the warning. A retreat can't deal a second blow.
-const exposed=(w,p)=>p.health>0&&!p.duel&&!p.swimming&&p.protectedUntil<=w.tick&&!siteAt(p);
 function warn(w,q,party){
   if(peaceful(w)||w.trial||w.tick<q.cool||q.turned===w.day)return false;
   let focus,near=3.25;
@@ -116,8 +133,7 @@ function challenge(w,q,party){
   if(peaceful(w)||w.trial){if(q.motion==='warn')q.attack=null;retreat(w,q);return;}
   if(q.motion==='warn'){
     if(w.tick<a.at)return;
-    if(!party.some(p=>distance(p,q)<4.35&&onLine(q,p)<BOAR_HIT_RADIUS&&
-        (p.x-q.x)*dx(a.yaw)+(p.z-q.z)*dz(a.yaw)>=-.1&&exposed(w,p))){
+    if(!party.some(p=>inChargePath(w,q,p))){
       retreat(w,q);return;
     }
     transition(w,q,'charge',Math.ceil(a.reach/pace*HZ));
@@ -128,9 +144,11 @@ function challenge(w,q,party){
   q.x=x;q.z=z;q.speed=pace;
   for(const p of party){
     if(distance(p,q)>BOAR_HIT_RADIUS||!exposed(w,p))continue;
-    if(p.block&&Math.abs(deltaAngle(p.yaw,a.yaw+Math.PI))<1.14&&p.stamina>=15){
-      p.stamina-=15;
-      event(w,'block',p,'The sow turned at your shield.',p.id);
+    if(boarGuard(p,a.yaw)&&p.stamina>=BOAR_GUARD_COST){
+      p.stamina-=BOAR_GUARD_COST;
+      const saved=guardCrop(w,q);
+      if(saved)q.turned=w.day;
+      event(w,'block',p,saved?'The sow turned at your shield. The barley is safe tonight.':'The sow turned at your shield.',p.id);
     }else{
       const harm=15*difficulty(w).damage-armorOf(p).protection;
       suffer(w,p,Math.max(5,Math.round(harm)),'a protective sow');
@@ -147,7 +165,7 @@ function dest(w,q,time){
 }
 export function sounderStep(w,party){
   const time=hour(w);
-  for(const site of boarSites(w.seed)){
+  for(const site of boarSites(w.seed,w)){
     const q=w.herds.find(a=>a.id===site.id);
     if(!q)continue;
     if(q.attack){challenge(w,q,party);continue;}
@@ -156,7 +174,7 @@ export function sounderStep(w,party){
     if(Math.abs(q.x-target.x)>.015||Math.abs(q.z-target.z)>.015){
       const fleeing=q.motion==='retreat'||w.tick<q.cool&&key==='home';
       transition(w,q,fleeing?'retreat':'walk');
-      walk(w,q,boarNext(w.seed,q,key),fleeing?3.7:1.55);
+      walk(w,q,boarNext(w.seed,q,key,site),fleeing?3.7:1.55);
       continue;
     }
     if(key==='field'){
@@ -194,7 +212,7 @@ function overlook(w,q,site){
   return {id:q.id,...site.wallow};
 }
 export function fieldGoal(w,p,choose){
-  const sites=boarSites(w.seed);
+  const sites=boarSites(w.seed,w);
   const site=sites.find(s=>s.id===choose)||sites.find(s=>!p.artifacts.includes(name(s)));
   if(!site)return null;
   const q=w.herds.find(a=>a.id===site.id);
@@ -206,7 +224,7 @@ export function fieldGoal(w,p,choose){
   return {title,site:site.site,place:'Boar trail',text,point:seen?{id:q.id,...site.field}:overlook(w,q,site)};
 }
 export function census(w,p){
-  const sites=boarSites(w.seed);
+  const sites=boarSites(w.seed,w);
   return {sites,seen:sites.filter(s=>p.artifacts.includes(name(s))).length};
 }
 export function bellCost(w,p){
@@ -221,9 +239,25 @@ function canStudy(w,q,p){
   return !p.artifacts.includes(name(q))&&!q.attack&&q.speed===0&&d>=4&&d<=studyRange&&clearPath(w,p,q);
 }
 function canDrive(w,q,p){
-  const d=distance(q,p),time=hour(w);
-  return (time>=16||time<2.5)&&q.turned!==w.day&&q.visited!==w.day&&ripening(w,q)&&
-    !q.attack&&!warded(w,q)&&d>3.35&&d<=11&&['walk','root','wallow'].includes(q.motion)&&clearPath(w,p,q);
+  const d=distance(q,p);
+  // Inside camp the sow cannot charge. A grower beside the rows can
+  // still clap during the four seconds before she flattens the stems.
+  return threatened(w,q)&&!q.attack&&d<=11&&['walk','root','wallow'].includes(q.motion)&&
+    (d>3.35||learningRules(w)&&q.id==='sow0'&&siteAt(p)==='camp')&&clearPath(w,p,q);
+}
+const onFoot=(w,p)=>!w.trial&&!p.duel&&!p.mounted&&!p.swimming;
+export function cropWatch(w,p){
+  if(!fieldAvailable(w))return;
+  const q=w.herds.find(a=>a.id==='sow0');
+  if(w.crop.rooted)return {text:'Lift the flattened stalks for free. The full harvest is still yours.'};
+  if(q.turned===w.day)return {text:'The sow has turned back. The barley is safe tonight.'};
+  if(canDrive(w,q,p)){
+    if(p.mounted)return {text:'Dismount to clap the sow away.'};
+    if(onFoot(w,p)&&!p.work&&p.health>0&&p.until<=w.tick)return {clap:true,text:'Clap now to protect the barley tonight. Wind bells last through harvest.'};
+  }
+  const guard=learningRules(w)&&!peaceful(w)?' Outside camp, face a charge and hold Guard to turn her away.':'';
+  const range=learningRules(w)?'within 11 m':'4–11 m away';
+  return {text:'As barley ripens, clap after 16:00 with the sow in sight '+range+'. Wind bells last through harvest.'+guard};
 }
 export function millWatch(w){
   const q=w.herds.find(a=>a.id==='sow1');
@@ -231,14 +265,14 @@ export function millWatch(w){
   if(q.turned===w.day||warded(w,q))return {safe:true,text:'The mill field is protected until dawn.'};
   if(q.visited===w.day)return {safe:true,text:'A sow took one barley before milling.'};
   if(hour(w)>=2.5&&hour(w)<8||!ripening(w,q))return null;
-  const site=boarSites(w.seed).find(site=>site.id===q.id);
+  const site=boarSites(w.seed,w).find(site=>site.id===q.id);
   return site?{site:'mill',title:'Protect the barley',place:'Mill paddock',point:site.field,
     text:'Hang wind bells or clap the sow away at dusk.'}:null;
 }
 const atField=(p,s)=>distance(p,s.field)<5.2||s.site==='camp'&&siteAt(p)==='camp';
 export function trailActions(w,p,add){
-  if(w.trial||p.duel||p.mounted||p.swimming)return;
-  for(const s of boarSites(w.seed)){
+  if(!onFoot(w,p))return;
+  for(const s of boarSites(w.seed,w)){
     const q=w.herds.find(a=>a.id===s.id);
     if(!q)continue;
     if(canDrive(w,q,p))add({kind:'wild',id:s.id,action:'turn',label:'Clap the sow away'},q,8);
@@ -248,8 +282,8 @@ export function trailActions(w,p,add){
   }
 }
 export function trailWork(w,p,{id,action}){
-  if(w.trial||p.duel||p.mounted||p.swimming)return fail('Walk the trail on foot, outside a challenge.');
-  const site=boarSites(w.seed).find(s=>s.id===id),q=w.herds.find(a=>a.id===id);
+  if(!onFoot(w,p))return fail('Walk the trail on foot, outside a challenge.');
+  const site=boarSites(w.seed,w).find(s=>s.id===id),q=w.herds.find(a=>a.id===id);
   if(!site||!q||!living(q))return fail('There is no trail here.');
   if(action==='watch'){
     if(!canStudy(w,q,p))return fail('Stay four to ten metres from a resting sow.');
@@ -261,7 +295,12 @@ export function trailWork(w,p,{id,action}){
       'Two wide toes in front, the little dewclaws behind. A pair of striped young follows her.');
   }
   if(action==='turn'){
-    if(!canDrive(w,q,p))return fail('Use a wide berth. Turn her back before she feeds.');
+    if(!canDrive(w,q,p)){
+      if(!learningRules(w))return fail('Use a wide berth. Turn her back before she feeds.');
+      if(id==='sow0'&&w.crop?.rooted)return fail('Lift the flattened barley in Town to save the harvest.');
+      if(q.turned===w.day||warded(w,q))return fail('The field is already protected.');
+      return fail('Stand 4–11 m away with a clear view. Clap before the sow feeds.');
+    }
     q.turned=w.day;retreat(w,q);
     p.yaw=bearing(p,q);perform(w,p,'work',.7);
     gain(p,7,'tracking');
@@ -293,7 +332,7 @@ function nearTrail(site,p){
 export function validSounders(w){
   if(w.crop!==null&&(!w.crop||!w.built.field||!validTime(w.crop.ready)||typeof w.crop.tended!=='boolean'||
     ['rooted','warded'].some(k=>Object.hasOwn(w.crop,k)&&typeof w.crop[k]!=='boolean')))return false;
-  const sites=boarSites(w.seed),mothers=w.herds.filter(living);
+  const sites=boarSites(w.seed,w),mothers=w.herds.filter(living);
   if(mothers.length!==sites.length||new Set(w.herds.map(q=>q.id)).size!==w.herds.length)return false;
   return sites.every(site=>{
     const q=mothers.find(q=>q.id===site.id);
@@ -305,7 +344,7 @@ export function validSounders(w){
     if(a===null)return !armed(q)&&nearTrail(site,q);
     if(!a||peaceful(w)||!armed(q)&&q.motion!=='retreat'||!validTime(a.at)||
       ![a.x,a.z,a.yaw,a.reach].every(Number.isFinite)||a.reach<.7||a.reach>7.201||
-      !nearTrail(site,a)||distance(a,q)>a.reach+.001||onLine(a,q)>.001)return false;
+      !nearTrail(site,a)||distance(a,q)>a.reach+.001||acrossPath(a,q)>.001)return false;
     if(q.motion==='warn')return a.at===q.until&&a.at===q.since+warning&&a.at>w.tick&&q.yaw===a.yaw&&distance(q,a)<.001;
     return a.at<=w.tick&&(!armed(q)||q.yaw===a.yaw);
   });

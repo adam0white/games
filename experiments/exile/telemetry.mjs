@@ -9,13 +9,12 @@
 // --agents includes bot and agent runs. --csv=FILE writes runs, between-run events and anonymous tutorial totals.
 // --html=FILE writes the same tables and a map of Convoy paths and falls.
 // See CONVOY.md under "Play records".
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { fetchRecords } from '../../scripts/lab-mine.mjs';
 import { join } from 'node:path';
 import { observePlay, playReport } from '../../scripts/exile-play.mjs';
 import { joinRuns } from '../../scripts/lab-join.mjs';
-import { rideStages, rideStageKey } from './frontier/signals.js';
+import { rideStages, rideStageKey, workKeys, workReport } from './frontier/signals.js';
 
 const args = process.argv.slice(2), dir = args.find(a => !a.startsWith('--'));
 const opt = n => args.find(a => a.startsWith(`--${n}=`))?.slice(n.length + 3);
@@ -23,25 +22,34 @@ if (!dir) { console.error('usage: node telemetry.mjs <path to .lab-inbox> [--fet
 const agents = args.includes('--agents');
 
 const days = Number(opt('fetch'));
+if (opt('fetch') !== undefined && (!Number.isSafeInteger(days) || days < 1)) {
+  console.error('Use a positive whole number for --fetch=DAYS.'); process.exit(1);
+}
 if (days > 0) {
-  mkdirSync(join(dir, 'linked'), { recursive: true }); mkdirSync(join(dir, 'raw'), { recursive: true });
-  const get = (key, file) => execFileSync('wrangler', ['r2', 'object', 'get', `hf-lab/${key}`, '--remote', '--file', file], { stdio: 'ignore', timeout: 30000 });
-  const groups = new Map(); let fresh = 0, failed = 0;
-  for (let i = 0; i < days; i++) {
-    const day = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10), index = join(dir, 'raw', `index-${day}.json`);
-    try { get(`private/linked-index/${day}.json`, index); } catch { continue; }   // no records that day
-    for (const e of JSON.parse(readFileSync(index, 'utf8')).records ?? []) {
-      if (e.game !== 'exile' || !/^[a-f0-9]{32}$/.test(e.id) || !/^[a-f0-9]{32}$/.test(e.player)) continue;
-      const file = join(dir, 'raw', `${e.id}.json`);
-      if (!existsSync(file)) { try { get(`linked/${e.player}/${e.id}.json.gz`, `${file}.gz`); writeFileSync(file, gunzipSync(readFileSync(`${file}.gz`))); fresh++; } catch { failed++; continue; } }
+  const raw = join(dir, 'raw'), linked = join(dir, 'linked');
+  const now = Date.now(), day = i => new Date(now - i * 864e5).toISOString().slice(0, 10);
+  const groups = new Map(), stats = { quiet: true };
+  try {
+    await fetchRecords({
+      from: day(days - 1), to: day(0), hf: join(import.meta.dirname, '../../lab'), cache: raw,
+      keep: row => row.game === 'exile', stats,
+    });
+    if (stats.failed) throw Error();
+    // Include earlier parts already here, even if the run crossed midnight.
+    for (const file of readdirSync(raw).filter(f => /^[a-f0-9]{32}\.json$/.test(f))) {
+      const r = JSON.parse(readFileSync(join(raw, file), 'utf8'));
+      if (r.game !== 'exile') continue;
+      const key = [r.player, 'exile', r.session, r.runId, r.runSource ?? 'unattributed'].map(encodeURIComponent).join('-');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
     }
+  } catch {
+    console.error('Incomplete Exile inbox. Check the Lab connection and cached files, then retry. The previous report is unchanged.');
+    process.exit(1);
   }
-  for (const f of readdirSync(join(dir, 'raw')).filter(f => /^[a-f0-9]{32}\.json$/.test(f))) {
-    const r = JSON.parse(readFileSync(join(dir, 'raw', f), 'utf8')), key = `${r.player}-exile-${r.session}-${r.runId}-${r.runSource ?? 'unattributed'}`;
-    groups.set(key, [...(groups.get(key) ?? []), r]);
-  }
-  for (const [key, records] of groups) writeFileSync(join(dir, 'linked', `${key}.json`), JSON.stringify(records));
-  console.error(`Fetched ${fresh} new records${failed ? `, ${failed} failed` : ''}.`);
+  mkdirSync(linked, { recursive: true, mode: 0o700 });
+  for (const [key, records] of groups) writeFileSync(join(linked, key + '.json'), JSON.stringify(records));
+  console.error(`Fetched ${stats.fetched} new records.`);
 }
 
 // Keep all copies and numbered parts together before asking the kit to join.
@@ -70,6 +78,8 @@ for (const parts of groups.values()) {
   const agent = parts.some(isAgent);
   if (agent && !agents) continue;
   const [r] = joinRuns(parts);
+  // Look at this run only. The active part can predate the last flush.
+  r.notes = parts.some(p => p.data.env?.known === true) ? 'known' : '';
   if (agent) r.runSource = 'agent';
   if (!r.build?.a) r.build = parts.find(p => p.build?.a)?.build;
   runs.push(r);
@@ -96,7 +106,7 @@ function common(r) {
   const { started, ended } = r.data;
   const valid = Number.isFinite(started) && Math.abs(started) <= 8.64e15;
   return {
-    edition: edition(r), record: 'run', who: isAgent(r) ? 'agent' : 'unattributed', _started: valid ? started : 0,
+    edition: edition(r), record: 'run', who: isAgent(r) ? 'agent' : 'unattributed', notes: r.notes, _started: valid ? started : 0,
     when: valid ? new Date(started).toISOString().slice(0, 16).replace('T', ' ') : '',
     minutes: valid && Number.isFinite(ended) && ended >= started ? +((ended - started) / 60000).toFixed(1) : '',
   };
@@ -133,6 +143,7 @@ function alderRun(r) {
   const d = r.data, start = d.start ?? {}, events = d.events ?? [];
   const markers = events.filter(e => e?.type === 'milestone');
   const last = d.summary ?? markers.at(-1)?.data ?? {};
+  const done = d.joined.complete && !d.truncated ? workReport(d.summary) : {};
   return {
     ...common(r), build: versionOf(r), mode: allowed(['solo', 'party'], start.mode),
     firstRenderer: allowed(renderers, start.renderer), lastRenderer: allowed(renderers, last.renderer),
@@ -140,6 +151,7 @@ function alderRun(r) {
     outcome: d.outcome == null ? 'unfinished' : allowed(['left', 'charter', 'challenge'], d.outcome) || 'other',
     complete: d.joined.complete, truncated: !!d.truncated,
     ...Object.fromEntries(counters.map(k => [k, Number.isSafeInteger(last[k]) && last[k] >= 0 ? last[k] : ''])),
+    ...Object.fromEntries(workKeys.map(k => [k, done[k] ?? ''])),
     ...observePlay(d),
     charterEvents: markers.filter(e => e.data?.outcome === 'charter').length,
     challengeEvents: markers.filter(e => e.data?.outcome === 'challenge').length,
@@ -222,6 +234,7 @@ const total = (n, label) => n + ' ' + label + (n === 1 ? '' : 's');
 const titleTutorialEvents = tutorial.filter(row => row.context === 'title').reduce((sum, row) => sum + row.events, 0);
 out.push(['Exile play records', total(runs.length, 'run'), total(players.size, 'distinct player ID'), total(outside.length + titleTutorialEvents, 'event') + ' outside a run'].join(' · '));
 out.push('Missing source labels mean unattributed activity. ' + (agents ? 'Agent runs included.' : 'Agent runs excluded.'));
+out.push('In the notes column, known means the browser reported a private Notes marker during that run. It does not identify the player. A blank gives no evidence either way.');
 if (loaded || loadFailed) out.push('Recorded page loads · ' + loaded + ' finished · ' + loadFailed + ' failed');
 if (!runs.length) out.push('No runs yet. Use --fetch=7 to download records. Agent runs need --agents.');
 
@@ -236,13 +249,17 @@ if (journeys.length) {
   out.push('\nAlder Valley · ' + total(journeys.length, 'run'));
   out.push('Times are UTC. Complete means every part arrived. Blanks mean unavailable. Elapsed minutes include hidden tabs. Visible time includes idle time.');
   const columns = [
-    ['when', 'who', 'build', 'mode', 'difficulty', 'firstRenderer', 'lastRenderer', 'camera', 'look', 'learning', 'touch', 'outcome', 'complete', 'minutes', 'visibleMinutes', 'menuMinutes'],
+    ['when', 'who', 'notes', 'build', 'mode', 'difficulty', 'firstRenderer', 'lastRenderer', 'camera', 'look', 'learning', 'touch', 'outcome', 'complete', 'minutes', 'visibleMinutes', 'menuMinutes'],
     [...counters, 'actions', 'visits', 'refused', 'charterEvents', 'challengeEvents', 'errors', 'truncated'],
   ];
   const journeyTable = cols => table(['run', ...cols], journeys.map((r, i) => [i + 1, ...cols.map(k => r[k])]));
   out.push(journeyTable(columns[0]));
   out.push('\nHousehold totals come from the last snapshot. Action and milestone counts cover only this run.');
   out.push(journeyTable(columns[1]));
+  if (journeys.some(r => r.harvests !== '')) {
+    out.push('\nThis run only. Harvests include catches. Batches count recipes, including gear. Only household crafts include orb fittings. Works count each completed building rank and each Marsh Bell stage. A walk can finish in a later visit.');
+    out.push(journeyTable(workKeys));
+  }
   out.push(...playReport(journeys, table));
   const starts = journeys.flatMap(r => Object.keys(options).filter(k => r[k]).map(k => k + '|' + r[k]));
   if (starts.length) {
@@ -294,7 +311,7 @@ if (n) {
   if (errs.length) { out.push('\nErrors'); out.push(table(['message', 'times'], count(errs, e => String(e.msg).slice(0, 90)))); }
 
   out.push('\nRuns');
-  const cols = ['when', 'who', 'build', 'difficulty', 'touch', 'outcome', 'season', 'minutes', 'phase', 'level', 'falls', 'buildings', 'followers', 'kills', 'fps', 'strangers'];
+  const cols = ['when', 'who', 'notes', 'build', 'difficulty', 'touch', 'outcome', 'season', 'minutes', 'phase', 'level', 'falls', 'buildings', 'followers', 'kills', 'fps', 'strangers'];
   out.push(table(cols, rows.map(r => cols.map(c => r[c]))));
 }
 console.log(out.join('\n'));

@@ -9,21 +9,28 @@ import {journal} from '../experiments/exile/frontier/story/index.js';
 import {context} from '../experiments/exile/frontier/life.js';
 import {WORKERS} from '../experiments/exile/frontier/valley.js';
 import {pinnedMission} from '../experiments/exile/frontier/wayfinding.js';
+import {act,ask,atMill} from './exile-coat-fixture.mjs';
 import {census} from '../experiments/exile/frontier/sounder.js';
 
-function read(w,id='p1'){
+function read(w,id='p1',solo){
   const copy=project(w,id),p=copy.players[id];
   const before=JSON.stringify(copy),host={dataset:{},querySelectorAll:()=>[],querySelector:()=>null};
   const original=globalThis.document;
   globalThis.document={getElementById:()=>host};
-  try{renderPanel({w:copy,p,panel:{page:'journal'}});}
-  finally{if(original)globalThis.document=original;else delete globalThis.document;}
+  let journal,summary;
+  try{
+    renderPanel({w:copy,p,solo,panel:{page:'journal'}});
+    journal=host.innerHTML;
+    assert.doesNotMatch(journal,/data-section="progress"/,'Keep the counters off the quest list');
+    renderPanel({w:copy,p,solo,panel:{page:'journal',section:'progress'}});
+    summary=host.innerHTML.match(/<section [^>]*data-section="progress"[^>]*>[\s\S]*?<\/section>/)?.[0]||'';
+    assert.equal(!!summary,journal.includes('data-do="readSection" data-value="progress"'),'A locked record cannot be opened directly');
+  }finally{if(original)globalThis.document=original;else delete globalThis.document;}
   assert.equal(JSON.stringify(copy),before,'Reading progress must not alter the world');
-  const summary=host.innerHTML.match(/<details [^>]*data-fold="progress"[^>]*>[\s\S]*?<\/details>/)?.[0]||'';
-  return {html:summary,text:summary.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()};
+  return {journal,html:summary,text:summary.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()};
 }
 
-test('a first charter unlocks one collapsed record for its household only',()=>{
+test('a first charter unlocks a separate record for its household only',()=>{
   const w=createWorld({seed:229,difficulty:'hearth'}),p=addPlayer(w,'p1');
   const peer=addPlayer(w,'p2');
   peer.story.opening='cart';
@@ -37,12 +44,33 @@ test('a first charter unlocks one collapsed record for its household only',()=>{
     assert.ok(result.ok,result.message);
   }
   const {html,text}=read(w);
-  assert.match(html,/data-fold="progress"><summary>Household progress<\/summary>/);
+  assert.match(html,/data-section="progress"><h3>Household progress<\/h3>/);
   assert.match(text,/Generation 1.*1 of 3 charters/);
   assert.equal(read(w,'p2').html,'');
   const target=html.match(/data-do="pin" data-value="(task-[^"]+)"/)[1];
   assert.equal(pinnedMission(w,p,target).done,false);
   assert.doesNotMatch(html,/data-do="act"|signTransfer|The Borrowed Coat/);
+});
+
+test('the journal marks the completed generation even with further quests available',()=>{
+  const w=createWorld({seed:87201,difficulty:'hearth',full:true,lived:true}),p=addPlayer(w,'p1');
+  const peer=addPlayer(w,'p2');
+  p.story.opening=peer.story.opening='cart';
+  p.story.endings={bread:'commons',river:'ferries'};
+  assert.doesNotMatch(read(w).journal,/Three charters settled/);
+  p.story.endings.crown='assembly';
+  const {journal}=read(w);
+  assert.match(journal,/Three charters settled/);
+  assert.match(journal,/The village oven · A fleet of six · Thirteen chairs/);
+  assert.match(journal,/data-do="readSection" data-value="settled"/);
+  assert.match(journal,/Outcomes · 3/);
+  assert.match(journal,/Choose a successor at the household chest\. You keep playing until you sign/);
+  assert.match(journal,/data-do="panel" data-value="family"/);
+  assert.match(journal,/Thirteen Keys/);
+  assert.doesNotMatch(read(w,'p2').journal,/Three charters settled/);
+  p.story.generation=2;p.story.legacy={endings:p.story.endings,rank:'craft',from:'Rowan'};
+  p.stats.charters=3;p.story.endings={};
+  assert.doesNotMatch(read(w).journal,/Three charters settled/);
 });
 
 test('the next generation keeps patterns and flags, while charters start again',()=>{
@@ -107,4 +135,18 @@ test('the final lesson and invention point to their own pages without starting e
   const done=read(w);
   assert.match(done.text,/5 learned · 1 no longer taught.*12 of 12 inventions/);
   assert.doesNotMatch(done.html,/data-do="workshop"|data-do="researchLink"/);
+});
+
+test('A temporary or unsaved household can export an earned custom before leaving',()=>{
+  const {w,p}=atMill();
+  const journal=solo=>read(w,p.id,solo).journal;
+  assert.doesNotMatch(journal({temporary:true}),/New Game\+|data-do="export"/);
+  act(w,p,ask(w,p,'nell','seam'));
+  assert.doesNotMatch(journal(null),/New Game\+|data-do="export"/);
+  for(const solo of [{temporary:true},{problem:'Storage full.'}]){
+    assert.match(journal(solo),/New Game\+.*Export before leaving.*data-do="export"/);
+    assert.doesNotMatch(journal(solo),/Households/);
+  }
+  assert.match(journal({}),/New Game\+.*Households/);
+  assert.doesNotMatch(journal({}),/data-do="export"/);
 });

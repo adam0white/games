@@ -5,6 +5,7 @@ import { geography, distance, PLACES, siteAt, nearestSite } from './valley.js';
 import { canSpare, staples } from './economy.js';
 import { priceBook } from './price-book.js';
 import { batches } from './make-here.js';
+import { fieldClue, gatherGoal, materials } from './supply-route.js';
 
 export function researchLock(w,p,id){
   if(w.lived!==1||id!=='ledger')return '';
@@ -42,13 +43,23 @@ export function pathTo(w,p,kind,id){
 // Show the closest renewable source for the next step. When no source is
 // available, a new traveller uses the same dated information as Trade.
 // A bearing never reserves goods.
-export function researchGoal(w,p,id,seenPrices){
+export function researchGoal(w,p,id,seenPrices,guide=false){
   const plan=pathTo(w,p,'tech',id);
   if(!plan?.next)return null;
   const {name:title,cost}=plan.index[plan.next],tech=id;
   if(plan.lock&&funds(p.bag,cost))return {title,text:plan.lock,point:PLACES.camp,site:'camp',tech,here:siteAt(p)==='camp'};
   if(plan.ready)return {title,text:'Materials ready · Learn now',point:p,tech,here:true};
   const missing=Object.entries(cost).filter(([k,n])=>n>(p.bag[k]||0));
+  const raw=missing.filter(([k])=>materials.includes(k));
+  if(raw.length&&!guide){
+    const [key,n]=raw[0];
+    return {title:'Need '+formatGoods({[key]:n-p.bag[key]}),text:fieldClue(key,w),point:p,tech,here:true};
+  }
+  if(raw.length&&w.lived===1){
+    const sources=raw.map(([key,n])=>gatherGoal(w,p,key,n-p.bag[key],'tech',title));
+    const source=sources.sort((a,b)=>Number(!!b.node)-Number(!!a.node)||(a.meters??Infinity)-(b.meters??Infinity))[0];
+    return {...source,tech};
+  }
   let best=null,d=Infinity;
   function offer(k,point,label,site){
     const delta=distance(point,p);

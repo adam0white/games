@@ -1,5 +1,7 @@
 // A changing floor plan, a shared rescue and a record each traveller can keep.
 // The party can sound the bells together. Nobody has to go through the den.
+import { toolPrompt } from './tools.js';
+import { learningRules } from './rules.js';
 import { fnv1a, mulberry32 } from '../../kit/seed.js';
 import { onDuty, rescued } from './attendance.js';
 import { gone, unavailable } from './absence.js';
@@ -21,7 +23,9 @@ export const HALLS={
 const MARKS={switch1:'Bell',switch2:'Wheel',switch3:'Reed'};
 const names={rest:'Fire',worker:'Refuge',ore1:'Iron',ore2:'Iron',crystal:'Glass',relic:'Archive',den:'Den',
   storage:'Chest',craft:'Kitchen',exit:'Exit',...MARKS};
-export const markName=(id,site)=>site==='inn'&&id==='rest'?'Bed':names[id]||'';
+export const entranceRoute=site=>site==='mine'?'Route to Cinder Deep':'Route to Eastwatch tower';
+export const markName=(id,site)=>site==='inn'&&id==='rest'?'Bed':
+  id==='den'&&site==='mine'?'Wolf den':id==='den'&&site==='ruins'?'Guard post':names[id]||'';
 export const lostWorker=(w,site)=>gone(w,site==='mine'?'ferrin':site==='ruins'?'sedge':null);
 export function newHalls(){
   return Object.fromEntries(['mine','ruins'].map(id=>[id,{lit:[],rescued:false,returns:{}}]));
@@ -104,7 +108,11 @@ export function hallActions(w,p,add){
         break;
       case 'craft':add({kind:'page',page:'craft',label:'Cook or craft'},at,2);break;
       case 'storage':add({kind:'talk',npc:'home',label:'Open household chest'},at,2);break;
-      case 'ore':station('Work the iron seam');break;
+      case 'ore':{
+        const option=toolPrompt(w,p,'iron');
+        if(option)add(option,at,1);else station('Work the iron seam');
+        break;
+      }
       case 'crystal':station('Cut river glass');break;
       case 'switch':station('Sound the '+MARKS[q.id].toLowerCase());break;
       case 'relic':station('Read the record');break;
@@ -171,12 +179,14 @@ export function workStation(w,p,id,method){
     }
     case 'ore':case 'crystal':{
       if(p.stamina<12)return fail('Mining takes 12 stamina.');
-      const pick=hand(p).kind==='pick';
-      const spoil=q.kind==='ore'?{iron:2+Number(skill(p,'mason'))+(pick?2:0),coal:1}:{glass:pick?2:1};
+      const tool=hand(p),pick=tool.kind==='pick';
+      if(learningRules(w)&&q.kind==='ore'&&!pick)return fail('Equip a pick to mine iron.');
+      const forged=pick&&!tool.rough;
+      const spoil=q.kind==='ore'?{iron:2+Number(skill(p,'mason'))+(forged?2:0),coal:1}:{glass:forged?2:1};
       give(p.bag,spoil);gain(p,8,'mine');p.stats.harvest++;p.stamina-=12;
       h.returns[id]=w.day+(q.kind==='ore'?2:4);
-      if(pick)wear(p,'hand',2);
-      motion='work';duration=pick?.74:1.66;message='+'+formatGoods(spoil);sound='take';
+      if(pick&&(forged||q.kind==='ore'))wear(p,'hand',2);
+      motion='work';duration=forged?.74:1.66;message='+'+formatGoods(spoil);sound='take';
       break;
     }
     default:return fail('Nothing to do here.');

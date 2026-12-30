@@ -4,6 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Line3, Vector3 } from '../experiments/kitchen/vendor/r187/three.module.js';
 import { person, prop, animate, dispose } from '../experiments/exile/frontier/art/index.js';
+import { placeResident } from '../experiments/exile/frontier/view.js';
+import { createWorld } from '../experiments/exile/frontier/simulation.js';
+import { residentSpot } from '../experiments/exile/frontier/economy.js';
+import { CAST } from '../experiments/exile/frontier/story/people.js';
 import { speaker } from '../experiments/exile/frontier/story/treaty.js';
 import { seaPeople } from '../experiments/exile/frontier/story/straits.js';
 import { wayfarer } from '../experiments/exile/frontier/wayfarers.js';
@@ -59,11 +63,12 @@ test('Sentries, posts, craftspeople and guests can nod off and rise without stri
       frame(actor,{time:0,action:'idle',drawn:false,task:spec.task});
       let root=at(actor,'root'),time=0;
       for(const action of ['doze','idle']){
-        for(let f=0;f<13;f++){
+        for(let f=0;f<50;f++){
           time+=.033;
           frame(actor,{time,dt:.033,action,drawn:false,task:spec.task,freight:spec.trade?'bread':undefined});
           const now=at(actor,'root');
-          assert(Math.abs(now.y-root.y)<.172,name+' moved abruptly');
+          assert(Math.abs(now.y-root.y)<.064,name+' moved abruptly');
+          if(f===12)assert(action==='doze'?now.y>.56:now.y<.54,name+' changed posture too quickly');
           root=now;
           if(!(f%3))assert(lowest(actor)>-.076,name+' clipped the floor while settling or rising');
         }
@@ -125,4 +130,161 @@ test('The driver can doze on the bench, then sits upright with the reins once mo
     assert(moving.head.distanceTo(awake.head)<.01);
     assert(moving.hand.distanceTo(awake.hand)<.01);
   }finally{dispose(cart);}
+});
+
+test('A visitor can walk around a seated speaker without moving the hips, knees or heels',()=>{
+  const ground=createWorld({seed:4117,difficulty:'hearth'});
+  for(const spec of [CAST[0],seaPeople[0],wayfarer(1,TRADES[0])]){
+    const npc=person(spec),anchor={x:-36,z:24,yaw:Math.PI};
+    const joints=['root','knee-1','knee1','foot-1','foot1'];
+    let fixed,open=0;
+    try{
+      for(let i=0;i<=120;i++){
+        const angle=i*Math.PI/30,dialogue=i>=60&&i<105;
+        const viewer={x:anchor.x+2*Math.sin(angle),z:anchor.z+2*Math.cos(angle)};
+        // The workstation wanders with the clock, even at rest.
+        const spot={...anchor,x:anchor.x+.14*Math.sin(angle),yaw:anchor.yaw+.15*Math.sin(angle)};
+        placeResident(npc,spot,viewer,{ground,time:i/30,dt:1/30,distance:2,action:'sit',dialogue,
+          task:'rest',utterance:{time:i/30,start:2,line:'There are horses by the water.'}});
+        if(!i){
+          fixed=joints.map(name=>at(npc,name));
+          assert(fixed[0].y-npc.position.y<.24,'already seated on arrival');
+        }
+        assert(Math.abs(npc.rotation.y)<1e-8,'the visitor turned the whole actor');
+        for(const [j,name] of joints.entries()){
+          assert(at(npc,name).distanceTo(fixed[j])<.001,spec.name+' slid at '+name);
+        }
+        if(dialogue)open=Math.max(open,npc.getObjectByName('jaw').rotation.x);
+      }
+      assert(open>.04,spec.name+' stayed silent');
+    }finally{dispose(npc);}
+  }
+});
+
+test('The head and shoulders acknowledge a passer-by, ignore someone behind and return to work',()=>{
+  const ground=createWorld({seed:4117,difficulty:'hearth'}),spot={x:-36,z:24,yaw:Math.PI};
+  for(const action of ['idle','sit','doze']){
+    const npc=person(CAST[0]),control=person(CAST[0]);
+    try{
+      const yaw=(actor,bone)=>actor.getObjectByName(bone).rotation.y;
+      const turn=bone=>yaw(npc,bone)-yaw(control,bone);
+      for(let i=0;i<160;i++){
+        const angle=i<30?2.4:.89;
+        const update=(actor,theta)=>placeResident(actor,spot,
+          {x:spot.x+3*Math.sin(theta),z:spot.z+3*Math.cos(theta)},
+          {action,time:i/30,dt:1/30,ground,task:'haul',distance:3});
+        update(npc,angle);
+        update(control,Math.PI);
+        assert(Math.abs(npc.rotation.y)<1e-8);
+        assert(Math.abs(turn('head'))<.56&&Math.abs(turn('chest'))<.20);
+        if(i<30||i>142||action==='doze'){
+          assert(Math.abs(turn('head'))<.005&&Math.abs(turn('chest'))<.005);
+        }else if(i===55){
+          assert(turn('head')>.23&&turn('chest')>.05);
+          if(action==='sit')assert(npc.getObjectByName('head').rotation.x<-.12);
+        }
+        if(action==='idle'){
+          assert.equal(npc.getObjectByName('job1').scale.x,1);
+          assert(at(npc,'palm1').distanceTo(at(npc,'job1'))<.002);
+        }
+      }
+    }finally{dispose(npc);dispose(control);}
+  }
+});
+
+test('Mara eases her free hand off the coil, greets a friend and resumes work',()=>{
+  const ground=createWorld({seed:4117,difficulty:'hearth'});
+  const spot={x:-36,z:24,yaw:Math.PI},viewer={x:-37,z:27};
+  const frames=[.033,.017,.05,.041,.025,.083,.025,.017];
+  for(const tie of ['neutral','friend']){
+    const npc=person(CAST[0]);
+    let previous,time=0,highest=0;
+    try{
+      for(let i=0;i<130;i++){
+        const dt=frames[i%frames.length];
+        time+=dt;
+        placeResident(npc,spot,viewer,{action:'idle',time,dt,ground,task:'haul',distance:Math.sqrt(10),tie});
+        const hand=at(npc,'palm-1');
+        if(previous)assert(hand.distanceTo(previous)<dt*3.6,tie+' hand jumped on frame '+i);
+        previous=hand;
+        highest=Math.max(highest,hand.y-npc.position.y);
+        assert(at(npc,'palm1').distanceTo(at(npc,'job1'))<.002,'dropped the coil');
+      }
+      assert.equal(highest>1.45,tie==='friend','reserve the raised hand for a friend');
+      assert(npc.worldToLocal(previous).x>.08,'did not reach back to the coil');
+    }finally{dispose(npc);}
+  }
+});
+
+test('A half squat keeps both feet planted and can reverse without jumping or delaying a guard',()=>{
+  const npc=person(CAST[3]);
+  try{
+    const dt=1/60;
+    frame(npc,{time:0,action:'idle',drawn:false});
+    const feet=[at(npc,'foot-1'),at(npc,'foot1')],standing=at(npc,'root');
+    let last=standing;
+    for(let i=1;i<=107;i++){
+      frame(npc,{time:i*dt,dt,action:i<=49?'sit':'idle',drawn:false});
+      const hips=at(npc,'root');
+      assert(Math.abs(hips.y-last.y)<.033);
+      for(const s of [-1,1])assert(at(npc,'foot'+s).distanceTo(feet[(s+1)/2])<.004);
+      if(i===49){
+        assert(hips.y<.44&&hips.z<-.17);
+        assert(at(npc,'head').z>hips.z+.21,'weight stayed behind the feet');
+      }
+      last=hips;
+    }
+    assert(last.distanceTo(standing)<.02);
+    frame(npc,{action:'sit',time:2});
+    frame(npc,{action:'block',drawn:true,time:2+dt,dt});
+    const blocked=at(npc,'palm1');
+    frame(npc,{action:'block',drawn:true,time:2+dt});
+    assert(at(npc,'palm1').distanceTo(blocked)<.001);
+  }finally{dispose(npc);}
+});
+
+test('A carrier shifts weight before moving, then catches up without a sudden pivot',()=>{
+  const ground=createWorld({seed:4117,difficulty:'hearth'});
+  const npc=person(wayfarer(1,TRADES[0])),viewer={x:-36,z:28};
+  try{
+    const spot={x:-36,z:24,yaw:Math.PI};
+    placeResident(npc,spot,viewer,{ground,dt:1/30,time:0,distance:4,action:'sit'});
+    const anchor=npc.position.clone();
+    let yaw=npc.rotation.y;
+    for(let i=1;i<=100;i++){
+      spot.speed=1.6;spot.yaw=0;spot.z=24-spot.speed*i/30;
+      placeResident(npc,spot,viewer,{ground,dt:1/30,time:i/30,distance:viewer.z-spot.z,
+        action:'idle',speed:spot.speed,freight:'bread'});
+      if(i<18)assert(npc.position.distanceTo(anchor)<.001,'departed while seated');
+      assert(Math.abs(npc.rotation.y-yaw)<.14,'turned more than eight degrees in one frame');
+      yaw=npc.rotation.y;
+    }
+    assert(Math.abs(npc.position.z-spot.z)<.11);
+    assert(Math.abs(Math.cos(yaw)+1)<.01);
+  }finally{dispose(npc);}
+});
+
+test('Reassigning a seated speaker lets them stand in place before returning to their post',()=>{
+  const ground=createWorld({seed:4117,difficulty:'hearth'}),npc=person(CAST[0]);
+  const viewer={x:-36,z:27};
+  try{
+    let anchor,hips;
+    for(let i=0;i<=108;i++){
+      const task=i<12?'rest':'haul',dialogue=i<72;
+      ground.residents.mara.task=task;
+      const spot=residentSpot(ground,'mara');
+      placeResident(npc,spot,viewer,{ground,time:i/30,dt:1/30,distance:3,action:i<12?'sit':'idle',
+        task,dialogue,speed:0,utterance:{time:i/30,start:0,line:'I can take the cart.'}});
+      anchor??=npc.position.clone();
+      const now=at(npc,'root');
+      if(hips)assert(hips.distanceTo(now)<.075,'jumped on reassignment');
+      if(dialogue)assert(npc.position.distanceTo(anchor)<.001,'slid across the ground while speaking');
+      if(i===71)assert(now.y-anchor.y>.84,'stayed seated on assignment');
+      if(i===108){
+        assert(Math.hypot(spot.x-anchor.x,spot.z-anchor.z)>.15,'task did not move the post');
+        assert(Math.hypot(spot.x-npc.position.x,spot.z-npc.position.z)<.005);
+      }
+      hips=now;
+    }
+  }finally{dispose(npc);}
 });

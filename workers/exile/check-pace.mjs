@@ -1,14 +1,12 @@
 // A pace is never a movement command. Exercise the assigned keyboard
 // shortcuts and the actual field input delivered to the simulation.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 
 const [engine='chromium',base='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(base);
 assert(['127.0.0.1','localhost'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch();
 try{
   const page=await browser.newPage({viewport:{width:1280,height:800},serviceWorkers:'block'});
@@ -43,9 +41,8 @@ try{
   await k.up('ShiftLeft');await state(true,false);await k.up('w');
   await k.press('Escape');
   await hit('#panel [data-value=options]');
-  const menu=page.locator('#panel details[data-fold=advanced]');
-  assert.equal(await menu.getAttribute('open'),null);
-  await menu.locator('summary').click();
+  assert.equal(await page.locator('#panel .optionNav [aria-pressed=true]').getAttribute('data-value'),'picture');
+  await hit('#panel .optionNav [data-value=controls]');
   const mode=value=>'[data-value="keyboardRun|'+value+'"]';
   assert.equal(await page.locator(mode('hold')).getAttribute('aria-pressed'),'true');
   await hit(mode('toggle'));
@@ -78,7 +75,7 @@ try{
   }
   await page.reload();
   await hit('[data-do=title][data-value=options]');
-  await hit('details[data-fold=advanced] summary');
+  await hit('#startPanel .optionNav [data-value=controls]');
   assert.equal(await page.locator(mode('toggle')).getAttribute('aria-pressed'),'true');
   assert.deepEqual(errors,[]);
   console.log(engine,'PASS hold, tap, chords, stationary, movement, focus loss, menu and reload');

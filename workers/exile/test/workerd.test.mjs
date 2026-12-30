@@ -41,9 +41,10 @@ async function localRoom(t){
     await stop();
     await rm(store,{recursive:true,force:true,maxRetries:3});
   });
-  async function start({cwd=new URL('../../../',import.meta.url),revision=wireVersion,assets=false}={}){
+  async function start({cwd=new URL('../../../',import.meta.url),revision=wireVersion,assets=false,earlier=false}={}){
     child=spawn('pnpm',['exec','wrangler','dev','--local','--config','workers/exile/wrangler.jsonc',
-      '--port',String(port),'--ip','127.0.0.1','--persist-to',store,...(assets?['--assets','experiments']:[])],{
+      '--port',String(port),'--ip','127.0.0.1','--persist-to',store,...(assets?['--assets','experiments']:[]),
+      ...(earlier?['--var','EXILE_NEW_ROOMS:2.2']:[])],{
       cwd,detached:true,stdio:['ignore','pipe','pipe'],
       env:{...process.env,WRANGLER_SEND_METRICS:'false'},
     });
@@ -65,8 +66,10 @@ async function localRoom(t){
       try{res=await fetch(origin+'/exile-api/status',{signal:AbortSignal.timeout(1300)});}catch{}
       if(res?.ok){
         const status=await res.json();
-        assert.equal(status.game,'exile');assert.equal(status.revision,revision);
-        return;
+        assert.equal(status.game,'exile');
+        if(revision!==null)assert.equal(status.revision,revision);
+        if(earlier)assert.equal(status.newRoomHF,'5.1.3');
+        return status;
       }
       await delay(200);
     }
@@ -92,14 +95,16 @@ test('SQLite retains both sides of the trade through an unclean room restart',{t
 // Optional rehearsal with an actual previous checkout. Use only this
 // launcher's fresh local SQLite store and a disposable browser profile.
 const prior=process.env.EXILE_UPGRADE_FROM;
-if(prior)test('A revision 10 room crosses a wire upgrade without changing its household rules',{timeout},async t=>{
+if(prior)test('A revision 10 room crosses an upgrade without changing its household rules',{timeout},async t=>{
   const {origin,start,stop,trace}=await localRoom(t);
   const {upgrade}=await import('../check-upgrade.mjs');
   try{
-    await start({cwd:prior,revision:10,assets:true});
+    const {revision}=await start({cwd:prior,revision:null,assets:true});
+    assert([10,11].includes(revision),'Use a 2.1 or 2.2 checkout.');
     await upgrade(origin,async(current=true)=>{
       await stop();
-      await start(current?{assets:true}:{cwd:prior,revision:10,assets:true});
-    });
+      const result=await start(current?{assets:true,earlier:current==='fallback'}:{cwd:prior,revision,assets:true});
+      if(current===true)assert.equal(result.newRoomHF,'5.2.0');
+    },revision);
   }catch(error){trace();throw error;}
 });

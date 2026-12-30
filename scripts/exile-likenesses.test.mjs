@@ -117,7 +117,7 @@ test('Mara closes her lips for M, opens for A and exposes just the incisors abov
 // Cast rays through the posed head at 0.5 mm intervals, 2 mm off centre by default.
 // A beard, a lip or an incisor can hide the next surface. Inspect the
 // nearest triangle, including its interpolated pigment in linear colour.
-function mouthSection(actor){
+function mouthSection(actor,hideHair=false){
   const {mesh,b}=motion(actor);
   const {index,drawRange,attributes:{position:p,skinIndex:joint,color}}=mesh.geometry;
   const bones=mesh.skeleton.bones;
@@ -129,6 +129,7 @@ function mouthSection(actor){
   for(let i=drawRange.start;i<drawRange.start+drawRange.count;i+=3){
     const a=index.getX(i);
     if(Math.abs(p.getX(a))>.02||p.getY(a)<1.54||p.getY(a)>1.638||p.getZ(a)<.07)continue;
+    if(hideHair&&mesh.geometry.attributes.portrait.getX(a)===3)continue;
     const ids=[a,index.getX(i+1),index.getX(i+2)];
     faces.push({ids,pts:ids.map(vertex)});
   }
@@ -178,6 +179,25 @@ test('Both lip margins remain visible at rest and while smiling in a close view'
   }
 });
 
+test('Ivo and Varric keep the upper lip visible under the moustache when they say five',()=>{
+  for(const id of ['ivo','varric'])for(const quality of ['full','high']){
+    const actor=person({...villagers.find(n=>n.id===id),quality});
+    try{
+      const time=.192;
+      animate(actor,{action:'talk',dialogue:true,mood:'concern',time,utterance:{line:'Five',time}});
+      const visible=mouthSection(actor),bare=mouthSection(actor,true);
+      for(const x of [-8,8]){
+        const lip=bare(x).filter(p=>p.part==='lip');
+        const skin=Math.max(...lip.map(p=>p.hue));
+        const painted=rows=>rows.filter(p=>p.part==='lip'&&p.hue<.8*skin).map(p=>p.y);
+        const edge=painted(lip);
+        assert.ok(edge.length>6,id+' missing upper lip');
+        assert.deepEqual(painted(visible(x)),edge,[id,quality,x].join(' '));
+      }
+    }finally{dispose(actor);}
+  }
+});
+
 test('The lip opening narrows at the sides on Ooh while the centre stays open',()=>{
   for(const id of ['mara','oda','tam'])for(const quality of ['full','high']){
     const actor=person({...villagers.find(n=>n.id===id),quality});
@@ -220,6 +240,51 @@ test('On TH the tongue appears under the upper incisors and stays behind both li
       assert.ok(front('tongue')+1<Math.min(front('lip'),front('lower')),id+' '+quality);
     }finally{dispose(actor);}
   }
+});
+
+test('Oda rounds both lips without pushing the lower margin ahead of the upper one',()=>{
+  const track={duration:1.4,cues:[[.18,'M'],[.4,'W'],[.6,'UW'],[.8,'OW'],[1.1,'sil']]};
+  for(const quality of ['full','high']){
+    const actor=person({...villagers.find(n=>n.id==='oda'),quality});
+    try{
+      const section=mouthSection(actor);
+      for(const [time,phone] of track.cues){
+        animate(actor,{action:'talk',dialogue:true,time,mood:'attentive',utterance:{line:'Mm. Woo.',time,track}});
+        // The seam sits a little off centre. Sample the middle of the
+        // fitted mouth and include the nearest visible surface only.
+        const row=section(2);
+        const front=name=>Math.max(...row.filter(p=>p.part===name).map(p=>p.z));
+        const setback=front('lip')-front('lower');
+        const gap=.5*row.filter(p=>p.y>=6&&p.y<=45&&p.z<85).length;
+        const closed=phone==='M'||phone==='sil';
+        assert.ok(setback>=0&&setback<4,quality+' '+phone+' setback '+setback);
+        assert.ok(closed?gap===0:gap>=1.5,quality+' '+phone+' aperture '+gap);
+        assert.ok(!row.some(p=>p.part==='teeth'),quality+' '+phone+' exposed an incisor');
+      }
+    }finally{dispose(actor);}
+  }
+});
+
+test('Oda holds her spindle below her free palm during an accent and settles on an interruption',()=>{
+  const actor=person(villagers.find(n=>n.id==='oda'));
+  try{
+    const {b}=motion(actor);
+    const track={duration:3.5,cues:[[.2,'sil'],[1.9,'M'],[2.4,'AA',1],[2.67,'sil']]};
+    const sample=(time,answer=false,reduced=false)=>{
+      const utterance=answer?{line:'Yes.',time,start:2.4}:{line:'Mara.',time,track};
+      animate(actor,{action:'talk',task:'shear',dialogue:true,mood:'attentive',time,utterance,reduced});
+      const position=bone=>b.root.worldToLocal(bone.getWorldPosition(new Vector3()));
+      assert.equal(b.job1.scale.x,1);
+      return {hand:position(b['palm-1']),spindle:position(b.job1)};
+    };
+    const rest=sample(0),accent=sample(2.4),reply=sample(2.4,true),settled=sample(3.4,true);
+    assert.ok(accent.hand.y>accent.spindle.y,'the spindle rose above the gesture');
+    assert.ok(rest.hand.distanceTo(accent.hand)>.15);
+    assert.ok(accent.hand.distanceTo(reply.hand)<.01&&accent.spindle.distanceTo(reply.spindle)<.01);
+    assert.ok(rest.hand.distanceTo(settled.hand)<.03&&rest.spindle.distanceTo(settled.spindle)<.03);
+    const quiet=sample(0,false,true),later=sample(2.4,false,true);
+    assert.ok(quiet.hand.distanceTo(later.hand)<1e-6&&quiet.spindle.distanceTo(later.spindle)<1e-6);
+  }finally{dispose(actor);}
 });
 
 test('Skin grain keeps comparable density on both cheeks',()=>{

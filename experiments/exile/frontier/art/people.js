@@ -1,3 +1,4 @@
+import { refit } from './refit.js';
 import { figure } from './figure.js';
 import * as THREE from '../../../kitchen/vendor/r187/three.module.js';
 import { Form, TAU } from './forms.js';
@@ -137,6 +138,14 @@ function dress(group, opts) {
   mesh.material=burnished;
   mesh.scale.setScalar(p.height);
   const data = { update:pose, p, opts, b:r.bones, mesh, pack, tools, first:mesh.geometry.userData.nearStart, stroke:new Float32Array(10), gait:0 };
+  if(p.role==='hero'){
+    data.surface=g.midface[1];
+    data.eyes=g.tones.filter(t=>t[2]===2).map(([start,end])=>{
+      const lids=g.tones.find(t=>t[0]===end&&t[2]===1);
+      return [start,lids?.[1]??end];
+    });
+    data.hair=g.tones.at(-1);
+  }
   motion(group,data);
   pose(data,{});
 }
@@ -147,7 +156,7 @@ export function person(opts = {}) {
   return group;
 }
 
-export function setGear(group, opts) {
+export function setGear(group, opts, fitting=false) {
   const current = motion(group);
   if (!current?.p) return group;
   const next = { ...current.opts, ...opts };
@@ -159,6 +168,10 @@ export function setGear(group, opts) {
   updated.frame = current.frame;
   updated.last = current.last;
   updated.started = current.started;
+  if(fitting){
+    for(const key of ['turn','drag','yaw','pace','lower'])updated[key]=current[key];
+    refit(current,updated);
+  }
   current.mesh.skeleton.dispose();
   current.mesh.geometry.dispose();
   group.remove(current.mesh);

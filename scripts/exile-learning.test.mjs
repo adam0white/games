@@ -5,6 +5,7 @@ import { tree } from '../experiments/exile/frontier/learning-view.js';
 import { actionFeedback } from '../experiments/exile/frontier/field-notices.js';
 import { addPlayer, createWorld, command, restore } from '../experiments/exile/frontier/simulation.js';
 import { TECH, SKILLS, xpAt, available } from '../experiments/exile/frontier/progress.js';
+import { ISLANDS } from '../experiments/exile/frontier/tidewater.js';
 import { PLACES } from '../experiments/exile/frontier/valley.js';
 
 function village(){
@@ -100,18 +101,22 @@ test('River works skips the clinic and subtracts completed research, including a
 test('The supply bearing abandons depleted sources and changes to stalls when a resource is unavailable',()=>{
   const {w,p}=village();
   Object.assign(p.bag,{grain:3,herb:1});
-  const first=researchGoal(w,p,'garden');
+  const hint=researchGoal(w,p,'garden');
+  assert.equal(hint.point,p);
+  assert.match(hint.text,/white yarrow/);
+  const guide=id=>researchGoal(w,p,id,undefined,true);
+  const first=guide('garden');
   assert.equal(first.point.kind,'herb');
   assert.equal(first.site,'camp');
   w.regrow[first.point.key]=w.tick+1;
-  assert.notEqual(researchGoal(w,p,'garden').point.key,first.point.key);
+  assert.notEqual(guide('garden').point.key,first.point.key);
   Object.assign(p.bag,{grain:3,wool:0});
-  assert.equal(researchGoal(w,p,'weaving').point.kind,'sheep');
+  assert.equal(guide('weaving').point.kind,'sheep');
   for(const sheep of w.herds)if(sheep.kind==='sheep')sheep.sheared=w.day+1;
   for(const [site,market] of Object.entries(w.market))market.wool=Number(site==='mill');
-  assert.equal(researchGoal(w,p,'weaving').point,PLACES.mill);
+  assert.equal(guide('weaving').point,PLACES.mill);
   w.market.mill.wool=0;
-  assert.match(researchGoal(w,p,'weaving').text,/No local stock/);
+  assert.match(guide('weaving').text,/No local stock/);
 });
 
 test('Characters learn independently and only a new level pays for the next talent',()=>{
@@ -189,4 +194,22 @@ test('notify for the last usable point, suppress repeats, keep a story at the sa
   assert.equal(available(p),0);
   gain(p,25);
   assert.equal(available(p),1);
+});
+
+test('An island permits personal study but only the valley can learn a shared invention',()=>{
+  const {w,p}=village();
+  Object.assign(p,ISLANDS.roads.dock);
+  Object.assign(p.bag,{wood:4,stone:2});
+  p.xp=xpAt(2);
+  const book=view(w,p,'tech','kiln');
+  assert.doesNotMatch(book,/studyNode ready|Ready to learn/);
+  assert.match(book,/Charcoal kiln · Return to the valley first/);
+  unchanged(w,p.id,research('kiln'));
+  assert.match(view(w,p,'skills','wind'),/Second wind · Ready to learn/);
+  assert.ok(command(w,p.id,study('wind')).ok);
+  Object.assign(p,{x:PLACES.harbour.x,z:PLACES.harbour.z});
+  assert.match(view(w,p,'tech','kiln'),/Charcoal kiln · Ready to learn/);
+  assert.ok(command(w,p.id,research('kiln')).ok);
+  Object.assign(p,ISLANDS.roads.dock);
+  assert.match(view(w,p,'tech','kiln'),/Charcoal kiln · Learned/);
 });

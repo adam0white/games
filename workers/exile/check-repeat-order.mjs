@@ -2,17 +2,15 @@
 // still in place sold the entire pack instead. Reproduce the same 1 -> 2
 // change at camp using live quotes. No commands outside the controls.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 
 const [engine='chromium',address='http://127.0.0.1:4692']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch();
 try{
-  for(const [width,height,canBuy] of [[1366,830,true],[360,660,true],[740,360,false],[1280,720,false]]){
+  for(const [width,height,canBuy] of [[1366,830,true],[360,660,true],[740,360,false],[1280,720,false],[320,568,false]]){
     const touch=width<=740;
     const page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch&&engine!=='firefox',serviceWorkers:'block'});
     const press=b=>touch?b.tap():b.click();
@@ -27,8 +25,64 @@ try{
     await page.locator('button[data-do=title][data-value=world]').click();
     await page.fill('#seed','2');
     await page.locator('button[data-do=begin]').click();
+    if(width===320)await page.evaluate(()=>document.documentElement.style.setProperty('--text','1.18'));
     await page.locator('#quick [data-value=market]').click();
     const panel=page.locator('#panel');
+    // Measure before a locator can scroll a clipped price into view.
+    const visible=await panel.locator('.stall').evaluate(table=>{
+      const rows=[...table.tBodies[0].rows],scroll=table.closest('.scroll');
+      const top=table.tHead.getBoundingClientRect().bottom,bottom=scroll.getBoundingClientRect().bottom;
+      return rows.filter(row=>row.querySelectorAll('button').length===3&&[...row.querySelectorAll('button')].every(b=>{
+        const r=b.getBoundingClientRect();
+        return r.top>=top-1&&r.bottom<=bottom+1&&r.height>=44&&r.width>=44&&
+          b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      })).length;
+    });
+    assert.ok(visible>=(width===320?1:width===740?2:4),width+' opens on '+visible+' full rows');
+    if(width===320){
+      // A quoted lot costs more than multiplying the first ask. Read the
+      // totals, pay through the solo worker and return to the same filter.
+      const back=panel.locator('[data-do=backPanel]');
+      const section=id=>panel.locator('[data-do=readSection][data-value='+id+']');
+      const shown=()=>panel.locator('.stall .compare').evaluateAll(bs=>bs.map(b=>b.dataset.value));
+      const fit=async()=>{
+        assert.equal(await panel.locator('details').count(),0);
+        assert(await panel.locator('.scroll').evaluate(n=>[n,...n.querySelectorAll('button')].every(b=>b.scrollWidth<=b.clientWidth+1)));
+      };
+      const all=await shown();
+      assert.equal(all.length,14);
+      await fit();
+      await press(panel.locator('[data-do=goods][data-value=food]'));
+      const food=await shown();
+      assert.deepEqual([...food].sort(),['bread','fish','grain','herb','meal','salve']);
+      await press(panel.locator('[data-do=goods][data-value=work]'));
+      assert.deepEqual(await shown(),all.filter(k=>!food.includes(k)));
+      await press(section('board'));await fit();
+      await press(back);
+      assert.equal(await section('board').evaluate(b=>b===document.activeElement),true);
+      await press(panel.locator('[data-do=goods][data-value=own]'));
+      const before=await bag(),owned=all.filter(k=>before[k]>0);
+      assert.deepEqual(await shown(),owned);
+      await press(panel.locator('.compare[data-value=wood]'));await fit();
+      assert.match(await panel.locator('.localQuote').innerText(),/You pay 4 · Stall pays 2/);
+      await press(section('lots'));await fit();
+      const three=panel.getByRole('button',{name:/Buy 3 Timber for 13 crowns/i});
+      const start=await page.evaluate(()=>__exile.w.tick);
+      await three.press('Enter');
+      await page.waitForFunction(n=>__exile.p.bag.wood===n+3,before.wood);
+      assert.equal(await page.evaluate(()=>__exile.w.tick),start,'a local trade takes no game time');
+      assert.deepEqual(await bag(),{...before,wood:before.wood+3,coin:before.coin-13});
+      await press(back);
+      assert.match(await panel.locator('.paidAverage').innerText(),/4\.33 each/);
+      await press(section('value'));
+      assert.match(await panel.locator('.readingPage').innerText(),/Timber.*two other stalls/s);
+      await press(back);await page.waitForTimeout(380);await press(back);
+      assert.deepEqual(await shown(),owned);
+      assert(await panel.locator('.compare[data-value=wood]').evaluate(b=>b===document.activeElement));
+      assert.deepEqual(errors,[]);
+      console.log(engine,'320 · filters, paid average, repriced lot, Back and large text passed');
+      await page.close();continue;
+    }
     if(canBuy){
       const before=await bag();
       await press(panel.locator('.stall [data-value=wood]').locator('../..').locator('.sell'));
@@ -55,9 +109,13 @@ try{
     await row.locator('button').filter({hasText:/^Sell 2/}).waitFor();
     const after=await bag();
     assert.equal(after.coin,before.coin-first);
-    await shot('two');
     const target=await point();
     const second=canBuy&&await buy.count()?await buy.evaluate(b=>JSON.parse(b.dataset.value).price):null;
+    // Two taps on the same quote are one charge. A later press is a new order.
+    await repeat();
+    await page.waitForTimeout(380);
+    assert.deepEqual(await bag(),after,'a double tap cannot execute the refreshed trade');
+    await shot('two');
     await repeat();
     if(canBuy&&target?.text==='Buy 1')await page.waitForFunction(()=>__exile.p.bag.herb===3);
     else await page.waitForTimeout(450);

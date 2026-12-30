@@ -514,10 +514,11 @@ export function atlas(canvas,gear){
     c.fillStyle=vignette;c.fillRect(0,0,width,height);
     if(opts.portrait||profile){
       const small=width<=680&&width<=height;
-      const close=profile?opts.talkFrame==='close':opts.detail;
-      const size=small?height*(close?.53:.69):close?Math.min(height*1.06,width*1.22):Math.min(height*.89,width*1.24);
+      const close=profile?Number(opts.talkFrame==='close'):opts.detailMix??Number(!!opts.detail);
+      const blend=(a,b)=>a+(b-a)*close;
+      const size=small?height*blend(.69,.53):blend(Math.min(height*.89,width*1.24),Math.min(height*1.06,width*1.22));
       const x=width*(small?.5:profile?.218:.765);
-      const y=small?height*(close?.256:.337):close?height-size*.488:height*.451;
+      const y=small?height*blend(.337,.256):blend(height*.451,height-size*.488);
       c.fillStyle='#10212866';c.fillRect(0,0,width,height);
       portrait.draw(c,profile||gear(p),profile?0:opts.angle||0,close,x,y,size,opts.mood,p.story.ties?.[profile?.id]?.state,speakerAsleep);
     }

@@ -1,5 +1,12 @@
-import { HZ, busy, intent, moveHero } from './mechanics.js';
+import { HZ, busy, moveHero } from './mechanics.js';
+import { recordedIntent } from './record.js';
 import { blocked, deltaAngle, depth } from './valley.js';
+import { BUILD } from './signals.js';
+
+export const RELOAD_HOUSEHOLD='Reload Exile while online to open this household.';
+// An unversioned 2.2 worker can still be cached even with both HF files.
+// Development loads the source modules directly.
+const soloURL=typeof __EXILE_ENGINE_URLS__==='undefined'?'./hf/solo.js':'./hf/solo.js?v='+BUILD;
 
 // The worker sends only the verified clock and the kinds of repairs.
 // Never put the rejected text from a file in the review.
@@ -27,22 +34,40 @@ export function approveImport(slot,saved,repair){
   });
 }
 
+// The site worker updates the title and the solo worker independently.
+// A 2.2 player can visit this title and leave before pressing Continue.
+// Refresh the worker and its imports without opening or saving a slot.
+export async function warmHouseholds(heads){
+  let worker;
+  try{
+    if(!navigator.onLine||!navigator.serviceWorker?.controller||localStorage.getItem('kit:offline')==='0')return;
+    const [current,earlier]=typeof __EXILE_ENGINE_URLS__==='undefined'?
+      ['./hf/engine-5.2.js','./hf/engine.js']:__EXILE_ENGINE_URLS__;
+    if(heads.some(h=>!h.hf)&&!await caches.match(earlier))await fetch(earlier);
+    if(await caches.match(current)&&await caches.match(soloURL))return;
+    worker=new Household({});
+    await worker.start();
+  }catch{
+    // A normal open can retry and show the connection advice.
+  }finally{worker?.close();}
+}
+
 // Keep at most one movement batch in flight. A slow frame cannot queue
 // minutes of walking, and changing tab or opening the journal stops time.
 export class Household {
   constructor(handlers){
     this.receive=handlers;
     this.requests=new Map();
-    this.worker=new Worker('./hf/solo.js',{type:'module',name:'Alder household'});
+    this.worker=new Worker(soloURL,{type:'module',name:'Alder household'});
     this.seq=0;
     this.elapsed=0;
     this.closed=false;
-    this.worker.onerror=()=>this.fail(this.live?'Reopen your last saved day.':'Could not start the household. Try again.');
+    this.worker.onerror=()=>this.fail(this.live?'Reopen your last saved day.':'Could not start the household. Reload Exile while online and try again.');
     this.worker.onmessageerror=()=>this.fail('Reopen your last saved day.');
     this.worker.onmessage=({data})=>{
       if(this.closed)return;
       if(data.type==='progress'){
-        this.receive.progress(data.label+' · '+data.percent+'%');
+        this.receive.progress(data.label,data.percent);
         return;
       }
       const request=this.requests.get(data.id);
@@ -66,11 +91,11 @@ export class Household {
     const timer=setTimeout(()=>this.fail('Opening the household took too long. Try again.'),20000);
     try{
       const message=await this.request('ready');
-      // Check before opening. Older workers cannot maintain a traveller’s
-      // practice, a building site or the earlier journey in a New Game+ file.
-      if(!message.ready||message.householdReplay!==3){
+      // Until the worker confirms it can replay both HF editions, do
+      // not give it a slot number, a parent's revision or an import.
+      if(!message.ready||message.householdReplay!==4){
         this.close();
-        throw Error('Reload Exile to open this household.');
+        throw Error(RELOAD_HOUSEHOLD);
       }
       this.ready=true;
       this.receive.ready?.();
@@ -89,7 +114,7 @@ export class Household {
       this.worker.postMessage({id,type,data});
     });
   }
-  async open(options,committing){
+  async open(options,committing,commit=send=>send()){
     let result=await this.ask('open',options);
     if(result.prepared){
       const accepted=await committing(result.repair);
@@ -97,7 +122,7 @@ export class Household {
         this.close();
         throw Error('Import cancelled. No save was replaced.');
       }
-      result=await this.ask('commit',result.repair?{acceptRepair:true}:undefined);
+      result=await commit(()=>this.ask('commit',result.repair?{acceptRepair:true}:undefined));
     }
     this.live=true;
     return result;
@@ -110,7 +135,7 @@ export class Household {
   }
   step(input,dt){
     if(this.closed)return;
-    this.input=dt>0?intent(input):null;
+    this.input=dt>0?recordedIntent(input):null;
     this.elapsed=Math.min(this.elapsed+dt,.25);
     if(this.moving||this.elapsed<1/HZ)return;
     const n=Math.min(5,Math.floor(this.elapsed*HZ));

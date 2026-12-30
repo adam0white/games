@@ -1,13 +1,11 @@
 // Run a real household through both directions without a new document,
 // a new seat or a second simulation. Only loopback resources are allowed.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 const [engine='webkit',address='http://127.0.0.1:4563',renderer='three']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
 assert(['three','unity','auto','atlas','nogpu'].includes(renderer));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch();
 try{
   const mobile=engine==='webkit';
@@ -88,6 +86,27 @@ try{
       assert.equal(back.zoom,first.zoom);
       assert(!back.following&&!back.target);
       assert.equal(back.yaw,first.yaw);
+    }
+    // Losing 3D while changing a setting closes the preview. A user who
+    // explicitly asks for Light must not get the failing High scene again.
+    if(renderer==='three'){
+      await go('setting','quality|high');
+      await go('previewPicture');
+      await page.locator('dialog.pictureTry').waitFor();
+      await page.evaluate(()=>{
+        window.testLoss=document.getElementById('scene').getContext('webgl2').getExtension('WEBGL_lose_context');
+        testLoss.loseContext();
+      });
+      await view('map');
+      await page.locator('dialog.pictureTry').waitFor({state:'detached'});
+      assert.equal(await button('previewPicture').count(),0);
+      await page.evaluate(()=>testLoss.restoreContext());
+      await go('retry3d');await view('three');
+      assert.equal(await page.evaluate(()=>__exile.quality),'light');
+      assert.equal(await button('setting','quality|light').getAttribute('aria-pressed'),'true');
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.value),'quality|light');
+      assert.doesNotMatch(await page.locator('#alert').textContent(),/live map/i);
+      assert(await page.evaluate(()=>window.worldAtStart===JSON.stringify(__exile.w)));
     }
     if(!initialMap)await display('map');
     if(renderer==='three'&&engine==='webkit'){

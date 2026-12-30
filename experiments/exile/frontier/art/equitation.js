@@ -108,7 +108,7 @@ const inverse=new Matrix4();
 export function holdReins(actor,state,rider){
   const {b,data}=actor;
   if(!b.rein1)return;
-  const held=state.mounted&&rider?.onReins;
+  const held=state.mounted&&rider?(state.reins??Number(!!rider.onReins)):0;
   const preview=state.mounted&&!rider;
   if(held){
     b.front.updateWorldMatrix(true,false);
@@ -117,7 +117,10 @@ export function holdReins(actor,state,rider){
   for(let s=-1;s<=1;s+=2){
     const at=b['rein'+s].position;
     if(held)rider.b['palm'+s].getWorldPosition(at).applyMatrix4(inverse);
-    else at.set(s*.092,(preview?1.747:1.512)-data.front[1],
-      (preview?.328:.169)-data.front[2]);
+    if(held<1){
+      at.x=lerp(s*.092,at.x,held);
+      at.y=lerp((preview?1.747:1.512)-data.front[1],at.y,held);
+      at.z=lerp((preview?.328:.169)-data.front[2],at.z,held);
+    }
   }
 }

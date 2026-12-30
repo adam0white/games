@@ -27,9 +27,9 @@ function party(t) {
     const link = downlink(p.id), receive = receiver();
     return () => receive(JSON.parse(JSON.stringify(link.state(w))));
   }
-  function panel(world, p, page, pin = null) {
+  function panel(world, p, page, pin = null, detail) {
     const me = world.players[p.id];
-    renderPanel({ w: world, p: me, panel: { page }, room: { code: '' }, pin }, true);
+    renderPanel({ w: world, p: me, panel: { page, detail }, room: { code: '' }, pin }, true);
     return { html: pane.innerHTML, key: panelStateKey(world, me, page) };
   }
   function hud(world, p, pin = null) {
@@ -57,7 +57,7 @@ test('a completed exchange refreshes open spending controls for the seller', t =
   const read = view(a);
   const inspect = () => {
     const v = read(), me = v.players[a.id];
-    const house = panel(v, a, 'camp').html.match(/<button[^>]+build[^>]+house[^>]*>/)?.[0];
+    const house = panel(v, a, 'camp', null, 'house').html.match(/<button[^>]+build[^>]+house[^>]*>/)?.[0];
     const keys = ['camp', 'craft', 'tech', 'talk'].map(page => panelStateKey(v, me, page));
     return { house, keys };
   };
@@ -88,6 +88,8 @@ test('an active rest request alone is public and both open panels count down unt
     assert.notEqual(state.key, idle[i].key);
     assert.match(state.html, /Agree to rest/);
     assert.match(state.html, /1\/2 · 30s/);
+    assert.ok(state.html.includes(a.title+' · Yes'));
+    assert.match(state.html, /You · Waiting/);
   }
   tick(w);
   assert.equal(panel(read(), b, 'party').key, live[1].key, 'no redraw every movement tick');
@@ -209,4 +211,29 @@ test('Find locates the other household on either side of the packet and follows 
   connect(w, a.id, false);
   const alone = read();
   assert.deepEqual(currentGoal(alone, alone.players[b.id], a.id), usual);
+});
+
+test('rest votes, their receipts and all countdowns expire at dawn on either calendar', t => {
+  const { w, a, b, view, panel, hud } = party(t);
+  for(let i=3;i<=6;i++)addPlayer(w,'p'+i);
+  const read = view(b);
+  for (const length of [6000, 12000]) {
+    // Drive just the last second of the public clock. Dawn clears every vote.
+    w.dayLength = length;
+    w.tick = w.day * length - HZ - 1;
+    w.dayTime = length - HZ - 1;
+    const first = command(w, a.id, {kind:'rest'});
+    assert.ok(first.ok);
+    const start = read();
+    assert.match(hud(start, b).location, /Rest 1\/6 · 2s/);
+    assert.match(first.message, /2s/);
+    tick(w);
+    const last = read();
+    for (const page of ['camp', 'party']) assert.match(panel(last, b, page).html, /Rest · 1\/6 · 1s/);
+    for (let n=0;n<HZ;n++) tick(w);
+    const next = read();
+    assert.equal(next.dayTime, 0);
+    assert.doesNotMatch(hud(next,b).location, /Rest/);
+    assert.doesNotMatch(panel(next, b, 'party').html, /Agree to rest/);
+  }
 });

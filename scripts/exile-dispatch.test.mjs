@@ -122,7 +122,8 @@ test('A physical return trade uses Minta’s stale report, then the live bid in 
   const reading=mapReading(here,p,trade,null,seenPrices);
   assert.deepEqual(reading.quote.bids,board.bids);
   assert.equal(reading.quote.stock,3);
-  for(const html of [marketPage(app),pricePage(app),pricePage({...app,panel:trade}),overland(app,reading)])
+  assert.match(marketPage(app),/Dispatch · Long Quay.*Day 1 bid 16 crowns for 1 medicine/i);
+  for(const html of [marketPage({...app,panel:{section:'dispatch'}}),pricePage(app),pricePage({...app,panel:trade}),overland(app,reading)])
     assert.match(html,/Minta · Arrived Day 1/);
   assert.equal(seenPrices.size,0);
   const {bill,to,revenue}=reading.load;

@@ -3,9 +3,7 @@
 // Capture timings within each client. Six tabs sharing a GPU are a stress
 // case and cannot predict the frame rate on six independent computers.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
-const {chromium}=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
+import { chromium } from './browsers.mjs';
 const {origin,hostname}=new URL(process.argv[2]||'http://127.0.0.1:4564');
 assert(['localhost','127.0.0.1'].includes(hostname));
 const browser=await chromium.launch({channel:'chromium',args:['--enable-gpu','--enable-webgl','--ignore-gpu-blocklist']});

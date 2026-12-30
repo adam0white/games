@@ -188,12 +188,13 @@ function family(scene,site,seed){
 }
 
 export function habitats(scene,seed){
-  const groups=boarSites(seed).map(site=>family(scene,site,seed));
+  let groups;
   return {
     update(w,p,camera,time,dt,quality,opts={}){
+      groups??=boarSites(seed,w).map(site=>family(scene,site,seed));
       const delta=opts.paused?0:clamp(dt,0,.1);
       for(const g of groups)g.update(w,p,delta,quality==='light',opts.reduced,opts.shadows);
     },
-    dispose(){for(const g of groups)g.dispose();}
+    dispose(){for(const g of groups??[])g.dispose();}
   };
 }

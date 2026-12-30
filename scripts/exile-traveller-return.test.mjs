@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addPlayer, command, createWorld, tick } from '../experiments/exile/frontier/simulation.js';
-import { inspect, restoreRunCopy } from '../experiments/exile/hf/engine.js';
+import * as earlier from '../experiments/exile/hf/engine.js';
+import * as today from '../experiments/exile/hf/engine-5.2.js';
 import { at, interval } from '../experiments/exile/hf/ensemble-cast.js';
 import { bind, host } from '../experiments/exile/hf/roles.js';
 import { travellers } from '../experiments/exile/hf/travellers.js';
@@ -15,6 +16,7 @@ function attach(w, saved = {}) {
 const checkpoint = w => host(w).travellers.checkpoint();
 const resume = w => attach(structuredClone(w), structuredClone(checkpoint(w)));
 function actor(w) {
+  const { inspect, restoreRunCopy } = w.hf ? today : earlier;
   const row = checkpoint(w).p1;
   const run = restoreRunCopy(row.copy).value;
   const { current } = inspect(run, { perspective: { kind: 'host' }, people: ['p1'], select: ['current'] }).value;
@@ -30,8 +32,10 @@ const rest = w => assert.ok(command(w, 'p1', { kind: 'rest' }).ok);
 test('The traveller keeps raw practice through an HF death, then earns more after reopening', () => {
   // In HF 5.1.3 this seat reaches a mortality event during the fourth night
   // on Hearth, even with food to spare. The neighbouring seed stays alive.
-  for (const seed of [26785, 26786]) {
-    const w = attach(createWorld({ seed, difficulty: 'hearth', lived: true, full: true }));
+  for (const [seed, hf] of [[26785], [26786], [26786, '5.2.0']]) {
+    const w = createWorld({ seed, difficulty: 'hearth', lived: true, full: true });
+    if (hf) w.hf = hf;
+    attach(w);
     addPlayer(w, 'p1');
     walk(w);
     for (let day = 1; day <= 3; day++) rest(w);

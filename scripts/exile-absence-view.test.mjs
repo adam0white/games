@@ -195,10 +195,10 @@ test('a closed workshop cannot teach a pattern or take back one already learned'
   globalThis.document={getElementById:()=>host};
   t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
   function cloak(){
-    renderPanel({w,p,panel:{page:'craft',category:'master'}});
-    return host.innerHTML.split('One-arm storm cloak')[1].split('</article>')[0];
+    renderPanel({w,p,panel:{page:'craft',category:'master',item:'stormCape'}});
+    return host.innerHTML.split('<div class="recipeGrid">')[1].split('</article>')[0];
   }
-  assert.match(cloak(),/Find teacher.*Walk with the tailor/);
+  assert.match(cloak(),/Walk with the tailor.*Find teacher/);
   w.unavailable=['carrier-tailor'];
   assert.match(cloak(),/Find teacher/);
   delete w.unavailable;

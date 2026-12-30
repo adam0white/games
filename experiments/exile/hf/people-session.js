@@ -1,6 +1,7 @@
 // Private HF actor clock. The host invokes before/after around every
 // Exile tick, including overnight work and the final tick at dawn.
-import { createRun, createPerson, step, inspect, restoreRunCopy } from './engine.js';
+import { createRun, createPerson, step, inspect, restoreRunCopy } from './runtime.js';
+import { learningRules } from '../frontier/rules.js';
 import { roster, climate } from '../frontier/economy.js';
 import { CAST } from '../frontier/story/people.js';
 import { crew, refreshRoad, roadBoundary, saleReceipt } from './people-roads.js';
@@ -22,7 +23,7 @@ export function begin(w, options = {}) {
   const { seed } = w;
   const workshops = options.workshops ? crew(w) : [];
   const actors = [...CAST, ...workshops];
-  const run = must(createRun(specification(seed, workshops, options.live)));
+  const run = must(createRun(w, specification(seed, workshops, options.live)));
   for (const c of actors) must(createPerson(run, author(seed, c, options.tired, options.live)));
   const h = {
     ...(options.live ? { live: true } : {}),
@@ -122,6 +123,12 @@ function serve(session, through, metrics, opening = false) {
       source, at: h.at, id: 'receipt:' + request.id, kind: request.kind + '.resolved',
       payload: resolve(pending.w, draft, request),
     }));
+    // Capture the skill at the approved start, before HF can plan ahead.
+    const forge = draft.posts.tam.active;
+    if (learningRules(w) && forge?.action === 'smelt' && !h.posts.tam.active) {
+      const actor = must(inspect(run, { perspective: { kind: 'host' }, people: ['tam'], select: ['skills'] }));
+      forge.teacherLevel = actor.people[0].parts[0].value.find(q => q.id === 'smelt')?.competence ?? 0;
+    }
     if (!batch.length) {
       // Each person notices their own urge. A visit on an empty bladder
       // otherwise becomes an easy habit while waiting for the next shift.
@@ -194,7 +201,7 @@ export function read(run, team = []) {
 export function resume(w, copy, h) {
   if (h.day !== w.day || h.at < time(w) || h.at > h.until || h.until - time(w) > slot) throw Error('Clock mismatch');
   if (h.crew) crew(w);
-  const session = { run: must(restoreRunCopy(copy)), h, w };
+  const session = { run: must(restoreRunCopy(w, copy)), h, w };
   locate(session);
   return session;
 }

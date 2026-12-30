@@ -1,10 +1,8 @@
 // A new household fits public works in stages. On short phones keep the title,
 // material cost, time and progress visible together. Resume a paused fitting.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const [engine='webkit',base='http://127.0.0.1:4563',width='568',height='320']=process.argv.slice(2);
 const {origin,hostname}=new URL(base);
 assert(['127.0.0.1','localhost'].includes(hostname));
@@ -64,6 +62,7 @@ try{
   }
   await p.goto(origin+'/exile/?debug=1&atlas=1&labRunSource=agent'+(touch?'&touch=1':''));
   await hit('[data-do=title][data-value=options]');
+  await hit('#startPanel .optionNav [data-value=access]');
   await hit('[data-do=setting][data-value="scale|1.18"]');
   await hit('#startPanel [data-do=title][data-value=landing]');
   assert.equal(await p.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--text').trim()),'1.18');
@@ -78,6 +77,7 @@ try{
   const start=await state();
   assert.equal(start.lived,1);
   assert.equal(start.stone,2);
+  await hit('#panel [data-do=siteWork][data-value=house]');
   await reveal(house.locator(':scope>b'));await reveal(house.locator('.workParts'));
   assert.match(await house.innerText(),/Lay footings · 2\.5 s\s+2 stone · Have 2/);
   const first=await readable();
@@ -96,12 +96,17 @@ try{
   assert.equal(done.work,null);
   assert.match(await house.innerText(),/Longhouse · 1\/2 fitted[\s\S]*2 stone fitted[\s\S]*Raise rafters · 3\.5 s\s+6 timber · Have 4/);
   assert(await house.locator('.workParts button').isDisabled());
+  assert.equal(await house.locator('progress').getAttribute('value'),'1');
+  assert.equal(await house.getByRole('status').innerText(),'You fitted 2 stone.');
   const returned=await readable();
-  assert(await panel.locator('.scroll').evaluate(n=>n.scrollTop>0),'keep scrolled project on return');
+  assert(returned.title&&returned.parts,'keep the title and both parts visible on return');
+  if(+width===568&&+height===320)
+    assert(await panel.locator('.scroll').evaluate(n=>n.scrollTop>0),'keep the scrolled project on return');
   await visiblePress(close);
   await panel.waitFor({state:'hidden'});
 
   await directTown();
+  await hit('#panel [data-do=siteWork][data-value=field]');
   const fences=panel.locator('[data-project=field] .workParts button[data-value*=wood]');
   await reveal(fences);await visiblePress(fences);
   await panel.waitFor({state:'hidden'});

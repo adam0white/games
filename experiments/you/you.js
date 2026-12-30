@@ -36,7 +36,8 @@ const W = words({
     waiting: 'Your account has newer saves for {names}.', restorable: 'You can restore your account saves for {names}.', closeTabs: 'Close any other tabs of these games first, or they may save over what you bring in.', bring: 'Use account saves here',
     brought: 'Your account\'s saves are on this browser now.', available: 'Account saves are ready to bring in.',
     full: 'Not kept in your account (no room left in it): {names}.',
-    unityNote: 'New Alder Valley households stay in this browser. Export them in Exile under Households. Your field album, private party access and original Unity campaign saves also stay here. Accounts can still back up earlier Alder Valley saves.',
+    exileEarlier: 'Exile · Early saves and settings',
+    unityNote: 'Exile saves Alder Valley households automatically in this browser. Choose Households → Account copy to back up one household or update its copy. Saves marked “Early edition” can sync automatically. Your field album, private party access and original Unity campaign saves stay in this browser.', householdCopy: 'Manage an Exile household copy',
     choices: 'Different on this device and in your account: {names}. Pick which to keep below.',
     openFirst: 'Open these games here once, then bring them in: {names}.', differs: 'Not brought in (this browser\'s saved data has another shape): {names}.',
     again: 'Confirmed. Press again to finish.', signedOutKey: 'Passkey removed. It was the one this browser signed in with, so this browser is signed out. Its saves are still here.',
@@ -88,7 +89,8 @@ const W = words({
     waiting: 'Hesabında daha yeni kayıtlar var: {names}.', restorable: 'Hesabındaki kayıtları geri yükleyebilirsin: {names}.', closeTabs: 'Önce bu oyunların açık başka sekmelerini kapat; yoksa getirdiklerinin üzerine kaydedebilirler.', bring: 'Hesap kayıtlarını burada kullan',
     brought: 'Hesabındaki kayıtlar artık bu tarayıcıda.', available: 'Hesabındaki kayıtları getirebilirsin.',
     full: 'Hesabında tutulmuyor (hesapta yer kalmadı): {names}.',
-    unityNote: 'Yeni Alder Valley haneleri bu tarayıcıda kalır. Exile’da Households menüsünden dışa aktarabilirsin. Fotoğraf albümün, özel gruplara erişimin ve ilk Unity sürümünün kayıtları da burada kalır. Hesabın eski Alder Valley kayıtlarını yedekleyebilir.',
+    exileEarlier: 'Exile · Eski kayıtlar ve ayarlar',
+    unityNote: 'Exile, Alder Valley hanelerini bu tarayıcıya otomatik kaydeder. Bir haneyi hesabına yedeklemek veya yedeği güncellemek için Households → Account copy seçeneğini kullan. “Early edition” etiketli kayıtlar otomatik eşitlenebilir. Fotoğraf albümün, özel gruplara erişimin ve ilk Unity sürümünün kayıtları bu tarayıcıda kalır.', householdCopy: 'Exile hane kopyasını yönet',
     choices: 'Bu cihazda ve hesabında farklı: {names}. Aşağıda hangisinin kalacağını seç.',
     openFirst: 'Bu oyunları burada bir kez aç, sonra getir: {names}.', differs: 'Getirilmedi (bu tarayıcıdaki kayıtlı verinin yapısı farklı): {names}.',
     again: 'Onaylandı. Bitirmek için yeniden bas.', signedOutKey: 'Geçiş anahtarı kaldırıldı. Bu tarayıcı onunla giriş yapmıştı, bu yüzden çıkış yapıldı. Kayıtları hâlâ burada.',
@@ -132,7 +134,8 @@ const HOME = location.hostname === HOST || location.hostname === 'localhost' || 
 // Game names: the small games' and the main games' lists (with their Turkish titles), then kit/games.json when it loads.
 // A group with no name here (the site's settings, saves of retired pages, a database) is "Other saved data" (rows.js).
 let gamesJson = [];
-const names = () => gameNames({ games: gamesJson, small: SMALL, main: MAIN }, lang());
+const names = () => ({ ...gameNames({ games: gamesJson, small: SMALL, main: MAIN }, lang()),
+  exile: t('exileEarlier'), 'exile-households': t('localAlder') });
 const local = saveControls({ t, lang, names, signedIn, onChange: refreshAfterLocalChange });
 const displaySlug = slug => slug === WATCH_SCENE_GROUP ? 'watch' : slug;
 const nameOf = slug => names()[displaySlug(slug)] ?? t('other');

@@ -1,7 +1,7 @@
 // A household has exactly one owner. Only the owner advances the world,
 // authorizes trades or writes both sides of a resident checkpoint. The
 // renderer supplies discrete controls and receives a public view of seat 1.
-import { forSeat } from './host.js';
+import { forSeat, fresh } from './host.js';
 import { pendingWork } from '../frontier/mechanics.js';
 import { barleyPractice, errand } from './barley.js';
 import { cabinet } from './cabinet.js';
@@ -12,7 +12,7 @@ import { readJourney, checkLength, exported } from '../frontier/record.js';
 
 let session,files,unsavedSlot,lesson,queue=Promise.resolve(),failed=false,live=false;
 const picture=()=>forSeat(session.w,'p1');
-const progress=label=>async(tick,end)=>{
+const progress=title=>async(tick,end,label=title)=>{
   postMessage({type:'progress',label,percent:Math.min(99,Math.floor(100*tick/Math.max(end,1)))});
   // Give pending Worker messages an event-loop turn without charging a
   // nested timer delay for every 125 simulated ticks. Commands stay queued.
@@ -31,6 +31,8 @@ async function transfer({w,record}){
   return exported(w,await allMoves(record));
 }
 async function save(source){
+  // An explicitly temporary game never acquires a slot, even after recovery.
+  if(unsavedSlot===null)return {problem:NO_STORAGE};
   try{
     // Only a new, empty slot can start without storage. Still require it
     // to be empty when storage returns, even after another tab has played.
@@ -40,7 +42,7 @@ async function save(source){
   catch(error){return {problem:readError(error)};}
 }
 async function handle({type,data}){
-  if(type==='ready')return {ready:true,householdReplay:3};
+  if(type==='ready')return {ready:true,householdReplay:4};
   if(type==='barley'||type==='errand'){
     // Reject a misrouted lesson without closing a live household. A
     // prepared import stays provisional until its commit succeeds.
@@ -59,7 +61,10 @@ async function handle({type,data}){
     const {slot,revision,load,file,inherit}=data;
     if(inherit&&(load||file||slot===inherit.slot||typeof inherit.revision!=='string'))
       throw Error('Choose a different household for New Game+.');
-    try{files=await cabinet(slot,revision,load);}
+    if(slot===null){
+      if(load||inherit||file||revision!==undefined)throw Error('Choose a household.');
+      unsavedSlot=null;
+    }else try{files=await cabinet(slot,revision,load);}
     catch(error){
       if(load||inherit||revision!==undefined||error.message!==NO_STORAGE)throw error;
       unsavedSlot=slot;
@@ -69,7 +74,7 @@ async function handle({type,data}){
       const options={recover:true};
       const journey=readJourney(file,options);
       if(!journey)throw Error('Choose a solo household file.');
-      session=await replay(journey,progress('Restoring household'),options);
+      session=await replay(journey,progress('Checking household'),options);
       // The client can cancel while we replay. Only a subsequent request
       // from the still-live importer may replace a slot.
       return {prepared:true,repair:session.repair};
@@ -78,8 +83,8 @@ async function handle({type,data}){
       // writing a destination. A backup can have a different ending.
       const parent=await cabinet(inherit.slot,inherit.revision,true);
       if(parent.backup)throw Error('Open the original household to recover it first.');
-      session=newGamePlus(parent.session,{...data,lived:true},inherit.custom);
-    }else session=settle({...data,lived:true});
+      session=newGamePlus(parent.session,{...data,...fresh},inherit.custom);
+    }else session=settle({...data,...fresh});
     const stored=!files?{problem:NO_STORAGE}:load&&!files.backup?{}:await save(inherit);
     if(stored.problem&&(load||inherit||revision||!['Storage full.',NO_STORAGE].some(text=>stored.problem.startsWith(text))))
       throw Error(stored.problem);
@@ -98,12 +103,13 @@ async function handle({type,data}){
     live=true;
     return {world:picture(),...stored};
   }
-  // A reload must not repeat an arrival, interrupted journey or fitting.
-  const pending=()=>pendingWork(session.w.players.p1);
+  // A reload must not repeat an arrival, interrupted journey, fitting or lesson.
+  const pending=()=>pendingWork(session.w.players.p1,session.w);
   if(type==='advance'){
-    const started=pending();
+    const started=pending(),trial=session.w.trial;
     move(session,data.n,data.controls);
-    return {world:picture(),...(started&&started!==pending()?await save():{})};
+    const settled=(trial&&!session.w.trial)||(started&&started!==pending());
+    return {world:picture(),...(settled?await save():{})};
   }
   if(type==='act'){
     const start=session.w.tick,started=pending();

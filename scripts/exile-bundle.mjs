@@ -24,7 +24,7 @@ export async function exileBundle(root='.',kind='view'){
   // A cached resident helper from a prior release can lack named exports
   // and stop the page before it can request a reload. The display and
   // household must address identical bytes with the same cache key.
-  const runtime=new Map(['engine.js','residents.js'].map(id=>{
+  const runtime=new Map(['engine.js','engine-5.2.js','residents.js'].map(id=>{
     const path=resolve(game,'hf',id);
     const hash=createHash('sha256').update(readFileSync(path)).digest('hex').slice(0,16);
     return [path,'?v='+hash];
@@ -32,6 +32,9 @@ export async function exileBundle(root='.',kind='view'){
   const shared=new Set();
   const result=await build({
     root:resolve(root),configFile:false,logLevel:'error',publicDir:false,
+    // The display probes only the cache keys the household actually imports.
+    define:worker?{}:{__EXILE_ENGINE_URLS__:JSON.stringify(['engine-5.2.js','engine.js'].map(id=>
+      './hf/'+id+runtime.get(resolve(game,'hf',id))))},
     plugins:[{
       name:'exile-shared-files',enforce:'pre',
       resolveId(id,importer){
@@ -39,7 +42,7 @@ export async function exileBundle(root='.',kind='view'){
         const file=resolve(dirname(importer),id);
         if(file.startsWith(app)){
           if(worker?!runtime.has(file):file.startsWith(home+sep))return;
-          if(!worker&&file===resolve(game,'hf/engine.js'))throw Error('Full engine on the display thread');
+          if(!worker&&runtime.has(file)&&file!==resolve(game,'hf/residents.js'))throw Error('Full engine on the display thread');
         }else if(!libraries.some(base=>file.startsWith(base)))throw Error('Unexpected Exile dependency '+id);
         const path=relative(home,file).split(sep).join('/');
         const fromEntry=(path.startsWith('.')?path:'./'+path)+(runtime.get(file)??'');
@@ -54,11 +57,15 @@ export async function exileBundle(root='.',kind='view'){
   const [js]=files;
   if(files.length!==1||js.type!=='chunk'||!js.isEntry)throw Error('Expected one Exile entry');
   for(const id of js.imports)if(!shared.has(id))throw Error('Unexpected browser import '+id);
-  const required=worker?['./engine.js','./residents.js','../../kit/seed.js']:
+  const required=worker?['./engine-5.2.js','./residents.js','../../kit/seed.js']:
     ['../hf/residents.js','../../kitchen/vendor/r187/three.module.js','../../kit/lab.js'];
   for(const id of required){
     const expected=id+(runtime.get(resolve(home,id))??'');
     if(!js.imports.includes(expected))throw Error('Missing shared dependency '+id);
   }
-  return {code:js.code,modules:js.moduleIds,imports:js.imports};
+  if(worker){
+    const earlier='./engine.js'+runtime.get(resolve(home,'engine.js'));
+    if(!js.dynamicImports.includes(earlier)||js.imports.includes(earlier))throw Error('Load HF 5.1.3 only for earlier households');
+  }
+  return {code:js.code,modules:js.moduleIds,imports:js.imports,dynamicImports:js.dynamicImports};
 }

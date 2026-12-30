@@ -4,7 +4,7 @@
 // built entry with shared module hints in the initial HTML.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
+import pw from './browsers.mjs';
 import { resolve, extname, sep } from 'node:path';
 import { readFileSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -12,7 +12,6 @@ import { once } from 'node:events';
 import { gzipSync } from 'node:zlib';
 import { exileBundle } from '../../scripts/exile-bundle.mjs';
 
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const root=resolve(import.meta.dirname,'../..'),base=resolve(root,'experiments');
 const engine=process.argv[2]||'chromium';
 assert(['chromium','webkit','firefox'].includes(engine));
@@ -44,9 +43,12 @@ const server=createServer((req,res)=>{
   if(!body){res.writeHead(404);res.end();return;}
   if(path.endsWith('.js')){
     trial.js++;
-    if(path==='/exile/hf/engine.js')trial.engines++;
+    if(path==='/exile/hf/engine.js')trial.earlier=true;
+    if(path==='/exile/hf/engine-5.2.js')trial.engines++;
     trial.gzip+=body.byteLength;
-    if(path.startsWith('/exile/frontier/'))trial.application++;
+    // The retry script must load independently of the entry it watches.
+    if(path==='/exile/frontier/loading.js')trial.retry++;
+    else if(path.startsWith('/exile/frontier/'))trial.application++;
   }
   setTimeout(()=>{
     res.writeHead(200,{'Content-Type':types[extname(path)],'Content-Encoding':'gzip',
@@ -62,7 +64,7 @@ try{
   const address='http://127.0.0.1:'+server.address().port+'/exile/?debug=1&renderer=three&labRunSource=agent';
   let reference;
   async function run(kind,delay,warmup=false){
-    trial={kind,delay,js:0,application:0,gzip:0,engines:0};
+    trial={kind,delay,js:0,retry:0,application:0,gzip:0,engines:0};
     const page=await browser.newPage({viewport:{width:1064,height:650},deviceScaleFactor:1});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -83,6 +85,7 @@ try{
       });
       assert(shot.triangles>500);
       const {js,application,gzip}=trial;
+      assert.equal(trial.retry,1,'one independent retry script');
       assert(kind==='source'?application>50:application===1);
       assert.equal(trial.engines,0,'the title must not load a private actor clock');
       const mark=digest(shot.world);
@@ -93,6 +96,7 @@ try{
       await page.locator('#hud button[data-do="use"]').filter({hasText:'Mara'}).waitFor();
       const firstPlay=Math.round(performance.now()-start),soloRequests=trial.js-js;
       assert.equal(trial.engines,1);
+      assert(!trial.earlier,'a fresh household loaded the earlier engine');
       assert(kind==='source'?soloRequests>45:soloRequests<=10,'household dependencies');
       await button('use');
       await page.getByRole('dialog',{name:'Seven sacks'}).waitFor();

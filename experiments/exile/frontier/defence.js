@@ -2,6 +2,7 @@
 // rule, so a bearer behind a tent must find another throwing position.
 import { GRAIN_CART, floorAt, bearing, blocked, distance, deltaAngle, inFootprint, clamp } from './valley.js';
 import { HZ, event, suffer } from './mechanics.js';
+import { sowThreat, boarGuard, BOAR_GUARD_COST } from './boar-charge.js';
 import { guardCost as trainingCost } from './training.js';
 import { carriesShield, hand, skill } from './progress.js';
 
@@ -55,13 +56,25 @@ export function ignite(w,at){
   if(w.fires.length<5)w.fires.push({id:++w.serial,x:at.x,z:at.z,until:w.tick+9*HZ});
   event(w,'torch',at,'The cart is burning. Bring one timber.');
 }
+const withinShield=(w,p,s)=>distance(p,s)<=catchRadius&&s.y<=floorAt(w,p.x,p.z)+2.54;
+// Assume the traveller holds still. A torch can cross their shield or
+// land on the cart several ticks before it reaches the centre of the cart.
+function torchContact(w,p,shot){
+  const s={...shot};
+  for(let at=w.tick+1;at<=s.until;at++){
+    advance(s);
+    if(withinShield(w,p,s))return {at,close:true};
+    if(obstacle(w,s))return {at,close:false};
+  }
+  return {at:s.until,close:false};
+}
 export function flyBrand(w,s,party){
   const t=w.trial;
   if(t?.id!=='raid')return false;
   advance(s);
   // A shield is about twice as wide a target as the body. A companion can
   // cover a bystander without granting either player immunity to the next hit.
-  const nearby=party.filter(p=>distance(p,s)<=catchRadius&&s.y<=floorAt(w,p.x,p.z)+2.54);
+  const nearby=party.filter(p=>withinShield(w,p,s));
   const guard=nearby.find(p=>guarding(p,s.yaw+Math.PI)&&carriesShield(hand(p).kind));
   if(guard){
     if(t.members.includes(guard.id))t.points[guard.id]+=3;
@@ -94,7 +107,7 @@ function arrowArrival(s,p){
   const first=Math.max(1,Math.ceil((ahead-half)*ARROW_STEPS));
   return first/ARROW_STEPS<=ahead+half?Math.ceil(first/ARROW_STEPS):null;
 }
-export function warning(w,p){
+export function warning(w,p,{predictTorch=true}={}){
   if(p.health<=0)return null;
   let best=null,impact=0;
   function note(yaw,at,title,facing=true,windup,damage=windup?.attack?.damage||0){
@@ -104,14 +117,18 @@ export function warning(w,p){
     // Check the current reserve. A drawn bow gives the release tick, not
     // contact. Wait for the arrow in flight. A shield catches a torch even
     // when the catch exhausts its bearer.
-    const raised=facing&&guarding(p,yaw);
-    const lowStamina=raised&&damage>0&&windup?.kind!=='archer'&&
-      !parryAt(p,at)&&p.stamina<guardCost(p,damage);
+    const sow=windup?.kind==='boar';
+    const raised=sow?boarGuard(p,windup.attack.yaw):facing&&guarding(p,yaw);
+    const lowStamina=raised&&(sow?p.stamina<BOAR_GUARD_COST:
+      damage>0&&windup?.kind!=='archer'&&!parryAt(p,at)&&p.stamina<guardCost(p,damage));
     best={title,at,yaw,facing,covered:raised&&!lowStamina,lowStamina,actor:windup?.id,kind:windup?.kind};
   }
   for(const s of w.shots)if(s.brand&&distance(s,p)<16){
+    // The published benchmark uses the original centre deadline.
+    const {at,close}=predictTorch?torchContact(w,p,s):{at:s.until,close:true};
+    if(!close){note(bearing(p,GRAIN_CART),at,'Torch at the cart',false);continue;}
     const shield=carriesShield(hand(p).kind);
-    note(s.yaw+Math.PI,s.until,shield?'Catch the torch':'Switch to a shield',shield);
+    note(s.yaw+Math.PI,at,shield?'Catch the torch':'Switch to a shield',shield);
   }
   for(const s of w.shots)if(s.hostile&&!s.brand){
     const ticks=arrowArrival(s,p);
@@ -122,6 +139,13 @@ export function warning(w,p){
     if(!a||e.health<=0||distance(e,p)>26)continue;
     if(e.brand)note(bearing(p,e),a.at,'Torch at the cart',false,e);
     else if(a.target===p.id)note(bearing(p,e),a.at,e.returning?'Backswing':e.paired?'Two swings':e.kind==='archer'?'Drawing bow':'Strike',true,e);
+  }
+  // Count down to launch like a drawn bow. Recheck the exposed lane
+  // every tick instead of timing a notice from the first report.
+  if(!w.trial)for(const q of w.herds||[]){
+    if(!sowThreat(w,q,p))continue;
+    const held=boarGuard(p,q.attack.yaw)&&p.stamina>=BOAR_GUARD_COST;
+    note(bearing(p,q),q.attack.at,held?'Boar charge':'Boar · Step aside',true,q);
   }
   return best;
 }

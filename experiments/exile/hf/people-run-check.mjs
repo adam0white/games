@@ -4,12 +4,12 @@ import { exportRun, replay, exportRunCopy, trimRun } from '@adam0white/human-fra
 import { createWorld, tick, command, restore } from '../frontier/simulation.js';
 import { begin, resume, before, after } from './people-session.js';
 import { bind } from './roles.js';
-import { unavailable } from './people-roads.js';
+import { asleep } from './people-roads.js';
 
 function drive(s, hooks) {
   hooks.before = () => before(s, s.metrics);
   hooks.after = () => after(s, s.metrics);
-  hooks.sleeping = trade => unavailable(s.h, trade);
+  hooks.sleeping = trade => asleep(s.h, trade);
   return s;
 }
 

@@ -8,8 +8,10 @@ import { packPage } from './inventory.js';
 import { stallChoices, rideMenu } from './ride-copy.js';
 import { atlas } from './chart.js';
 import { mapReading } from './overland.js';
-import { quote } from './economy.js';
-import { GOODS } from './progress.js';
+import { localPrice, priceBook } from './price-book.js';
+import { loadResult } from './economy.js';
+import { clockAt } from './mechanics.js';
+import { GOODS, goods } from './progress.js';
 import { PLACES, siteAt } from './valley.js';
 import { shifts, reserve } from './shifts.js';
 import { rideSkills, chooseSkill, practiceTraveller } from './ride-skills.js';
@@ -50,7 +52,7 @@ function quest({stage,m,practice}){
     practice.opened.has('map')?nav('map','Show on map'):'';
   return title('Mara’s errand',home?'Complete':'Following')+
     '<article class="mapDeal"><h3>'+icon(home?'check':'flag')+next+'</h3>'+
-    text(home?'The mare has her feed.':'Buy four sacks of barley from Oda for Mara’s mare. Keep the change.')+
+    text(home?'The mare has her feed.':'Mara promised to buy four sacks of barley from Oda for her mare. Keep the change.')+
     (action?'<div class="line">'+action+'</div>':'')+'</article>';
 }
 
@@ -63,16 +65,38 @@ function news({w,m}){
     text(line)+text(stock)+(report?.receipt?text(rule):'');
 }
 
-function market({w,p,stage,m,panel}){
+// Take a copy at each stop. The practice clock can advance at the stall
+// while the kitchen back at camp keeps working out of sight.
+export function noteStop(prices,w){
+  const p=w.players.p1;
+  for(const key of goods){
+    const q=localPrice(w,p,key);
+    if(!q)continue;
+    if(!prices.has(key))prices.set(key,new Map());
+    prices.get(key).set(q.site,{...q,time:clockAt(w,w.tick)});
+  }
+}
+
+function example(list,good){
+  const homeward=good==='grain';
+  const [from,to]=homeward?[list[1],list[0]]:list;
+  const next=good==='salve'?'grain':'salve';
+  const compare=button('compare','Compare '+GOODS[next].name.toLowerCase(),{value:next});
+  if(!from?.buy||!to?.sell)return compare;
+  const gain=to.sell-from.buy;
+  const trip=homeward?'Buy 1 at Lambing Hill → Sell at camp':'Buy 1 at camp → Sell at Lambing Hill';
+  return '<div class="rideMargin"><span>'+trip+'</span>'+
+    '<b>'+loadResult(gain,true)+'</b>'+
+    '<small>Estimate before fares</small></div>'+compare;
+}
+
+function market({w,p,stage,m,panel,practice}){
   const all=panel.page==='prices',good=all?panel.good||'grain':'grain',here=siteAt(p);
-  // The two worked examples never enter a campaign's notebook.
-  const list=stops.filter(site=>all||site===here).map(site=>{
-    const q=quote(w,p,site,good);
-    return {...q,site,here:site===here,open:q.stock>0,bidding:q.coin>=q.sell};
-  });
+  const rates=priceBook(w,p,good,practice.prices);
+  const list=stops.map(id=>rates.find(q=>q.site===id)).filter(q=>q&&!q.unknown&&(all||q.here));
   const section=all?title(GOODS[good].name,'Practice prices'):title(PLACES[here]?.name||'On the road',here?'Local stall':'');
   const stalls=list.map(q=>'<article class="mapDeal"><h3>'+esc(all?PLACES[q.site].name:GOODS[good].name)+
-    (all&&q.here?'<strong>Here</strong>':'')+'</h3><dl class="mapQuotes">'+
+    (all?'<strong>'+(q.here?'Here':'Seen '+esc(q.time))+'</strong>':'')+'</h3><dl class="mapQuotes">'+
     quoteRow('Stock',q.stock)+quoteRow('Buy 1',q.open?coins(q.buy):'Sold out')+quoteRow('Sell 1',q.bidding?coins(q.sell):'No funds')+
     '</dl></article>').join('');
   const note=here==='hill'&&!all?(stage==='choice'?'Kitchen 6 · Lev 2 · Dena 2':
@@ -82,24 +106,23 @@ function market({w,p,stage,m,panel}){
   const tools=deals?'<div class="errandAnswers">'+deals+'</div>':
     !all&&stage==='market'?buttonFor('arrive','Talk to Oda','talk','mainBtn'):'';
   const board=section+'<div class="rideQuotes">'+(stalls||text('Trade at a village stall.'))+'</div>';
-  if(all)return board+'<div class="line">'+route+'</div>';
+  if(all)return board+'<div class="line">'+example(list,good)+route+'</div>';
   return '<div class="rideStall"><div>'+board+(note?text(note):'')+
     '</div><div>'+tools+route+'</div></div>';
 }
 
 function mapPage(app,goal,canFollow){
-  const {w,p,panel}=app;
-  const reading=mapReading(w,p,panel,{site:goal});
+  const {w,p,panel,practice}=app;
+  const reading=mapReading(w,p,panel,{site:goal},practice.prices);
   reading.sites=stops.map(id=>PLACES[id]);
   const [camp,hill]=reading.sites;
   reading.inset={x:(camp.x+hill.x)/2,z:(camp.z+hill.z)/2,span:168};
   const {trade,selected,values,route,here}=reading;
-  if(trade)for(const id of stops)values[id]=String(w.market[id][reading.good]);
   const choosing=panel.chooseStop&&selected!==goal;
   const markers=stops.map(id=>button('ride','<span>'+esc(PLACES[id].name)+'</span>'+
     (trade?'<b>'+values[id]+'</b>':id===here?'<small>Here</small>':panel.chooseStop&&id===goal?'<small>Mara</small>':''),
     {value:id,active:id===selected,icon:id===goal?'flag':'marker'})).join('');
-  const key=trade?'Practice · '+esc(GOODS[reading.good].name)+' in stock':'<i class="arrowSelf"></i> You';
+  const key=trade?esc(GOODS[reading.good].name)+' · Last seen stock':'<i class="arrowSelf"></i> You';
   const length=choosing?'Choose Mara’s stop':route?Math.ceil(route.meters)+' m by road':'You are here';
   const handle=choosing?'':canFollow&&selected===goal?buttonFor('follow','Set route','compass','mainBtn'):
     selected!==goal?buttonFor(goal,'Show route','compass'):back('Resume');
@@ -190,6 +213,7 @@ export function rideBook(node,{close,follow,mark}){
     draw(b.dataset);
   });
   return {key,shortcut,allowed,traveller,reset,hide,opened:practice.opened,
+    visit(w){noteStop(practice.prices??=new Map(),w);},
     get visible(){return !!app;},get page(){return app?.panel.page;},
     prepareRider(p){if(allowed('skills'))p.skills=practiceTraveller(p,practice).skills;}};
 }

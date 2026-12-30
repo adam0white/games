@@ -1,8 +1,7 @@
 // A new player can buy a missing herb at camp and ride to Oda. Exercise
 // both the hill commission and paid work without changing game state in JS.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 
 const [engine='chromium',address='http://127.0.0.1:4563',renderer='map',device='keyboard',path='talk']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
@@ -12,7 +11,6 @@ assert(['unity','three','map'].includes(renderer));
 assert(['touch','keyboard'].includes(device));
 const touch=device==='touch',seed=3170027960;
 assert(['talk','stall'].includes(path));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium',args:['--enable-gpu','--enable-webgl']}:{});
 try{
   const page=await browser.newPage({viewport:touch?{width:360,height:660}:{width:1440,height:808},
@@ -89,7 +87,7 @@ try{
   const make=panel.locator('button[data-do=makeHere]');
   if(path==='talk'){
     await press(page.locator('#quick [data-value=map]'));
-    await press(panel.locator('[data-fold=nearby] summary'));
+    await press(panel.locator('.nearbyOpen'));
     await press(button('faceNearby','person-oda'));
     await forward(()=>page.waitForFunction(()=>__exile.choices.some(c=>c.npc==='oda')));
     await page.waitForFunction(()=>__exile.p.speed===0);
@@ -118,22 +116,30 @@ try{
   await tap();
   await page.waitForFunction(()=>__exile.p.bag.salve===2);
   await tap();
-  await page.waitForTimeout(420);
+  const until=await page.evaluate(()=>__exile.p.until);
+  await page.locator('#panel').waitFor({state:'hidden'});
+  await page.locator('.working').filter({hasText:'Working'}).waitFor();
+  await deliver.waitFor();
+  assert(await page.evaluate(n=>__exile.w.tick>=n,until));
   const after=await state();
   assert.deepEqual(after,{...before,craft:before.craft+1,bag:{...before.bag,herb:0,salve:2}});
   assert.equal(await make.count(),0);
-  assert.equal(await panel.locator('[data-fold=prices][open]').count(),0,'second tap must not open price details');
+  if(path==='stall')await panel.locator('.stall').waitFor(); // A second tap cannot enter the stall report.
   assert(await deliver.isEnabled());
   await shot('after');
+  // A traveller can learn Trade from buying the herb on the way here.
+  // The funded offer just before handover is the amount the stall owes.
+  const due=path==='talk'?before.pact.held:Number((await panel.locator('.request strong').innerText()).match(/Earn\s+(\d+)/)?.[1]);
+  if(path==='stall')assert.ok(due>=46&&due<=53,'two medicine at the base rate with the traveller discount');
   await press(deliver);
   await page.waitForFunction(()=>__exile.p.bag.salve===0);
   const paid=await state();
-  assert.equal(paid.bag.coin,before.bag.coin+(path==='talk'?before.pact.held:53));
+  assert.equal(paid.bag.coin,before.bag.coin+due);
   assert.equal(paid.pact,null);
   if(path==='stall'){
     await panel.locator('.orderDone').waitFor();
     assert.equal(await panel.locator('.request').count(),0);
-    await page.locator('#alert').filter({hasText:/Order fulfilled · \+53 crowns/}).waitFor();
+    await page.locator('#alert').filter({hasText:'Order fulfilled · +'+due+' crowns'}).waitFor();
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const overlap=await page.evaluate(()=>{
       const r=document.querySelector('#alert').getBoundingClientRect();

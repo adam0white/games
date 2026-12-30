@@ -1,15 +1,13 @@
 // Exercise the actual household authority. Press T before the animation
 // finishes, as in the keyboard playthrough. No save fixture or clock shim.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 
 const [engine='chromium',url='http://127.0.0.1:4563',device='keyboard']=process.argv.slice(2);
 const {hostname,origin}=new URL(url);
 assert(['127.0.0.1','localhost'].includes(hostname));
 assert(['chromium','firefox','webkit'].includes(engine));
 const touch=device==='touch';
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium'}:{});
 try{
   const page=await browser.newPage({viewport:touch?{width:360,height:660}:{width:1240,height:768},
@@ -68,6 +66,7 @@ try{
   await page.locator('#hud:visible').waitFor();
   await town();
   const start=await state();
+  await tap(panel.locator('[data-do=siteWork][data-value=field]'));
   const fence=await work('field',part('wood'));
   assert.equal(fence.wood,start.wood);
   await part('grain').waitFor();

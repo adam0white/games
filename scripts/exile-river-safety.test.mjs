@@ -15,12 +15,12 @@ function valley(difficulty,lived=true){
   const w=openValley({seed:1,difficulty,lived}),p=addPlayer(w,'p1');
   return {w,p};
 }
-function panel(w,view){
+function panel(w,view,section){
   const host={dataset:{},querySelector:()=>null,querySelectorAll:()=>[]};
   const old=globalThis.document;
   globalThis.document={getElementById:()=>host};
   try{
-    renderPanel({w,p:w.players.p1,panel:{page:'skills',detail:'veteran'},settings:{get:()=>view}});
+    renderPanel({w,p:w.players.p1,panel:{page:'skills',detail:'veteran',section},settings:{get:()=>view}});
     return host.innerHTML;
   }finally{if(old)globalThis.document=old;else delete globalThis.document;}
 }
@@ -53,7 +53,10 @@ test('Swim or take the fishing boat. Only moving in deep river water counts, eve
     assert.equal(q.training.skills.defence.minutes,24);
     assert.equal(q.health,100);
     const list=panel(copy,'list');
-    assert.match(list,/less wet in rain/);
+    assert.match(list,/data-do="readSection" data-value="practice"/);
+    const book=panel(copy,'list','practice');
+    assert.match(book,/River safety.*24 min.*less wet in rain/);
+    assert.doesNotMatch(book,/less stamina to block|Shield wall|Guard/);
     assert.doesNotMatch(list,/less stamina to block|Shield wall|Guard/);
     assert.deepEqual(reopen(snapshot(copy)).players.p1.training,q.training);
   }

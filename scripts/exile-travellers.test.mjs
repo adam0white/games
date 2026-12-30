@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addPlayer, command, connect, tick } from '../experiments/exile/frontier/simulation.js';
 import { geography } from '../experiments/exile/frontier/valley.js';
-import { travelPace } from '../experiments/exile/frontier/mechanics.js';
+import { PARTY_DAY, travelPace } from '../experiments/exile/frontier/mechanics.js';
 import { inspect, restoreRunCopy } from '../experiments/exile/hf/engine.js';
-import { forSeat, openValley, reopen, snapshot } from '../experiments/exile/hf/host.js';
+import { response } from '../experiments/exile/frontier/economy.js';
+import { prime } from '../experiments/exile/hf/kernel.js';
+import { forSeat, fresh, openValley, reopen, snapshot } from '../experiments/exile/hf/host.js';
 import { settle, move, choose, replay } from '../experiments/exile/hf/playback.js';
 import { interval, at } from '../experiments/exile/hf/ensemble-cast.js';
 import { newTraveller } from '../experiments/exile/hf/traveller-cast.js';
-import { act, finish, founder } from './exile-coat-fixture.mjs';
+import { act, finish, founder, stand, view } from './exile-coat-fixture.mjs';
 
 const advance=(w,n=interval,input={})=>{for(let i=0;i<n;i++)tick(w,input);};
 function start(lived=true,n=1){
@@ -151,6 +153,47 @@ test('A copy cannot mix private seats, drop a clock or override a skill. Existin
   assert.deepEqual(snapshot(reopen(prior)),prior);
   move(legacy,127,{x:1});
   assert.deepEqual((await replay(legacy,async()=>{})).w,legacy.w);
+});
+
+test('Signing changes a traveller, while the shared carter remembers the household',()=>{
+  // Control position and opening stock. Complete the actual charters and
+  // ask for the favour only after a full save and reopen.
+  const w=openValley({...fresh,seed:271828,difficulty:'road',dayLength:PARTY_DAY});
+  const p=addPlayer(w,'p1'),peer=addPlayer(w,'p2');
+  prime(w);
+  const offers=()=>[p,peer].map(q=>response(w,q,'mara').units);
+  assert.deepEqual(offers(),[0,0]);
+  stand(w,p,'mara');
+  act(w,p,{kind:'help',npc:'mara',method:'help'});
+  assert.deepEqual(offers(),[2,0]);
+  advance(w,250,{p1:{x:.1,z:0}});
+  founder(w,p);
+  advance(w,251);
+  finish(w,p,'home','apprentice plan');
+  const before=snapshot(w),xp=p.xp;
+  assert.equal(response(w,p,'mara').units,2);
+  assert.equal(response(w,peer,'mara').units,0);
+  assert.equal(p.training.skills.trail.minutes,30);
+  const notice=view(w,p,'home','home').text;
+  assert.match(notice,/22 years.*day 1/);
+  assert.match(notice,/standing with traders/);
+  assert.match(notice,/Practice and friendships reset/);
+  finish(w,p,'home','sign');
+  const after=snapshot(w);
+  assert.equal(w.tick,501);
+  assert.equal(p.xp,xp);
+  assert.deepEqual(p.training.skills,{});
+  assert.deepEqual(after.post.copy,before.post.copy);
+  assert.deepEqual(after.travellers.p2.copy,before.travellers.p2.copy);
+  assert.notDeepEqual(after.travellers.p1.copy,before.travellers.p1.copy);
+  const back=reopen(after),{p1,p2}=back.players;
+  assert.equal(response(back,p1,'mara').name,'Clove');
+  assert.equal(response(back,p2,'mara').name,'Mara');
+  assert.equal(response(back,p2,'mara').units,0);
+  stand(back,p1,'mara');
+  const stock=p1.bag.wood;
+  act(back,p1,{kind:'help',npc:'mara',method:'ask'});
+  assert.equal(p1.bag.wood,stock+2);
 });
 
 test('A successor keeps paid talents and starts a distinct, repeatable life on the same seat',()=>{

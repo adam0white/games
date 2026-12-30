@@ -2,21 +2,25 @@
 // and authority can reconstruct the path from the seed and the sow's id.
 // Plan against *all* mature trees, unquarried rocks and finished buildings.
 // A path must still be open when an oak grows back during a retreat.
-import { BUILDINGS, blocked, clamp, distance, ground, roadDistance, roll, waterLevel } from './valley.js';
+import { BUILDINGS, WEST_FIELD, barleyField, blocked, clamp, distance, ground, roadDistance, roll, waterLevel } from './valley.js';
 
 const built=Object.fromEntries(BUILDINGS.filter(b=>b.build).map(b=>[b.build,1]));
 const cache=new Map();
-export const BOAR_HIT_RADIUS=.85;
+export { BOAR_HIT_RADIUS } from './boar-charge.js';
 const point=(x,z)=>Object.freeze({x,z});
 const layouts=[
   ['sow0','camp',point(-29.56,35.44),point(-37.8,39.7),point(-52.7,48.1)],
   ['sow1','mill',point(70.62,-33.42),point(78.5,-36.8),point(90.9,-45.4)]
 ];
+const west=[
+  ['sow0','camp',point(WEST_FIELD.x-1.56,WEST_FIELD.z+.44),point(-44.5,41.5),layouts[0][4]],
+  layouts[1]
+];
 
 // Bind a trampled strip to the visited plot in its local axes. Adjacent
 // barley fields at the mill must not all develop the same gap.
 export function rootingSpot(plot){
-  const field=layouts.find(row=>row[1]===plot.site)?.[2];
+  const field=(plot===WEST_FIELD?west:layouts).find(row=>row[1]===plot.site)?.[2];
   if(!field||distance(field,plot)>3.1)return null;
   const dx=field.x-plot.x,dz=field.z-plot.z,c=Math.cos(plot.angle),s=Math.sin(plot.angle);
   return {x:dx*c-dz*s,z:dx*s+dz*c};
@@ -71,11 +75,12 @@ function leg(w,a,hint,span,side,bed){
   return path;
 }
 
-export function boarSites(seed){
-  if(cache.has(seed))return cache.get(seed);
+export function boarSites(seed,world){
+  const moved=barleyField(world)===WEST_FIELD,key=moved?-1-seed:seed;
+  if(cache.has(key))return cache.get(key);
   const w={seed,built,regrow:{}};
   const sites=[];
-  for(const [id,site,field,pool,bed] of layouts){
+  for(const [id,site,field,pool,bed] of moved?west:layouts){
     const side=Math.sign(pool.x-field.x);
     const first=leg(w,field,pool,8.5,side,false);
     if(!first)continue;
@@ -85,14 +90,13 @@ export function boarSites(seed){
     sites.push(Object.freeze({id,site,home,wallow,field,route}));
   }
   if(cache.size>=6)cache.delete(cache.keys().next().value);
-  cache.set(seed,Object.freeze(sites));
+  cache.set(key,Object.freeze(sites));
   return sites;
 }
 
 // Locate the nearest leg. Never skip a bend or cut through a tree. A charging
 // sow retraces the attack line to its origin before rejoining this path.
-export function boarNext(seed,q,dest='home'){
-  const site=boarSites(seed).find(s=>s.id===q.id);
+export function boarNext(seed,q,dest='home',site=boarSites(seed).find(s=>s.id===q.id)){
   if(!site)return q.home??q;
   const path=site.route,target=site[dest]??site.home,goal=path.indexOf(target);
   let best=Infinity,edge=0;

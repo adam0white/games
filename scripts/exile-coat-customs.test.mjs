@@ -82,7 +82,8 @@ test('Signing discloses what the next holder keeps and what they must practise',
   act(w, p, { kind: 'study', id: 'wind' });
   finish(w, p, 'home', 'tenant plan');
   const text = view(w, p, 'home', 'home').text;
-  assert.match(text, /XP.*talents.*practice/);
+  assert.match(text, /Keeps .*XP, points, talents and your standing with traders\./);
+  assert.match(text, /Fresh start Practice and friendships reset\./);
   const xp = p.xp;
   finish(w, p, 'home', 'sign');
   assert.equal(p.xp, xp);

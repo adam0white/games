@@ -1,8 +1,10 @@
 import { timeLeft } from './driver.js';
+import { exchangeText } from './appraisal.js';
 import { button as btn, esc, symbol } from './icons.js';
 import { PLACES } from './valley.js';
 import { GUILDS, workshopName } from './guilds.js';
 import { GOODS, RECIPES } from './progress.js';
+import { toolUse } from './inventory.js';
 import { marker, schedule } from './wayfarers.js';
 import { repairWork } from './workshop-costs.js';
 import { workshopTalk } from './story/workshops.js';
@@ -124,7 +126,8 @@ export function passingTalk({w,panel,room},who,close){
     (panel.passing?timeLeft(panel):'')+symbol('close','x','End conversation')+'</div>'+heading(q.label||'On the road')+line(words)+
     hint('For work or deliveries, wait at '+place+' until '+who.name+' gets back.'+(room?' Time passes online.':''))+leave;
 }
-export function roadTalk({w,p,panel,room}){
+export function roadTalk(app){
+  const {w,p,panel,room}=app;
   const c=w.carriers.find(q=>q.trade===panel.trade);
   if(!c)return heading('The road is quiet')+nav('workshops');
   const g=GUILDS[c.trade],lessonName=RECIPES[g.pattern].name;
@@ -154,7 +157,7 @@ export function roadTalk({w,p,panel,room}){
     (forage||c.count||c.receipt||topic==='goods'?tab('goods',goodsTab):'')+'</nav>';
   const act=(action,title,fields={},opts={})=>btn('act',title,{...opts,value:JSON.stringify({kind:'road',id:c.trade,day:w.day,action,...fields})});
   const start=head+tabs;
-  const where=hint(status+(room&&c.trip?' · Travellers keep moving online.':'.'));
+  const where=hint(status+'.');
   if(topic==='thread'){
     return start+heading(thread.title)+line(thread.choices.length?thread.text:greeting)+
       (thread.choices.length?'<div class="choices">'+thread.choices.map((v,i)=>
@@ -163,18 +166,23 @@ export function roadTalk({w,p,panel,room}){
       btn('topic',known?'Pattern':'Walk together',{value:'learn',icon:'go'})+'</div>';
   }
   if(topic==='learn'){
-    const when=c.trip&&!c.trip.closed?' · '+duration((arrivalTick(c.trip)-w.tick)/HZ)+' to arrival':'';
+    const arrival=c.trip&&!c.trip.closed?duration((arrivalTick(c.trip)-w.tick)/HZ):'';
+    const when=q.waiting&&!forage&&arrival?'Leaves in '+duration((c.trip.depart-w.tick)/HZ)+' · '+PLACES[next].name+' in '+arrival:
+      status+(arrival?' · '+arrival+' to arrival':'');
     const distance=lesson?Math.max(0,Math.ceil(lesson.needed-lesson.walked)):need;
-    return start+heading(lessonName)+line(g.teaching)+
+    const use=toolUse(RECIPES[g.pattern],w);
+    return start+'<div class="patternTerms">'+heading(lessonName)+line(g.teaching)+(use?hint(use):'')+
       (known?hint('Learned on day '+known.day+' at '+PLACES[known.site].name+'.')+patternLink(g,'Craft from pattern'):
-      lesson||canLearn?hint(status+when+'.')+
-        hint('Stay within 12 m for '+distance+' m'+(lesson?' more':'')+'. Arrive together at '+PLACES[next].name+' to learn the pattern and earn 22 XP.')+
-        '<div class="line">'+(lesson?btn('close','Keep walking',{icon:'go',css:'mainBtn'})+act('leave','Part company'):
+      lesson||canLearn?hint(when)+
+        hint((distance?'Stay within 12 m as '+who.name+' walks '+distance+' m'+(lesson?' more':'')+'. ':'')+
+          'Arrive together'+(forage?' at '+PLACES[next].name:'')+' for the pattern and 22 XP.')+
+        (w.trial?.members.includes(p.id)?hint('The marker will follow '+who.name+'. The challenge clock keeps running as you walk.'):'')+
+        '<div class="line">'+(lesson?btn('pin','Keep walking',{value:marker(c.trade),icon:'go',css:'mainBtn'})+act('leave','Part company'):
           act('learn','Walk with '+esc(who.name),{},{icon:'go',css:'mainBtn'}))+'</div>':
         where+hint(p.trek?'Finish your current walk or part company first.':
           q.open?'No route yet. '+(room?'A job may still come up today.':'Close the menu to resume time.'):
             'Ask again after dawn. Lessons start with at least 28 m of road ahead.'))+
-      nav('workshops','Other workshops');
+      '</div>'+nav('workshops','Other workshops');
   }
   if(topic==='goods'){
     if(forage){
@@ -185,14 +193,23 @@ export function roadTalk({w,p,panel,room}){
       return start+heading('Wild '+item(forage.key))+line(cargoLine(c))+
         (detail?hint(detail):'')+hint('Back at '+PLACES[next].name+' in '+left+(room?' · Time passes online.':'.'));
     }
-    const receipt=c.receipt?.forage&&!q.hire&&!price;
-    return start+heading(q.hire?.bell?'The Marsh Bell':q.hire?'Kitchen delivery':price?'From my pack':receipt?'Day '+c.receipt.day+' · '+GOODS[c.receipt.forage.key].name:'An empty pack')+
+    // The button buys one unit. Keep that offer above the maker's
+    // previous receipts, which can run to several lines on a phone.
+    if(price){
+      const available=p.bag.coin>=price;
+      const value=exchangeText(app,c.key,{side:'buy',total:price,available,here:true});
+      return start+heading('From my pack')+where+
+        hint(who.name+' carries '+c.count+' '+item(c.key)+' from '+PLACES[c.from].name+'. You have '+money(p.bag.coin)+'.')+
+        act('buy','<span>Buy 1 '+esc(item(c.key))+' · '+money(price)+
+          '<small class="itemWorth">'+esc(value)+' · 1 XP</small></span>',
+          {price,key:c.key,left:c.count,sales:c.sales},{icon:'basket',disabled:!available})+
+        line(cargoLine(c)||g.life);
+    }
+    const receipt=c.receipt?.forage&&!q.hire;
+    return start+heading(q.hire?.bell?'The Marsh Bell':q.hire?'Kitchen delivery':receipt?'Day '+c.receipt.day+' · '+GOODS[c.receipt.forage.key].name:'An empty pack')+
       line(cargoLine(c)||g.life)+where+
       (q.hire?.bell?hint('The stall paid '+money(q.hire.price)+' for the food and '+money(q.hire.fee)+' for delivery.'):
-      q.hire?hint('This load belongs to the destination.'):
-      price?hint(who.name+' carries '+c.count+' '+item(c.key)+' from '+PLACES[c.from].name+'. You have '+money(p.bag.coin)+'.')+
-        act('buy','Buy 1 '+esc(item(c.key))+' · '+money(price),{price,key:c.key,left:c.count,sales:c.sales},{icon:'basket',disabled:p.bag.coin<price}):
-        hint('Nothing for sale just now.'));
+      q.hire?hint('This load belongs to the destination.'):hint('Nothing for sale just now.'));
   }
   return start+heading(thread.title)+line(greeting)+
     (thread.choices.length?btn('topic','Tell me more',{value:'thread',icon:'talk',css:'mainBtn'}):hint(thread.text))+

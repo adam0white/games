@@ -4,7 +4,7 @@
 //
 // A guest never loads this file's network side: everything here starts from RECORD (hub:acct), which only a sign-up or
 // sign-in writes. The session cookie is HttpOnly, so the page cannot read it; RECORD is the page's only sign that this
-// browser is signed in. Only /you/ and the root page call this, never a game page.
+// browser is signed in. Only /you/ and the root page run sync. Exile also uses the account turn for an explicit copy.
 import { collectSite, progressOf, fresh, lanternSetting, resetKey, WATCH_SCENE_GROUP } from './move.js';
 import { readDatabase, decode, inTurn } from './save-export.js';
 import { RECORD, TURN, MAX_BODY, SITE, UNITY_FILES, TAKE_WINDOW, readRecord, accountGroup, databaseGroup, splitBundle, realSave, hashGroup, plan, mergeSite, keyHashes, encodeBody, decodeBody, describeGroup, takeMark, databaseMismatch, clubCodes, TOOK, disowned } from './account-sync.js';
@@ -43,24 +43,48 @@ const TURN_POLL = 1000, TURN_SILENCE = 30;
 /** Another tab took over this tab's turn: nothing more was asked or written here. */
 export class Superseded extends Error { constructor() { super('Another tab went on with the account.'); this.superseded = true; } }
 const pageLocks = storage => { try { return typeof window !== 'undefined' && storage === window.localStorage ? globalThis.navigator?.locks ?? null : null; } catch { return null; } };
+// WebKit can deliver the next tab's Web Lock before the last tab's storage updates. A late removal of
+// TURN erases the new mark. A late record can also undo a take. Give the storage process a round trip
+// at both ends of the lock. This reduces the race in WebKit. The turn checks below still apply.
+async function storageRoundTrip() {
+  let timer;
+  try {
+    await Promise.race([navigator.storage.estimate(), new Promise(resolve => { timer = setTimeout(resolve, 250); })]);
+  } catch { /* unavailable in some browsers */ }
+  finally { clearTimeout(timer); }
+}
 /** work(step): step() throws Superseded when the turn was taken over, else marks a step. Resolves as work does. */
-export function turn(storage, work, { locks = pageLocks(storage), poll = TURN_POLL, silence = TURN_SILENCE } = {}) {
+export function turn(storage, work, { locks = pageLocks(storage), poll = TURN_POLL, silence = TURN_SILENCE, signal } = {}) {
+  if (signal?.aborted) return Promise.reject(signal.reason);
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
   let n = 0, value = null, lost = false;
   // Full storage must not stop a sign-out: with no id written, an empty TURN is this turn's.
   const mark = () => { const next = `${id} ${++n}`; try { storage.setItem(TURN, next); value = next; } catch { if (n === 1) { storage.removeItem(TURN); value = null; } } };
   const step = () => { if (lost || (n && storage.getItem(TURN) !== value)) throw new Superseded(); mark(); };
-  const run = async () => { step(); try { return await work(step); } finally { if (value !== null && storage.getItem(TURN) === value) storage.removeItem(TURN); } };
+  const inPage = !!locks && locks === pageLocks(storage);
+  const run = async () => {
+    if (inPage) await storageRoundTrip();
+    if (signal?.aborted) throw signal.reason;
+    step();
+    try { return await work(step); }
+    finally {
+      if (value !== null && storage.getItem(TURN) === value) storage.removeItem(TURN);
+      if (inPage) await storageRoundTrip();
+    }
+  };
   if (typeof locks?.request !== 'function') return run();
   return new Promise((resolve, reject) => {
     const waiting = new AbortController();
     let started = false, seen = storage.getItem(TURN), quiet = 0;
     // A request of ours ended by itself: a started turn was taken over (its caller hears of it at the next step), or
     // the turn went to another tab before it began here.
-    const gone = error => { if (started) lost = true; else { clearInterval(timer); reject(error?.name === 'AbortError' ? new Superseded() : error); } };
+    // Cancellation only withdraws a waiter. Once work starts, it owns its requests and writes.
+    const cancel = () => { clearInterval(timer); waiting.abort(); reject(signal.reason); };
+    const doneWaiting = () => { clearInterval(timer); signal?.removeEventListener('abort', cancel); };
+    const gone = error => { if (started) lost = true; else { doneWaiting(); reject(error?.name === 'AbortError' ? new Superseded() : error); } };
     const go = () => {
-      if (started) return undefined;
-      started = true; clearInterval(timer);
+      if (started || signal?.aborted) return undefined;
+      started = true; doneWaiting();
       const done = run(); done.then(resolve, reject);
       return done.catch(() => {});
     };
@@ -72,7 +96,8 @@ export function turn(storage, work, { locks = pageLocks(storage), poll = TURN_PO
       clearInterval(timer); waiting.abort();
       locks.request(TURN, { steal: true }, go).catch(gone);
     }, poll);
-    locks.request(TURN, { signal: waiting.signal }, go).catch(error => { if (!waiting.signal.aborted) gone(error); }); // aborted: given up just above
+    signal?.addEventListener('abort', cancel, { once: true });
+    locks.request(TURN, { signal: waiting.signal }, go).catch(error => { if (!waiting.signal.aborted) gone(error); });
   });
 }
 

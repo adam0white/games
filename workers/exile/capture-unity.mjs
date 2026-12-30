@@ -2,9 +2,9 @@
 // default shots use normal play. Optional locations use the local fixture
 // host so we can stage the traveller without changing a real household.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import { chromium } from './browsers.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { FORMAT } from '../../experiments/exile/frontier/unity/bridge.js';
 
 const [address, folder, frames='2', ...selected]=process.argv.slice(2);
@@ -62,8 +62,7 @@ async function place(shot){
   control.align(p.yaw);view.reset();
 }
 await mkdir(folder); // never mix in a previous recording
-const project=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url);
-const browser=await project('playwright').chromium.launch({channel:'chromium',args:['--enable-gpu','--enable-webgl']});
+const browser=await chromium.launch({channel:'chromium',args:['--enable-gpu','--enable-webgl']});
 try{
   for(const shot of shots){
     const page=await browser.newPage({viewport:{width:1200,height:740},deviceScaleFactor:1,serviceWorkers:'block'});

@@ -40,6 +40,8 @@ function load(n,suffix=''){
   }catch{return null;}
 }
 export const loadSlot=n=>SLOTS.includes(n)?load(n)||load(n,'-previous'):null;
+// A manual account import must not hide an unreadable early copy either.
+export const hasEarlySlot=n=>SLOTS.includes(n)&&(read(key(n))!==null||read(key(n)+'-previous')!==null);
 export function savedGames(){
   return SLOTS.map(loadSlot).filter(Boolean).sort((a,b)=>b.when-a.when).map(({w,p,n,when,revision,backup})=>({
     slot:n,when,revision,backup,name:p.title,level:level(p),difficulty:w.difficulty,day:w.day,seed:w.seed,generation:p.story.generation

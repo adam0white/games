@@ -1,8 +1,8 @@
 // Imported only by the private owner of a world. One run holds the eight
 // village posts and the six workshops. Clients receive activity(), never a
 // run, a request, a personal calendar or a list of options being considered.
-import { exportRunCopy, trimRun } from './engine.js';
-import { bind, host } from './roles.js';
+import { exportRunCopy, trimRun } from './runtime.js';
+import { bind, host, stateChanged } from './roles.js';
 import { begin, resume, before, after, read, planOpening } from './people-session.js';
 import { DAY } from './people-cast.js';
 import { toTick } from './people-time.js';
@@ -13,6 +13,9 @@ import { CAST } from '../frontier/story/people.js';
 import { recollection } from './occasions.js';
 import { visitSpot } from '../frontier/errands.js';
 import { distance } from '../frontier/valley.js';
+import { smith } from './forge.js';
+import { nearby } from '../frontier/life.js';
+import { learningRules } from '../frontier/rules.js';
 
 const format = 'alder-people/1';
 const sessions = new WeakMap();
@@ -76,7 +79,12 @@ export function attach(w, saved, { onCommit, travellers } = {}) {
     },
     after(resting) {
       const dawn = s.h.day !== w.day;
+      const furnace = w.postTraffic.tam.action === 'smelt';
       after(s);
+      // Movement frames reuse the previous recipe. Refresh nearby seats
+      // when the public shift changes, never on a private plan to leave.
+      if (furnace !== (w.postTraffic.tam.action === 'smelt') && learningRules(w) &&
+          Object.values(w.players).some(p => p.online && nearby(w, p, 'tam'))) stateChanged(w);
       s.resting = resting && !dawn;
       if (dawn) s.h.quiet = false;
       if (w.dayTime % (w.dayLength / 4) === 0) {
@@ -103,6 +111,7 @@ export function attach(w, saved, { onCommit, travellers } = {}) {
       if (r?.active?.action === 'sleep') r.knock = r.active.activityId;
     },
     busy: (id, from, until) => busy(w, s.h, id, from, until),
+    smith: (p, shift) => smith(s, p, shift),
     hear(person, evidenceId, experience) {
       // Repeated pressure from one seat in the same observation interval
       // should not create an unbounded queue. Keep help and pressure distinct.

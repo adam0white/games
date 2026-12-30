@@ -5,23 +5,36 @@ import { fnv1a } from '../../kit/seed.js';
 import { SLOTS } from './archive.js';
 import { goods, GOODS } from './progress.js';
 import { TRADE_SITES, LOAD_LIMIT } from './economy.js';
+import { portId, quayGoods } from './coast.js';
+import { fieldNotes } from './field-notes.js';
+import { ISLANDS } from './tidewater.js';
 
-const maxRows=goods.length*TRADE_SITES.length;
+const maxRows=goods.length*TRADE_SITES.length+quayGoods.length*Object.keys(ISLANDS).length;
 
 function entry(row){
-  if(!Array.isArray(row)||row.length!==7)return;
-  const [key,site,day,buy,sell,stock,bids]=row;
-  if(!goods.includes(key)||!TRADE_SITES.includes(site))return;
+  if(!Array.isArray(row)||(row.length!==7&&row.length!==8))return;
+  const [key,site,day,buy,sell,stock,bids,asks]=row;
+  const pier=portId(site);
+  if(pier?!quayGoods.includes(key):!goods.includes(key)||!TRADE_SITES.includes(site))return;
   const limit=GOODS[key].price*3;
   if(![day,buy,sell,stock].every(n=>Number.isSafeInteger(n)&&n>=0)||day<1||
-    buy>limit||sell>limit||!!buy!==!!stock||!Array.isArray(bids)||bids.length>LOAD_LIMIT||
+    buy>limit||sell>limit||!!buy!==!!stock||!Array.isArray(bids)||bids.length>(pier?1:LOAD_LIMIT)||
     sell!==(bids[0]||0))return;
   let previous=0;
   for(const total of bids){
     if(!Number.isSafeInteger(total)||total<=previous||total-previous>limit)return;
     previous=total;
   }
-  return {site,day,buy,sell,stock,bids};
+  if(asks!==undefined){
+    if(pier||!Array.isArray(asks)||asks.length!==Math.min(stock,LOAD_LIMIT)||buy!==(asks[0]||0))return;
+    previous=0;
+    for(const total of asks){
+      if(!Number.isSafeInteger(total)||total<=previous||total-previous>limit)return;
+      previous=total;
+    }
+  }
+  return {site,day,buy,sell,stock,bids,...asks?{asks}:{}};
+
 }
 
 // Each browser has a different routing selector for its seat. Keep only
@@ -70,7 +83,10 @@ function openParty(i,book){
 
 export function notebook(w,p,slot,resume,owner){
   const seenPrices=new Map();
-  if(!SLOTS.includes(slot)&&slot!=='party')return {seenPrices};
+  if(!SLOTS.includes(slot)&&slot!=='party'){
+    const field=fieldNotes(w,p);
+    return {seenPrices,acquisitions:field.acquisitions,observeTrade:field.observe,rememberPrices:null,pricesSaved:null};
+  }
   const {seed,difficulty}=w;
   const party=slot==='party';
   let copy=identity(owner);
@@ -79,10 +95,14 @@ export function notebook(w,p,slot,resume,owner){
   const key=party?partyKeys[index]:'exile:alder:prices:'+slot,last=key&&readJson(key);
   let stored=last?.copy;
   let linked=resume&&copy!==null&&copy===stored&&last.seed===seed&&last.difficulty===difficulty&&Array.isArray(last.rows);
+  const field=fieldNotes(w,p,linked?last:null);
+  function observeTrade(world,actor){
+    if(field.observe(world,actor))rememberPrices();
+  }
   let written=new Map();
   if(linked)for(const row of last.rows.slice(0,maxRows)){
     const item=entry(row);
-    if(!item||item.day>w.day||!p.visited.includes(item.site))continue;
+    if(!item||item.day>w.day||!(portId(item.site)?p.coasts:p.visited)?.includes(item.site))continue;
     if(!seenPrices.has(row[0]))seenPrices.set(row[0],new Map());
     seenPrices.get(row[0]).set(item.site,item);
     written.set(row[0]+'/'+item.site,item);
@@ -108,10 +128,11 @@ export function notebook(w,p,slot,resume,owner){
       current.set(id,q);
       if(q===written.get(id)&&rows.has(id))continue;
       if(party&&written.has(id)&&rows.get(id)?.[2]>q.day)continue;
-      const row=[item,site,q.day,q.buy,q.sell,q.stock,q.bids];
+      const row=[item,site,q.day,q.buy,q.sell,q.stock,q.bids,...q.asks?[q.asks]:[]];
       if(entry(row))rows.set(id,row);
     }
     const book={seed,difficulty,copy,rows:[...rows.values()]};
+    field.store(book,linked?live:null);
     if(party&&!linked?openParty(index,book):writeJson(key,book)){
       stored=copy;
       written=current;
@@ -128,5 +149,5 @@ export function notebook(w,p,slot,resume,owner){
   }
   if(!linked)rememberPrices();
   else if(party)openParty(index);
-  return {seenPrices,rememberPrices,pricesSaved};
+  return {seenPrices,rememberPrices,pricesSaved,acquisitions:field.acquisitions,observeTrade};
 }

@@ -27,6 +27,7 @@ test('the driver quotes the whole exchange before taking a load and keeps no dep
   assert.match(text,/on delivery/);
   assert.match(text,/1 in pack/);
   assert.match(text,/Send 1 wool/);
+  assert.match(text,/Offer · 20s max/);
   assert.ok(panel.seconds>=12&&panel.seconds<=30);
   assert.ok(wagonOrder(app));
   assert.ok(!visitEnded(app,5));

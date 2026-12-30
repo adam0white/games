@@ -4,13 +4,14 @@ import { speaker } from '../frontier/story/treaty.js';
 import { seaPeople } from '../frontier/story/straits.js';
 import { HALLS } from '../frontier/vaults.js';
 import { roll } from '../frontier/valley.js';
-import { DAY_LENGTH } from '../frontier/mechanics.js';
+import { toMs, workday } from '../frontier/workdays.js';
 
 export const HOUR=3600000,DAY=24*HOUR,ORIGIN=8*HOUR;
-export const interval=DAY_LENGTH/48;
-export const unit=DAY/DAY_LENGTH;
-export const at=tick=>ORIGIN+tick*unit;
-export const due=ms=>Math.ceil((ms-ORIGIN)/unit);
+// The original constants remain available to earlier replay fixtures.
+export const interval=workday().hourTicks/2;
+export const unit=toMs(1);
+export const at=(tick,w)=>ORIGIN+toMs(tick,w);
+export const due=(ms,w)=>Math.ceil((ms-ORIGIN)/toMs(1,w));
 export const source={type:'host',id:'alder'};
 export function witness(id,time,kind,channel,valence,summary){
   return {id,occurredAt:time,kind,channel,valence,summary,near:true,salience:1,claims:[],norms:[],
@@ -74,7 +75,7 @@ export function specification(w,people,group){
   }
   const work=Array.from(ids,id=>actions[id]);
   return {
-    id:'valley-'+group,seed:w.seed,start:at(w.tick),
+    id:'valley-'+group,seed:w.seed,start:at(w.tick,w),
     host:{id:source.id,edition:'ensemble',schema:'1'},
     definitions:{
       actions:work,skills:work.filter(a=>a.demands.skill).map(({id,label})=>({id,label,domain:'motor'})),
@@ -90,7 +91,7 @@ export function specification(w,people,group){
 }
 
 export function author(w,c){
-  const {id,name,age,sex,job}=c,time=at(w.tick),stranded=c.site&&w.halls[c.site]&&!w.halls[c.site].rescued;
+  const {id,name,age,sex,job}=c,time=at(w.tick,w),stranded=c.site&&w.halls[c.site]&&!w.halls[c.site].rescued;
   const vary=key=>roll(w.seed,id,'life:'+key);
   const profile=keys=>Object.fromEntries(keys.split(' ').map(k=>[k,.26+.52*vary(k)]));
   const duty=stranded?'call':job;
