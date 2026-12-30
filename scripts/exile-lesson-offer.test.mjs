@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { addPlayer, command, createWorld } from '../experiments/exile/frontier/simulation.js';
+import { carrierSpot, schedule } from '../experiments/exile/frontier/wayfarers.js';
+import { GUILDS } from '../experiments/exile/frontier/guilds.js';
+import { roadTalk } from '../experiments/exile/frontier/road-talk.js';
+import { syncPanelReadings } from '../experiments/exile/frontier/panels.js';
+import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
+
+test('Before joining a lesson, read the benefit and walking terms before the offer, then the story',()=>{
+  const w=createWorld({seed:81283,difficulty:'road'}),p=addPlayer(w,'p1');
+  const c=w.carriers.find(row=>row.trade==='joiner');
+  w.dayTime=w.tick=c.trip.depart;
+  const point=carrierSpot(w,c);
+  p.x=point.x-2;p.z=point.z;
+  const {need,who}=schedule(w,c,p);
+  const app={w,p,panel:{page:'talk',trade:c.trade,topic:'learn'},room:{online:true}};
+  const text=roadTalk(app);
+  const button='Start lesson · Free';
+  const parts=[text.indexOf('timber per tree'),text.indexOf('Follow '+who.name+' yourself.'),text.indexOf('Stay within 12 m for '+need+' m.'),
+    text.indexOf('22 XP'),text.indexOf(button),text.indexOf('class="speech"')];
+  assert(parts.every((n,i)=>n>=0&&(!i||n>parts[i-1])),parts.join(', '));
+  assert(text.includes(GUILDS.joiner.teaching));
+  assert(!p.trek);
+  const action=JSON.parse(text.match(/data-do="act" data-value="([^"]+)"/)[1].replaceAll('&quot;','"'));
+  const coins=p.bag.coin;
+  assert.equal(command(w,p.id,action).ok,true);
+  assert.equal(p.bag.coin,coins);
+  assert.equal(p.trek.needed,need);
+  const started=roadTalk(app);
+  assert(!started.includes(button));
+  assert.match(started,/Keep walking/);
+  assert.match(started,/Part company/);
+  assert(started.indexOf('class="speech"')<started.indexOf('Keep walking'));
+});
+
+test('The lesson clock updates in place without replacing an offer under the pointer',()=>{
+  const w=createWorld({seed:81283,difficulty:'road'}),p=addPlayer(w,'p1');
+  const c=w.carriers.find(row=>row.trade==='joiner');
+  const panel={page:'talk',trade:c.trade,topic:'learn'};
+  const app={w,p,panel,room:{online:true}};
+  w.dayTime=w.tick=c.trip.depart+1;
+  const point=carrierSpot(w,c);
+  p.x=point.x-2;p.z=point.z;
+  const key=()=>panelStateKey(w,p,'talk',panel);
+  const first=key(),offer=roadTalk(app);
+  w.tick+=20;w.dayTime=w.tick;
+  assert.equal(key(),first,'Only the reading should change');
+  const next=roadTalk(app);
+  const when={},goal={};
+  const nodes={'[data-lesson-when]':when,'[data-lesson-goal]':goal};
+  syncPanelReadings(app,{querySelector:selector=>nodes[selector]});
+  assert(when.textContent&&!offer.includes(when.textContent),'The clock must still advance');
+  assert(next.includes(when.textContent));
+  assert(goal.textContent&&next.includes(goal.textContent));
+  assert(schedule(w,c,p).canLearn);
+  const before=key();
+  p.x+=12;
+  assert.notEqual(key(),before,'Leaving range must withdraw the offer');
+  assert(!roadTalk(app).includes('data-do="act"'));
+});

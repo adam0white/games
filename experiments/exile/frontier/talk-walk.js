@@ -72,7 +72,9 @@ export function toggleWalk(app){
   if(!speaker)return false;
   const {point:q}=speaker;
   const side=(p.x-q.x)*Math.cos(q.yaw)+(p.z-q.z)*Math.sin(q.yaw);
-  panel.walking={left:Math.min(limit,panel.seconds??limit),side:side<0?-1:1};
+  // Treat cancellation in the dot product as a tie. The same starting
+  // point can fall on either side of zero on different devices.
+  panel.walking={left:Math.min(limit,panel.seconds??limit),side:side< -1e-10?-1:1};
   return true;
 }
 
@@ -80,11 +82,24 @@ export function toggleWalk(app){
 // velocity at the desired distance. Stop before deep water or a wall.
 // This is intentionally not a route finder or an automatic lesson.
 function beside({w,p,panel},q,packet){
-  const pace=travelPace(p,p.mounted),side=panel.walking.side*(p.mounted?2.1:1.25);
+  const pace=travelPace(p,p.mounted),offset=p.mounted?2.1:1.25,r=p.mounted?.57:.34;
   const dx=Math.sin(q.yaw),dz=-Math.cos(q.yaw),lead=q.speed*.6-.55;
+  // After a bend our original shoulder can be across the speaker.
+  const lateral=dx*(p.z-q.z)-dz*(p.x-q.x);
+  if(lateral*panel.walking.side < -r)panel.walking.side*=-1;
+  const side=panel.walking.side*offset;
   const dest={x:q.x+dx*lead-dz*side,z:q.z+dz*lead+dx*side};
+  if(!clear(w,p,dest,r,false)){
+    // Directly in front, pick the open side. Otherwise follow behind
+    // the same shoulder. Neither path can bend around a blind corner.
+    const pass=Math.abs(lateral)<r && (p.x-q.x)*dx+(p.z-q.z)*dz>2*r;
+    if(pass)panel.walking.side*=-1;
+    const aim=pass?lead+r:lead-offset,gap=pass?-side:side*.3;
+    dest.x=q.x+dx*aim-dz*gap;
+    dest.z=q.z+dz*aim+dx*gap;
+    if(!clear(w,p,dest,r,false))return false;
+  }
   const d=distance(p,dest),step=1/Math.max(d,.6*pace);
-  if(!clear(w,p,dest,p.mounted?.57:.34,false))return false;
   packet.x=(dest.x-p.x)*step;packet.z=(dest.z-p.z)*step;
   packet.sprint=false;
   return true;
@@ -123,7 +138,7 @@ export function walkBar(app,host,speaker=walkingSpeaker(app)){
   const n=bar.seconds;
   const time=walk?(room?'Keeping up':'Half speed')+(panel.seconds==null?' · '+Math.ceil(walk.left)+'s':''):
     !room?'World paused':!Number.isFinite(n)?'Stays nearby':'Out of reach in ~'+n+'s';
-  const label=walk?'Stop':room?'Keep up':(p.mounted?'Ride':'Walk')+' · ½ speed';
+  const label=walk?'Stop':room?'Keep up'+(panel.seconds==null?' · '+limit+'s':''):(p.mounted?'Ride':'Walk')+' · ½ speed';
   bar.hidden=false;
   if(bar.firstElementChild.textContent!==time)bar.firstElementChild.textContent=time;
   if(btn.textContent!==label)btn.textContent=label;

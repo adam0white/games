@@ -8,7 +8,7 @@ import { atSea } from './tidewater.js';
 import { bearing, deltaAngle, distance, hallAt } from './valley.js';
 import { carrierSpot, schedule } from './wayfarers.js';
 
-// Each question follows the maker's lesson in the Walk together tab.
+// Each question follows the maker's lesson in the Lesson tab.
 const lesson = {
   joiner: 'Ever cut a hinge without iron?',
   tailor: 'Can you fasten a cloak one-handed?',

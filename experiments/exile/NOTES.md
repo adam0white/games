@@ -29,7 +29,8 @@
 - On small screens the invention paths turn after the second step. Follow the arrows. Scrolling the cost of a later step leaves the tree in place.
 - In the skill tree, Enter opens the selected skill’s details. Tab reaches Learn. Shift+Tab from the details returns to the same branch.
 - **Foe** or **Tab** can turn you toward a recent attacker behind you. Press again or drag to stop. You still choose when to guard or strike.
-- **Face** can follow a travelling teacher while you hold forward. You slow down as you catch up. The workshop shows how much extra timber or ore an equipped tool can bring home.
+- **Keep up** lets you read while you walk beside a trader. You can fall in behind them to pass a crate. If both paths are blocked, you stop.
+- **Keep up** follows the trader while you talk. Choose **Lesson** for the distance, reward and destination. Only **Start lesson** commits you. Once you agree, use **Face** and hold forward to follow your teacher. You slow down as you catch up.
 - The Priory roof and signal lamp move out of the camera’s way. Speakers look at you between gestures. Silent pauses leave their lips at rest.
 - Sign in to Pocket Picnic Party and choose **Households → Account copy** to take a solo household to another browser. Copy it again after playing. Use **Export** for a long journey that exceeds the limit. Party seats stay in their original browsers.
 

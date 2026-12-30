@@ -40,9 +40,13 @@ export function panelStateKey(w,p,page,panel={}){
     // The roster tracks journeys. Only a nearby traveller can share their
     // receipts or quote a price. A distant sale should not move a control.
     const close=distance(p,at)<=6;
+    // Keep a lesson offer under the same finger during a countdown.
+    // The clock and qualifying metres update in syncPanelReadings.
+    const reading=page==='talk'&&q?.canLearn&&close&&!q.forage&&
+      (panel.topic==='learn'||!q.waiting&&(panel.topic??'hello')==='hello');
     return [close&&[c.count,c.sales,c.key,c.receipt,q?.price],c.site,c.trip?.to,c.trip?.depart>w.tick,
       c.trip?.late,c.trip?.resume,at.stopped,c.receipt?.handoff,selected?at.resting:null,page==='workshops'||selected?openDeparture(w,c):null,
-      q?.canLearn,q?.forage?.state,selected&&c.trip&&c.trip.stoppedAt===undefined?secondsLeft(w,arrivalTick(c.trip)):null];
+      q?.canLearn,q?.forage?.state,!reading&&selected&&c.trip&&c.trip.stoppedAt===undefined?secondsLeft(w,arrivalTick(c.trip)):null];
   });
   const rest=()=>[restStatus(w,p),sheltered(w,p)&&[danger(w,p),recoverySeconds(w,p)],p.practiceWaiting,p.training?.feeling,sheltered(w,p),p.mounted,p.ready?.until>w.tick,sheltered(w,p)?restReading(w,p):null,
     INNS[siteAt(p)]?[recoverySeconds(w,p),!!warmSeat(w,p),p.motion==='warm']:null];

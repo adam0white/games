@@ -37,7 +37,7 @@ import { illustrate, itemIcon } from './goods-art.js';
 import { preferences, fieldGuide } from './front.js';
 import { displayCode } from './room.js';
 import { GUILDS } from './guilds.js';
-import { roadTalk, cargoLine, patternLink, closedWorkshop, sleepingPage, passingTalk, unavailablePage } from './road-talk.js';
+import { roadTalk, lessonReadings, cargoLine, patternLink, closedWorkshop, sleepingPage, passingTalk, unavailablePage } from './road-talk.js';
 import { schedule, marker as tradePin } from './wayfarers.js';
 import { appeal } from './errands.js';
 import { restStatus, sheltered, granaryShare } from './simulation.js';
@@ -144,6 +144,17 @@ export function syncPanelReadings(app,host){
     if(el&&el.textContent!==text)el.textContent=text;
   };
   syncStatus(w,p,host);
+  if(panel.page==='talk'&&panel.topic==='learn'&&panel.trade&&host.querySelector('[data-lesson-when]')){
+    const c=w.carriers.find(row=>row.trade===panel.trade);
+    if(c){
+      const q=schedule(w,c,p);
+      if(q.canLearn&&q.close&&!q.forage){
+        const {when,goal}=lessonReadings(w,c,q);
+        set('[data-lesson-when]',when);
+        set('[data-lesson-goal]',goal);
+      }
+    }
+  }
   if(panel.page==='options'&&app.room){
     const sheet=host.ownerDocument?.querySelector('dialog.pictureTry[open]');
     if(sheet)syncStatus(w,p,sheet);
@@ -1621,6 +1632,10 @@ export function renderPanel(app,keep=false){
       const top=host.querySelector('.dialogTop');
       top?.querySelector('button')?.insertAdjacentHTML('beforebegin',symbol('replayLine','sound','Replay voice'));
     }
+    // Reveal the terms and decision together on a short phone. A live
+    // update must leave a reader free to scroll through the story.
+    if(!keep&&panel.trade&&panel.topic==='learn')
+      host.querySelector('.patternTerms [data-do=act].mainBtn')?.scrollIntoView({block:'nearest'});
     revealChoices(host);
   }
 }

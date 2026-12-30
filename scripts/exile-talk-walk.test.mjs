@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, addPlayer, command } from '../experiments/exile/frontier/simulation.js';
 import { marker, carrierSpot, schedule } from '../experiments/exile/frontier/wayfarers.js';
 import { HZ, intent, moveHero } from '../experiments/exile/frontier/mechanics.js';
-import { distance } from '../experiments/exile/frontier/valley.js';
+import { blocked, distance } from '../experiments/exile/frontier/valley.js';
 import { readingPace, walkingSpeaker, reachSeconds, leavingIn, toggleWalk, stepWalk, stopWalking } from '../experiments/exile/frontier/talk-walk.js';
 
 function road(seed=7,index=0) {
@@ -50,14 +50,18 @@ test('Standing listeners lose the offer after the indicated time. The host will 
 });
 
 test('Walk beside each carrier at ordinary pace. No teleport, sprint, lesson, hire or exchange.',()=>{
-  for(const seed of [7,87201,41])for(let i=0;i<6;i++){
+  // Behind a walker the side projection can round to either sign.
+  // Cover the centre line and real one-millimetre offsets on both sides.
+  for(const seed of [7,87201,41])for(let i=0;i<6;i++)for(const offset of [0,-1e-13,1e-13,-.001,.001]){
     const app=road(seed,i),{p,c,w,panel}=app;
+    const {yaw}=carrierSpot(w,c);
+    p.x+=offset*Math.cos(yaw);p.z+=offset*Math.sin(yaw);
     const before=structuredClone(c),bag={...p.bag};
     assert.equal(toggleWalk(app),true);
     assert.equal(readingPace(panel),.5);
     for(let j=0;j<9*HZ;j++){
       const last={x:p.x,z:p.z},packet=walk(app);
-      assert.ok(panel.walking);
+      assert.ok(panel.walking,'seed '+seed+' · '+c.trade+' · offset '+offset+' · tick '+j);
       assert.equal(packet.sprint,false);
       assert.ok(distance(last,p)<=4.75/HZ+.0001);
       assert.ok(distance(p,carrierSpot(w,c))<3);
@@ -110,4 +114,52 @@ test('An HF worker supplies position and heading only. Stopping a solo walk clea
   assert.deepEqual(point,before);
   w.postTraffic.mara.point=null;
   assert.equal(toggleWalk(app),false);
+});
+
+test('Keep up leaves room on a turn and walks behind the joiner past the camp crate',()=>{
+  for(const mounted of [false,true])for(const wait of [HZ,0]){
+    const w=createWorld({seed:81283,difficulty:'road'}),p=addPlayer(w,'p1'),c=w.carriers.find(q=>q.trade==='joiner');
+    // Approach from the fire. Use only the opening bends common to
+    // the first Bell Ferry and Toll Fort roads.
+    w.dayTime=w.tick=c.trip.depart-30;
+    for(let i=0;i<30;i++){
+      moveHero(w,p,intent({x:1,z:-.5,yaw:1.107}));
+      w.dayTime=++w.tick;
+    }
+    w.tick+=wait;w.dayTime=w.tick;
+    p.mounted=mounted;
+    const r=mounted?.57:.34;
+    assert(!blocked(w,p.x,p.z,r));
+    const panel={page:'talk',npc:marker(c.trade),trade:c.trade};
+    const app={w,p,panel,room:{online:true,active:true}};
+    assert.ok(toggleWalk(app));
+    for(let j=0;j<7*HZ;j++){
+      const last={x:p.x,z:p.z};
+      const packet=walk(app);
+      assert.ok(panel.walking,'lost the joiner after '+j+' ticks');
+      assert(!packet.sprint);
+      assert(!blocked(w,p.x,p.z,r));
+      assert(distance(last,p)<=(mounted?10:4.75)/HZ+.0001);
+      const gap=distance(p,carrierSpot(w,c));
+      assert(gap>=r+.34&&gap<=3,'unexpected spacing '+gap);
+    }
+    assert.equal(p.trek,null);
+  }
+});
+
+test('Keep up stops before a crate when both lines are blocked',()=>{
+  const w=createWorld({seed:81283}),p=addPlayer(w,'p1');
+  Object.assign(p,{x:-31.5,z:23.2});
+  const point={x:-29.2,z:20.5,speed:2,yaw:0};
+  w.postTraffic={mara:{action:'bring',point}};
+  assert(!blocked(w,p.x,p.z)&&!blocked(w,point.x,point.z));
+  const panel={page:'talk',npc:'mara'};
+  const app={w,p,panel};
+  assert.ok(toggleWalk(app));
+  const packet=walk(app);
+  assert.equal(panel.walking,undefined);
+  assert.equal(packet.x,0);assert.equal(packet.z,0);
+  Object.assign(point,{x:-31.5,z:24});
+  assert.equal(walk(app).x,0);
+  assert.equal(panel.walking,undefined);
 });
