@@ -85,6 +85,10 @@ body:not(.reduce) .nightCrossing .townSky :is(.daySun,.nightMoon,.daySky){transi
   .townHere>.small{font-size:.94rem}
 }
 @media(max-height:430px) and (min-width:525px){
+  #panel[data-page=camp] .scroll:has(.siteBrief[data-project=field]){padding-top:0}
+  .siteBrief[data-project=field]{padding-top:.2rem;row-gap:.2rem}
+  .siteBrief[data-project=field] .workParts>:is(button,span){min-height:44px;padding-block:.12rem;line-height:1.17}
+  .siteBrief[data-project=field] .workParts small{line-height:1.2}
   .siteBrief{grid-template-columns:auto minmax(0,1fr);column-gap:.85rem}
   .siteBrief>:not(b,.siteTally){grid-column:1/-1}
   .siteBrief .siteTally{min-width:0;justify-content:end}

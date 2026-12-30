@@ -1,6 +1,6 @@
 // Both exercises own a new valley. They share the road and the real stall,
 // but only the errand starts with a practice purse and no barley.
-import { forSeat, fresh, openValley } from './host.js';
+import { forSeat, practiceValley } from './host.js';
 import { addPlayer, tick, command } from '../frontier/simulation.js';
 import { nearby } from '../frontier/life.js';
 import { debit, funds } from '../frontier/progress.js';
@@ -14,7 +14,7 @@ import { shifts, withdrawal } from '../frontier/shifts.js';
 function morning(){
   // Residents use the current clock. The lesson keeps its scripted ride
   // and purse, without a traveller history or a household slot.
-  const world=openValley({seed:258,difficulty:'hearth',hf:fresh.hf}),p=addPlayer(world,'p1');
+  const world=practiceValley({seed:258,difficulty:'hearth'}),p=addPlayer(world,'p1');
   const view=()=>forSeat(world,p.id);
   const shop=(key,side,n=1)=>lotQuote(world,p,'hill',key,side,n);
   const deal=q=>{if(!q||!command(world,p.id,q).ok)throw Error('No longer for sale.');};

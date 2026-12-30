@@ -1,7 +1,8 @@
 // Consumption is separate from sales. A winter fire, a departing boat and
 // the watch's practice all remove goods, including on days nobody trades.
 import { drawBell, meals } from './marsh-bell.js';
-import { learningRules } from './rules.js';
+import { currentRules, learningRules } from './rules.js';
+import { TRADES } from './guilds.js';
 
 const uses={
   camp:['wood','cookfires',2],crossing:['fish','drying racks',2],
@@ -40,6 +41,9 @@ function changeWork(w,site,key,wanted){
 // and six for the day's work. Pay only the share actually provided.
 const service=6;
 export const DAILY_RECEIPTS=2*service;
+export const roadPay=4;
+const reserve=2*DAILY_RECEIPTS;
+export const roadShortage=w=>w.market.camp.stone<1?'stone':w.market.camp.coin<reserve+roadPay?'coin':null;
 const payment=q=>(q.food?service:0)+Math.floor(service*(q.used+Number(!!q.second))/q.wanted);
 // The loaded wagon crosses Greywood in both directions. After a delivery
 // the crew packs the wheel ruts with stone. Rain opens the second rut.
@@ -49,11 +53,14 @@ function mendRoad(w,stock,q){
   if(!learningRules(w)||!cart?.arrived||cart.recalled||!cart.count)return;
   const wet=w.weather==='rain'||w.weather==='storm';
   const need=wet?2:1;
-  const funds=Math.max(0,stock.coin+(q.local??0)-2*DAILY_RECEIPTS);
-  const used=Math.min(need,stock.stone,Math.floor(funds/4));
+  const funds=Math.max(0,stock.coin+(q.local??0)-reserve);
+  // A granary hires one hand for the last rut during the working day.
+  // Nothing is set aside. The first crew still bills at dawn.
+  const shift=currentRules(w)&&w.built.granary>0;
+  const used=Math.min(need-Number(shift),stock.stone,Math.floor(funds/roadPay));
   stock.stone-=used;
-  q.road={need,used};
-  if(used)stock.coin-=used*4;
+  q.road={need,used,...shift?{shift:true}:{}};
+  if(used)stock.coin-=used*roadPay;
 }
 export function householdDemand(w,site,supply){
   const stock=w.market[site];
@@ -104,6 +111,15 @@ export function householdDemand(w,site,supply){
     w.consumption[site].blankets=blankets;
   }
 }
+function validRoad(w,q){
+  if(q?.need!==(w.weather==='rain'||w.weather==='storm'?2:1)||
+      !Number.isSafeInteger(q.used)||q.used<0||q.used>q.need)return false;
+  if(q.shift===undefined)return q.hand===undefined;
+  if(q.shift!==true||!currentRules(w)||!w.built.granary||w.day<2)return false;
+  if(q.hand===undefined)return q.used<q.need;
+  if(!q.used||w.dayTime<w.dayLength/12)return false;
+  return q.hand==='mara'?w.residents.mara.purse!==undefined:TRADES.includes(q.hand);
+}
 export function validConsumption(w,sites){
   const rows=w.consumption;
   if(!rows||typeof rows!=='object'||Array.isArray(rows))return false;
@@ -119,9 +135,7 @@ export function validConsumption(w,sites){
         new Set(q.paused).size===q.paused.length&&q.paused.every(k=>batches[site]?.includes(k)))&&
       (q.local===undefined||Number.isSafeInteger(q.local)&&q.local!==0&&
         q.local>=-DAILY_RECEIPTS&&q.local<=payment(q))&&
-      (q.road===undefined||learningRules(w)&&site==='camp'&&
-        q.road?.need===(w.weather==='rain'||w.weather==='storm'?2:1)&&
-        Number.isSafeInteger(q.road.used)&&q.road.used>=0&&q.road.used<=q.road.need)&&
+      (q.road===undefined||learningRules(w)&&site==='camp'&&validRoad(w,q.road))&&
       (q.blankets===undefined||site==='mill'&&Number.isSafeInteger(q.blankets)&&
         q.blankets>0&&q.blankets<=(w.season==='winter'?4:3));
   });

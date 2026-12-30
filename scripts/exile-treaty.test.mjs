@@ -1050,6 +1050,25 @@ test('An unfinished post closes, but the household still has its ballot',()=>{
   assert.equal(row().npc,'lev');
 });
 
+test('The key questions distinguish a free crossing from a story after the passage is paid',()=>{
+  const w=valley(),{p1,p2}=w.players;
+  for(const p of [p1,p2])act(w,p,'oda','both');
+  act(w,p1,'oda','bread');
+  assert.match(offer(w,p1,'dena','key').detail,/first of two offers/);
+  act(w,p1,'dena','key');
+  assert.match(offer(w,p1,'lev','key').detail,/second offer/);
+  assert.match(act(w,p1,'lev','key').message,/toll clerk/);
+  dawn(w);
+  const say=npc=>conversation(w,p2,npc,here(w,p2,npc),'treaty').text;
+  assert.match(say('dena'),/Six families/);
+  assert.match(say('lev'),/seven farming families/);
+  act(w,p1,'sefa','line');
+  for(const npc of ['dena','lev']){
+    assert.doesNotMatch(offer(w,p2,npc,'key').detail,/free weekly crossing/);
+    assert.doesNotMatch(act(w,p2,npc,'key').message,/toll clerk/);
+  }
+});
+
 test('A ferry offer can outlive its signer, but the clerk cannot send you for a missing one',()=>{
   const w=valley(),{p1,p2}=w.players;
   act(w,p1,'oda','both');
@@ -1059,7 +1078,10 @@ test('A ferry offer can outlive its signer, but the clerk cannot send you for a 
   w.ensemble={dena:{deceased:true}};
   dawn(w);
   assert.equal(offer(w,p1,'sefa','oars').disabled,'Ask Lev about the other key.');
-  for(const p of [p1,p2])act(w,p,'lev','key');
+  assert.match(offer(w,p1,'lev','key').detail,/second offer/);
+  assert.doesNotMatch(offer(w,p2,'lev','key').detail,/free weekly crossing/);
+  assert.match(act(w,p1,'lev','key').message,/for her.*toll clerk/);
+  assert.doesNotMatch(act(w,p2,'lev','key').message,/toll clerk/);
   const missing=offer(w,p2,'sefa','oars');
   assert.match(missing.disabled,/missing offer/);
   refused(w,p2,missing);

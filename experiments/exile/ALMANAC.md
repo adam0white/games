@@ -77,6 +77,13 @@ made 11 fewer deliveries with a granary and ended up 88 crowns poorer.
 These were timed 2.2 worlds on Road. The idle controls below use other
 starting conditions.
 
+[The same pairs on 2.3](../../docs/research/exile-2.3/granary.md) also
+finished with more survivors when the travellers built the granary.
+In two of the three pairs fewer workshop owners could stand. In one
+valley the granary delayed the first death by 33 days. The final count
+went from 21 to 25 alive and from 21 to 19 standing. We kept the
+five-minute clock in both editions.
+
 ### Eight years on HF 5.1.3 · 2026-12-29
 
 Three Road valleys ran for 128 days each with six connected seats and no

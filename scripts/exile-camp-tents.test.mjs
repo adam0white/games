@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { controls } from '../experiments/exile/frontier/input.js';
 import { HZ, PARTY_DAY, intent, move, moveHero } from '../experiments/exile/frontier/mechanics.js';
 import { addPlayer, createWorld, tick } from '../experiments/exile/frontier/simulation.js';
-import { distance, blocked, BUILDINGS } from '../experiments/exile/frontier/valley.js';
+import { distance, blocked, activeBuildings } from '../experiments/exile/frontier/valley.js';
 import { recordedIntent } from '../experiments/exile/frontier/record.js';
 import { RoomClient } from '../experiments/exile/frontier/room.js';
 import { training } from '../experiments/exile/frontier/training.js';
-import { fresh, openValley } from '../experiments/exile/hf/host.js';
+import { fresh, learning, openValley } from '../experiments/exile/hf/host.js';
 
 const start={seed:87201,difficulty:'road'};
 const point=({x,z})=>({x,z});
@@ -19,8 +19,9 @@ function clearStep(w,a,b,input){
 }
 
 // Use D through the field controller. Keep the camera at the third seat's initial yaw.
-for(const current of [false,true])test(current?'D clears the south tent after a stop':'2.2 keeps its original blocked step and reversal',t=>{
-  const w=openValley({...start,...(current?{...fresh,dayLength:PARTY_DAY}:{lived:true})});
+for(const [edition,rules] of [['2.2',{lived:true}],['2.3',learning],['2.4',fresh]])test(
+  edition+(edition==='2.2'?' keeps its original blocked step and reversal':' clears the south tent after a stop'),t=>{
+  const w=openValley({...start,...rules,...(edition==='2.2'?{}:{dayLength:PARTY_DAY})});
   const p=addPlayer(w,'p3'),canvas=Object.assign(new EventTarget(),{style:{},firstElementChild:{style:{}}});
   globalThis.window=new EventTarget();
   globalThis.document=Object.assign(new EventTarget(),{getElementById:()=>canvas});
@@ -44,10 +45,14 @@ for(const current of [false,true])test(current?'D clears the south tent after a 
   assert.equal(distance(p,at),0);
   walk();
   assert(distance(p,preview)<1e-8);
-  if(current){
+  if(edition!=='2.2'){
     clearStep(w,at,p,input);
-    assert(Math.abs(distance(at,p)-.202149)<1e-6);
-    for(let i=0;i<39;i++)walk();
+    if(edition==='2.3')assert(Math.abs(distance(at,p)-.202149)<1e-6);
+    for(let i=0;i<39;i++){
+      const from=point(p);
+      walk();
+      if(edition==='2.4')clearStep(w,from,p,input);
+    }
     assert(distance(at,p)>4,'keep walking past the corner');
   }else{
     for(let i=0;i<39;i++)walk();
@@ -57,8 +62,8 @@ for(const current of [false,true])test(current?'D clears the south tent after a 
   }
 });
 
-function walker(dayLength){
-  const w=createWorld({...start,full:true,...fresh,dayLength});
+function walker(dayLength,rules=fresh){
+  const w=createWorld({...start,full:true,...rules,dayLength});
   const p=addPlayer(w,'p6');
   p.training=training(p.story.generation);
   return {w,p};
@@ -66,8 +71,8 @@ function walker(dayLength){
 
 // Seat 6 at the west tent after five 2.8 m loops of check-real-day.mjs.
 // Its original input moved the body 0 mm in the first 1.4 s.
-for(const day of [6000,12000])test('West tent clears 5 cm by the first 100 ms sample on a '+day+' tick day',()=>{
-  const {w,p}=walker(day);
+for(const day of [6000,12000])test('2.3 west tent clears 5 cm by the first 100 ms sample on a '+day+' tick day',()=>{
+  const {w,p}=walker(day,learning);
   const at={x:-40.39020858327783,z:23.119877841277795};
   const input=intent({x:.42443671255779947,z:-.5516026715342761});
   Object.assign(p,at);
@@ -79,9 +84,10 @@ for(const day of [6000,12000])test('West tent clears 5 cm by the first 100 ms sa
   assert(Math.abs(distance(p,at)-.055352)<1e-6);
 });
 
-test('Head-on presses, guarded and occupied travellers, horses and other bodies stay blocked',()=>{
-  const {w,p}=walker();
-  const tent=BUILDINGS.find(b=>b.site==='camp'&&b.kind==='tent'&&b.z>30);
+const south=w=>activeBuildings(w).find(b=>b.site==='camp'&&b.kind==='tent'&&b.z>30);
+for(const rules of [learning,fresh])test('Head-on presses, guarded and occupied travellers, horses and other bodies stay blocked on HF '+rules.hf,()=>{
+  const {w,p}=walker(undefined,rules);
+  const tent=south(w);
   const x=Math.sin(tent.angle),z=Math.cos(tent.angle);
   const side=intent({x:.99,z:.12});
   const direct=[1,.15].map(a=>recordedIntent({x:-a*x,z:-a*z}));
@@ -98,8 +104,8 @@ test('Head-on presses, guarded and occupied travellers, horses and other bodies 
   }
 });
 
-test('Keep a legal axis step and leave swimmers alone',()=>{
-  const {w,p}=walker();
+test('2.3 keeps a legal axis step and leaves swimmers alone',()=>{
+  const {w,p}=walker(undefined,learning);
   const at={x:-32.88143850364123,z:27.838092012004772};
   Object.assign(p,at);
   moveHero(w,p,intent({x:1,z:-.1}));
@@ -112,8 +118,8 @@ test('Keep a legal axis step and leave swimmers alone',()=>{
   assert.equal(distance(p,at),0);
 });
 
-test('A slide cannot enter the chest beside the west tent',()=>{
-  const {w,p}=walker();
+test('In the 2.3 layout a slide cannot enter the chest beside the west tent',()=>{
+  const {w,p}=walker(undefined,learning);
   const at={x:-39.093710297675166,z:23.748231854999357};
   assert(!blocked(w,at.x,at.z,.34));
   assert(blocked(w,-39.005,23.574,.34));

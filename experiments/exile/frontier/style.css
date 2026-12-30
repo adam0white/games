@@ -423,7 +423,7 @@ canvas[data-person].painted{opacity:1}
 .cargoTerms{display:flex;flex-wrap:wrap;gap:.32rem .75rem;align-items:center;color:var(--soft)}
 .cargoTerms b{color:var(--gold)}
 .line.wagonOffer>button{min-height:44px;flex:1 0 auto}
-#panel[data-page=talk] .scroll{padding-top:.88rem}
+#panel[data-page=talk] .scroll{padding-top:.88rem;container:talk / inline-size}
 #panel[data-page=talk] h2{color:var(--gold);font-size:1.9rem;margin-top:.36rem}
 .speech{font-size:1.29rem;line-height:1.43;color:#f6f3e6}
 .patternTerms{display:grid;gap:.75rem}
@@ -441,6 +441,9 @@ canvas[data-person].painted{opacity:1}
 .choices button:has(>.ordinal){display:grid;grid-template-columns:max-content minmax(0,1fr)}
 .choices button.makeHere{align-self:flex-start}
 @media (hover:hover){.choices button:enabled:hover{background:#294753}}
+.giftOffer{display:flex;gap:.55rem;align-items:center}
+.giftOffer>span{flex:1;min-width:0;text-wrap:balance}
+.giftOffer>button{max-width:44%;padding-inline:.6rem}
 .giftTitle{display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:baseline;margin-top:.6rem}
 .giftTitle h2,.giftTitle p{margin:0}
 .giftActions{gap:.45rem;align-items:stretch}
@@ -450,6 +453,19 @@ canvas[data-person].painted{opacity:1}
 .jobStock small.itemWorth{color:var(--ivory)}
 .paidWork{border-top:1px solid var(--rule);padding-top:.75rem;margin-top:.8rem}
 .paidWork h3,.paidWork p,.jobTerms p{margin:0 0 .55rem}
+.topic+.paidWork{border-top:0;margin-top:0;padding-top:0}
+.jobTerms h3>span{display:inline-block}
+@media(max-height:485px){
+  #panel[data-page=talk] .scroll:has(.giftOffer){gap:.14rem}
+  #panel[data-page=talk] .scroll:has(.giftOffer) h2{margin:0}
+  .topic+.paidWork :is(h3,p){margin-bottom:.14rem;line-height:1.3}
+  .scroll>.jobTerms{padding:.32rem 0}
+  .scroll>.jobTerms h3{font-size:1.08rem}
+  .scroll>.jobTerms :is(h3,p,.line){margin:.23rem 0 0}
+  .scroll>.jobTerms .line{gap:.32rem}
+  .scroll>.jobTerms .line button{gap:.32rem;padding-inline:.38rem}
+  .scroll>.jobTerms .jobStock>small:first-of-type{display:block;margin-left:0}
+}
 .jobStock{font-size:.95rem;font-variant-numeric:tabular-nums}
 .jobStock small{color:#b6dbd7}
 .jobStock>small:first-of-type{display:inline;margin-left:.52rem}
@@ -808,4 +824,11 @@ body:not(.reduce) .turnMill{animation:millTurn 15s linear infinite}
   padding-inline:.65rem;min-height:44px
 }
 .dialogTop .choiceIndex+.glyph{margin-left:0}
-@media(max-width:460px){.dialogTop{gap:.28rem}.dialogTop .choiceIndex{padding-inline:.45rem}}
+@container talk (max-width:27rem){
+  .dialogTop{gap:.28rem}
+  .dialogTop .choiceIndex{padding-inline:.45rem}
+}
+@container talk (max-width:21rem){
+  .dialogTop:has(.choiceIndex:not([hidden])){flex-wrap:wrap;row-gap:0}
+  .dialogTop:has(.choiceIndex:not([hidden])) .kicker{flex-basis:100%}
+}

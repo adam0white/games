@@ -69,6 +69,7 @@ export class RoomClient {
       const label=await newLabel(this.selector);
       if(this.done||!this.active)return;
       ws=this.socket=new WebSocket(url,label);
+      this.pulses=0;this.ping=null;
     }catch{
       this.close();this.handlers.broken('Open the party in a secure browser window.');return;
     }finally{this.connecting=false;}
@@ -97,8 +98,10 @@ export class RoomClient {
         // outstanding request its usual timeout after the world returns.
         for(const entry of this.acks.values())entry.at=this.last;
         if(!this.active)this.send({type:'pause'});
-      }else if(msg.type==='pong'&&this.ping!=null){
-        this.roundTrip=Math.max(0,this.last-this.ping);this.ping=null;
+      }else if(msg.type==='pong'&&this.pulses){
+        this.pulses--;
+        if(this.ping!=null)this.roundTrip=Math.max(0,this.last-this.ping);
+        this.ping=null;
       }else if(msg.type==='night'){
         if(this.active&&!this.online)this.waitForWorld(ws);
         for(const request of this.acks.values())request.at=this.last;
@@ -149,6 +152,10 @@ export class RoomClient {
   }
   send(value){
     if(this.socket?.readyState!==WebSocket.OPEN)return false;
+    // The frame stamp can precede the send by a whole draw. Replies
+    // have no sequence number, so skip overlapping samples. Count a
+    // wake request until its reply, even after the world arrives.
+    if(value.type==='pulse')this.ping=++this.pulses===1&&this.online&&!this.resting?performance.now():null;
     this.socket.send(JSON.stringify(value));return true;
   }
   act(action){
@@ -190,7 +197,7 @@ export class RoomClient {
     if(this.late)this.input=intent();
     const stuck=[...this.acks.values()].some(a=>now-a.at>4200);
     if(now-this.last>7200||stuck){this.socket.close(4000,'Refresh');return;}
-    if(now>=this.nextPulse){this.nextPulse=now+4200;this.ping=this.resting?null:now;this.send({type:'pulse'});}
+    if(now>=this.nextPulse){this.nextPulse=now+4200;this.send({type:'pulse'});}
     const move=this.input.x||this.input.z||this.input.block||this.input.aim;
     const encoded=move?JSON.stringify(this.input):'';
     if((encoded!==this.previous&&now>=(this.nextMove||0))||(move&&now>=this.renew)){

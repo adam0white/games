@@ -24,7 +24,8 @@ export async function exileBundle(root='.',kind='view'){
   // A cached resident helper from a prior release can lack named exports
   // and stop the page before it can request a reload. The display and
   // household must address identical bytes with the same cache key.
-  const runtime=new Map(['engine.js','engine-5.2.js','residents.js'].map(id=>{
+  const engines=['engine-5.3.1.js','engine-5.2.js','engine.js'];
+  const runtime=new Map([...engines,'residents.js'].map(id=>{
     const path=resolve(game,'hf',id);
     const hash=createHash('sha256').update(readFileSync(path)).digest('hex').slice(0,16);
     return [path,'?v='+hash];
@@ -33,7 +34,7 @@ export async function exileBundle(root='.',kind='view'){
   const result=await build({
     root:resolve(root),configFile:false,logLevel:'error',publicDir:false,
     // The display probes only the cache keys the household actually imports.
-    define:worker?{}:{__EXILE_ENGINE_URLS__:JSON.stringify(['engine-5.2.js','engine.js'].map(id=>
+    define:worker?{}:{__EXILE_ENGINE_URLS__:JSON.stringify(engines.map(id=>
       './hf/'+id+runtime.get(resolve(game,'hf',id))))},
     plugins:[{
       name:'exile-shared-files',enforce:'pre',
@@ -57,15 +58,15 @@ export async function exileBundle(root='.',kind='view'){
   const [js]=files;
   if(files.length!==1||js.type!=='chunk'||!js.isEntry)throw Error('Expected one Exile entry');
   for(const id of js.imports)if(!shared.has(id))throw Error('Unexpected browser import '+id);
-  const required=worker?['./engine-5.2.js','./residents.js','../../kit/seed.js']:
+  const required=worker?['./'+engines[0],'./residents.js','../../kit/seed.js']:
     ['../hf/residents.js','../../kitchen/vendor/r187/three.module.js','../../kit/lab.js'];
   for(const id of required){
     const expected=id+(runtime.get(resolve(home,id))??'');
     if(!js.imports.includes(expected))throw Error('Missing shared dependency '+id);
   }
-  if(worker){
-    const earlier='./engine.js'+runtime.get(resolve(home,'engine.js'));
-    if(!js.dynamicImports.includes(earlier)||js.imports.includes(earlier))throw Error('Load HF 5.1.3 only for earlier households');
+  if(worker)for(const id of engines.slice(1)){
+    const earlier='./'+id+runtime.get(resolve(home,id));
+    if(!js.dynamicImports.includes(earlier)||js.imports.includes(earlier))throw Error('Load '+id+' only for earlier households');
   }
   return {code:js.code,modules:js.moduleIds,imports:js.imports,dynamicImports:js.dynamicImports};
 }

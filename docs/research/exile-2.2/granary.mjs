@@ -5,14 +5,14 @@ import {mkdtempSync,mkdirSync,existsSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {resolve,join} from 'node:path';
 import {readControls,resumeControl} from '../../../scripts/exile-market-copy.mjs';
-import {fresh} from '../../../experiments/exile/hf/host.js';
+import {fresh,learning} from '../../../experiments/exile/hf/host.js';
 
 const root=resolve(import.meta.dirname,'../../..');
-const current=process.argv[2]==='--current';
-const [mode,seedText='20261229',path,...extra]=process.argv.slice(current?3:2);
+const flag=process.argv[2],profile=flag==='--current'?fresh:flag==='--learning'?learning:null;
+const [mode,seedText='20261229',path,...extra]=process.argv.slice(profile?3:2);
 const create=mode==='--run', seed=Number(seedText);
 assert((create||mode==='--read')&&Number.isSafeInteger(seed)&&seed>=0&&!extra.length,
-  'Use [--current] --run [seed] [new-directory] or [--current] --read seed directory');
+  'Use [--current|--learning] --run [seed] [new-directory] or [--current|--learning] --read seed directory');
 assert(create||path,'Supply the directory holding both histories');
 const out=path?resolve(path):mkdtempSync(join(tmpdir(),'exile-build-'));
 if(create&&path)mkdirSync(out,{mode:0o700});
@@ -31,7 +31,7 @@ if(create){
       env.EXILE_MARKET_PREVIOUS=file(arm,i-1)+'.ndjson';
     }
     console.error('Year',i,arm);
-    const args=['scripts/bench-exile-kernel.mjs',...(current?['--current']:[]),'16','6',seedText,'road','tick','prime'];
+    const args=['scripts/bench-exile-kernel.mjs',...(profile?[flag]:[]),'16','6',seedText,'road','tick','prime'];
     const proc=spawnSync(process.execPath,args,
       {cwd:root,env,stdio:['ignore','pipe','inherit'],maxBuffer:4_000_000});
     if(proc.error)throw proc.error;
@@ -46,7 +46,7 @@ function report(arm){
   const rank=Number(arm==='granary');
   const logs=years.map(i=>file(arm,i)+'.ndjson');
   const {options:o,rows,trace}=readControls(logs);
-  assert.equal(o.edition,current?fresh.hf:undefined,'Wrong granary edition');
+  assert.equal(o.edition,profile?.hf,'Wrong granary edition');
   for(const [key,val] of Object.entries({seed,project:arm,days:128,seats:6,lived:true,difficulty:'road',
     opening:'prime',ticksPerDay:6000,mode:'tick',weatherFronts:true}))assert.equal(o[key],val,key);
   const pop=[];

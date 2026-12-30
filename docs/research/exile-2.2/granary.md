@@ -90,8 +90,9 @@ during year seven on a checkpoint read. The complete repeat matched all
 The strict storage comparison failed. On 16 days the header and row
 counts differed by 24–43 bytes. The original V8 buffers were not retained.
 
-Each pair needs a fresh directory. On the newer driver, pass `--current`
-before both `--run` and `--read` to select the 5.2 edition instead.
+Each pair needs a fresh directory. Omit the edition flag for 2.2.
+Pass `--learning` before both `--run` and `--read` for the [2.3 comparison](../exile-2.3/granary.md).
+Use `--current` for the newest rules.
 
 ```sh
 node lab/scripts/suite-lock.ts -- sh -eu <<'SH'

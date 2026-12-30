@@ -4,7 +4,8 @@
 import { stateChanged } from '../hf/roles.js';
 import { itinerary } from './roadbook.js';
 import { clear, roadStep } from './road-step.js';
-import { PLACES, bearing, blocked, depth, distance, findSpace, siteAt } from './valley.js';
+import { currentRules } from './rules.js';
+import { PLACES, clamp, deltaAngle, nearCampTent, bearing, blocked, crossedTent, depth, distance, findSpace, inFootprint, siteAt } from './valley.js';
 import { CART_PACE, HZ, endHorseCall, event, fail, pass, settleCart } from './mechanics.js';
 import { chargeNear } from './sounder.js';
 import { equipped, skill } from './progress.js';
@@ -18,13 +19,39 @@ const point=q=>({x:q.x,z:q.z});
 const price=(p,id,meters)=>skill(p,'guide')||p.story.opening==='cart'&&id==='camp'?0:
   Math.max(0,Math.ceil(meters/120)-Number(equipped(p,'back')?.orb?.key==='almanac'));
 
-function plan(w,c){
-  if(plans.has(c))return plans.get(c);
+const stride=CART_PACE/HZ;
+const northStop={x:-97.2,z:52.2};
+const crosses=(w,a,b)=>crossedTent(w,a.x,a.z,b.x-a.x,b.z-a.z,.34);
+const passable=(w,a,b,start=a)=>!crosses(w,a,b)&&clear(w,start,b,.34,true);
+// A tick can straddle a bend. Check both the map and the chords followed
+// by the wheels until the cart has joined the surveyed road.
+function departureClear(land,road,join){
+  const {points,lengths,ticks,meters}=road;
+  let approach=0;
+  for(let i=0;points[i]!==join;i++){
+    if(crosses(land,points[i],points[i+1]))return false;
+    approach+=lengths[i];
+  }
+  let from=points[0];
+  const n=Math.ceil(approach*ticks/meters);
+  for(let t=1;t<=n;t++){
+    const to=position(road,t);
+    if(!passable(land,from,to))return false;
+    from=to;
+  }
+  return true;
+}
+
+function plan(w,c,start=c){
+  const prior=plans.get(c);
+  if(prior&&prior.seed===w.seed&&prior.rules===w.rules)return prior;
   const {x,z,id,flood,bridge}=c;
   // Use permanent terrain for a reproducible route, and check current
   // obstacles as the wheels reach them. The first bend may be behind an inn.
-  const land={seed:w.seed,flood,built:{bridge},tick:0,regrow:{}};
-  const route=itinerary(land,{x,z,mounted:false},id);
+  const land={seed:w.seed,rules:w.rules,lived:w.lived,hf:w.hf,flood,built:{bridge},tick:0,regrow:{}};
+  const near=currentRules(w)&&nearCampTent(x,z,.34+2*stride);
+  if(near&&inFootprint(x,z,near,.34))return null;
+  const route=itinerary(land,{x:start.x,z:start.z,mounted:false},id);
   if(!route||route.water?.swim)return null;
   const points=route.points,join=points[1];
   for(let i=0;!clear(land,points[i],join,.34,false);i++){
@@ -33,13 +60,34 @@ function plan(w,c){
     if(distance(points[i],q)<.01)return null;
     points.splice(i+1,0,q);
   }
-  const to=PLACES[id],end=findSpace(land,to.x-3,to.z+3,.68);
+  if(start!==c)points.unshift({x,z});
+  const to=PLACES[id];
+  let end=findSpace(land,to.x-3,to.z+3,.68);
+  // Let the passenger down before the market, on the side they came from.
+  if(currentRules(w)&&id==='hill'){
+    const via=points.at(-2);
+    if(via.x===-69&&via.z===44||via.x===-106&&via.z===50){
+      if(via.x===-69)points.splice(-1,1,{x:-91.75,z:51.6});
+      else points.splice(-2,2,{x:-105,z:50.65});
+      end=northStop;
+    }else if(via.x===-99&&via.z===62){
+      points.splice(-2,2,{x:-97.17,z:62});
+      end={x:-99.85,z:58.6};
+    }
+  }
   if(siteAt(end)!==id)return null;
   points.push(end);
   const lengths=points.slice(1).map((q,i)=>distance(points[i],q));
   const meters=lengths.reduce((n,d)=>n+d,0);
   const ticks=Math.max(2*HZ,Math.ceil(meters/CART_PACE*4)*HZ/4);
-  const result={points,lengths,end,meters,ticks};
+  const result={seed:w.seed,rules:w.rules,points,lengths,end,meters,ticks};
+  if(near&&!departureClear(land,result,join)){
+    if(start!==c)return null;
+    // Retry once. Lead away from the canvas by one stride, retaining
+    // three quarters of the requested turn to avoid a sharp switchback.
+    const first=position(result,1),d=stride/distance(c,near);
+    return plan(w,c,{x:x+(x-near.x)*d+.75*(first.x-x),z:z+(z-near.z)*d+.75*(first.z-z)});
+  }
   plans.set(c,result);
   return result;
 }
@@ -68,10 +116,15 @@ export function board(w,p,a){
   endHorseCall(p);
   p.cart=c;p.motion='cart';p.since=w.tick;p.until=w.tick+road.ticks;
   p.block=p.climb=p.sailing=false;p.speed=0;p.invite=p.ready=null;p.sleepUntil=0;
-  p.yaw=bearing(p,position(road,4));
+  p.yaw=currentRules(w)?cartHeading(road,0):bearing(p,position(road,4));
   return pass();
 }
 
+// The rear wheel trails the passenger and the horse leads the axle.
+// Face along that span as it turns. Keep the survey, fare and time fixed.
+function cartHeading(road,at){
+  return bearing(position(road,Math.max(0,at-2)),position(road,at+3));
+}
 function position(road,elapsed){
   if(elapsed>=road.ticks)return {...road.end,yaw:bearing(road.points.at(-2),road.end)};
   let d=road.meters*elapsed/road.ticks;
@@ -84,13 +137,35 @@ function position(road,elapsed){
   }
   return {...road.end,yaw:0};
 }
+// Let the passenger step off on the road. Keep the horse alongside that
+// line, within reach, with room for the animal's head and hindquarters.
+function besideRoad(w,p,heading){
+  if(currentRules(w)){
+    const people=Object.values(w.players).filter(q=>q!==p&&q.online&&!q.cart);
+    const ready=q=>clear(w,p,q,.34,false)&&!people.some(t=>distance(t,q)<1.8||distance(t.horse,q)<2)&&
+      [-1,0,1.2].every(d=>{
+        const x=q.x+d*Math.sin(q.yaw),z=q.z-d*Math.cos(q.yaw);
+        return !blocked(w,x,z,.65)&&depth(w,x,z)<.45;
+      });
+    if(p.x===northStop.x&&p.z===northStop.z){
+      const q={x:-100.3,z:53.875,yaw:-4*Math.PI/9};
+      if(ready(q))return q;
+    }
+    for(const offset of [-.5,.5,-.34,.34,-.66,.66,0]){
+      const a=heading+Math.PI*offset;
+      const q={x:p.x+2.65*Math.sin(a),z:p.z-2.65*Math.cos(a),yaw:heading};
+      if(ready(q))return q;
+    }
+  }
+  return findSpace(w,p.x-1,p.z+1,.65);
+}
 function finish(w,p,reason='',at=w.tick){
-  const to=PLACES[p.cart.id],refund=settleCart(w,p,at);
+  const heading=p.yaw,to=PLACES[p.cart.id],refund=settleCart(w,p,at);
   p.motion='';p.until=w.tick;
   if(!reason)p.yaw=bearing(p,to);
   if(p.mounted&&blocked(w,p.x,p.z,.57))p.mounted=false;
   // Cancelling at the door cannot fetch a faraway horse for free.
-  if(at>p.since||p.mounted||blocked(w,p.horse.x,p.horse.z,.65))p.horse=p.mounted?point(p):findSpace(w,p.x-1,p.z+1,.65);
+  if(at>p.since||p.mounted||blocked(w,p.horse.x,p.horse.z,.65))p.horse=p.mounted?point(p):besideRoad(w,p,heading);
   const danger=atRisk(w,p);
   if(danger)p.protectedUntil=Math.max(p.protectedUntil,w.tick+5*HZ);
   const note=(reason||'Arrived · '+to.name)+(refund?' · '+refund+' back':'')+(danger?' · Danger! 5s cover':'');
@@ -145,7 +220,14 @@ export function cartStep(w,p){
   // If a flood has closed the ford, stop on the dry bank. A cart already
   // in the water finishes crossing. Never drop a passenger in the river.
   const rising=w.flood>p.cart.flood&&depth(w,p.x,p.z)<=.45&&depth(w,q.x,q.z)>.45;
-  if(rising||!clear(w,p,q,.34,true))return closed(w,p,w.tick-1);
+  // The first survey starts at the ticket's millimetre coordinates. Reuse
+  // that grid for the .24 m samples. Test the actual chord against canvas.
+  const start=currentRules(w)&&w.tick===p.since+1?p.cart:p;
+  if(rising||!passable(w,p,q,start))return closed(w,p,w.tick-1);
+  if(currentRules(w)){
+    const heading=cartHeading(road,w.tick-p.since),turn=6.2/HZ;
+    q.yaw=deltaAngle(0,p.yaw+clamp(deltaAngle(p.yaw,heading),-turn,turn));
+  }
   Object.assign(p,q);
   p.horse=point(p);
   if(w.tick>=p.until)return finish(w,p);

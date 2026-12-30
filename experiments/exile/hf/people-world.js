@@ -1,5 +1,8 @@
 // The host offers opportunities. HF owns the decision, activity and elapsed time.
 // Only a completed receipt can move goods. No seat reserves the last unit.
+import { currentRules } from '../frontier/rules.js';
+import { clearPlanks, hauled } from './plank.js';
+import { canMend, offerMend, mend, payHome } from './roadwork.js';
 import { bookPlan, planned } from './occasions.js';
 import { CAST } from '../frontier/story/people.js';
 import { resolveVisit, visitOffer, startVisit } from '../frontier/errands.js';
@@ -77,6 +80,7 @@ function missedField(w, c, r) {
 
 export function morning(w, h) {
   h.day = w.day;
+  if (currentRules(w)) clearPlanks(w,h);
   if (h.crew) roadMorning(w, h);
   for (const c of CAST) {
     // The household already paid for breakfast. A second meal draws a
@@ -85,6 +89,7 @@ export function morning(w, h) {
     if (h.live) {
       const post = w.residents[c.id];
       delete r.drew;
+      delete r.paid;
       delete r.supplied;
       delete r.harvest;
       clearPast(w, post);
@@ -112,6 +117,14 @@ export function morning(w, h) {
   }
 }
 
+// Breakfast is already paid. A carter with wages pays the stall for
+// supper at the current ask. Keep the communal ration when money runs out.
+function supper(w,c,r,key) {
+  if (c.id !== 'mara' || r.pot || r.meals !== 1 || !w.residents.mara.purse || !currentRules(w)) return 0;
+  const price = quote(w,null,'camp',key).buy;
+  return price <= w.residents.mara.purse ? price : 0;
+}
+
 function choices(w, h, c, at) {
   const r = h.posts[c.id], m = w.market[c.site], hour = at % DAY / HOUR;
   const [product, need, job] = roster[c.id];
@@ -136,7 +149,9 @@ function choices(w, h, c, at) {
       expected: { needs, ...extra, followedBy: [], provenance: ['post:' + c.site] },
       fulfills: [], advances: [], diminishes: [],
     };
-    out.push({ offer, recipe: { id: offer.id, action: key, item, supplier: supplier?.id ?? null, duration: offer.durationMs } });
+    const recipe = { id: offer.id, action: key, item, supplier: supplier?.id ?? null, duration: offer.durationMs };
+    if (key === 'eat' && extra.material < 0) recipe.price = -extra.material;
+    out.push({ offer, recipe });
   }
   add('rest', home.rest, { rest: .35, leisure: .16 });
   if (hour >= 21 || hour < 3 || r.active?.action === 'sleep') add('sleep', home.sleep, { sleep: .8 });
@@ -148,11 +163,15 @@ function choices(w, h, c, at) {
   }
   const food = r.pot ?? ingredients.find(k => m[k] > 0);
   const hungry = !r.meals || (r.meals === 1 && hour >= 16);
-  if (food && hungry) add('eat', .5, { food: .76 }, {}, food);
+  if (food && hungry) {
+    const price = supper(w,c,r,food);
+    add('eat', .5, { food: .76 }, price ? { material: -price } : {}, food);
+  }
   if (h.live) {
     protectedOffer(hold, r.active, (action, duration, needs) =>
       add(action, duration / HOUR, needs), planned(r, c.id, at));
     if (hold?.now || w.visits[c.id]) return out;
+    if (c.id === 'mara') offerMend(w,h,c.id,at,out);
     if (!h.quiet && m[need] < 4 && hour >= 8 && hour < 18) {
       const visit = visitOffer(w, c.id);
       if (visit) {
@@ -219,7 +238,8 @@ function eligible(w, h, c, a, stage, at) {
     }
   }
   if (a.action === 'bring') return !!r.trip?.back;
-  if (a.action === 'eat') return r.meals < 2 && (r.pot === a.item || m[a.item] > 0);
+  if (a.action === 'eat') return r.meals < 2 && (r.pot === a.item || m[a.item] > 0) &&
+    (!a.price || (supper(w,c,r,a.item) === a.price && Number.isSafeInteger(m.coin + a.price)));
   if (a.action === 'glean') {
     if (r.tried || r.field?.keys[0] !== a.item) return false;
     if (stage === 'start') return true;
@@ -251,6 +271,13 @@ function apply(w, h, c, a, actual) {
       r.meals++;
       break;
     case 'eat':
+      if (a.price) {
+        payHome(w,-a.price);
+        m.coin += a.price;
+        r.paid = a.price;
+        actual.material = -a.price;
+        stateChanged(w);
+      }
       if (r.pot === a.item) r.pot = null;
       else {
         m[a.item]--;
@@ -303,6 +330,7 @@ function apply(w, h, c, a, actual) {
       m[need]--;
       r.made = 2 + Number(w.built.bridge > 0);
       m[product] += r.made;
+      if (c.id==='mara' && currentRules(w)) hauled(w,r);
       actual.practice = { quality: .85 };
       actual.psychological = { competence: .27, meaning: .23 };
   }
@@ -321,6 +349,8 @@ export function candidate(w, h) {
   }
   function commit() {
     if (next.kitchens) w.kitchens = next.kitchens;
+    if (next.consumption !== w.consumption) w.consumption = next.consumption;
+    if (next.residents !== w.residents) w.residents.mara.purse = next.residents.mara.purse;
     if (h.crew) {
       // A rejected booking or observation never notifies the room.
       if (stateRevision(next)) stateChanged(w);
@@ -366,18 +396,22 @@ export function resolve(w, h, request) {
     if (r.deceased) return { ...p, disposition: 'rejected' };
     if (r.active) throw Error('Seat already busy');
     const a = request.offerRevision === r.version && r.recipes.find(e => e.id === request.offerId);
-    if (!a || !(c ? eligible(w, h, c, a, stage, at) : roadEligible(w, h, person, a, at))) {
+    if (!a || !(a.action === 'mend' ? a.id === 'mend-' + w.day && canMend(w,h,person,at) :
+        c ? eligible(w, h, c, a, stage, at) : roadEligible(w, h, person, a, at))) {
       return { ...p, disposition: 'rejected' };
     }
     r.active = { ...a, activityId, start: at };
+    if (a.action === 'mend') stateChanged(w);
     if (a.action === 'seek' || a.action === 'glean') r.trip = depart(w, c, a, r.field?.turn);
     p.disposition = 'accepted';
   } else {
     const a = r.active ?? r.unfinished;
     if (a?.activityId !== activityId) throw Error('No matching activity');
     const actual = { exposures: [], observedProgress: [] };
+    if (a.action === 'mend') stateChanged(w);
     if (stage === 'interrupt') p.disposition = 'interrupted';
     else if (r.deceased) p.disposition = 'failed';
+    else if (a.action === 'mend') p.disposition = mend(w,h,person,a,at,actual) ? 'completed' : 'failed';
     else if (!c) p.disposition = applyRoad(w, h, person, a, actual) ? 'completed' : 'failed';
     else {
       p.disposition = eligible(w, h, c, a, stage, at) ? 'completed' : 'failed';

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openValley, snapshot } from '../experiments/exile/hf/host.js';
+import { addPlayer } from '../experiments/exile/frontier/simulation.js';
+import { fresh, openValley, snapshot } from '../experiments/exile/hf/host.js';
 import { dawnMarkets } from '../experiments/exile/frontier/economy.js';
 import { emptyPantry } from '../experiments/exile/frontier/road-kitchens.js';
 import { meals } from '../experiments/exile/frontier/marsh-bell.js';
@@ -19,6 +20,26 @@ test('The dawn observer records the same breakfast as the household on both edit
     assert.equal(w.consumption.mine.food,hf?'meal':'bread');
     assert.deepEqual(q.food,hf?[0,0,0,1]:[0,1,0,0]);
     assert.deepEqual(q.boundary,[0,0,0,0]);
+  }
+});
+
+test('Storm accounts spend the evening shelter order once on each private market copy',()=>{
+  for(const options of [{lived:true,hf:'5.2.0'},fresh])for(const cover of [false,true]){
+    const w=openValley({seed:34,difficulty:'hearth',...options});
+    const p=addPlayer(w,'p1');
+    if(cover)p.story.shelf={start:1,hung:2,frame:true,sent:3,site:'mill',generation:1};
+    w.day=3;w.dayTime=w.dayLength-1;
+    Object.assign(w.market.mill,{grain:12,wood:6});
+    const watch=watchFood(w);
+    watch.close(w);
+    w.dayTime=0;w.day=4;w.weather='storm';w.built.levee=0;
+    dawnMarkets(w);
+    const state=JSON.stringify(snapshot(w));
+    const {mill}=watch.dawn(w);
+    assert.equal(mill.storm[0],cover?0:2);
+    assert.equal(mill.boundary[0],0);
+    if(cover)assert.equal(p.story.shelf.saved,2);
+    assert.equal(JSON.stringify(snapshot(w)),state);
   }
 });
 

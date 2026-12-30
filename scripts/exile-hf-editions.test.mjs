@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as prior from '../experiments/exile/hf/engine.js';
-import * as today from '../experiments/exile/hf/engine-5.2.js';
-import { fresh, forSeat, snapshot, reopen } from '../experiments/exile/hf/host.js';
+import * as workshop from '../experiments/exile/hf/engine-5.2.js';
+import * as today from '../experiments/exile/hf/engine-5.3.1.js';
+import { fresh, learning, forSeat, snapshot, reopen } from '../experiments/exile/hf/host.js';
 import { settle, choose, move, replay } from '../experiments/exile/hf/playback.js';
 import { interval, unit } from '../experiments/exile/hf/ensemble-cast.js';
 import { addPlayer, restore, tick } from '../experiments/exile/frontier/simulation.js';
@@ -21,9 +22,10 @@ function assertClock(w,version){
   }
 }
 
-test('A 2.2 household and a current household keep every private clock on their own build',()=>{
-  assert.deepEqual(prior.DEFAULT_NORMS,today.DEFAULT_NORMS);
-  const earlier=settle({seed:4,lived:true}),current=settle({seed:4,...fresh});
+test('A 2.2 household and a 2.3 household keep every private clock on their own build',()=>{
+  assert.deepEqual(prior.DEFAULT_NORMS,workshop.DEFAULT_NORMS);
+  assert.deepEqual(workshop.DEFAULT_NORMS,today.DEFAULT_NORMS);
+  const earlier=settle({seed:4,lived:true}),current=settle({seed:4,...learning});
   const a=snapshot(earlier.w),b=snapshot(current.w);
   assert.equal(a.format,'alder-host/1+travellers');
   assert.equal(b.format,'alder-host/1+learning');
@@ -98,11 +100,11 @@ test('The owner sees a receipt once, the companion sees none, a successor starts
   assert.equal(p.story.generation,2);
   assert.equal(view(w).lastPractice,undefined);
   assert.deepEqual(p.training.skills,{});
-  assert.equal(snapshot(w).travellers.p1.copy.engine.package,'@adam0white/human-framework@5.2.0');
+  assert.equal(snapshot(w).travellers.p1.copy.engine.package,'@adam0white/human-framework@5.3.1');
 });
 
 test('An inherited file can cross the 5.2 boundary once. It cannot reverse or choose an unknown engine',()=>{
-  const child=settle({seed:77,...fresh});
+  const child=settle({seed:77,...learning});
   const old=[-1,2,'road',1,child.record.look,1,'seam'];
   const current=[...old,'5.2.0'];
   const read=(rows,hf='5.2.0')=>passages({...child.w,hf,custom:'seam'},{

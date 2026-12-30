@@ -255,22 +255,35 @@ export function market(g,o,r) {
   lamp(g,1.362,2.675,-.729,.83);
 }
 
-export function fold(g) {
+export function fold(g,{plot}={}) {
+  // The hill cart passes a narrow holding pen in new valleys. Cut shorter
+  // rails, keeping the posts, gate opening and high-water signal readable.
+  const narrow=plot?.width===4;
+  const end=narrow?1.832:3.359,front=narrow?.53:2.306;
+  const side=narrow?1.048:4.598,rail=narrow?1.09:2.406;
   for(const s of [-1,1]) {
-    g.place(s*3.359,0,0,s*Math.PI/2,()=>fence(g,4.598));
-    g.place(s*2.131,0,2.306,0,()=>fence(g,2.406));
+    g.place(s*end,0,0,s*Math.PI/2,()=>fence(g,side));
+    g.place(s*(narrow?1.279:2.131),0,front,0,()=>fence(g,rail));
   }
-  g.place(0,0,-2.302,0,()=>fence(g,6.722));
-  g.box(oak,-1.229,.31,-1.773,1.879,.414,.606);
-  g.box(0x40636a,-1.229,.515,-1.773,1.692,.028,.503);
-  for(const x of [-1.996,-.458])g.box(bark,x,.206,-1.773,.157,.628,.682);
+  g.place(0,0,narrow?-.524:-2.302,0,()=>fence(g,narrow?3.664:6.722));
+  const trough=()=>{
+    g.box(oak,-1.229,.31,-1.773,1.879,.414,.606);
+    g.box(0x40636a,-1.229,.515,-1.773,1.692,.028,.503);
+    for(const x of [-1.996,-.458])g.box(bark,x,.206,-1.773,.157,.628,.682);
+  };
+  if(narrow)g.place(-.263,0,1.103,0,trough,.642,1,.735);
+  else trough();
   // Three pennants on the fold mean high water in the valley.
-  g.beam(oak,[-2.981,.326,2.311],[-2.981,2.713,2.311],.074,.074,7);
-  g.oval(brass,-2.98,2.729,2.311,.071,.097,.068,7,3);
-  for(let k=0;k<3;k++){
-    const y=2.659-k*.351;
-    g.face([royal,canvas,river][k],[[-2.981,y,2.311],[-2.691,y-.038,2.392],[-2.121,y-.286,2.326],[-2.676,y-.267,2.392],[-2.981,y-.227,2.311]]);
-  }
+  const pole=()=>{
+    g.beam(oak,[-2.981,.326,2.311],[-2.981,2.713,2.311],.074,.074,7);
+    g.oval(brass,-2.98,2.729,2.311,.071,.097,.068,7,3);
+    for(let k=0;k<3;k++){
+      const y=2.659-k*.351;
+      g.face([royal,canvas,river][k],[[-2.981,y,2.311],[-2.691,y-.038,2.392],[-2.121,y-.286,2.326],[-2.676,y-.267,2.392],[-2.981,y-.227,2.311]]);
+    }
+  };
+  if(narrow)g.place(1.498,0,-1.778,0,pole);
+  else pole();
 }
 
 // Barley climbs out of the level ground around the mill. Survey the soil

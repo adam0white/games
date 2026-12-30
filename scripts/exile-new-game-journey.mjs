@@ -1,11 +1,11 @@
 // Run directly for a positive New Game+ regression. Optional arguments
 // are two new paths for the original and branched household exports.
 // All movement, trading, conversations and decisions use the solo clock.
-// By default inherit a 2.2 custom. Add --current for two new households.
+// By default inherit a 2.2 custom. Add --learning for 2.3 or --current for a 2.4 parent.
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { move, choose, newGamePlus, replay } from '../experiments/exile/hf/playback.js';
-import { fresh, snapshot } from '../experiments/exile/hf/host.js';
+import { fresh, learning, snapshot } from '../experiments/exile/hf/host.js';
 import { exported, readJourney, agrees } from '../experiments/exile/frontier/record.js';
 import { balance, customs } from '../experiments/exile/frontier/story/coat.js';
 import { charterRoute } from './exile-charter-route.mjs';
@@ -18,8 +18,10 @@ import { presentFoe } from '../experiments/exile/frontier/aftermath.js';
 const pause = async () => {};
 const args = process.argv.slice(2);
 const current = args.includes('--current');
-const [sourcePath, branchPath] = args.filter(a => a !== '--current');
-const { source, w, p, record, money, command, path, deliver, stock } = charterRoute({current});
+const taught = args.includes('--learning');
+assert(!(current && taught), 'Choose one parent edition.');
+const [sourcePath, branchPath] = args.filter(a => a !== '--current' && a !== '--learning');
+const { source, w, p, record, money, command, path, deliver, stock } = charterRoute({current, rules: taught ? learning : undefined});
 
 await path('opening', 'cart');
 await path('bread', 'loan owed names wheels');
@@ -67,10 +69,12 @@ const next = newGamePlus(source, start, 'seam');
 const q = next.w.players.p1;
 const passage = next.record.moves.at(-1);
 assert.equal(passage[0], -1);
-assert.equal(passage.length, current ? 8 : 7);
+assert.equal(passage.length, current ? 9 : taught ? 8 : 7);
+assert.equal(passage[8], current ? 24 : undefined);
 assert.equal(passage[7], w.hf);
-assert.equal(next.w.hf, '5.2.0');
-assert.equal(snapshot(w).post.copy.engine.package, '@adam0white/human-framework@'+(current?'5.2.0':'5.1.3'));
+assert.equal(next.w.hf, '5.3.1');
+assert.equal(next.w.rules, 24);
+assert.equal(snapshot(w).post.copy.engine.package, '@adam0white/human-framework@'+(current?'5.3.1':taught?'5.2.0':'5.1.3'));
 assert.equal(q.story.generation, 1);
 assert.deepEqual(q.story.lineage, []);
 assert.deepEqual(customs(next.w, q), []);
@@ -103,7 +107,7 @@ const restored = await replay(readJourney(branch), pause);
 assert.ok(agrees(snapshot(next.w), snapshot(restored.w)));
 assert.equal(restored.w.custom, 'seam');
 assert.deepEqual(customs(restored.w, restored.w.players.p1), []);
-assert.equal(snapshot(restored.w).travellers.p1.copy.engine.package,'@adam0white/human-framework@5.2.0');
+assert.equal(snapshot(restored.w).travellers.p1.copy.engine.package,'@adam0white/human-framework@5.3.1');
 console.log(next.w.tick, next.record.moves.length, 'rows', reply.message, 'Both histories verified.', w.hf??'5.1.3', '→', next.w.hf);
 if (sourcePath) writeFileSync(sourcePath, original, { flag: 'wx' });
 if (branchPath) writeFileSync(branchPath, branch, { flag: 'wx' });

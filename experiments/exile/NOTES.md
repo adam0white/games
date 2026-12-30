@@ -1,5 +1,15 @@
 # Exile · The Medieval Hunt
 
+## Alder Valley 2.4.0 · 2026-12-30
+
+**Returning?** Continue your household. **2.3 rules** and **2.2 rules** keep the people, choices and clock you left. Start a separate household or host a new party to try the changes below.
+
+- Give Mara barley or deliver it for pay. Come back the next day. If she finished her haul, ask about the loose plank.
+- Visit Dena and Lev after a day at the stall. Ask about yesterday’s baking. The answer depends on who was there.
+- Build a granary at Greywood. A wagon delivery can put someone to work on the road. Read the stall report to see who earned the wage.
+- In every edition, **Stall asks** tells you the cost to buy. **Stall pays** tells you what you could earn. A gift changes hands for free.
+- Walking and riding keep up better when frames arrive unevenly. If Auto switches to the map, keep holding your direction to move.
+
 ## Alder Valley 2.3.0 · 2026-12-30
 
 **Returning with a household?** Continue from the title. A **2.2 rules** label means you keep the building projects and practice you already had. Start a separate household or host a new party for the smith’s lesson and the new market at the piers.
@@ -29,8 +39,7 @@
 - On small screens the invention paths turn after the second step. Follow the arrows. Scrolling the cost of a later step leaves the tree in place.
 - In the skill tree, Enter opens the selected skill’s details. Tab reaches Learn. Shift+Tab from the details returns to the same branch.
 - **Foe** or **Tab** can turn you toward a recent attacker behind you. Press again or drag to stop. You still choose when to guard or strike.
-- **Keep up** lets you read while you walk beside a trader. You can fall in behind them to pass a crate. If both paths are blocked, you stop.
-- **Keep up** follows the trader while you talk. Choose **Lesson** for the distance, reward and destination. Only **Start lesson** commits you. Once you agree, use **Face** and hold forward to follow your teacher. You slow down as you catch up.
+- **Keep up** lets you walk beside a trader while you talk. Fall in behind them to pass a crate. If both paths are blocked, you stop. Choose **Lesson** for distance, reward and destination. Only **Start lesson** commits you. Then use **Face** and hold forward. You slow down as you catch up.
 - The Priory roof and signal lamp move out of the camera’s way. Speakers look at you between gestures. Silent pauses leave their lips at rest.
 - Sign in to Pocket Picnic Party and choose **Households → Account copy** to take a solo household to another browser. Copy it again after playing. Use **Export** for a long journey that exceeds the limit. Party seats stay in their original browsers.
 

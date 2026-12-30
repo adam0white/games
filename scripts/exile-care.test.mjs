@@ -13,7 +13,7 @@ import { crew, refreshRoad } from '../experiments/exile/hf/people-roads.js';
 import { before, begin } from '../experiments/exile/hf/people-session.js';
 import { resolve } from '../experiments/exile/hf/people-world.js';
 import { closeDue, endings } from '../experiments/exile/hf/people-care.js';
-import { openValley, snapshot, reopen, fresh } from '../experiments/exile/hf/host.js';
+import { openValley, snapshot, reopen, fresh, learning } from '../experiments/exile/hf/host.js';
 import { host, stateRevision } from '../experiments/exile/hf/roles.js';
 import { studyLives } from './exile-kernel-lives.mjs';
 
@@ -23,12 +23,12 @@ function must(result){
 }
 
 test('The census reads each saved valley with the engine that owns its residents and six travellers.',()=>{
-  const homes=[{lived:true},fresh].map(options=>{
+  const homes=[{lived:true},learning,fresh].map(options=>{
     const w=openValley({...options,seed:23047,difficulty:'road'});
     for(let i=1;i<=6;i++)addPlayer(w,'p'+i);
     return snapshot(w);
   });
-  for(const image of [homes[1],homes[0],homes[1]]){
+  for(const image of [homes[2],homes[1],homes[0],homes[2]]){
     const w=reopen(image);
     const rows=studyLives(w,image);
     assert.deepEqual(['posts','workshops','civilians','road','travellers'].map(k=>rows[k].alive),[8,6,7,6,6]);

@@ -2,9 +2,10 @@ import { HZ, busy, moveHero } from './mechanics.js';
 import { recordedIntent } from './record.js';
 import { blocked, deltaAngle, depth } from './valley.js';
 import { BUILD } from './signals.js';
+import { LEARNING_HF } from './rules.js';
 
 export const RELOAD_HOUSEHOLD='Reload Exile while online to open this household.';
-// An unversioned 2.2 worker can still be cached even with both HF files.
+// An unversioned 2.2 worker can still be cached alongside later HF files.
 // Development loads the source modules directly.
 const soloURL=typeof __EXILE_ENGINE_URLS__==='undefined'?'./hf/solo.js':'./hf/solo.js?v='+BUILD;
 
@@ -41,9 +42,18 @@ export async function warmHouseholds(heads){
   let worker;
   try{
     if(!navigator.onLine||!navigator.serviceWorker?.controller||localStorage.getItem('kit:offline')==='0')return;
-    const [current,earlier]=typeof __EXILE_ENGINE_URLS__==='undefined'?
-      ['./hf/engine-5.2.js','./hf/engine.js']:__EXILE_ENGINE_URLS__;
-    if(heads.some(h=>!h.hf)&&!await caches.match(earlier))await fetch(earlier);
+    const [current,learning,earlier]=typeof __EXILE_ENGINE_URLS__==='undefined'?
+      ['./hf/engine-5.3.1.js','./hf/engine-5.2.js','./hf/engine.js']:__EXILE_ENGINE_URLS__;
+    // Resume reads only the current chapter. Defer ancestors until the
+    // player imports a full journey with that version in its history.
+    const needed=[];
+    if(heads.some(h=>h.hf===LEARNING_HF))needed.push(learning);
+    if(heads.some(h=>!h.hf))needed.push(earlier);
+    // A failed historical request must not prevent the other slots from
+    // working offline on the next visit.
+    await Promise.allSettled(needed.map(async url=>{
+      if(!await caches.match(url))await fetch(url);
+    }));
     if(await caches.match(current)&&await caches.match(soloURL))return;
     worker=new Household({});
     await worker.start();
@@ -91,9 +101,9 @@ export class Household {
     const timer=setTimeout(()=>this.fail('Opening the household took too long. Try again.'),20000);
     try{
       const message=await this.request('ready');
-      // Until the worker confirms it can replay both HF editions, do
+      // Until the worker confirms it can replay all three editions, do
       // not give it a slot number, a parent's revision or an import.
-      if(!message.ready||message.householdReplay!==4){
+      if(!message.ready||message.householdReplay!==5){
         this.close();
         throw Error(RELOAD_HOUSEHOLD);
       }

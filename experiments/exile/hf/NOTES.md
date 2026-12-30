@@ -1,13 +1,19 @@
 # Alder Valley · Human Framework 5
 
 The [solo worker](solo.js) and [party Worker](../../../workers/exile/README.md)
-start new valleys on [HF 5.2.0](engine-5.2.js). Residents use the engine
+start new valleys on [HF 5.3.1](engine-5.3.1.js). Residents use the engine
 recorded in their valley. In households and parties created since 2.2,
 each traveller also has a private run on that engine. The opening lessons
-keep no traveller history. Older households keep [HF 5.1.3](engine.js).
-The display uses the shared [experience module](residents.js). A fresh solo
-game downloads only the current engine. A replay or a local save can request
-the older engine. If it cannot load, both local copies remain intact.
+keep no traveller history. A 2.3 household keeps [HF 5.2.0](engine-5.2.js).
+Earlier full households keep [HF 5.1.3](engine.js).
+
+HF 5.3.1 keeps each person's episode counters separate when trimming
+a restored run. Every older copy still needs its original build.
+The display uses the shared [experience module](residents.js). A new
+solo worker [loads one engine](../../../scripts/exile-engine-load.test.mjs).
+The title can refresh missing offline files for existing slots. A file
+replay can also request a parent's engine. If an engine is missing, the
+worker preserves the household and its backup.
 
 New Game+ can cross editions. Each ancestor replays on its original engine
 before a new generation inherits a custom. The [edition tests](../../../scripts/exile-hf-editions.test.mjs)
@@ -18,7 +24,7 @@ displayed totals so a change from 30 to 43 minutes shows a gain of 13.
 The private readings and receipts stay
 on the [host](KERNEL.md). See the [resident census](ENSEMBLE.md).
 
-Run this from the games root to compare the HF 5.2.0 and 5.1.3 world runtimes, their shared projection and the HF 5.3.0 price appraisal against their published packages byte for byte. The build uses separate temporary npm installations with lifecycle scripts disabled. Omit `--check` to rebuild only the current assets. To check one existing installation, set `EXILE_HF_BUILD` to its directory instead of using `--published`. Add `--earlier` for HF 5.1.3 or `--appraisal` for the HF 5.3.0 display module alone.
+Run this in the games root to compare all three runtimes, the shared HF 5.2.0 projection and the HF 5.3.0 price appraisal with their published packages byte for byte. The build uses separate temporary npm installations with lifecycle scripts disabled. Omit `--check` to rebuild only HF 5.3.1. To check one existing installation, set `EXILE_HF_BUILD` to its directory instead of using `--published`. Select a different package with `--learning` for HF 5.2.0, `--earlier` for HF 5.1.3 or `--appraisal` for the HF 5.3.0 price estimate.
 
 ```sh
 node experiments/exile/hf/build-residents.mjs --published --check

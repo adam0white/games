@@ -192,3 +192,58 @@ test('opening a menu, returning to live play and waking skip old deadlines',asyn
   timer.reset();
   assert.equal(timer.next(5282,0,800),0);
 });
+
+test('Uneven live draws repay a late frame without a jump or debt after a pause',async()=>{
+  const {frameTimer}=await import('../experiments/exile/frontier/unity/display.js');
+  for(const pair of [[170,30],[120,80],[180,20]]){
+    const timer=frameTimer();
+    let now=0,shown=0;
+    timer.next(0,0,0);
+    for(let i=1;i<=40;i++){
+      for(const ms of pair){
+        now+=ms;
+        const dt=timer.next(now,ms/1000,0);
+        assert(dt>=0&&dt<=.105);
+        shown+=dt;
+        assert(shown<=now/1000+1e-10);
+      }
+      assert(Math.abs(shown-now/1000)<1e-10,'late on pair '+i);
+    }
+  }
+  const timer=frameTimer();
+  timer.next(0,0,0);
+  assert.equal(timer.next(170,.17,0),.105);
+  timer.reset();
+  assert.equal(timer.next(200,.03,0),.03);
+  assert.equal(timer.next(370,.17,0),.105);
+  assert.equal(timer.next(400,.03,1000/30),.03);
+  assert.equal(timer.next(430,.03,0),.03);
+  assert.equal(timer.next(600,.17,0),.105);
+  assert.equal(timer.next(5000,.25,0),.105);
+  assert.equal(timer.next(5030,.03,0),.03);
+});
+
+test('An eight fps renderer can alternate slow and fast frames. A ten fps pair keeps up.',async()=>{
+  const {displayPace,frameBudget}=await import('../experiments/exile/frontier/unity/display.js');
+  for(const [long,short,slow] of [[170,30,false],[200,50,true],[30,170,false],[50,200,true]]){
+    const pace=displayPace(),budget=frameBudget();
+    const view={engine:'unity',unity:{presented:1}};
+    let paceAt=0,presentAt=0;
+    budget.sample(view,1);
+    for(let i=1;i<=22;i++){
+      const gap=i%2?long:short;
+      if(pace(gap/1000)==='slow')paceAt=i;
+      view.unity.presented+=gap;
+      if(budget.sample(view,view.unity.presented)==='slow')presentAt=i;
+    }
+    assert.equal(paceAt,slow?12:0);
+    assert.equal(!!presentAt,slow);
+    pace(0);budget.reset();
+    for(let i=0;i<11;i++){
+      const gap=i%2?200:50;
+      assert.notEqual(pace(gap/1000),'slow');
+      view.unity.presented+=gap;
+      assert.notEqual(budget.sample(view,view.unity.presented),'slow');
+    }
+  }
+});

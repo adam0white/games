@@ -371,3 +371,36 @@ test('Lock interrupts Face at the visible bearing. A missed tap leaves the route
     assert(!control.following);
   }
 });
+
+test('A slow display can hand a held stride to the map without carrying an attack or mouse lock',t=>{
+  const canvas=new EventTarget(),stick=new EventTarget(),disk={style:{},firstElementChild:{style:{}}};
+  globalThis.window=new EventTarget();
+  globalThis.document=Object.assign(new EventTarget(),{getElementById:id=>id==='stick'?disk:id==='touchArea'?stick:new EventTarget(),
+    pointerLockElement:canvas,exitPointerLock(){this.pointerLockElement=null;}});
+  t.after(()=>{delete globalThis.window;delete globalThis.document;});
+  const w=createWorld({seed:258,difficulty:'road'}),p=addPlayer(w,'p1');
+  const control=controls({canvas,enabled:()=>true,canFire:()=>true,unlock(){},fire(){},snapshot:()=>({w,p}),settings:{get:()=>0}});
+  const key=(code,down=true)=>window.dispatchEvent(Object.assign(new Event(down?'keydown':'keyup',{cancelable:true}),{code}));
+  const move=()=>control.read(w,p,.05,false);
+  key('KeyD');key('KeyJ');key('KeyK');
+  const before=move();
+  assert(before.attack&&before.block&&before.x>.6);
+  control.releaseActions();
+  const after=move();
+  assert(!after.attack&&!after.block&&!document.pointerLockElement);
+  assert.equal(after.x,before.x);assert.equal(after.z,before.z);
+  key('KeyD',false);
+  assert.equal(Math.hypot(move().x,move().z),0);
+  const point={x:p.x,z:p.z-6};
+  control.focus(point,p,()=>({point,route:true}),true);
+  const touch=(type,y)=>stick.dispatchEvent(Object.assign(new Event(type),{pointerId:2,clientX:60,clientY:y}));
+  touch('pointerdown',240);touch('pointermove',180);
+  assert.equal(move().z,-1);
+  control.releaseActions();
+  assert(control.followingRoad);
+  assert.equal(move().z,-1);
+  touch('pointerup',180);
+  assert.equal(move().z,0);
+  key('ArrowUp');control.clear();
+  assert.equal(move().z,0);assert(!control.followingRoad);
+});

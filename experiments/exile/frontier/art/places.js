@@ -7,7 +7,7 @@ import { mill } from './mill.js';
 import { keep, fort, tower, mine } from './defenses.js';
 import { crane, spring, ruins, beacon, fox } from './landmarks.js';
 import { belfry } from './belfry.js';
-import { home } from './homes.js';
+import { home, dryingTools } from './homes.js';
 import { improvements } from './improvements.js';
 import { evidence } from './evidence.js';
 import { motion } from './rig.js';
@@ -28,6 +28,11 @@ const builders = {
     if(o.bell)return belfry(g,o.bell,part);
   },
   forge:home.bind(null,'forge'), granary:home.bind(null,'granary'),
+  rut(g){
+    g.oval(0x6d4a33,0,0,0,.19,.026,.34,9,3);
+    for(const [x,z,r] of [[0,0,.108],[-.099,.132,.082],[.068,.215,.067],[.099,-.115,.061],[-.025,-.2,.077]])
+      g.oval(0x978f83,x,.009,z,r,.42*r,1.12*r,6,3);
+  },
   barrel: g=>barrel(g), crate: g=>crate(g), fence:(g,o)=>fence(g,o.length,o.gate)
 };
 
@@ -63,7 +68,17 @@ export function prop(kind, opts={}) {
   if(settings.frame)scaffold(body,kind,settings);
   const site=kind==='tent'&&settings.site==='woods'?'woods':clueSite[kind];
   if(site)evidence(body,site);
-  part('body',body);
+  if(existing&&kind==='granary'&&settings.site==='hill'){
+    const low=body.index.length+body.details.length;
+    body.detail(()=>dryingTools(body));
+    const mesh=part('body',body),draw=mesh.onBeforeRender;
+    mesh.onBeforeRender=function(renderer,scene,camera,...args){
+      const geo=this.geometry;
+      const close=camera.matrixWorld.elements[13]<this.matrixWorld.elements[13]+.45;
+      geo.userData.activeCount=close?low:geo.index.count;
+      draw.call(this,renderer,scene,camera,...args);
+    };
+  }else part('body',body);
   if(typeof tick==='function'||flags.length) {
     const data={tick,flags,update:tickProp};
     motion(group,data);

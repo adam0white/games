@@ -3,11 +3,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addPlayer, command, createWorld } from '../experiments/exile/frontier/simulation.js';
+import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
 import { context } from '../experiments/exile/frontier/life.js';
 import { conversation } from '../experiments/exile/frontier/story/treaty.js';
 import { timeline } from '../experiments/exile/frontier/story/index.js';
 import { renderPanel } from '../experiments/exile/frontier/panels.js';
-import { response, lotQuote, deal, deliveryStock, residentSpot, roster, commission } from '../experiments/exile/frontier/economy.js';
+import { response, lotQuote, deal, deliveryStock, residentSpot, roster, commission, encounter } from '../experiments/exile/frontier/economy.js';
 import { PLACES } from '../experiments/exile/frontier/valley.js';
 import { localBoard } from '../experiments/exile/frontier/price-book.js';
 import { currentGoal } from '../experiments/exile/frontier/wayfinding.js';
@@ -26,9 +27,9 @@ function camp(t,learning=false){
   globalThis.document={getElementById:()=>host};
   t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
   const seenPrices=new Map(),acquisitions=new Map();
-  function show(topic='assistance',reply=null,npc='mara'){
+  function show(topic='assistance',reply=null,npc='mara',pin){
     const panel={page:'talk',topic,npc,reply};
-    renderPanel({w,p,panel,seenPrices,acquisitions},true);
+    renderPanel({w,p,panel,pin,seenPrices,acquisitions},true);
     return host.innerHTML;
   }
   const read=(...a)=>show(...a).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
@@ -77,6 +78,45 @@ test('The same agreement never pays for a marked load. Warn before splitting it 
   assert.equal(p.tradeSlip.sold,0);
 });
 
+test('Thirteen Keys stays at the barn for supper even with Mara pinned. A second cook can finish first.', t=>{
+  const {w,p,show}=camp(t),other=addPlayer(w,'p2');
+  function choose(person,npc,topic,key){
+    const {x,z}=residentSpot(w,npc);
+    Object.assign(person,{x,z});
+    const d=conversation(w,person,npc,context(w,person),topic);
+    const offer=d.choices.find(c=>c.key===key);
+    assert.ok(offer,key);
+    const receipt=command(w,person.id,{kind:'choice',npc,choice:offer.id});
+    assert.ok(receipt.ok,receipt.message);
+    return receipt;
+  }
+  for(const person of [p,other])choose(person,'mara','opening','grain');
+  choose(p,'nell','bread','seed');
+  p.bag.wood=3;
+  choose(p,'oda','bread','loft');
+  const pin='task-1-bread';
+  assert.equal(currentGoal(w,p,pin).npc,'mara');
+  const plan=choose(p,'oda','treaty','quay');
+  const card=()=>show('treaty',plan,'oda',pin);
+  const before=card();
+  assert.doesNotMatch(before,/Track Mara/);
+  assert.match(before,/floating street/);
+  assert.match(before,/Feed the families/);
+  assert.match(before,/Choose food/);
+  assert.match(show('treaty',null,'oda'),/Break bread into the broth/);
+  const bag=structuredClone(p.bag);
+  choose(other,'oda','treaty','farm');
+  choose(other,'oda','treaty','bread');
+  const after=card();
+  assert.doesNotMatch(after,/Track Mara|Choose food|Feed the families/);
+  assert.match(after,/Hear about the keys/);
+  assert.match(after,/Track (Dena|Lev)/);
+  assert.match(after,/data-value="task-1-treaty"/);
+  assert.doesNotMatch(show('treaty',null,'oda'),/Break bread into the broth/);
+  assert.equal(currentGoal(w,p,pin).npc,'mara');
+  assert.deepEqual(p.bag,bag);
+});
+
 test('The job in my journal never quotes an unrelated stall, or a live price from a distant one',t=>{
   const {w,p,act,journal}=camp(t);
   act({kind:'contract',action:'read',day:1});
@@ -100,7 +140,7 @@ test('Nell warns before planting barley promised to Mara, and the player can sti
   const page=()=>read('bread',null,'nell');
   assert.doesNotMatch(page(),/for your agreement/);
   p.bag.grain=q.units;
-  assert.match(page(),/Set aside seed.*Stall price.*for your agreement/);
+  assert.match(page(),/Set aside seed.*Stall asks.*for your agreement/);
   const before=p.bag.grain;
   act({kind:'choice',npc:'nell',choice:choice('nell','bread','seed')});
   assert.ok(p.bag.grain<before);
@@ -115,6 +155,9 @@ test('The cart has one claim. Each choice names its use and leaves a record of t
   ]){
     const {w,p,read,act}=camp(t);
     const first=read('opening');
+    const {asks,bids}=localBoard(w,p,'grain');
+    assert.notEqual(asks[3],bids[3]);
+    assert.match(first,new RegExp('4 barley · Stall asks '+asks[3]+' crowns'));
     assert.match(first,/your brother Varric.*father, the king.*now he wears the crown/i);
     assert.match(first,/my cart, seven sacks of barley and a case.*we can keep one\. The guild takes the rest\./i);
     assert.equal(first.match(/the guild takes/gi)?.length,1);
@@ -131,6 +174,26 @@ test('The cart has one claim. Each choice names its use and leaves a record of t
     assert.match(timeline(p.story)[0].text,after);
     assert.equal(p.pact,null);
   }
+});
+
+test('A promised board is visible on arrival. Taking the trout first costs the question.',t=>{
+  const {w,p,read,show,act}=camp(t);
+  act({kind:'choice',choice:'0.mara.rope.cart'});
+  // Render the seat projection only. Server-side deadlines live in exile-plank.
+  w.rules=fresh.rules;w.day=2;
+  w.postTraffic={mara:{label:'Hauling timber',plank:{day:2,step:'offer',text:'Which plank?'}}};
+  assert.match(read('workday',null,'mara'),/before dawn.*(?:tomorrow|day 3)/i);
+  const {x,z}=residentSpot(w,'ivo');Object.assign(p,{x,z});
+  w.postTraffic.ivo={label:'Mending nets',plank:{day:2,step:'give'}};
+  for(let i=0;i<2;i++)encounter(w,p,'ivo',1);
+  assert.match(read(null,null,'ivo'),/plank/i);
+  const offered=()=>[...show('assistance',null,'ivo').matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)]
+    .find(([,_,label])=>/Take \d+ trout/.test(label));
+  const [,attrs,terms]=offered();
+  assert.doesNotMatch(attrs,/mainBtn/);
+  assert.match(terms,/plank/i);
+  delete w.postTraffic.ivo.plank;
+  assert.match(offered()[2],/Gift · no debt/);
 });
 
 test('Giving barley and taking timber are gifts. Narration is separate from Mara’s own words.',t=>{
@@ -152,6 +215,23 @@ test('Giving barley and taking timber are gifts. Narration is separate from Mara
   assert.match(read('assistance',grant),/Mara gave you 2 timber.*keep/i);
   assert.equal(p.bag.wood,before.wood+2);assert.equal(p.pact,null);
   assert.doesNotMatch(read(),/Take 2 timber|loan/i);
+});
+
+test('A shift change refreshes an open gift and its receipt even at unchanged stock',t=>{
+  const {w,p,read,act}=camp(t);
+  const receipt=act({kind:'help',method:'help'});
+  const page=reply=>panelStateKey(w,p,'talk',{npc:'mara',topic:'assistance',reply});
+  const keys=()=>[page(),page(receipt)];
+  w.postTraffic={mara:{action:'haul',label:'Hauling timber'}};
+  const ready=keys();
+  assert.match(read(),/Take 2 timber/);
+  w.postTraffic.mara={action:'eat',label:'Eating',retryAt:w.tick+250};
+  assert.doesNotMatch(read(),/Take 2 timber/);
+  const busy=keys();
+  assert.notEqual(busy[0],ready[0]);
+  assert.notEqual(busy[1],ready[1]);
+  w.postTraffic.mara.retryAt++;
+  assert.notEqual(page(),busy[0]);
 });
 
 test('A gift can change the paid offer without signing it or earning any wages',t=>{
@@ -193,17 +273,23 @@ test('A change of mind between preview and acceptance is never a second request 
 test('Review, commit and handover are different steps with exact counts and no silent payment.',t=>{
   const {w,p,read,act}=camp(t);
   const before={...p.bag};
+  assert.match(read(),/Work · 10 crowns.*Paid delivery.*Review job · 10 crowns.*Gifts/);
   assert.match(read(),/Bring Mara 2 barley.*day 3.*In your pack.*3 barley.*Ready.*Review.*10 crowns/i);
   act({kind:'contract',action:'read',day:w.day});
   const q=p.pact;
   assert.equal(q.held,0);assert.deepEqual(p.bag,before);
+  const exchange=/You give 2 barley.*Mara pays 10 crowns.*In your pack · 3 barley · 15 crowns/;
+  assert.match(read(),exchange);
   assert.match(read(),/Unsigned offer.*3 barley.*Ready.*accept.*commit.*refuse.*ends.*Accept job.*10 crowns.*Ask for 13.*Pass/i);
   act({kind:'contract',action:'sign',id:q.serial,price:q.wage});
   assert.equal(q.held,10);assert.deepEqual(p.bag,before);
+  assert.match(read(),exchange);
   assert.match(read(),/Agreed.*2 barley.*3 barley.*Hand over goods.*Give notice/i);
   const done=act({kind:'contract',action:'deliver',id:q.serial});
   assert.equal(p.bag.grain,before.grain-2);assert.equal(p.bag.coin,before.coin+10);
   assert.match(read('assistance',done),/2 barley.*10 crowns/);
+  assert.equal(p.bag.wood,before.wood);
+  assert.match(read('assistance',done),/Gift offer · 2 timber · You have 4.*Stall asks .*Review gift/);
   assert.equal(p.pact,null);
 });
 
@@ -254,7 +340,8 @@ test('Nell’s offer and handover keep the bid, buying cost, field time and pay 
   const {x,z}=residentSpot(w,'nell');Object.assign(p,{x,z});
   w.market.mill.herb=8;p.bag.coin=28;
   const work={kind:'contract',npc:'nell'};
-  const terms=()=>read('assistance',null,'nell').split('In your pack').at(-1);
+  // Gifts now show their own pack counts below the paid offer.
+  const terms=()=>read('assistance',null,'nell').split('Gifts')[0].split('In your pack').at(-1);
   for(const stage of ['offer','read','sign']){
     if(stage==='read')act(reviewAction(openWork(w,p,'nell'),w.day));
     if(stage==='sign')act({...work,action:'sign',price:p.pact.wage,id:p.pact.serial});
@@ -437,7 +524,8 @@ for(const [npc,[,key]] of Object.entries(roster)){
     w.market[site].coin=units===3?q.raise:q.wage;
     act({...job,action:units===3?'raise':'sign',id:q.serial,price:w.market[site].coin});
     assert.equal(w.market[site].coin,0);
-    assert.ok(card().includes('for '+q.held+' crowns'));
+    assert.equal(q.held,units===3?q.raise:q.wage);
+    assert.ok(card().includes(q.name+' pays '+q.held+' crowns.'),npc+' identifies the payer and full escrow');
     assert.match(card(),/No bid for .*Hand over goods/);
     act({...job,action:'deliver',id:q.serial});
     assert.equal(p.bag.coin,200+q.held);

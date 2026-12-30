@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderPanel, syncPanelReadings } from '../experiments/exile/frontier/panels.js';
-import { openValley, fresh, forSeat, snapshot, reopen } from '../experiments/exile/hf/host.js';
+import { openValley, fresh, learning, forSeat, snapshot, reopen } from '../experiments/exile/hf/host.js';
 import { addPlayer, command, tick, createWorld } from '../experiments/exile/frontier/simulation.js';
 import { HZ, maintain, clockText, restReading } from '../experiments/exile/frontier/mechanics.js';
 import { dockAt } from '../experiments/exile/frontier/navigation.js';
@@ -15,9 +15,9 @@ function room(rules=slow){
   for(let n=1;n<=6;n++)addPlayer(w,'p'+n);
   return w;
 }
-test('a party day is ten minutes at 20 Hz, solo and existing parties keep five',()=>{
+test('Parties from 2.3 onward take ten minutes at 20 Hz. Solo and earlier parties keep five',()=>{
   assert.equal(HZ,20);
-  for(const [rules,length] of [[slow,12000],[fresh,6000],[{lived:true},6000]]){
+  for(const [rules,length] of [[slow,12000],[fresh,6000],[{...learning,dayLength:12000},12000],[learning,6000],[{lived:true},6000]]){
     const w=room(rules);
     assert.equal(w.dayLength,length);
     assert.equal(clockText(w),'08:00');
@@ -25,8 +25,8 @@ test('a party day is ten minutes at 20 Hz, solo and existing parties keep five',
     const p=w.players.p1,initial=p.hunger;
     const book=fieldNotes(w,p);
     // Isolate needs from work, raids and sleep. Check one minute of wall time.
-    for(let s=1;s<=60;s++){
-      w.tick=w.dayTime=s*HZ;
+    for(let t=1;t<=60*HZ;t++){
+      w.tick=w.dayTime=t;
       maintain(w,p);
     }
     assert.equal(clockText(w),length===12000?'10:24':'12:48');

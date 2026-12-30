@@ -346,7 +346,7 @@ export function front(app){
       const w=t.imported,p=w.players.p1;
       html=heading('Import household','slots')+
         '<p class="lead"><span data-plain>'+esc(p.title)+'</span> · Day '+w.day+' · '+DIFFICULTIES[w.difficulty].name+
-        '</p><p>Valley '+w.seed+' · Generation '+p.story.generation+rules({full:!!t.file,lived:w.lived,hf:w.hf})+'</p>'+
+        '</p><p>Valley '+w.seed+' · Generation '+p.story.generation+rules({full:!!t.file,lived:w.lived,hf:w.hf,rules:w.rules})+'</p>'+
         (!t.file&&!open&&saved.every(s=>s.full)?'<p>All three households are full. Import this early edition in another browser with an empty household. Your file is unchanged.</p>':
           SLOTS.map(n=>{
             const old=saved.find(s=>s.slot===n);

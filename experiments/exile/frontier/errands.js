@@ -4,6 +4,7 @@
 // ends with the resident walking home. Refusal carries no debt.
 import { host } from '../hf/roles.js';
 import { fieldSpot } from './village-fields.js';
+import { currentRules } from './rules.js';
 import { workTime } from './workdays.js';
 import { comparePlans, readExperience, experienceTerms } from '../hf/residents.js';
 import { HZ, event, players, hour, busy } from './mechanics.js';
@@ -29,6 +30,7 @@ function workstation(w,id){
   const field=w.residents[id].field;
   if(field&&w.tick<field.end)return fieldSpot(w,start,field);
   const cycle=w.dayTime/w.dayLength*2*Math.PI+roll(w.seed,id)*4;
+  if(id==='oda'&&currentRules(w))return {...start,x:start.x+.1*Math.sin(cycle),z:start.z+.074*Math.cos(2*cycle),yaw:-2.1};
   const m=w.residents[id].task==='rest'?.1:id==='mara'?.28:1.2;
   return {...start,x:start.x+Math.sin(cycle)*m,z:start.z+Math.cos(cycle*2)*m*.74};
 }
@@ -51,7 +53,7 @@ export function appeal(w,p,id){
   const v=w.visits?.[id];
   if(!v||p.id!==v.to||w.tick<v.at||w.tick>=v.leave||distance(p,v)>5.2)return null;
   const stock=w.market[here.get(id).site][v.need];
-  return {line:lines[id],key:v.need,need:GOODS[v.need].name,stock,at:v.at};
+  return {line:lines[id],key:v.need,need:GOODS[v.need].name,stock,at:v.at,seconds:Math.ceil((v.leave-w.tick)/HZ)};
 }
 
 // Compare a short conversation, a trip to another market if one can spare

@@ -13,6 +13,8 @@ import { need, relief } from './relief.js';
 import { coatShift } from '../frontier/story/coat.js';
 import { stateChanged } from './roles.js';
 import { applyPauses,recordPauses } from './availability.js';
+import { currentRules } from '../frontier/rules.js';
+import { siblings,introduce,handovers,stallTalk } from './stall.js';
 
 const format='alder-ensemble/1';
 // A civilian checks the stall twice per local hour. Sentries and raiders
@@ -43,8 +45,15 @@ function group(w,key,people,saved){
     if(view.at!==h.at||view.people.length!==actors.size)throw Error('Actor clock mismatch.');
     return {key,actors,run,h,generation:1};
   }
-  const run=read(createRun(w,specification(w,people,key)));
-  for(const c of people)read(createPerson(run,author(w,c)));
+  const family=key==='civilians'&&currentRules(w);
+  const spec=specification(w,people,key);
+  if(family)siblings(spec);
+  const run=read(createRun(w,spec));
+  for(const c of people){
+    const entry=author(w,c);
+    if(family)introduce(entry);
+    read(createPerson(run,entry));
+  }
   // Posts, quays and sentries check their duties at slightly different
   // times. An opening look lasts 0.2 or 0.4 real seconds. No active
   // work is offered or authorized during it, even on restore.
@@ -148,6 +157,7 @@ function advance(w,s,through){
     }
     const {h,world,commit}=candidate(w,s);
     const inputs=h.requests.map(q=>({id:'receipt:'+q.id,source,at:h.at,kind:q.kind+'.resolved',payload:resolve(world,actors,h,q)}));
+    if(inputs.length&&s.key==='civilians'&&currentRules(w))handovers(w,old,inputs,run);
     let update;
     if(!inputs.length){
       update=observe(run,actors,h,world,inputs);
@@ -303,13 +313,14 @@ export function ensemble(w,saved){
       return {format,seed:w.seed,difficulty:w.difficulty,tick:w.tick,
         civilians:copy(civilians),road:copy(road),raid:copy(raid)};
     },
-    activity(world){
+    activity(world,viewerId){
       if(world!==w)throw Error('Wrong actor host.');
       const out={};
       for(const s of [civilians,road,raid])if(s)for(const c of s.actors.values()){
         const row=visible(world,c,s.h.rows[c.id]);
         if(row)out[c.id]=row;
       }
+      if(currentRules(w))stallTalk(w,civilians,w.players[viewerId],out);
       return out;
     },
   };

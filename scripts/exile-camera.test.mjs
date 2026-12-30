@@ -3,9 +3,10 @@ import test from 'node:test';
 import { PerspectiveCamera, Vector3 } from '../experiments/kitchen/vendor/r187/three.module.js';
 import { createWorld } from '../experiments/exile/frontier/simulation.js';
 import { distance, PLACES, blocked, floorAt, geography, inFootprint, BUILDINGS } from '../experiments/exile/frontier/valley.js';
-import { HZ } from '../experiments/exile/frontier/mechanics.js';
-import { caravanAt } from '../experiments/exile/frontier/economy.js';
-import { hillWagon, clearance, trailDistance, treeShift } from '../experiments/exile/frontier/view.js';
+import { HZ, CART_PACE } from '../experiments/exile/frontier/mechanics.js';
+import { travelTime } from '../experiments/exile/frontier/art/saddle.js';
+import { caravanAt, hillWagon } from '../experiments/exile/frontier/economy.js';
+import { clearance, trailDistance, treeShift } from '../experiments/exile/frontier/view.js';
 import { sightline } from '../experiments/exile/frontier/art/sightline.js';
 import { cameraDistance, limitZoom, mapDistance } from '../experiments/exile/frontier/camera-motion.js';
 import { frameChange } from '../experiments/exile/frontier/frame-change.js';
@@ -39,6 +40,30 @@ test('a speaker stays in frame across a reverse angle, an interruption and a dra
   assert(!move.moving&&last.y>.58);
   for(let i=0;i<42;i++)draw(false,-Math.PI+Math.min(Math.PI,.23*i));
   assert(!move.moving&&Math.abs(last.y)<.001);
+});
+
+test('A slow draw keeps pace across the road and towards the camera, with bounded corrections after a pause',()=>{
+  for(const axis of ['x','z'])for(const [speed,pace] of [[6.87,10],[CART_PACE,CART_PACE*1.12]]){
+    const camera=new PerspectiveCamera(57,16/9,.075,510),move=frameChange(camera),pivot=new Vector3();
+    const eye=new Vector3();
+    for(let i=0;i<=60;i++){
+      const target=speed*i/10;
+      pivot[axis]=Math.min(target,pivot[axis]+pace*travelTime(.1,speed,.05));
+      camera.position.copy(pivot);camera.position.z+=6;
+      move.apply('follow',.1,1280,720,false,null,false,pivot);
+      camera.updateMatrixWorld();
+      assert(Math.abs(camera.position.distanceTo(pivot)-6)<.1,'lost the following distance');
+      eye.copy(pivot).project(camera);
+      assert(Math.abs(eye.x)<.05&&Math.abs(eye.y)<.05&&eye.z<1);
+      assert(Math.abs(target-pivot[axis])<.05,'still moving after release');
+    }
+    const last=camera.position.clone();
+    pivot[axis]+=150;camera.position[axis]+=150;
+    move.apply('follow',15,1280,720,false,null,false,pivot);
+    assert(camera.position.distanceTo(last)<=1.951);
+    assert.equal(travelTime(15,0,.05),.05);
+    assert(travelTime(15,speed,.05)*pace<2.83);
+  }
 });
 
 test('the live map settles at the same scale after a pinch, preset change or stalled draw',()=>{

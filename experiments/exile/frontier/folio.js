@@ -3,10 +3,12 @@ import { button as btn, icon, symbol, esc } from './icons.js';
 import { itemIcon } from './goods-art.js';
 import { activeSite, routeGoal } from './wayfinding.js';
 import { atSea } from './tidewater.js';
-import { hallAt } from './valley.js';
-import { spendable, level, xpAt, MAX_LEVEL } from './progress.js';
+import { hallAt, siteAt } from './valley.js';
+import { canSpare } from './economy.js';
+import { workSites, buildQuote, spendable, level, xpAt, MAX_LEVEL } from './progress.js';
 import { busy, clockText, difficulty, HZ, passenger, players } from './mechanics.js';
 import { screenButton } from './screen.js';
+import { missionPin } from './story/lead.js';
 import { outlook } from './valley-news.js';
 import { dawnLetter } from './dawn-letter.js';
 import { valleyStamp } from './panorama.js';
@@ -125,7 +127,7 @@ export function frame(app,title,body){
     (page==='pause'&&!app.practice?sessionActions(app):'')+(page==='pause'&&!trip?'':here)+'</div>';
 }
 
-const featured=(page,ico,label,title,detail)=>btn('panel',
+const featured=(page,ico,label,title,detail,action='panel')=>btn(action,
   '<span class="featureMark">'+icon(ico,24)+'</span><span><small>'+esc(label)+'</small><b>'+esc(title)+'</b>'+
   (detail?'<span>'+esc(detail)+'</span>':'')+'</span>'+icon('next',17),{value:page,css:'feature'});
 
@@ -136,7 +138,8 @@ function tripTitle(app){
 function sessionActions(app){
   const warning=app.solo?.problem;
   const back=app.room?'Leave party':warning?'Quit…':'Save & quit';
-  return '<div class="todayTools">'+screenButton(app.touch)+
+  const clock=app.room&&!app.panel.files?'<span class="liveClock"><b class="liveDot"></b> <time aria-label="Party time" data-party-clock>'+clockText(app.w)+'</time></span>':'';
+  return '<div class="todayTools">'+screenButton(app.touch)+clock+
     btn('exit',back,{icon:'leave'})+(resumeTrip(app)?'':btn('close','Resume',{icon:'go',css:'mainBtn'}))+'</div>';
 }
 
@@ -156,17 +159,16 @@ function vista(w,p,room){
   const year=1+Math.floor((w.day-1)/16);
   const live=room?'<b class="liveDot"></b> Multiplayer · Time is running':'Paused';
   return '<div class="vista">'+valleyStamp(w)+'<div><small>'+esc(capital(w.season))+' · Year '+year+'</small>'+
-    '<h3 data-location>'+esc(activeSite(w,p))+'</h3><p>Day '+w.day+' · <time data-clock>'+clockText(w)+'</time> · '+esc(capital(w.weather))+'</p>'+
+    '<h3 data-location>'+esc(activeSite(w,p))+'</h3><p>Day '+w.day+'<span class="vistaTime"> · <time data-clock>'+clockText(w)+'</time></span> · '+esc(capital(w.weather))+'</p>'+
     '<p class="vistaMode">'+live+'</p></div></div>';
 }
 
-function roadCard(app){
+function roadCard(app,goal){
   const {p,w}=app;
-  const goal=routeGoal(app);
   if(!goal)return '';
   const to=goal.trade&&goal.here?'market':goal.companion?'party':goal.route&&!goal.npc||goal.sea||goal.indoor?'map':
     goal.trial?'trials':goal.carrier?'workshops':goal.tech?'tech':'journal';
-  return featured(to,'star',!p.stats.charters&&!w.built.bridge&&w.day<=3?
+  return featured(to,'star',goal.id==='plank'?goal.campaign:!p.stats.charters&&!w.built.bridge&&w.day<=3?
     'Rebuild the bridge and decide who rules':'Following',goal.title,goal.text);
 }
 
@@ -180,16 +182,38 @@ function combatTips({touch,fightTips}){
     '<br><b>Retreat</b> '+face+' again to release the foe, then '+back+'.</div>';
 }
 
+// Keep the current route and the warning. Skills still have a badge.
+function projectCard({w,p,practice}){
+  if(practice||w.trial||passenger(p)||p.health<=0)return '';
+  const here=siteAt(p),sites=workSites(w).filter(q=>q.site===here);
+  if(!sites.length)return '';
+  const ready=q=>buildQuote(w,p,q.id).jobs.some(j=>!j.paid&&!j.worker&&canSpare(p,j.material,j.amount));
+  const q=sites.find(q=>q.id===p.work?.build)||sites.find(ready)||sites[0];
+  return featured(q.id,'hammer','Town · '+q.progress,q.title,'','siteWork');
+}
+
 export function today(app){
   const {w,p,room}=app;
   if(app.panel?.files)return documents(app);
   const n=spendable(p);
-  const first=p.story.opening&&outlook(w,p)[0];
+  const goal=routeGoal(app);
+  const first=p.story.opening&&outlook(w,p).find(q=>goal?.id!=='plank'||q.target?.id!==missionPin(p,goal));
+  // Only an ordinary wagon (33) or the fallback trade tip (10) can wait.
+  // A consignment, local supply change or warning keeps its place.
+  const opened=app.openedLetter?.day===w.day&&app.openedLetter.seat===p.id;
+  const note=first&&first.weight<=33&&!opened&&dawnLetter(w,p);
   const file=btn('files',room?'World':'Saves',{icon:'save',title:tripTitle(app),value:'open',css:'fileLink'});
-  return '<div class="dayDesk">'+vista(w,p,room)+
-    '<div class="todayList">'+combatTips(app)+roadCard(app)+
-    (n?featured('skills','branch','Skills',pointsHint(n),''):'')+
-    (first?featured('outlook','clock',first.when,first.title,''):'')+'</div>'+
+  const project=projectCard(app);
+  // On short screens give an ordinary prompt less space. Keep selected
+  // routes, promises, blocked roads and waiting instructions intact.
+  const brief=project&&!app.pin&&goal&&!goal.due&&!goal.stop&&!goal.waiting&&!p.pact&&!p.trek;
+  const layout=(project?' hasSite':'')+(brief?' workSummary':'')+
+    (project&&goal&&first&&!app.fightTips?.active?' threeTasks':'');
+  return '<div class="dayDesk'+layout+'">'+vista(w,p,room)+
+    '<div class="todayList">'+combatTips(app)+roadCard(app,goal)+
+    (project||(n?featured('skills','branch','Skills',pointsHint(n),''):''))+
+    (note?featured('history','letter','Letter from '+note.name,note.subject,''):
+      first?featured('outlook','clock',first.when,first.title,''):'')+'</div>'+
     '<div class="nearby">'+(p.aboard?nav('crew','Sailing'):nav('camp','Town'))+
     nav('album','Photos')+nav('options')+file+(room?nav('help'):'')+'</div></div>';
 }

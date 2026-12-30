@@ -83,8 +83,8 @@ export function impression(app,key,{side,site,units=1,total,available=true,held,
   const local=value===null&&here&&w.market?localBoard(w,p,key):null;
   const lot=local?.asks[units-1]||local?.bids[units-1];
   const worth=value!==null?'My estimate '+crowns(value*units):lot?
-    (local.asks[units-1]?'Stall price ':'Stall pays ')+crowns(lot):local&&(local.buy||local.sell)?
-    (local.buy?'Stall price ':'Stall pays ')+crowns(local.buy||local.sell)+' for 1':seen?
+    (local.asks[units-1]?'Stall asks ':'Stall pays ')+crowns(lot):local&&(local.buy||local.sell)?
+    (local.buy?'Stall asks ':'Stall pays ')+crowns(local.buy||local.sell)+' for 1':seen?
     (seen.buy?'Last shop price ':'Buyer offered ')+crowns(seen.buy||seen.sell)+(units>1?' for 1':''):unknown;
   const label=result.label;
   return {...result,worth,reason,text:label?label+' · '+worth:worth};

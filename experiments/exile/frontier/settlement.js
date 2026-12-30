@@ -6,7 +6,7 @@ import { canSpare, keepFor, TRADE_SITES } from './economy.js';
 import { depth, PLACES, siteAt } from './valley.js';
 import { HZ, peaceful, restFood } from './mechanics.js';
 import { FULL_REVISION } from './simulation.js';
-import { learningRules } from './rules.js';
+import { currentRules, learningRules } from './rules.js';
 import { makeHere } from './make-here.js';
 import { marshBellPanel } from './bell-house.js';
 import { guideOn, findLink } from './supply-route.js';
@@ -44,9 +44,10 @@ function workEffect(w,p,q){
     case 'house':return next+'Rest heals '+12*rank+' extra health.'+
       (!q.rank?' Includes a bed and household chest.':'')+(rank===1&&restFood(w,0)>restFood(w,1)?' Rest uses up to '+restFood(w,1)+' Food instead of '+restFood(w,0)+'.':'');
     case 'clinic':return next+'Rest heals '+8*rank+' extra health.'+(!q.rank?' Opens the Marsh Bell project.':'');
-    case 'field':return (q.rank?next:'Sow 1 more barley after building. ')+'Harvest '+(2+2*rank)+' barley, or '+((4+2*rank)*(skill(p,'orchard')?2:1))+' if you tend it.';
+    case 'field':return next+'Harvest '+(2+2*rank)+' barley, or '+((4+2*rank)*(skill(p,'orchard')?2:1))+' if you tend it.';
     case 'granary':return next+'Store '+2*rank+' barley each dawn, up to 16. Take up to '+(2+rank)+' a day.'+
-      (learningRules(w)?' You can give today’s share to the road kitchens.':
+      (currentRules(w)?' Give your share to road kitchens. Wagon deliveries open paid road work.':
+        learningRules(w)?' You can give today’s share to the road kitchens.':
         w.version===FULL_REVISION?' Road kitchens can take the surplus.':'');
     case 'tower':return peaceful(w)?'No raiders in this valley. The tower will stand idle.':
       next+'Hit one enemy within '+(16+2*rank)+' m for 12 damage every '+Math.ceil(30/rank)/HZ+' s.';
@@ -80,14 +81,15 @@ function parts(app,q){
     }
     const spare=canSpare(p,material,amount);
     if(spare)canWork=true;
-    const held=keepFor(p,material),n=p.bag[material]||0,need=Math.max(0,amount+held-n);
+    const seed=q.id==='field'&&!q.rank&&material==='grain';
+    const held=keepFor(p,material),n=p.bag[material]||0,total=amount+held+(seed?1:0),need=Math.max(0,total-n);
     if(need){
-      const link=guideOn(app)&&findLink(material,amount+held,'camp');
+      const link=guideOn(app)&&findLink(material,total,'camp');
       if(link)find.push(link);
       else if(material==='rope')find.push(btn('recipeLink','Rope recipe',{value:'rope',icon:'craft'}));
       else shop=true;
     }
-    const note=cost+' · Have '+n+(held?' · '+held+' reserved':'')+(need?' · Need '+need+' more':'');
+    const note=cost+' · Have '+n+(held?' · '+held+' reserved':'')+(need&&!seed?' · Need '+need+' more':'');
     const action={kind:'build',id:q.id,rank:q.rank,material,amount};
     return btn('act',label+' · '+seconds+' s<small>'+esc(note)+'</small>',
       {value:JSON.stringify(action),disabled:!!wait||!spare||!!p.work});
@@ -120,7 +122,10 @@ function brief(app,q,local){
   }).join('');
   const stage=full?'Complete':q.today?'Upgrade after dawn':q.rank?'Upgrade to rank '+(q.rank+1):'Build';
   const tally=q.jobs&&!done&&!q.today?' · 0/'+q.jobs.length+' fitted':'';
-  const progress='<div class="siteTally"><span>'+stage+tally+'</span>'+
+  let plan=stage+tally;
+  if(q.id==='field'&&!q.rank)
+    plan=cost.grain?cost.grain+' barley for bins + 1 to sow':(q.cost.grain?'Filling bins':'Bins filled')+' · 1 barley to sow';
+  const progress='<div class="siteTally"><span>'+esc(plan)+'</span>'+
     (q.jobs&&!q.today?meter(done,q.jobs.length):full||q.today?icon('check'):'')+'</div>';
   const costLine=(fitted?.length?hint(fitted.join(' · ')):'')+(note?hint(note):'')+
     (materials?'<div class="tokens">'+materials+'</div>':'');

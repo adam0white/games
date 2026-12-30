@@ -264,7 +264,7 @@ try{
       assert.ok(seen.some(({record})=>record.runSource==='agent'&&record.data.start?.mode==='party'),
         'expected a compressed party summary from each visitor');
       const report=seen.find(({record:r})=>r.data.start?.mode==='party').record;
-      assert.equal(report.build?.a,'2.3.0');
+      assert.equal(report.build?.a,'2.4.0');
       for(const view of [report.data.start.renderer,report.data.summary.renderer]){
         assert.ok(['three','unity','map'].includes(view));
         if(mixed&&page===b)assert.equal(view,'map');

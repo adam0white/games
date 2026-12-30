@@ -1,4 +1,4 @@
-# Exile 2.3.0 · Alder Valley
+# Exile 2.4.0 · Alder Valley
 
 [**Play Exile**](https://pocketpicnic.party/exile/) · [Mara’s errand](https://pocketpicnic.party/exile/?lesson=ride) · [Pocket Picnic Party](https://pocketpicnic.party/)
 
@@ -33,7 +33,7 @@ For toggle-to-run, choose **Options → Controls → Keyboard run → Tap Shift*
 
 Solo households save in this browser. On the title screen, choose **Households → Export** to take a file to another device. If signed in, **Households → Account copy** can also copy one household. Copy it again after playing to update it.
 
-New parties take ten minutes of play per day. Solo households and older parties take five. Party time runs while you read. A private party pauses when its last traveller leaves and retires after 30 days without a visit.
+Parties from 2.3 onward take ten minutes of play per day. Solo households and 2.2 parties take five. Party time runs while you read. A private party pauses when its last traveller leaves and retires after 30 days without a visit.
 
 ## What changes with practice
 
@@ -41,7 +41,7 @@ After a walk, open **Skills → Practice**. Rowan walked for 38 in-game minutes 
 
 ## Trace one decision
 
-Try [The fifth bundle](https://pocketpicnic.party/exile/?lesson=barley). Buy five barley and watch Dena and Lev plan their shifts. Sell one back. [Compare both outcomes](hf/ENSEMBLE.md) or [follow the markets over years](ALMANAC.md).
+Try [The fifth bundle](https://pocketpicnic.party/exile/?lesson=barley). Buy five barley and watch Dena and Lev plan their shifts. Sell one back. [Compare both outcomes](hf/ENSEMBLE.md) or [follow the markets over years](ALMANAC.md). In a new household, visit the siblings the next day. Someone who was at the stall may remember the baking.
 
 ## Run and inspect
 
@@ -53,6 +53,6 @@ python3 -m http.server --bind 127.0.0.1 --directory experiments 8000
 
 Open [Exile](http://127.0.0.1:8000/exile/) or [Mara’s errand](http://127.0.0.1:8000/exile/?lesson=ride). For multiplayer, run the [local party Worker](../../workers/exile/README.md#local-checks).
 
-New 2.3 valleys use Human Framework 5.2.0 for residents and travellers. Older worlds retain their original engine. Price appraisal uses the read-only Human Framework 5.3.0 experience module. Exile defines the people and their opportunities. See the [actor host](hf/KERNEL.md) and [engine notes](hf/NOTES.md) for the details.
+New 2.4 valleys use Human Framework 5.3.1 for residents and travellers. The host keeps 2.3 valleys on HF 5.2.0 and earlier full valleys on HF 5.1.3. Price appraisal uses the read-only Human Framework 5.3.0 experience module. Exile defines the people and their opportunities. See the [actor host](hf/KERNEL.md) and [engine notes](hf/NOTES.md) for the details.
 
 [Controls and progression](NOTES.md) · [Display modes](NOTES.md#display) · [Save and restore](../../workers/exile/README.md#solo-households)

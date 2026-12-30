@@ -1,12 +1,12 @@
 // The warning follows the accepted traveller snapshot, including while a
 // panel is open. Its thresholds never change the simulation or the clock.
 import { busy, crossing } from './mechanics.js';
-import { quickUse, warmMeal } from './life.js';
+import { foodSearch, quickUse, warmMeal } from './life.js';
 import { provision } from './provisions.js';
 import { canSpare } from './economy.js';
 import { GOODS } from './progress.js';
 import { icon, esc } from './icons.js';
-import { itemIcon } from './goods-art.js';
+import { illustrate, itemIcon } from './goods-art.js';
 
 const thresholds={health:[40,20],hunger:[34,15],warmth:[34,12]};
 const level=(value,[low,critical],last=0)=>value<critical+(last===2?5:0)?2:
@@ -59,7 +59,7 @@ export function survivalMessage(w,p,levels){
     if(q.action)return advise('Eat now',q);
     if(busy(w,p)&&['meal','bread','grain'].some(k=>p.bag[k]&&canSpare(p,k,1)))return advise('Finish action, then eat');
     if(['meal','bread','grain'].some(k=>p.bag[k]))return advise('Reserved food in Pack');
-    return advise(p.bag.fish?'Cook trout in Craft':'Find or buy food');
+    return advise(foodSearch(p));
   }
   if(health){
     const q=medicine();
@@ -163,7 +163,10 @@ export function survivalWarning(app,onUse){
     const stopped=app.panel&&!app.room&&!app.panel.walking;
     const text=[message.danger&&(stopped?'Health loss on resume':message.danger),
       modal||!message.action?advice:null].filter(Boolean).join(' · ');
-    if(detail.textContent!==text)detail.textContent=text;
+    if(detail.textContent!==text){
+      detail.textContent=text;
+      illustrate(detail);
+    }
     use.hidden=!message.action||!!modal;
     buttonKey=message.action?.key;
     if(message.button&&use.textContent!==message.button){

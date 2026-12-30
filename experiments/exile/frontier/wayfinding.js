@@ -31,7 +31,7 @@ import { HALLS, nearbyDoors, nearStation } from './vaults.js';
 import { hallAt, DOORS, innDoor, stationPoint } from './valley.js';
 import { speaker } from './story/treaty.js';
 import { entries } from './story/coat-scenes.js';
-import { leadMission, missionPin, selected } from './story/lead.js';
+import { dawnLoss, leadMission, missionPin, selected } from './story/lead.js';
 import { contractGoal } from './contracts.js';
 import { toolPrompt } from './tools.js';
 import { readSearch, deliveryNeed, gatherGoal, searchGoal, firstGather, guideOn } from './supply-route.js';
@@ -412,7 +412,7 @@ function storyGoal(w,p,q){
   if(q.id==='coatReturn')return {...q,point:PLACES[q.site],here:siteAt(p)===q.site,trade:true,stall:true};
   // Keep the mission pin, but point to the ledger at the fixed desk.
   if(q.record)return {...q,point:WORKERS.find(n=>n.id===q.npc)};
-  const point=q.npc==='home'?homeFor('home'):q.npc?residentSpot(w,q.npc):PLACES[q.site];
+  const point=q.npc==='home'?homeFor('home',w):q.npc?residentSpot(w,q.npc):PLACES[q.site];
   return visitGoal(w,p,{...q,point},q.npc,q.topic||q.id);
 }
 function visitGoal(w,p,goal,npc,topic){
@@ -462,7 +462,7 @@ function displayGoal(w,goal,site,field){
   if(goal.door)return {point:DOORS[goal.door]};
   if(!goal.npc)return goal;
   const point=goal.record||goal.waiting?WORKERS.find(q=>q.id===goal.npc):
-    goal.npc==='home'?homeFor('home'):residentSpot(w,goal.npc);
+    goal.npc==='home'?homeFor('home',w):residentSpot(w,goal.npc);
   return {...goal,route:false,point};
 }
 function compass(node,p,yaw,goal,site){
@@ -540,6 +540,11 @@ function prompts(w,p,pin,goal){
   if(!choices.length||p.health<=0||p.work||p.cart)return choices;
   let first=null;
   for(const a of choices){
+    if(a.kind==='rest'&&dawnLoss(w,p)){
+      // The inn’s bed normally sleeps immediately. In this case open the
+      // same preview and button the player would see at the campfire.
+      Object.assign(a,{kind:'page',page:'camp',label:'Review rest until dawn'});
+    }
     if(a.kind==='talk'){
       const call=a.topic==='assistance'&&appeal(w,p,a.npc);
       const name=contactName(w,p,a.npc);
@@ -1099,7 +1104,7 @@ export function dashboard(app){
       const q=residentSpot(w,c.id),d=distance(p,q),goalNPC=goal?.npc===c.id&&!goal.waiting;
       if(d>(goalNPC?42:12))continue;
       const call=appeal(w,p,c.id);
-      nameTag(q,2.22,esc(c.name)+(call?' · '+esc(call.need):''),goalNPC,call);
+      nameTag(q,2.22,esc(c.name)+(call?' · '+esc(call.need)+' · '+call.seconds+'s':''),goalNPC,call);
     }
     if(!hallAt(p.x)&&!atSea(p.x))for(const c of w.carriers){
       if(gone(w,tradePin(c.trade)))continue;

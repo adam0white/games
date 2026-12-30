@@ -3,6 +3,7 @@ import { newsPage } from '../experiments/exile/frontier/valley-news.js';
 import { renderPanel } from '../experiments/exile/frontier/panels.js';
 import assert from 'node:assert/strict';
 import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
+import { today } from '../experiments/exile/frontier/folio.js';
 import { dawnLetter } from '../experiments/exile/frontier/dawn-letter.js';
 import { addPlayer, command, createWorld, restore, tick } from '../experiments/exile/frontier/simulation.js';
 import { context, travelCost } from '../experiments/exile/frontier/life.js';
@@ -156,12 +157,15 @@ test('a closed post, an absent writer and a record read at a desk cannot issue i
   ]) {
     const away = { ...w, ...status };
     assert.equal(dawnLetter(away, p), null);
-    for (const page of ['journal', 'outlook', 'history']) {
+    for (const page of ['journal', 'outlook', 'history', 'pause']) {
       assert.notEqual(panelStateKey(away, p, page), panelStateKey(w, p, page),
         page+' must refresh when the writer leaves');
     }
   }
 
+  const quiet = { ...w, postTraffic: { mara: { action: 'idle' } } };
+  const asleep = { ...w, postTraffic: { mara: { action: 'sleep', retryAt: w.tick + 50 } } };
+  assert.notEqual(panelStateKey(quiet, p, 'pause'), panelStateKey(asleep, p, 'pause'));
   const valley = createWorld(), reader = addPlayer(valley, 'p1');
   valley.deceased = ['mara'];
   assert.equal(choose(valley, reader, 'mara', 'opening', 'cart').paper, true);
@@ -230,14 +234,70 @@ test('only an earned forecast from before dawn reaches the letter, and the weath
   }
 });
 
-function history(w, id, section) {
+function history(w, id, section, app = {}) {
   const view = project(w, id), host = { dataset: {}, querySelectorAll: () => [], querySelector: () => null };
   const original = globalThis.document;
   globalThis.document = { getElementById: () => host };
-  try { renderPanel({ w: view, p: view.players[id], panel: { page: 'history', section } }); }
+  try { renderPanel(Object.assign(app, { w: view, p: view.players[id], panel: { page: 'history', section } })); }
   finally { if (original) globalThis.document = original; else delete globalThis.document; }
   return host.innerHTML;
 }
+
+test('Today offers the household letter once in place of routine news, keeping the trail and deadlines', () => {
+  const { w, p } = start('grain'), other = addPlayer(w, 'p2');
+  choose(w, other, 'mara', 'opening', 'cart');
+  const app = { w, p }, lead = () => today(app);
+  assert.doesNotMatch(lead(), /Letter from/);
+  rest(w);
+  const ready = JSON.stringify(w);
+  assert.match(lead(), /The last sowing.*data-value="history".*Letter from Mara.*Seven sacks and a bit/);
+  assert.doesNotMatch(lead(), /The spare seat/);
+  assert.match(today({ w, p: other }), /Letter from Mara.*The spare seat/);
+  assert.match(newsPage(app), /A wagon for Lambing Hill/);
+  const count = lead().match(/class="feature"/g).length;
+  assert.match(history(w, p.id, 'valley', app), /The valley/);
+  assert.match(lead(), /Letter from Mara/);
+  assert.match(history(w, p.id, undefined, app), /I found a handful in my cap/);
+  assert.match(lead(), /The last sowing.*data-value="outlook".*A wagon for Lambing Hill/);
+  assert.equal(lead().match(/class="feature"/g).length, count);
+  assert.doesNotMatch(lead(), /Letter from/);
+  assert.match(history(w, p.id), /I found a handful in my cap/);
+  assert.match(today({ ...app, w, p: other }), /Letter from Mara.*The spare seat/);
+  assert.equal(JSON.stringify(w), ready);
+
+  // Reading needs no reply. The next personal exchange can earn new mail.
+  choose(w, p, 'mara', 'personal', '0');
+  assert.doesNotMatch(today({ w, p }), /Letter from/);
+  rest(w);
+  assert.match(today({ ...app, w, p }), /Letter from Mara.*A few words/);
+  assert.doesNotMatch(today({ w, p: other }), /Letter from/);
+});
+
+test('Today keeps the local carrier’s arrival ahead of the letter', () => {
+  const { w, p } = start('grain', 23047);
+  rest(w);
+  assert.equal(dawnLetter(w, p).name, 'Mara');
+  assert.match(today({ w, p }), /Cora is bound for Greywood Camp/);
+});
+
+test('Cold, hunger and a promised delivery keep their place over a letter', () => {
+  const { w, p } = start('grain');
+  rest(w);
+  const lead = () => today({ w, p });
+  assert.match(lead(), /Letter from Mara/);
+  p.warmth = 8;
+  assert.match(lead(), /You’re cold/);
+  p.warmth = 100;
+  p.hunger = 15;
+  assert.match(lead(), /Your last meal is wearing off/);
+  p.hunger = 100;
+  place(p, residentSpot(w, 'mara'));
+  act(w, p, { kind: 'contract', npc: 'mara', action: 'read', id: 0, day: w.day, price: 0 });
+  act(w, p, { kind: 'contract', npc: 'mara', action: 'sign', id: p.pact.serial, price: p.pact.wage });
+  assert.match(lead(), /Before dawn .*Mara is expecting you/);
+  assert.doesNotMatch(lead(), /Letter from/);
+  assert.equal(dawnLetter(w, p).name, 'Mara');
+});
 
 test('News dates the last choice for its owner and leaves the older public record in History', () => {
   const { w, p } = start('case');

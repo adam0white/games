@@ -4,6 +4,8 @@ A useful test can disprove a specific promise about play. Can a traveller see da
 
 These are scripted comparisons. They can expose a lost choice, an illegible warning or a reward with no effect. They cannot establish that someone will enjoy the game. Play the scenes without the answers before reading the spoilers below.
 
+[What happened eight years after two travellers built a granary](granary.md) shows why counting survivors alone can hide a decline at the workshops.
+
 ## The price of a favour
 
 A new traveller rides from camp to Nell on The road, seed 37. [The replay](offers.mjs) uses normal movement and the command log. They arrive with one yarrow. The job asks for two. Spending 13 crowns at the same counter leaves just two crowns, two yarrow and a signed job the traveller cannot finish that day with those goods.

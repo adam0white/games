@@ -54,8 +54,11 @@ export const personalActions = Object.fromEntries([
   entry('call', 'Ask a neighbour for supplies', .06, .14, ['social'], { requires: { moving: .4 } }),
 ]);
 
-export function specification(seed, crew = [], live = false) {
+export const roadwork = entry('mend', 'Pack a wagon rut with stone', .48, .38, ['work'], { requires: { moving: .4 } })[1];
+
+export function specification(seed, crew = [], live = false, repairs = false) {
   const activity = { ...actions, ...(crew.length ? roadActions : {}), ...(live ? personalActions : {}) };
+  if (repairs) activity.mend = roadwork;
   const skills = crew.length ? [...jobs, 'road'] : jobs;
   const spec = {
     id: 'alder', seed, start: START,

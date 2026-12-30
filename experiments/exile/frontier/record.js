@@ -5,7 +5,8 @@ import { fnv1a } from '../../kit/seed.js';
 import { appearance, FULL_REVISION, restore } from './simulation.js';
 import { customId } from './story/customs.js';
 import { intent, DAY_LENGTH, DIFFICULTIES } from './mechanics.js';
-import { LEARNING_HF, MAX_FILE } from './checkpoint.js';
+import { MAX_FILE } from './checkpoint.js';
+import { currentRules, learningRules } from './rules.js';
 
 const format='alder-journey/1';
 export const MAX_JOURNEY=16*1024*1024;
@@ -56,20 +57,24 @@ export function passages(w,record,over=invalid){
   for(let i=0;i<record.moves.length;i++){
     const row=record.moves[i];
     if(row[0]!==-1){walk+=row[0];continue;}
-    const [,seed,difficulty,tick,look,lived,custom,hf]=row;
-    // New Game+ may cross the upgrade once. Each ancestor must earn the
-    // custom with its own clock. Existing seven-field boundaries stay exact.
-    if((row.length!==7&&!(row.length===8&&hf===LEARNING_HF&&lived===1))||
-        (parts.at(-1)?.hf&&!hf)||i===from||!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||
+    const [,seed,difficulty,tick,look,lived,custom,hf,rules]=row;
+    // Keep each ancestor's clock and layout. Crossing either boundary a
+    // second time in the opposite direction could change an earned custom.
+    const known=row.length===7||row.length===(rules===undefined?8:9)&&learningRules({hf,lived,rules});
+    const parent=parts.at(-1);
+    if(!known||parent?.hf&&!hf||currentRules(parent)&&!rules||i===from||!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||
         typeof difficulty!=='string'||!Object.hasOwn(DIFFICULTIES,difficulty)||
         !Number.isSafeInteger(tick)||tick<walk||!agrees(appearance(look),look)||
         (lived!==0&&lived!==1)||(!lived&&parts.length)||!customId(custom))invalid();
-    parts.push({from,end:i,seed,difficulty,tick,look,lived,custom,hf});
+    parts.push({from,end:i,seed,difficulty,tick,look,lived,custom,hf,rules});
     total+=tick;walk=0;from=i+1;
   }
-  if(walk>w.tick||parts.at(-1)?.custom!==w.custom||parts.length&&!w.lived||parts.at(-1)?.hf&&!w.hf)invalid();
+  const parent=parts.at(-1);
+  if((w.hf!==undefined||w.rules!==undefined)&&!learningRules(w))invalid();
+  if(walk>w.tick||parent?.custom!==w.custom||parts.length&&!w.lived||
+      parent?.hf&&!w.hf||currentRules(parent)&&!currentRules(w))invalid();
   if(total>DAY_LENGTH*2000)over();
-  parts.push({from,end:record.moves.length,seed:w.seed,difficulty:w.difficulty,tick:w.tick,look:record.look,lived:w.lived,hf:w.hf});
+  parts.push({from,end:record.moves.length,seed:w.seed,difficulty:w.difficulty,tick:w.tick,look:record.look,lived:w.lived,hf:w.hf,rules:w.rules});
   return {parts,total};
 }
 

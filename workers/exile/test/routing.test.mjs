@@ -12,6 +12,8 @@ test('Upgrades use a different header on every connection and find a reordered s
   assert.equal(await chooseSeat(legacy,[b,a]),a);
   assert(!currentLabel(legacy));
   assert(!currentLabel('v11-'+legacy));
+  assert(!currentLabel('v12-'+legacy));
+  assert.equal(await chooseSeat('v12-'+legacy,[b,a]),a);
   assert.equal(await chooseSeat(next,[b,a]),a);
   assert.equal(await chooseSeat(first,[b]),null);
   assert.equal(await chooseSeat(null,[a]),null);

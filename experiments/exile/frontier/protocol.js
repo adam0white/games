@@ -8,9 +8,8 @@ import { treatyView } from './story/treaty.js';
 import { siteAt } from './valley.js';
 import { equipped } from './progress.js';
 export const ROOM_PATTERN=/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/;
-// World revision 10 persists. Earlier pages cannot quote a joint shift,
-// read personal practice credits or show the time spent making an item.
-export const wireVersion=12;
+// A pre-2.4 page would predict a different path out of camp.
+export const wireVersion=13;
 const viewFields=['id','title','look','x','z','yaw','speed','online','wetness','health','block','swimming','sailing','climb','aboard',
  'mounted','horse','horseDue','motion','since','until','attack','duel','combo','protectedUntil','ready','hitAt','downUntil'];
 export function publicPlayer(q,viewer,tick=0){
@@ -69,7 +68,7 @@ export function project(w,id){
     }
     return publicTrip;
   });
-  const residents=Object.fromEntries(Object.entries(w.residents).map(([k,{holds,...r}])=>[k,{...r,
+  const residents=Object.fromEntries(Object.entries(w.residents).map(([k,{holds,purse,...r}])=>[k,{...r,
     ...availability(w,k,r),
     life:{...r.life,encounters:r.life.encounters.filter(e=>e.other===id)},
     pressed:r.pressed.filter(x=>x===id),grants:r.grants.filter(x=>x===id)}]));
@@ -84,20 +83,28 @@ export function project(w,id){
 }
 // Movement must obey the same visibility rules as the full snapshot.
 // The socket layer makes sparse changes relative to its previous rows.
-// Append private guard timing last so older readers stop at the same bit.
-const motionKeys=['x','z','yaw','speed','health','stamina','block','swimming','sailing','climb','aboard','mounted','horse','motion','since','until','attack','counterUntil','hitAt','sheared','contactPhase','wetness','paired','returning','brand','guardSince'];
+// New private fields follow earlier values so older readers stop at their
+// original bit. Keep earlier worlds on their original frame layout.
+const motionKeys=['x','z','yaw','speed','health','stamina','block','swimming','sailing','climb','aboard','mounted','horse','motion','since','until','attack','counterUntil','hitAt','sheared','contactPhase','wetness','paired','returning','brand','guardSince','hunger','warmth','foodDue'];
 const indexKeys=Object.fromEntries(motionKeys.map((k,i)=>[k,i]));
 const rounded=n=>Math.round(n*1000)/1000;
 const publicMotion=new Set(viewFields);
 function movement(o,peer=false){
   let mask=0;
-  const values=[o.id];
+  const values=[o.id],own=!peer&&o.foodDue!==undefined;
   for(const k of motionKeys){
     if(peer&&!publicMotion.has(k))continue;
-    const value=o[k];
+    let value=o[k];
     if(value===undefined)continue;
+    if(k==='hunger'||k==='warmth'||k==='foodDue'){
+      if(!own)continue;
+      // Rounding Food, Warmth or Health can change a Pack offer. A pending cost
+      // affects only the dawn preview. Show it when it changes a displayed
+      // point. The host always keeps the exact amount for settlement.
+      if(k==='foodDue'&&Math.ceil(o.hunger-value)===Math.ceil(o.hunger))value=0;
+    }else if(typeof value==='number'&&!(own&&k==='health'))value=rounded(value);
     mask|=1<<indexKeys[k];
-    values.push(typeof value==='number'?rounded(value):value);
+    values.push(value);
   }
   values.splice(1,0,mask);
   return values;

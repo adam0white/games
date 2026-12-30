@@ -60,11 +60,16 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
   const portrait=id=>id!=='map'&&canvas.clientWidth<canvas.clientHeight;
   const zoom=id=>limitZoom(ranges[id]??1,portrait(id),id);
   const setZoom=(id,value)=>{if(id!=='eyes')ranges[id]=limitZoom(value,portrait(id),id);};
-  const clear=()=>{
-    clearRun();down.clear();held.clear();taps.clear();pad.drop();road.release();drag=null;target=null;forwardSince=0;buffer.clear();
-    disk.style.cssText='';disk.firstElementChild.style.transform='';
+  const releaseActions=()=>{
+    tappingAlt=tappingShift=null;
+    for(const code of ['MouseFire','MouseGuard','KeyJ','KeyK'])down.delete(code);
+    held.clear();taps.clear();drag=null;target=null;buffer.clear();
     if(pendingLook)pendingLook.cancelled=true;
     if(document.pointerLockElement===canvas)document.exitPointerLock();
+  };
+  const clear=()=>{
+    releaseActions();clearRun();down.clear();pad.drop();road.release();forwardSince=0;
+    disk.style.cssText='';disk.firstElementChild.style.transform='';
   };
   const setYaw=value=>{yaw=deltaAngle(0,value);};
   // A marker sets the command and compass immediately. Only the picture
@@ -481,7 +486,7 @@ export function controls({canvas,enabled,fire,page,cycle,interact,view,menu,sett
     return {x:d.x*Math.cos(heading)-d.z*Math.sin(heading),z:d.x*Math.sin(heading)+d.z*Math.cos(heading),yaw,
       sprint,block:aim&&!bow,aim:!!target&&!turnUntil||aim,attack:repeat&&!next&&canFire()&&canRepeatStrike(w,p)};
   }
-  return {read,clear,lock,frameYaw,get yaw(){return yaw;},get pitch(){return pitches[lens()]??.17;},get zoom(){return zoom(lens());},get target(){return turnUntil?null:target;},get turning(){return !!target&&!!turnUntil;},
+  return {read,clear,releaseActions,lock,frameYaw,get yaw(){return yaw;},get pitch(){return pitches[lens()]??.17;},get zoom(){return zoom(lens());},get target(){return turnUntil?null:target;},get turning(){return !!target&&!!turnUntil;},
     get visibleYaw(){return visibleYaw();},
     get following(){return road.active;},
     get followingRoad(){return pinnedRoad&&road.active;},

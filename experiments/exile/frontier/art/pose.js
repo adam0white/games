@@ -601,14 +601,17 @@ export function pose(a,state) {
       const slope=seatPlane(a,state)?.front??0;
       root.position.set(0,root.position.y-.30*slope,-.30);
     }
-    b.spine.rotation.set(.061+.50*pick,0,0);
-    b.chest.rotation.set(.023+.31*pick,0,0);
+    const pack=pick>0&&state.task==='mend';
+    b.spine.rotation.set(.061+(pack?.97:.50)*pick,0,pack?.21*pick:0);
+    b.chest.rotation.set(.023+(pack?.36:.31)*pick,0,0);
     b.head.rotation.set(.084+.22*pick,.089*sway,0);
     for(const s of [-1,1]) {
       if(sit) legs(b,s,-1.94,.84,-.12,.33);
       else if(s===1) legs(b,s,-1.48,1.62,-.125,.28);
       else legs(b,s,.104,1.697,.844,.12);
-      if(pick>0&&s===-1)reach(b,s,-.212,.017-.404*pick,.173+.414*pick,-.73,-.13,-.18);
+      if(pack&&s===-1)reach(b,s,-.287,-.384,.418,-.73,-.13,-.18);
+      else if(pack)reach(b,s,.271,.062,.421,1,-.25,-.11);
+      else if(pick>0&&s===-1)reach(b,s,-.212,.017-.404*pick,.173+.414*pick,-.73,-.13,-.18);
       else if(grounded){
         const lift=s===-1?gesture??0:0;
         reach(b,s,s*(.149+.044*lift),.303+.068*lift,.422+.046*lift,s*.51,-.69,-.29);

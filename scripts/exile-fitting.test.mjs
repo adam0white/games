@@ -77,7 +77,7 @@ test('six seats keep distinct names and fitted bodies across projections and res
     assert.equal(p.story.name,p.title);
     assert.equal(travellerModel(p).alias,undefined);
   }
-  assert.equal(wireVersion,12);
+  assert.equal(wireVersion,13);
   const loaded=restore(JSON.stringify(w));
   for(const p of Object.values(loaded.players)){
     const q=project(loaded,'p3').players[p.id];

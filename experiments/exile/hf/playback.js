@@ -69,7 +69,7 @@ function review(target,actual,damage){
 export function newGamePlus(source,options,custom){
   const {w,record}=source;
   const p=w.players.p1;
-  if(!options.lived||w.hf&&!options.hf||Object.keys(w.players).length!==1||!customs(w,p).includes(custom))
+  if(!options.lived||w.hf&&!options.hf||w.rules&&options.rules!==w.rules||Object.keys(w.players).length!==1||!customs(w,p).includes(custom))
     throw Error('That custom was not earned. No save was replaced.');
   const next=settle(options);
   next.w.custom=custom;
@@ -78,6 +78,7 @@ export function newGamePlus(source,options,custom){
   if(record.legacyRows!==undefined)next.record.legacyRows=record.legacyRows;
   const chapter=[-1,w.seed,w.difficulty,w.tick,record.look,w.lived||0,custom];
   if(w.hf)chapter.push(w.hf);
+  if(w.rules)chapter.push(w.rules);
   next.record.moves=[...record.moves,chapter];
   return next;
 }
@@ -147,7 +148,7 @@ async function playFile({w:target,record,damage},pause,recover,turn){
   if(damage&&!recover)different();
   const {parts,total}=passages(target,record);
   if(turn?.retry)await pause(0,total);
-  if(parts.some(p=>!p.hf))await prepareEarlier();
+  for(const hf of new Set(parts.map(part=>part.hf)))await prepareEarlier(hf);
   let elapsed=0,w,custom;
   for(const part of parts){
     w=settle(part).w;

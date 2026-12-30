@@ -14,7 +14,8 @@ import { conversation } from '../experiments/exile/frontier/story/treaty.js';
 import { residentSpot } from '../experiments/exile/frontier/economy.js';
 import { bearing, blocked, distance, DOORS, PLACES, siteAt } from '../experiments/exile/frontier/valley.js';
 import { NEEDLE_BELL, NEEDLE_ROUTE } from '../experiments/exile/frontier/needle.js';
-import { renderPanel } from '../experiments/exile/frontier/panels.js';
+import { renderPanel, syncPanelReadings } from '../experiments/exile/frontier/panels.js';
+import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
 import { travels } from '../experiments/kit/move.js';
 import * as guide from '../experiments/exile/frontier/wayfinding.js';
 import { crossingTrip } from './exile-timetable.mjs';
@@ -376,6 +377,31 @@ test('An appeal opens Work. Giving one yarrow is a separate, explicit decision',
   act({kind:'help',npc:a.npc,method:'help',visit:w.visits.nell.at});
   assert.equal(p.bag.herb,1);
 });
+test('A caller’s countdown advances in a party without replacing the buttons. Expiry retires the request.',t=>{
+  const run=session(t),{w,p,app,choose,nodes}=run;
+  choose('nell','bread','seed');
+  visit(run);
+  app.panel={page:'talk',npc:'nell',topic:'assistance'};
+  const key=()=>panelStateKey(w,p,'talk',app.panel);
+  renderPanel(app,true);
+  assert.doesNotMatch(nodes.panel.innerHTML,/data-appeal-left/,'Ordinary solo stays paused');
+  app.room={};
+  renderPanel(app,true);
+  assert.match(nodes.panel.innerHTML,/data-appeal-left>20s left/);
+  const opened=key(),clock={textContent:''},host={querySelector:s=>s==='[data-appeal-left]'?clock:null};
+  const call=w.visits.nell;
+  w.tick=call.leave-1;
+  syncPanelReadings(app,host);
+  assert.equal(clock.textContent,'1s left');
+  assert.equal(key(),opened);
+  w.tick++;
+  assert.notEqual(key(),opened);
+  renderPanel(app,true);
+  assert.doesNotMatch(nodes.panel.innerHTML,/data-appeal-left|I can’t today/);
+  assert.equal(command(w,p.id,{kind:'help',npc:'nell',method:'help',visit:call.at}).ok,false);
+  assert.equal(p.bag.herb,2);
+});
+
 test('A simultaneous request for yarrow stays available on Q behind the pinned story',t=>{
   const run=session(t),{p,app,hud,draw}=run;
   visit(run);

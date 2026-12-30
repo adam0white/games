@@ -2,12 +2,12 @@
 // Only the service parses the room cookie. The response contains a public slot
 // and an invitation code, never the player's reconnect ticket.
 import { DurableObject } from 'cloudflare:workers';
-import { openValley, forSeat, fresh } from '../../../experiments/exile/hf/host.js';
+import { openValley, forSeat, fresh, learning } from '../../../experiments/exile/hf/host.js';
 import { travellerName } from '../../../experiments/exile/frontier/traveller.js';
 import { store } from './store.mjs';
 import { prime } from '../../../experiments/exile/hf/kernel.js';
 import { addPlayer, connect, command, restInSteps, tick, MAX_PARTY } from '../../../experiments/exile/frontier/simulation.js';
-import { DIFFICULTIES, HZ, PARTY_DAY, intent, pendingWork } from '../../../experiments/exile/frontier/mechanics.js';
+import { DIFFICULTIES, HZ, DAY_LENGTH, PARTY_DAY, intent, pendingWork } from '../../../experiments/exile/frontier/mechanics.js';
 import { chooseSeat, currentLabel, valleyName } from '../../../experiments/exile/frontier/routing.js';
 import { stateRevision } from '../../../experiments/exile/hf/roles.js';
 import { downlink } from '../../../experiments/exile/frontier/stream.js';
@@ -19,7 +19,11 @@ const key=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>alphabet[b%32
 const cookie='exile_party';
 // An operator can pause adoption without downgrading either reader.
 // This choice affects creation only. An existing room names its own rules.
-const newRules=env=>env.EXILE_NEW_ROOMS==='2.2'?{lived:true}:{...fresh,dayLength:PARTY_DAY};
+function newRules(env){
+  if(env.EXILE_NEW_ROOMS==='2.2')return {lived:true,dayLength:DAY_LENGTH};
+  const rules=env.EXILE_NEW_ROOMS==='2.3'?learning:fresh;
+  return {...rules,dayLength:PARTY_DAY};
+}
 const reply=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...headers}});
 const error=(message,status=400)=>reply({error:message},status);
 const noSeat=()=>error('This browser no longer has your seat. A code can give you a new traveller if there’s room.',401);
@@ -62,8 +66,11 @@ export default {
     const url=new URL(request.url);
     if(!url.pathname.startsWith(BASE)||url.search)return error('Unknown route.',404);
     const op=url.pathname.slice(BASE.length);
-    if(op==='status'&&request.method==='GET')return reply({game:'exile',revision:wireVersion,
-      version:env.VERSION?.id||'local',newRoomHF:newRules(env).hf??'5.1.3'});
+    if(op==='status'&&request.method==='GET'){
+      const {hf,rules,dayLength}=newRules(env);
+      return reply({game:'exile',revision:wireVersion,version:env.VERSION?.id||'local',
+        newRoomHF:hf??'5.1.3',newRoomRules:rules??null,newRoomDayLength:dayLength});
+    }
     if(!['new','enter','play','resume'].includes(op))return error('Unknown route.',404);
     const origin=request.headers.get('Origin');
     if(origin!==url.origin)return error('Open the valley from this site.',403);

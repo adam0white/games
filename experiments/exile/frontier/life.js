@@ -28,7 +28,7 @@ import { decide, entries } from './story/coat-scenes.js';
 import { chargeNear, trailActions, clearBarley } from './sounder.js';
 import { CAST, cast, benefits, findClue } from './story/index.js';
 import { GOODS, WORKS, inventions, buildQuote, craft, debit, funds, formatGoods, gain, give, hand, knows, skill, wear, equipped, recipeQuote } from './progress.js';
-import { HZ, busy, players, passenger, pass, fail, event, perform, rise, nightRun, endHorseCall } from './mechanics.js';
+import { HZ, busy, players, passenger, pass, fail, event, perform, rise, nightRun, endHorseCall, settleSteps } from './mechanics.js';
 import { canSpare, keepFor, openSlip, caravanAt, freightQuote, TRADE_SITES, encounter, residentSpot, requestHelp } from './economy.js';
 import { surveyActions } from './survey.js';
 import { trialGoal, trialAction, TRIAL_REACH } from './challenges.js';
@@ -55,7 +55,7 @@ export const nearby=(w,p,id)=>{
   if(gone(w,id))return false;
   if(hallAt(p.x))return id==='home'&&nearStation(w.seed,p,'storage');
   if(w.postTraffic?.[id]?.point)return false;
-  const spot=id==='home'?homeFor(id):residentSpot(w,id);
+  const spot=id==='home'?homeFor(id,w):residentSpot(w,id);
   return !!spot&&siteAt(p)===(spot.site||'camp')&&distance(p,spot)<=5.2;
 };
 const knownSites=new Set(Object.keys(PLACES));
@@ -73,6 +73,7 @@ export function storyChoice(w,p,{npc,choice}){
   if(result.xp)gain(p,result.xp,'story');
   if(!paper&&Object.hasOwn(w.residents,npc)&&result.xp)encounter(w,p,npc,.3);
   if(p.story.generation!==oldGen){
+    settleSteps(w,p);
     p.title=p.story.name;
     p.look={...p.look,hair:(p.look.hair+3)%7,style:p.look.style==='braid'?'crop':'braid'};
   }
@@ -232,6 +233,13 @@ export function useQuote(w,p,key,amount=1){
   return {max,gains,action,slow,spare};
 }
 
+// Called only when there is nothing ready to eat. Barley can be eaten
+// straight away. A raw trout alone never makes a serving.
+export function foodSearch(p){
+  if(!canSpare(p,'fish',1))return 'Find barley or flatbread';
+  return canSpare(p,'herb',1)?'Find barley to eat or cook with trout':'Find barley. Stew also needs yarrow';
+}
+
 export function quickUse(w,p,kind){
   const reason=useLock(w,p,true);
   if(reason)return {reason};
@@ -240,8 +248,7 @@ export function quickUse(w,p,kind){
   if(kind==='food'&&p.warmth>=34&&Math.ceil(p.hunger)>=100)return {reason:'Full stomach'};
   const key=kind==='food'&&p.warmth<34&&p.bag.meal&&canSpare(p,'meal',1)?'meal':
     relief(p,kind,k=>canSpare(p,k,1));
-  if(!p.bag[key])return {reason:kind!=='food'?'No medicine or yarrow.':
-    p.bag.fish?'Cook trout in Craft first.':'No ready food. Look for barley.'};
+  if(!p.bag[key])return {reason:kind==='food'?foodSearch(p)+'.':'No medicine or yarrow.'};
   const q=useQuote(w,p,key);
   if(q.action?.claim)return {reason:GOODS[key].name+' is reserved. Check Pack.'};
   return q;
@@ -531,7 +538,7 @@ export function interactions(w,p){
         add({kind:'talk',npc:n.id,topic:call?'assistance':null,label:call?who.name+' needs '+call.need.toLowerCase():'Talk to '+who.name},q,call?7:mission?5:1);
       }
     }
-    if(nearby(w,p,'home'))add({kind:'talk',npc:'home',label:'Open household chest'},homeFor('home'),.2);
+    if(nearby(w,p,'home'))add({kind:'talk',npc:'home',label:'Open household chest'},homeFor('home',w),.2);
     if(site==='mill'&&knows(w,'waterwheel'))add({kind:'page',page:'mill',label:p.milling?.bread?'Collect flatbread':'Work the sluice'},PLACES.mill,1);
     if(TRADE_SITES.includes(site)){
       const halt=!offer&&w.caravan.consignments.some(o=>o.id===p.id)&&caravanAt(w).halt;

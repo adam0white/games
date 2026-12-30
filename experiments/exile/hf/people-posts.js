@@ -59,7 +59,7 @@ export function turn(r, elapsed) {
 const labels = {
   haul: 'Hauling timber', fish: 'Fishing', mill: 'Grinding barley', smelt: 'Working the furnace',
   fletch: 'Binding feathers', trade: 'Receiving glass', shear: 'Shearing sheep', gather: 'Drying herbs',
-  rest: 'On a break', eat: 'Eating', drink: 'Drawing water', sleep: 'Off duty',
+  rest: 'On a break', eat: 'Eating', drink: 'Drawing water', sleep: 'Off duty', mend: 'Packing a wagon rut',
   appointment: 'Keeping an appointment', assist: 'Helping at the ferry', call: 'Calling on a neighbour',
   seek: 'Fetching supplies', glean: 'Gathering barley', bring: 'Returning',
 };
@@ -98,9 +98,10 @@ export function locate({ w, h }) {
     if (h.live) {
       // Only a real stall withdrawal leaves a public receipt.
       if (r.drew) row.drew = r.drew;
+      if (r.paid) row.paid = r.paid;
       const held = reservation(w, c.id, w.residents[c.id], time(w));
       if (held?.now) row.retryAt = toTick(w, time(w) + held.left);
-      else if (r.active && ['rest','drink','relief','eat','sleep','appointment','assist'].includes(row.action)) {
+      else if (r.active && ['rest','drink','relief','eat','sleep','appointment','assist','mend'].includes(row.action)) {
         row.retryAt = Math.max(w.tick + 1, toTick(w, r.active.start + r.active.duration));
       } else if (!row.point && (!r.active || row.action === 'call')) row.retryAt = 0;
     }

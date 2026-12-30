@@ -453,11 +453,12 @@ export function schedule(w,c,p){
   const crop=forage&&GOODS[forage.key].name.toLowerCase();
   const paused=unavailable(w,who.id)||c.trip?.stoppedAt!==undefined&&!c.trip.closed;
   const sleeping=workshopAsleep(w,c.trade),wake=w.workshopWake?.[c.trade];
-  const late=c.trip?.late,open=openDeparture(w,c);
+  const late=c.trip?.late,mending=w.mending===c.trade,open=mending?0:openDeparture(w,c);
   const status=paused?'Resting · try again later':c.trip?.closed?'Road blocked · arrival unknown':
     at.stopped?'Setting off again at '+roadTime(w,c.trip.resume):late?'At '+PLACES[next].name+' · handover delayed until '+clockAt(w,late):
     sleeping?(at.resting?'Sleeping by the road':'Sleeping at '+PLACES[c.site].name)+(wake?' · try around '+clockAt(w,wake):''):
     at.resting?'Resting on the road to '+PLACES[next].name+' until '+roadTime(w,at.resting):
+    mending?'Filling a wagon rut at Greywood':
     open?'At '+PLACES[next].name+' · possible departure by '+clockAt(w,open):
     forage?.state==='waiting'?'Leaves for '+crop+' in '+Math.ceil((c.trip.depart-w.tick)/HZ)+' s':
     forage?.state==='out'?'Walking out to gather '+crop:

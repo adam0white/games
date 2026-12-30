@@ -8,7 +8,7 @@ import { readJourney, exported } from '../experiments/exile/frontier/record.js';
 import { recipeQuote, itemSpec, weaponDamage } from '../experiments/exile/frontier/progress.js';
 import { downlink, receiver } from '../experiments/exile/frontier/stream.js';
 import { openValley, fresh, snapshot, reopen, forSeat } from '../experiments/exile/hf/host.js';
-import { restoreRunCopy, inspect } from '../experiments/exile/hf/engine-5.2.js';
+import { restoreRunCopy, inspect } from '../experiments/exile/hf/engine-5.3.1.js';
 import { unit } from '../experiments/exile/hf/ensemble-cast.js';
 import { forgeNotice } from '../experiments/exile/frontier/field-notices.js';
 import { stateRevision } from '../experiments/exile/hf/roles.js';

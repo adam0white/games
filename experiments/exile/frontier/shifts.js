@@ -64,8 +64,9 @@ export function withdrawal(w,p,site,key){
   if(!site||!w.postTraffic)return '';
   const c=cast(p.story).find(q=>q.site===site&&w.postTraffic[q.id]?.drew);
   if(!c)return '';
-  const k=w.postTraffic[c.id].drew;
-  return key&&k!==key?'':c.name+' took 1 '+item(k)+' from the stall.';
+  const {drew:k,paid}=w.postTraffic[c.id];
+  if(key&&k!==key)return '';
+  return paid?c.name+' bought 1 '+item(k)+' for '+paid+' crowns.':c.name+' took 1 '+item(k)+' from the stall.';
 }
 function need(list,key){
   return list.reduce((n,q)=>n+(q.recipe?.cost[key]??0),0);

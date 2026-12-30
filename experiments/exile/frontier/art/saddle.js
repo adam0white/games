@@ -81,6 +81,12 @@ function changeSeat(actor,mount,s,state,free){
     -.021-.762*arc,ramp(.02,.11,t)*ramp(1,.91,t));
 }
 
+// A moving target gets the same interval as local prediction, including
+// a slow 10 Hz draw. Keep corrections at rest and turns on their old caps.
+export function travelTime(dt,speed,still=1/15){
+  return Math.min(dt,speed>.2 ? .105 : still);
+}
+
 function advance(obj,at,yaw,dt,pace,rate,reset,travel=null){
   if(reset){obj.position.copy(at);obj.rotation.y=yaw;return 0;}
   if(!dt)return 0;
@@ -91,7 +97,7 @@ function advance(obj,at,yaw,dt,pace,rate,reset,travel=null){
   const braking=meet&&!travel?Math.sqrt(19*gap):Infinity;
   const step=Math.min(meet?gap:follow(0,gap,dt,17),pace*dt,braking*dt);
   const angle=deltaAngle(obj.rotation.y,yaw);
-  const limit=(travel?rate:Math.min(rate,Math.sqrt(28*Math.abs(angle))))*dt;
+  const limit=(travel?rate:Math.min(rate,Math.sqrt(28*Math.abs(angle))))*Math.min(dt,1/15);
   const twist=clamp(angle,-limit,limit);
   if(gap)obj.position.lerp(at,step/gap);
   obj.rotation.y+=twist;
@@ -99,17 +105,28 @@ function advance(obj,at,yaw,dt,pace,rate,reset,travel=null){
 }
 
 // Do not charge across the valley at sprint speed for a correction to a
-// stationary peer. Still allow a trained rider's full pace at 15 Hz.
+// stationary peer. Still allow a trained rider's full pace at 10 Hz.
 export function rideTo(hero,p,y,yaw,dt,reset){
-  const step=Math.min(dt,1/15);
   const s=hero.userData.saddle;
+  const seated=p.mounted&&s?.phase===1&&!reset;
+  // Finish the last stride for one more frame if the horse stopped at
+  // the same target. A new position at rest is a correction instead.
+  const finish=seated&&s.lastStride>0&&p.speed<=.2&&p.x===s.toX&&p.z===s.toZ&&y===s.toY;
+  const step=travelTime(dt,finish?s.lastStride:p.mounted?p.speed:0);
   const joining=p.mounted&&s?.phase===0;
   const leaving=!p.mounted&&s?.phase>0&&p.health>0&&!p.swimming;
   // Carry a running start into the climb. Once the near stirrup takes
   // the weight, the pair can accelerate together.
   const run=p.mounted?clamp(p.speed,7.5,9.4):7.5;
   const rise=p.mounted?ramp(.045,.48,s?.phase??1):s?.lift??1;
-  let pace=Math.min(run+(22.5-run)*rise,Math.max(7.5,p.speed+3.25));
+  // Speed is the last tick's speed. A short stride on a slope at the
+  // end of a long frame can hide three strides at a full gallop.
+  const stride=finish||seated&&p.speed>.2&&step>1/15?Math.max(p.speed,s.lastStride||0):p.speed;
+  if(s){
+    s.lastStride=seated&&step&&p.speed>.2?p.speed:0;
+    s.toX=p.x;s.toY=y;s.toZ=p.z;
+  }
+  let pace=Math.min(run+(22.5-run)*rise,Math.max(7.5,stride+3.25));
   // Step down before breaking into a run. Otherwise a dismounted horse
   // can follow the traveller for seven metres, then slide backwards.
   if(leaving)pace+=(2.65-pace)*ramp(.24,.57,s.phase);
@@ -140,7 +157,8 @@ function meetRider(hero,horse,p,state,step,fresh){
   const x=here.x+offset*Math.cos(angle),z=here.z-offset*Math.sin(angle);
   const pace=5*ramp(-.06,.17,s.waiting)+travel;
   const rate=3.6*ramp(-.11,.21,s.waiting);
-  const speed=advance(horse,target.set(x,groundAt(w,x,z),z),angle,step,pace,rate,fresh,travel);
+  const stride=travelTime(state.dt??0,travel);
+  const speed=advance(horse,target.set(x,groundAt(w,x,z),z),angle,stride,pace,rate,fresh,travel);
   if(horse.position.distanceTo(target)<.001&&Math.abs(deltaAngle(horse.rotation.y,yaw))<.001)s.waiting=0;
   return speed;
 }
@@ -211,7 +229,8 @@ export function saddlePair(hero,horse,p,state){
     const h=p.horse;
     const yaw=Math.PI-(horse.userData.facing??h.yaw??Math.PI-2.16);
     const pace=p.horseDue?Math.max(4,(h.speed||0)+.85):3.2;
-    speed=advance(horse,target.set(h.x,groundAt(w,h.x,h.z),h.z),yaw,step,pace,3.6,fresh);
+    const stride=travelTime(dt??0,p.horseDue?h.speed:0);
+    speed=advance(horse,target.set(h.x,groundAt(w,h.x,h.z),h.z),yaw,stride,pace,3.6,fresh);
     if(p.horseDue)speed=h.speed||speed;
     else if(meal)speed=meal.pace;
   }

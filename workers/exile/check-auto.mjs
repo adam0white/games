@@ -6,7 +6,7 @@ const [engine='chromium',address='http://127.0.0.1:4563',...modes]=process.argv.
 const {origin:url,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
 assert(['chromium','webkit'].includes(engine));
-if(!modes.length)modes.push('fast','slow','cold','crawl','stalled','late','overrun','reduced','hidden','suspended','manual','chat','recover',...(engine==='chromium'?['unity']:[]));
+if(!modes.length)modes.push('fast','slow','cold','crawl','stalled','late','overrun','reduced','hidden','suspended','manual','chat','recover','stride',...(engine==='chromium'?['unity']:[]));
 
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium',args:['--enable-gpu','--enable-webgl']}:{});
 try{for(const mode of modes){
@@ -23,7 +23,7 @@ try{for(const mode of modes){
   const raf=window.requestAnimationFrame.bind(window);
   if(mode==='slow')window.requestAnimationFrame=f=>setTimeout(()=>raf(f),80);
   if(mode==='cold')window.requestAnimationFrame=f=>setTimeout(()=>raf(f),310);
-  if(mode==='chat'||mode==='stalled'||mode==='late'||mode==='overrun'||mode==='crawl'||mode==='recover'){
+  if(mode==='chat'||mode==='stalled'||mode==='late'||mode==='overrun'||mode==='crawl'||mode==='recover'||mode==='stride'){
     Object.defineProperty(navigator,'hardwareConcurrency',{configurable:true,value:4});
     window.requestAnimationFrame=f=>window.hold?setTimeout(()=>raf(f),window.hold):raf(f);
   }
@@ -44,7 +44,7 @@ try{for(const mode of modes){
  const state=()=>p.evaluate(()=>({log:window.log,label:document.querySelector('.edition')?.innerText,width:document.querySelector('#scene').width,shadow:__exile?.view.renderer?.shadowMap.enabled,engine:__exile.view.engine,playing:__exile.playing,detail:__exile.detail}));
  const click=async(id,value)=>p.locator('button[data-do="'+id+'"]'+(value?'[data-value="'+value+'"]':'')).filter({visible:true}).first().click();
  try{
-  const renderer=mode==='unity'?'unity':mode==='chat'?'auto':'three';
+  const renderer=mode==='unity'?'unity':mode==='chat'||mode==='stride'?'auto':'three';
   await p.goto(url+'/exile/?debug=1&fixture=1&labRunSource=agent&renderer='+renderer+(mode==='cold'?'&lesson=ride':''));
   await p.waitForFunction(()=>window.__exile?.ready,null,{polling:50});
   if(mode==='cold'){
@@ -83,7 +83,7 @@ try{for(const mode of modes){
    assert(picture>=2650&&picture<=elapsed,'Start must sample the visible title before opening the household');
    assert(elapsed>=2750&&elapsed<4450,'Start needs a fresh visible sample after a suspended tab. Got '+elapsed);
    assert.match(result.detail,/%/);
-  }else if(mode==='stalled'||mode==='late'||mode==='overrun'||mode==='chat'||mode==='crawl'||mode==='recover'){
+  }else if(mode==='stalled'||mode==='late'||mode==='overrun'||mode==='chat'||mode==='crawl'||mode==='recover'||mode==='stride'){
    const delay=mode==='late'?450:mode==='overrun'?980:0;
    const at=await p.evaluate(({mode,delay})=>{
     if(mode==='stalled'||delay)window.hold=7000;
@@ -112,6 +112,36 @@ try{for(const mode of modes){
     assert.match(entry.log.find(([,row])=>row.endsWith('true'))[1],/Light 65%/);
     assert.match(entry.detail,/Light 65%/);
     assert.equal(entry.width,617);
+   }else if(mode==='stride'){
+    // Auto can give up on 3D while the player is already moving. Never
+    // require another keydown to continue or a second keyup to stop.
+    await p.waitForFunction(()=>__exile.view.engine==='three');
+    const here=()=>p.evaluate(()=>[__exile.w.tick,__exile.p.x,__exile.p.z]);
+    const ticks=n=>p.waitForFunction(n=>__exile.w.tick>=n,n,{polling:40});
+    await p.keyboard.down('d');
+    await p.evaluate(()=>window.hold=135);
+    await p.waitForFunction(()=>__exile.view.atlas,null,{polling:40});
+    await p.evaluate(()=>window.hold=0);
+    const map=await here();
+    await ticks(map[0]+5);
+    const start=await here();
+    await ticks(start[0]+6);
+    const end=await here();
+    await p.keyboard.up('d');
+    await ticks(end[0]+6);
+    const stop=await here();
+    await ticks(stop[0]+5);
+    const rest=await here();
+    console.log(mode,{map,start,end,stop,rest});
+    assert(Math.hypot(end[1]-start[1],end[2]-start[2])>.6,'Auto dropped held movement');
+    assert.deepEqual(rest.slice(1),stop.slice(1),'movement continued after release');
+    await click('panel','pause');await click('panel','options');
+    await click('retry3d');
+    assert.equal(await p.evaluate(()=>__exile.quality),'light');
+    assert.equal(await p.evaluate(()=>__exile.scale),.8);
+    await click('setting','quality|high');
+    await click('setting','quality|auto');
+    assert.equal(await p.evaluate(()=>__exile.scale),1,'explicit Auto is still capped by the last retry');
    }else if(mode==='recover'){
     const first=await state();
     assert.equal(first.engine,'three');
