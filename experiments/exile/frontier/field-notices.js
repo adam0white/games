@@ -2,7 +2,7 @@ import { canSpare, loadResult } from './economy.js';
 import { provision, visibleGain } from './provisions.js';
 import { GOODS, RECIPES, bodyArmour, weaponDamage, talentIndex, LIVED_TECH as TECH, itemSpec, formatGoods } from './progress.js';
 import { distance, hallAt, INNS, siteAt } from './valley.js';
-import { quickUse, warmMeal } from './life.js';
+import { foodSearch, quickUse, warmMeal } from './life.js';
 import { linings } from './story/coat-work.js';
 import { cartFare, crossing } from './mechanics.js';
 import { atSea, seaAt, ISLANDS } from './tidewater.js';
@@ -33,7 +33,7 @@ export function warningText({w,p,touch,fall,returnFare,room,practice}){
   const food=(touch?'Tap Eat':'1 to eat')+(portion?.action?
     ' · '+GOODS[portion.action.key].name+' +'+visibleGain(portion.gains[0]):'');
   const eat=['bread','grain','meal'].some(k=>p.bag[k]&&canSpare(p,k,1))?food:
-    p.bag.bread||p.bag.grain||p.bag.meal?'Reserved food in Pack':p.bag.fish?'Cook trout in Craft':'Find food';
+    p.bag.bread||p.bag.grain||p.bag.meal?'Reserved food in Pack':foodSearch(p);
   const island=atSea(p.x)&&!p.aboard&&seaAt(p.x,p.z);
   const meal=cold&&!practice&&warmMeal(w,p);
   const heat=p.swimming?'Get ashore':

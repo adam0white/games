@@ -1,7 +1,7 @@
 // The host supplies two local appointments in the first fictional spring.
 // HF chooses whether to keep them. Neither repeats on the 16-day crop year.
-// Both supported editions publish the identical Eid appointment.
-import { DEFAULT_NORMS } from './engine-5.2.js';
+// All three supported editions publish the identical Eid appointment.
+import { DEFAULT_NORMS } from './engine-5.3.1.js';
 import { protectTime, workday } from '../frontier/workdays.js';
 
 const hour = 3_600_000, day = 24 * hour;

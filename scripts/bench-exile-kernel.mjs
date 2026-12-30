@@ -1,5 +1,5 @@
 // Run through lab/scripts/suite-lock.ts. Mac CPU time, not a server capacity estimate.
-// node scripts/bench-exile-kernel.mjs [--current] [days] [seats] [seed] [difficulty] [tick|rest] [prime|direct]
+// node scripts/bench-exile-kernel.mjs [--current|--learning] [days] [seats] [seed] [difficulty] [tick|rest] [prime|direct]
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -10,12 +10,12 @@ import { watchFood } from './exile-food-flow.mjs';
 import { marketMonth } from './exile-market-month.mjs';
 import { resumeControl, saveControl } from './exile-market-copy.mjs';
 import { addPlayer, command, restInSteps, tick } from '../experiments/exile/frontier/simulation.js';
-import { openValley, forSeat, snapshot, reopen, fresh } from '../experiments/exile/hf/host.js';
+import { openValley, forSeat, snapshot, reopen, fresh, learning } from '../experiments/exile/hf/host.js';
 
-const current=process.argv[2]==='--current';
-const edition=current?fresh.hf:undefined;
-const [days = '1', seats = '1', seed = '11', difficulty = 'road', mode = 'tick', opening = 'prime', ...extra] = process.argv.slice(current?3:2);
-assert(!extra.length,'Put --current before the six benchmark arguments');
+const profile=process.argv[2]==='--current'?fresh:process.argv[2]==='--learning'?learning:undefined;
+const edition=profile?.hf;
+const [days = '1', seats = '1', seed = '11', difficulty = 'road', mode = 'tick', opening = 'prime', ...extra] = process.argv.slice(profile?3:2);
+assert(!extra.length,'Put --current or --learning before the six benchmark arguments');
 assert(Number.isSafeInteger(+days) && +days > 0);
 assert(Number.isSafeInteger(+seats) && +seats >= 1 && +seats <= 6);
 assert(Number.isSafeInteger(+seed) && +seed >= 0);
@@ -30,7 +30,7 @@ const { EXILE_MARKET_INPUT: input, EXILE_MARKET_PREVIOUS: previous, EXILE_MARKET
 if (output) assert.equal(mode, 'tick', 'The market study uses ordinary ticks');
 const weatherFronts = true;
 const lives = process.env.EXILE_STUDY_LIVES === '1';
-const lived = current||process.env.EXILE_STUDY_TRAVELLERS === '1';
+const lived = !!profile||process.env.EXILE_STUDY_TRAVELLERS === '1';
 const project = process.env.EXILE_STUDY_PROJECT;
 if (project !== undefined) {
   assert(['cancel', 'granary'].includes(project));
@@ -40,7 +40,8 @@ if (project !== undefined) {
 const prior = resumeControl(input, previous, { seed: +seed, seats: +seats, difficulty, mode, opening, weatherFronts, lived, project, edition });
 const first = prior?.first ?? 1;
 const start = now();
-let w = prior ? reopen(prior.saved) : openValley({ seed: +seed, difficulty, lived, hf:edition });
+let w = prior ? reopen(prior.saved) : openValley({ seed: +seed, difficulty, lived, ...profile });
+assert.equal(w.rules,profile?.rules,'A continuation must use the original camp rules');
 assert.equal(w.hf,edition,'A continuation must use the original resident clock');
 assert.equal(!!w.lived,lived,'A continuation must use the original traveller rules');
 if (!prior) for (const id of people) addPlayer(w, id);

@@ -37,6 +37,8 @@ body.reduce.survivalPulse dialog[open]::backdrop{animation:none}
 #survivalWarning .survivalUse .itemIcon{width:1.22em;height:1.22em;flex:none}
 #survivalWarning .survivalUse span{min-width:0;overflow-wrap:anywhere}
 #survivalWarning .survivalUse[aria-disabled=true]{opacity:.6;cursor:default}
+/* The first frame after resuming can still contain the old field hint. */
+#actions>#survivalWarning:not([hidden])~#popup{display:none}
 #hud #actions>#survivalWarning{max-width:100%;width:max-content;border-radius:5px;text-align:left;pointer-events:auto}
 #panel #survivalWarning{border-right:0;border-radius:0}
 #panel[data-page=finder]:has(>#survivalWarning){grid-template-rows:auto auto minmax(0,1fr) auto}

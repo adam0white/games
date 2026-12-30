@@ -505,9 +505,10 @@ function newBackdrop(step){
   w.dayTime=300;
   app.w=w;app.p=addPlayer(w,'p1',title.look);
   prepareView(w);
-  openTitle(step);
+  // Show the title before front() resets the scroller. Hidden boxes ignore scrollTop.
   el('hud').hidden=true;el('opening').hidden=false;
   document.body.classList.add('opening');
+  openTitle(step);
   panelState();
   if(step==='party')el('startPanel').querySelector('[data-do="resume"],[data-do="reloadParty"]')?.focus({preventScroll:true});
 }
@@ -559,7 +560,7 @@ function play(w,id,slot,localSlot=slot,resume=false,priceCopy){
   Object.assign(app,{w,p,save:slot?newSave(slot,book.pricesSaved):null,pinSlot:localSlot||null,fall:null,returnFare:null,
     reading:firstDay(w,p,!!app.room),clockHeld:false,fieldMs:0,
     ...resume?restoreRoute(w,p,localSlot):{pin:p.tradeSlip&&!p.tradeSlip.finished&&!p.tradeSlip.split?'road-'+p.tradeSlip.to:null,ferryPin:null},
-    roadTeacher:p.trek?.trade,handoffs:{},restDay:null,supplyProject:null,
+    roadTeacher:p.trek?.trade,handoffs:{},openedLetter:null,restDay:null,supplyProject:null,
     roomMark:null,trialRoad:null,panel:null,aim:false,choices:[],cycleIndex:0,...book});
   app.fightTips=firstFight(app,localSlot);
   audio.reset();lastEvent=w.seq;trialAt=p.lastTrial?.at??-1;
@@ -1273,6 +1274,8 @@ function choose(id,v,b,click){
       const [key,value]=v.split('|');
       if(key==='packView'&&app.panel?.page==='pack')app.panel.item=selectedStack()?.dataset.value;
       if(key==='display'&&lost||key==='quality'&&value===prefs.get(key))return;
+      // Try light 3D holds that tier until the player reselects Auto.
+      if(key==='quality'&&value==='auto')retryLight=false;
       if(fine.ids.includes(key)){
         if(key==='resolution'){
           const i=resolutions.indexOf(Number(fine.get(key)));
@@ -1685,12 +1688,14 @@ function revealPrice(button){
   const price=button.getBoundingClientRect();
   const a=Math.min(label.top,price.top),b=Math.max(label.bottom,price.bottom);
   if(a>=top-1&&b<=bottom+1)return false;
-  scroll.scrollTop+=(a+b-top-bottom)/2;
+  // Reveal only the hidden edge. Centering the row puts a different
+  // price under the same finger, especially in a short landscape view.
+  scroll.scrollTop+=a<top?a-top:b-bottom;
   table.querySelector('.reviewPrice')?.classList.remove('reviewPrice');
   button.classList.add('reviewPrice');
   button.focus({preventScroll:true});
   signals.mark('priceCheck');
-  notify('Check the price, then press again.',2300);
+  notify(button.title.split(' · ')[0]+'?',2300);
   return true;
 }
 // A browser can send the click to a different recipe after a party update.
@@ -1743,13 +1748,13 @@ el('panel').addEventListener('click',e=>{
   }
   const b=e.target.closest('button[data-do]');
   // A clipped cost cannot authorize a purchase.
-  if(e.detail&&b?.matches('.learnAction:enabled,.cartAction:enabled,.lotGrid button:enabled,[data-do=loadRoute]:enabled')){
+  if(e.detail&&b?.matches('.learnAction:enabled,.cartAction:enabled,.lotGrid button:enabled,.giftActions button:enabled,[data-do=loadRoute]:enabled')){
     const area=b.closest('[data-pane],.scroll').getBoundingClientRect(),box=b.getBoundingClientRect();
     const changed=b.classList.contains('cartAction')&&app.panel.cartPress!==b.dataset.value;
     if(changed||box.height<=area.height&&(box.top<area.top-1||box.bottom>area.bottom+1)){
       b.scrollIntoView({block:'center'});
       b.focus({preventScroll:true});
-      notify('Check the cost, then press again.',2300);
+      notify(b.closest('.giftActions')?'Check the gift, then press again.':'Check the cost, then press again.',2300);
       app.panel.lastTap={at:e.timeStamp,x:e.clientX,y:e.clientY};
       e.preventDefault();e.stopImmediatePropagation();return;
     }
@@ -1764,6 +1769,9 @@ el('panel').addEventListener('click',e=>{
     }
   }
   if(!e.detail)return;
+  // The same finger that opens a gift can land on Give or Take after redraw.
+  if(app.panel.page==='talk'&&b?.matches('[data-do=reply],[data-do=topic][data-value=assistance]'))
+    app.panel.lastTap={at:e.timeStamp,x:e.clientX,y:e.clientY};
   if(!busyAction&&b&&!b.disabled&&b.closest(marketControls+',.makeHere,.recipeGrid,.paidWork,.jobTerms,.giftActions,.learnAction,.questTrip,.cartAction,.packItem,.warmMeal,.workParts'))
     app.panel.lastTap={at:e.timeStamp,x:e.clientX,y:e.clientY};
 },true);
@@ -1982,7 +1990,7 @@ function observeDisplay(now,dt){
   }
   if(!active||starting)return;
   const step=budget.sample(view,now);
-  if(step&&!changeDetail(step,now)&&step==='reduce'&&engine==='auto'&&view.engine==='unity')
+  if(step&&!changeDetail(step,now)&&(step==='reduce'||step==='slow')&&engine==='auto'&&view.engine==='unity')
     view.unity.fallback();
 }
 function sceneFrame(now,dt){
@@ -2088,7 +2096,10 @@ function chooseDisplay(map){
   if(playing)hud.reset();
 }
 function useMap(slow){
-  clearInput();
+  // A slow frame changes the view during a stride. Keep the bearing and
+  // held movement, but release mouse look, attacks and target locks.
+  if(slow&&enabled()){control.releaseActions();app.aim=false;}
+  else clearInput();
   mapOnly=true;viewSeed=null;app.slowDisplay=slow;
   prepareView(ride?.world||app.w);
   stopUnity();

@@ -13,7 +13,7 @@ import { trialLeg, legButtons } from './trial-road.js';
 import { TRIALS, trialQuote, trialDuration, trialGoal, trialStart, trialBlock, trialResult, trialTime, prizeLabel, secondsLeft } from './challenges.js';
 import { speaker } from './story/treaty.js';
 import { conversation, entries as missions } from './story/coat-scenes.js';
-import { leadMission, selected } from './story/lead.js';
+import { dawnLoss, leadMission, selected } from './story/lead.js';
 import { mends } from './story/coat-work.js';
 import { sleeve } from './story/sleeve.js';
 import { deliveryTerms, openWork, reviewAction } from './contracts.js';
@@ -29,7 +29,7 @@ import { gone, unavailable } from './absence.js';
 import { benchLabel, context, farmState, repairCost, nearby, byWorker, byRecord, warmSeat, recoverySeconds, danger } from './life.js';
 import { HZ, passenger, peaceful, players, clockText, restReading } from './mechanics.js';
 import { settlement } from './settlement.js';
-import { newsPage, valleyToday, worldHistory } from './valley-news.js';
+import { newsPage, valleyToday, worldHistory, sharedWorks } from './valley-news.js';
 import { dawnLetter } from './dawn-letter.js';
 import { frame, pages, nav, today, syncStatus, sectionLink } from './folio.js';
 import { packPage, toolUse } from './inventory.js';
@@ -42,7 +42,7 @@ import { schedule, marker as tradePin } from './wayfarers.js';
 import { appeal } from './errands.js';
 import { restStatus, sheltered, granaryShare } from './simulation.js';
 import { shareOffer, surplus } from './road-kitchens.js';
-import { learningRules } from './rules.js';
+import { currentRules, learningRules } from './rules.js';
 import { atSea, seaAt, ISLANDS } from './tidewater.js';
 import { passageTime } from './journey.js';
 import { crossingTicks, courseFor, dockAt, withinLine, meetingAt, aboard, joinable, windAt } from './navigation.js';
@@ -144,6 +144,11 @@ export function syncPanelReadings(app,host){
     if(el&&el.textContent!==text)el.textContent=text;
   };
   syncStatus(w,p,host);
+  if(panel.page==='pause'&&app.room)set('time[data-party-clock]',clockText(w));
+  if(panel.page==='talk'&&panel.topic==='assistance'&&app.room){
+    const call=appeal(w,p,panel.npc);
+    if(call)set('[data-appeal-left]',call.seconds+'s left');
+  }
   if(panel.page==='talk'&&panel.topic==='learn'&&panel.trade&&host.querySelector('[data-lesson-when]')){
     const c=w.carriers.find(row=>row.trade===panel.trade);
     if(c){
@@ -399,6 +404,7 @@ function jobStock(app,q,conversation){
   const here=siteAt(p)===q.site,other={...p,pact:null};
   const warning=!short&&useWarning(other,{[q.key]:q.units});
   return '<p class="jobStock">In your pack · '+esc(quantity(q.key,own??0))+
+    (conversation&&p.pact===q?' · '+esc(quantity('coin',p.bag.coin)):'')+
     ' <small>'+detail+(short?'You need '+short+(excluded?' more today.':' more.'):'Ready to deliver.')+
     (excluded?' Goods bought '+(here?'here':'at '+esc(PLACES[q.site].name))+' today don’t count.':'')+'</small>'+workPrices(app,q,short,conversation)+
     (warning?'<small class="short">'+esc(warning)+'</small>':'')+'</p>'+
@@ -423,7 +429,7 @@ function lastAgreement(p,today){
     closed:'Unsigned offer closed',interrupted:'Buyer was resting at dawn · no trust lost'};
   return hint('Last agreement · Day '+day+' · '+who+' · '+note[kind]);
 }
-function workPage(app,npc,offer=npc&&openWork(app.w,app.p,npc)){
+function workPage(app,npc,offer=npc&&openWork(app.w,app.p,npc),first=false){
   const {w,p}=app,q=p.pact;
   if(!q){
     if(!offer)return npc?'':lastAgreement(p,w.day);
@@ -431,10 +437,10 @@ function workPage(app,npc,offer=npc&&openWork(app.w,app.p,npc)){
     const canGive=p.bag[key]&&!p.helped.includes(npc)&&!w.residents[npc].grants.includes(p.id);
     const after=canGive&&deliveryTerms(key,w.market[site][key]+1);
     const change=after&&after.units!==offer.units?hint('A gift lowers the offer to '+quantity(key,after.units)+' for '+after.wage+' crowns.'):'';
-    return '<section class="paidWork">'+heading('Paid delivery · '+offer.wage+' crowns')+
+    return '<section class="paidWork"><h3'+(first?' id="heading"':'')+'>Paid delivery · '+offer.wage+' crowns</h3>'+
       '<p>Bring '+esc(offer.name)+' '+esc(formatGoods({[key]:offer.units}))+' before dawn on day '+offer.due+'.</p>'+change+
       jobStock(app,offer,true)+
-      act(reviewAction(offer,w.day),'Review job · '+offer.wage+' crowns',{icon:'book'})+
+      act(reviewAction(offer,w.day),'Review job · '+offer.wage+' crowns',{icon:'book',css:'mainBtn'})+
       '</section>';
   }
   if(npc&&npc!==q.npc)return hint('You have work waiting with '+esc(q.name)+'. See the journal.');
@@ -449,9 +455,11 @@ function workPage(app,npc,offer=npc&&openWork(app.w,app.p,npc)){
   const collect=q.held?order('deliver','Hand over goods',{icon:'basket',disabled:deliveryStock(p,q.site,q.key)<q.units,css:'mainBtn'}):
     order('sign','Accept job · '+q.wage+' crowns',{icon:'coin',css:'mainBtn',disabled:empty},{price:q.wage})+
     order('raise','Ask for '+q.raise+' crowns',{icon:'coin',disabled:empty},{price:q.raise});
+  const goods=esc(quantity(q.key,q.units)),pay=(q.held||q.wage)+' crowns';
   return '<article class="entry jobTerms"><div class="kicker">'+(q.held?'Agreed':'Unsigned offer')+
-    ' · '+esc(PLACES[q.site].name)+'</div><h3'+(npc?' id="heading"':'')+'>'+esc(formatGoods({[q.key]:q.units}))+' for '+(q.held||q.wage)+' crowns</h3>'+
-    '<p>Deliver to '+esc(q.name)+' before dawn on day '+q.due+'.</p>'+jobStock(app,q,!!npc)+
+    ' · '+esc(PLACES[q.site].name)+'</div><h3'+(npc?' id="heading"':'')+'>'+
+    (npc?'<span>You give '+goods+'.</span> <span>'+esc(q.name)+' pays '+pay+'.</span>':goods+' for '+pay)+'</h3>'+
+    '<p>Deliver'+(npc?'':' to '+esc(q.name))+' before dawn on day '+q.due+'.</p>'+jobStock(app,q,!!npc)+
     (!paused&&w.postTraffic?.[q.npc]?.point?hint(q.name+' is away. Wait at '+PLACES[q.site].name+'.'):'')+
     hint(empty?'The stall can’t cover the pay right now. Try again before the deadline.':
       paused&&q.held?'No penalty if '+q.name+' is still resting at the deadline. Giving notice costs trust.':
@@ -545,6 +553,8 @@ function journalPage(app){
     const target=site&&!(here&&q.id==='coatReturn')?btn('pin',here?'Follow':cart?'<span>'+way+'<small>'+esc(who&&q.text.includes(who)?site.name:stop)+'</small></span>':esc(stop),
       {value:pin,icon:'marker',active:app.pin===pin,title:cart?way+' · '+stop:''}):'';
     const wait=q.id==='opening'&&!here&&!q.record&&openingWait(w,p);
+    const board=q.id==='plank'&&q.npc==='ivo'?hint('You have '+quantity('wood',p.bag.wood)+
+      (p.bag.wood&&!canSpare(p,'wood',1)?' · Reserved':'')+' · Gift, no pay'):'';
     const wake=here&&wakeAt(w,q.npc);
     const call=wake&&urgentTopics(w,p,q.npc).includes(q.topic||q.id);
     const speak=!here?'':q.id==='coatReturn'?nav('market','Return at the stall'):unavailable(w,q.npc)?hint(esc(who)+' is resting. Try again later.'):wake&&!call?hint(esc(who)+' is asleep. Try around '+clockAt(w,wake)+'.'):
@@ -552,7 +562,7 @@ function journalPage(app){
     return '<article class="entry '+(q.done?'settled':q===lead?'leadQuest':'')+'">'+
       (!q.done&&!q.record&&q.npc&&q.npc!=='home'&&who?miniature(q.npc):'')+'<div class="kicker">'+
       (q.done?icon('check',14)+' Settled':q===chosen?'Following':q.campaign&&q.campaign!==q.title?esc(q.campaign):'On the road')+'</div>'+
-      '<h3>'+esc(q.title)+'</h3><p>'+esc(wait||q.text)+'</p>'+(q.needs?makeHere(w,p,q.needs):'')+(!q.done?'<div class="line'+(cart?' questTrip':'')+'">'+speak+target+cart+'</div>':'')+'</article>';
+      '<h3>'+esc(q.title)+'</h3><p>'+esc(wait||q.text)+'</p>'+board+(q.needs?makeHere(w,p,q.needs):'')+(!q.done?'<div class="line'+(cart?' questTrip':'')+'">'+speak+target+cart+'</div>':'')+'</article>';
   }
   const answered=p.story.opening||sea;
   const fights=!peaceful(w);
@@ -572,10 +582,14 @@ function journalPage(app){
   const settled=entries.filter(q=>q.done);
   if(section==='settled'&&answered)return notebookPage('settled','Settled',settled.map(entry).join('')||hint('Nothing settled yet.'));
   // Keep someone within speaking distance ahead of a distant task.
-  const following=active.filter(q=>q!==lead);
+  const sooner=active.find(q=>q.id==='plank'&&(!p.pact?.held||q.due<p.pact.due));
+  const following=active.filter(q=>q!==lead&&q!==sooner);
   const nearbyEntries=following.filter(local);
   const distant=following.filter(q=>!local(q));
+  // A pinned quest keeps the lead. Keep today’s promise on the first page.
   const main=[...nearbyEntries,...distant.filter(q=>!q.optional)];
+  const due=main.findIndex(q=>q.id==='plank');
+  if(due>1)main.unshift(...main.splice(due,1));
   const more=main.slice(2).concat(distant.filter(q=>q.optional));
   if(section==='elsewhere'&&answered)return notebookPage('elsewhere','More quests',more.map(entry).join('')||hint('See your current work in Quests.'));
   const inherited=CUSTOMS[w.custom];
@@ -584,8 +598,8 @@ function journalPage(app){
       '<p class="tip">New Game+ · Export before leaving. Import the file where saves work.</p>'+btn('export','Export file',{icon:'book'}):
       '<p class="tip">New Game+ · Save, then open Households.</p>'):
     inherited?'<p class="tip">'+inherited.name+' · '+inherited.detail+'</p>':'';
-  const head=(complete?charterSummary(p.story,settled.length):'')+family+(trialGoal(w,p)?nav('trials','Challenge in progress'):'')+workPage(app,null)+
-    (sea?seaEntry(w,p):'')+(lead?entry(lead):'');
+  const head=(complete?charterSummary(p.story,settled.length):'')+family+(trialGoal(w,p)?nav('trials','Challenge in progress'):'')+
+    (sooner?entry(sooner):'')+workPage(app,null)+(sea?seaEntry(w,p):'')+(lead&&lead!==sooner?entry(lead):'');
   const openHall=!!w.halls[hallAt(p.x)];
   const showTrail=!!app.pin?.startsWith('sow');
   const visits=(deep&&!openHall?sectionLink('deep',dungeon,fights?'shield':'marker',fights?'Optional fights':'Refuges and bells'):'')+
@@ -653,10 +667,12 @@ function familyPage(app){
     (details?'<section class="household">'+heading('Household benefits')+details+'</section>':'')+
     (f.lineage.length?heading('Lineage')+f.lineage.map(g=>row('Generation '+g.generation,g.name+' ('+g.age+')'+(g.partner?(g.late?' and the late ':' and ')+g.partner+' ('+g.partnerAge+')':'')+' · succeeded by '+g.heir)).join(''):'');
 }
-function morningPost(w,p){
-  const note=dawnLetter(w,p);
+function morningPost(app){
+  const {w,p}=app,note=dawnLetter(w,p);
   if(!note)return '';
   const {day,npc,name,site,subject,body}=note;
+  // Opening the letter clears just the Today shortcut for this play session.
+  app.openedLetter={day,seat:p.id};
   const visit=nearby(w,p,npc)
     ? btn('personal','Talk to '+esc(name)+' · Personal',{icon:'talk',value:npc})
     : jump(site,'Find '+name+' at '+PLACES[site].name+' · Personal');
@@ -684,9 +700,14 @@ function historyPage(app){
     (p.story.generation>1?'Generation '+q.generation+' · ':'')+'Day '+q.day+' · '+esc(q.speaker)+'</span>'+esc(q.title)+'</h4><p>'+esc(q.text)+'</p>'+
     (q.detail?hint(q.detail):'')+'</article>';
   if(panel.section==='story')return storyHead(w,p)+list.map(entry).join('')+lastAgreement(p);
-  if(panel.section==='work')return heading('Your work')+'<div class="metrics">'+Object.entries({Harvests:p.stats.harvest,Trout:p.stats.fish,Crafts:p.stats.craft,Trades:p.stats.trade,Orders:p.stats.orders,Works:p.stats.build,Help:p.stats.rescue,Wins:p.stats.wins,Falls:p.stats.falls}).map(([k,v])=>'<div><strong>'+v+'</strong><small>'+k+'</small></div>').join('')+'</div>';
+  if(panel.section==='work'){
+    const metrics={Harvests:p.stats.harvest,Trout:p.stats.fish,Crafts:p.stats.craft,Trades:p.stats.trade,Orders:p.stats.orders,
+      [w.marshBell?.phase?'Builds & bell stages':'Builds finished']:p.stats.build,Help:p.stats.rescue,Wins:p.stats.wins,Falls:p.stats.falls};
+    return heading('Your work')+'<div class="metrics">'+Object.entries(metrics).map(([k,v])=>
+      '<div><strong>'+v+'</strong><small>'+esc(k)+'</small></div>').join('')+'</div>'+sharedWorks(w);
+  }
   const first=list[0]?entry(list[0]):hint(gone(w,'mara')?'Read the cart ledger by the fire.':openingWait(w,p)||'Meet Mara at the fire to begin.');
-  return morningPost(w,p)+'<section class="worldBook">'+valleyToday(w)+'</section>'+storyHead(w,p)+first+
+  return morningPost(app)+'<section class="worldBook">'+valleyToday(w)+'</section>'+storyHead(w,p)+first+
     lastAgreement(p)+'<nav class="readingList" aria-label="Records">'+
     sectionLink('valley','Valley records','book','Works, harvests and road kitchens')+
     (list.length>1?sectionLink('story','All decisions · '+list.length,'clock'):'')+
@@ -728,15 +749,21 @@ function choiceTerms(app,c){
 }
 function followUp(app,t){
   const {w,p,panel,pin}=app;
-  if(!t.campaign&&!['coat','home','notch','treaty','bowl','inquest','letter','assembly','trail'].includes(t.topic))return '';
-  if(pin&&!pin.startsWith('task-')||w.trial)return '';
-  const rows=missions(w,p,context(w,p)),q=leadMission(p,rows,pin);
-  if(!q?.site||!PLACES[q.site]||q.npc===panel.npc&&t.topic===(q.topic||q.id))return '';
+  const promise=w.ferryPromise&&t.topic==='assistance'&&['mara','ivo'].includes(panel.npc);
+  if(!promise&&!t.campaign&&!['coat','home','notch','treaty','bowl','inquest','letter','assembly','trail'].includes(t.topic))return '';
+  // This link continues the conversation. Leave the road pin alone until
+  // the player actually chooses to track this story.
+  const rows=missions(w,p,context(w,p));
+  const q=t.topic==='opening'||t.ending?leadMission(p,rows,pin):
+    rows.find(r=>!r.done&&(promise?r.id==='plank':(r.topic||r.id)===t.topic));
+  const step=t.changedCrew&&q?hint(q.text):'';
+  if(!q?.site||!PLACES[q.site]||q.npc===panel.npc&&t.topic===(q.topic||q.id)||
+    pin&&!pin.startsWith('task-')||w.trial)return step;
   const who=q.npc==='home'?'Home':(speaker(w,q.npc)||cast(p.story).find(c=>c.id===q.npc))?.name;
   const label=q.record?'Track record':who?'Track '+who:'Track '+q.title;
   const action=panel.npc===q.npc?btn('mission',esc(q.title),{value:missionPin(p,q),icon:'book'}):
     btn('pin',esc(label+' · '+PLACES[q.site].name),{value:missionPin(p,q),icon:'compass'});
-  return '<div class="nextContact">'+action+'</div>';
+  return step+'<div class="nextContact">'+action+'</div>';
 }
 function sleepingVisit(app,name,wake){
   const {w,p}=app;
@@ -745,7 +772,7 @@ function sleepingVisit(app,name,wake){
   const rest=restStatus(w,p);
   return text+innWait(w,p)+(rest?restNotice(w,p,rest):p.mounted?'':restPreview(w,p)+restButton(w,p));
 }
-const giftLabel=(app,key,label)=>'<span>Give 1 '+esc(label)+'<small>Gift · no pay</small>'+
+const giftLabel=(app,key,label,ask)=>'<span>Give 1 '+esc(label)+(ask?' and ask about the plank':'')+'<small>Gift · no pay</small>'+
   '<small class="itemWorth">'+esc(giftText(app,key))+'</small></span>';
 // The signed receipt has a day. Gifts have only a recipient. Remember a
 // witnessed handoff for this seat while the game is open, never in the world.
@@ -763,9 +790,35 @@ export function rememberHandoff(app,action){
     handoffs[id]={day:w.day,seat:p.id,before:w.residents[id].contribution===0};
   if(panel?.npc===id)panel.waitForReturn=true;
 }
+const plankAction=(npc,{day,step},word)=>({kind:'help',npc,method:'plank',day,step,word});
+function plankStory(npc,q){
+  const option=(word,label,detail)=>({plank:plankAction(npc,q,word),label,detail});
+  const choices=q.step==='offer'?[
+    option('yes','I’ll ask him','Give Ivo 1 timber before dawn. No pay. Return today or tomorrow.'),
+    option('no','I can’t today','No promise.')]:
+    q.step==='report'?[option('tell','“Third plank. From the boat.”','Tell Mara what Ivo said.')]:
+    q.step==='miss'?[option('sorry','“I didn’t find out.”','Tell Mara what happened.')]:[];
+  return {title:q.step==='today'?'My mare':'The loose plank',text:q.text,choices};
+}
 function workStory({w,p,panel,handoffs},r){
-  if(!r||panel.waitForReturn||p.story.generation!==1||r.need!==storyInputs[r.id]||r.need!==w.residents[r.id].need)return;
-  if(panel.shiftDay!==undefined&&panel.shiftDay!==w.day)return;
+  if(panel.waitForReturn||panel.shiftDay!==undefined&&panel.shiftDay!==w.day)return;
+  const stall=currentRules(w)&&w.ensemble?.[panel.npc]?.stall;
+  if(stall?.day===w.day-1){
+    panel.shiftDay=w.day;
+    const place=PLACES[stall.site].name;
+    return panel.npc==='dena'?{title:'Lev’s flatbread',stall:stall.site,
+      text:'I saw my brother Lev bring two flatbreads to the '+place+' stall yesterday. He burns the edges for me.'}:
+      {title:'Dena’s rope',stall:stall.site,
+      text:'Yesterday I watched my sister Dena leave three coils of rope at the '+place+' stall. I still tie mine the way she taught me.'};
+  }
+  if(!r||p.story.generation!==1||r.need!==w.residents[r.id].need)return;
+  if(currentRules(w)&&(r.id==='mara'||r.id==='ivo')){
+    panel.shiftDay=w.day;
+    const q=w.postTraffic?.[r.id]?.plank;
+    if(q?.day===w.day&&q.text)return plankStory(r.id,q);
+    if(r.id==='ivo'||handoffs?.mara?.day!==w.day)return;
+  }
+  if(r.need!==storyInputs[r.id])return;
   const note=handoffs?.[r.id],q=p.lastPact;
   // A finished shift may predate a same-day handoff. After reload we can
   // establish the order only from yesterday’s signed delivery.
@@ -821,7 +874,7 @@ function talkPage(app){
   if(!base)return '<p>Return to the speaker to continue.</p>'+btn('close','Return');
   const story=!wake&&!panel.reply&&workStory(app,r);
   if(topic==='workday'&&!story)return endWorkStory(panel);
-  const d=story&&topic==='workday'?{...story,topic,speaker:base.speaker,topics:base.topics,choices:[]}:base;
+  const d=story&&topic==='workday'?{...story,topic,speaker:base.speaker,topics:base.topics,choices:story.choices??[]}:base;
   if(allowed&&!allowed.length)return sleepingVisit(app,d.speaker,wake);
   const office=speaker(w,npc)||cast(p.story).find(c=>c.id===npc);
   // Reviewing the papers opens the terms directly. Signing is a separate action.
@@ -840,18 +893,28 @@ function talkPage(app){
     const terms=t.topic==='table'&&p.story.table?.post===npc?tableTerms(p.story):'';
     const more=t.topic==='opening'?nav('help','Field guide'):
       terms||t.topic==='personal'||t.topic==='favour'?nav('family'):nav('journal','Journal');
-    const next=t.topic==='coat'&&t.sleeve==='count'?'Choose the ending':t.topic==='home'?(p.story.legacy?.letter?.open?'Read letter':'Household book'):'Keep talking';
+    const review=offered&&topic==='assistance';
+    const supper=t.topic==='treaty'&&d.topic==='treaty'&&d.choices.some(c=>c.key==='barley');
+    const next=supper?'Choose food':t.topic==='coat'&&t.sleeve==='count'?'Choose the ending':t.topic==='home'?(p.story.legacy?.letter?.open?'Read letter':'Household book'):'Keep talking';
     // The result describes what happened. Only a separately attributed
     // reply belongs to the person on screen, even when a record quotes them.
     return head+'<h2 id="heading">'+esc(t.title||d.speaker)+'</h2>'+sleeve(panel,t.sleeve)+'<p>'+esc(t.message)+'</p>'+
       (speech&&!wake?'<p class="speech">'+esc(speech)+'</p>':'')+
+      (offered&&!wake?'<div class="giftOffer"><span class="small">Gift offer · '+esc(quantity(r.product,r.units))+' · You have '+p.bag[r.product]+
+        '<span class="itemWorth">'+esc(exchangeText(app,r.product,{side:'receive',units:r.units,here:true}))+'</span></span>'+
+        (review?btn('reply','Review gift'):'')+'</div>':'')+
       (terms?hint(terms):'')+
       (reward||t.xp?hint([reward?'Received '+reward:'',t.xp?'+'+t.xp+' XP':''].filter(Boolean).join(' · ')):'')+
       charterReply(p,t)+followUp(app,t)+
-      '<div class="line">'+(wake?'':btn('reply',next,{icon:t.topic==='home'?'book':'talk'}))+more+btn('close','Leave',{css:'mainBtn',icon:'go'})+'</div>';
+      '<div class="line">'+(wake||review?'':btn('reply',next,{icon:t.topic==='home'?'book':'talk'}))+more+btn('close','Leave',{css:'mainBtn',icon:'go'})+'</div>';
   }
   const help=topic==='assistance'&&r;
-  const topics=[...d.topics,...r?[{id:'assistance',label:'Work'}]:[],
+  const offer=r&&openWork(w,p,npc);
+  const job=p.pact?.npc===npc?p.pact:offer;
+  const note=w.postTraffic?.[npc]?.plank;
+  const ask=currentRules(w)&&npc==='ivo'&&note?.day===w.day&&note.step==='give';
+  const label=ask?'Work · Loose plank':job?'Work · '+(job.held||job.wage)+' crowns':'Work';
+  const topics=[...d.topics,...r?[{id:'assistance',label}]:[],
     ...story?[{id:'workday',label:story.title}]:[]].filter(q=>!allowed||allowed.includes(q.id));
   const choices=allowed?d.choices.filter(c=>urgent(w,p,npc,{kind:'choice',npc,choice:c.id})):d.choices;
   if(allowed&&!help&&!choices.length)return sleepingVisit(app,d.speaker,wake);
@@ -870,27 +933,34 @@ function talkPage(app){
       btn('recipeLink',knows(w,'smith')?'See sledgehammer recipe':'See recipe · Needs Bloomery',{value:'hammer',icon:'craft'}):'';
     if(p.pact?.npc===npc)return head+tabs+forge+workPage(app,npc);
     const call=appeal(w,p,npc);
+    const give=ask?plankAction(npc,note,'ask'):{kind:'help',npc,method:'help'};
     if(call){
       const key=call.key,label=call.need.toLowerCase();
       return head+tabs+'<h2 id="heading">A word on the road</h2><p class="speech">'+esc(call.line)+
-        ' Have you any '+esc(label)+' to spare?</p>'+hint(call.stock+' at the stall · '+p.bag[key]+' in your pack')+
-        '<div class="line">'+act({kind:'help',npc,method:'help',visit:call.at},giftLabel(app,key,label),{css:'mainBtn',icon:'health',disabled:!p.bag[key]})+
+        ' Have you any '+esc(label)+' to spare?</p>'+
+        '<p class="small">'+esc(call.stock+' at the stall · '+p.bag[key]+' in your pack')+
+        (app.room?' · <time data-appeal-left>'+call.seconds+'s left</time>':'')+'</p>'+
+        '<div class="line">'+act({...give,visit:call.at},giftLabel(app,key,label,ask),{css:'mainBtn',icon:'health',disabled:!p.bag[key]})+
         act({kind:'help',npc,method:'pass',visit:call.at},'I can’t today')+'</div>'+
-        makeHere(w,p,{[key]:1})+workPage(app,npc);
+        makeHere(w,p,{[key]:1})+workPage(app,npc,offer);
     }
     const need=GOODS[r.need].name.toLowerCase(),given=p.helped.includes(npc),take=r.agrees&&!r.retryAt;
     const request=take?'Take '+formatGoods({[r.product]:r.units}):'Ask for '+GOODS[r.product].name.toLowerCase();
     const worth=exchangeText(app,r.product,{side:'receive',units:take?r.units:1,here:true});
     const warning=given?'You gave '+r.name+' 1 '+need+' today.':r.asked&&!take?'Asking again can cost trust.':'';
-    const offer=openWork(w,p,npc);
-    const inPack=offer?'':'In your pack · '+p.bag[r.need]+' '+need;
+    // Honour an outstanding favour or story request before introducing new work.
+    const first=offer&&!ask&&!forge&&!take&&!given&&!r.asked;
+    const inPack='In your pack · '+quantity(r.need,p.bag[r.need])+' · '+quantity(r.product,p.bag[r.product]);
+    const terms=take?(ask?'You won’t learn which plank.':'Gift · no debt'):'Gift request';
     const actions=r.met?'':'<div class="line giftActions">'+
-      act({kind:'help',npc,method:'help'},giftLabel(app,r.need,need),{disabled:given||!p.bag[r.need]})+
-      act({kind:'help',npc,method:'ask',units:take?r.units:undefined},'<span>'+esc(request)+'<small>'+(take?'Gift · no debt':'Gift request')+'</small><small class="itemWorth">'+esc(worth)+'</small></span>',{disabled:!r.available||r.retryAt,css:take?'mainBtn':''})+
-      '</div>'+(warning||inPack?hint([warning,inPack].filter(Boolean).join(' ')):'');
+      act(give,giftLabel(app,r.need,need,ask),{disabled:given||!p.bag[r.need]})+
+      act({kind:'help',npc,method:'ask',units:take?r.units:undefined},'<span>'+esc(request)+'<small>'+terms+'</small><small class="itemWorth">'+esc(worth)+'</small></span>',{disabled:!r.available||r.retryAt,css:take&&!ask?'mainBtn':''})+
+      '</div>'+hint([warning,inPack].filter(Boolean).join(' '));
     const gift=!given&&actions&&!offer?makeHere(w,p,{[r.need]:1}):'';
-    return head+tabs+forge+'<div class="giftTitle"><h2 id="heading">Gifts</h2>'+hint(r.task+' · '+r.strain+' · '+r.concern)+'</div>'+
-      '<p class="speech">'+esc(r.reason+(r.word?' '+r.word:''))+'</p>'+actions+gift+workPage(app,npc,offer);
+    const paid=workPage(app,npc,offer,first);
+    const gifts='<div class="giftTitle"><h2'+(first?'':' id="heading"')+'>Gifts</h2>'+hint(r.task+' · '+r.strain+' · '+r.concern)+'</div>'+
+      '<p class="speech">'+esc(r.reason+(r.word?' '+r.word:''))+'</p>'+actions+gift;
+    return head+tabs+forge+(first?paid+gifts:gifts+paid);
   }
   const sceneHeading=namedBy||d.transfer?'':'<h2 id="heading">'+esc(title)+'</h2>';
   const words=d.transfer?'<div class="transferTerms">'+d.transfer.map(([label,text])=>
@@ -898,9 +968,16 @@ function talkPage(app){
     (wake||npc==='home'||d.topic==='coat'||d.topic==='assembly'?'<p>':'<p class="speech">')+esc(d.text)+'</p>';
   const deposit=d.returnSite?siteAt(p)===d.returnSite?nav('market','See returns at this stall'):
     btn('pin','Find '+esc(PLACES[d.returnSite].name),{value:missionPin(p,{id:'coatReturn'}),icon:'marker'}):'';
-  return head+tabs+sceneHeading+words+shiftLine(w,npc)+deposit+
+  let shift=shiftLine(w,npc);
+  if(d.stall){
+    const key=npc==='dena'?'bread':'rope';
+    shift=siteAt(p)===d.stall?
+      btn('compare','Check '+GOODS[key].name.toLowerCase()+' prices',{value:key,icon:'basket'}):
+      w.trial?'':btn('pin','Mark '+esc(PLACES[d.stall].name),{value:'road-'+d.stall,icon:'compass'});
+  }
+  return head+tabs+sceneHeading+words+shift+deposit+
     (d.delivery?.canCraft?makeHere(w,p,d.delivery.goods):'')+
-    '<div class="choices">'+choices.map((c,i)=>act({kind:'choice',npc,choice:c.id},
+    '<div class="choices">'+choices.map((c,i)=>act(c.plank??{kind:'choice',npc,choice:c.id},
       '<span class="ordinal">'+(i+1)+'</span><span><b>'+esc(c.label)+'</b><small>'+esc(c.detail)+'</small>'+
         (d.delivery?Object.entries(c.cost||{}).filter(([k,n])=>goods.includes(k)&&n>0).map(([k,n])=>
           '<small>'+esc(quantity(k,n))+' · '+esc(exchangeText(app,k,{side:'give',units:n,here:true}))+'</small>').join(''):choiceTerms(app,c))+'</span>',
@@ -1151,13 +1228,15 @@ function innWait(w,p){
 function restPreview(w,p){
   if(!sheltered(w,p)||p.health<=0)return '';
   const {food,health,sleep}=restReading(w,p);
+  const loss=dawnLoss(w,p);
   const feeling=feelingLine(p);
   const time=sleep===undefined?'':sleep?'Up to '+duration(sleep)+' of sleep':'Less than 30 min to sleep';
   const note=(w.lived===1&&food[1]<15?' Shelter broth lasts until dawn.':'')+
     (p.practiceWaiting?' Rest now and you’ll skip the remaining practice.':'');
   return '<p class="small restReading">'+(feeling?esc(feeling)+' ':'')+
     '<span>At dawn 08:00 · Food '+food.join(' → ')+' · Health '+health.join(' → ')+'</span> '+
-    'Warmth and stamina 100 · Dry clothes'+(time?'<span>'+time+'</span>':'')+note+'</p>';
+    'Warmth and stamina 100 · Dry clothes'+(time?'<span>'+time+'</span>':'')+note+
+    (loss?' <span><strong>'+esc(loss)+'</strong></span>':'')+'</p>';
 }
 function restBlock(w,p){
   if(p.mounted)return 'Dismount to rest.';
@@ -1636,6 +1715,8 @@ export function renderPanel(app,keep=false){
     // update must leave a reader free to scroll through the story.
     if(!keep&&panel.trade&&panel.topic==='learn')
       host.querySelector('.patternTerms [data-do=act].mainBtn')?.scrollIntoView({block:'nearest'});
+    if(!keep&&!place&&panel.topic==='assistance')
+      host.querySelector('.topic+.paidWork>button.mainBtn,.jobTerms,.giftActions')?.scrollIntoView({block:'nearest'});
     revealChoices(host);
   }
 }

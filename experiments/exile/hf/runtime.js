@@ -1,19 +1,23 @@
 // A synchronous clock belongs to its own engine even during a mixed replay.
 // Old and new rooms can take turns on one isolate. No global active edition.
-import * as current from './engine-5.2.js';
-import { LEARNING_HF } from '../frontier/checkpoint.js';
+import * as current from './engine-5.3.1.js';
+import { CURRENT_HF, LEARNING_HF } from '../frontier/rules.js';
 
 export class EarlierEngineUnavailable extends Error {}
-let earlier;
-export async function prepareEarlier(){
-  try{earlier??=await import('./engine.js');}
-  catch(cause){
+let earlier,learning;
+export async function prepareEarlier(hf){
+  if(hf===CURRENT_HF)return;
+  if(hf!==undefined&&hf!==LEARNING_HF)throw Error('Unknown resident clock.');
+  try{
+    if(hf===LEARNING_HF)learning??=await import('./engine-5.2.js');
+    else earlier??=await import('./engine.js');
+  }catch(cause){
     throw new EarlierEngineUnavailable('Could not load the earlier rules. Reload Exile while online and try again. No save was changed.',{cause});
   }
 }
 // Node and the room authority open trusted clocks synchronously. The solo
-// worker knows before opening a copy or replaying a file if it needs 5.1.3.
-if(typeof DedicatedWorkerGlobalScope==='undefined')await prepareEarlier();
+// worker reads each header or chapter before requesting earlier engines.
+if(typeof DedicatedWorkerGlobalScope==='undefined')await Promise.all([prepareEarlier(),prepareEarlier(LEARNING_HF)]);
 
 const owners=new WeakMap();
 function owner(run){
@@ -22,7 +26,8 @@ function owner(run){
   return engine;
 }
 function edition(w){
-  if(w.hf===LEARNING_HF)return current;
+  if(w.hf===CURRENT_HF)return current;
+  if(w.hf===LEARNING_HF&&learning)return learning;
   if(w.hf===undefined&&earlier)return earlier;
   throw Error('This household needs its original simulation.');
 }

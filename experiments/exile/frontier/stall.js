@@ -12,7 +12,9 @@ import { importTarget } from './coast.js';
 import { learningRules } from './rules.js';
 import { GOODS, goods, goodName, knows } from './progress.js';
 import { TRADE_SITES, LOAD_LIMIT, canSpare, commission, deliveryStock, orderLoad, orderXP, tradeXP, openSlip, loadMargin, loadResult, loadSummary, lotQuote, restockQuote, quote } from './economy.js';
-import { localWork } from './market-needs.js';
+import { localWork, roadShortage, roadPay } from './market-needs.js';
+import { person } from './story/people.js';
+import { workshopName } from './guilds.js';
 import { localErrand, wagonReport } from './market-traffic.js';
 import { shifts, supplyHint, withdrawal } from './shifts.js';
 import { FULL_REVISION } from './simulation.js';
@@ -134,7 +136,7 @@ function prices(app,site,rows,pier=false){
   const buyer=sellingElsewhere(w,p,seenPrices,site);
   let paidCue=false,resaleCue=false,graded=false;
   const table=rows.map(q=>{
-    const k=q.key,name=label(k),paid=p.purchases?.[k];
+    const k=q.key,name=k==='fish'?'Raw trout':label(k),paid=p.purchases?.[k];
     const to=q.stock&&buyer(k,q.buy);
     const gap=paid?paidComparison(paid,q):seenComparison(seenPrices,k,site,q,p.bag);
     const deal=(side,text,reason)=>{
@@ -191,7 +193,25 @@ function prices(app,site,rows,pier=false){
     '<tr class="paidKey"><td colspan="5">'+legend+'</td></tr></thead><tbody>'+table+'</tbody></table>';
 }
 
-function dawnNews(w,site,q){
+const roadHand=(w,p,id)=>id==='mara'?person(p.story,'mara').name:workshopName(w.seed,id);
+function roadReport(w,p,q){
+  if(!q)return '';
+  const crew=q.used-Number(!!q.hand),left=q.need-q.used;
+  let text=crew?' Road crew · '+crew+' stone for wagon ruts · '+purse(crew*roadPay)+' wages.':'';
+  const hand=q.hand||w.mending;
+  if(q.hand){
+    text+=' Greywood paid '+roadHand(w,p,hand)+' '+purse(roadPay)+' to fill a wagon rut with 1 stone.';
+  }else if(q.shift){
+    if(!hand&&w.dayTime>w.dayLength/3)return text+' The road shift went unfilled.';
+    const missing=roadShortage(w);
+    if(missing==='stone')return text+' Camp needs 1 stone for the road shift.';
+    if(missing==='coin')return text+' The road crew is waiting for funds.';
+    if(hand)return text+' '+roadHand(w,p,hand)+' is filling a wagon rut with 1 stone. Pay on completion · '+purse(roadPay)+'.';
+    return text+' Camp offers the carter or a trader '+purse(roadPay)+' to lay 1 stone.';
+  }
+  return text+(left&&(!crew||q.shift)?' Wagon ruts still need '+left+' stone.':'');
+}
+function dawnNews(w,p,site,q){
   const item=k=>GOODS[k].name.toLowerCase();
   const short=q.wanted-q.used-Number(!!q.second);
   const shift=q.second?' One crew used 1 '+item(q.second)+' to '+localWork(site,q.second)+'.':'';
@@ -199,8 +219,7 @@ function dawnNews(w,site,q){
   const reserve=site==='marsh'&&w.marshBell?.fed?.day===w.day;
   const food=reserve?' The clinic served 1 '+item(q.food)+' from the bell reserve.':
     q.food?' The kitchens used 1 '+item(q.food)+'.':' The kitchens ran out of food.';
-  const road=q.road?.used?' Road crew · '+q.road.used+' stone for wagon ruts · '+purse(q.road.used*4)+' wages.':
-    q.road?' Wagon ruts still need '+q.road.need+' stone.':'';
+  const road=roadReport(w,p,q.road);
   const blankets=q.blankets?' The mill used '+q.blankets+' wool for blankets.':'';
   const paused=q.paused?' Suppliers skipped a batch of '+q.paused.map(item).join(' and ')+' while stocks were high.':'';
   const payment=q.local>0?' Local households paid the stall '+purse(q.local)+'.':
@@ -242,7 +261,7 @@ function marketReport(app,site){
     info('Trade copies today’s prices. Compare an item to see your notes from other stalls.')+
     info('Scarce goods fetch more. Each sale can lower the next bid. Food costs more in winter.')+
     (taken?info(taken):'')+(work?work.text.map(info).join(''):'')+(errand?info(errand.text):'')+
-    (q?dawnNews(w,site,q):'')+info(wagon.title+'. '+wagon.text)+
+    (q?dawnNews(w,p,site,q):'')+info(wagon.title+'. '+wagon.text)+
     (site==='mill'&&knows(w,'waterwheel')?nav('mill'):'')+'</section>';
 }
 
@@ -253,7 +272,10 @@ function board(app,site,order,guide){
     action(sale,'Sell '+sale.amount+' '+label(sale.key,sale.amount).toLowerCase()+' for '+purse(sale.price)+lotLabel(app,sale))+'</div>':work?info(work.line):'';
   const breakfast=!q||q.food==='grain'?'':q.food?'Breakfast · '+label(q.food):'No breakfast today';
   const shift=app.room||app.practice?'':btn('bellShift','Cart puzzle',{css:'bellEntry',title:'Cart puzzle · Before the bell · Five turns'});
-  const status=order.done?'<small class="orderDone">'+icon('check',14)+' Order filled today</small>':'<small>Day '+w.day+' prices copied</small>';
+  const hand=q?.road?.hand;
+  const status=order.done?'<small class="orderDone">'+icon('check',14)+' Order filled today</small>':
+    hand?'<small data-plain>'+itemIcon('coin')+esc(roadHand(w,p,hand))+' earned '+purse(roadPay)+'</small>':
+      '<small>Day '+w.day+' prices copied</small>';
   const title=btn('readSection','<span><b>'+esc(PLACES[site].name)+'</b>'+status+'</span>'+icon('next',16),
     {value:'board',css:'stallName',title:PLACES[site].name+' · Stall report and prices · Day '+w.day+(order.done?' · Order filled today':'')});
   return '<div class="locationTitle">'+title+shift+'</div>'+orderCard(app,site,order,guide)+

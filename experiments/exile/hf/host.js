@@ -8,7 +8,7 @@ import { host } from './roles.js';
 import { travellers } from './travellers.js';
 import { ensemble } from './ensemble.js';
 import { exportRunCopy } from './runtime.js';
-import { LEARNING_HF } from '../frontier/checkpoint.js';
+import { CURRENT_RULES, CURRENT_HF, LEARNING_HF, currentRules } from '../frontier/rules.js';
 
 const casts = new WeakMap();
 export const FORMAT='alder-host/1';
@@ -17,9 +17,23 @@ export const FORMAT='alder-host/1';
 const withSeats='alder-host/1+travellers';
 const inTransit='alder-host/1+transit';
 export const learningFormat='alder-host/1+learning';
-export const fresh=Object.freeze({lived:true,hf:LEARNING_HF});
+export const learning=Object.freeze({lived:true,hf:LEARNING_HF});
+export const fresh=Object.freeze({lived:true,hf:CURRENT_HF,rules:CURRENT_RULES});
 const extended='alder-host/1+long-day';
-const header=w=>w.dayLength===PARTY_DAY?extended:w.hf===LEARNING_HF?learningFormat:w.lived?withSeats:Object.values(w.players).some(passenger)?inTransit:FORMAT;
+const camp='alder-host/1+24',partyCamp='alder-host/1+24-long-day';
+export function savedEngine(format){
+  if(format===camp||format===partyCamp)return CURRENT_HF;
+  if(format===learningFormat||format===extended)return LEARNING_HF;
+  if(![FORMAT,withSeats,inTransit].includes(format))throw Error('Incomplete resident records.');
+}
+function header(w){
+  if(currentRules(w))return w.dayLength===PARTY_DAY?partyCamp:camp;
+  if(w.hf===CURRENT_HF)throw Error('A lesson cannot replace a household.');
+  if(w.dayLength===PARTY_DAY)return extended;
+  if(w.hf===LEARNING_HF)return learningFormat;
+  if(w.lived)return withSeats;
+  return Object.values(w.players).some(passenger)?inTransit:FORMAT;
+}
 
 function start(w,saved){
   if(w.version!==FULL_REVISION)throw Error('Start a new valley to play with live residents.');
@@ -31,9 +45,16 @@ function start(w,saved){
   return w;
 }
 
+// The two short exercises have no private traveller clock or save slot.
+export function practiceValley({seed,difficulty}){
+  const w=createWorld({seed,difficulty,full:true});
+  w.hf=CURRENT_HF;
+  return start(w);
+}
+
 export function openValley(options){
   const w=createWorld({...options,full:true});
-  if(options?.hf!==undefined){
+  if(options?.hf!==undefined&&options.hf!==w.hf){
     if(options.hf!==LEARNING_HF)throw Error('Unknown resident clock.');
     w.hf=options.hf;
   }
@@ -46,7 +67,7 @@ export function forSeat(w,id){
   const view=project(w,id);
   const pending=host(w).travellers?.pending(id);
   if(pending)view.players[id]={...view.players[id],...pending};
-  return {...view,...activity(w,id),ensemble:extra.activity(w)};
+  return {...view,...activity(w,id),ensemble:extra.activity(w,id)};
 }
 
 // A copy always pairs all clocks with a single world tick. The host may
@@ -80,7 +101,8 @@ export function recentCopies(encode){
 // Trusted, same-owner storage only. A traveller cannot supply an opaque
 // recent history through a room packet, household file or account import.
 export function reopen(saved,load){
-  if(![FORMAT,withSeats,inTransit,learningFormat,extended].includes(saved?.format)||!saved.post||!saved.extra)throw Error('Incomplete resident records.');
+  if(!saved?.post||!saved.extra)throw Error('Incomplete resident records.');
+  savedEngine(saved.format);
   const w=restore(saved.world);
   if(saved.format!==header(w))throw Error('This household needs its original traveller records.');
   if(!load)return start(w,saved);

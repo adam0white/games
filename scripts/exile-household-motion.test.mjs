@@ -22,11 +22,11 @@ function client(t) {
 
 async function ready(session, queue) {
   assert.deepEqual(queue.map(q => q.type), ['ready']);
-  session.worker.onmessage({ data: { id: queue.shift().id, ready: true, householdReplay: 4 } });
+  session.worker.onmessage({ data: { id: queue.shift().id, ready: true, householdReplay: 5 } });
   await new Promise(resolve => setImmediate(resolve));
 }
 
-for (const householdReplay of [undefined, 3]) test('a cached worker ('+householdReplay+') gets no household or save request', async t => {
+for (const householdReplay of [undefined, 3, 4]) test('a cached worker ('+householdReplay+') gets no household or save request', async t => {
   const { session, queue } = client(t);
   const opening = assert.rejects(session.open({ slot: 1, load: true }), /reload/i);
   const saving = session.save();

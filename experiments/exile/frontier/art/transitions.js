@@ -14,10 +14,11 @@ const source=new Quaternion(),sole=new Vector3();
 // delay a strike, a guard, a dodge or an involuntary fall.
 export function beginTransition(a,act,state,dt) {
   const dozing=state.action==='doze',speaking=!!state.dialogue;
+  const packing=state.task==='mend'||a.job==='mend';
   const prev=a.from,changed=prev!==act||a.job!==state.task||a.dozing!==dozing||
     act==='sit'&&a.speaking!==speaking;
   a.dozing=dozing;a.speaking=speaking;
-  const fixed=state.sailing||state.fixedSeat,landed=a.fixedSeat&&!fixed;
+  const fixed=state.sailing||state.fixedSeat,landed=a.fixedSeat&&!fixed&&!state.stepDown;
   a.fixedSeat=!!fixed;
   a.from=act;a.job=state.task;
   // Only a seat on the ground calls for a squat. The bench and the
@@ -38,7 +39,8 @@ export function beginTransition(a,act,state,dt) {
       const urgent=state.alert||a.striding&&a.p.role==='hero';
       const duration=urgent?.44:a.striding&&!seat?.92:(seat?1.47:1.32)+.08*Math.sin(a.p.timing);
       a.fade=duration*Math.abs(seat-a.seat);
-    }else a.fade=rises ? .36 : act==='talk'||prev==='talk'||state.task ? .198 : .127;
+    }else if(rises)a.fade=packing?1.16:.36;
+    else a.fade=act==='talk'||prev==='talk'||state.task ? .198 : .127;
     a.elapsed=0;
     a.stand=rises&&!state.driving&&!seat;
     const saved=a.saved??=new Float32Array(body.length*4+3);

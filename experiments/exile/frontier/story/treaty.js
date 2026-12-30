@@ -235,7 +235,8 @@ const tale = {
   dena: {
     intro: 'Six households want to work the boats again. Lev says a field stays where you put it. I’ve seen what a river does to a field.',
     question: 'Why do you still wear the key?',
-    answer: 'My tool chest is somewhere under the sand. This is the key. I’d take a bench uphill if I could lock my work away. If we live apart, I’ll keep the ferry sound. Tell the clerk I offered.',
+    alone: 'It fits my tool chest. That’s under the sand now. Lev wanted us all up on the hill. If we live apart, I’ll keep the ferry in repair.',
+    answer: 'It fits my tool chest. That’s under the sand now. I’d go uphill if I could lock my tools away. If we live apart, I’ll keep the ferry in repair.',
     voices: {
       farm: 'Lev gave me a door with a lock on it. First evening I just sat inside and listened to the rain stay out.',
       quay: 'My old bench came up in the net. I cut it into thirteen doorsteps. Lev says I should have made fourteen and kept one.',
@@ -246,7 +247,8 @@ const tale = {
   lev: {
     intro: 'The seven households with seed would stay here. My sister Dena wants the water. I want a floor I can put a sack on without checking it for damp.',
     question: 'Who tied the blue cloth to your key?',
-    answer: 'Dena cut a strip off her sleeve. I couldn’t tell the keys apart in the dark. She thinks I’d never go near a boat. Tell the clerk I’ll row the first ferry myself.',
+    alone: 'Dena cut that strip from her sleeve. I couldn’t tell the keys apart in the dark. She always said I’d never get in a boat. I’ll row the first crossing for her.',
+    answer: 'Dena cut that strip from her sleeve. I couldn’t tell the keys apart in the dark. She thinks I’d never get in a boat. I’ll row the first crossing myself.',
     voices: {
       farm: 'Yesterday the lambs got into the barley. I was halfway through shouting before I realised I had a field to shout about.',
       quay: 'The first green shoot came up this morning. My sister knelt on the cold boards to get a better look. She stayed till breakfast.',
@@ -370,8 +372,8 @@ const roleIntro = {
   field: 'Three strips of land above the flood. We need to keep the lambs out. Tenancy is for the household, even when the miller changes.',
   berth: 'The river runs fast against the quay. A waterline tells us where to moor. In a storm I’d rather have a rope.',
   brace: 'There goes the old mark. I won’t sign a landing order until the line holds again.',
-  bench: 'A farmer takes his tools inside when the rain starts. A boatwright needs the same. Give us that much and my six will go uphill.',
-  seeds: 'I’ve seen seed go black overnight. Find a way to keep it above the spray and my seven will move to the water.',
+  bench: 'Six families here build boats. Give us a dry workshop and we’ll move up the hill with the farmers.',
+  seeds: 'I’ve seen wet seed go black overnight. Our seven farming families could live on the quay if we kept the seed above the spray.',
   passage: 'They want a crossing every week. I can write that in the toll book if someone agrees to keep it running.',
 };
 function stateLine(t) {
@@ -425,7 +427,7 @@ function hearing(w, p, npc) {
       const route = routes[id];
       add(id, (t ? 'Help with ' : 'Start with ') + route.title.toLowerCase(), route.promise, () => {
         join(w, p, id);
-        return 'You can help any crew. ' + progress(w, p).text;
+        return 'You joined the crew for ' + route.title.toLowerCase() + '. You can still help other crews.';
       });
     }
     return scene(!t ?
@@ -436,9 +438,14 @@ function hearing(w, p, npc) {
   }
 
   if (guest && !(m.heard & bit[npc])) {
-    add('key', tale[npc].question, 'Hear a personal account and a proposal for the ferry.', () => {
+    const open = !t.jobs.passage && !gone(w, 'sefa') && (m.heard || !gone(w, sibling(npc)));
+    const detail = !open ? 'Hear the story behind the key.' :
+      m.heard ? 'Hear the second offer for a free weekly crossing.' :
+        'Hear the first of two offers for a free weekly crossing.';
+    add('key', tale[npc].question, detail, () => {
       m.heard |= bit[npc];
-      return tale[npc].answer + (m.heard === 3 ? ' Take both offers to the toll clerk.' : '');
+      const answer = gone(w, sibling(npc)) ? tale[npc].alone : tale[npc].answer;
+      return answer + (open && m.heard === 3 ? ' Take both offers to the toll clerk.' : '');
     }, { xp: 2 });
   }
   if (npc === 'oda' && stage(w) === 'vote') {
@@ -476,7 +483,7 @@ function hearing(w, p, npc) {
     for (const route of homes) if (route !== m.plan) {
       add('crew-' + route, 'Help with ' + routes[route].title.toLowerCase(), routes[route].promise, () => {
         m.plan = route;
-        return progress(w, p).text;
+        return 'You switched crews to help with ' + routes[route].title.toLowerCase() + '.';
       });
     }
     const readyBy = t.start + 3;
@@ -485,7 +492,7 @@ function hearing(w, p, npc) {
   }
   if (guest) {
     const done = t.jobs[npc === 'dena' ? 'bench' : 'seeds'];
-    const message = done ? signer(w, p, done) + ' made sure we could move. I gave my word.' : tale[npc].intro;
+    const message = done ? signer(w, p, done) + ' helped us get ready. The vote will decide where we live.' : tale[npc].intro;
     return scene(message + (w.day === t.start ? ' Work starts tomorrow.' : ''));
   }
   const receipt = jobOrder.find(key => work[key].host === npc && t.jobs[key]);
@@ -538,10 +545,13 @@ export function decide(w, p, npc, choice, ctx) {
   const offer = hearing(w, p, npc)?.actions.find(o => o.id === choice);
   if (!offer || offer.disabled) return refuse(offer?.disabled || 'The crews have moved on. Read the current offer.');
   const { xp, cost, reward } = offer;
+  const plan = w.treaty?.members[p.id]?.plan;
   const message = offer.apply();
   s.turn++;
   s.day = w.day;
   const result = { ok: true, title: TITLE, message, xp, cost, reward, topic: 'treaty', campaign: null, ending: null };
+  // Keep the decision in the receipt. The next job can change as a party reads it.
+  if (plan !== w.treaty.members[p.id]?.plan) result.changedCrew = true;
   if (offer.key === 'letter') {
     // A letter can outlast both witnesses. Keep its replay text intact.
     result.message = storyText(message);

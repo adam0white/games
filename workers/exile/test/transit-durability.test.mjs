@@ -12,6 +12,7 @@ import { addPlayer } from '../../../experiments/exile/frontier/simulation.js';
 import { cartTicket } from '../../../experiments/exile/frontier/cart.js';
 import { siteAt } from '../../../experiments/exile/frontier/valley.js';
 import { receiver } from '../../../experiments/exile/frontier/stream.js';
+import { wireVersion } from '../../../experiments/exile/frontier/protocol.js';
 import { openValley } from '../../../experiments/exile/hf/host.js';
 import { prime } from '../../../experiments/exile/hf/kernel.js';
 
@@ -19,7 +20,7 @@ const hook=registerHooks({resolve(specifier,context,next){
   if(specifier==='cloudflare:workers')return {url:'data:text/javascript,export class DurableObject {}',shortCircuit:true};
   return next(specifier,context);
 }});
-const { Valley }=await import('../src/index.mjs').finally(()=>hook.deregister());
+const { default:worker, Valley }=await import('../src/index.mjs').finally(()=>hook.deregister());
 
 function disk(t){
   const dir=mkdtempSync(join(tmpdir(),'exile-transit-'));
@@ -70,6 +71,53 @@ function seat(storage){
     },
   };
 }
+
+test('new party settings affect creation only, including after a change of Worker defaults',async t=>{
+  const origin='https://example.invalid',api=origin+'/exile-api/';
+  for(const [setting,next,hf,rules,length,format] of [
+    [undefined,'2.3','5.3.1',24,12000,'alder-host/1+24-long-day'],
+    ['2.3','2.2','5.2.0',undefined,12000,'alder-host/1+long-day'],
+    ['2.2',undefined,undefined,undefined,6000,'alder-host/1+travellers'],
+  ]){
+    const storage=disk(t);
+    const boot=env=>new Valley({storage:storage.open(),getWebSockets:()=>[],abort:why=>{throw Error(why);}},env);
+    const env={EXILE_NEW_ROOMS:setting};
+    let valley=boot(env);
+    env.VALLEYS={getByName:()=>({fetch:(url,init)=>valley.fetch(new Request(url,init))})};
+    const status=await (await worker.fetch(new Request(api+'status'),env)).json();
+    assert.equal(status.newRoomHF,hf??'5.1.3');
+    assert.equal(status.newRoomRules,rules??null);
+    assert.equal(status.newRoomDayLength,length);
+    // A page can choose its seed and difficulty. The Worker decides the rules.
+    const post=(op,extra={})=>worker.fetch(new Request(api+op,{
+      method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+      body:JSON.stringify({revision:wireVersion,seed:81283,difficulty:'road',rules:99,dayLength:99,hf:'unknown',...extra}),
+    }),env);
+    const stale=await post('new',{revision:12});
+    assert.equal(stale.status,409);
+    assert.equal(stale.headers.has('Set-Cookie'),false);
+    assert.equal(storage.commits,0);
+    const created=await post('new');
+    assert.equal(created.status,201);
+    const {code}=await created.json();
+    const saved=valley.kv.get('valley');
+    assert.equal(saved.format,format);
+    const check=()=>{
+      assert.equal(valley.w.lived,1);
+      assert.equal(valley.w.hf,hf);
+      assert.equal(valley.w.rules,rules);
+      assert.equal(valley.w.dayLength,length);
+      assert.equal(valley.kv.get('valley').format,saved.format);
+    };
+    check();
+    env.EXILE_NEW_ROOMS=next;
+    valley=boot(env);
+    check();
+    assert.equal((await post('enter',{code})).status,200);
+    assert.equal(Object.keys(valley.w.players).length,2);
+    check();
+  }
+});
 
 for(const lived of [false,true])test((lived?'Current':'Earlier')+' party retries a failed cart arrival without charging twice',async t=>{
   let now=1000;

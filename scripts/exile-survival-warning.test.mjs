@@ -81,6 +81,27 @@ test('Cold alone only offers food that adds warmth and protects reserved goods',
   assert.match(read(w,p).advice,/Reserved food/);
 });
 
+test('At the quay a hungry traveller with only a raw trout needs another food source',()=>{
+  const {w,p}=player();
+  Object.assign(p.bag,{coin:0,grain:0,bread:0,meal:0,fish:1,herb:0});
+  p.hunger=9;
+  const check=expected=>{
+    const q=read(w,p);
+    assert.equal(q.recipe,undefined);
+    assert.equal(q.action,undefined);
+    assert.equal(q.advice,expected);
+  };
+  check('Find barley. Stew also needs yarrow');
+  p.bag.herb=1;
+  check('Find barley to eat or cook with trout');
+  p.tradeSlip={key:'herb',amount:1,sold:0,to:'hill'};
+  check('Find barley. Stew also needs yarrow');
+  p.tradeSlip.key='fish';
+  check('Find barley or flatbread');
+  p.bag.grain=1;
+  assert.equal(read(w,p).action.key,'grain');
+});
+
 test('Locked, fallen, sheltered and drowning travellers use their actual available actions',()=>{
   const {w,p}=player();
   p.hunger=5;p.cart={id:'road'};assert.match(read(w,p).advice,/Get off/);

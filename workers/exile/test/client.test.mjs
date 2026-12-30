@@ -191,6 +191,39 @@ async function session(t, { difficulty = 'hearth', lived = false, prepare } = {}
     attach, receive, wake, advance, update, actions, closed, arrivals, sockets, refresh, reconnect, reenter };
 }
 
+test('party prediction times a pulse at send, even when the drawing callback is late', async t => {
+  const {client,advance,receive}=await session(t);
+  const stamp=performance.now();
+  advance(65);
+  client.step({x:1},stamp);
+  advance(10);
+  receive();
+  assert.equal(client.roundTrip,10,'time queued for drawing was counted as a round trip');
+});
+
+test('a previous pulse cannot time a newer one, including a wake request', async t => {
+  const {client,advance,receive}=await session(t);
+  const move=()=>client.step({x:1},performance.now());
+  move();
+  advance(4200);move();
+  advance(10);receive(1);
+  assert.equal(client.roundTrip,null,'the response to the old pulse arrived 10 ms after the next send');
+  receive();
+  assert.equal(client.roundTrip,null);
+  advance(4200);move();
+  advance(23);receive();
+  assert.equal(client.roundTrip,23);
+  client.pause(true);client.pause(false);
+  receive(1);
+  assert(client.online);
+  move();
+  advance(7);receive();
+  assert.equal(client.roundTrip,null,'the returning world still had a pending reply');
+  advance(4200);move();
+  advance(19);receive();
+  assert.equal(client.roundTrip,19);
+});
+
 test('a party walk reaches every visible frame without writing the projected or shared position', async t => {
   const s = await session(t);
   const { client } = s, initial = { ...s.self() };

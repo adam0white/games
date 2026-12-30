@@ -24,7 +24,7 @@ prices. An offer lists only opportunities the host has authored.
 Exile 2.3 uses the read-only `appraiseExchange` projection from
 `@adam0white/human-framework/experience` 5.3.0 in the browser. The [builder](build-residents.mjs)
 bundles it separately. Run `node experiments/exile/hf/build-residents.mjs --published --check`
-from the games root to check that file and both simulation editions.
+from the games root to check that file and all three simulation editions.
 Changing this impression cannot change a host’s engine identity, sell
 an item or enter a command into a replay.
 
@@ -43,8 +43,8 @@ For the player’s side see [A day of trade](../TRADE.md#a-day-of-trade).
 
 ## A lesson at Cinder Mine
 
-The [host](host.js) starts new 2.3 valleys on HF 5.2.0. Earlier worlds
-stay on HF 5.1.3. A missing edition means the earlier engine. A 2.2
+The [host](host.js) starts new 2.4 valleys on HF 5.3.1. A 2.3 valley
+keeps HF 5.2.0. A missing engine field identifies HF 5.1.3. A 2.2
 traveller already has a private clock. Continuing that journey keeps its
 original rules. [New Game+](../../../scripts/exile-hf-editions.test.mjs)
 replays the original before creating the next household.
@@ -469,6 +469,8 @@ node --test scripts/exile-supper.test.mjs scripts/exile-household-motion.test.mj
 node scripts/bench-exile-motion.mjs
 node lab/scripts/suite-lock.ts -- node --test scripts/exile-actors.test.mjs
 node lab/scripts/suite-lock.ts -- node scripts/bench-exile-worker.mjs webkit
+node lab/scripts/suite-lock.ts -- node scripts/bench-exile-kernel.mjs --current 1 1 1 road tick
+node lab/scripts/suite-lock.ts -- node scripts/bench-exile-kernel.mjs --learning 1 1 1 road tick
 node lab/scripts/suite-lock.ts -- node scripts/bench-exile-kernel.mjs 1 1 1 road tick
 node lab/scripts/suite-lock.ts -- node scripts/bench-exile-kernel.mjs 1 6 11 hearth rest
 node lab/scripts/suite-lock.ts -- node scripts/bench-exile-kernel.mjs 16 6 1 road tick

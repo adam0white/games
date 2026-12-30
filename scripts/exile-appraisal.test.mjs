@@ -90,8 +90,8 @@ test('A local lot uses the changing ask. Other stalls stay private and use only 
   p.bag.coin=100;
   const terms={side:'give',units:4,here:true};
   assert.equal(lotQuote(w,p,'camp','wood','buy',4).price,17);
-  assert.equal(exchangeText(app,'wood',terms),'Stall price 17 crowns');
-  assert.equal(exchangeText(app,'wood',{...terms,side:'receive'}),'Stall price 17 crowns');
+  assert.equal(exchangeText(app,'wood',terms),'Stall asks 17 crowns');
+  assert.equal(exchangeText(app,'wood',{...terms,side:'receive'}),'Stall asks 17 crowns');
   assert.equal(app.seenPrices.size,0);
   const initial=JSON.stringify(w);
   assert.doesNotMatch(marketPage(app),/grade(Bad|Good|Best)/);
@@ -119,7 +119,7 @@ test('Donations show replacement value, warn about promises and never copy a boa
   const ask=lotQuote(w,p,'camp','grain','buy',1).price;
   assert.match(marketPage(app),/data-do="readSection" data-value="kitchens"/);
   const gifts=()=>visible(marketPage({...app,panel:{section:'kitchens'}}));
-  assert.match(gifts(),new RegExp('Give 1 Barley 2 in pack Stall price '+ask+' crown.*agreement','i'));
+  assert.match(gifts(),new RegExp('Give 1 Barley 2 in pack Stall asks '+ask+' crown.*agreement','i'));
   p.bag.grain++;
   assert.doesNotMatch(gifts(),/agreement/);
   assert.equal(app.seenPrices.size,0);
@@ -154,13 +154,13 @@ test('The mill shows the local lot for leaving and collecting barley, and for fu
   p.bag.grain=3;p.bag.wood=2;w.market.mill.wood=1;
   const price=lotQuote(w,p,'mill','grain','buy',2).price;
   const read=()=>visible(sluicePage(app));
-  assert.match(read(),new RegExp('Leave 2 barley Stall price '+price+' crown'));
-  assert.match(read(),/Give 1 timber Stall price [\d.]+ crown/);
+  assert.match(read(),new RegExp('Leave 2 barley Stall asks '+price+' crown'));
+  assert.match(read(),/Give 1 timber Stall asks [\d.]+ crown/);
   const before=panelStateKey(w,p,'mill');
   p.bag.wood=0;
   assert.notEqual(before,panelStateKey(w,p,'mill'));
   assert.ok(command(w,p.id,{kind:'mill',day:w.day,revision:w.race.revision,action:'leave',count:2}).ok);
-  assert.match(read(),new RegExp('Collect all Stall price '+price+' crown'));
+  assert.match(read(),new RegExp('Collect all Stall asks '+price+' crown'));
   assert.equal(app.seenPrices.size,0);
 });
 

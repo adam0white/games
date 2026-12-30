@@ -2,8 +2,9 @@
 // reveal an unearned weather forecast, an unsolved tally or a peer's plans.
 import { PLACES,siteAt } from './valley.js';
 import { loadSummary } from './economy.js';
-import { GOODS, WORKS, inventions } from './progress.js';
+import { GOODS, WORKS, workSites, inventions } from './progress.js';
 import { atSea } from './tidewater.js';
+import { plankEntry, missionPin } from './story/lead.js';
 import { CAST, cast } from './story/people.js';
 import { ENDINGS } from './story/scenes.js';
 import { opening } from './story/flood.js';
@@ -66,6 +67,13 @@ export function outlook(w,p){
     const cold=p.warmth<24;
     add(108,'Now',cold?'You’re cold':'Your last meal is wearing off',
       cold?'Get dry by a fire. Fish stew warms you up.':'Flatbread or barley will keep you walking.',panel('pack','Supplies'));
+  }
+  const promise=plankEntry(w,p);
+  if(promise){
+    // Keep a paid delivery on a tie. An immediate danger still comes first.
+    const earlier=p.pact?.held&&promise.due<p.pact.due;
+    add(earlier?100:98,'Before dawn · Day '+promise.due,promise.title,promise.text,
+      {do:'pin',id:missionPin(p,promise),label:promise.npc==='ivo'?'Find Ivo':'Find Mara'});
   }
   if(p.pact?.held){
     const q=p.pact;
@@ -298,6 +306,12 @@ export function valleyToday(w){
   return '<div class="newsHead"><h3>The valley</h3><small>'+stamp(w.day)+'</small></div><p>'+esc(publicStory)+'</p>';
 }
 
+export function sharedWorks(w){
+  const sites=workSites(w);
+  return !sites.length?'':'<section><h4>Shared work in progress</h4><nav class="readingList" aria-label="Shared work">'+
+    sites.map(q=>button('siteWork','<span data-plain>'+esc(q.title)+'<small>'+esc(place(q.site)+' · '+q.progress)+
+      '</small></span>'+icon('next',15),{icon:'hammer',value:q.id,css:'readLink'})).join('')+'</nav></section>';
+}
 export function worldHistory(w,p){
   const posts=Object.keys(w.residents);
   const lost=[...posts,...(w.carriers||[]).map(c=>marker(c.trade)),...Object.keys(civilianNames)].filter(id=>gone(w,id));
@@ -328,14 +342,15 @@ export function worldHistory(w,p){
     const year=first&&Math.ceil(first.day/16);
     return year&&year<oldest?name+' (Year '+year+')':name;
   };
-  const works=built.length?built.map(id=>dated(id,WORKS[id].name)).join(' · '):'No public works yet';
+  const pending=sharedWorks(w);
+  const works=built.length?built.map(id=>dated(id,WORKS[id].name)).join(' · '):pending?'':'No public works yet';
   const progress=w.tech.map(id=>dated(id,inventions(w)[id].name)).join(' · ');
   const sent=w.built.granary&&w.kitchens?.fromGranary;
   const supply=sent?'<p>The granary has sent '+sent+(sent===1?' portion':' portions')+' to the road kitchens.</p>':'';
   return '<section class="worldBook">'+valleyToday(w)+memorial+
-    '<section data-section="works"><h4>'+people+(people===1?' post':' posts')+' · '+built.length+(built.length===1?' work':' works')+
-    ' · '+w.tech.length+(w.tech.length===1?' invention':' inventions')+'</h4><p>'+esc(works)+'</p>'+supply+(progress?'<p>'+esc(progress)+'</p>':'')+'</section>'+
-    (years.size?'<ol>'+visible.map(([year,changes])=>{
+    '<section data-section="works"><h4>'+people+(people===1?' post':' posts')+' · '+built.length+(built.length===1?' work':' works')+(pending?' finished':'')+
+    ' · '+w.tech.length+(w.tech.length===1?' invention':' inventions')+'</h4>'+(works?'<p>'+esc(works)+'</p>':'')+supply+(progress?'<p>'+esc(progress)+'</p>':'')+'</section>'+
+    pending+(years.size?'<ol>'+visible.map(([year,changes])=>{
       const report=reports.get(year),details=esc(changes.join(' · '));
       return '<li><b>Year '+year+'</b> '+details+(report?(details?'<div>'+report+'</div>':report):'')+'</li>';
     }).join('')+'</ol>':'')+'</section>';

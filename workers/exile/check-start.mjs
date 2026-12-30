@@ -43,8 +43,8 @@ const server=createServer((req,res)=>{
   if(!body){res.writeHead(404);res.end();return;}
   if(path.endsWith('.js')){
     trial.js++;
-    if(path==='/exile/hf/engine.js')trial.earlier=true;
-    if(path==='/exile/hf/engine-5.2.js')trial.engines++;
+    if(path==='/exile/hf/engine.js'||path==='/exile/hf/engine-5.2.js')trial.earlier=true;
+    if(path==='/exile/hf/engine-5.3.1.js')trial.engines++;
     trial.gzip+=body.byteLength;
     // The retry script must load independently of the entry it watches.
     if(path==='/exile/frontier/loading.js')trial.retry++;

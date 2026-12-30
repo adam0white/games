@@ -163,12 +163,16 @@ export function cues(settings){
   function reset(){
     silence();speech.stop();heard.clear();incoming.reset();
   }
-  function hoof(w,p,point,yaw,contacts,feet=0){
+  function hoof(w,p,point,yaw,contacts,feet=0,owner=p.id){
     if(!enabled()||restored)return;
     const d=distance(p,point);
     if(d>=24)return;
     if(!(contacts>0))return;
-    const surface=contactSurface(w,point),g=(1-d/24)*.117;
+    const surface=contactSurface(w,point),near=1-d/24;
+    // Keep the rider's own contact, but mix a travelling party behind it.
+    // Nearby peers keep their directional cue; the added distance falloff
+    // prevents several moving horses occupying the whole action mix.
+    const g=.117*near*(owner===p.id?1:.6*near);
     const front=!!(feet&3)||!feet;
     const hit=(isFront,level,delay=0)=>effects.play('hoof-'+surface+(isFront?'-front':'-hind'),g*level,delay);
     side=ear(p,point,yaw);
@@ -240,7 +244,7 @@ export function cues(settings){
         if(!point||distance(p,point)>=24)continue;
         ids.add(q.id);
         const feet=mapContacts.take(q.id,point,speed,dt,now);
-        if(feet)hoof(w,p,point,yaw,hoofCount(feet),feet);
+        if(feet)hoof(w,p,point,yaw,hoofCount(feet),feet,q.id);
       }
       mapContacts.retain(ids);
     }else mapContacts.clear();

@@ -2,6 +2,8 @@
 // only AFTER projection, so another traveller's private changes cannot appear
 // even as paths. Movement never edits the reference. A new socket starts whole.
 import { project, motion, applyMotion } from './protocol.js';
+import { nearby } from './life.js';
+import { currentRules } from './rules.js';
 
 const plain=v=>v!==null&&typeof v==='object';
 const copy=value=>JSON.parse(JSON.stringify(value));
@@ -74,12 +76,21 @@ function reducedRow(row,prior){
   return out[1]?out:null;
 }
 const letterIn=msg=>msg.dispatches?Object.values(msg.dispatches)[0]:undefined;
+// A local story can become available between 2.5 s updates. On entry
+// or exit, refresh just this viewer from the usual private projection.
+function listeners(w,id){
+  if(!currentRules(w)||w.day<2)return 0;
+  const p=w.players[id];
+  if(!p?.online||p.health<=0||p.sleepUntil>w.tick)return 0;
+  return (nearby(w,p,'dena')?1:0)|(nearby(w,p,'lev')?2:0);
+}
 export function downlink(id,portrait=project){
-  let base=null,index=0,letter;
+  let base=null,index=0,letter,range=0;
   const recent=new Map();
   function state(w,force=false){
     const next=portrait(w,id);
     letter=letterIn(next);
+    range=listeners(w,id);
     recent.clear();
     if(force||!base){
       base=copy(next);
@@ -97,6 +108,7 @@ export function downlink(id,portrait=project){
     return {type:'state',base:index,stamp:++index,update};
   }
   function frame(w){
+    if(range!==listeners(w,id))return state(w);
     const msg=motion(w,id),fresh=[];
     // A rider can cross the entire stall between full party snapshots.
     // Send only the changed local board on entry or exit.

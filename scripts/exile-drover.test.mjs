@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addPlayer, createWorld } from '../experiments/exile/frontier/simulation.js';
-import { caravanAt, newCaravan, advanceCaravan, freight, freightQuote } from '../experiments/exile/frontier/economy.js';
+import { caravanAt, newCaravan, residentSpot, advanceCaravan, freight, freightQuote } from '../experiments/exile/frontier/economy.js';
 import { project } from '../experiments/exile/frontier/protocol.js';
 import { interactions } from '../experiments/exile/frontier/life.js';
 import { wagonKey, wagonReport } from '../experiments/exile/frontier/market-traffic.js';
@@ -135,5 +135,34 @@ test('A flooded ford overrides the ordinary stop. A rope or levee leaves time to
     assert.equal(w.caravan.recalled,how==='recall');
     assert.equal(p.bag.coin,cash+(how==='recall'?0:quote.price));
     assert.equal(p.bag.wool,wool-(how==='recall'?0:1));
+  }
+});
+
+test('The team turns clear of the scribe without moving the departure or the freight offer',()=>{
+  for(const day of [1,2]){
+    const w=createWorld({seed:347,lived:true,full:true,hf:'5.3.1',rules:24}),p=addPlayer(w,'p1');
+    if(day===2){w.day=day;w.caravan=newCaravan(w);}
+    w.weather='clear';
+    const {x,z}=PLACES.fort;
+    Object.assign(p,{x,z});
+    const first=day===1?2426:805,last=day===1?4821:951;
+    let prev=at(w,first);
+    for(let t=first+1;t<=last;t++){
+      const q=at(w,t),s=residentSpot(w,'sefa'),dx=s.x-q.x,dz=s.z-q.z;
+      const d=dx*Math.sin(q.angle)+dz*Math.cos(q.angle);
+      const side=Math.abs(dx*Math.cos(q.angle)-dz*Math.sin(q.angle));
+      if(d>-2.58&&d<5.17)assert(side>1.54,'cart or shafts over the scribe at '+t);
+      assert(Math.abs(q.angle-prev.angle)<.02,'sharp turn at '+t);
+      assert(Math.abs(q.travel-prev.travel-distance(q,prev))<.00001,'wheel slip at '+t);
+      if(day===1&&t>=park&&t<=depart){
+        assert.equal(q.speed,0);
+        assert(q.halt.now);
+        if(t===park||t===depart){
+          assert.equal(freightQuote(w,p).method,'ship');
+          assert.deepEqual(caravanAt(project(w,p.id)),q);
+        }
+      }else assert(q.speed>0&&q.speed<3);
+      prev=q;
+    }
   }
 });

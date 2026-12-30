@@ -209,6 +209,19 @@ export function buildQuote(w,p,id) {
   });
   return q;
 }
+// A site remembers the fitted parts, never who supplied them. Keep a
+// first fitting visible until the job finishes or its worker cancels.
+export function workSites(w){
+  if(w.lived!==1)return [];
+  const active=new Set(Object.keys(w.sites||{}));
+  for(const q of Object.values(w.players))if(q.work?.build)active.add(q.work.build);
+  if(!active.size)return [];
+  return Object.keys(WORKS).filter(id=>active.has(id)).map(id=>{
+    const done=Object.keys(w.sites?.[id]?.done||{}).length,rank=w.built[id];
+    const title=WORKS[id].name+(rank?' · Upgrade to rank '+(rank+1):'');
+    return {id,site:PLOTS[id][0],title,progress:done+'/'+Object.keys(parts[id]).length+' fitted'};
+  });
+}
 const recipe=(name,cost,yieldGoods,gate,kit)=>({name,cost,yield:yieldGoods,tech:gate,...kit});
 const weapon=(kind,damage,speed,reach)=>({slot:'hand',kind,damage,speed,reach});
 const armor=(kind,protection,warmth)=>({slot:'body',kind,protection,warmth});

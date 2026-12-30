@@ -1229,6 +1229,37 @@ button.readLink small{display:block;margin-top:.19rem;font-size:.86rem;font-weig
   #panel .deskGroup button{font-size:.82rem}
   #panel .vista:before{background:linear-gradient(92deg,#142931 20%,#142931df 62%,#14293144)}
 }
+/* A local project fits between the route and news. Keep 44 px targets. */
+.todayTools .liveClock{display:none}
+@media(min-width:741px) and (max-height:794px){
+  #panel .dayDesk.hasSite .vista{min-height:6rem;padding:.55rem 1.2rem;margin-bottom:.3rem}
+  #panel .dayDesk.hasSite .feature{min-height:44px;padding-block:.48rem}
+}
+@media(max-width:740px) and (max-height:780px),(max-height:400px) and (orientation:landscape){
+  #panel .dayDesk.hasSite .vista{min-height:0;padding:.35rem .6rem;margin:0}
+  #panel .dayDesk.hasSite .vista h3{font-size:1.24rem;margin:0}
+  #panel .dayDesk.hasSite .vista p{margin:0}
+  #panel .dayDesk.hasSite .feature{min-height:44px;gap:.6rem;padding-block:.1rem;line-height:1.15}
+  #panel .dayDesk.hasSite .feature b{margin:0;font-size:1.08rem}
+  #panel .dayDesk.hasSite .feature:first-child:has(b+span) small{display:none}
+}
+@media(max-width:360px) and (max-height:600px){
+  #panel .dayDesk.hasSite .feature .featureMark{display:none}
+  #panel .dayDesk.hasSite .feature{gap:.25rem}
+  #panel .dayDesk.hasSite .vista>div:last-child{display:flex;align-items:center;flex-wrap:wrap;gap:0 .45rem}
+  #panel .dayDesk.hasSite .vista h3{font-size:1.05rem}
+  #panel .dayDesk.hasSite .vista{padding:.15rem .32rem}
+  #panel .todayTools{padding-block:.18rem}
+}
+@media(max-height:400px) and (orientation:landscape){
+  #panel .dayDesk.hasSite .feature{gap:.25rem}
+  #panel .dayDesk.workSummary .feature:first-child b+span{font-size:.88rem}
+  #panel .folioBody:has(.dayDesk.threeTasks) .todayTools .liveClock{display:inline-flex;align-items:center;gap:.35rem;color:var(--cool);font-size:.92rem;font-variant-numeric:tabular-nums;margin-inline:auto}
+  #panel .dayDesk.threeTasks .todayList{display:grid;grid-column:1/-1;grid-row:1;grid-template-columns:minmax(0,2fr) minmax(0,3fr);column-gap:.65rem}
+  #panel .dayDesk.threeTasks .feature:first-child{grid-row:1/3}
+  #panel .dayDesk.threeTasks .vista{grid-column:1/-1}
+  #panel .folioBody:has(.liveClock) .dayDesk.threeTasks .vistaTime{display:none}
+}
 
 .pictureLine{display:flex;justify-content:space-between;align-items:center;gap:.42rem;min-height:44px;margin-bottom:.4rem}
 .preferenceList .pictureLine .edition{margin:0;line-height:1.28}

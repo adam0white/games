@@ -148,30 +148,50 @@ export function autoDetail(base){
 // timestamp can skip the next eligible refresh at 60 Hz. Animate by the
 // actual gap between drawings, and discard missed frames after a stall.
 export function frameTimer(){
-  let last=null,due=0,period=0;
+  let last=null,due=0,period=0,extra=0;
   return {
-    reset(){last=null;},
+    reset(){last=null;extra=0;},
     next(now,dt,interval){
       const steady=interval>0&&last!==null&&period===interval;
       if(steady&&now+.5<due)return null;
       const elapsed=steady?(now-last)*.001:dt;
       due=(steady&&now-due<interval/2?due:now)+interval;
+      // A pair of 170 and 30 ms draws can still cover the 200 ms of
+      // travel. Keep at most one frame to spend on the next short draw.
+      // Drop it on pause, menus, long stalls and a change of pace.
+      const live=!interval&&!period&&elapsed>0&&elapsed<.25;
+      const span=elapsed+(live?extra:0);
+      extra=live?Math.min(.105,Math.max(0,span-.105)):0;
       last=now;period=interval;
-      return Math.min(.105,elapsed);
+      return Math.min(.105,span);
     }
+  };
+}
+
+// Alternating long and short frames can miss every consecutive-frame
+// test. Six slow pairs in a row separate this from one late presentation.
+function slowPairs(){
+  let first=0,count=0;
+  return ms=>{
+    if(!ms){first=count=0;return false;}
+    if(!first){first=ms;return false;}
+    count=first+ms>225?count+1:0;
+    first=0;
+    return count>=6;
   };
 }
 
 // Use visible animation frames, independent of the menu paint rate.
 // A single shader compilation or a tab returning from sleep is inconclusive.
 export function displayPace(){
+  const pairs=slowPairs();
   let quick=0,slow=0;
   return seconds=>{
-    if(!seconds){quick=slow=0;return;}
+    if(!seconds){quick=slow=0;pairs(0);return;}
     quick=seconds<.085?quick+1:0;
     slow=seconds>.11?slow+1:Math.max(0,slow-2);
+    if(slow>=8||pairs(seconds*1000)){slow=0;pairs(0);return 'slow';}
     if(quick===4)return 'ready';
-    if(slow>=8){slow=0;return 'slow';}
   };
 }
 
@@ -179,9 +199,10 @@ export function displayPace(){
 // several browser callbacks can pass between two Unity presentations.
 // Ignore isolated stalls and require two good windows before adding pixels.
 export function frameBudget(){
+  const pairs=slowPairs();
   let source,last,start,count,slow,jumps,fast,good,severe;
   function clear(at){
-    start=at;count=slow=jumps=fast=severe=0;
+    start=at;count=slow=jumps=fast=severe=0;pairs(0);
   }
   function reset(){
     source=last=null;good=0;clear(0);
@@ -203,7 +224,7 @@ export function frameBudget(){
     // Eight consecutive long presentations leave time to lower the
     // drawing cost before Unity's 24-frame fallback, even on a fast panel.
     severe=ms>70?severe+1:0;
-    if(severe>=8){good=0;clear(stamp+650);return 'slow';}
+    if(severe>=8||pairs(ms)){good=0;clear(stamp+650);return 'slow';}
     count++;
     if(ms>42)slow++;
     if(ms>58)jumps++;

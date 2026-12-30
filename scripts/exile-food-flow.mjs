@@ -17,6 +17,9 @@ const diff=(a,b)=>a.map((n,i)=>n-b[i]);
 function accounts(w,before,levee,pantry){
   const draft={
     day:w.day,season:w.season,weather:w.weather,lived:w.lived,hf:w.hf,market:structuredClone(before.market),
+    // Storm shelter consumes a dated household order. Replay the same
+    // evening orders separately in every branch, including the dry one.
+    rules:w.rules,players:structuredClone(before.players),
     offers:[],consumption:{},built:{...w.built,levee},stores:{...before.stores},
     kitchens:pantry&&before.kitchens?structuredClone(before.kitchens):undefined,
   };
@@ -35,7 +38,8 @@ export function watchFood(w){
   return {
     close(w){
       assert(w.dayTime===w.dayLength-1&&!before);
-      before=structuredClone({day:w.day,market:w.market,stores:w.stores,kitchens:w.kitchens});
+      const players=entries(Object.keys(w.players),id=>({story:w.players[id].story}));
+      before=structuredClone({day:w.day,market:w.market,stores:w.stores,kitchens:w.kitchens,players});
     },
     dawn(w){
       assert(w.dayTime===0&&before.day+1===w.day);

@@ -11,7 +11,7 @@ import { challengeStage } from './challenge-stage.js';
 import { person, animal, setGear, animate, dispose, prop } from './art/index.js';
 import { motion } from './art/rig.js';
 import { feeding } from './art/feeding.js';
-import { rideTo, saddlePair } from './art/saddle.js';
+import { rideTo, saddlePair, travelTime } from './art/saddle.js';
 import { faceListener } from './art/pose.js';
 import { waters, sloop } from './art/waters.js';
 import { atSea, seaBlocked, seaFloor, ISLANDS, SLOOP_SEATS, tideLevel } from './tidewater.js';
@@ -35,27 +35,14 @@ import { needle } from './art/needle.js';
 import { jays } from './art/jays.js';
 import { seasons } from './art/seasons.js';
 import { wilderness } from './wild.js';
-import { hallAt, OFFSETS, BUILDINGS, SPAWN, activeBuildings, scaffoldAt, PLACES, DECK, BRIDGE_LENGTH, bearing, blocked, distance, deltaAngle, floorAt, ground, bank, present, waterLevel, inFootprint, clamp, ramp, geography } from './valley.js';
+import { hallAt, cartLane, OFFSETS, BUILDINGS, WEST_CHEST, WEST_TENT, SPAWN, activeBuildings, scaffoldAt, PLACES, DECK, BRIDGE_LENGTH, bearing, blocked, distance, deltaAngle, floorAt, ground, bank, present, waterLevel, inFootprint, clamp, ramp, geography } from './valley.js';
 import { CART_PACE, busy, peaceful, players, HZ } from './mechanics.js';
 import { odaLamb } from './combat.js';
 import { fallen, presentFoe } from './aftermath.js';
-import { residentSpot, caravanAt } from './economy.js';
+import { caravanAt, hillWagon, residentSpot } from './economy.js';
+import { currentRules } from './rules.js';
 import { hand, carriesShield, armorOf, equipped } from './progress.js';
 
-// The road from Lambing Hill is straight for 33 m. Leave the centre
-// clear for riders. Ease back before the bend and inside the village.
-// Use the same line for every viewer, even when time is paused.
-export function hillWagon(cart){
-  if(!cart.speed||cart.to!=='hill'&&cart.to!=='camp')return cart;
-  const d=distance(cart,PLACES.hill);
-  if(d>31)return cart;
-  const lane=m=>1.56*ramp(5,15,m)*ramp(28,18,m);
-  const shift=lane(d),lead=lane(d+(cart.to==='hill'?-2.85:2.85));
-  if(!shift&&!lead)return cart;
-  // Aim the shafts at the draft horse's section of the same curve.
-  return {x:cart.x-Math.cos(cart.angle)*shift,z:cart.z+Math.sin(cart.angle)*shift,
-    angle:cart.angle-Math.atan2(lead-shift,2.85)};
-}
 const ease=(k,dt)=>1-Math.exp(-k*dt);
 const stationPose=duty=>duty?.action==='sleep'?'doze':duty?.action;
 const actionOf=(w,p)=>{
@@ -216,12 +203,13 @@ function settlements(scene,seed){
       const warded=!!crop&&(b.build?!!crop.warded:crop.warded===w.day);
       const power=b.site==='mill'&&(b.kind==='mill'||b.kind==='field'||b.kind==='levee')?millPower(w):undefined;
       const bell=b.build==='clinic'?bellAppearance(w):undefined;
-      const variant=[rank,stage,evidence,rooted,warded,b.families,b.split,power?.rank||0,bell?.stamp,frame&&'site'+Object.keys(frame)].join(':');
+      const variant=[b.z,rank,stage,evidence,rooted,warded,b.families,b.split,power?.rank||0,bell?.stamp,frame&&'site'+Object.keys(frame)].join(':');
       if(!obj||obj.userData.variant!==variant){
         if(obj)dispose(obj);
         obj=prop(b.kind,{seed:b.id,plot:b,terrainSeed:w.seed,site:b.site,rank,stage,rooted,warded,power,bell,frame,families:b.families,split:b.split,opening:evidence,length:b.kind==='bridge'?BRIDGE_LENGTH:undefined,broken:b.kind==='bridge'&&!rank});
         obj.userData.variant=variant;
-        const y=b.kind==='bridge'?DECK:ground(b.x,b.z,seed);
+        // The entrance chest rests on the tent mat, above the terrain.
+        const y=b.kind==='bridge'?DECK:b===WEST_CHEST?ground(WEST_TENT.x,WEST_TENT.z,seed)+.036:ground(b.x,b.z,seed);
         obj.position.set(b.x,y,b.z);obj.rotation.y=b.angle;
         buildings.set(b.id,obj);scene.add(obj);
         obj.traverse(o=>{if(o.isMesh)o.castShadow=d<46;});
@@ -388,8 +376,8 @@ export function placeResident(npc,spot,viewer,state){
   const seat=!spot.speed&&(state.action==='sit'||state.action==='doze');
   // Assigning work can move the post mid-conversation. Finish the
   // reply in place even if the new job calls for standing up.
-  const hold=state.dialogue&&!walking;
   const gap=distance(at,spot),fresh=npc.userData.new||a.frame==null;
+  const hold=!walking&&(state.dialogue||state.action==='mend'&&gap<.24);
   const dt=a.frame===state.time?0:state.dt??0;
   if(fresh){
     at.set(spot.x,floorAt(state.ground,spot.x,spot.z),spot.z);
@@ -406,6 +394,13 @@ export function placeResident(npc,spot,viewer,state){
   }
   if(walking)state.action='walk';
   else if(!seat&&(state.dialogue||spot.calling))state.action='talk';
+  else if(state.action==='mend'){
+    // Both posts sit beside the wagon track. A buyer can take the last
+    // stone mid-shift. Keep kneeling while the stall is empty.
+    state.action=state.ground.market.camp.stone?'gather':'kneel';
+    state.task='mend';
+    state.phase=state.reduced?.211:.208-.089*Math.cos(state.time*2.618);
+  }
   state.snap=fresh;
   state.bearing=deltaAngle(npc.rotation.y,normalYaw(bearing(at,viewer)));
   animate(npc,state);
@@ -547,7 +542,8 @@ function buildView(canvas,seed,quality,attributes,engine){
     const step=Math.min(.05,dt);
     const factor=start?1:ease(21,dt);
     temp.set(pt.x,y,pt.z);
-    const limit=step*Math.max(pace,Math.min(26,(pt.speed||0)*1.3));
+    const stride=travelTime(dt,pt.motion==='cart'?CART_PACE:pt.speed,.05);
+    const limit=stride*Math.max(pace,Math.min(26,(pt.speed||0)*1.3));
     const gap=temp.distanceTo(obj.position);
     obj.position.lerp(temp,start?1:Math.min(factor,limit/Math.max(.001,gap)));
     const turn=deltaAngle(obj.rotation.y,yaw)*factor;
@@ -568,18 +564,26 @@ function buildView(canvas,seed,quality,attributes,engine){
   function placeCart(w,p,hero,dt,opts){
     const cart=subject('cart-'+p.id,()=>prop('cart',{seed:p.id,freight:true,cargo:false,passenger:true,color:parseInt(p.look.color.slice(1),16)}));
     const y=floorAt(w,p.x,p.z);
+    // Keep the input to interpolation independent of lane clearance.
+    const track=cart.userData.survey??=cart.position.clone();
+    cart.position.copy(track);
     pose(cart,p,y,normalYaw(p.yaw),dt,!snapped||!hero.userData.onDeck,CART_PACE*1.12);
-    const x=p.x+2.85*Math.sin(cart.rotation.y),z=p.z+2.85*Math.cos(cart.rotation.y);
-    const grade=clamp(Math.atan2(floorAt(w,x,z)-y,2.85),-.48,.48);
+    track.copy(cart.position);
+    cartLane(w,cart.position,cart.rotation.y);
+    const shifted=cart.position.x!==track.x||cart.position.z!==track.z;
+    const axle=shifted?cart.position:p;
+    if(shifted)cart.position.y=floorAt(w,axle.x,axle.z);
+    const x=axle.x+2.85*Math.sin(cart.rotation.y),z=axle.z+2.85*Math.cos(cart.rotation.y);
+    const grade=clamp(Math.atan2(floorAt(w,x,z)-(shifted?cart.position.y:y),2.85),-.48,.48);
     animate(cart,{time:worldTime,dt,reduced:opts.reduced,grade,speed:CART_PACE,travel:(w.tick-p.since)*CART_PACE/HZ});
     shadows.add(cart,2.8,4.4);
     shadows.add(cart.userData.hoofprint,1.72,3.16);
     const {bed,horse}=motion(cart);
     if(!opts.paused&&horse.userData.hooves&&opts.hoof)
-      opts.hoof(w,opts.origin,cart.userData.hoofprint.position,opts.yaw,horse.userData.hooves,horse.userData.hoofFeet);
+      opts.hoof(w,opts.origin,cart.userData.hoofprint.position,opts.yaw,horse.userData.hooves,horse.userData.hoofFeet,p.id);
     bed.localToWorld(hero.position.set(0,1.18,-1.284));
     bed.getWorldQuaternion(hero.quaternion);
-    hero.userData.onDeck=true;hero.userData.meal=null;
+    hero.userData.onDeck='cart';hero.userData.new=false;hero.userData.meal=null;
     animate(hero,{time:worldTime,dt,speed:0,action:'sit',fixedSeat:true,drawn:false,reduced:opts.reduced,health:p.health,wetness:p.wetness});
     return hero;
   }
@@ -608,8 +612,15 @@ function buildView(canvas,seed,quality,attributes,engine){
          turn:w.ships[p.aboard].turn,heel:hull.rotation.z,drawn:false,sailing:true,reduced:opts.reduced,health:p.health,wetness:p.wetness});
       return hero;
     }
+    // The position at the end of a road is the axle. Keep the passenger
+    // on the last seat until the first step, including on an early stop.
+    // A ferry can place the party on a different shore altogether.
+    const stepDown=hero.userData.onDeck==='cart'&&!hero.userData.new&&snapped;
     if(hero.userData.onDeck){
-      hero.rotation.set(0,normalYaw(p.yaw),0);hero.userData.onDeck=false;hero.userData.new=true;
+      temp.set(0,0,1).applyQuaternion(hero.quaternion);
+      const heading=stepDown?Math.atan2(temp.x,temp.z):normalYaw(p.yaw);
+      hero.rotation.set(0,heading,0);
+      hero.userData.onDeck=false;hero.userData.new=!stepDown;
     }
     const turning=local&&opts.portrait;
     const lesson=local&&Number.isFinite(opts.feeding);
@@ -644,7 +655,7 @@ function buildView(canvas,seed,quality,attributes,engine){
     const mount=inRange||(!fresh&&riding)?
       subject('horse'+p.id,()=>animal('horse',{seed:p.id})):null;
     saddlePair(hero,mount,p,{ground:w,time,dt:step,speed:p.speed,action,phase:meal?.t??beat,reduced:opts.reduced,
-      previous,meal,reset:fresh,travel,
+      previous,meal,reset:fresh,travel,stepDown,
       // Keep the same idle clock and supporting leg while the title
       // camera travels to or from the fitting.
       fitting:local&&(opts.portrait||opts.intro)?(opts.detail?'head':'body'):null,
@@ -653,7 +664,7 @@ function buildView(canvas,seed,quality,attributes,engine){
     if(!hero.userData.saddle.phase&&!p.swimming&&!local)shadows.add(hero);
     if(mount&&!inRange&&!hero.userData.saddle.phase)mount.visible=false;
     if(mount?.visible&&!meal&&mount.userData.hooves&&opts.hoof)
-      opts.hoof(w,opts.origin,mount.position,opts.yaw,mount.userData.hooves,mount.userData.hoofFeet);
+      opts.hoof(w,opts.origin,mount.position,opts.yaw,mount.userData.hooves,mount.userData.hoofFeet,p.id);
     if(p.sailing){
       const boat=subject('boat'+p.id,()=>prop('boat',{seed:p.id,row:true,cargo:false}));
       boat.position.copy(hero.position);boat.position.y=waterLevel(w)+.08;
@@ -695,7 +706,7 @@ function buildView(canvas,seed,quality,attributes,engine){
       placeResident(npc,spot,p,{ground:w,reduced:opts.reduced,time:dialogue?speechTime:worldTime,dt,speed,distance:d,freight:c.key,
         dialogue,mood:dialogue?opts.mood:null,utterance:dialogue?utterance:null,
         phase:spot.gathering&&!dialogue?(w.tick-c.trip.forage.at)/(c.trip.forage.finish-c.trip.forage.at):undefined,
-        action:spot.gathering?'gather':sleeping?'doze':spot.stopped||spot.resting||c.trip?.late?'sit':'idle'});
+        action:spot.gathering?'gather':sleeping?'doze':w.mending===c.trade?'mend':spot.stopped||spot.resting||c.trip?.late?'sit':'idle'});
       shadows.resident(npc,d,w,unity?.active);
     }
     if(!hall)for(const c of localCast(p.story,w)){
@@ -715,12 +726,21 @@ function buildView(canvas,seed,quality,attributes,engine){
       const dialogue=speaker===c.id&&duty?.action!=='sleep';
       const speed=dialogue&&opts.paused?0:spot.speed||0;
       const task=duty?.task??(w.residents[c.id]?.task||c.task);
-      const action=spot.gathering?'gather':stationPose(duty)??(task==='rest'?'sit':c.action||'idle');
+      const action=spot.gathering?'gather':w.mending===c.id?'mend':stationPose(duty)??(task==='rest'?'sit':c.action||'idle');
       placeResident(npc,spot,p,{ground:w,reduced:opts.reduced,action,time:dialogue?speechTime:worldTime,dt,dialogue,
         mood:dialogue?opts.mood:null,utterance:dialogue?utterance:null,speed,task:speed?undefined:task,
         phase:action==='gather'?spot.phase:undefined,freight:spot.freight,
         distance:d,tie:p.story.ties?.[c.id]?.state});
       shadows.resident(npc,d,w,unity?.active);
+    }
+    if(!hall&&w.mending&&w.market.camp.stone){
+      const id=w.mending==='mara'?'mara':marker(w.mending);
+      if(ready.has(id)){
+        const npc=actors.get(id),stone=subject('rut',()=>prop('rut'));
+        const at=stone.position.set(-.286,0,.41).multiplyScalar(motion(npc).p.height)
+          .applyQuaternion(npc.quaternion).add(npc.position);
+        at.y=floorAt(w,at.x,at.z);
+      }
     }
     for(const e of w.enemies){
       if(distance(p,e)>55||!presentFoe(w,e))continue;
@@ -748,7 +768,7 @@ function buildView(canvas,seed,quality,attributes,engine){
     const caravan=caravanAt(w);
     if(distance(caravan,p)<75){
       const cart=subject('caravan',()=>prop('cart',{seed:'auger',freight:true}));
-      const line=hillWagon(caravan),y=floorAt(w,line.x,line.z);
+      const line=currentRules(w)?caravan:hillWagon(caravan),y=floorAt(w,line.x,line.z);
       pose(cart,line,y,line.angle,dt);
       const x=line.x+2.85*Math.sin(cart.rotation.y),z=line.z+2.85*Math.cos(cart.rotation.y);
       const grade=clamp(Math.atan2(floorAt(w,x,z)-y,2.85),-.48,.48);

@@ -168,6 +168,91 @@ export function chimneyTop(kind) {
   return {x:(w-.704)*.2585,y:kind==='forge'?h:h-.073,z:-.674};
 }
 
+// Only the lowest part of the store survives the exterior cutaway.
+function dryingFloor(g,w,d){
+  const X=w/2-.035,Z=d/2-.035;
+  g.face(tint(oak,.51),[[-X,.161,-Z],[-X,.161,Z],[X,.161,Z],[X,.161,-Z]]);
+  for(let i=0;i<13;i++){
+    const x=X*(2*i/13-1),b=x+2*X/13-.012,s=.35*Math.sin(i*4);
+    const ends=[-Z,-.77+s,.69+s,Z];
+    for(let j=0;j<3;j++){
+      const u=ends[j],v=ends[j+1]-.012,k=.74+.107*Math.cos(5*i+2*j);
+      g.face(plank,[[x,.172,u,k],[x,.172,v,k],[b,.172,v,j===2?k*.68:k+.17],[b,.172,u,j?k+.14:k*.64]]);
+    }
+    const a=x+.09+s*.17,z=ends[1+i%2];
+    g.face(tint(oak,.82),[[a,.174,z],[a+.027,.174,z+.18+s*.36],[a+.02,.174,z]]);
+  }
+}
+
+// Append these details last so a low camera can keep the floor alone.
+export function dryingTools(g){
+  const grain=0xe3ac4b,reed=0xc99150;
+  function shade(y,z,end,a,b,c){
+    g.face(c,[[-a,y,z,.77],[-b,y,end,.77],[0,y,end,.23],[0,y,z,.23]]);
+    g.face(c,[[0,y,z,.23],[0,y,end,.23],[b,y,end,.77],[a,y,z,.77]]);
+  }
+  function husk(x,y,z,i){
+    const u=.027*Math.cos(4*i),v=.027*Math.sin(4*i);
+    g.face(i%3?0xffda82:0xb27936,[[x-u,y,z-v],[x-v*.48,y+.007,z+u*.48],[x+u,y,z+v],[x+v*.48,y,z-u*.48]]);
+  }
+  // A willow sieve with a bound rim and a little barley left to tip out.
+  g.place(-1.46,0,.42,.28,()=>{
+    g.loft(plank,[[.175,.493,.447,0,0,.74],[.175,.319,.281,0,0,.17]],16,null,false);
+    g.loft(reed,[[.172,.324,.285,0,0,.43],[.234,.407,.365],[.29,.439,.392,0,0,.69],
+      [.312,.45,.404],[.331,.441,.396],[.332,.407,.361],[.273,.387,.343,0,0,.42]],24,
+      (p,i,j)=>{p[3]*=(i+j)%2?.73:1.22;if(i>=3&&j%6===0)p[5]=river;},false);
+    g.loft(grain,[[.274,.39,.346,0,0,.63],[.306,.244,.212,.032,.016],[.316,.11,.09,.061,.03,1.16]],16);
+    for(let i=0;i<20;i++){
+      const a=i*2.4,r=.25*Math.sqrt((i+.5)/20);
+      husk(.047+r*Math.cos(a),.323-.064*r,.025+r*.8*Math.sin(a),i);
+      if(i<13)husk(.28+.048*i,.177,-.374+.103*Math.sin(i*5),i);
+    }
+  });
+  // Split twigs splay out from the cord of a short hand broom.
+  g.place(-1.25,0,-.97,.65,()=>{
+    shade(.175,-.626,0,.272,.095,plank);
+    shade(.175,0,.676,.081,.062,plank);
+    for(let j=-6;j<=6;j++)g.beam(tint(reed,.77+(j+6)%4*.14),
+      [j*.038,.191,-.607+.04*Math.sin(4*j)],[j*.007,.222,.014],.043,.041,5,.74);
+    g.beam(0xd09961,[0,.221,-.013],[0,.203,.656],.079,.069,8,.85);
+    for(const v of [-.12,-.043])g.beam(river,[0,.216,v],[0,.216,v+.041],.206,.092,10,.93);
+  });
+  // The linen has two blue selvedges. Draw each row across the cloth,
+  // then stitch it to the last row, leaving both ends open.
+  g.place(1.025,0,-.061,-.045,()=>{
+    function grid(nx,nz,point){
+      const ids=[];
+      for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+        const k=ids.length;
+        ids.push(g.v(...point(i,j,j/nz)));
+        if(i&&j)g.quad(ids[k-nx-2],ids[k-1],ids[k],ids[k-nx-1]);
+      }
+    }
+    const edge=[-.87,-.839,-.78,-.73,-.697,-.672,0,.672,.697,.73,.78,.839,.87];
+    grid(12,10,(i,j,t)=>{
+      const x=edge[i],k=Math.min(i,12-i),wave=Math.sin(j*2.4+x*3);
+      return [x+.019*wave,k?.187+.011*wave*Math.abs(x):.176,(t-.5)*3.53+.032*Math.cos(x*7+j),
+        k===0?bark:k===2||k===3?river:linen,.83+.129*wave];
+    });
+    // Curved passes of the wooden rake leave low, uneven ridges.
+    grid(12,8,(i,j,t)=>{
+      const a=(i-6)*.1,rim=!i||i===12||!j||j===8,k=Math.sin(i*4+j*3);
+      const x=a*(j&&j<8?1:.84)+.057*Math.sin(t*4.5),z=lerp(-1.481+.46*a*a,.59+.51*a,t)+k*.04;
+      const y=rim?.192:.219+.047*(i%2)+.008*k;
+      if(!rim&&i%2&&j%3)husk(x,y+.004,z,i+j);
+      return [x,y,z,grain,rim?.56:.795+.36*(i%2)+.125*k];
+    });
+    for(let i=0;i<14;i++)husk(-.532+.062*i,.195,-1.498-.104*Math.sin(i*8),i);
+    g.place(.27,0,.736,-.56,()=>{
+      shade(.194,.03,1.107,.079,.051,linen);
+      g.box(0xc4844b,0,.239,0,.817,.104,.074);
+      g.beam(0xd69f62,[0,.263,0],[0,.213,1.107],.063,.063,8,.83);
+      for(const s of [-1,1])g.beam(oak,[s*.309,.252,.026],[0,.248,.344],.041,.04,5);
+      g.beam(river,[0,.252,.301],[0,.247,.391],.082,.082,8);
+    });
+  });
+}
+
 export function home(kind,g,o,r) {
   const [width,depth,h]=sizes[kind];
   const shop=kind==='inn', hospital=kind==='clinic', smith=kind==='forge', barn=kind==='granary';
@@ -185,6 +270,7 @@ export function home(kind,g,o,r) {
   g.box(tint(stone,.81),0,(base-.79)/2,0,w+.19,base+.79,d+.12);
   g.box(limestone,0,base-.057,0,w+.241,.144,d+.169);
   if (barn) {
+    if(o.site==='hill')g.detail(()=>dryingFloor(g,w,d));
     for(const s of [-1,1])g.box(bark,x*s,.20,z,.251,1.226,.261);
     for(let i=0;i<3;i++)g.box(plank,doorX,floor-.16*(i+1),z+.367+i*.185,1.36,.144,.215);
   }

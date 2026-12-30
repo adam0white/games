@@ -379,6 +379,7 @@ await ok('(9) Exile: resume one household offline in Unity, Three and the map', 
   // Serve the release module graph. Both the solo worker and the display
   // import the resident helper under content-dependent URLs.
   const { exileBundle } = await import('../../../scripts/exile-bundle.mjs');
+  const historyStart = log.length;
   const entries = [['frontier/main.js', 'view'], ['hf/solo.js', 'solo']];
   const { context, page } = await phone();
   const button = (action, value) => page.locator('button[data-do="' + action + '"]' + (value ? '[data-value="' + value + '"]' : '') + ':visible').first();
@@ -405,7 +406,7 @@ await ok('(9) Exile: resume one household offline in Unity, Three and the map', 
     });
     assert.equal(state[0], 87201);
     assert.equal(state[1], 'case');
-    assert.equal(state[5], '5.2.0');
+    assert.equal(state[5], '5.3.1');
     return state;
   };
   try {
@@ -430,7 +431,7 @@ await ok('(9) Exile: resume one household offline in Unity, Three and the map', 
     const build = ['loader.js','data.unityweb','framework.js.unityweb','wasm.unityweb'].map(name => '/exile/Alder/Alder.' + name);
     const asset = file => '/exile/hf/' + file + '?v=' + createHash('sha256')
       .update(readFileSync(join(root, 'experiments/exile/hf', file))).digest('hex').slice(0, 16);
-    const current = asset('engine-5.2.js'), prior = asset('engine.js');
+    const current = asset('engine-5.3.1.js'), learning = asset('engine-5.2.js'), prior = asset('engine.js');
     const { BUILD } = await import('../../exile/frontier/signals.js');
     const solo = '/exile/hf/solo.js?v=' + BUILD;
     // waitForFunction sees a truthy Promise even when it resolves false.
@@ -477,9 +478,10 @@ await ok('(9) Exile: resume one household offline in Unity, Three and the map', 
     await click('continue');
     assert.deepEqual(await play(), state);
     await ready('three');
+    const requested = path => log.slice(historyStart).some(r => r.path.split('?')[0] === path.split('?')[0]);
+    assert.ok(!requested(prior) && !requested(learning), 'a current-only household fetched a historical engine');
     if (engine === 'chromium') {
       await save();
-      assert.ok(!log.some(r => r.path === prior), 'a current-only household fetched HF 5.1.3');
       const { settle: earlier } = await import('../../exile/hf/playback.js');
       const { exported } = await import('../../exile/frontier/record.js');
       const { w, record } = earlier({ seed: 87202, lived: true });
@@ -513,6 +515,25 @@ await ok('(9) Exile: resume one household offline in Unity, Three and the map', 
         assert.ok(!result.error, result.error); await ready('map');
         await click('continue', '2'); await opened(); await save();
       }
+      assert.ok(!requested(learning), 'a 2.2 return fetched the 2.3 engine');
+      // Add a 2.3 household to the remaining slot. Its engine should be
+      // loaded on adoption and recovered by a title-only visit if evicted.
+      const previous = earlier({ seed: 87203, lived: true, hf: '5.2.0' });
+      const readPrevious = () => page.waitForFunction(() => window.__exile?.playing &&
+        __exile.w.seed === 87203 && __exile.w.hf === '5.2.0' && __exile.w.rules === undefined);
+      await context.setOffline(false); await page.goto(go('map')); await ready('map');
+      await click('title', 'slots');
+      await page.setInputFiles('#householdFile', { name: 'learning.json', mimeType: 'application/json',
+        buffer: Buffer.from(exported(previous.w, previous.record)) });
+      await click('adopt', '3'); await readPrevious(); await save();
+      await waitCopied([learning]);
+      assert.ok(await page.evaluate(async key => (await caches.open('pp-offline-v1')).delete(key), learning));
+      await page.goto(go('map')); await ready('map');
+      await waitCopied([solo, current, learning, prior]);
+      await cdp.send('Network.clearBrowserCache');
+      const again = await goOffline(context, page, go('map'));
+      assert.ok(!again.error, again.error); await ready('map');
+      await click('continue', '3'); await readPrevious(); await save();
       await cdp.detach();
     }
     assert.deepEqual(page.errors, []);

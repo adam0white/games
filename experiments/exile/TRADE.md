@@ -23,8 +23,13 @@ a way back to the bid. Opening the bid never sells anything.
 
 **Pack → Prices paid** shows the household’s average cash cost. The traveller
 has a separate [estimate](frontier/appraisal.js). Give one barley away
-and you can see the cost of replacing it. You still give one barley.
-No crowns change hands.
+and you can see the cost of replacing it. **Stall asks** is the cost of
+buying. **Stall pays** is the income from selling. A gift transfers only
+the barley. If Nell offers you food, **Review gift** shows what she can
+spare. Compare the value of the whole gift with the local price.
+**Take** puts it in your pack. You can also walk away.
+[The phone test](../../workers/exile/check-actions.mjs) checks your bag
+before and after each decision.
 
 Open **How I judge prices** on a comparison to see the traveller’s evidence.
 Recent purchases and time spent gathering matter for up to four weeks.
@@ -78,6 +83,17 @@ for operating costs, actual kitchen deliveries and the Marsh Bell reserve. A tra
 before the next. Worker decisions precede meetings. Each workshop trades its own
 stock and spends its own money. The first arrival gets the first bid, whether players
 stay up or sleep.
+
+In a new 2.4 valley, build a granary and watch Greywood after the wagon
+delivers. The stall offers four crowns for two hours filling a wheel rut.
+Mara gets first refusal until noon unless she has another commitment or
+enough saved. A visiting trader can take the shift. The stall needs one
+stone and must keep 24 crowns after paying. If either runs short before
+the shift ends, the worker earns nothing. The stall report names the worker
+it paid. Mara can spend her earnings on supper at the current price.
+If she cannot afford supper when she chooses, she can take a communal
+meal while the stall has food. A last-minute price increase can leave her
+hungry with her pay still in hand.
 
 ### Island bids
 

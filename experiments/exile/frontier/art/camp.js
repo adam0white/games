@@ -1,4 +1,5 @@
 import { Form, TAU, tint, glow } from './forms.js';
+import { WEST_TENT } from '../valley.js';
 import { pierRows } from './channel.js';
 import { brass, cord, dark, leather, linen } from './cloth.js';
 import { badge } from './gear.js';
@@ -157,7 +158,10 @@ export function tent(g,o,r) {
     g.beam(bark,[s*1.576,-.060,-1.757],[0,ridge+.023,-1.757],.114,.113,7);
     g.face(tint(canvas,.65),[[s*1.609,.041,-1.758],[0,ridge,-1.758],[0,.012,-1.758]]);
     const opening=[s*.756,.011,1.712], tie=[s*.827,.802,1.872];
-    g.face(canvas,[[0,ridge,1.783],edge(s,1,1.803),opening,tie]);
+    // Triangulate this concave flap from hem to tie. A ridge-to-opening
+    // diagonal crosses the chest lid when the chest sits in the doorway.
+    if(o.plot===WEST_TENT)g.face(canvas,[edge(s,1,1.803),opening,tie,[0,ridge,1.783]]);
+    else g.face(canvas,[[0,ridge,1.783],edge(s,1,1.803),opening,tie]);
     g.face(tint(canvas,.83),[[0,2.179,1.789],tie,[0,ridge,1.783]]);
     g.beam(canvas,[0,2.203,1.802],tie,.099,.089,7,1.69);
     g.beam(accent,tie,[s*.973,.184,1.756],.13,.17,7,1.97);

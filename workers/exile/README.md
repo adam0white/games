@@ -92,7 +92,7 @@ wire version on the page and the service.
 
 ## Full households and rooms
 
-Wire revision 12 and saved world revision 10 are independent. The page
+Wire revision 13 and saved world revision 10 are independent. The page
 and Worker must agree on the wire. A mismatched create, enter or resume
 returns 409. Reload after both halves of the rollout. A revision 9 world
 still reports that it belongs to the previous edition. Its expiry stands.
@@ -104,23 +104,29 @@ Solo households and rooms have separate owners. Neither requires an account.
 | `alder-host/1+transit`, revision 10 | Refuses the unknown header | Resumes earlier players on a cart, ferry or tow | Same HF 5.1.3 runs |
 | `alder-host/1+travellers`, revision 10 and `lived: 1` | Refuses the unknown header | Resumes residents and each [traveller](../../experiments/exile/hf/KERNEL.md#traveller-practice) | Same HF 5.1.3 runs |
 | `alder-host/1+learning`, revision 10 and `hf: "5.2.0"` | Refuses the unknown header | Refuses the unknown header | HF 5.2.0 for all actors, 6,000 ticks per day |
-| `alder-host/1+long-day`, revision 10 and `hf: "5.2.0"` | Refuses the unknown header | Refuses the unknown header | HF 5.2.0, 12,000 ticks per day for new parties |
+| `alder-host/1+long-day`, revision 10 and `hf: "5.2.0"` | Refuses the unknown header | Refuses the unknown header | HF 5.2.0, 12,000 ticks per day for 2.3 parties |
+| `alder-host/1+24`, revision 10, `rules: 24`, `hf: "5.3.1"` | Refuses the unknown header | Refuses the unknown header | HF 5.3.1, 6,000 ticks per day for 2.4 solo households |
+| `alder-host/1+24-long-day`, revision 10, `rules: 24`, `hf: "5.3.1"` | Refuses the unknown header | Refuses the unknown header | HF 5.3.1, 12,000 ticks per day for 2.4 parties |
 
-The [HF rollout](../../experiments/exile/hf/NOTES.md) changes the wire for
-joint shifts, personal practice credits and timed crafting. A 2.2 client
-must reload even when resuming a room that keeps the 2.2 rules.
-Check `newRoomHF` at `/exile-api/status` after upload. It defaults to `5.2.0`.
-To pause new 5.2 rooms, keep the compatible Worker and add
-`--var EXILE_NEW_ROOMS:2.2` to the Worker upload. Verify `5.1.3` in status,
-create a room, and resume both kinds. The setting affects only new parties.
-A direct rollback to 2.2 returns HTTP 500 for a 5.2 room. Keep its storage
-and restore the compatible Worker. The [upgrade check](check-upgrade.mjs)
-exercises both paths on a disposable local store.
+The [new camp](../../experiments/exile/hf/NOTES.md) needs a matching page
+and Worker. Earlier clients must reload even to continue an earlier room.
+A 2.3 authority refuses either 2.4 header. Keep the compatible Worker
+and its storage. To change new parties only, set `EXILE_NEW_ROOMS` at upload.
+Check `/exile-api/status`, create a room and resume existing rooms.
+
+| Worker upload option | `newRoomHF` | `newRoomRules` | `newRoomDayLength` |
+| --- | --- | --- | --- |
+| Default | `5.3.1` | `24` | 12,000 |
+| `--var EXILE_NEW_ROOMS:2.3` | `5.2.0` | `null` | 12,000 |
+| `--var EXILE_NEW_ROOMS:2.2` | `5.1.3` | `null` | 6,000 |
+
+Use the [upgrade check](check-upgrade.mjs) with each prior Worker against
+its own disposable local store.
 
 A valley has one clock. A seat on the cart reserves the quoted fare. Only
 the ordinary 20 Hz simulation can move it. The ferry and a tow each take
-30 game minutes. New parties take 250 ticks. Earlier rooms and solo
-households take 125 ticks. A disconnect pauses that traveller’s remaining
+30 game minutes. Parties from 2.3 onward take 250 ticks. Earlier rooms
+and solo households take 125 ticks. A disconnect pauses that traveller’s remaining
 journey. The last departure pauses the room. A rest vote counts every
 online player, including passengers who cannot vote until they land.
 The Worker commits arrivals before broadcasting the landing or payment.
@@ -204,10 +210,10 @@ account, newer copy or occupied destination stops the import. If all slots are
 full, export the account file before deciding which local household to replace.
 Removing the account copy leaves local households and party access intact.
 Earlier revision 9 households retain their
-original simulation and save path. The title reads optional `lived` and
+original simulation and save path. The title reads optional `lived`, `rules` and
 `hf` fields from the slot summary. They label earlier rules and help a
 controlled online page refresh the right offline files. The compiled
-solo worker URL includes the release version. The two engine URLs use
+solo worker URL includes the release version. The three engine URLs use
 their content hashes. Only the checked world and its matching private
 header determine the rules.
 
@@ -276,9 +282,9 @@ If compression fails, another save can retry at the same tick. [Section tests](.
 
 ## Cached pages
 
-The current client requires `householdReplay: 4` before sending a slot number.
-The 2.2 client requires `3`. Reload on a mismatch. The current solo worker
-can open a 2.2 game. Open an earlier household online once after the upgrade
+The current client requires `householdReplay: 5` before sending a slot number.
+The 2.3 client requires `4` and 2.2 requires `3`. Reload on a mismatch.
+The worker can open both earlier editions. Open an earlier household online once after the upgrade
 so its engine can enter the offline cache.
 Older action histories retain their original route and start tracking costs
 only on the first new purchase. A 2.1 worker cannot check inherited customs
@@ -318,10 +324,11 @@ node lab/scripts/suite-lock.ts -- node workers/exile/check-occasions.mjs --lived
 node lab/scripts/suite-lock.ts -- node workers/exile/bench-room.mjs
 ```
 
-For the two-way upgrade, set `EXILE_UPGRADE_FROM` to a local 2.1 or 2.2 games
+For the two-way upgrade, set `EXILE_UPGRADE_FROM` to a local 2.1, 2.2 or 2.3 games
 checkout with its dependencies installed. Run the inheritance check
 against the local server in a fresh temporary directory. Replace the
-origin if your port differs.
+origin if your port differs. Generate a 2.2 parent by default. Add `--learning`
+for a 2.3 parent or `--current` for a 2.4 parent. Use fresh paths each time.
 
 ```sh
 node --test --test-name-pattern='revision 10 room crosses' workers/exile/test/workerd.test.mjs
@@ -391,7 +398,7 @@ The final digest covers the private runs too. The comparison counts
 JSON bytes after the first snapshot. Timings include packing the rows
 and exclude verification, SQLite, network and billing.
 
-Use `--smoke` for a short six-seat check. It defaults to HF 5.2.0.
+Use `--smoke` for a short six-seat check. It defaults to HF 5.3.1.
 Add `--earlier` to measure 2.2 or `--classic` for the pre-traveller rules.
 On December 28 the first 110
 ticks sent 330 packets per variant. The streams agreed on every view.
@@ -438,7 +445,7 @@ node lab/scripts/suite-lock.ts -- node workers/exile/check-real-day.mjs --second
 ```
 
 The first command takes about 15 minutes. It creates a 12,000-tick HF
-5.2.0 room and then a 6,000-tick room through `EXILE_NEW_ROOMS:2.2`. The
+5.3.1 room and then a 6,000-tick room through `EXILE_NEW_ROOMS:2.2`. The
 second lets the host walk for a minute before five companions join at
 once, samples changing inputs at 20 Hz, then exercises a unanimous rest
 vote and one accepted flatbread use before reopening the pack. A `--seconds`
@@ -535,6 +542,11 @@ Run these one at a time in a visible context with graphics acceleration.
 The probe allows only local GET requests. It leaves time and
 device hints alone. Use the [timing tests](../../scripts/exile-unity-runtime.test.mjs)
 for reproducible rate checks, including 59.94 Hz and recovery from a stall.
+The [rider tests](../../scripts/exile-saddle.test.mjs) cover four updates
+arriving at once, a shorter stride at the end of a gallop, and a position
+correction at rest. A slow display can give Auto time to drop to the map.
+The `stride` case in [check-auto](check-auto.mjs) holds a direction through
+that change, measures actual travel, then checks the stop on release.
 
 For reproducible Auto decisions, run the client controls separately against
 that local site. These checks simulate slow frames, a frozen loader, and
@@ -735,9 +747,9 @@ Compare status with the uploaded version and the page revision. Verify two-way s
 reload through the rendered UI. Keep the destructive restart and capacity fixtures local. On a
 first-deploy failure remove the Exile API route to halt new connections while preserving room
 storage and the local game. On a later code regression restore a compatible Worker and verify status,
-room entry and the page again. Keep wire 12, the replay 4 solo worker and
-both HF editions when reverting a screen. A 2.2 page cannot reopen new
-households. To stop new parties adopting HF 5.2, use the
+room entry and the page again. Keep wire 13, the replay 5 solo worker and
+all three HF engines when reverting a screen. A 2.3 page cannot reopen new
+households. To stop new parties adopting HF 5.3.1, use the
 [creation setting](#full-households-and-rooms). Patch the authority forward
 if necessary. Keep the original namespace and migration. Never delete the
 class or its saved worlds to revert code.

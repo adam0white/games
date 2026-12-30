@@ -82,7 +82,10 @@ test('Food and care have separate limits. Stew can restore warmth alone. Trout l
   Object.assign(p.bag,{grain:0,bread:0,meal:0,fish:1});
   assert.match(detail(w,p,'fish'),/data-do="recipeLink" data-value="meal"/);
   assert.doesNotMatch(detail(w,p,'fish'),/data-do="act"/);
-  assert.match(life.quickUse(w,p,'food').reason,/Cook trout/);
+  p.hunger=12;
+  p.bag.herb=0;
+  assert.equal(life.quickUse(w,p,'food').reason,'Find barley. Stew also needs yarrow.');
+  assert.match(warningText({w,p,touch:true}),/Find barley\. Stew also needs yarrow/);
   assert.match(life.quickUse(w,p,'salve').reason,/Full health/);
 });
 

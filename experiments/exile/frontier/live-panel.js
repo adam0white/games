@@ -1,6 +1,8 @@
 // Movement packets mutate the current view. Save the small set of values behind
 // open controls instead of comparing two references to the same world. A moving
 // ship refreshes its controls when it enters or leaves a pier, not every frame.
+import { currentRules } from './rules.js';
+import { appeal } from './errands.js';
 import { joinable, withinLine, dockAt } from './navigation.js';
 import { distance, hallAt, INNS, siteAt } from './valley.js';
 import { FULL_REVISION, restStatus, sheltered } from './simulation.js';
@@ -44,11 +46,11 @@ export function panelStateKey(w,p,page,panel={}){
     // The clock and qualifying metres update in syncPanelReadings.
     const reading=page==='talk'&&q?.canLearn&&close&&!q.forage&&
       (panel.topic==='learn'||!q.waiting&&(panel.topic??'hello')==='hello');
-    return [close&&[c.count,c.sales,c.key,c.receipt,q?.price],c.site,c.trip?.to,c.trip?.depart>w.tick,
+    return [close&&[c.count,c.sales,c.key,c.receipt,q?.price],w.mending===c.trade,c.site,c.trip?.to,c.trip?.depart>w.tick,
       c.trip?.late,c.trip?.resume,at.stopped,c.receipt?.handoff,selected?at.resting:null,page==='workshops'||selected?openDeparture(w,c):null,
       q?.canLearn,q?.forage?.state,!reading&&selected&&c.trip&&c.trip.stoppedAt===undefined?secondsLeft(w,arrivalTick(c.trip)):null];
   });
-  const rest=()=>[restStatus(w,p),sheltered(w,p)&&[danger(w,p),recoverySeconds(w,p)],p.practiceWaiting,p.training?.feeling,sheltered(w,p),p.mounted,p.ready?.until>w.tick,sheltered(w,p)?restReading(w,p):null,
+  const rest=()=>[restStatus(w,p),p.pact?.held&&p.pact.due===w.day+1?p.pact.name:null,sheltered(w,p)&&[danger(w,p),recoverySeconds(w,p)],p.practiceWaiting,p.training?.feeling,sheltered(w,p),p.mounted,p.ready?.until>w.tick,sheltered(w,p)?restReading(w,p):null,
     INNS[siteAt(p)]?[recoverySeconds(w,p),!!warmSeat(w,p),p.motion==='warm']:null];
   const shift=id=>{
     const r=onDuty(w,id);
@@ -56,7 +58,7 @@ export function panelStateKey(w,p,page,panel={}){
   };
   const work=()=>['dena','lev','ferrin','sedge'].map(shift);
   const reports=()=>Object.values(w.postTraffic??{}).map(r=>
-    [r.drew,r.supplied,r.report,r.point?r.action:null,r.point?.freight]);
+    [r.drew,r.paid,r.supplied,r.report,r.point?r.action:null,r.point?.freight]);
   const visits=()=>Object.entries(w.postTraffic??{}).flatMap(([id,r])=>r.point?
     [[id,r.action,r.label,r.point.freight,byWorker(w,p,id),r.retryAt]]:r.action==='sleep'?[[id,r.retryAt]]:[]);
   const leg=()=>{const g=trialLeg({w,p});return g&&[g.key,g.site,g.ready,g.text];};
@@ -88,7 +90,7 @@ export function panelStateKey(w,p,page,panel={}){
         p.bag,page==='talk'&&(atSea(p.x)||INNS[siteAt(p)])?rest():null,w.treaty,w.built,w.tech,w.trial?.id,w.inquest?.serial,w.market[siteAt(p)],w.marks,w.bellAt,
         Object.values(w.players).map(q=>[q.id,q.title,q.story.generation])];break;
     case 'outlook':case 'pause':
-      key=[work(),reports(),page==='outlook'?visits():null,w.kitchens,w.market[siteAt(p)],p.pact,p.tradeSlip,w.marshBell,bell(),w.annals?.length,w.crop,wagonKey(w,p),w.trial?.id,w.bellAt,p.health<=0,p.hunger<28,p.warmth<24,
+      key=[work(),reports(),visits(),w.kitchens,w.market[siteAt(p)],p.pact,p.tradeSlip,w.marshBell,bell(),w.annals?.length,w.crop,wagonKey(w,p),w.trial?.id,w.bellAt,p.health<=0,p.hunger<28,p.warmth<24,
         loads(),Object.values(w.residents).map(r=>[r.finish,r.field?.end,r.field?.depart>w.tick,r.field?.found,r.harvest?.day])];break;
     case 'history':key=[visits(),w.annals?.length,w.marshBell?.phase,w.halls.mine.rescued,w.halls.ruins.rescued];break;
     case 'trials':
@@ -113,15 +115,12 @@ export function panelStateKey(w,p,page,panel={}){
       key=hall?[hall,w.halls[hall],p.artifacts,worker&&shift(worker),seats()]:atSea(p.x)?
         [seats(),p.course,p.cargo,w.signals,p.coasts,p.straits,dockAt(p)?.id,!p.aboard&&seaAt(p.x,p.z)?.id]:
         [cartWait(w,p),work(),w.built.bridge,w.marshBell,w.flood,w.marks,w.bellAt,w.trial?.id,leg(),p.visited,p.tradeSlip,panel.layer==='trade'&&p.purchases,w.market[siteAt(p)],panel.layer!=='trade'&&loads(),seats()];
-      if(w.lived===1&&!hall&&!atSea(p.x)&&panel.layer!=='trade'){
-        const builders=players(w).filter(q=>q.work?.build).map(q=>[q.work.build,q.work.material]);
-        if(w.sites||builders.length)key.push(w.sites,builders,p.bag,p.skills,p.training?.skills.works,p.pact,p.bought);
-      }
       break;
     }
     case 'prices':key=[p.tradeSlip,p.pact,p.bought,p.bag,p.purchases?.[panel.good],w.market[siteAt(p)],w.built.bridge,
       w.version===FULL_REVISION&&supplyHint(w,siteAt(p),panel.good)];break;
-    case 'market':key=[p.training?.skills.trade?.ability,p.story.coat&&p.story.turn,work(),reports(),w.kitchens,w.built.granary,p.pact,p.tradeSlip,p.bag,p.bought,p.purchases,w.market[siteAt(p)],wagonKey(w,p),posts()];break;
+    case 'market':key=[p.training?.skills.trade?.ability,p.story.coat&&p.story.turn,work(),reports(),w.kitchens,w.built.granary,p.pact,p.tradeSlip,p.bag,p.bought,p.purchases,w.market[siteAt(p)],wagonKey(w,p),posts(),
+      siteAt(p)==='camp'&&w.consumption.camp?.road?.shift&&[w.mending,w.dayTime>w.dayLength/3]];break;
     case 'pack':key=[p.training?.skills.care?.ability,p.bag,p.purchases,canFeedHorse(w,p),p.pact?.serial,p.pact?.held,p.tradeSlip,w.market[siteAt(p)],
       Math.ceil(p.health),Math.ceil(p.hunger),Math.ceil(p.warmth),p.warmth<34,
       p.until>w.tick,danger(w,p),p.recovering,p.swimming,p.sailing,
@@ -135,6 +134,13 @@ export function panelStateKey(w,p,page,panel={}){
     case 'options':case 'ferry':key=[];break;
     default:return '';
   }
+  if(w.lived===1&&(page==='history'||page==='pause'||page==='map'&&!hallAt(p.x)&&!atSea(p.x)&&panel.layer!=='trade')){
+    const builders=players(w).filter(q=>q.work?.build).map(q=>[q.work.build,q.work.material]);
+    if(w.sites||builders.length){
+      key.push(w.sites,builders);
+      if(page!=='history')key.push(p.bag,p.skills,p.training?.skills.works,p.pact,p.bought);
+    }
+  }
   if(page==='tech'&&w.lived===1)key.push(p.pact,p.tradeSlip);
   if((page==='map'&&panel.layer==='trade'||page==='prices'||page==='market')&&w.dispatches)
     key.push(w.dispatches[siteAt(p)]);
@@ -144,6 +150,12 @@ export function panelStateKey(w,p,page,panel={}){
   // condition or practice reading changes that estimate without a trade.
   // A seven-day price note expires on the first tick after its last dawn.
   if(page==='camp'&&w.built.granary)key.push(w.market[siteAt(p)],p.pact,p.bought,p.tradeSlip);
+  if(w.ferryPromise)key.push(w.ferryPromise);
+  if(page==='talk'&&(panel.topic==='assistance'||panel.reply?.giftUnits)){
+    const post=w.postTraffic?.[panel.npc];
+    key.push(post?.action,post?.retryAt,appeal(w,p,panel.npc)?.at);
+  }
+  if(page==='talk'&&currentRules(w))key.push(w.postTraffic?.[panel.npc]?.plank,w.ensemble?.[panel.npc]?.stall);
   if(page==='talk'||page==='journal')key.push(p.tradeSlip,p.bought);
   if(page==='pack'||page==='map'&&panel.layer==='trade')key.push(p.bought,p.pact);
   if(['market','offers','prices','talk','journal','quay','mill','pack','camp'].includes(page)||page==='map'&&panel.layer==='trade')

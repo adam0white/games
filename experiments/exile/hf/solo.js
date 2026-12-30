@@ -42,7 +42,7 @@ async function save(source){
   catch(error){return {problem:readError(error)};}
 }
 async function handle({type,data}){
-  if(type==='ready')return {ready:true,householdReplay:4};
+  if(type==='ready')return {ready:true,householdReplay:5};
   if(type==='barley'||type==='errand'){
     // Reject a misrouted lesson without closing a live household. A
     // prepared import stays provisional until its commit succeeds.

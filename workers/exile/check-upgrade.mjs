@@ -16,8 +16,21 @@ export async function upgrade(origin,restart,prior=10) {
     const {w,p}=__exile;
     return {tick:w.tick,seed:w.seed,opening:p.story.opening,coin:p.bag.coin,grain:p.bag.grain,
       lived:w.lived===1,skills:!!p.training,trail:p.training?.skills.trail,
-      hf:w.hf??null,practice:p.lastPractice??null};
+      hf:w.hf??null,practice:p.lastPractice??null,rules:w.rules??null,dayLength:w.dayLength};
   });
+  // A 2.1 rehearsal starts without traveller clocks. Its fallback is 2.2.
+  const checkEarlier=(data,lived)=>{
+    assert.equal(data.lived,lived);assert.equal(data.skills,lived);
+    if(lived)assert(data.trail.minutes>0);
+    assert.equal(data.rules,null);
+    if(prior===12){
+      assert.equal(data.dayLength,12000);
+      assert.equal(data.hf,'5.2.0');assert(data.practice.trail>0);
+    }else{
+      assert.equal(data.dayLength,6000);
+      assert.equal(data.hf,null);assert.equal(data.practice,null);
+    }
+  };
   const mismatch=async revision=>{
     for(const op of ['new','enter','resume']){
       const r=await fetch(origin+'/exile-api/'+op,{method:'POST',body:JSON.stringify({revision}),
@@ -69,7 +82,8 @@ export async function upgrade(origin,restart,prior=10) {
         // The old tab missed the update while asleep. Its automatic reconnect
         // must stop at the reload notice, leaving the newer socket alive.
         await hide(older,false);
-        await older.locator('#alert').filter({hasText:'Reload Exile'}).waitFor();
+        if(prior===12)await older.getByRole('button',{name:'Reload Exile',exact:true}).waitFor();
+        else await older.locator('#alert').filter({hasText:'Reload Exile'}).waitFor();
         await older.close();
         const tick=await page.evaluate(()=>__exile.w?.tick);
         await page.waitForFunction(t=>!__exile.playing||__exile.w.tick>t,tick);
@@ -81,15 +95,13 @@ export async function upgrade(origin,restart,prior=10) {
     };
     await mismatch(prior===wireVersion?10:wireVersion);
     const page=await open(),old=await make(page,87201);
-    assert.equal(old.lived,prior===11);assert.equal(old.skills,prior===11);
-    assert.equal(old.hf,null);assert.equal(old.practice,null);
-    if(prior===11)assert(old.trail.minutes>0);
-    if(prior===11)await hide(page,true);
+    checkEarlier(old,prior>=11);
+    if(prior>=11)await hide(page,true);
     else await page.close();
     await delay(950);
     await restart();
     await mismatch(prior===wireVersion?10:prior);
-    const updated=await resume(old,prior===11?page:null);
+    const updated=await resume(old,prior>=11?page:null);
     // A pre-upgrade room must retain its original clock and header
     // after being served and saved by the new code.
     await restart(false);
@@ -99,11 +111,12 @@ export async function upgrade(origin,restart,prior=10) {
     const other=await open(),modern=await make(other,31379);
     assert.equal(modern.lived,true);assert.equal(modern.skills,true);
     assert(modern.trail.minutes>0);
-    assert.equal(modern.hf,'5.2.0');assert(modern.practice.trail>0);
+    assert.equal(modern.hf,'5.3.1');assert(modern.practice.trail>0);
+    assert.equal(modern.rules,24);assert.equal(modern.dayLength,12000);
     await other.close();await delay(950);
     await restart();
     const saved=await resume(modern);
-    // A real 2.1 or 2.2 Worker cannot decode a 5.2 header. The browser
+    // Even the 2.3 Worker with the same HF cannot decode a 2.4 header. The browser
     // stays at the title. A subsequent compatible restart must recover
     // the same seat, opening, inventory, private training and clock.
     await restart(false);
@@ -119,13 +132,12 @@ export async function upgrade(origin,restart,prior=10) {
     await older.close();
     await restart('fallback');
     await resume(saved);
-    // A compatible fallback still plays 5.2 rooms, but any newly created
-    // world retains 2.2 rules even when the operator enables 5.2 again.
+    // The compatible Worker can pause adoption while keeping existing rooms.
+    // Create on 2.3 rules for wire 12 and on 2.2 rules for older rehearsals.
     const last=await open(),fallback=await make(last,93126);
-    assert.equal(fallback.lived,true);assert.equal(fallback.hf,null);
-    assert.equal(fallback.practice,null);assert(fallback.trail.minutes>0);
+    checkEarlier(fallback,true);
     await last.close();await delay(950);
-    if(prior===11){
+    if(prior>=11){
       await restart(false);
       await resume(fallback);
     }

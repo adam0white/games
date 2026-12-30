@@ -9,7 +9,7 @@ import { NEEDLE_BEACON, needleFloor, needleBlocked, needleReserved } from './nee
 import { plan, inside, height } from './interior.js';
 import { sizes } from './art/sizes.js';
 import { SITES, CAST } from './story/people.js';
-import { learningRules } from './rules.js';
+import { currentRules, learningRules } from './rules.js';
 import { gone } from './absence.js';
 
 // Each interior has its own coordinate range. The same distance tests,
@@ -172,6 +172,7 @@ function row(site,kind,x,z,angle=0,props={}){
   const item={id:site+'-'+BUILDINGS.length,site,kind,x,z,angle,width,depth,height,...props};
   item.passable=['field','bridge','fold','boat','banner','sign','campfire','sacks'].includes(kind);
   BUILDINGS.push(item);
+  return item;
 }
 for(const [build,[site,x,z,angle]] of Object.entries(PLOTS))row(site,build,x,z,angle,{build});
 export const BARLEY_FIELD=BUILDINGS.find(b=>b.build==='field');
@@ -183,9 +184,17 @@ row('camp','campfire',-34,23);
 row('camp','cart',-31.8,20,-.58);
 export const GRAIN_CART=BUILDINGS.at(-1);
 row('camp','sacks',-33.7,20.7,-.36);
-row('camp','tent',-40.35,20.5,1.1);
-row('camp','tent',-34,30.8,-2.9);
-row('camp','chest',-38.65,22.7,.8);
+const oldTent=row('camp','tent',-40.35,20.5,1.1);
+const oldSouth=row('camp','tent',-34,30.8,-2.9);
+// Leave room for the third horse to turn without touching the canvas.
+const southTent={...oldSouth,x:-32.45,z:30.85,angle:-2.58};
+const oldChest=row('camp','chest',-38.65,22.7,.8);
+// One canvas face along the footpath. The chest is wholly inside that
+// footprint. Keep the original reservations for seeded resource placement.
+export const WEST_TENT={...oldTent,z:20.65,angle:.5};
+export const WEST_CHEST={...oldChest,angle:WEST_TENT.angle,
+  x:WEST_TENT.x+1.8*Math.sin(WEST_TENT.angle),z:WEST_TENT.z+1.8*Math.cos(WEST_TENT.angle)};
+const entrance=b=>b===oldTent?WEST_TENT:b===oldChest?WEST_CHEST:b===oldSouth?southTent:b===fold?westFold:b;
 row('camp','crate',-30.5,21.9,-.67);
 row('camp','barrel',-29.3,21.35,.3);
 row('camp','banner',-37.6,18.2,.4);
@@ -220,7 +229,9 @@ row('keep','market',86,-115,.95);
 row('keep','cottage',93,-105,3.11);
 row('keep','banner',98,-119,.3);
 row('keep','banner',90,-119,.3);
-row('hill','fold',-105,50,.2);
+// Keep the original reservation and node IDs. The smaller pen leaves the mine cart a turning lane.
+const fold=row('hill','fold',-105,50,.2);
+const westFold={...fold,x:-107.9,z:51.4,angle:fold.angle+Math.PI/2,width:4,depth:1.4};
 row('hill','cottage',-98,48,-.1);
 row('hill','barn' in sizes?'barn':'granary',-106,60,2);
 row('hill','well',-95,58);
@@ -273,7 +284,11 @@ export function inFootprint(x,z,b,margin=.38){
   const c=Math.cos(b.angle),s=Math.sin(b.angle);
   return Math.abs(dx*c-dz*s)<b.width*.5+margin && Math.abs(dx*s+dz*c)<b.depth*.5+margin;
 }
-export const homeFor=id=>id==='home'?{x:-38.65,z:22.7}:CAST.find(n=>n.id===id)?.site;
+export function homeFor(id,w){
+  if(id!=='home')return CAST.find(n=>n.id===id)?.site;
+  const {x,z}=currentRules(w)?WEST_CHEST:oldChest;
+  return {x,z};
+}
 export const WORKERS = CAST.map((n,i)=>{
   const offsets=[[ -2,1.2 ],[-.25,-1.15],[-1,1.1],[.9,-1],[.2,-.8],[0,-.5],[.9,.3],[-1,.3]];
   const [dx,dz]=offsets[i],p=PLACES[n.site];
@@ -301,6 +316,7 @@ function cells(points) {
   };
 }
 const structures=cells(BUILDINGS.filter(b=>!b.passable));
+const withEntrance=cells(BUILDINGS.filter(b=>!b.passable&&b!==oldChest).map(entrance));
 const cache=new Map();
 export function geography(seed) {
   if(cache.has(seed))return cache.get(seed);
@@ -352,12 +368,14 @@ export function geography(seed) {
   return data;
 }
 // Every observer sees the same structures after a settlement.
-const westPlots=new WeakMap();
+const westPlots=new WeakMap(),entrancePlots=new WeakMap();
 export function activeBuildings(w){
   const plots=w.treaty?.outcome?geography(w.seed).full[w.treaty.outcome]:BUILDINGS;
-  if(barleyField(w)===BARLEY_FIELD)return plots;
-  if(!westPlots.has(plots))westPlots.set(plots,plots.map(q=>q===BARLEY_FIELD?WEST_FIELD:q));
-  return westPlots.get(plots);
+  const current=currentRules(w);
+  if(!current&&barleyField(w)===BARLEY_FIELD)return plots;
+  const cache=current?entrancePlots:westPlots;
+  if(!cache.has(plots))cache.set(plots,plots.map(b=>b===BARLEY_FIELD?WEST_FIELD:current?entrance(b):b));
+  return cache.get(plots);
 }
 export function blocked(w,x,z,r=.35){return occupied(w,x,z,r);}
 function occupied(w,x,z,r,except){
@@ -367,13 +385,93 @@ function occupied(w,x,z,r,except){
   if(!Number.isFinite(x)||!Number.isFinite(z)||Math.max(Math.abs(x),Math.abs(z))>LIMIT-r)return true;
   if(needleBlocked(x,z,r)||jayBlocked(x,z,r))return true;
   if(w.treaty?.outcome)for(const b of geography(w.seed).keys[w.treaty.outcome])if(inFootprint(x,z,b,r))return true;
-  for(const b of structures(x,z,13))if(b!==except&&(present(w,b)||w.lived===1&&w.sites?.[b.build])&&inFootprint(x,z,b,r))return true;
+  const near=currentRules(w)?withEntrance:structures;
+  for(const b of near(x,z,13))if(b!==except&&(present(w,b)||w.lived===1&&w.sites?.[b.build])&&inFootprint(x,z,b,r))return true;
   for(const n of geography(w.seed).near(x,z,r+1.3)){
     if((w.regrow[n.key]??0)>w.tick)continue;
     const radius=n.kind==='wood'?.24:n.kind==='stone'||n.kind==='iron'?.58:0;
     if(radius && (n.x-x)**2+(n.z-z)**2<(r+radius*n.scale)**2)return true;
   }
   return false;
+}
+// Both endpoints can be clear while the segment clips a corner. Test the
+// two tent axes and the segment normal against the same box as inFootprint.
+const walls=[WEST_TENT,southTent].map(tent=>({tent,c:Math.cos(tent.angle),s:Math.sin(tent.angle)}));
+// Only a rendered axle or a map copy belongs here. The passenger sits
+// 1.284 m behind it. The wheels and horse need more room than a walker.
+export function cartLane(w,pt,angle){
+  if(!currentRules(w))return;
+  const x=Math.cos(angle),z=Math.sin(angle);
+  const near=Math.min(distance(pt,WEST_TENT),distance(pt,southTent));
+  if(near>=12)return;
+  const lead=.45*ramp(12,8,near);
+  pt.x+=lead*z;pt.z+=lead*x;
+  for(const {tent,c,s} of walls){
+    const dx=pt.x-tent.x,dz=pt.z-tent.z;
+    if(dx*dx+dz*dz>71)continue;
+    // Project the canvas, rear tyre, front axle, shafts and nose onto
+    // the four axes. Blend nearby face normals so a corner cannot flip
+    // the push direction from one wall to the other in a single frame.
+    const hits=[];
+    let vx=0,vz=0;
+    function axis(a,b){
+      const side=Math.abs(a*x-b*z),along=a*z+b*x;
+      const d=tent.width/2*Math.abs(a*c-b*s)+tent.depth/2*Math.abs(a*s+b*c);
+      const back=Math.max(1.04*side+Math.max(2.08*along,-along),
+        .69*side-3.67*along,.57*side-4.67*along);
+      const depth=d+back-a*dx-b*dz;
+      if(depth<=0)return false;
+      const weight=Math.exp(-depth);
+      vx+=weight*a;vz+=weight*b;hits.push({a,b,depth});
+      return true;
+    }
+    if(!axis(c,-s)||!axis(-c,s)||!axis(s,c)||!axis(-s,-c)||
+       !axis(x,-z)||!axis(-x,z)||!axis(z,x)||!axis(-z,-x))continue;
+    let limit=Infinity;
+    for(const {a,b,depth} of hits){
+      const dot=vx*a+vz*b;
+      if(dot>0)limit=Math.min(limit,depth/dot);
+    }
+    if(Number.isFinite(limit)){pt.x+=limit*vx;pt.z+=limit*vz;}
+  }
+}
+export function nearCampTent(x,z,r){
+  for(const {tent} of walls)if(inFootprint(x,z,tent,r))return tent;
+}
+export function crossedTent(w,x,z,dx,dz,r){
+  if(!currentRules(w))return;
+  for(const wall of walls)if(crosses(wall,x,z,dx,dz,r))return wall;
+}
+function crosses({tent,c:tentCos,s:tentSin},x,z,dx,dz,r){
+  const rx=x-tent.x,rz=z-tent.z;
+  if(Math.abs(rx)>6+r+Math.abs(dx)||Math.abs(rz)>6+r+Math.abs(dz))return false;
+  const width=tent.width/2+r,depth=tent.depth/2+r;
+  const u=rx*tentCos-rz*tentSin,v=rx*tentSin+rz*tentCos;
+  const clearance=Math.max(Math.abs(u)-width,Math.abs(v)-depth);
+  if(clearance<0)return false; // allow escape after displacement
+  // Rounding x and z for the room can remove up to 0.708 mm of clearance.
+  // Leave that space even when a step would end just shy of the wall.
+  const pad=Math.min(.00075,clearance),a=width+pad,b=depth+pad;
+  const du=(dx*tentCos-dz*tentSin)/2,dv=(dx*tentSin+dz*tentCos)/2;
+  if(Math.abs(u+du)>=a+Math.abs(du)||Math.abs(v+dv)>=b+Math.abs(dv))return false;
+  return Math.abs(u*dv-v*du)<a*Math.abs(dv)+b*Math.abs(du);
+}
+// Clip only the inward component at the first face. Never pick a side
+// for a head-on press or a direct corner hit. Ignore stick rounding.
+export function slideAlong(w,p,dx,dz,r,{tent,c:tentCos,s:tentSin}){
+  const x=p.x-tent.x,z=p.z-tent.z;
+  const u=x*tentCos-z*tentSin,v=x*tentSin+z*tentCos,du=dx*tentCos-dz*tentSin,dv=dx*tentSin+dz*tentCos;
+  const a=Math.abs(u)-tent.width/2-r,b=Math.abs(v)-tent.depth/2-r;
+  const t=u*du<0?a/Math.abs(du):-1,h=v*dv<0?b/Math.abs(dv):-1;
+  if(Math.abs(t-h)<1e-10)return;
+  const side=t>h,tangent=side?dv:du,along=Math.abs(tangent)<=1e-5?0:tangent;
+  // Leave a millimetre for motion packets rounded in both world axes.
+  const gap=Math.max(0,(side?a:b)-.001);
+  const ax=side?-Math.sign(u)*gap:along,az=side?along:-Math.sign(v)*gap;
+  const sx=ax*tentCos+az*tentSin,sz=az*tentCos-ax*tentSin;
+  if(occupied(w,p.x+sx/2,p.z+sz/2,r+Math.hypot(sx,sz)/2,tent)||
+     crossedTent(w,p.x,p.z,sx,sz,r)||blocked(w,p.x+sx,p.z+sz,r))return;
+  p.x+=sx;p.z+=sz;
 }
 // A rotated wall can stop both world axes even on a glancing approach.
 // Keep only the requested component parallel to that face.

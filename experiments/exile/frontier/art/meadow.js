@@ -151,7 +151,11 @@ function generate(seed,i,j,clearings){
     const dx=(ground(x+.44,z,seed)-y)/.44,dz=(ground(x,z+.44,seed)-y)/.44;
     if(dx*dx+dz*dz>1.054)return;
     const size=kind==='grass'?.691+r()*.871:.52+r()*.93;
-    all.push({x,y,z,dx,dz,angle:r()*TAU,scale:size,kind});
+    const item={x,y,z,dx,dz,angle:r()*TAU,scale:size,kind};
+    // Keep blades outside the sectioned hill storehouse. Consume the same
+    // random values first, so later decorative placements do not move.
+    if(kind!=='pebbles'&&houses.some(b=>b.site==='hill'&&b.kind==='granary'&&inFootprint(x,z,b,2.0)))return;
+    all.push(item);
   }
   for(let k=0;k<57;k++){
     const x=x0+r()*SIZE,z=z0+r()*SIZE;
@@ -183,7 +187,7 @@ function generate(seed,i,j,clearings){
 
 export function meadow(seed){
   const plots=new Map(),clearings=BUILDINGS.concat(WEST_FIELD,geography(seed).keys.all);
-  return (p,camera,dir,water,winter,sparse,add,planes)=>{
+  return (p,camera,dir,water,winter,sparse,add,planes,tent)=>{
     const r=sparse?23:42,near=sparse?11.2:20;
     const eye=camera.position;
     const x0=Math.floor((p.x-r)/SIZE),x1=Math.floor((p.x+r)/SIZE);
@@ -202,6 +206,8 @@ export function meadow(seed){
           const pad=2.13+q.scale*1.36+.174*Math.sqrt(d);
           for(let k=0;k<4;k++)if(planes[k].distanceToPoint(q)< -pad)continue plant;
         }
+        // Filter after sampling to keep all other plants in place.
+        if(tent&&inFootprint(q.x,q.z,tent,.261))continue;
         const grass=q.kind==='grass';
         if(winter&&(q.kind==='wildflower'||grass&&Math.sin(q.x*43+q.z*33)<.46))continue;
         const kind=grass&&d>near*near?'grassL':q.kind;

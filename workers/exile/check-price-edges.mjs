@@ -34,24 +34,28 @@ try{
   assert(await panel.locator('.myPurse').isVisible());
   assert.match(await panel.locator('.myPurse').innerText(),/^\s*33\s+crowns/);
   assert.equal(await panel.locator('.request').count(),0);
-  async function sliver(b,top){
+  async function sliver(b,top,shown=7){
     const count=await money();
-    const target=await b.evaluate(async(b,top)=>{
+    const target=await b.evaluate(async(b,{top,shown})=>{
       const scroll=b.closest('.scroll'),head=b.closest('.stall').tHead;
       const rect=node=>node.getBoundingClientRect();
-      // Start with the header pinned. Expose only the last or first 7px.
+      // Begin with a pinned header. Show a sliver or most of a row.
       const limits=rect(scroll);
       scroll.scrollTop=scroll.scrollHeight;
       const h=rect(head).height;
-      scroll.scrollTop+=top?rect(b).bottom-limits.top-h-7:rect(b).top-limits.bottom+7;
+      scroll.scrollTop+=top?rect(b).bottom-limits.top-h-shown:rect(b).top-limits.bottom+shown;
       await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-      const box=rect(b),x=box.x+box.width/2,y=top?box.bottom-3:box.top+3;
+      const box=rect(b),x=box.x+box.width/2,y=top?box.bottom-shown/2:box.top+shown/2;
       return {x,y,hits:b.contains(document.elementFromPoint(x,y)),
         visible:top?box.bottom-rect(head).bottom:rect(scroll).bottom-box.top};
-    },top);
-    assert.ok(target.hits&&target.visible>2&&target.visible<12,JSON.stringify(target));
+    },{top,shown});
+    assert.ok(target.hits&&Math.abs(target.visible-shown)<2,JSON.stringify(target));
     await p.touchscreen.tap(target.x,target.y);
     await panel.locator('.reviewPrice').waitFor();
+    assert(await b.evaluate((b,{x,y})=>b.contains(document.elementFromPoint(x,y)),target),
+      'A second tap would hit another row at '+JSON.stringify(target));
+    const label=await b.getAttribute('title');
+    assert((await p.locator('#alert').innerText()).includes(label.split(' · ')[0]),label);
     await p.touchscreen.tap(target.x,target.y);
     await p.waitForTimeout(410);
     assert.equal(await money(),count);
@@ -60,6 +64,7 @@ try{
       return r.top>b.closest('.stall').tHead.getBoundingClientRect().bottom-1&&
         r.bottom<b.closest('.scroll').getBoundingClientRect().bottom+1;
     }));
+    return target;
   }
   await sliver(trade(/Buy 1 Medicine/i),true);
   const herb=trade(/Buy 1 Yarrow/i);
@@ -69,6 +74,17 @@ try{
   await herb.tap();await purse(24);
   await sliver(trade(/Sell 1 Medicine/i),true);
   await trade(/Sell 1 Medicine/i).tap();await purse(36);
+  // Reproduce the market at 568 × 320. Reuse the first contact point
+  // after the double-tap guard. One deliberate confirmation buys one barley.
+  await p.setViewportSize({width:568,height:320});
+  await p.waitForTimeout(420);
+  const barley=trade(/Buy 1 Barley/i);
+  const price=await barley.evaluate(b=>JSON.parse(b.dataset.value).price);
+  const quantity=()=>barley.evaluate(b=>Number(b.closest('tr').cells[2].textContent));
+  const initial=await quantity(),spot=await sliver(barley,false,31);
+  await p.touchscreen.tap(spot.x,spot.y);
+  await purse(36-price);
+  assert.equal(await quantity(),initial+1);
   assert.deepEqual(errors,[]);
   console.log(engine,'hidden buys and sale preserved the purse, visible trades settled');
 }finally{await browser.close();}

@@ -19,7 +19,7 @@ export const steps = [
 ];
 export const rideStages = Object.freeze(['start','met','mounted','arrived','traded','direct','shortcut','finished','retry','left','failed','skip','offRoad',
   'view-pause','view-journal','view-map','view-pack','view-market','view-prices','view-outlook','view-skills']);
-export const BUILD = '2.3.0';
+export const BUILD = '2.4.0';
 export const rendererName = view => view?.atlas ? 'map' : view?.engine === 'unity' ? 'unity' : 'three';
 const fixed = (keys,value) => keys.includes(value) ? value : null;
 export const screenKey = name => fixed(screenNames,name);

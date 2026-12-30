@@ -36,7 +36,7 @@ export function frameChange(camera){
     const position=camera.position;
     const next={key,width,height,x,y,yaw,pitch,fov,zoom,portrait:Number(!!subject),closeup:Number(!!closeup)};
     if(!prior||prior.width!==width||prior.height!==height||reduced){
-      prior={...next,at:position.clone(),subject:subject?.clone()};from=null;return;
+      prior={...next,at:position.clone(),subject:subject?.clone(),pivot:pivot?.clone()};from=null;return;
     }
     const step=Math.min(.05,dt);
     if(prior.key!==key){
@@ -101,7 +101,14 @@ export function frameChange(camera){
     // as a straight line pushes them out of view on a wide orbit.
     if(pivot&&!from&&angle)prior.at.sub(pivot).applyAxisAngle(camera.up,angle*factor).add(pivot);
     const delta=prior.at.distanceTo(position);
-    if(delta>step*39)position.lerpVectors(prior.at,desired.copy(position),step*39/delta);
+    // The fastest cart crosses 2.4 m in a 10 Hz draw. Follow the visible
+    // movement, keeping the ordinary pan limit for a jump or a still shot.
+    let limit=step*39;
+    if(delta>limit&&pivot&&prior.pivot&&!from){
+      const shift=pivot.distanceTo(prior.pivot);
+      if(shift<=27*.105)limit=Math.max(limit,Math.min(shift*1.1,27*Math.min(.105,dt)));
+    }
+    if(delta>limit)position.lerpVectors(prior.at,desired.copy(position),limit/delta);
     const adjust=camera.fov!==fov||camera.zoom!==zoom;
     camera.fov=fov;camera.zoom=zoom;
     if(x!==next.x||y!==next.y){
@@ -110,6 +117,7 @@ export function frameChange(camera){
     }else if(adjust)camera.updateProjectionMatrix();
     Object.assign(prior,{key,x,y,yaw,pitch,fov,zoom,portrait,closeup:close});
     prior.at.copy(position);
+    prior.pivot=pivot?(prior.pivot||pivot.clone()).copy(pivot):null;
     prior.subject=subject?(prior.subject||subject.clone()).copy(subject):null;
   }
   return {apply,reset,get moving(){return !!from;},get focus(){return from?.orbit?anchor:null;},

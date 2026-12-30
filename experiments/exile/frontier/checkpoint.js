@@ -13,7 +13,7 @@ import { validCalendar, pulse, workday } from './workdays.js';
 import { validRace } from './millrace.js';
 import { validRoads, wayfarer } from './wayfarers.js';
 import { validMarshBell } from './marsh-bell.js';
-import { validConsumption, DAILY_RECEIPTS } from './market-needs.js';
+import { validConsumption, DAILY_RECEIPTS, roadPay } from './market-needs.js';
 import { validLedger } from './orbs.js';
 import { validVisits } from './errands.js';
 import { validOrchard } from './nature-jays.js';
@@ -31,11 +31,11 @@ import { FOE_NAMES } from './combat.js';
 import { TRIALS, CIRCUIT, trialDuration, validFinish } from './challenges.js';
 import { GOODS, WORKS, SKILLS, inventions, hasRecipe, BASE_GEAR, itemSpec } from './progress.js';
 import { PLACES, LIMIT, hallAt, geography } from './valley.js';
-import { DIFFICULTIES, DAY_LENGTH, PARTY_DAY, HZ } from './mechanics.js';
+import { DIFFICULTIES, DAY_LENGTH, PARTY_DAY, HZ, validSteps } from './mechanics.js';
 import { TRADE_SITES, roster, response, validSlip, validFreight, validWagonReceipt } from './economy.js';
 import { validCart } from './cart.js';
 import { peal } from './vaults.js';
-import { LEARNING_HF, learningRules } from './rules.js';
+import { LEARNING_HF, currentRules, learningRules } from './rules.js';
 
 export const MAX_FILE=1024*1024;
 export { LEARNING_HF };
@@ -72,6 +72,7 @@ function validGear(w,g){
 }
 function traveller(w,p,id,appearance){
   check(/^p[1-6]$/.test(id)&&p.id===id&&text(p.title)&&typeof p.online==='boolean'&&(coords(p)||atSea(p.x)&&finite(p.x)&&finite(p.z))&&coords(p.horse));
+  check(validSteps(w,p));
   check(p.recovering===undefined||p.recovering===true);
   check(p.lastPractice===undefined&&p.smithOffer===undefined); // Seat projections only.
   check(nat(p.horseDue)&&(!p.horseDue||!p.mounted)&&(p.horsePath===undefined||list(p.horsePath,20)&&p.horsePath.every(coords)));
@@ -133,11 +134,14 @@ export function parseWorld(raw,revision,appearance,fullRevision=revision){
   const w=JSON.parse(raw);
   check((w?.version===revision||w?.version===fullRevision)&&owns(DIFFICULTIES,w.difficulty)&&nat(w.seed)&&w.seed<=0xffffffff&&
     nat(w.day)&&w.day>0&&nat(w.tick)&&nat(w.dayTime)&&
-    (w.dayLength===DAY_LENGTH||w.dayLength===PARTY_DAY&&w.hf===LEARNING_HF&&w.lived===1)&&
+    (w.dayLength===DAY_LENGTH||w.dayLength===PARTY_DAY&&learningRules(w))&&
     w.dayTime<w.dayLength&&w.tick===(w.day-1)*w.dayLength+w.dayTime&&nat(w.serial)&&nat(w.seq));
   data(w);
   check(w.lived===undefined||w.lived===1&&w.version===fullRevision&&w.version!==revision);
-  check(w.hf===undefined||w.hf===LEARNING_HF&&w.version===fullRevision&&w.version!==revision);
+  // Early practice used a 5.2 resident clock without a traveller. Only a
+  // full, lived valley can carry a camp edition or a newer engine.
+  check(learningRules(w)||w.rules===undefined&&
+    (w.hf===undefined||w.hf===LEARNING_HF&&w.version===fullRevision&&w.version!==revision));
   check(record(w.players)&&record(w.regrow)&&record(w.stores)&&nat(w.stores.grain)&&
     fields(w.built,Object.keys(WORKS),v=>nat(v)&&v<=3)&&validIds(w.tech,k=>owns(inventions(w),k))&&
     fields(w.market,TRADE_SITES,count)&&finite(w.flood)&&finite(w.naturalFlood));
@@ -220,6 +224,8 @@ export function parseWorld(raw,revision,appearance,fullRevision=revision){
   const {hourTicks,shift}=workday(w);
   for(const {id} of CAST){
     const r=w.residents[id],life=r.life;
+    if(r.purse!==undefined)check(currentRules(w)&&id==='mara'&&w.built.granary>0&&w.day>1&&nat(r.purse)&&
+      r.purse<=Math.min(DAILY_RECEIPTS,(w.day-1)*roadPay));
     check(validCalendar(w,r,id)&&!Object.hasOwn(r,'callAgain')&&!Object.hasOwn(r,'cannotFerry')&&nat(r.restUntil));
     for(const t of [r.restUntil===0?undefined:r.restUntil,r.finish])if(t!==undefined)
       check(nat(t)&&t>w.tick&&t%pulse===0&&t<=w.tick-w.dayTime+14*hourTicks);

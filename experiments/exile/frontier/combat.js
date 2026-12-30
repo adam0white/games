@@ -1,6 +1,7 @@
 // Authority owns wind-up, collision, guard angle, recovery and damage. The input
 // for a stroke is a direction. A player never sends a target or a hit result.
 import { exert, watch } from './attendance.js';
+import { currentRules } from './rules.js';
 import { host, stateChanged } from '../hf/roles.js';
 import { unavailable } from './absence.js';
 import { seeded } from '../../kit/seed.js';
@@ -30,6 +31,7 @@ export function spawnFoe(w,kind,x,z,raid=false,multiplier=1){
   w.enemies.push(e);
   return e;
 }
+const ramPost={x:-103,z:46};
 export function populate(w){
   w.enemies=[];w.shots=[];w.fires=[];
   if(!peaceful(w))for(const [x,z,kind] of camps)spawnFoe(w,kind,x,z);
@@ -38,7 +40,8 @@ export function populate(w){
     const at=stationPoint(site,den);
     spawnFoe(w,site==='mine'?'wolf':'captain',at.x,at.z,false,site==='mine'?1.45:1.12);
   }
-  w.herds=[[-103,48,'sheep'],[-97,53,'sheep'],[-106,60,'sheep'],[-48,42,'deer'],[-54,43,'deer'],[60,-19,'sheep'],[84,36,'deer'],[129,84,'deer'],[-69,-44,'deer'],[-138,109,'deer'],[-106,-30,'deer'],[-32,-120,'deer']].map(([x,z,kind],i)=>{
+  const lamb=currentRules(w)?[-103.5,57.75,'sheep']:[-97,53,'sheep'];
+  w.herds=[[ramPost.x,currentRules(w)?ramPost.z:48,'sheep'],lamb,[-106,60,'sheep'],[-48,42,'deer'],[-54,43,'deer'],[60,-19,'sheep'],[84,36,'deer'],[129,84,'deer'],[-69,-44,'deer'],[-138,109,'deer'],[-106,-30,'deer'],[-32,-120,'deer']].map(([x,z,kind],i)=>{
     const home=findSpace(w,x,z);
     return {id:'a'+i,...home,home,kind,yaw:roll(w.seed,i)*6.28,speed:0,sheared:0};
   });
@@ -417,6 +420,10 @@ function wildlife(w,party){
     }
     if(!a.speed)continue;
     const x=Math.sin(a.yaw)*a.speed/HZ,z=-Math.cos(a.yaw)*a.speed/HZ;
+    // Let the ram pause at the edge of the grass beside the mine road.
+    if(a.id==='a0'&&currentRules(w)&&distance({x:a.x+x,z:a.z+z},ramPost)>Math.max(1.25,distance(a,ramPost))){
+      a.speed=0;continue;
+    }
     if(depth(w,a.x+x,a.z+z)>.2||!move(w,a,x,z,.39)){a.speed=0;a.yaw+=1;}
   }
 }

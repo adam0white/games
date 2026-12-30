@@ -1,4 +1,4 @@
-import { snapshot, reopen, recentCopies, learningFormat } from './host.js';
+import { snapshot, reopen, recentCopies, savedEngine } from './host.js';
 import { EarlierEngineUnavailable, prepareEarlier } from './runtime.js';
 import { getHousehold, keepHousehold, householdCopy } from '../frontier/households.js';
 import { customs } from '../frontier/story/coat.js';
@@ -23,7 +23,7 @@ async function decode(body){
   const record=await unfold(header,body);
   const copies=await Promise.all(runs.map(async({body,gzipSum,...fields})=>({...fields,body:await unpackText(body,gzipSum)})));
   const saved=JSON.parse(header);
-  if(saved.format!==learningFormat)await prepareEarlier();
+  await prepareEarlier(savedEngine(saved.format));
   const w=reopen(saved,slot=>copies[slot]);
   if(!w.players.p1?.online||Object.keys(w.players).length!==1)throw Error('This is not a solo household.');
   // A pre-2.3 local save has never passed through the file replayer.
@@ -72,6 +72,7 @@ export async function cabinet(slot,revision,load){
     if(w.lived===1)head.lived=1;
     // A title hint for offline caching only. The checked body decides the rules.
     if(w.hf)head.hf=w.hf;
+    if(w.rules)head.rules=w.rules;
     const choices=customs(w,p);
     if(choices.length)head.customs=choices;
     if(w.custom)head.custom=w.custom;

@@ -88,7 +88,8 @@ async function start(legacy){
       const status=await res.json();
       assert.equal(status.game,'exile');
       assert.equal(status.revision,wireVersion);
-      assert.equal(status.newRoomHF,legacy?'5.1.3':'5.2.0');
+      assert.equal(status.newRoomHF,legacy?'5.1.3':'5.3.1');
+      assert.equal(status.newRoomRules,legacy?null:24);
       emit('worker',{newRoomHF:status.newRoomHF});return;
     }
     await delay(200);
@@ -121,7 +122,8 @@ function residents(w){
 function valid(c,legacy,quorum=false){
   const {w,id}=c;
   assert.equal(w.version,10);assert.equal(w.seed,seed);assert.equal(w.lived,1);
-  assert.equal(w.hf??'5.1.3',legacy?'5.1.3':'5.2.0');
+  assert.equal(w.hf??'5.1.3',legacy?'5.1.3':'5.3.1');
+  assert.equal(w.rules,legacy?undefined:24);
   assert.equal(w.dayLength,legacy?EARLIER_DAY:PARTY_DAY);
   assert.equal(w.day,Math.floor(w.tick/w.dayLength)+1);
   assert.equal(w.dayTime,w.tick%w.dayLength);

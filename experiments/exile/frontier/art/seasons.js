@@ -1,7 +1,8 @@
 // All three seasonal passes are cosmetic. Tree felling, seasons and the water
 // line come from the world shared by the authority and the player.
 import * as T from '../../../kitchen/vendor/r187/three.module.js';
-import { geography, waterLevel, hallAt } from '../valley.js';
+import { geography, waterLevel, hallAt, WEST_TENT } from '../valley.js';
+import { currentRules } from '../rules.js';
 import { light } from '../mechanics.js';
 import { sat } from './forms.js';
 import { canopy, treeKind } from './canopy.js';
@@ -113,7 +114,7 @@ export function seasons(scene,seed){
   const clock={value:0},gust={value:.79},land=geography(seed),airborne=[];
   const trees=canopy(scene,clock,gust),flowers=verge(scene,seed,clock,gust),air=flutter(scene);
   let x=Infinity,z=Infinity,cx=Infinity,cz=Infinity,season='',quality='',flood=0,lastTick=-1,lastEvent=-1;
-  let local=[],hidden=[],indoor=false;
+  let local=[],hidden=[],indoor=false,tent=null;
   const distance=n=>(n.x-x)**2+(n.z-z)**2;
   const nearer=(a,b)=>distance(a)-distance(b);
   function update(w,p,camera,time,dt,level,opts={}){
@@ -122,7 +123,8 @@ export function seasons(scene,seed){
     gust.value=w.weather==='storm'?2.1:.79;
     const water=waterLevel(w),sparse=level==='light',cam=camera.position;
     const inside=!!hallAt(p.x);
-    let rebuild=Math.abs(p.x-x)+Math.abs(p.z-z)>2.87||(cam.x-cx)**2+(cam.z-cz)**2>3.71**2||quality!==level||
+    const pitch=currentRules(w)?WEST_TENT:null;
+    let rebuild=tent!==pitch||Math.abs(p.x-x)+Math.abs(p.z-z)>2.87||(cam.x-cx)**2+(cam.z-cz)**2>3.71**2||quality!==level||
       w.season!==season||Math.abs(water-flood)>.047||inside!==indoor;
     if(!rebuild&&(w.tick!==lastTick||w.seq!==lastEvent)){
       for(let i=0;i<local.length;i++){
@@ -134,7 +136,8 @@ export function seasons(scene,seed){
       x=p.x;z=p.z;cx=cam.x;cz=cam.z;quality=level;season=w.season;flood=water;indoor=inside;
       local=inside?[]:land.near(x,z,sparse?25:39).sort(nearer);
       airborne.length=hidden.length=0;
-      trees.begin(season);flowers.begin(season,sparse);
+      tent=pitch;
+      trees.begin(season);flowers.begin(season,sparse,tent);
       for(const n of local){
         const cut=(w.regrow[n.key]||0)>w.tick;
         hidden.push(cut);

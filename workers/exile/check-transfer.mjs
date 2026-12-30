@@ -73,7 +73,8 @@ async function check(engine,bytes){
     const raw=await buffer(await receipt.createReadStream());
     const w=JSON.parse(JSON.parse(raw).body);
     assert.equal(w.version,10);
-    assert.equal(w.hf,'5.2.0');
+    assert.equal(w.hf,'5.3.1');
+    assert.equal(w.rules,24);
     assert.equal(w.day,overnight?2:1);
     assert.doesNotMatch(raw.toString(),/alder-people|alder-ensemble|run-copy|lastPractice|"digest"/);
     assert.equal(w.seed,3);

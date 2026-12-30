@@ -276,6 +276,8 @@ test('Town shows active, fitted and completed parts over real state deltas',asyn
   const board=town('');
   assert.match(board,/data-do="siteWork" data-value="house"/);
   assert.doesNotMatch(board,/<details|data-project=|Lay footings/);
+  const field=town('field').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+  assert.match(field,/2 barley for bins \+ 1 to sow.*Fill seed bins.*2 barley · Have 3/);
   const before=town();
   assert.equal((before.match(/data-project=/g)||[]).length,1);
   assert.match(before,/Shared project.*Your supplies/);

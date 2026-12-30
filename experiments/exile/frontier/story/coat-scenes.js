@@ -1,5 +1,6 @@
 // Only explicit choices write the family story. An unread sleeve and an
 // unanswered offer leave every old replay, turn and transfer unchanged.
+import { plankEntry } from './lead.js';
 import { FULL_REVISION } from '../simulation.js';
 import { gone, unavailable } from '../absence.js';
 import { onDuty, wakeAt } from '../attendance.js';
@@ -51,6 +52,8 @@ function goal(w, p) {
 
 export function entries(w, p, ctx) {
   const list = missions(w, p, ctx);
+  const plank = plankEntry(w,p);
+  if (plank) list.unshift(plank);
   if (!eligible(w, p)) return list;
   list.push({ id: 'coat', title: coatTitle, campaign: 'Household', optional: true, done: false, ...goal(w, p) });
   const s = p.story, r = s.coat;

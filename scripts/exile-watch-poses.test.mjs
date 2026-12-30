@@ -288,3 +288,32 @@ test('Reassigning a seated speaker lets them stand in place before returning to 
     }
   }finally{dispose(npc);}
 });
+
+test('The carter and a relief trader brace on one knee to tamp stone, then rise to speak',()=>{
+  const ground=createWorld({seed:40,difficulty:'hearth'}),viewer={x:-36,z:26};
+  const spot={x:-36,z:24,yaw:Math.PI},dt=1/30;
+  for(const spec of [CAST[0],wayfarer(40,'joiner')]){
+    const npc=person(spec);
+    try{
+      let prev,near=Infinity,far=0;
+      for(let i=0;i<240;i++){
+        const working=i>=12,dialogue=i>=192,reduced=i>=129&&i<153;
+        ground.market.camp.stone=i>=153&&i<192?0:1;
+        placeResident(npc,{...spot,x:spot.x+.08*Math.sin(i/12)},viewer,{ground,time:i*dt,dt,distance:2,
+          action:working?'mend':'idle',dialogue,reduced});
+        const head=at(npc,'head'),palm=at(npc,'palm-1'),base=npc.position.y;
+        if(prev)assert(head.distanceTo(prev.head)<.09,'jumped while changing stance');
+        if(i>12)assert(npc.position.distanceTo(prev.here)<.001,'dragged the stone across the road');
+        if(i>=50&&i<129){
+          near=Math.min(near,palm.y-base);far=Math.max(far,palm.y-base);
+          assert(at(npc,'palm1').distanceTo(at(npc,'knee1'))<.13);
+        }
+        if(i>129&&reduced)assert(Math.abs(palm.y-prev.palm.y)<.002,'repeated the stroke with reduced motion');
+        if(i===191)assert(palm.y-base>.22,'worked with no stone');
+        if(i===239)assert(head.y-base>1.35,'still facing the ground during the conversation');
+        prev={head,palm,here:npc.position.clone()};
+      }
+      assert(near<.15&&far-near>.17,'hand missed the fill');
+    }finally{dispose(npc);}
+  }
+});

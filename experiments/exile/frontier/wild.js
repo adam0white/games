@@ -3,7 +3,8 @@
 import * as T from '../../kitchen/vendor/r187/three.module.js';
 import { Form, paint } from './art/forms.js';
 import { mulberry32 } from '../../kit/seed.js';
-import { geography, waterLevel } from './valley.js';
+import { geography, waterLevel, WEST_TENT } from './valley.js';
+import { currentRules } from './rules.js';
 import { woodland, stump, skyline } from './art/forest.js';
 import { brush, groveMaterial, branchDepth } from './art/grove-material.js';
 import { stamps } from './art/sprigs.js';
@@ -91,7 +92,8 @@ export function wilderness(scene,seed){
       pluck.value.set(n.x,n.z,dx*grip,dz*grip);
     }else pluck.value.set(0,0,0,0);
     cut.update(w,p,camera,time,quality,reduced,batched);
-    const stamp=w.season+quality+look+camera.aspect+(camera.view?.enabled?'shift':'');
+    const tent=currentRules(w)?WEST_TENT:null;
+    const stamp=w.season+quality+look+camera.aspect+(camera.view?.enabled?'shift':'')+(tent?'tent':'');
     const yaw=camera.rotation.y,pitch=camera.rotation.x,sparse=quality==='light',winter=w.season==='winter';
     if(last===stamp&&Math.abs(waterLevel(w)-lastWater)<.04&&priorSeq===w.seq&&w.tick<regrow&&
        Math.abs(p.x-lastX)+Math.abs(p.z-lastZ)<2.2&&seen.distanceToSquared(camera.position)<3.94&&
@@ -128,7 +130,7 @@ export function wilderness(scene,seed){
       }else if(n.kind==='stone'&&ds>=near*near&&ds<72*72)add('stoneL',n);
       else if(ds<near*near||n.kind==='iron'&&ds<35*35)add(n.kind,n);
     }
-    low(p,camera,v,lastWater,winter,sparse,add,frustum.planes);
+    low(p,camera,v,lastWater,winter,sparse,add,frustum.planes,tent);
     for(const b of batched.values()){
       b.visible=b.count>0;
       if(!b.visible)continue;

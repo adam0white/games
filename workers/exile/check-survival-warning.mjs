@@ -76,6 +76,14 @@ try{
   assert.match(await warning(page).innerText(),/Starving.*Critical health/s);
   assert.match(await warning(page).innerText(),/Losing health/);
   assert.equal(await warning(page).locator('button').innerText(),'Eat flatbread');
+  // On return the slower field display may still have the old hint until
+  // the next reading. Both warnings must never occupy the touch area.
+  assert.equal(await page.evaluate(()=>{
+    const popup=document.getElementById('popup'),held=Array.from(popup.childNodes);
+    popup.textContent='Hungry · Tap Eat';
+    try{return popup.getClientRects().length;}
+    finally{popup.replaceChildren(...held);}
+  }),0);
   let layout=await rects(page);
   assert(layout.inFrame);assert.deepEqual(layout.conflicts,[]);assert.equal(layout.edge,'none');
   assert.equal(layout.animation,'survivalRim');

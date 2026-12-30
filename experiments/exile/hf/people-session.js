@@ -1,7 +1,7 @@
 // Private HF actor clock. The host invokes before/after around every
 // Exile tick, including overnight work and the final tick at dawn.
 import { createRun, createPerson, step, inspect, restoreRunCopy } from './runtime.js';
-import { learningRules } from '../frontier/rules.js';
+import { currentRules, learningRules } from '../frontier/rules.js';
 import { roster, climate } from '../frontier/economy.js';
 import { CAST } from '../frontier/story/people.js';
 import { crew, refreshRoad, roadBoundary, saleReceipt } from './people-roads.js';
@@ -23,7 +23,7 @@ export function begin(w, options = {}) {
   const { seed } = w;
   const workshops = options.workshops ? crew(w) : [];
   const actors = [...CAST, ...workshops];
-  const run = must(createRun(w, specification(seed, workshops, options.live)));
+  const run = must(createRun(w, specification(seed, workshops, options.live, currentRules(w))));
   for (const c of actors) must(createPerson(run, author(seed, c, options.tired, options.live)));
   const h = {
     ...(options.live ? { live: true } : {}),

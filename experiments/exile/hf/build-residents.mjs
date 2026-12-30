@@ -7,13 +7,15 @@ import { dirname, join, resolve } from 'node:path';
 
 const published = process.argv.includes('--published');
 const check = process.argv.includes('--check');
-const earlier = process.argv.includes('--earlier');
-const builder = '0.28.2', current = '5.2.0', previous = '5.1.3';
+const builder = '0.28.2', current = '5.3.1', learning = '5.2.0', previous = '5.1.3';
 const appraisal = '5.3.0';
 if (process.argv.includes('--appraisal')) await build(appraisal);
+else if (process.argv.includes('--earlier')) await build(previous);
+else if (process.argv.includes('--learning')) await build(learning);
 else {
-  await build(earlier ? previous : current);
-  if (published && check && !earlier) {
+  await build(current);
+  if (published && check) {
+    await build(learning);
     await build(previous);
     await build(appraisal);
   }
@@ -36,10 +38,10 @@ async function build(expected) {
   const notice = libm.match(/\/\*\s*\* fdlibm notices:[\s\S]*?\*\//)?.[0];
   if (!notice) throw new Error('HF fdlibm notice missing');
   const runtime = ['DEFAULT_NORMS','createRun','createPerson','step','inspect','exportRunCopy','restoreRunCopy','trimRun'];
-  // Keep engine.js immutable. Already-open 2.2 titles can still ask for that URL.
-  // Bundle the read-only price estimate into the display. Existing worlds
-  // and new ones keep their own engines and the same resident projection.
-  const files = display ? ['../frontier/appraise-hf.js'] : ['residents.js',earlier?'engine.js':'engine-5.2.js'];
+  // A running 2.2 or 2.3 title can still request its original URL. Pin
+  // the shared stateless projection and the price estimate independently.
+  const files = display ? ['../frontier/appraise-hf.js'] : expected === current ? ['engine-5.3.1.js'] :
+    ['residents.js',earlier?'engine.js':'engine-5.2.js'];
   for (const file of files) {
     const input = display ? {stdin:{
       contents:'export { appraiseExchange } from "@adam0white/human-framework/experience";',
@@ -60,7 +62,7 @@ async function build(expected) {
     if (earlier && file==='residents.js') {
       // This small, stateless helper is shared. Require the exact same code
       // and licenses in both editions, excluding only the version banner.
-      const old = bytes.toString().replace('Human Framework '+version,'Human Framework '+current);
+      const old = bytes.toString().replace('Human Framework '+version,'Human Framework '+learning);
       if (old !== await readFile(asset,'utf8')) throw Error('The two HF experience projections differ.');
     } else if (check) {
       if (!bytes.equals(await readFile(asset))) throw Error('Rebuild '+file+' from the pinned package.');

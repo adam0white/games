@@ -2,7 +2,7 @@
 // receipts as the WebGL view. Coordinates are metres, with north at -z.
 import { mapDistance } from './camera-motion.js';
 import { mulberry32 } from '../../kit/seed.js';
-import { activeBuildings, clamp, distance, floorAt, geography, ground, hallAt,
+import { activeBuildings, cartLane, clamp, distance, floorAt, geography, ground, hallAt,
   LIMIT, OFFSETS, PATHS, present, waterLevel, bearing, scaffoldAt } from './valley.js';
 import { atSea, seaFloor, tideLevel, seaMap, ISLANDS } from './tidewater.js';
 import { plan } from './interior.js';
@@ -311,8 +311,9 @@ export function atlas(canvas,gear){
   }
   function passenger(w,q,yaw,clock,local){
     const ride={...q,angle:Math.PI-q.yaw,speed:CART_PACE};
+    cartLane(w,ride,ride.angle);
     cart(w,ride,yaw);driver(ride,clock);
-    pawn({...q,x:q.x-1.28*Math.sin(q.yaw),z:q.z+1.28*Math.cos(q.yaw),mounted:true},q.look.color,local,false,clock);
+    pawn({...q,x:ride.x-1.284*Math.sin(q.yaw),z:ride.z+1.284*Math.cos(q.yaw),mounted:true},q.look.color,local,false,clock);
   }
   function frame(w,p,opts){
     playerBox=null;

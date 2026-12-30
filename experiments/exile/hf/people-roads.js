@@ -14,6 +14,7 @@ import { protectedOffer, reservation, freeFor } from './people-time.js';
 import { stateChanged } from './roles.js';
 import { stopped } from '../frontier/road-pauses.js';
 import { prospects } from './people-prospects.js';
+import { offerMend } from './roadwork.js';
 import { source, HOUR, DAY, time as toHF, actions, personalActions, roadActions } from './people-cast.js';
 
 const endOf = t => t.late ?? Math.ceil(t.end / HZ) * HZ;
@@ -225,6 +226,7 @@ function choices(w, h, r, c, at) {
   }
 
   const booked = !!r.loaded;
+  if (c.site === 'camp') offerMend(w,h,marker(c.trade),at,out);
   // Stall books close at 08:00. A carrier arriving after midnight can
   // still pay for that day's supper if the meal ends before the reset.
   const evening = hour >= 16 || (!!h.live && hour < 8);
@@ -410,7 +412,7 @@ export function applyRoad(w, h, person, a, actual) {
 }
 
 const roadLabels = {
-  lot: 'Pricing a load', provision: 'Reading a kitchen order', patch: 'Packing a basket',
+  lot: 'Pricing a load', provision: 'Reading a kitchen order', patch: 'Packing a basket', mend: 'Packing a wagon rut',
   scout: 'Checking the road', rest: 'On a break', eat: 'Eating', drink: 'Drawing water',
   sleep: 'Off duty', nap: 'Sleeping', flask: 'Drinking on the road', basket: 'Gathering', road: 'Walking',
 };

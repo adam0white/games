@@ -210,17 +210,17 @@ test('A forced dismount starts at saddle height and finishes with the fall or st
   }
 });
 
-test('A running mount alongside a trained horse catches the gallop without a position reset',t=>{
-  const {p,rider,horse,draw,toggle,snapshot}=stable(t,60,true);
+for(const hz of [10,60])test('A running mount catches the gallop without a position reset at '+hz+' Hz',t=>{
+  const {p,rider,horse,draw,toggle,snapshot}=stable(t,hz,true);
   const x=p.x;
   p.yaw=Math.PI/2;p.horse={x,z:p.z+1.4,yaw:p.yaw};
   snapshot();let last=draw();
   toggle();
-  for(let i=1;i<=120;i++){
-    p.speed=19.875;p.x=p.horse.x=x+Math.floor(i/3)*p.speed/20;
+  for(let i=1;i<=hz*2;i++){
+    p.speed=19.875;p.x=p.horse.x=x+Math.floor(i*20/hz)*p.speed/20;
     snapshot(true);
     const q=draw();
-    assert(q.base.distanceTo(last.base)*60<23.1);
+    assert(q.base.distanceTo(last.base)*hz<23.1);
     assert(distance(rider.position,p)<4);
     last=q;
   }
@@ -228,17 +228,47 @@ test('A running mount alongside a trained horse catches the gallop without a pos
   assert(distance(rider.position,p)<1.6);
 });
 
-test('A full gallop at 15 Hz survives a change of gear without falling behind the 20 Hz host',t=>{
-  const {p,rider,horse,draw}=stable(t,15);
+for(const hz of [10,15])test('A full gallop at '+hz+' Hz keeps up with the 20 Hz host through a gear change',t=>{
+  const {p,rider,horse,draw}=stable(t,hz);
   Object.assign(p,{mounted:true,yaw:Math.PI/2,speed:19.875,horse:{x:p.x,z:p.z}});
   let last=draw();
   for(let i=1;i<=45;i++){
-    p.x=p.horse.x=-39+Math.floor(i*20/15)*p.speed/20;
+    p.x=p.horse.x=-39+Math.floor(i*20/hz)*p.speed/20;
     if(i===16)setGear(rider,{armor:'mail',weapon:'spear'});
     const q=draw();
-    assert(q.base.distanceTo(last.base)*15<22.6);
+    assert(q.base.distanceTo(last.base)*hz<22.6);
     assert(distance(p,horse.position)<2.1,'the rider fell farther behind each second');
     seated(rider,horse);
     last=q;
   }
+});
+
+test('A last slow tick does not cost the whole gallop across a 170 / 30 ms pair',()=>{
+  const hero={position:new Vector3(),rotation:{y:0},userData:{saddle:{phase:1}}};
+  const p={x:0,z:0,speed:20,mounted:true};
+  const show=(dt,speed,meters=0)=>{
+    const x=hero.position.x,yaw=hero.rotation.y;
+    p.x+=meters;p.speed=speed;
+    rideTo(hero,p,0,.8,dt,false);
+    assert(hero.position.x-x<=22.5*dt+1e-6);
+    assert(Math.abs(yaw-hero.rotation.y)<=4*Math.min(1/15,dt)+1e-6);
+    return p.x-hero.position.x;
+  };
+  // Four 20 Hz updates land together, then none. A single short stride
+  // on the slope reports 7.6 m/s despite covering 3.38 m in the batch.
+  for(let i=0;i<4;i++){show(.105,20,4);show(.095,20);}
+  show(.105,7.6,3.38);show(.095,7.6);
+  show(.105,20,4);show(.095,20);
+  show(.105,0);
+  assert(show(.095,0)<.05,'the rider kept moving after the next pair');
+  // Input can end with the four-tick update. The renderer must finish
+  // its current stride even if the next draw reports zero velocity.
+  show(.105,20,4);
+  show(.1,0);show(.1,0);
+  assert(show(.1,0)<.05,'the horse lost a stride when the timer returned to 10 Hz');
+  // A subsequent position correction at rest still has its own cap.
+  show(.105,20,4);
+  const end=hero.position.x;
+  show(.105,0,3);
+  assert(hero.position.x-end<=.500001);
 });

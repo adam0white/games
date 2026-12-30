@@ -112,8 +112,9 @@ function sample(seed,x,z,angle,scale){
 export function verge(scene,seed,clock,gust){
   const cap=112,cache=new Map(),q=new T.Matrix4(),shade=new T.Color();
   const material=windMaterial(clock,gust);
-  let mesh,season='',allowed=0;
-  function begin(next,sparse){
+  let mesh,season='',allowed=0,tent;
+  function begin(next,sparse,pitch){
+    tent=pitch;
     if(season!==next){
       if(mesh){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose();}
       mesh=new T.InstancedMesh(patch(next),material,cap);
@@ -126,6 +127,7 @@ export function verge(scene,seed,clock,gust){
   }
   function add(n,water) {
     if(!n||n.y<water+.084||mesh.count>=allowed||season!=='winter'&&n.y>31)return;
+    if(tent&&inFootprint(n.x,n.z,tent,.21))return;
     const f=n.scale,c=f*Math.cos(n.angle),s=f*Math.sin(n.angle);
     // Shearing the foot plane leaves all upward axes vertical.
     q.set(c,0,s,n.x,

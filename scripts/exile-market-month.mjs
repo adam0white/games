@@ -9,12 +9,14 @@ import { merchantRoutes } from '../experiments/exile/frontier/price-book.js';
 import { quote } from '../experiments/exile/frontier/economy.js';
 import { onDuty } from '../experiments/exile/frontier/attendance.js';
 import { travellingWorkshops } from '../experiments/exile/frontier/wayfarers.js';
+import { roadPay } from '../experiments/exile/frontier/market-needs.js';
 
 const sum=(rows,f)=>rows.reduce((n,r)=>n+f(r),0);
 const round=n=>Math.round(n*100)/100;
 const coin=m=>m.coin;
 const food=['grain','bread','fish','meal'];
-const cash=w=>sum(Object.values(w.market),coin)+sum(w.carriers,coin)+sum(Object.values(w.players),p=>p.bag.coin);
+const cash=w=>sum(Object.values(w.market),coin)+sum(w.carriers,coin)+sum(Object.values(w.players),p=>p.bag.coin)+
+  (w.residents.mara?.purse??0);
 const maxEntry=rows=>rows.reduce((best,row)=>row.units>best.units?row:best);
 // On the first projected morning the market has already loaded its
 // cargo. Undo only the advance in this observation. The opening home
@@ -46,8 +48,10 @@ function beforeDawn(w,prior){
     // without paying a second time. A lost trip refunds just its fee.
     const advance=start.carrying?0:c.trip?.hire?.fee??0;
     const refund=start.fee&&!c.trip&&!r?start.fee:0;
-    const earned=advance+(r?.hire?.ordered?0:r?.earned??0);
+    const roadWage=w.consumption.camp?.road?.hand===c.trade?roadPay:0;
+    const earned=advance+(r?.hire?.ordered?0:r?.earned??0)+roadWage;
     return [c.trade,{site:c.site,coin:c.coin,units:r?.units??0,earned,
+      ...roadWage?{roadWage}:{},
       ...advance?{advance}:{},...refund?{refund}:{},...r?.hire?.ordered?{ordered:r.hire.ordered}:{},
       net,personal:net-(c.coin-start.coin),
       meal:start.carrying?null:c.meal,supper:r?.supper?{key:r.supper.key,price:r.supper.price}:null,
@@ -132,7 +136,9 @@ export function marketMonth(w,people){
       assert.equal(needs.length,Object.keys(world.market).length);
       const gain=sum(needs,([,q])=>Math.max(0,q.local??0));
       // Camp pays the road crew separately from the household settlement.
-      const roadWages=4*(world.consumption.camp?.road?.used??0);
+      // A shift paid into a tracked purse is a transfer, like a sale.
+      const repair=world.consumption.camp?.road;
+      const roadWages=roadPay*((repair?.used??0)-Number(!!repair?.hand));
       const wages=sum(needs,([,q])=>Math.max(0,-(q.local??0)))+roadWages;
       const crowns=cash(world);
       const gap=crowns-opening-gain+wages;

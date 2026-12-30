@@ -13,9 +13,10 @@ import { CAST } from '../frontier/story/people.js';
 import { recollection } from './occasions.js';
 import { visitSpot } from '../frontier/errands.js';
 import { distance } from '../frontier/valley.js';
+import { rememberBarley, ferryPromise, plank, sayPlank, plankRange, validPlanks } from './plank.js';
 import { smith } from './forge.js';
 import { nearby } from '../frontier/life.js';
-import { learningRules } from '../frontier/rules.js';
+import { currentRules, learningRules } from '../frontier/rules.js';
 
 const format = 'alder-people/1';
 const sessions = new WeakMap();
@@ -43,6 +44,7 @@ function continuing(w, saved) {
           (tie.state === 'courting' || tie.state === 'married') && h.posts[id]?.deceased))
       throw Error('The household and post records disagree.');
   }
+  if (currentRules(w) && !validPlanks(w,h)) throw Error('Mismatched ferry errand.');
   const s = resume(w, saved.copy, h);
   const view = read(s.run, traders);
   if (view.at !== h.at || view.people.length !== names.length) throw Error('Actor clock mismatch.');
@@ -69,8 +71,14 @@ export function attach(w, saved, { onCommit, travellers } = {}) {
   if (onCommit !== undefined && typeof onCommit !== 'function') throw Error('Invalid actor callback.');
   if (!saved && w.tick !== 0) throw Error('Missing actor checkpoint.');
   const s = saved ? continuing(w, saved) : begin(w, { workshops: true, live: true });
+  const planks = currentRules(w);
+  let range = 0;
   bind(w, {
     travellers,
+    ...(planks?{
+      rememberBarley:(p,a)=>rememberBarley(w,s.h,p,a),
+      sayPlank:(p,a)=>sayPlank(w,s.h,p,a),
+    }:{}),
     workshops: true,
     visits: true,
     before(resting) {
@@ -81,6 +89,11 @@ export function attach(w, saved, { onCommit, travellers } = {}) {
       const dawn = s.h.day !== w.day;
       const furnace = w.postTraffic.tam.action === 'smelt';
       after(s);
+      if (planks && !resting && s.h.posts.mara.plank) {
+        const here = plankRange(w,s.h);
+        if (here !== range) stateChanged(w);
+        range = here;
+      }
       // Movement frames reuse the previous recipe. Refresh nearby seats
       // when the public shift changes, never on a private plan to leave.
       if (furnace !== (w.postTraffic.tam.action === 'smelt') && learningRules(w) &&
@@ -115,7 +128,11 @@ export function attach(w, saved, { onCommit, travellers } = {}) {
     hear(person, evidenceId, experience) {
       // Repeated pressure from one seat in the same observation interval
       // should not create an unbounded queue. Keep help and pressure distinct.
-      const key = [person, experience.kind, experience.other, Math.sign(experience.help ?? 0)].join('/');
+      // A wagon may carry examples from several neighbours. Hearing a
+      // second neighbour once differs from hearing the first one twice.
+      const key = currentRules(w) && experience.kind === 'example'
+        ? [person, 'example', experience.action, experience.model].join('/')
+        : [person, experience.kind, experience.other, Math.sign(experience.help ?? 0)].join('/');
       (s.h.inbox ??= {})[key] = { person, evidenceId, experience };
     },
   });
@@ -164,6 +181,8 @@ export function activity(w, viewerId) {
     if (!point && viewer?.online && distance(viewer, visitSpot(w, c.id)) < 12) {
       const story = recollection(w, viewer.story, c.id, s.h.posts[c.id]);
       if (story) visible.memory = story;
+      const note = currentRules(w) && plank(w,s.h,viewer,c.id);
+      if (note) visible.plank = note;
     }
     postTraffic[c.id] = visible;
   }
@@ -173,5 +192,9 @@ export function activity(w, viewerId) {
     const { start, duration } = s.h.posts[marker(trade)].active;
     return [trade, Math.max(w.tick + 1, toTick(w, start + duration))];
   }));
-  return { postTraffic, sleeping, workshopWake, unavailable, ...(deceased.length ? { deceased } : {}) };
+  const hand = w.consumption.camp?.road?.shift && (postTraffic.mara.action === 'mend' ? 'mara' :
+    w.carriers.find(c => s.h.posts[marker(c.trade)].active?.action === 'mend')?.trade);
+  const promise = currentRules(w) && ferryPromise(w,s.h,viewer);
+  return { postTraffic, sleeping, workshopWake, unavailable, ...(promise ? { ferryPromise:promise } : {}), ...(deceased.length ? { deceased } : {}),
+    ...(hand ? { mending:hand } : {}) };
 }

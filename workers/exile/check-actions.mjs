@@ -185,19 +185,32 @@ async function deliveryRecipe(){
     const {x,z}=residentSpot(__exile.w,'nell');
     Object.assign(__exile.p,{x,z});
   });
+  await page.setViewportSize({width:320,height:568});
+  await page.evaluate(()=>document.documentElement.style.setProperty('--text','1.18'));
   await control('use').filter({hasText:'Talk to Nell'}).tap();
   const work=page.locator('#panel [data-do=topic][data-value=assistance]');
   await work.tap();
   const gifts=page.locator('#panel .giftActions');
   await gifts.getByRole('button',{name:/Give 1 yarrow/}).tap();
-  await page.getByRole('button',{name:'Keep talking'}).tap();
-  if(!await gifts.isVisible())await work.tap();
+  const receipt=page.locator('#panel .giftOffer');
+  await receipt.waitFor();
+  assert.match(await receipt.innerText(),/Gift offer.*2 barley.*You have 3.*Stall asks 6.*crowns/is);
+  assert.equal((await state()).bag.herb,before.bag.herb-1);
+  assert.equal((await state()).bag.grain,before.bag.grain);
+  const showGift=page.getByRole('button',{name:'Review gift',exact:true});
+  const {x,y,width,height}=await showGift.boundingBox();
+  await showGift.tap();
+  await gifts.waitFor();
+  assert.equal((await state()).bag.grain,before.bag.grain);
+  // Take replaces Review under the same finger. A second tap there
+  // must do nothing. Choosing a different spot on Take still works.
+  await page.touchscreen.tap(Math.round(x+width/2),Math.round(y+height/2));
   const take=gifts.locator('button.mainBtn');
-  assert.match(await take.innerText(),/Take 2 barley.*no debt.*Stall price/is);
+  assert(await take.and(page.getByRole('button',{name:'Take 2 barley Gift · no debt Stall asks 6 crowns',exact:true})).isVisible());
   assert(await take.evaluate(b=>Array.from(b.querySelectorAll('small')).every(
     line=>getComputedStyle(line).color===getComputedStyle(b).color)));
   assert.equal((await state()).bag.grain,before.bag.grain);
-  await take.tap();
+  await take.tap({position:{x:18,y:22}});
   await page.waitForFunction(count=>__exile.p.bag.grain===count,before.bag.grain+2);
   assert.deepEqual(errors,[]);
   await page.close();

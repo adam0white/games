@@ -4,7 +4,7 @@ import { stockKitchens } from './road-kitchens.js';
 // A hamlet spends only its own stock and crowns. A caravan physically transfers
 // goods. Price differences follow shortages, production and the state of the road.
 import { orderRate } from './training.js';
-import { learningRules } from './rules.js';
+import { currentRules, learningRules } from './rules.js';
 import { host } from '../hf/roles.js';
 import { bellWord } from './marsh-bell.js';
 import { hasEnsemble, driverPremium, bookDriver, settleDriver } from './attendance.js';
@@ -21,7 +21,7 @@ import { recordPurchase } from './purchases.js';
 import { packSize, GOODS, goods, debit, funds, gain, give, skill } from './progress.js';
 import { HZ, openSlip } from './mechanics.js';
 export { openSlip };
-import { PATHS, PLACES, WORKERS, clamp, distance, roll } from './valley.js';
+import { PATHS, PLACES, WORKERS, clamp, distance, ramp, roll } from './valley.js';
 
 const DAY=86400000;
 const supply={
@@ -660,7 +660,7 @@ function road(ids){
   const key=ids.join('>');
   if(routes.has(key))return routes.get(key);
   const legs=[];
-  let length=0,ford=0,stop=0;
+  let length=0,ford=0,stop=0,fort=0;
   for(let i=1;i<ids.length;i++){
     if(i===ids.length-1)stop=length;
     const from=PLACES[ids[i-1]],to=PLACES[ids[i]];
@@ -672,9 +672,10 @@ function road(ids){
       legs.push({a,b,from:from.id,to:to.id,meters,at:length});
       j+=step;length+=meters;
       if(b.id==='falls')ford=length;
+      if(b.id==='fort')fort=length;
     }
   }
-  const track={legs,length,ford:ford/length,stop:stop/length};
+  const track={legs,length,fort,ford:ford/length,stop:stop/length};
   routes.set(key,track);
   return track;
 }
@@ -714,6 +715,53 @@ const turnAt=17/24,finishAt=.98;
 // 18:00–03:00 at the penultimate landmark. Keep the same 05:07 arrival.
 // Derive the stop from the booked route even if a bridge opens today.
 const parkAt=10/24,leaveAt=19/24,deliverAt=.88;
+// An empty road at the centre of Lambing Hill gives a passenger cart
+// space to turn. New worlds use the same turnout for boarding and trade,
+// the map and the driver. Older worlds drew the shift only while moving.
+export function hillWagon(cart,turnout=false){
+  if(!turnout&&!cart.speed||cart.to!=='hill'&&cart.to!=='camp')return cart;
+  const d=distance(cart,PLACES.hill);
+  if(d>31)return cart;
+  if(turnout){
+    // Stand east of the tailor. On return the nose occupies the old rear.
+    const back=cart.to==='hill',turn=back?2.59/Math.hypot(27.1,11.4):0;
+    const dx=3.9+27.1*turn,dz=.4-11.4*turn;
+    const shift=m=>(1-m/Math.hypot(31,11))*ramp(28,18,m);
+    const at=shift(d),change=shift(d+(back?-2.85:2.85))-at;
+    if(!at&&!change)return cart;
+    return {...cart,x:cart.x+at*dx,z:cart.z+at*dz,
+      angle:Math.atan2(2.85*Math.sin(cart.angle)+change*dx,2.85*Math.cos(cart.angle)+change*dz)};
+  }
+  const lane=m=>1.56*ramp(5,15,m)*ramp(28,18,m);
+  const shift=lane(d),lead=lane(d+(cart.to==='hill'?-2.85:2.85));
+  if(!shift&&!lead)return cart;
+  // Aim the shafts at the draft horse's section of the same curve.
+  return {...cart,x:cart.x-Math.cos(cart.angle)*shift,z:cart.z+Math.sin(cart.angle)*shift,
+    angle:cart.angle-Math.atan2(lead-shift,2.85)};
+}
+// Start halfway between (18,-89) and (24,-89.5). End on the road
+// from the fort to (34,-69). The circle meets both lines tangentially.
+const enterFort=Math.atan2(6,-.5),exitFort=Math.atan2(3,20),bend=enterFort-exitFort;
+const tangent=(10*Math.cos(exitFort)-.25*Math.sin(exitFort))/Math.sin(bend);
+const turnRadius=tangent/Math.tan(bend/2);
+const toFort=Math.hypot(3,.25)+Math.hypot(7,.5);
+const fromFort=tangent+(tangent*Math.cos(enterFort)-.25)/Math.cos(exitFort);
+const span=toFort+fromFort,saved=span-turnRadius*bend;
+function roundFort(cart,track){
+  if(!track.fort)return;
+  const east=track.legs[0].from==='hill';
+  const d=cart.t*track.length-track.fort+(east?toFort:fromFort);
+  // Hold the timetable. Slow through the turn and match both road
+  // speeds at the joins. Count the shorter arc once each way.
+  const u=clamp(d/span,0,1),gain=saved*u*u*(3-2*u);
+  cart.travel-=cart.returning?(east?0:2*saved)-gain:gain;
+  if(u<=0||u>=1)return;
+  const arc=(d-gain)/turnRadius,angle=east?enterFort-arc:exitFort+arc;
+  cart.x=21+turnRadius*(Math.cos(angle)-Math.cos(enterFort));
+  cart.z=-89.25-turnRadius*(Math.sin(angle)-Math.sin(enterFort));
+  cart.angle=angle+(east===cart.returning?-Math.PI:0);
+  cart.speed*=1-6*u*(1-u)*saved/span;
+}
 export function caravanAt(w){
   const c=w.caravan,track=road(c.route),time=w.dayTime/w.dayLength;
   const long=w.version>=10&&!!track.ford;
@@ -746,13 +794,16 @@ export function caravanAt(w){
   }
   const leg=track.legs.find(d=>d.at+d.meters>=t*track.length)||track.legs.at(-1);
   const {a,b}=leg,u=clamp((t*track.length-leg.at)/leg.meters,0,1);
-  return {x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,angle:Math.atan2(b.x-a.x,b.z-a.z)+(returning?Math.PI:0),
+  const cart={x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,angle:Math.atan2(b.x-a.x,b.z-a.z)+(returning?Math.PI:0),
     ...(planned?{halt:{site:c.route.at(-2),from:parkAt*w.dayLength,until:leaveAt*w.dayLength,now:time>=parkAt}}:{}),
     ...(stranded&&long?{recall:turnAt*w.dayLength}:{}),
     ...(securing?{securing:Math.round(restart*w.dayLength)}:{}),
     speed:t<=0||t>=1||stranded||securing?0:track.length/(w.dayLength/HZ)*
       (restart===undefined?pace:Math.abs(after)/(finishAt-restart)),
     travel:(returning?track.ford*2-t:t)*track.length,t,to:returning?leg.from:leg.to,stranded,returning};
+  if(!currentRules(w))return cart;
+  roundFort(cart,track);
+  return hillWagon(cart,true);
 }
 export function freightQuote(w,p,authority=false){
   const c=w.caravan;

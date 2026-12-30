@@ -14,8 +14,8 @@ import { canStudy } from '../experiments/exile/frontier/progress.js';
 
 const pause = async () => {};
 
-export function charterRoute({ current = true, seed = 258, difficulty = 'hearth', carts = true } = {}) {
-  const source = settle({ seed, difficulty, ...current ? fresh : { lived: true } });
+export function charterRoute({ current = true, rules = current ? fresh : { lived: true }, seed = 258, difficulty = 'hearth', carts = true } = {}) {
+  const source = settle({ seed, difficulty, ...rules });
   const { w, record } = source, p = w.players.p1;
   const money = { fares: 0, purchases: 0, orders: 0 };
   async function command(action) {

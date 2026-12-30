@@ -6,7 +6,7 @@ import { dispatchSource } from './dispatch.js';
 import { loadLabels, lotLabel, quoteGrade } from './appraisal.js';
 import { priceBook, rememberedRoutes } from './price-book.js';
 import { paidComparison, paidLine, seenComparison } from './paid-price.js';
-import { GOODS, goods, funds, WORKS, buildQuote } from './progress.js';
+import { GOODS, goods, funds, workSites, buildQuote } from './progress.js';
 import { cartOffer, cartRoute } from './cart.js';
 import { HZ, peaceful } from './mechanics.js';
 import { cartWait } from './life.js';
@@ -213,13 +213,9 @@ export function workLeft(q){
 
 function unfinished({w,p,practice},m){
   if(w.lived!==1||practice||m.trade||w.trial)return '';
-  const active=new Set(Object.keys(w.sites||{}));
-  for(const q of Object.values(w.players))if(q.work?.build)active.add(q.work.build);
-  if(!active.size)return '';
   const other=new Map();
   let cards='';
-  for(const id of Object.keys(WORKS)){
-    if(!active.has(id))continue;
+  for(const {id,title,progress} of workSites(w)){
     const q=buildQuote(w,p,id);
     if(q.site!==m.selected){
       if(!other.has(q.site))other.set(q.site,[]);
@@ -237,10 +233,8 @@ function unfinished({w,p,practice},m){
         (free<n?'Need '+(n-free)+' more'+(held>free?' · '+(held-free)+' reserved':''):'Ready')+'</span>';
     });
     const local=m.here===q.site?button('siteWork','View in Town',{icon:'hammer',value:id,title:'View '+q.name+' in Town'}):'';
-    const name=q.name+(q.rank?' · Upgrade to rank '+(q.rank+1):'');
-    const fitted=q.jobs.filter(j=>j.paid).length;
-    cards+='<article class="entry" data-work="'+esc(id)+'"><b>'+esc(name)+' · '+fitted+'/'+q.jobs.length+
-      ' fitted</b><p class="small">'+esc(note)+'</p><div class="line apart"><div class="tokens">'+
+    cards+='<article class="entry" data-work="'+esc(id)+'"><b>'+esc(title+' · '+progress)+
+      '</b><p class="small">'+esc(note)+'</p><div class="line apart"><div class="tokens">'+
       parts.join('')+'</div>'+local+'</div></article>';
   }
   return cards+(!other.size?'':'<div class="line">'+[...other].map(([site,names])=>
