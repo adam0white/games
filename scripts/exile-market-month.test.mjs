@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { addPlayer, command, createWorld, tick, restore } from '../experiments/exile/frontier/simulation.js';
+import { householdDemand } from '../experiments/exile/frontier/market-needs.js';
 import { openValley, forSeat } from '../experiments/exile/hf/host.js';
 import { marketPage, pricePage } from '../experiments/exile/frontier/stall.js';
 import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
@@ -123,6 +124,38 @@ test('a funded kitchen order waits for Bell Bridge while a player can carry the 
   assert.deepEqual(after.actual,carrier.withBridge);
   assert.deepEqual(after.actual.offers.find(q=>q.to==='mine'),{to:'mine',key:'bread',units:2,fee:6});
   assert.deepEqual([waiting.coin,waiting.count,other.market.mill.bread,other.market.mine.bread],[4,0,17,0]);
+});
+
+test('Camp pays road wages in addition to local receipts, only on stone used',()=>{
+  for(const [weather,stone,used,arrived] of [
+    ['clear',7,1,true],['rain',3,2,true],['rain',1,1,true],
+    ['storm',2,2,true],['storm',0,0,true],['clear',7,0,false]
+  ]){
+    const w=createWorld({seed:81283,difficulty:'road',full:true,lived:true,hf:'5.2.0'});
+    addPlayer(w,'p1');
+    Object.assign(w.market.camp,{coin:229,stone,wood:9,grain:9});
+    const study=marketMonth(w,['p1']);
+    w.weather=weather;w.day=2;w.tick=w.dayLength;
+    Object.assign(w.caravan,{arrived,count:5,recalled:false});
+    w.consumption=Object.fromEntries(Object.keys(w.market).map(s=>[s,{food:'grain',used:1,wanted:1}]));
+    householdDemand(w,'camp',[]);
+    const q=w.consumption.camp;
+    assert.equal(q.local,12);
+    assert.equal(q.road?.used??0,used);
+    w.market.camp.coin+=q.local;
+    assert.deepEqual([w.market.camp.stone,w.market.camp.coin],[stone-used,241-4*used]);
+    w.market.hill.coin--;
+    assert.throws(()=>study.dawn(w),/Unexplained crowns/);
+    w.market.hill.coin++;
+    if(used){
+      const repair=q.road;
+      delete q.road;
+      assert.throws(()=>study.dawn(w),/Unexplained crowns/);
+      q.road=repair;
+    }
+    const {gain,wages,gap}=study.dawn(w);
+    assert.deepEqual([gain,wages,gap],[12,4*used,0]);
+  }
 });
 
 function setup(){
@@ -379,6 +412,12 @@ test('Split and uninterrupted synthetic traces match. Refuse a reused copy or th
   assert.throws(()=>resumeControl(file,a,{...setup,seed:2}),/Different seed/);
   assert.throws(()=>resumeControl(file,a,{...setup,weatherFronts:true}),/Different weatherFronts/);
   assert.throws(()=>resumeControl(file,a,{...setup,project:'granary'}),/Different first morning/);
+  assert.throws(()=>resumeControl(file,a,{...setup,edition:'5.2.0'}),/Different edition/);
+  const current={...setup,lived:true,edition:'5.2.0'};
+  const learning={...one,hf:'@adam0white/human-framework@5.2.0'};
+  const earlier={...one,hf:'@adam0white/human-framework@5.1.3'};
+  assert.throws(()=>readControls([report('old-run',[earlier],current)]),/Wrong engine for this edition/);
+  assert.equal(readControls([report('new-run',[learning],current)]).options.edition,'5.2.0');
   assert.throws(()=>resumeControl(file,undefined,setup),/Give both/);
 });
 

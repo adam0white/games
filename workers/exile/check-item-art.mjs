@@ -2,8 +2,7 @@
 // price picker and on the trade map. Inspect labels and rendered SVGs,
 // not event handlers. An ordinary browse must never buy or sell anything.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 
 import { GOODS, goods } from '../../experiments/exile/frontier/progress.js';
 
@@ -11,7 +10,6 @@ const [engine='chromium',address='http://127.0.0.1:4692']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch();
 try{
   for(const [width,height,scale] of [[1366,830,1],[360,660,1],[740,360,1.18],[320,568,1.18]]){

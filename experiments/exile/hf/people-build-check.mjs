@@ -36,7 +36,7 @@ export async function build(entry, presentation, workshops = false) {
           load(/frontier\/main\.js$/, presentation.main);
           load(/frontier\/folio\.js$/, presentation.folio);
         }
-        load(/hf\/engine\.js$/, () => `export * from '${sdk}';`);
+        load(/hf\/engine(?:-5\.2)?\.js$/, () => `export * from '${sdk}';`);
       },
     }],
   });

@@ -1,10 +1,8 @@
 // Real local game and camera. Put three stationary opponents on an open
 // stretch of road so a moving AI cannot mask a change of framing.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['localhost','127.0.0.1'].includes(hostname));
@@ -108,6 +106,40 @@ try{
       await page.waitForFunction(()=>!!window.__exile.panel);
       await page.keyboard.press('Escape');
     }
+    assert.equal((await frame()).target,null);
+    // A witnessed windup outside the frame can be faced deliberately.
+    // No automatic turn, attack or pass through the rear of the player.
+    await page.evaluate(()=>{
+      const {w,p,control}=window.__exile;
+      control.align(Math.PI);
+      w.enemies[2].attack={target:p.id,at:w.tick+300,damage:9,yaw:w.enemies[2].yaw};
+      window.headings=[];
+      requestAnimationFrame(function sample(){
+        if(!window.headings)return;
+        window.headings.push(control.yaw);
+        requestAnimationFrame(sample);
+      });
+    });
+    await tick(5);
+    assert.equal((await frame()).target,null);
+    assert.ok(await page.evaluate(()=>Math.abs(window.__exile.control.yaw)>3.1));
+    const face=()=>phone?button('fire','lock'):page.keyboard.press('Tab');
+    if(phone)await page.waitForFunction(()=>document.querySelector('[data-value=lock].offscreen'));
+    await face();
+    await page.waitForFunction(()=>window.__exile.control.target===window.__exile.w.enemies[2].id);
+    if(phone)await page.waitForFunction(()=>document.querySelector('[data-value=lock][aria-pressed=true]'));
+    const headings=await page.evaluate(()=>{
+      const {w,p}=window.__exile;
+      w.enemies[2].attack=null;
+      const path=window.headings;window.headings=null;
+      return {path,striking:!!p.attack};
+    });
+    assert(!headings.striking);
+    for(let i=1;i<headings.path.length;i++){
+      const a=headings.path[i]-headings.path[i-1];
+      assert.ok(Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))<=.201,'bounded bearing per frame');
+    }
+    await face();
     assert.equal((await frame()).target,null);
     // Reset clearance after turning past a tree. Compare the same heading
     // and camera obstruction as at the start of this fixture.

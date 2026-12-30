@@ -1,12 +1,11 @@
 // No server or account. A fresh browser context reads only repository assets.
 // The synthetic household is saved to that context and reopened by the normal solo worker.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve, extname, join } from 'node:path';
+import pw from './browsers.mjs';
+import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 
-const pw = createRequire(process.env.PLAYWRIGHT ? resolve(process.env.PLAYWRIGHT, 'package.json') : import.meta.url)('playwright');
 const [engine = 'chromium'] = process.argv.slice(2);
 const root = fileURLToPath(new URL('../../experiments/', import.meta.url));
 const origin = 'http://127.0.0.1:46983';
@@ -109,11 +108,16 @@ async function check(width, height, touch) {
     await page.reload();
     await press(page.locator('[data-do=continue]:visible').first());
     await page.waitForFunction(() => window.__exile?.playing && __exile.ready);
-    if (journal) await quick('journal');
+    if (journal) {
+      await quick('journal');
+      // Mobile taps may return before the first journal frame. Only decide
+      // whether to turn to More quests once the current entries are visible.
+      await panel.locator('article.entry').first().waitFor();
+    }
   }
   async function visit(title = 'The Borrowed Coat') {
     const entry = panel.locator('article.entry').filter({ hasText: title });
-    if (!await entry.isVisible()) await press(panel.locator('[data-fold=elsewhere] summary').first());
+    if (!await entry.isVisible()) await press(panel.locator('button[data-do=readSection][data-value=elsewhere]').first());
     await press(entry.locator('button[data-do=mission]').first());
     await panel.locator('#heading').waitFor();
   }
@@ -191,6 +195,8 @@ async function check(width, height, touch) {
       await next('gear', false);
       await quick('pack');
       await press(panel.getByRole('button', { name: 'Equipment', exact: true }).first());
+      const coatId=await page.evaluate(()=>__exile.p.worn.body);
+      await press(panel.locator('.toolRow[data-value="'+coatId+'"]'));
       await choose(/Mend.*wool/i, 'repair');
       await page.waitForFunction(() => __exile.p.gear.find(g => g.id === __exile.p.worn.body).wear === 100);
       assert.equal(await page.evaluate(() => __exile.p.bag.wool), 2);
@@ -215,7 +221,8 @@ async function check(width, height, touch) {
     await next('island', false);
     await page.waitForFunction(() => __exile.choices[0]?.kind === 'sound');
     await page.keyboard.press('e');
-    await press(panel.locator('.coatStop summary'));
+    await panel.locator('.coatStop h3').filter({hasText:'The Borrowed Coat'}).waitFor();
+    assert.equal(await panel.locator('.coatStop .ordinal').count(),0);
     await choose(/Unpick the splice/, 'westlight');
     await page.waitForFunction(() => !!__exile.p.story.coat.visits?.light);
     assert.equal(await page.evaluate(() => __exile.p.straits), null);

@@ -2,12 +2,13 @@
 // links the two actor clocks. Neither run is enumerable on the public world.
 import { createWorld, restore, FULL_REVISION } from '../frontier/simulation.js';
 import { project } from '../frontier/protocol.js';
-import { passenger } from '../frontier/mechanics.js';
+import { passenger, PARTY_DAY } from '../frontier/mechanics.js';
 import { attach, activity, checkpoint } from './kernel.js';
 import { host } from './roles.js';
 import { travellers } from './travellers.js';
 import { ensemble } from './ensemble.js';
-import { exportRunCopy } from './engine.js';
+import { exportRunCopy } from './runtime.js';
+import { LEARNING_HF } from '../frontier/checkpoint.js';
 
 const casts = new WeakMap();
 export const FORMAT='alder-host/1';
@@ -15,7 +16,10 @@ export const FORMAT='alder-host/1';
 // HF clock. An earlier valley at rest keeps its original header.
 const withSeats='alder-host/1+travellers';
 const inTransit='alder-host/1+transit';
-const header=w=>w.lived?withSeats:Object.values(w.players).some(passenger)?inTransit:FORMAT;
+export const learningFormat='alder-host/1+learning';
+export const fresh=Object.freeze({lived:true,hf:LEARNING_HF});
+const extended='alder-host/1+long-day';
+const header=w=>w.dayLength===PARTY_DAY?extended:w.hf===LEARNING_HF?learningFormat:w.lived?withSeats:Object.values(w.players).some(passenger)?inTransit:FORMAT;
 
 function start(w,saved){
   if(w.version!==FULL_REVISION)throw Error('Start a new valley to play with live residents.');
@@ -27,7 +31,14 @@ function start(w,saved){
   return w;
 }
 
-export const openValley=options=>start(createWorld({...options,full:true}));
+export function openValley(options){
+  const w=createWorld({...options,full:true});
+  if(options?.hf!==undefined){
+    if(options.hf!==LEARNING_HF)throw Error('Unknown resident clock.');
+    w.hf=options.hf;
+  }
+  return start(w);
+}
 
 export function forSeat(w,id){
   const extra=casts.get(w);
@@ -69,7 +80,7 @@ export function recentCopies(encode){
 // Trusted, same-owner storage only. A traveller cannot supply an opaque
 // recent history through a room packet, household file or account import.
 export function reopen(saved,load){
-  if(![FORMAT,withSeats,inTransit].includes(saved?.format)||!saved.post||!saved.extra)throw Error('Incomplete resident records.');
+  if(![FORMAT,withSeats,inTransit,learningFormat,extended].includes(saved?.format)||!saved.post||!saved.extra)throw Error('Incomplete resident records.');
   const w=restore(saved.world);
   if(saved.format!==header(w))throw Error('This household needs its original traveller records.');
   if(!load)return start(w,saved);

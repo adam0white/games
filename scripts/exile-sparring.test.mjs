@@ -4,7 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sparring } from '../experiments/exile/frontier/sparring.js';
 import { HZ } from '../experiments/exile/frontier/mechanics.js';
-import { warning } from '../experiments/exile/frontier/defence.js';
+import { guarding, warning } from '../experiments/exile/frontier/defence.js';
+import { bearing } from '../experiments/exile/frontier/valley.js';
+import { trackable } from '../experiments/exile/frontier/sight.js';
+import { tick } from '../experiments/exile/frontier/simulation.js';
 
 function until(r,when,block=false){
   for(let i=0;i<4*HZ;i++){
@@ -14,6 +17,57 @@ function until(r,when,block=false){
   assert.fail('Held at '+r.stage);
 }
 const swing=r=>{until(r,()=>!!warning(r.w,r.p));return warning(r.w,r.p);};
+test('First guard turns towards one raider and spends stamina on a real block before an ordinary strike',()=>{
+  for(const difficulty of ['road','iron']){
+    const r=sparring(false,undefined,{firstBlock:true,difficulty});
+    const {w,p,foe}=r;
+    assert.equal(w.difficulty,difficulty);
+    assert.equal(w.enemies.length,1);
+    assert.equal(r.stage,'face');
+    assert(trackable(w,p,foe,p.yaw));
+    assert(!guarding({...p,block:true},bearing(p,foe)));
+    for(let i=0;i<100;i++)r.step(true);
+    assert.equal(w.tick,0);
+    assert.equal(r.strike(),false);
+    r.face();
+    until(r,()=>r.stage==='guard');
+    assert(guarding({...p,block:true},bearing(p,foe)));
+    const cue=warning(w,p);
+    assert.equal(cue.title,'Strike');
+    r.step(true);
+    const tapped=w.tick;
+    for(let i=0;i<100;i++)r.step(false);
+    assert.equal(w.tick,tapped);
+    assert.equal(r.strike(),false);
+    until(r,()=>r.stage==='blocked',true);
+    assert.equal(w.tick,cue.at);
+    assert(w.events.some(e=>e.kind==='block'&&e.actor===p.id&&e.t===cue.at));
+    assert.equal(p.health,100);
+    assert(p.stamina<100);
+    assert.equal(p.counterUntil,0);
+    for(let i=0;i<100;i++)r.step(true);
+    assert.equal(w.tick,cue.at);
+    assert.equal(r.strike(),false);
+    assert(p.block);
+    for(let i=0;i<100;i++)r.step(false);
+    assert.equal(w.tick,cue.at+1);
+    assert.equal(r.stage,'reply');
+    assert(!p.block);
+    assert(r.strike());
+    assert.equal(p.attack.counter,false);
+    until(r,()=>r.finished);
+    assert.equal(r.stage,'landed');
+    assert(foe.health<foe.max);
+    // Advance the same swing with the game clock alone. Without Guard
+    // it must hurt the traveller on the advertised tick.
+    const exposed=sparring(false,undefined,{firstBlock:true,difficulty});
+    exposed.face();
+    while(exposed.w.tick<cue.at)tick(exposed.w);
+    assert.equal(exposed.p.hitAt,cue.at);
+    assert(exposed.p.health<100);
+  }
+});
+
 test('The slow example waits at the raised blade and at the counter. Only an actual strike finishes it.',()=>{
   const r=sparring();
   const cue=swing(r);

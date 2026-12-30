@@ -1,5 +1,5 @@
 // Run through lab/scripts/suite-lock.ts. Mac CPU time, not a server capacity estimate.
-// node scripts/bench-exile-kernel.mjs [days] [seats] [seed] [difficulty] [tick|rest] [prime|direct]
+// node scripts/bench-exile-kernel.mjs [--current] [days] [seats] [seed] [difficulty] [tick|rest] [prime|direct]
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -10,9 +10,12 @@ import { watchFood } from './exile-food-flow.mjs';
 import { marketMonth } from './exile-market-month.mjs';
 import { resumeControl, saveControl } from './exile-market-copy.mjs';
 import { addPlayer, command, restInSteps, tick } from '../experiments/exile/frontier/simulation.js';
-import { openValley, forSeat, snapshot, reopen } from '../experiments/exile/hf/host.js';
+import { openValley, forSeat, snapshot, reopen, fresh } from '../experiments/exile/hf/host.js';
 
-const [days = '1', seats = '1', seed = '11', difficulty = 'road', mode = 'tick', opening = 'prime'] = process.argv.slice(2);
+const current=process.argv[2]==='--current';
+const edition=current?fresh.hf:undefined;
+const [days = '1', seats = '1', seed = '11', difficulty = 'road', mode = 'tick', opening = 'prime', ...extra] = process.argv.slice(current?3:2);
+assert(!extra.length,'Put --current before the six benchmark arguments');
 assert(Number.isSafeInteger(+days) && +days > 0);
 assert(Number.isSafeInteger(+seats) && +seats >= 1 && +seats <= 6);
 assert(Number.isSafeInteger(+seed) && +seed >= 0);
@@ -27,17 +30,18 @@ const { EXILE_MARKET_INPUT: input, EXILE_MARKET_PREVIOUS: previous, EXILE_MARKET
 if (output) assert.equal(mode, 'tick', 'The market study uses ordinary ticks');
 const weatherFronts = true;
 const lives = process.env.EXILE_STUDY_LIVES === '1';
-const lived = process.env.EXILE_STUDY_TRAVELLERS === '1';
+const lived = current||process.env.EXILE_STUDY_TRAVELLERS === '1';
 const project = process.env.EXILE_STUDY_PROJECT;
 if (project !== undefined) {
   assert(['cancel', 'granary'].includes(project));
   assert(lived && +seats === 6 && mode === 'tick' && opening === 'prime' && difficulty === 'road',
     'The building study needs six travellers on the Road with a primed clock and ordinary ticks');
 }
-const prior = resumeControl(input, previous, { seed: +seed, seats: +seats, difficulty, mode, opening, weatherFronts, lived, project });
+const prior = resumeControl(input, previous, { seed: +seed, seats: +seats, difficulty, mode, opening, weatherFronts, lived, project, edition });
 const first = prior?.first ?? 1;
 const start = now();
-let w = prior ? reopen(prior.saved) : openValley({ seed: +seed, difficulty, lived });
+let w = prior ? reopen(prior.saved) : openValley({ seed: +seed, difficulty, lived, hf:edition });
+assert.equal(w.hf,edition,'A continuation must use the original resident clock');
 assert.equal(!!w.lived,lived,'A continuation must use the original traveller rules');
 if (!prior) for (const id of people) addPlayer(w, id);
 const seated = now();
@@ -53,7 +57,7 @@ if (prior) {
 }
 console.log(JSON.stringify({
   node: process.version, version: w.version, days: +days, seats: +seats, seed: w.seed,
-  difficulty, mode, opening, weatherFronts, lived, project, ticksPerDay: w.dayLength,
+  difficulty, mode, opening, weatherFronts, lived, project, edition, ticksPerDay: w.dayLength,
   ...(prior ? { first, previous: prior.previous } : {}),
   openMs: ms(seated - start), planMs: ms(ready - seated), readyMs: ms(ready - start),
 }));

@@ -2,10 +2,9 @@
 // to the map. Hardware hints are controlled here. Record real-device frame
 // timings separately. This test never touches a signed-in browser or service.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import pw from './browsers.mjs';
 import { gunzipSync } from 'node:zlib';
-import { resolve,join } from 'node:path';
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
+import { join } from 'node:path';
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
@@ -57,6 +56,7 @@ async function exercise(kind,touch=false){
   const page=await browser.newPage({viewport:touch?{width:390,height:844}:{width:1148,height:736},
     isMobile:touch,hasTouch:touch,deviceScaleFactor:1});
   const files=[],errors=[];
+  const manual=kind==='manual',explicit=kind==='explicit',late=kind==='late'||manual;
   page.setDefaultTimeout(26500);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{
@@ -93,12 +93,12 @@ async function exercise(kind,touch=false){
         body[body.length>>1]^=1;
         return r.fulfill({response,body});
       }
-      if(kind==='late'||kind==='connection')await waiting;
+      if(late||explicit||kind==='connection')await waiting;
     }
     await r.continue();
   });
   try{
-    const pick=kind==='independent'?'&renderer=three':'';
+    const pick=kind==='independent'?'&renderer=three':explicit?'&renderer=unity':'';
     await page.goto(origin+'/exile/?debug=1&labRunSource=agent'+pick,{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.__exile?.ready);
     const use=(id,v)=>button(page,id,v);
@@ -115,6 +115,8 @@ async function exercise(kind,touch=false){
       await use('close');await use('panel','pause');await use('panel','options');
       const earned=await player(page);
       await use('retry3d');await page.waitForFunction(()=>__exile.view.engine==='three');
+      assert.equal(await page.evaluate(()=>__exile.quality),'light');
+      assert.equal(await page.locator('[data-value="quality|auto"]:visible').getAttribute('aria-pressed'),'true');
       const again=await player(page);compare(earned,again);
       assert.equal(again.bag.grain,7);
       assert.equal(files.length,0);assert.deepEqual(errors,[]);
@@ -183,7 +185,10 @@ async function exercise(kind,touch=false){
       console.log(engine,kind,'PASS resumed once after connection and quality recovered');
       return;
     }
-    if(kind!=='late')await unity();
+    if(manual||explicit){
+      await use('title','options');await use('setting','quality|high');await use('title','landing');
+      await page.waitForFunction(()=>document.querySelector('#alderCanvas'));
+    }else if(!late)await unity();
     if(kind==='decoded'){
       assert.equal(files.length,4);
       await use('new');await use('title','world');await use('begin');
@@ -195,16 +200,59 @@ async function exercise(kind,touch=false){
     await use('title','world');await page.fill('#seed','321');await use('begin');
     await page.locator('#hud [data-do=use]').filter({hasText:'Mara'}).waitFor();
     await use('use');await page.waitForFunction(()=>__exile.view.talking);
-    if(kind==='late'){
+    if(explicit){
+      release();await unity();
+      assert.equal(await page.evaluate(()=>__exile.panel),'talk');
+      assert.deepEqual(errors,[]);
+      console.log(engine,kind,'PASS explicit Unity during speech');
+      return;
+    }
+    if(late){
       const before=await player(page);
       assert.equal(before.engine,'three');
-      release();await unity();
+      release();
+      await page.waitForFunction(()=>typeof window.createUnityInstance==='function');
+      const after=await page.evaluate(()=>new Promise(finish=>{
+        const frames=[];
+        function sample(){
+          frames.push(__exile.view.engine);
+          if(frames.length===18)finish([...new Set(frames)]);else requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      }));
+      assert.deepEqual(after,['three'],'keep the starting renderer through speech');
+      assert.deepEqual(files,['Alder.loader.js'],'a late loader cannot start the second renderer during dialogue');
+      assert.equal(await page.evaluate(()=>__exile.panel),'talk');
       compare(before,await player(page));
     }else await unity();
     await page.waitForTimeout(580);await image(page,touch?'talk-phone':'talk');
     await page.locator('#panel .choices button').first().click();
     await page.waitForFunction(()=>__exile.p.story.opening==='grain');
     await use('close');
+    if(late){
+      await page.waitForFunction(()=>__exile.playing&&__exile.w.tick>4&&!__exile.panel);
+      assert.equal((await player(page)).engine,'three','walking remains on Three');
+      await use('panel','pause');
+      const before=await player(page);
+      await unity();
+      const current=await player(page);
+      compare(before,current);
+      // Three may have passed the High trial before we released the loader.
+      // Only manual High carries over to an unmeasured Unity player.
+      const quality=await page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>
+        requestAnimationFrame(()=>ok(__exile.quality)))));
+      if(manual)assert.equal(quality,'high','keep manual High across a renderer change');
+      else assert.notEqual(quality,'high','do not inherit a different renderer’s High result');
+      assert.equal(before.tick,current.tick);
+      await use('close');
+    }
+    if(manual){
+      // Unity first appeared in Pause. Keep it through both scene changes.
+      await page.keyboard.press('/');await use('ride','start');
+      await page.locator('#ride[data-stage=walk]').waitFor();await unity();
+      await use('ride','exit');await page.locator('#ride').waitFor({state:'detached'});
+      await unity();await use('close');
+    }
     const selected=await player(page);
     assert.equal(selected.revision,10);
     assert.equal(selected.seed,321);
@@ -275,6 +323,7 @@ async function exercise(kind,touch=false){
     const three=await player(page);
     compare(live,three);
     assert.equal(three.engine,'three');
+    if(manual)assert.equal(await page.evaluate(()=>__exile.quality),'high');
     if(kind==='late')await stationary(page);
     await image(page,'recovered');
     await lose(page,'scene');
@@ -296,5 +345,5 @@ async function exercise(kind,touch=false){
   }finally{release();await page.close();}
 }
 try{
-  for(const kind of (process.env.EXILE_RENDER_TEST||'late mobile light blocked partial mismatch decoded independent slow connection').split(' '))await exercise(kind,kind==='light'||kind==='mobile');
+  for(const kind of (process.env.EXILE_RENDER_TEST||'late manual explicit mobile light blocked partial mismatch decoded independent slow connection').split(' '))await exercise(kind,kind==='light'||kind==='mobile');
 }finally{await browser.close();}

@@ -29,14 +29,31 @@ with the full simulation.
 
 ## What runs
 
-At 20 Hz a day lasts five minutes. Four days make a season, four seasons
-a year. The revision 9 century test called the authoritative tick 9,600,000 times,
+At 20 Hz a day lasts five minutes in solo households and earlier parties.
+New 2.3 parties run for ten minutes per day. Four days make a season, four seasons
+a year. At either speed, an active traveller lives one HF day per valley day.
+An eight-year study covers **128 days** of the person's life.
+
+| Uninterrupted play | Solo or earlier party | New 2.3 party |
+| --- | ---: | ---: |
+| One hour | 12 days | 6 days |
+| Three hours | 36 days | 18 days |
+| Twelve hours | 144 days | 72 days |
+| One valley year | 80 minutes | 160 minutes |
+
+These are conversions at full speed. Rest can advance the clock faster.
+The [calendar checks](../../scripts/exile-traveller-calendar.test.mjs)
+compare the same half hour in both editions. The [household book](hf/KERNEL.md#traveller-practice)
+can advance one family's story by 22 years without changing the shared day.
+
+The revision 9 century test called the authoritative tick 9,600,000 times,
 equivalent to 133 hours and 20 minutes at full speed. One traveller stayed
 online in the open world with no commands or movement. The probe reloaded
 all 1,600 dawn saves and checked their complete serialized contents.
 
 [The client](frontier/main.js) pauses solo time in menus and hidden tabs.
-In a party, another active seat can keep playing. The last paused or
+Choosing to walk alongside a speaker runs solo time at half speed.
+Party time runs through menus and conversations. The last paused or
 disconnected seat stops the [room clock](../../workers/exile/src/index.mjs).
 The Worker stores the world and expires an inactive room after roughly
 30 real days. An empty world earns no offline years.
@@ -44,10 +61,21 @@ The Worker stores the world and expires an inactive room after roughly
 ## Full actors on the ordinary clock
 
 The [room study](hf/ENSEMBLE.md#continuing-a-synthetic-study) gives
-six idle seats the Road difficulty. Every year costs 96,000 ordinary ticks.
+six idle seats the Road difficulty. On its five-minute clock a year costs
+96,000 ordinary ticks. The ten-minute party clock needs 192,000.
 At each dawn the host reopens a private copy and compares the result with
 the running valley. The seats receive only the public consequences.
 Counts of health and hunger below come from synthetic actors.
+
+### Two builders on the first morning · 2026-12-30
+
+In [three pairs of occupied valleys](../../docs/research/exile-2.2/granary.md),
+two travellers bought the same timber and stone. After eight years, all 27
+residents were alive in each valley where they had finished a granary.
+Where they cancelled, 18, 22 and 18 survived. In one valley the smith
+made 11 fewer deliveries with a granary and ended up 88 crowns poorer.
+These were timed 2.2 worlds on Road. The idle controls below use other
+starting conditions.
 
 ### Eight years on HF 5.1.3 · 2026-12-29
 

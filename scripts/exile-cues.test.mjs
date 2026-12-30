@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { contactSurface, ear, hoofCount, mapHooves } from '../experiments/exile/frontier/cues.js';
+import { contactSurface, ear, footfalls, hoofCount, mapHooves } from '../experiments/exile/frontier/cues.js';
 import { foley, FOLEY_RATE, renderFoley } from '../experiments/exile/frontier/foley.js';
 import { createWorld } from '../experiments/exile/frontier/simulation.js';
 import { depth } from '../experiments/exile/frontier/valley.js';
@@ -93,9 +93,44 @@ test('map hooves keep the rig cadence at the authority clock and ignore stale mo
   }
 });
 
+test('a steady walk is softer and slower than a sprint, with varied gaps at either frame rate',()=>{
+  const w=createWorld({seed:87201,difficulty:'hearth'});
+  for(const frames of [20,60])for(const [speed,min,max] of [[4.75,22,27],[7.5525,28,33]]){
+    const steps=footfalls(),p={x:-34,z:23,speed},times=[];
+    let now=0;
+    for(let i=0;i<10*frames;i++){
+      now+=1000/frames;
+      if(i%(frames/20)===0)p.z+=speed/20;
+      const sound=steps.take(w,p,1/frames,now);
+      if(!sound)continue;
+      times.push(i);
+      assert.match(sound.kind,/^foot-/);
+      assert.ok(sound.level>0&&sound.level<=(speed<5?.095:.11));
+    }
+    assert.ok(times.length>=min&&times.length<=max);
+    const gaps=times.slice(1).map((t,i)=>Math.round((t-times[i])*1000/frames));
+    assert.ok(new Set(gaps).size>=3&&Math.min(...gaps)>=240);
+    for(let i=0;i<30;i++)assert.equal(steps.take(w,p,.05,now+=50),undefined);
+    p.z+=30;
+    assert.equal(steps.take(w,p,.05,now+=50),undefined);
+    steps.clear();
+    assert.equal(steps.take(w,p,0,now+=1000),undefined);
+    p.cart={};
+    for(let i=0;i<15;i++){p.z+=speed/20;assert.equal(steps.take(w,p,.05,now+=50),undefined);}
+    p.cart=null;
+    let late=0;
+    for(let i=0;i<12;i++){
+      p.z+=speed*.18;
+      if(steps.take(w,p,.015,now+=15))late++;
+    }
+    assert.equal(late,1,'late snapshots should give only one footstep');
+  }
+});
+
 test('procedural samples have bounded peaks, varied takes and two distinct float dips',()=>{
   const kinds=['hoof-road-front','hoof-road-hind','hoof-turf-front','hoof-turf-hind','hoof-wood-front',
     'hoof-wood-hind','hoof-water-front','hoof-water-hind','foot-road','foot-turf','foot-wood','foot-water',
+    'page','coin','equip','swing','roll','hit','splash','creak',
     'chop','timber','cut-grain','grain','nibble','fish'];
   const rms=data=>Math.sqrt(data.reduce((sum,x)=>sum+x*x,0)/data.length);
   for(const kind of kinds){
@@ -173,6 +208,8 @@ test('foley uses the unlocked audio context, bounded buffers and the assigned st
   enabled=true;
   for(let i=0;i<40;i++)player.play('hoof-road-front',.25,i%2?.012:0);
   assert.equal(sources.length,40);assert.ok(made>1&&made<=8);
+  for(let i=4;i<sources.length;i++)
+    assert.equal(new Set(sources.slice(i-4,i+1).map(s=>s.buffer)).size,5,'a take repeated within four contacts');
   assert.ok(sources.every((source,i)=>source.connected===gains[i]&&gains[i].connected===lane));
   assert.ok(sources.every((source,i)=>source.at===3+(i%2?.012:0)));
   sources[0].onended();

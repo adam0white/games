@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { addPlayer, command, createWorld, tick } from '../experiments/exile/frontier/simulation.js';
 import { HZ } from '../experiments/exile/frontier/mechanics.js';
-import { floorAt, GRAIN_CART } from '../experiments/exile/frontier/valley.js';
+import { bearing, floorAt, GRAIN_CART } from '../experiments/exile/frontier/valley.js';
 import { warning } from '../experiments/exile/frontier/defence.js';
 import { windups } from '../experiments/exile/frontier/cues.js';
 import { recoveryBuffer, canRepeatStrike } from '../experiments/exile/frontier/combat-input.js';
-import { pickTarget, showSight, trackable } from '../experiments/exile/frontier/sight.js';
+import { spawnFoe } from '../experiments/exile/frontier/combat.js';
+import { project } from '../experiments/exile/frontier/protocol.js';
+import { pickTarget, showSight, trackable, reachHint, turnThreat } from '../experiments/exile/frontier/sight.js';
 
 function road(){
   const w=createWorld({seed:42,difficulty:'road'}),p=addPlayer(w,'p1');
@@ -72,6 +74,53 @@ test('Holding strike waits for stamina and ammunition, and respects peaceful wor
   assert.ok(!canRepeatStrike(w,p));
   p.bag.arrow=1;
   assert.ok(canRepeatStrike(w,p));
+});
+
+test('Foe can turn to a witnessed attack, never to a spawn, an obscured attacker or a peer',()=>{
+  const {w,p}=road();
+  w.tick=120;
+  const behind={id:'wolf',kind:'wolf',x:p.x,z:p.z+2,health:50};
+  const archer={id:'archer',kind:'archer',x:p.x+2,z:p.z,health:50,raid:true};
+  w.enemies=[behind,archer];
+  w.events=[];
+  const tap={x:20,y:90},bounds={width:320,height:568},view={project:()=>({visible:false})};
+  assert.equal(turnThreat(w,p),null,'an unseen spawn');
+  behind.attack={target:'p2',at:126};
+  assert.equal(turnThreat(w,p),null,'a different traveller');
+  behind.attack.target='p1';
+  assert.equal(pickTarget({w,p,view},0,bounds,tap),null,'a tap on empty space stays a miss');
+  assert.equal(turnThreat(w,p),behind);
+  assert.equal(turnThreat(w,{...p,health:0}),null);
+  assert.equal(turnThreat(w,{...p,duel:'p2'}),null);
+  assert.equal(turnThreat(w,{...p,aboard:'p1'}),null);
+  assert.equal(turnThreat({...w,difficulty:'hearth'},p),null);
+  behind.attack=null;
+  behind.target=p.id;
+  assert.equal(turnThreat(w,p),null,'stale motion rows cannot announce an attack');
+  w.events.push({seq:6,t:111,kind:'windup',actor:'wolf',target:'p1'});
+  const seen=project(w,p.id);
+  assert.equal(turnThreat(seen,seen.players.p1)?.id,behind.id,'a real cue survives a missed frame');
+  w.tick+=3*HZ;
+  assert.equal(turnThreat(w,p),null,'a past exchange has expired');
+  archer.attack={target:'fire',at:w.tick+8};
+  assert.equal(turnThreat(w,p),null);
+  w.trial={id:'raid',members:['p2']};
+  assert.equal(turnThreat(w,p),null);
+  w.trial.members.push(p.id);
+  assert.equal(turnThreat(w,p),archer);
+  behind.attack={target:p.id,at:w.tick+5};
+  assert.equal(turnThreat(w,p),behind,'a personal attack wins over a throw at the cart');
+  behind.health=0;
+  const a={...p,x:GRAIN_CART.x,z:GRAIN_CART.z+7};
+  Object.assign(archer,{x:a.x,z:GRAIN_CART.z-7});
+  assert.equal(turnThreat(w,a),null,'a cart blocks the path');
+  Object.assign(archer,{x:p.x,z:p.z+33});
+  assert.equal(turnThreat(w,p),null,'the usual distance limit still applies');
+  Object.assign(archer,{x:p.x+1,z:p.z,attack:null});
+  w.events.push({seq:7,t:w.tick,kind:'windup',actor:archer.id,target:'cart'});
+  assert.equal(turnThreat(w,p),archer);
+  w.trial=null;
+  assert.equal(turnThreat(w,p),null,'no tracking after the raid ends');
 });
 
 test('Target selection rejects obscured, offscreen, dead and rear foes and ends on a duel',()=>{
@@ -150,4 +199,55 @@ test('The displayed arrow tick matches first contact, with no warning for a near
       assert.deepEqual(alerts,Array(p.hitAt).fill(p.hitAt));
     }
   }
+});
+
+test('A clear shot between the cart and crate can still leave a sword out of reach',()=>{
+  // Two replay positions, 31 seconds into Hold the road, wave two.
+  const corner=(seed,x,z,ex,ez)=>{
+    const w=createWorld({seed,difficulty:'road'}),p=addPlayer(w,'p1');
+    w.enemies=[];
+    Object.assign(p,{x,z});
+    const foe=spawnFoe(w,'archer',ex,ez,true);
+    const yaw=bearing(p,foe);
+    const hint=(options={})=>{
+      const view=JSON.parse(JSON.stringify(project(w,p.id)));
+      return reachHint({w:view,p:view.players.p1,control:{yaw,target:foe.id},settings:{get:()=>'1'},...options});
+    };
+    assert.equal(hint(),'');
+    assert(command(w,p.id,{kind:'strike',yaw}).ok);
+    assert.equal(p.attack.focus,foe.id);
+    return {w,p,foe,hint,yaw};
+  };
+  const {w,p,foe,hint,yaw}=corner(2054619792,-30.358834,20.862657,-32.372704,22.753743);
+  while(w.tick<p.until)tick(w,{p1:{x:Math.sin(yaw),z:-Math.cos(yaw),yaw,aim:true}});
+  assert.equal(foe.health,foe.max);
+  assert.match(hint(),/Out of reach.*Circle.*F.*bow/);
+  assert.match(hint({touch:true}),/tap Bow/);
+  assert.equal(hint({w:{tick:p.until+2*HZ+1}}),'');
+  assert.equal(hint({settings:{get:()=>'0'}}),'');
+  assert.equal(hint({control:{yaw:yaw+Math.PI}}),'');
+  p.bag.arrow=0;
+  assert.match(hint(),/Circle/);
+  assert.doesNotMatch(hint(),/bow/i);
+  p.bag.arrow=2;
+  const bow=p.gear.find(g=>g.type==='bow');
+  bow.wear=0;
+  assert.doesNotMatch(hint(),/bow/i);
+  bow.wear=100;
+  assert(command(w,p.id,{kind:'equip',id:bow.id}).ok);
+  assert.equal(hint(),'');
+  assert(command(w,p.id,{kind:'strike',yaw}).ok);
+  while(w.tick<p.until)tick(w);
+  assert.equal(foe.health,foe.max-23);
+
+  // Testing the entire corridor would mislead this second player. There
+  // is room to close the last 11 cm during the sword's wind-up.
+  const near=corner(87201,-30.494636,20.682665,-32.293091,22.70379);
+  const step={x:Math.sin(near.yaw),z:-Math.cos(near.yaw),yaw:near.yaw,aim:true};
+  while(near.w.tick<near.p.until){
+    assert.equal(near.hint(),'');
+    tick(near.w,{p1:step});
+  }
+  assert.equal(near.foe.health,near.foe.max-18);
+  assert.equal(near.hint(),'');
 });

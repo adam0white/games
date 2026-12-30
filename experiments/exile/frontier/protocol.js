@@ -8,9 +8,9 @@ import { treatyView } from './story/treaty.js';
 import { siteAt } from './valley.js';
 import { equipped } from './progress.js';
 export const ROOM_PATTERN=/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/;
-// The world stays at revision 10. All rooms quote travel times. New
-// rooms add personal practice and public works completed in stages.
-export const wireVersion=11;
+// World revision 10 persists. Earlier pages cannot quote a joint shift,
+// read personal practice credits or show the time spent making an item.
+export const wireVersion=12;
 const viewFields=['id','title','look','x','z','yaw','speed','online','wetness','health','block','swimming','sailing','climb','aboard',
  'mounted','horse','horseDue','motion','since','until','attack','duel','combo','protectedUntil','ready','hitAt','downUntil'];
 export function publicPlayer(q,viewer,tick=0){

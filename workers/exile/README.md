@@ -27,7 +27,12 @@ sites, built works, residents and their experiences, wildlife, equipment, invent
 households, exchanges and progress. The server accepts movement and choices. It calculates
 hits, eligibility, trades and outcomes. No endpoint accepts a save or user-written speech.
 Each connection receives the world after [projection](../../experiments/exile/frontier/protocol.js).
-Companions see places, appearance, public actions, visible kit, party status and shared world
+Choose a fictional name. A new seat can submit up to 14 characters. The server checks the
+name against the same rules and shared board filter as the page before it assigns a seat.
+The party keeps that name in its world, including events and equipment provenance. A returning
+seat keeps its traveller. Solo exports and manual account copies include the name too.
+Exile never imports a name from the site profile or records it in Lab events.
+Companions see places, the traveller’s name and appearance, public actions, visible kit, party status and shared world
 effects. Listing a piece shares its condition, maker, fittings and four latest sales. An unlisted
 pack, journal, private contracts, choices and relationships remain on the owning projection.
 A choice can still change what everyone sees in the valley.
@@ -71,6 +76,9 @@ the browser cannot see its HTTP status. After six quick retries it tries once
 more, at least 61 seconds after the first loss. Cancel returns to the party menu.
 Hiding the page suspends retries. A new world snapshot resets the retry count.
 A duplicate tab, policy close, expired world or version mismatch stops the loop.
+Each socket label carries the page’s wire revision. If an older tab wakes
+after an update, the service asks it to reload before it can take the seat
+from a current tab or advance an empty room.
 
 The room limits each socket to 55 messages and 16 actions a second. It forgets held movement after
 420 ms. A connection silent for 25 seconds leaves play. A paused tab stops sending movement.
@@ -84,25 +92,45 @@ wire version on the page and the service.
 
 ## Full households and rooms
 
-Wire revision 11 and saved world revision 10 are independent. The page
+Wire revision 12 and saved world revision 10 are independent. The page
 and Worker must agree on the wire. A mismatched create, enter or resume
 returns 409. Reload after both halves of the rollout. A revision 9 world
 still reports that it belongs to the previous edition. Its expiry stands.
 Solo households and rooms have separate owners. Neither requires an account.
 
-| Stored world | 2.1 authority | 2.2 authority |
-| --- | --- | --- |
-| `alder-host/1`, revision 10 | Resident runs | Original player rules with timed travel |
-| `alder-host/1+transit`, revision 10 | Refuses the unknown header | Resumes earlier players on a cart, ferry or tow |
-| `alder-host/1+travellers`, revision 10 and `lived: 1` | Refuses the unknown header | Resumes residents and each [traveller](../../experiments/exile/hf/KERNEL.md#traveller-practice) |
+| Stored world | 2.1 authority | 2.2 authority | Current authority |
+| --- | --- | --- | --- |
+| `alder-host/1`, revision 10 | Resident runs | Original player rules with timed travel | Same HF 5.1.3 runs |
+| `alder-host/1+transit`, revision 10 | Refuses the unknown header | Resumes earlier players on a cart, ferry or tow | Same HF 5.1.3 runs |
+| `alder-host/1+travellers`, revision 10 and `lived: 1` | Refuses the unknown header | Resumes residents and each [traveller](../../experiments/exile/hf/KERNEL.md#traveller-practice) | Same HF 5.1.3 runs |
+| `alder-host/1+learning`, revision 10 and `hf: "5.2.0"` | Refuses the unknown header | Refuses the unknown header | HF 5.2.0 for all actors, 6,000 ticks per day |
+| `alder-host/1+long-day`, revision 10 and `hf: "5.2.0"` | Refuses the unknown header | Refuses the unknown header | HF 5.2.0, 12,000 ticks per day for new parties |
+
+The [HF rollout](../../experiments/exile/hf/NOTES.md) changes the wire for
+joint shifts, personal practice credits and timed crafting. A 2.2 client
+must reload even when resuming a room that keeps the 2.2 rules.
+Check `newRoomHF` at `/exile-api/status` after upload. It defaults to `5.2.0`.
+To pause new 5.2 rooms, keep the compatible Worker and add
+`--var EXILE_NEW_ROOMS:2.2` to the Worker upload. Verify `5.1.3` in status,
+create a room, and resume both kinds. The setting affects only new parties.
+A direct rollback to 2.2 returns HTTP 500 for a 5.2 room. Keep its storage
+and restore the compatible Worker. The [upgrade check](check-upgrade.mjs)
+exercises both paths on a disposable local store.
 
 A valley has one clock. A seat on the cart reserves the quoted fare. Only
 the ordinary 20 Hz simulation can move it. The ferry and a tow each take
-125 ticks (30 game minutes). A disconnect pauses that traveller’s remaining
+30 game minutes. New parties take 250 ticks. Earlier rooms and solo
+households take 125 ticks. A disconnect pauses that traveller’s remaining
 journey. The last departure pauses the room. A rest vote counts every
 online player, including passengers who cannot vote until they land.
 The Worker commits arrivals before broadcasting the landing or payment.
 See [the rollback test](test/transit-durability.test.mjs).
+
+The last input can precede a payout. Both hosts save the tick that
+settles a challenge or resolves a lesson with Tam, even if a companion
+keeps playing. Closing the game after the receipt preserves a new
+personal best or an early end to a lesson. The [room checks](test/construction-durability.test.mjs)
+reopen storage when the first client receives the outcome.
 
 The headers protect traveller runs and journeys in progress. An earlier
 valley returns to its original header when the last passenger lands.
@@ -149,12 +177,38 @@ revision 10 world with its private HF runs, pending decisions and input history.
 IndexedDB commits the slot and its backup together. A stale tab cannot replace
 a changed slot. A transient read error retries once.
 If the storage error persists we leave both copies alone. A failed checksum
-or an invalid body can recover from the backup. The field album, local households
-and the reminder of a party visit stay on this device. A full household can exceed
-the account service’s 400,000-character allowance. The account page links to export.
-It does not upload these records. Earlier revision 9 households retain their
-original simulation and save path. The title reads an optional `lived` flag
-from the slot summary. Only the checked world and its matching private
+or an invalid body can recover from the backup. The field album, price notes,
+local HF checkpoints and the reminder of a party visit stay on this device.
+
+Signed-in players can choose **Households → Account copy** for one solo
+journey. Exile replays the exported valley, movement and choices before upload.
+The [file codec](../../experiments/exile/frontier/account-file.js) tries lossless
+second differences if the ordinary account envelope exceeds 400,000 characters.
+If it still exceeds the limit, use **Export**. Neither the old account copy nor
+the local household changes. Later play stays local until another explicit copy.
+
+In a 2.3 test on seed 321, Hearth, the traveller changed direction on
+every tick for an hour. Each of the 72,000 inputs had
+`x = cos(i/95)`, `z = sin(i/95)` and `yaw = (i/107) % (2π)`, starting at
+`i = 0`. The Node file took 1,874,798 bytes. The ordinary account encoding
+needed 904,551 characters. First differences needed 423,503. Second
+differences fit in 160,637. Replaying on this Mac took 54 seconds.
+On two Chromium profiles, Exile checked a 160,628-character copy against a
+local account Worker. The receiving profile exported the same bytes as
+the sending profile. The Node and browser exports differed by seven bytes
+in length. The game accepted both. Keep **Cancel** available during review.
+Other histories can still exceed the limit.
+
+On a second device, review the replay and choose an empty slot. A changed
+account, newer copy or occupied destination stops the import. If all slots are
+full, export the account file before deciding which local household to replace.
+Removing the account copy leaves local households and party access intact.
+Earlier revision 9 households retain their
+original simulation and save path. The title reads optional `lived` and
+`hf` fields from the slot summary. They label earlier rules and help a
+controlled online page refresh the right offline files. The compiled
+solo worker URL includes the release version. The two engine URLs use
+their content hashes. Only the checked world and its matching private
 header determine the rules.
 
 A New Game+ export includes the earlier actions and [handover records](../../experiments/exile/frontier/record.js).
@@ -174,6 +228,16 @@ The review lists the proposed repairs and the last verified tick. A cancelled
 review, a different balance or a different market leaves the destination alone.
 Replaying long games can take time. Limits for file transfers are 16 MiB, 600,000 rows and 2,000 game days.
 The browser's trusted save can continue beyond them.
+
+Before 2.3, a turn could depend on a negative zero that JSON stored as
+zero. If an intact file disagrees with the replay, Exile can retry once.
+It checks the last ambiguous reversal. A horse still parked where the
+rider dismounted can also identify a reversal just before that dismount.
+The retry checks the full journey with display repairs disabled.
+After more play, the optional `legacyRows`
+count limits that check to the original history. Later turns cannot
+displace the earlier one. The count includes sealed sections and earlier
+generations. It never supplies a direction or a world state.
 
 Revision 10 replay compares journal entries, signals and recovery events,
 including their text. A decision filed after a witness dies can quote
@@ -212,8 +276,10 @@ If compression fails, another save can retry at the same tick. [Section tests](.
 
 ## Cached pages
 
-The 2.2 client requires `householdReplay: 3` before sending a slot number.
-On a stale reply, reload. The new worker can open the earlier game.
+The current client requires `householdReplay: 4` before sending a slot number.
+The 2.2 client requires `3`. Reload on a mismatch. The current solo worker
+can open a 2.2 game. Open an earlier household online once after the upgrade
+so its engine can enter the offline cache.
 Older action histories retain their original route and start tracking costs
 only on the first new purchase. A 2.1 worker cannot check inherited customs
 or preserve personal practice.
@@ -252,7 +318,7 @@ node lab/scripts/suite-lock.ts -- node workers/exile/check-occasions.mjs --lived
 node lab/scripts/suite-lock.ts -- node workers/exile/bench-room.mjs
 ```
 
-For the two-way upgrade, set `EXILE_UPGRADE_FROM` to a local 2.1 games
+For the two-way upgrade, set `EXILE_UPGRADE_FROM` to a local 2.1 or 2.2 games
 checkout with its dependencies installed. Run the inheritance check
 against the local server in a fresh temporary directory. Replace the
 origin if your port differs.
@@ -263,6 +329,12 @@ out=$(mktemp -d)
 node scripts/exile-new-game-journey.mjs "$out/parent.json" "$out/child.json"
 node workers/exile/check-inheritance.mjs chromium http://127.0.0.1:4698 "$out/parent.json" 320 568
 ```
+
+For a second ending, run `node scripts/exile-second-key-journey.mjs` from the
+root. The traveller follows the journal through six charters and two changes
+of keeper, commissions a bake and takes the bread at the mill. The script
+replays the gift and checks that a changed promise cannot replay. Give it
+a new file path to export the household just before collection.
 
 The client tests run the game client and Valley together with a local clock, in-memory
 storage and simulated sockets. They hold back updates across pauses, reconnects and an
@@ -285,9 +357,10 @@ nights, with its buyer still unable to work at the second dawn.
 Use a quiet working tree. Wrangler restarts the server after a source edit.
 The tests discard only their own temporary room data. The occasions check takes
 two visitors into day four and checks a friend's view of two personal plans.
+Both variants of this check use HF 5.1.3. The `--lived` flag adds traveller practice.
 
 To repeat the [barley lesson](../../experiments/exile/TRADE.md#one-sack-and-the-price-of-rope--2026-12-28)
-with ordinary controls, run `PLAYWRIGHT=$PWD/lab node workers/exile/check-hill.mjs chromium http://127.0.0.1:4564`.
+with ordinary controls, run `node workers/exile/check-hill.mjs chromium http://127.0.0.1:4564`.
 Use `webkit` to repeat it in the second engine. Each check walks to the hill
 twice, changes a single sale and verifies the journal and the stall.
 
@@ -302,12 +375,14 @@ the household. It uses the two confirmed HF events and 1,024 earlier
 portions as a fixture. It does not simulate 1,024 meals in real time.
 
 ```sh
-PLAYWRIGHT="$PWD/lab" node workers/exile/check-kitchens.mjs chromium http://127.0.0.1:4564
-PLAYWRIGHT="$PWD/lab" node workers/exile/check-kitchens.mjs webkit http://127.0.0.1:4564
+node workers/exile/check-kitchens.mjs chromium http://127.0.0.1:4564
+node workers/exile/check-kitchens.mjs webkit http://127.0.0.1:4564
 ```
 
 The local [benchmark](bench-room.mjs) drives a revision 10 Road world with
-1, 2 and 6 travellers for a day in each of four runs. It alternates
+1, 2 and 6 travellers for one 6,000-tick day in each of four runs. This
+fixed clock allows comparisons across editions. Use [natural dawn](#six-seats-through-natural-dawn)
+for the 12,000-tick clock of a new party. The benchmark alternates
 incremental, plain, plain and incremental packets. It applies every
 received update to a separate copy and checks it against the full state
 or the ordinary movement rows. Every 20 seconds it encodes real actor
@@ -316,10 +391,28 @@ The final digest covers the private runs too. The comparison counts
 JSON bytes after the first snapshot. Timings include packing the rows
 and exclude verification, SQLite, network and billing.
 
-Use `--smoke` for a short six-seat check. On December 28 the first 110
+Use `--smoke` for a short six-seat check. It defaults to HF 5.2.0.
+Add `--earlier` to measure 2.2 or `--classic` for the pre-traveller rules.
+On December 28 the first 110
 ticks sent 330 packets per variant. The streams agreed on every view.
 A control that added one crown to one recipient's first movement update
 failed the comparison.
+
+On December 30 the HF 5.2.0 benchmark ran four one-day repetitions
+of each Road room on a Mac. Together the two incremental runs supply
+12,000 ticks for the mean service time and deadline count. The byte columns give
+traffic per second per seat. Each pair produced identical projections and checkpoints.
+
+| Travellers | Incremental bytes | Plain bytes | Mean ms per tick | Ticks over 50 ms out of 12,000 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 2,318 | 16,809 | 0.683 | 9 |
+| 2 | 2,845 | 21,920 | 0.674 | 6 |
+| 6 | 5,612 | 45,267 | 0.856 | 18 |
+
+With six seats the largest checkpoint occupied 1,552,702 bytes. Packing
+and writing to the in-memory store averaged 43.4–43.8 ms per checkpoint.
+The two incremental runs had p95 tick costs of 4.6 and 4.8 ms. Use the
+whole distribution when evaluating a change to checkpoint timing.
 
 In a December 27 paired run of **revision 9** without full actors,
 the six-traveller stream used 4,382 bytes a
@@ -328,13 +421,64 @@ orders agreed on all 6,000 frames. Encoding each incremental update averaged
 0.046 to 0.047 ms and the initial snapshot used 28,250 bytes. Profile again on
 Cloudflare before drawing conclusions about the CPU cost of a live room.
 
-For a manual browser run, keep one local server open while testing from another terminal.
+### Six seats through natural dawn
+
+The [real-day check](check-real-day.mjs) launches its own local Worker and
+SQLite directory. It admits six independent seats before opening their
+sockets, drives walking and stationary turns, decodes every delivered
+packet, and waits for a natural dawn on the ordinary 20 Hz clock. All six
+must see the same positions at common ticks and credit private walking
+practice. It checks five votes without a clock jump and their withdrawal.
+It pauses an empty room and restarts it under the opposite new-room rule.
+The launcher discards its own local store.
+
+```sh
+node lab/scripts/suite-lock.ts -- node workers/exile/check-real-day.mjs --both --port=4829
+node lab/scripts/suite-lock.ts -- node workers/exile/check-real-day.mjs --seconds=30 --late-join --input-ms=50 --rest-all --port=4829
+```
+
+The first command takes about 15 minutes. It creates a 12,000-tick HF
+5.2.0 room and then a 6,000-tick room through `EXILE_NEW_ROOMS:2.2`. The
+second lets the host walk for a minute before five companions join at
+once, samples changing inputs at 20 Hz, then exercises a unanimous rest
+vote and one accepted flatbread use before reopening the pack. A `--seconds`
+sample covers part of a day. The Worker remains authoritative for clock and
+state updates in both commands.
+
+The NDJSON reports application payload bytes, gaps between world packets,
+pulse round trips, observable turn and walking response, clock drift and
+reconnect timing. A gap ending from one second before to two seconds after
+each nominal 20-second autosave belongs to the predeclared save-window
+sample. These samples indicate an association with periodic saves. The
+local client timings exclude the browser's renderer, internet latency and
+Cloudflare scheduling or billing.
+
+The [repeat-save probe](bench-save-repeat.mjs) counts which rows the
+production codec writes after the first of five votes, immediately
+repeated votes and a cold read. It also compares gzip levels on the same
+opaque copies. This short check measures the codec with in-memory storage.
+
+```sh
+node workers/exile/bench-save-repeat.mjs
+node workers/exile/bench-save-repeat.mjs --earlier
+```
+
+For a manual browser run, install Lab's pinned Playwright once per checkout.
+The [browser checks](browsers.mjs) use it from any working directory.
+Set `PLAYWRIGHT` only to select a different installation.
+
+```sh
+pnpm --dir lab install --frozen-lockfile
+pnpm --dir lab exec playwright install chromium webkit firefox
+```
+
+Keep one local server open while testing from another terminal.
 
 ```sh
 pnpm exec wrangler dev --local --config workers/exile/wrangler.jsonc --assets experiments --ip 127.0.0.1 --port 4564
 node workers/exile/check-room.mjs http://127.0.0.1:4564 --sail
-PLAYWRIGHT=$PWD/lab node lab/scripts/suite-lock.ts -- node workers/exile/check-six.mjs http://127.0.0.1:4564
-PLAYWRIGHT=$PWD/lab node workers/exile/check-browser.mjs http://127.0.0.1:4564
+node lab/scripts/suite-lock.ts -- node workers/exile/check-six.mjs http://127.0.0.1:4564
+node workers/exile/check-browser.mjs http://127.0.0.1:4564
 ```
 
 The six-seat check is local only. Two browsers use Unity, two use Three.js and
@@ -343,30 +487,29 @@ vote, a period with no active players and a returning guest.
 
 For local browser checks, serve the same experiments directory on loopback. The
 Wrangler command above works. A static server suffices for these solo controls.
-Install the three Playwright browsers matching the Lab lockfile. Use the same
-address in each process.
+Use the same address in each process.
 
 ```sh
 for engine in chromium webkit firefox
 do
   for check in desktop household sections rider atlas-art actions seen-prices repeat-order panel-focus
   do
-    PLAYWRIGHT=$PWD/lab node workers/exile/check-"$check".mjs "$engine" http://127.0.0.1:4564
+    node workers/exile/check-"$check".mjs "$engine" http://127.0.0.1:4564
   done
 done
 for engine in chromium webkit
 do
-  PLAYWRIGHT=$PWD/lab node scripts/check-exile-live-nearby.mjs "$engine"
-  PLAYWRIGHT=$PWD/lab node workers/exile/check-unity.mjs "$engine" http://127.0.0.1:4564
-  PLAYWRIGHT=$PWD/lab node workers/exile/check-unity-contacts.mjs "$engine" http://127.0.0.1:4564
-  PLAYWRIGHT=$PWD/lab node workers/exile/check-unity-actors.mjs "$engine" http://127.0.0.1:4564
-  PLAYWRIGHT=$PWD/lab node workers/exile/check-reentry.mjs "$engine" http://127.0.0.1:4564
+  node scripts/check-exile-live-nearby.mjs "$engine"
+  node workers/exile/check-unity.mjs "$engine" http://127.0.0.1:4564
+  node workers/exile/check-unity-contacts.mjs "$engine" http://127.0.0.1:4564
+  node workers/exile/check-unity-actors.mjs "$engine" http://127.0.0.1:4564
+  node workers/exile/check-reentry.mjs "$engine" http://127.0.0.1:4564
 done
 for renderer in unity three
 do
-  PLAYWRIGHT=$PWD/lab node workers/exile/check-pass-camera.mjs "$renderer" http://127.0.0.1:4564
+  node workers/exile/check-pass-camera.mjs "$renderer" http://127.0.0.1:4564
 done
-PLAYWRIGHT=$PWD/lab node workers/exile/check-transfer.mjs http://127.0.0.1:4564
+node workers/exile/check-transfer.mjs http://127.0.0.1:4564
 ```
 
 ### Display timing
@@ -379,7 +522,6 @@ The GPU label comes from the first context, before Unity takes over.
 The mode list records engine, quality and resolution scale in each phase.
 
 ```sh
-export PLAYWRIGHT=$PWD/lab
 site=http://127.0.0.1:4564
 node workers/exile/bench-display.mjs chromium "$site" auto auto
 node workers/exile/bench-display.mjs webkit "$site" auto auto
@@ -394,6 +536,42 @@ The probe allows only local GET requests. It leaves time and
 device hints alone. Use the [timing tests](../../scripts/exile-unity-runtime.test.mjs)
 for reproducible rate checks, including 59.94 Hz and recovery from a stall.
 
+For reproducible Auto decisions, run the client controls separately against
+that local site. These checks simulate slow frames, a frozen loader, and
+a hidden tab on Start. They also verify manual detail persistence and
+recovery after a slow interval. Chromium includes the shipped Unity player.
+
+```sh
+node workers/exile/check-auto.mjs chromium "$site"
+node workers/exile/check-auto.mjs webkit "$site"
+node workers/exile/check-opening.mjs chromium "$site"
+node workers/exile/check-opening.mjs webkit "$site"
+```
+
+Auto leaves 1.8 seconds after the first title draw for setup before
+briefly drawing at full rate. Direct tutorial links use the same interval.
+It samples actual presentations, excludes the map and finishes before a
+household opens or a seat joins. An early Start waits up to 3.3 seconds of
+visible time for that sample. Manual settings skip the wait. A cold draw can
+outlast the ordinary measurement window. Auto samples the next visible frames
+without extending the Start deadline. If the foreground browser misses that
+deadline by more than 300 ms with the sample still pending, the game enters
+at Light 65%. Stable frames can restore detail. A missing frame alone keeps
+the device estimate. A dropped entry script offers a reload that preserves
+the invitation. A slow script can still finish by itself.
+
+Device hints select Light or Standard. If Standard stays smooth for half
+a second, Auto can try High at full resolution. The short trial counts actual
+frames after shader warmup. A stall, a change of renderer or a short sample
+keeps Standard. High requires a fresh trial if Unity arrives after Three.
+A slowdown during play can turn off High effects before reducing resolution.
+Auto never starts a High trial in the field. Resolution changes in steps of
+five percentage points. At 90% Auto drops moving shadows, at 85% it draws
+nearer scenery, and at 75% it uses Light. Stable frames allow recovery.
+Switching to Light keeps an unfinished automatic Unity download from
+taking over the picture. A running Unity renderer can keep drawing at Light.
+The graphics choices stay on the device.
+
 ### Tutorial, stalls and the road
 
 The following browser checks use disposable contexts. Run them in sequence.
@@ -401,9 +579,8 @@ For the last two checks use the local Worker. Its assets and socket route must
 share an origin. Never point the fixtures at a live household.
 
 ```sh
-export PLAYWRIGHT=$PWD/lab
 site=http://127.0.0.1:4564
-for check in tutorial ride-signals price-edges item-art reference learner pace import-recovery work-return work-reload paused-work skill-limit
+for check in tutorial ride-signals price-edges item-art reference learner forge-receipt pace import-recovery work-return work-reload paused-work skill-limit
 do
   node "workers/exile/check-$check.mjs" chromium "$site"
 done
@@ -433,6 +610,17 @@ buys three more, then bakes five batches before closing the menu. On a
 390 × 844 phone, **Skills → Practice** must leave several complete branches
 in view. The book shows both disciplines in progress, then 43 minutes
 of Craft and nine of Trade. This check uses only the menu controls.
+
+The [tool check](check-tools.mjs) walks to barley for Mara, makes both starter tools,
+mines iron and turns off the gathering guide. It imports a synthetic 2.2 household
+to check hand mining. Run `node workers/exile/check-tools.mjs chromium http://127.0.0.1:4692`
+against the local site. Replace `chromium` with `webkit` for the second pass.
+
+The [mouse check](check-look.mjs) exercises both native capture and refusal.
+Use the same two commands with `check-look.mjs`. Append `unity` for the
+Chromium Unity pass. It waits for the renderer to present frames before
+testing Alt, Y and Escape. A grant that arrives after opening Pack must
+release the cursor without closing the page.
 
 The [tutorial check](check-tutorial.mjs) fills all three slots before practice.
 The [driver check](check-driver-party.mjs) puts two travellers beside the
@@ -487,9 +675,9 @@ for engine in chromium webkit
 do
   for check in atlas paths album cues portraits detail feel signs practice
   do
-    PLAYWRIGHT=$PWD/lab node workers/exile/check-$check.mjs "$engine" "$site"
+    node workers/exile/check-$check.mjs "$engine" "$site"
   done
-  PLAYWRIGHT=$PWD/lab node workers/exile/check-start.mjs "$engine"
+  node workers/exile/check-start.mjs "$engine"
 done
 ```
 
@@ -515,9 +703,20 @@ The standalone Worker requires a separate upload from the exact clean, pushed, g
 on main. Check the standalone tests and the local page against the same source first. Keep
 `--assets` out of the real upload. Record the previous deployment version when one exists.
 
+Exile 2.3 also adds an [account route](../account/README.md#exile-household-copy).
+Deploy the account Worker first from the same clean revision when its push
+CI passes. The static Deploy workflow also starts on successful push CI. It
+does not wait for the account upload. Prepare the account upload before
+merging and monitor both deployments. Check that a
+signed-out GET to `/account-api/household` returns 401. A 404 means the route
+is missing. File export and local saves still work. This check alone cannot
+verify a signed-in transfer.
+
 For a wire change, dry-run the Worker when the exact main push passes.
 Keep the old service while the static build runs. When the new page
-appears, check the release commit, Exile build and protocol. Confirm the
+appears, match the injected HTML commit and `/kit/build.json` to the pushed
+revision. Compare the live Exile assets, build number and wire with the
+artifact from that workflow. Exile has no separate release manifest. Confirm the
 live Worker still has the expected previous version, then deploy. The two
 uploads are separate. During the gap a client on the other revision gets
 a reload message. After the switch, reload and resume from **Party**.
@@ -529,15 +728,16 @@ pnpm exec wrangler deploy --dry-run --config workers/exile/wrangler.jsonc
 pnpm exec wrangler deploy --config workers/exile/wrangler.jsonc
 curl --fail --silent --show-error https://pocketpicnic.party/exile-api/status
 node workers/exile/check-room.mjs https://pocketpicnic.party --sail
-PLAYWRIGHT=$PWD/lab node workers/exile/check-browser.mjs https://pocketpicnic.party
+node workers/exile/check-browser.mjs https://pocketpicnic.party
 ```
 
 Compare status with the uploaded version and the page revision. Verify two-way settlement and
 reload through the rendered UI. Keep the destructive restart and capacity fixtures local. On a
 first-deploy failure remove the Exile API route to halt new connections while preserving room
 storage and the local game. On a later code regression restore a compatible Worker and verify status,
-room entry and the page again. For the 2.1 transition keep the 2.1 simulation
-and solo worker when reverting a screen. A 2.0.1 authority can leave an
-unfinished horse route or stale purchase totals in a newer save. If the
-authority itself regresses, patch forward from the compatible version. Keep the original namespace and
-migration. Never delete the class or its saved worlds to revert code.
+room entry and the page again. Keep wire 12, the replay 4 solo worker and
+both HF editions when reverting a screen. A 2.2 page cannot reopen new
+households. To stop new parties adopting HF 5.2, use the
+[creation setting](#full-households-and-rooms). Patch the authority forward
+if necessary. Keep the original namespace and migration. Never delete the
+class or its saved worlds to revert code.

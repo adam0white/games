@@ -57,8 +57,8 @@ async function pool(items, n, fn) {
 }
 // stats (optional): counts are added to it, so a caller can tell a failed download or a record missing from an offline
 // cache from a quiet day (scripts/retune-report.mjs refuses to report on a partial read).
-export async function fetchRecords({ from, to, hf, out, offline, keep, stats = {} }) {
-  const cache = join(out, 'cache'); mkdirSync(cache, { recursive: true });
+export async function fetchRecords({ from, to, hf, out, cache = join(out, 'cache'), offline, keep, stats = {} }) {
+  mkdirSync(cache, { recursive: true, mode: 0o700 });
   const rows = [];
   for (const day of days(from, to)) {
     const file = join(cache, `index-${day}.json`);
@@ -75,14 +75,20 @@ export async function fetchRecords({ from, to, hf, out, offline, keep, stats = {
   let fetched = 0, failed = 0;
   const records = await pool(wanted, 6, async row => {
     const file = join(cache, `${row.id}.json`);
-    if (!existsSync(file)) {
-      if (offline) { stats.missing = (stats.missing ?? 0) + 1; return null; }
-      const data = await wrangler(hf, row.key ?? `linked/${row.player}/${row.id}.json.gz`);
-      if (data === null) { failed++; return null; }
-      writeFileSync(file, gunzipSync(data)); fetched++;
-      if ((fetched + failed) % 25 === 0) console.error(`  ${fetched + failed} of ${wanted.length} downloaded`);
+    if (existsSync(file)) {
+      const bytes = readFileSync(file);
+      try { return { ...JSON.parse(bytes), receiptDay: row.day }; }
+      catch { /* A partial copy needs another download. */ }
     }
-    try { return { ...JSON.parse(readFileSync(file, 'utf8')), receiptDay: row.day }; } catch { return null; }
+    if (offline) { stats.missing = (stats.missing ?? 0) + 1; return null; }
+    const data = await wrangler(hf, row.key ?? `linked/${row.player}/${row.id}.json.gz`);
+    if (data === null) { failed++; return null; }
+    let bytes, record;
+    try { bytes = gunzipSync(data); record = JSON.parse(bytes); }
+    catch { failed++; return null; }
+    writeFileSync(file, bytes); fetched++;
+    if ((fetched + failed) % 25 === 0) console.error(`  ${fetched + failed} of ${wanted.length} downloaded`);
+    return { ...record, receiptDay: row.day };
   });
   for (const [k, n] of [['rows', rows.length], ['fetched', fetched], ['failed', failed]]) stats[k] = (stats[k] ?? 0) + n;
   if (!stats.quiet) console.error(`${rows.length} index rows, ${wanted.length} selected, ${fetched} downloaded now${failed ? `, ${failed} failed` : ''}`);

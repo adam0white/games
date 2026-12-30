@@ -10,7 +10,7 @@ export const GUILDS={
   joiner:{
     site:'camp',role:'Joiner',color:'#9d522e',sex:'female',names:['Tamsin','Cora','Senna','Lisbet'],
     life:'The roof of my house washed up here. Two of the joints still held.',
-    teaching:'See how the grain forks at that knot? Turn the blade with it. You can cut a hinge that way without a scrap of iron.',
+    teaching:'The iron’s for the blade. See that knot? Follow the grain round it and the wooden hinge won’t split.',
     specialty:'wood',pattern:'hingeAxe'
   },
   tailor:{

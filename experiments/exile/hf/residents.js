@@ -1,4 +1,4 @@
-/* Human Framework 5.1.3
+/* Human Framework 5.2.0
 MIT License
 
 Copyright (c) 2026 Adam White

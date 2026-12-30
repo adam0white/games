@@ -145,6 +145,10 @@ test('Cold pack quotes a real batch then a separate serving. Signed work and mar
   const send=value=>act(JSON.parse(value.replaceAll('&quot;','"')));
   assert.match(warningText({w,p}),/Cook fish stew/);
   assert.match(pack(),/Cook 2 fish stews.*1 trout · 1 barley · 1 yarrow/);
+  // The last barley and yarrow belong in the pot. The detail offers neither as a shortcut.
+  const trout=pack().split('<article class="packItem"')[1];
+  assert.match(trout,/Trout/);
+  assert.doesNotMatch(trout,/data-do="act"/);
   assert.doesNotMatch(pack('work'),/warmMeal/);
   assert.doesNotMatch(pack('all',{opened:new Set()}),/warmMeal/);
   const cook=quote(),before={...p.bag};
@@ -174,4 +178,39 @@ test('Cold pack quotes a real batch then a separate serving. Signed work and mar
   assert.equal(p.warmth,50);
   assert.equal(p.hunger,100);
   assert(!quote());
+});
+
+test('A cold traveller sees the same serving on the shortcut and in the Pack detail',()=>{
+  const {w,p,act}=winter();
+  Object.assign(p,{hunger:34,warmth:25});
+  Object.assign(p.bag,{grain:3,bread:1,meal:1});
+  const pack=(item,category)=>packPage({w,p,panel:{item,category}});
+  const detail=html=>html.slice(html.indexOf('<article class="packItem"'));
+  const action=html=>JSON.parse(html.match(/data-do="act" data-value="([^"]+)"/)[1].replaceAll('&quot;','"'));
+  const before={...p.bag},cold=pack();
+  assert.match(warningText({w,p}),/Pack → Fish stew/);
+  assert.match(detail(cold),/Fish stew .*Food 34 → 100 · Warmth 25 → 75/);
+  assert.match(detail(cold),/Eat 1 fish stew/);
+  const eat=action(detail(cold));
+  assert.deepEqual(eat,action(cold));
+  assert.match(detail(pack('grain')),/Eat 1 barley/);
+  assert.equal(action(detail(pack('bread'))).key,'bread');
+  assert.doesNotMatch(pack(undefined,'work'),/Fish stew/);
+  assert.deepEqual(p.bag,before);
+
+  // A load or job accepted while the detail is open must still be safe.
+  p.tradeSlip={key:'meal',to:'hill',amount:1,sold:0};
+  assert.equal(act(eat).ok,false);
+  delete p.tradeSlip;
+  p.pact={held:20,name:'Nell',key:'meal',units:1,site:'camp'};
+  assert.equal(act(eat).ok,false);
+  p.pact=null;
+  p.warmth=34;
+  assert.equal(act(eat).ok,false);
+  assert.equal(action(detail(pack())).key,'grain');
+  assert.deepEqual(p.bag,before);
+  p.warmth=25;
+  assert.ok(act(eat).ok);
+  assert.deepEqual(p.bag,{...before,meal:0});
+  assert.deepEqual([p.hunger,p.warmth],[100,75]);
 });

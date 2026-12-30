@@ -1,13 +1,13 @@
 // All effects share the existing particle and strip buffers. A warning needs
 // only the sow's current attack. No event or prior frame is required.
-import { BOAR_HIT_RADIUS } from '../boar-sites.js';
+import { BOAR_HIT_RADIUS } from '../boar-charge.js';
 import { ground } from '../valley.js';
 import { HZ } from '../mechanics.js';
 import { sat, TAU } from './forms.js';
 import { ink, FLAKE, HAZE } from './particles.js';
 
 const clay=ink(0x7b502d),foam=ink(0xe4c78a),husk=ink(0xf2ce71),mud=ink(0x503523);
-const orange=ink(0xff6927),ivory=ink(0xfff0c2);
+const orange=ink(0xff7322),ivory=ink(0xfff1c8),edge=ink(0x482012);
 const width=BOAR_HIT_RADIUS;
 
 // A sow commits to a line. The two banks of dashes are the collision limits.
@@ -20,16 +20,19 @@ function lane(fx,w,q,tick,sparse,reduced){
   const d=(endX-q.x)*dx+(endZ-q.z)*dz;
   if(d<.13)return;
   const t=sat((tick-q.since)/Math.max(1,a.at-q.since));
-  const power=q.motion==='charge'?.89:reduced?.72:.49+.43*t;
+  const power=q.motion==='charge'?.98:reduced?.92:.82+.16*t;
   const steps=Math.ceil(d/(sparse?.836:.658));
   for(let i=0;i<steps;i++){
     const u=d*i/steps,v=d*(i+.782)/steps;
     const x=q.x+dx*u,z=q.z+dz*u,x1=q.x+dx*v,z1=q.z+dz*v;
     for(const s of [-1,1]){
-      const o=s*width,g=s*(width-.113);
+      const o=s*width,g=s*(width-.137);
       const ax=x+dz*o,az=z-dx*o,bx=x1+dz*o,bz=z1-dx*o;
-      const ay=ground(ax,az,w.seed)+.134,by=ground(bx,bz,w.seed)+.134;
-      fx.strip(ax,ay,az,bx,by,bz,x1+dz*g,by,z1-dx*g,x+dz*g,ay,z-dx*g,orange,power,power*.27);
+      const ay=ground(ax,az,w.seed)+.142,by=ground(bx,bz,w.seed)+.142;
+      fx.strip(ax,ay,az,bx,by,bz,x1+dz*g,by,z1-dx*g,x+dz*g,ay,z-dx*g,orange,power,power*.92);
+      // A dark inner edge keeps the true width readable over yellow grass.
+      const h=g-s*.047;
+      fx.strip(x+dz*g,ay,z-dx*g,x1+dz*g,by,z1-dx*g,x1+dz*h,by,z1-dx*h,x+dz*h,ay,z-dx*h,edge,.81);
     }
   }
   const teeth=Math.max(1,Math.round(d/1.638));
@@ -37,11 +40,13 @@ function lane(fx,w,q,tick,sparse,reduced){
     const v=d*(i+.85)/teeth;
     const x=q.x+dx*v,z=q.z+dz*v;
     const y=ground(x,z,w.seed)+.151;
-    const alpha=reduced||q.motion==='charge'?.73:.27+.619*sat(t*teeth-i);
+    const alpha=reduced||q.motion==='charge'?.92:.68+.298*sat(t*teeth-i);
     for(const s of [-1,1]){
       const ax=x+s*dz*.437-dx*.329,az=z-s*dx*.437-dz*.329;
       const ay=ground(ax,az,w.seed)+.151;
-      fx.strip(x,y,z,ax,ay,az,ax-.138*dx,ay,az-.138*dz,x-.138*dx,y,z-.138*dz,ivory,alpha);
+      fx.strip(x+.049*dx,y,z+.049*dz,ax+.049*dx,ay,az+.049*dz,
+        ax-.219*dx,ay,az-.219*dz,x-.219*dx,y,z-.219*dz,edge,.85);
+      fx.strip(x,y+.002,z,ax,ay+.002,az,ax-.158*dx,ay,az-.158*dz,x-.158*dx,y,z-.158*dz,ivory,alpha);
     }
   }
   let ax,az,ay,bx,bz;
@@ -49,7 +54,7 @@ function lane(fx,w,q,tick,sparse,reduced){
     const angle=a.yaw+Math.PI*(i/9-.5),u=Math.sin(angle),v=-Math.cos(angle);
     const x=endX+u*width,z=endZ+v*width,x1=x-u*.146,z1=z-v*.146;
     const y=ground(x,z,w.seed)+.13;
-    if(i)fx.strip(ax,ay,az,x,y,z,x1,y,z1,bx,ay,bz,orange,power,power*.27);
+    if(i)fx.strip(ax,ay,az,x,y,z,x1,y,z1,bx,ay,bz,orange,power,power*.89);
     ax=x;ay=y;az=z;bx=x1;bz=z1;
   }
 }

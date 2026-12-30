@@ -1,9 +1,11 @@
 // Chores, conversations, work sites and journeys. Helpers used by the HUD also
 // run on the host before it applies a change. The server never accepts a reward.
+import { afloat, fieldWork, toolPrompt } from './tools.js';
 import { host } from '../hf/roles.js';
 import { board, cartActions, cartTicket } from './cart.js';
 import { beginPart, finishPart } from './construction.js';
-import { harvestTime } from './training.js';
+import { benchTicks, harvestTime } from './training.js';
+import { learningRules } from './rules.js';
 import { gone, unavailable } from './absence.js';
 import { ring, urgent, wakeAt } from './attendance.js';
 import { carrierSpot, wayfarer, workshopAsleep } from './wayfarers.js';
@@ -11,7 +13,7 @@ import { researchLock } from './learning.js';
 import { recordChange } from './annals.js';
 import { makeInvitation } from './story/invitations.js';
 import { protectTime, clockAt } from './workdays.js';
-import { provision } from './provisions.js';
+import { provision, relief, usefulPortions, visibleGain } from './provisions.js';
 import { clearWalk, regrowAt } from './fieldwork.js';
 import { odaLamb } from './combat.js';
 import { saddleDistance } from './horse-path.js';
@@ -20,14 +22,14 @@ import { jayPrompt, orchardReport } from './nature-jays.js';
 import { atSea } from './tidewater.js';
 import { seaActions } from './navigation.js';
 import { nearStation, hallActions, nearbyDoors } from './vaults.js';
-import { hallAt, PLACES, WORKERS, BUILDINGS, BARLEY_FIELD, bearing, blocked, distance, findSpace, geography, homeFor, inFootprint, innDoor, roll, siteAt, clamp } from './valley.js';
+import { hallAt, PLACES, WORKERS, activeBuildings, barleyField, bearing, blocked, distance, findSpace, geography, homeFor, inFootprint, innDoor, roll, siteAt, clamp } from './valley.js';
 import { settlement } from './story/treaty.js';
 import { decide, entries } from './story/coat-scenes.js';
-import { chargeNear, trailActions } from './sounder.js';
+import { chargeNear, trailActions, clearBarley } from './sounder.js';
 import { CAST, cast, benefits, findClue } from './story/index.js';
 import { GOODS, WORKS, inventions, buildQuote, craft, debit, funds, formatGoods, gain, give, hand, knows, skill, wear, equipped, recipeQuote } from './progress.js';
-import { HZ, busy, players, pass, fail, event, perform, rise, nightRun, endHorseCall } from './mechanics.js';
-import { canSpare, caravanAt, freightQuote, TRADE_SITES, encounter, residentSpot, requestHelp } from './economy.js';
+import { HZ, busy, players, passenger, pass, fail, event, perform, rise, nightRun, endHorseCall } from './mechanics.js';
+import { canSpare, keepFor, openSlip, caravanAt, freightQuote, TRADE_SITES, encounter, residentSpot, requestHelp } from './economy.js';
 import { surveyActions } from './survey.js';
 import { trialGoal, trialAction, TRIAL_REACH } from './challenges.js';
 
@@ -102,20 +104,39 @@ export function collectable(w,p,key){
   return n;
 }
 const toolMatches=(p,k)=>k==='wood'&&hand(p).kind==='axe'||['iron','stone'].includes(k)&&hand(p).kind==='pick';
+const fieldSeconds=(p,key,job,fast)=>(job?.seconds??(fast?.54:key==='iron'?1.55:1.02))*harvestTime(p);
+function yieldFor(w,p,k,job,fast){
+  if(job)return job.amount;
+  const fish=k==='fish';
+  const bonus=(skill(p,'glean')&&['grain','herb'].includes(k))||(skill(p,'mason')&&['iron','stone'].includes(k))||fish&&skill(p,'angler');
+  return (GOODS[k].amount+Number(bonus)+benefits(p.story).harvest+(fast?2:0))*(fish&&w.built.boat?2:1);
+}
+const gatherEffort=5;
+// A stall can quote hand work. Skip casts, locked seams and tools that wear.
+export function handHarvest(w,p,key){
+  if(!['wood','stone','grain','herb'].includes(key)||toolMatches(p,key))return null;
+  const job=fieldWork(w,p,key);
+  const ticks=Math.ceil(fieldSeconds(p,key,job,false)*HZ);
+  return {amount:yieldFor(w,p,key,job,false),seconds:ticks/HZ,stamina:gatherEffort,
+    hours:Math.round(24*(regrowAt(w,key)-w.tick)/w.dayLength)};
+}
 export function gather(w,p,key){
   const n=collectable(w,p,key);
   if(!n)return fail('Move closer or find another patch.');
   if(players(w).some(q=>q.work?.key===key))return fail('Someone is working here.');
-  const fast=toolMatches(p,n.kind),fish=n.kind==='fish',run=fish&&nightRun(w);
+  const job=fieldWork(w,p,n.kind);
+  if(job&&afloat(w,p))return fail('Stand on dry ground to work.');
+  if(job?.blocked)return fail('Equip a pick to mine iron.');
+  const fast=job?.fast??toolMatches(p,n.kind),fish=n.kind==='fish',run=fish&&nightRun(w);
   if(p.mounted)return fail('Dismount to work.');
-  if(p.stamina<5)return fail('Catch your breath.');
+  if(p.stamina<gatherEffort)return fail('Catch your breath.');
   if(p.swimming&&!p.sailing)return fail('Stand on the bank or use a boat.');
-  p.stamina-=5;p.yaw=bearing(p,n);p.block=false;
-  let delay=fish?1.2+roll(w.seed,w.tick,n.key)*1.54:fast?.54:n.kind==='iron'?1.55:1.02;
+  p.stamina-=gatherEffort;p.yaw=bearing(p,n);p.block=false;
+  let delay=fish?1.2+roll(w.seed,w.tick,n.key)*1.54:fieldSeconds(p,n.kind,job,fast);
   // Set both deadlines at the cast. First light cannot shorten a live bite.
   if(run)delay*=.65;
-  if(!fish)delay*=harvestTime(p);
-  perform(w,p,fish?'fish':fast||['wood','stone','iron'].includes(n.kind)?'work':'gather',delay);
+  const working=job?job.fast:fast||['wood','stone','iron'].includes(n.kind);
+  perform(w,p,fish?'fish':working?'work':'gather',delay);
   p.work={key,nibble:p.until,fast};
   if(fish)p.until+=Math.round(HZ*(run||skill(p,'angler')||w.difficulty==='hearth'?2.8:1.44));
   event(w,fish?'cast':'gather',p,'',p.id,{item:n.kind});
@@ -123,14 +144,20 @@ export function gather(w,p,key){
 }
 function harvest(w,p,n){
   const k=n.kind,fish=k==='fish',fast=p.work.fast;
-  const bonus=(skill(p,'glean')&&['grain','herb'].includes(k))||(skill(p,'mason')&&['iron','stone'].includes(k))||fish&&skill(p,'angler');
-  const amount=(GOODS[k].amount+Number(bonus)+benefits(p.story).harvest+(fast?2:0))*(fish&&w.built.boat?2:1);
+  const job=fieldWork(w,p,k);
+  // A flood can reach the bank while work is in progress.
+  if(job&&(job.blocked||afloat(w,p)||job.fast!==fast)){
+    p.work=null;p.until=w.tick;
+    event(w,'miss',p,'Work stopped. Check your footing and tool.',p.id);
+    return;
+  }
+  const amount=yieldFor(w,p,k,job,fast);
   if(fast)wear(p,'hand',1);
   if(fish)p.stats.fish++;
   host(w)?.travellers?.gathered(p,w.tick-p.since);
   p.stats.harvest++;p.work=null;p.until=w.tick;
   w.regrow[n.key]=regrowAt(w,k);
-  give(p.bag,{[k]:amount});gain(p,fish?8:4,k);
+  give(p.bag,{[k]:amount});gain(p,fish?8:job&&!fast?2:4,k);
   event(w,'take',n,'+'+amount+' '+GOODS[k].name.toLowerCase(),p.id,{item:k,amount,key:n.key});
   return pass();
 }
@@ -174,7 +201,68 @@ export function warmMeal(w,p){
   if(r.lock||!Object.entries(r.cost).every(([k,n])=>canSpare(p,k,n)))return null;
   return {action:{kind:'craft',id:'meal',warmMeal:true},cost:r.cost,amount:r.yield.meal};
 }
-export function use(w,p,item){
+function useLock(w,p,field=false){
+  if(p.health<=0)return 'Wait for help or return to camp.';
+  if(p.cart||passenger(p))return p.cart?'Get off the cart first.':'Wait until you land.';
+  if(busy(w,p))return field?'Ready in '+(Math.ceil((p.until-w.tick)*10/HZ)/10)+' s.':'Finish your action first.';
+}
+
+// A deliberate single serving can spend a promised item after a warning.
+// A shortcut or a batch never dips into an agreement or a marked load.
+export function useQuote(w,p,key,amount=1){
+  const item=provision(p,key);
+  if(!item)return null;
+  const stock=p.bag[key],spare=Math.max(0,stock-keepFor(p,key)),need=usefulPortions(item);
+  const room=Math.min(need,spare||Math.min(1,stock));
+  const slow=room>1&&(p.swimming&&!p.sailing||danger(w,p));
+  const max=slow?1:room;
+  const reason=useLock(w,p)||(!stock?'None in your pack.':
+    !need?item.heal?'Full health':key==='meal'?'Fed and warm':'Full stomach':
+    !Number.isSafeInteger(amount)||amount<1||amount>max?'Choose a new amount.':'');
+  if(reason)return {max,reason,slow};
+  const gains=amount===1?item.gains:provision(p,key,amount).gains;
+  const action={kind:'use',key,amount,stock,day:w.day,gain:gains.map(visibleGain).join('/')};
+  if(spare&&key==='meal'&&amount===1&&warmMeal(w,p)?.action.kind==='use')action.warmMeal=true;
+  if(!spare){
+    const s=openSlip(p),q=p.pact;
+    action.claim=[q?.key===key?[q.serial,q.site,q.units].join('/'):'',
+      s?.key===key?[s.from,s.to,s.amount,s.sold].join('/'):''].join('|');
+  }
+  if(p.recovering)action.sheltered=true;
+  return {max,gains,action,slow,spare};
+}
+
+export function quickUse(w,p,kind){
+  const reason=useLock(w,p,true);
+  if(reason)return {reason};
+  if(p.recovering)return {reason:'Sheltered. Use Pack to end your rest.'};
+  // Eating only for warmth is a deliberate Pack choice until the cold warning.
+  if(kind==='food'&&p.warmth>=34&&Math.ceil(p.hunger)>=100)return {reason:'Full stomach'};
+  const key=kind==='food'&&p.warmth<34&&p.bag.meal&&canSpare(p,'meal',1)?'meal':
+    relief(p,kind,k=>canSpare(p,k,1));
+  if(!p.bag[key])return {reason:kind!=='food'?'No medicine or yarrow.':
+    p.bag.fish?'Cook trout in Craft first.':'No ready food. Look for barley.'};
+  const q=useQuote(w,p,key);
+  if(q.action?.claim)return {reason:GOODS[key].name+' is reserved. Check Pack.'};
+  return q;
+}
+
+export function use(w,p,item,order){
+  // Earlier journeys record single uses without an amount, including
+  // fractions of a point and supplies used against the traveller's plans.
+  if(order&&Object.keys(order).some(k=>k!=='kind'&&k!=='key'&&k!=='warmMeal')){
+    const q=useQuote(w,p,item,order.amount);
+    if(!q?.action||Object.keys(order).length!==Object.keys(q.action).length||
+       !Object.entries(q.action).every(([k,v])=>order[k]===v))
+      return fail(q?.reason||'Your supplies or needs changed. Check Pack.');
+    const {amount}=q.action;
+    p.bag[item]-=amount;
+    for(const g of q.gains)p[g.key]=g.after;
+    perform(w,p,'gather',amount/2);event(w,'eat',p,'',p.id);
+    const name=GOODS[item].name+(amount>1?' × '+amount:'');
+    const result=q.gains.filter(visibleGain).map(g=>g.name+' '+Math.ceil(g.after));
+    return pass([name+' used',...result,p.bag[item]+' left'].join(' · '));
+  }
   const effect=provision(p,item);
   if(!effect||!(p.bag[item]>0))return fail('None in your pack.');
   if(!effect.helps)return fail(effect.heal?'Already well.':item==='meal'?'Already fed and warm.':'Already fed.');
@@ -189,7 +277,7 @@ export function tend(w,p,id){
   rise(w,q,p);perform(w,p,'kneel',.88);return pass('Helped '+q.title+' up.');
 }
 export function build(w,p,id,rank,offer={}){
-  const q=buildQuote(w,p,id),area=BUILDINGS.find(b=>b.build===id);
+  const q=buildQuote(w,p,id),area=activeBuildings(w).find(b=>b.build===id);
   if(!q||siteAt(p)!==q.site)return fail('Visit the work site.');
   if(q.rank!==rank||q.lock)return fail(q.lock||'The project changed. Check the new cost.');
   if(w.lived===1)return beginPart(w,p,q,area,offer);
@@ -237,16 +325,27 @@ export function salvage(w,p,id){
   p.gear.splice(p.gear.indexOf(item),1);p.bag.stone++;
   return pass(item.name+' dismantled. +1 stone.');
 }
-export function make(w,p,key){
+export const benchTime=w=>learningRules(w)?benchTicks/HZ:0;
+export const benchLabel=w=>benchTime(w)?' · '+benchTime(w)+'s':'';
+export function make(w,p,key,smithAt){
+  if(smithAt!==undefined&&(key!=='hammer'||!Number.isSafeInteger(smithAt)||
+    host(w)?.travellers?.smithOffer?.(p)!==smithAt))
+    return fail('The smith can’t teach now. You kept your materials.');
   const error=craft(w,p,key,nearStation(w.seed,p,'craft')?'camp':siteAt(p));
   if(error)return fail(error);
+  // One paid batch, as for farm work. Its receipt already queued practice.
+  // Leaving the room cannot return the inputs or repeat the output.
+  if(learningRules(w))perform(w,p,'work',benchTime(w));
   event(w,'build',p,'',p.id);
   return pass('Made '+(equipped(p,'hand')?.type===key?equipped(p,'hand').name:GOODS[key]?.name||'new equipment')+'.');
 }
 export function farmState(w){
   if(!w.built.field)return null;
   if(!w.crop)return {label:'Sow 1 barley',action:'sow'};
-  if(w.crop.rooted)return {label:'Stand up the barley',action:'lift'};
+  if(w.crop.rooted){
+    const rooting=learningRules(w)&&w.herds.some(q=>q.id==='sow0'&&q.motion==='root');
+    return {label:rooting?'Lift barley · Shoo the sow':'Stand up the barley',action:'lift'};
+  }
   if(w.crop.ready<=w.day)return {label:'Reap the field',action:'reap'};
   if(!w.crop.tended)return {label:'Tend the field',action:'water'};
   return {label:'Harvest on day '+w.crop.ready,action:''};
@@ -260,6 +359,7 @@ export function farm(w,p,id){
   }else if(id==='lift'){
     w.crop.rooted=false;
     w.crop.warded=true;
+    clearBarley(w);
     perform(w,p,'work',2.25);
     event(w,'gather',p,p.title+' stood the barley up and lashed the stems.');
     return pass('Crop saved. A low brace will hold until harvest.');
@@ -368,8 +468,9 @@ export function interactions(w,p){
     seaActions(w,p,add);
     return list.sort((a,b)=>a.rank-b.rank);
   }
-  if(siteAt(p)==='harbour'&&!p.mounted&&!p.duel&&!w.trial)
-    add({kind:'passage',label:'Free ferry · South Roads'},PLACES.harbour,3);
+  const ferry=siteAt(p)==='harbour'&&!p.duel&&!w.trial&&!p.swimming;
+  if(ferry&&!p.mounted)
+    add({kind:'passage',label:'Free ferry · South Roads'},PLACES.harbour,PLACES.harbour.radius+2);
   if(hallAt(p.x)){
     hallActions(w,p,add);
     return list.sort((a,b)=>a.rank-b.rank);
@@ -438,24 +539,38 @@ export function interactions(w,p){
       add({kind:'page',page:'market',label:'Trade at '+PLACES[site].name+leaves},PLACES[site],-5);
     }
     if(site==='camp'){
-      const field=farmState(w);
-      const close=field&&distance(p,BARLEY_FIELD)<5;
+      const field=farmState(w),plot=barleyField(w);
+      const close=field&&distance(p,plot)<5;
       if(close||list.some(a=>a.kind==='wild'&&a.id==='sow0'&&a.action==='hang')){
-        add({kind:'page',page:'camp',id:'field',label:'Inspect barley field'},BARLEY_FIELD,1);
-        if(close&&field.action)add({kind:'farm',id:field.action,label:field.label},BARLEY_FIELD,1);
+        add({kind:'page',page:'camp',id:'field',label:'Inspect barley field'},plot,1);
+        if(close&&field.action)add({kind:'farm',id:field.action,label:field.label},plot,1);
       }else add({kind:'page',page:'camp',label:'Manage camp'},PLACES.camp,-3);
     }
   }
   if(!p.mounted){
     for(const n of geography(w.seed).near(p.x,p.z,4.5)){
-      if(collectable(w,p,n.key))add({kind:'gather',key:n.key,label:n.kind==='fish'&&nightRun(w)?'Cast into the run':GOODS[n.kind].verb},n,.35);
+      if(!collectable(w,p,n.key))continue;
+      const job=fieldWork(w,p,n.kind);
+      if(job&&afloat(w,p))continue;
+      const option=job&&toolPrompt(w,p,n.kind);
+      if(option){
+        // Adjacent seams can share one tool. Offer it once, nearest first.
+        const prior=list.find(a=>a.kind===option.kind&&a.id===option.id);
+        if(!prior||distance(p,n)<distance(p,prior.point)){
+          if(prior)list.splice(list.indexOf(prior),1);
+          add(option,n,option.kind==='equip'?.6:.1);
+        }
+      }
+      const label=job?.label||(n.kind==='fish'&&nightRun(w)?'Cast into the run':GOODS[n.kind].verb);
+      if(!job?.blocked)add({kind:'gather',key:n.key,label},n,.35);
     }
     for(const a of w.herds)if(a.kind==='sheep'&&distance(a,p)<=3.5&&a.sheared<=w.day){
       const name=lambName(p,a);
       add({kind:'shear',id:a.id,label:name?'Shear lamb · '+name:'Shear sheep'},a,2);
     }
     if(distance(p,p.horse)<=saddleDistance)add({kind:'mount',label:'Mount horse'},p.horse,-.8);
-  }else if(innDoor(p))add({kind:'mount',label:'Dismount at the inn'},p,8);
+  }else if(ferry)add({kind:'mount',label:'Dismount for ferry'},p,6);
+  else if(innDoor(p))add({kind:'mount',label:'Dismount at the inn'},p,8);
   else add({kind:'mount',label:'Dismount'},p,-8);
   return list.sort((a,b)=>a.rank-b.rank);
 }

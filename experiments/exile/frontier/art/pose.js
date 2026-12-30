@@ -1,4 +1,6 @@
+import { advanceFit } from './refit.js';
 import { mouth } from './mouth.js';
+import { follow } from '../../../kit/feel.js';
 import * as THREE from '../../../kitchen/vendor/r187/three.module.js';
 import { sat, lerp, TAU } from './forms.js';
 import { offer } from './feeding.js';
@@ -9,8 +11,8 @@ import { occupation } from './chores.js';
 import { frameStep, stridePhase } from './gait.js';
 import { mountCycle } from './equitation.js';
 import { weathering } from './weathering.js';
-import { stance, riderStance, stepRate, restFeet } from './footing.js';
-import { beginTransition, finishTransition, drape } from './transitions.js';
+import { stance, riderStance, stepRate, restFeet, seatPlane } from './footing.js';
+import { beginTransition, finishTransition, braceKnees, drape } from './transitions.js';
 import { contactTime, pole, stroke } from './swing.js';
 import { fingers } from './hands.js';
 import { brace } from './helm.js';
@@ -36,7 +38,37 @@ function iris(b,p,x,y){
   b.eyes.rotation.y=.304*x/(.034*p.eyes);
 }
 
-const sightline=new THREE.Vector3();
+// A passer-by gets one glance. The eyes lead the neck and shoulders,
+// then the worker returns to the job even if the visitor stays put.
+function attend(a,state,dt,act){
+  const {p,b}=a,angle=state.bearing,d=state.distance;
+  if(state.snap)a.attention=null;
+  const g=a.attention??={elapsed:0,head:0,chest:0,eyes:0,pitch:0,focus:0};
+  const seated=act==='sit',talk=state.dialogue;
+  const awake=state.action!=='doze'&&(seated||act==='idle'||act==='talk');
+  const visible=awake&&d<6.5&&Math.abs(angle)<Math.PI/2;
+  g.elapsed=visible?g.elapsed+Math.max(0,dt):0;
+  const hold=talk?1:1-ease((g.elapsed-1.51-.35*Math.sin(p.timing))/.83);
+  const weight=visible&&!state.reduced?hold*ease((6.5-d)/3)*ease((Math.PI/2-Math.abs(angle))/.55)*ease((d-.25)/.71):0;
+  const turn=clamp(angle,-.95,.95)*weight;
+  const step=Math.max(0,dt);
+  g.eyes=follow(g.eyes,turn,step,17);
+  const head=follow(g.head,turn*(talk?.63:seated?.41:.48),step,6.4);
+  g.head+=clamp(head-g.head,-2.4*step,2.4*step);
+  g.chest=follow(g.chest,turn*(seated?.10:talk?.26:.17),step,3.9);
+  g.pitch=follow(g.pitch,seated&&!talk?weight*Math.min(.35,.164+.39/d):0,step,5.9);
+  g.yaw=g.chest+g.head;
+  b.chest.rotation.y+=g.chest;
+  b.head.rotation.y+=g.head;
+  b.head.rotation.x-=g.pitch;
+  if(!talk&&awake){
+    const x=lerp(b.eyes.position.x,.00135*Math.tanh(3*(g.eyes-g.yaw)),Math.min(1,Math.abs(g.eyes)*2));
+    iris(b,p,x,b.eyes.position.y+.00138*g.pitch);
+  }
+  g.focus=follow(g.focus,weight,step,5.1);
+}
+
+const sightline=new THREE.Vector3(),eyeCentre=new THREE.Vector3(0,.107,.094);
 // Only the active speaker needs this solve. The actual camera can move
 // to either shoulder to clear a wall after the speaker has been posed.
 export function faceListener(group,point){
@@ -45,7 +77,9 @@ export function faceListener(group,point){
   const {b,p}=a,head=b.head;
   head.rotation.x=v.pitch;
   head.rotation.y=v.yaw;
-  const local=head.worldToLocal(sightline.copy(point)).sub(b.socket.position);
+  // Aim from the centre of the resting eye. Closing the lids also tucks
+  // the cornea under the skin and must not move the listener's position.
+  const local=head.worldToLocal(sightline.copy(point)).sub(eyeCentre);
   const yaw=Math.atan2(local.x,local.z),pitch=Math.atan2(local.y,Math.hypot(local.x,local.z));
   // Let a passing speaker look away naturally as the listener falls behind.
   const follow=ease((1.63-Math.abs(yaw))/.76);
@@ -87,7 +121,7 @@ function onBack(b,item,joint=b.cloak) {
   }
 }
 
-function outfit(b,p,state,act,move,phase,ride,stroke,t,steady,gesture) {
+function outfit(b,p,state,act,move,phase,ride,stroke,t,steady,gesture,seatedWeight) {
   const scabbard=hasBlade(p),width=p.build*p.figure.waist;
   const depth=wearsApron(p)?.19:.166;
   // The two pouches hang on separate belt loops. Lift each one as its
@@ -108,7 +142,7 @@ function outfit(b,p,state,act,move,phase,ride,stroke,t,steady,gesture) {
   const civilian=!!state.task&&p.role!=='shepherd';
   const ready=bow&&state.aiming&&(act==='idle'||act==='walk'||act==='ride'||act==='run');
   const casting=act==='strike'&&state.brand&&b.brand;
-  const draw=!casting&&!mallet&&!prone&&!rolling&&!civilian&&(working || ready || (state.drawn ?? !quiet.has(act)));
+  const draw=seatedWeight<.22&&!casting&&!mallet&&!prone&&!rolling&&!civilian&&(working || ready || (state.drawn ?? !quiet.has(act)));
   if(b.brand){
     b.brand.scale.setScalar(casting&&phase<.5?1:0);
     if(casting){
@@ -277,10 +311,11 @@ function doze(b,breath,sway){
 
 export function pose(a,state) {
   const {p,b}=a;
-  const fresh=state.dialogue&&a.frame==null,time=state.time||0,dt=frameStep(a,state);
+  if(a.refit)advanceFit(a,state);
+  const fresh=state.snap||state.dialogue&&a.frame==null,time=state.time||0,dt=frameStep(a,state);
   const act=state.block&&p.role==='captain'&&state.action!=='fall'?'block':aliases[state.action]||state.action||'idle';
   const dozing=state.action==='doze'&&act==='sit';
-  const quietTalk=state.dialogue&&state.reduced&&act==='talk';
+  const quietTalk=state.dialogue&&state.reduced&&(act==='talk'||act==='sit'&&!state.driving);
   // Ink portraits cache this idle pose. Face forward with both eyes open.
   const quietIdle=state.reduced&&act==='idle';
   beginTransition(a,act,state,fresh||quietTalk?-1:dt);
@@ -289,7 +324,9 @@ export function pose(a,state) {
   const ride=act==='ride'||state.mounted===true;
   const cycle=ride?mountCycle(a,state,speed,dt):null;
   a.onReins=ride&&!state.drawn&&!state.aiming&&(act==='ride'||act==='walk'||act==='run'||act==='idle');
-  const t=quietIdle?0:quietTalk?1.231+p.timing*.062:time+p.timing;
+  // Changing likeness must not move the blink, breath or supporting leg.
+  const timing=state.fitting?0:p.timing;
+  const t=quietIdle?0:quietTalk?1.231+p.timing*.062:time+timing;
   const breath=Math.sin(t*(dozing?1.33:2.38)), sway=Math.sin(t*1.28);
   const hz=(.70+.37*Math.min(2.45,speed)+.115*Math.max(speed-2.45,0))*stepRate(a,state,act);
   if (a.last !== act) { a.started=time; a.last=act; }
@@ -312,7 +349,7 @@ export function pose(a,state) {
   b.chest.rotation.set(-.023+.016*breath,-.20*swing,.018*swing);
   b.neck.rotation.set(-.017-.10*move,.018*sway,.004*breath);
   b.head.rotation.set(.020+.022*sway-.10*run,.070*Math.sin(t*.70)*(1-move)+.134*swing,.025*Math.sin(t*.92));
-  const speaking=state.dialogue&&(act==='talk'||act==='walk'||state.driving&&act==='sit')?delivery(a,state):null;
+  const speaking=state.dialogue&&(act==='talk'||act==='walk'||act==='sit'&&!dozing)?delivery(a,state):null;
   if(!speaking&&a.voice){
     a.voice=null;
     b.smile.rotation.z=0;
@@ -321,6 +358,7 @@ export function pose(a,state) {
   // Keep an ambient rhythm for street conversations without a written line.
   const voiced=speaking?.phrase;
   const gesture=voiced?speaking.gesture:null;
+  const ask=speaking?.ask||0;
   const cadence=!speak||speaking&&state.reduced?0:voiced?speaking.accent:
     sat(.616+.495*Math.sin(t*3.31)+.388*Math.cos(t*1.48));
   const word=voiced?speaking.open:cadence?(1+Math.sin(t*21.47))*.5*(.73+.27*Math.cos(t*7.8))*cadence:0;
@@ -329,29 +367,41 @@ export function pose(a,state) {
   const personal=!state.mood||state.mood==='personal';
   const warm=state.mood==='welcome'||personal&&familiar;
   const listening=speak&&state.tie!=='parted';
+  const oda=p.identity==='oda'&&p.role!=='hero';
   const smile=concerned?-.00342:strain||state.tie==='parted'?-.0036:warm?.00427*(p.likeness.lips?.warm??1):
     listening&&personal&&p.role!=='king'&&state.tie!=='declined'?.0014+.0018*sat(.54+.68*sway):0;
   const round=voiced?Math.max(0,speaking.lip):speak?cadence*ease(.42+.61*Math.sin(t*11.42+.61)):0;
   const spread=voiced?Math.max(0,-speaking.lip):word;
   const accent=speaking?.accent||0;
-  mouth(b,speaking,smile,word,round,spread,accent,breath,warm,concerned,strain,p.profile);
+  mouth(b,speaking,smile,word,round,spread,accent,breath,warm,concerned,strain,p.profile,oda);
+  const shepherd=oda&&!!voiced;
+  const gestureWeight=gesture??0;
+  if(shepherd){
+    // One corner follows the cheek as she acknowledges the listener.
+    b.smile.rotation.z-=(.022*gestureWeight+.024*ask+(warm?.033:0))*(1-round);
+  }
   // The upper lid falls more quickly than it lifts. A second, shallower
   // blink occasionally follows while listening.
   const beat=t%4.79-.18;
   const blink=dozing||act==='sleep'?1:quietIdle?0:speaking?speaking.blink:Math.max(1-ease(Math.abs(beat)/(beat<0?.078:.124)),
-    p.timing>4&&!state.reduced?.74*(1-ease(Math.abs(beat-.309)/.073)):0);
-  const lidTravel=p.eyeHeight*(p.profile?.forehead??1)+.00061;
-  const squint=strain?.00147:warm?.00104*(.698+.302*accent):concerned?-.00012:0;
-  const lift=squint+.00051*spread-.00052*word+.00046*accent;
-  b.cheek.position.y=.08+lift;
+    timing>4&&!state.reduced?.74*(1-ease(Math.abs(beat-.309)/.073)):0);
+  const lidTravel=p.eyeHeight*(p.profile?.forehead??1)+.00007;
+  const squint=strain?.00147:warm?.00143*(.751+.249*accent):concerned?-.00012:0;
+  const lift=squint+.00051*spread-.00052*word+.00046*accent+
+    (shepherd?.0008*speaking.nod+.00068*spread+(warm?.00046:0):0);
+  b.cheek.position.y=.08+lift+.00129*blink;
   b.cheek.position.z=.092+.546*lift-.00038*round;
   b.cheek.rotation.z=speaking?.side*accent*.0089||0;
   const lid=.348*squint+(listening?.00014:0)+(speaking?(warm?.00021:-.00042)*accent-.42*speaking.y:0);
-  b.lids.position.y=.111-lidTravel*blink-(strain?.0012:0)-lid*(1-blink);
+  const settle=shepherd?.00104*(1-ask)+.00041*speaking.nod:0;
+  b.lids.position.y=.111-lidTravel*blink-(strain?.0012:0)-(lid+settle)*(1-blink);
   b.lids.position.z=.095+.00131*blink;
-  b.socket.scale.y=1-.97*blink;
-  b.socket.position.y=.107-blink*.321*lidTravel;
-  b.socket.position.z=.094-.0056*blink*blink;
+  // Occlude a round pupil as the upper lid falls and the lower one
+  // rises. Only tuck the cornea away once the lids nearly meet.
+  const covered=ease((blink-.814)/.173);
+  b.socket.scale.y=1-.97*covered;
+  b.socket.position.y=eyeCentre.y-covered*.321*lidTravel;
+  b.socket.position.z=eyeCentre.z-.0056*covered*covered;
   if(speaking)iris(b,p,speaking.x,speaking.y);
   else{
     const glance=Math.sin(t*1.436)+.36*Math.sin(t*3.32);
@@ -360,9 +410,11 @@ export function pose(a,state) {
   }
   for(const s of [-1,1]){
     const brow=b['brow'+s];
-    const emphasis=voiced?accent*(.00211+.00164*s*speaking.side)-.00051*blink:
+    const emphasis=voiced?accent*(.00211+.00164*s*speaking.side)-.00051*blink+
+      ask*(.00287+.00171*s*speaking.side):
       speak?cadence*(.00216+.00135*s*Math.sin(t*2.42))+.00167*word:0;
     brow.position.y=.125+(strain?-.0032:emphasis)+s*.000879*sway+(concerned?.00081:warm?.00031:0);
+    if(shepherd)brow.position.y-=(.00158+.00049*s)*(1-ask)+.001*speaking.nod;
     const lift=voiced?accent:word;
     brow.rotation.z=s*(strain?.23:concerned?-.164-.054*lift:speak?-.061*lift:0);
   }
@@ -374,7 +426,7 @@ export function pose(a,state) {
   }
 
   const free=!ride&&!move&&!state.sailing&&!state.drawn;
-  const lead=p.phaseOffset>Math.PI?1:-1;
+  const lead=!state.fitting&&p.phaseOffset>Math.PI?1:-1;
   if(free&&act==='idle'){
     root.position.x+=lead*.033;
     root.position.y=.922+.00137*breath;
@@ -544,6 +596,11 @@ export function pose(a,state) {
   } else if (act==='sit'||act==='kneel'||act==='gather') {
     const sit=act==='sit', pick=act==='gather'?curve(phase,.28,.62):0;
     root.position.y=sit?(p.female?.194:.169):.522-pick*.015;
+    const grounded=sit&&!state.sailing&&!state.fixedSeat;
+    if(grounded){
+      const slope=seatPlane(a,state)?.front??0;
+      root.position.set(0,root.position.y-.30*slope,-.30);
+    }
     b.spine.rotation.set(.061+.50*pick,0,0);
     b.chest.rotation.set(.023+.31*pick,0,0);
     b.head.rotation.set(.084+.22*pick,.089*sway,0);
@@ -552,10 +609,19 @@ export function pose(a,state) {
       else if(s===1) legs(b,s,-1.48,1.62,-.125,.28);
       else legs(b,s,.104,1.697,.844,.12);
       if(pick>0&&s===-1)reach(b,s,-.212,.017-.404*pick,.173+.414*pick,-.73,-.13,-.18);
-      else arms(b,s,sit?-.49:-.16-.17*pick,sit?-1.14:-.58+.35*pick,.18,-s*.18);
+      else if(grounded){
+        const lift=s===-1?gesture??0:0;
+        reach(b,s,s*(.149+.044*lift),.303+.068*lift,.422+.046*lift,s*.51,-.69,-.29);
+        b['hand'+s].rotation.set(.21,-.67*s,-.11*s);
+      }else if(sit)arms(b,s,-.49,-1.14,.18,-s*.18);
+      else arms(b,s,-.16-.17*pick,-.58+.35*pick,.18,-s*.18);
     }
     if(dozing)doze(b,breath,sway);
-    else if(sit&&state.checkingLine){
+    else if(sit&&speaking){
+      b.head.rotation.x=-.084+.046*speaking.nod-.015*accent-.075*ask;
+      b.head.rotation.y=.029*Math.sin(t*1.189)+.028*speaking.turn;
+      b.head.rotation.z=.025*Math.sin(t*2.11)+.072*speaking.side*ask;
+    }else if(sit&&state.checkingLine){
       const lift=.5+.5*Math.sin(6.8*t);
       b.spine.rotation.set(.08,.061,0);
       b.chest.rotation.set(.087,.19,-.035);
@@ -609,22 +675,38 @@ export function pose(a,state) {
     root.rotation.y=-stress;
     root.rotation.z=.018*side;
     b.spine.rotation.set(.016+.025*breath,.292*stress,-.056*side);
-    b.chest.rotation.set(-.016+.017*breath,.129*stress,.043*side+.024*sway);
+    b.chest.rotation.set(-.016+.017*breath+.046*ask,.129*stress,.043*side+.024*sway);
     b.neck.rotation.z=-.011*side;
     const nod=voiced?.046*speaking.nod-.015*accent:.036*Math.sin(t*5.25)*cadence;
-    b.head.rotation.x=(concerned?.081:.034)+nod+.013*sway;
+    b.head.rotation.x=(concerned?.081:.034)+nod+.013*sway-.075*ask;
     b.head.rotation.y=.579*stress-(state.dialogue?.092:0)+.029*Math.sin(t*1.189)+.028*(speaking?.turn||0);
-    b.head.rotation.z=.025*Math.sin(t*2.11)-.052*side;
+    b.head.rotation.z=.025*Math.sin(t*2.11)-.052*side+.072*(speaking?.side||0)*ask;
     // The relaxed hand clears the belt. Begin a gesture outside the
     // purse, then turn the palm toward the listener above the hip.
     const emphasis=gesture??cadence;
+    if(shepherd){
+      // The chest comes forward on the phrase. The chin follows
+      // the stress and the eyes stay with the listener.
+      b.spine.rotation.x+=.033+.033*gestureWeight+.046*ask;
+      b.chest.rotation.y+=.034+.126*gestureWeight;
+      b.head.rotation.y-=.034+.126*gestureWeight-.074*speaking.turn;
+      b.head.rotation.x-=.052+.03*gestureWeight-.066*speaking.nod+.038*ask;
+      b.head.rotation.z+=.02-.092*gestureWeight;
+    }
     const width=.218+.331*p.figure.shoulder;
     const arc=4*emphasis*(1-emphasis);
     const lift=concerned?.257:.314;
     reach(b,1,width,-.091+.011*breath+.068*emphasis,.09+.08*emphasis,.32,-1,-.727);
-    reach(b,-1,-width-.026*arc+.048*emphasis,-.087+.013*breath+lift*emphasis,
-      .097+.044*arc+.303*emphasis,-.337,-1,-.742);
-    b['hand-1'].rotation.set(.051+.23*emphasis,-.149*emphasis,-.154*emphasis);
+    if(shepherd){
+      // Rest the free hand above the belt. Turn out the palm on a stress.
+      reach(b,-1,-.069-.116*emphasis,.214+.011*breath+.097*emphasis,
+        .208+.189*emphasis,-.36,-1,-.18);
+      b['hand-1'].rotation.set(.079+.146*emphasis,.162-.411*emphasis,.139-.36*emphasis);
+    }else{
+      reach(b,-1,-width-.026*arc+.048*emphasis,-.087+.013*breath+lift*emphasis,
+        .097+.044*arc+.303*emphasis,-.337,-1,-.742);
+      b['hand-1'].rotation.set(.051+.23*emphasis,-.149*emphasis,-.154*emphasis);
+    }
   } else if(act==='idle'&&p.role==='hero'&&!state.drawn) {
     const winded=sat((36-(state.stamina??100))/31),hurt=sat((41-(state.health??100))/31);
     const chilled=sat((34-(state.warmth??100))/29),stiff=.035*chilled*Math.sin(t*27.5);
@@ -639,10 +721,7 @@ export function pose(a,state) {
       if(chilled>.18)reach(b,1,-.162,.224,.199,1,-.527,-.311);
     }
   }
-  if(free&&(act==='idle'||act==='talk'||act==='feed')){
-    if(act==='talk')root.position.y=.918+.00101*breath;
-    restFeet(b,p.figure.stance,lead);
-  }
+  if(free&&act==='talk')root.position.y=.918+.00101*breath;
   const stowed=!(state.drawn??!quiet.has(act));
   const travelling=act==='walk'||act==='run'||act==='talk'||act==='idle';
   const freeHand=!ride&&!state.task&&!state.freight&&!state.sailing&&hasBlade(p);
@@ -663,7 +742,9 @@ export function pose(a,state) {
     b.head.rotation.x+=state.fitting==='body'?.157:.051;
     iris(b,p,0,state.fitting==='body'?-.00068:-.00021);
   }
+  if(state.bearing!=null)attend(a,state,dt,act);
   occupation(a,state,act,t);
+  if(free&&(act==='idle'||act==='talk'||act==='feed'))restFeet(a,lead);
   if(a.pack)packPose(a,state,act,t,move,swing);
   b.head.rotation.y+=clamp(state.look??0,-.86,.86);
   b.head.rotation.x+=clamp(state.pitch??0,-.52,.53);
@@ -694,7 +775,10 @@ export function pose(a,state) {
     b.tailL.rotation.x*=1-flatten;b.tailR.rotation.x*=1-flatten;
   }
   finishTransition(a);
-  if(state.ground&&act!=='helm'&&act!=='deck'){
+  if(a.seat>0){
+    restFeet(a,lead,state);
+    braceKnees(b,a.seat);
+  }else if(state.ground&&act!=='helm'&&act!=='deck'){
     if(ride&&act!=='fall'&&act!=='sleep')riderStance(a,state);
     else stance(a,state,act,u,move,run,duty,span,dt);
   }
@@ -706,7 +790,7 @@ export function pose(a,state) {
   b.teeth.scale.y=opening;
   b.teeth.position.y=.034+((p.incisor??.034)-.034)*(1-opening);
   b.teeth.position.z=.1-.00175*(1-opening)**3;
-  outfit(b,p,state,act,move,phase,ride,a.stroke,t,steady,gesture);
+  outfit(b,p,state,act,move,phase,ride,a.stroke,t,steady,gesture,a.seat);
   if(a.tools){
     const geo=a.mesh.geometry;
     const active=b.cargo.scale.x||b.line.scale.x||b.tool.scale.x||b.job1.scale.x||b['job-1'].scale.x;

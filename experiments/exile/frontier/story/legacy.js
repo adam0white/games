@@ -2,6 +2,7 @@ import { fnv1a } from '../../../kit/seed.js';
 import { formatGoods } from '../progress.js';
 import { commissions, commission, applyCommission, validCommission } from './commissions.js';
 import { atHill, fromHome } from './mill-note.js';
+import { crossingSignal } from './ducks.js';
 import { tableOffer, tableDeed } from './table.js';
 import { CAMPAIGNS, ENDINGS, finish, hard, load, mission, option } from './scenes.js';
 
@@ -91,6 +92,7 @@ export function legacyMission(id, s, c) {
   const r = commissions[k.commission];
   const scene = (...args) => {
     const q = applyCommission(s, c, r, { ...mission(id, ...args), label });
+    if (id === 'river') crossingSignal(s, c, q);
     // Quote only this step, after public works and any concession. A full
     // pack is never a prerequisite for seeing what a choice will cost.
     const prices = new Set(q.choices.filter(o => !o.disabled).map(o => formatGoods(o.cost)));
@@ -160,7 +162,8 @@ export function legacyMission(id, s, c) {
         option('high', 'Reopen the road above the flood', 'Take the old map to the hill.',
           'The ferryman unrolls a map. The road ends halfway up the hill.'),
       ]);
-    if (!d.pass) return scene('pass', d.fleet === 'reed' ? 'ren' : 'oda', 'Too much weight',
+    const reed = d.fleet === 'reed' || d.fleet === 'duckBoat';
+    if (!d.pass) return scene('pass', reed ? 'ren' : 'oda', 'Too much weight',
       'Help rescue the crews.', k.cargo + ' Take the cargo first and they’ll lose the light. Take the crews and someone has to pay for the load.',
       [
         option('crew', 'Take the crews first', 'Bring the crews to safety. The drivers bear the cost of the cargo.',
@@ -185,7 +188,7 @@ export function legacyMission(id, s, c) {
       [
         finish('ferries', 'Put the fleet on a public route', 'The ferryman draws a timetable on the landing wall.'),
         finish('spans', 'Build a permanent road crew', 'The workers mark the high path in white.', { cost: d.fleet === 'high' ? {} : { stone: a } }),
-        finish('reeds', 'Clear the old floodplain', 'The crews carry the first timbers uphill.', { cost: d.fleet === 'reed' ? {} : { wood: a } }),
+        finish('reeds', 'Clear the old floodplain', 'The crews carry the first timbers uphill.', { cost: reed ? {} : { wood: a } }),
       ]);
   }
   if (!d.deeds) return scene('deeds', 'sefa', label, 'Hear the new claims at the toll fort.', memory + problem,

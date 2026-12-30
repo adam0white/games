@@ -54,7 +54,7 @@ export function validDispatches(w){
   for(const {trip:t,site} of w.carriers){
     if(t?.dispatch===undefined)continue;
     const r=t.dispatch;
-    if(t.forage||w.tick<booked(t)||!valid(r,t.to,6)||r.site!==site||r.day<bookedDay(t)||r.day>1+Math.floor(t.depart/w.dayLength))return false;
+    if(t.forage||w.tick<booked(t)||!valid(r,t.to,6)||r.site!==site||r.day<bookedDay(t,w)||r.day>1+Math.floor(t.depart/w.dayLength))return false;
   }
   if(w.dispatches===undefined)return true;
   return w.dispatches&&typeof w.dispatches==='object'&&!Array.isArray(w.dispatches)&&

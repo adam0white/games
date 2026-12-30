@@ -1,30 +1,68 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {addPlayer,command,restore} from '../experiments/exile/frontier/simulation.js';
+import {addPlayer,command,restore,tick} from '../experiments/exile/frontier/simulation.js';
 import {project} from '../experiments/exile/frontier/protocol.js';
 import {marketPage} from '../experiments/exile/frontier/stall.js';
 import {outlook,happenings,newsPage} from '../experiments/exile/frontier/valley-news.js';
 import {panelStateKey} from '../experiments/exile/frontier/live-panel.js';
-import {emptyPantry,stockKitchens} from '../experiments/exile/frontier/road-kitchens.js';
+import {capacity,emptyPantry,shareOffer,stockKitchens,surplus} from '../experiments/exile/frontier/road-kitchens.js';
 import {need,relief} from '../experiments/exile/hf/relief.js';
-import {openValley} from '../experiments/exile/hf/host.js';
+import {fresh,openValley,reopen,snapshot} from '../experiments/exile/hf/host.js';
 
 const hungry={alive:true,health:.39,satiety:.05,hydration:.8};
 const serve=(w,id='mara',body=hungry)=>relief(w,id,'camp',body);
 function setup(){
   const w=openValley({seed:461,difficulty:'hearth'});
   const a=addPlayer(w,'p1'),b=addPlayer(w,'p2');
-  const page=p=>marketPage({w:project(w,p.id),p,panel:{}});
-  const gift=p=>[...page(p).matchAll(/data-do="act" data-value="([^"]+)"/g)]
+  const page=(p,section)=>marketPage({w:project(w,p.id),p,panel:{section}});
+  const gift=p=>[...page(p,'kitchens').matchAll(/data-do="act" data-value="([^"]+)"/g)]
     .map(([,s])=>JSON.parse(s.replaceAll('&quot;','"'))).find(a=>a.kind==='provision'&&a.key==='grain');
   return {w,a,b,page,gift};
 }
+
+test('A kitchen gift takes today’s exact share. Leave, collect and give have different effects at dawn.',()=>{
+  function camp(options=fresh){
+    const w=openValley({seed:461,difficulty:'hearth',...options});
+    const p=addPlayer(w,'p1');addPlayer(w,'p2');
+    w.built.granary=1;w.stores.grain=16;
+    w.kitchens=emptyPantry();
+    return {w,p};
+  }
+  const {w,p}=camp();
+  const gift=shareOffer(w,3),bag={...p.bag};
+  const old=camp({lived:true});
+  assert.equal(shareOffer(old.w,3),undefined);
+  assert.equal(command(old.w,'p1',gift).ok,false);
+  assert.equal(surplus(w),2);assert.equal(surplus(w,3),0);
+  const leave=camp(),take=camp();
+  assert(command(take.w,'p1',{kind:'claim',day:1,amount:3}).ok);
+  for(const change of [{day:2},{amount:1},{received:99}])
+    assert.equal(command(w,p.id,{...gift,...change}).ok,false);
+  assert.equal(w.stores.grain,16);assert.equal(w.kitchens.stock,0);
+  assert(command(w,p.id,gift).ok);
+  assert.deepEqual(p.bag,bag);
+  assert.equal(w.stores.grain,13);assert.equal(w.kitchens.stock,3);
+  const restored=reopen(snapshot(w));
+  assert.equal(command(restored,p.id,gift).ok,false);
+  assert.equal(command(restored,p.id,{kind:'claim'}).ok,false);
+  assert.equal(command(restored,'p2',gift).ok,false);
+  assert.equal(restored.kitchens.stock,3);
+  for(const world of [restored,leave.w,take.w])stockKitchens(world);
+  assert.equal(leave.w.kitchens.stock,2);
+  assert.equal(take.w.kitchens.stock,0);
+  assert.equal(restored.kitchens.stock,3);
+  assert.equal(restored.kitchens.fromGranary,0);
+  assert.equal(restored.kitchens.gifts,3);
+  assert(serve(restored));assert.equal(restored.kitchens.stock,2);
+  restored.kitchens.stock=capacity-2;
+  assert.equal(shareOffer(restored,3),undefined);
+});
 
 test('The kitchens show where reserves came from, even when some portions have been served',()=>{
   const {w,a,page}=setup();
   w.built.granary=1;
   w.stores.grain=16;
-  assert.doesNotMatch(page(a),/Received so far/);
+  assert.doesNotMatch(page(a,'kitchens'),/Received so far/);
   w.kitchens={...emptyPantry(),gifts:1,stock:1};
   w.day=2;
   const before=panelStateKey(w,a,'camp');
@@ -32,7 +70,7 @@ test('The kitchens show where reserves came from, even when some portions have b
   assert.equal(w.kitchens.fromGranary,2);
   assert(serve(w));
   assert.notEqual(panelStateKey(w,a,'camp'),before);
-  const view=page(a);
+  const view=page(a,'kitchens');
   assert.match(view,/2 in reserve · 1 served/);
   assert.match(view,/Received so far · 2 from the granary · 1 from travellers/);
   assert.doesNotMatch(view,/0 from stalls/);
@@ -198,4 +236,48 @@ test('A hungry traveller sees a missed request even when three more urgent stori
   assert.equal(w.kitchens.stock,0);
   assert.deepEqual(read(a),{next:0,past:1});
   assert.deepEqual(read(b),{next:1,past:0});
+});
+
+test('A traveller can start the reserve from the granary before the first shortage',()=>{
+  const w=openValley({seed:258,difficulty:'hearth',...fresh});
+  const p=addPlayer(w,'p1');
+  w.built.granary=1;w.stores.grain=2;
+  const offer=shareOffer(w,2);
+  assert.equal(w.kitchens,undefined,'looking cannot start the reserve');
+  assert.ok(offer);
+  assert.equal(command(w,p.id,{...offer,amount:3}).ok,false);
+  assert.equal(w.kitchens,undefined,'a stale offer cannot start the reserve');
+  assert.ok(command(w,p.id,offer).ok);
+  assert.deepEqual(w.kitchens,{...emptyPantry(),gifts:2,stock:2});
+  assert.equal(w.stores.grain,0);
+});
+
+test('Giving today’s share teaches the same Care as collecting it and giving each portion at the stall',()=>{
+  function gift(direct){
+    const w=openValley({seed:258,difficulty:'hearth',...fresh});
+    const p=addPlayer(w,'p1');
+    addPlayer(w,'p2');
+    w.built.granary=1;w.stores.grain=16;w.kitchens=emptyPantry();
+    const send=a=>{const result=command(w,p.id,a);assert.ok(result.ok,result.message);return result;};
+    const offer=shareOffer(w,3);
+    send({kind:'rest'});
+    assert.ok(p.sleepUntil>0);
+    if(direct){
+      assert.ok(send(offer).restWithdrawn);
+      assert.equal(command(w,p.id,offer).ok,false);
+    }else{
+      send({kind:'claim',day:w.day,amount:3});
+      for(let i=0;i<3;i++)send({kind:'provision',day:w.day,site:'camp',key:'grain',received:i});
+    }
+    assert.equal(p.sleepUntil,0);
+    assert.deepEqual(p.training.skills,{});
+    const back=reopen(snapshot(w));
+    for(let i=0;i<125;i++)tick(back);
+    const cook=back.players.p1;
+    assert.deepEqual(back.players.p2.training.skills,{});
+    return {stock:back.kitchens.stock,grain:cook.bag.grain,care:cook.training.skills.care};
+  }
+  const portions=gift(false);
+  assert.equal(portions.care.minutes,17);
+  assert.deepEqual(gift(true),portions);
 });

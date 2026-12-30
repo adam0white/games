@@ -2,10 +2,8 @@
 // the traveller at the bell, never partway through the descent. The same
 // controls, ticks, contact prompts and damage receipts run in all three browsers.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 import {BUILD} from '../../experiments/exile/frontier/signals.js';
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
@@ -54,7 +52,7 @@ try{
       await page.waitForTimeout(130);
       const problems=await page.evaluate(()=>{
         const issues=[],items=[];
-        for(const el of document.querySelectorAll('#hud button,#stick,#status,#location,#compass,#popup,#instrument')){
+        for(const el of document.querySelectorAll('#hud button,#stick,#status,#location,#compass,#popup,#instrument,#survivalWarning')){
           const r=el.getBoundingClientRect();
           if(!r.width||!r.height)continue;
           const name=el.id||el.getAttribute('aria-label')||el.textContent;
@@ -125,7 +123,8 @@ try{
   await tap('fire','switch');
   await page.waitForFunction(()=>__exile.p.gear.find(g=>g.id===__exile.p.worn.hand).type==='bow');
   await page.evaluate(()=>Object.assign(__exile.p,{health:35,hunger:17,warmth:7}));
-  await has('#popup','Freezing');await has('#popup','Hungry');
+  await has('#survivalWarning','Freezing');await has('#survivalWarning','Hungry');
+  await has('#survivalWarning','Low health');await page.locator('#survivalEdge:visible').waitFor();
   await checkField('Cold');
   await tap('fire','food');await has('#alert','Flatbread used · Food');
   await page.waitForFunction(()=>__exile.p.until<=__exile.w.tick);
@@ -186,13 +185,13 @@ try{
   await tab.locator('svg').waitFor();
   await tab.tap();
   const letter=page.locator('#panel .letter');
-  await letter.locator('summary').tap();
+  assert.equal(await letter.locator('h4').isVisible(),true);
   await has('#panel .letter p','Three sacks');
   assert.equal(await letter.locator('p').evaluate(p=>p.scrollWidth<=p.clientWidth+1),true);
-  // A closed section can follow the letter. Its summary must stay in
-  // the keyboard loop even if all its buttons are out of view.
+  // The reading list follows the letter. Its last record must stay in
+  // the keyboard loop even on a screen too short to show it initially.
   const last=page.locator('#panel :is(button:enabled,summary,a[href],select:enabled,input:enabled):visible').last();
-  assert.equal(await last.evaluate(n=>n.tagName),'SUMMARY');
+  assert.equal(await last.getAttribute('data-do'),'readSection');
   await last.focus();await key('Tab');
   assert.ok(await button('close').evaluate(el=>document.activeElement===el));
   await key('Shift+Tab');
@@ -235,7 +234,8 @@ try{
       return p.until;
     },role);
     if(role==='pier'){
-      await has('#popup','Hungry · Landing soon');
+      await has('#survivalWarning','Starving');await has('#survivalWarning','Wait until you land');
+      assert.equal(await page.locator('#survivalWarning button:visible').count(),0);
       assert.equal(await button('fire','food').count(),0);
       await page.waitForFunction(end=>__exile.w.tick>=end,due);
       assert.ok(await page.evaluate(end=>{
@@ -244,7 +244,8 @@ try{
           w.events.some(e=>e.kind==='travel'&&e.actor===q.id&&e.t===end));
       },due),'both passengers land on the quoted tick');
     }
-    await has('#popup','Tap Eat');
+    await has('#survivalWarning button','Eat flatbread');
+    assert(await page.locator('#survivalWarning button use[href="#item-bread"]').count());
     const eat=button('fire','food');
     assert.equal(await eat.count(),1,role+' hunger warning names an absent button');
     await checkField('Eat · '+role);

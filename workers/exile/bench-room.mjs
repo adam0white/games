@@ -7,19 +7,19 @@ import { addPlayer, tick } from '../../experiments/exile/frontier/simulation.js'
 import { HZ, DAY_LENGTH } from '../../experiments/exile/frontier/mechanics.js';
 import { downlink, receiver } from '../../experiments/exile/frontier/stream.js';
 import { applyMotion, motion } from '../../experiments/exile/frontier/protocol.js';
-import { openValley, forSeat, snapshot } from '../../experiments/exile/hf/host.js';
+import { openValley, forSeat, snapshot, fresh } from '../../experiments/exile/hf/host.js';
 import { prime } from '../../experiments/exile/hf/kernel.js';
 import { stateRevision } from '../../experiments/exile/hf/roles.js';
 import { store } from './src/store.mjs';
 
 const seed=87201;
-const lived=!process.argv.includes('--classic');
+const options=process.argv.includes('--classic')?{}:process.argv.includes('--earlier')?{lived:true}:fresh;
 const encode=v=>JSON.stringify(v);
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const round=n=>Math.round(n*1000)/1000;
 const p95=times=>times.toSorted((a,b)=>a-b)[Math.floor(times.length*.95)];
 function measure(count,compressed,length=DAY_LENGTH){
-  const w=openValley({seed,difficulty:'road',lived});
+  const w=openValley({seed,difficulty:'road',...options});
   const rows=new Map();
   const storage={kv:{
     put:(k,v)=>rows.set(k,structuredClone(v)),
@@ -89,7 +89,7 @@ function measure(count,compressed,length=DAY_LENGTH){
       digest.update(encode(seat.reference));
     }
   }
-  return {revision:w.version,lived,count,compressed,frames:length,updates,packetsSent,
+  return {revision:w.version,lived:!!w.lived,hf:w.hf??'5.1.3',count,compressed,frames:length,updates,packetsSent,
     payloadPerSeatBps:Math.round((bytes-start.reduce((a,b)=>a+b,0))/(count*length/HZ)),
     firstSnapshotBytes:Math.max(...start),peakCheckpointBytes:largest,commits,
     meanStepMs:round(steps/length),meanEncodeMs:round(encodes/length),meanCheckpointMs:round(checkpoints/(commits||1)),

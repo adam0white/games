@@ -3,14 +3,15 @@ import { itemIcon } from './goods-art.js';
 import { SITES_LIST, PLACES, placeNote, siteAt, nearestSite, distance } from './valley.js';
 import { TRADE_SITES, openSlip, loadMargin, loadResult, lotQuote, canSpare } from './economy.js';
 import { dispatchSource } from './dispatch.js';
+import { loadLabels, lotLabel, quoteGrade } from './appraisal.js';
 import { priceBook, rememberedRoutes } from './price-book.js';
 import { paidComparison, paidLine, seenComparison } from './paid-price.js';
 import { GOODS, goods, funds, WORKS, buildQuote } from './progress.js';
 import { cartOffer, cartRoute } from './cart.js';
-import { HZ } from './mechanics.js';
+import { HZ, peaceful } from './mechanics.js';
 import { cartWait } from './life.js';
 import { onStairs, surveyGoal } from './survey.js';
-import { HALLS } from './vaults.js';
+import { entranceRoute, markName } from './vaults.js';
 import { itinerary } from './roadbook.js';
 import { travelTime, passageTime } from './journey.js';
 import { direction, NEEDLE_GATE } from './chart.js';
@@ -127,18 +128,22 @@ function mapButtons(w,p,pin,m,leg){
   }
   if(p.cart?.id===id)return p.cart.fare?'<p class="small">Get off early and pay for the distance travelled, rounded up to a whole crown.</p>':'';
   const fast=cartButton(w,p,id);
-  const road=route&&pin!=='road-'+id?button('pin','Set route',{value:'road-'+id,icon:'compass',css:m.load?'':'mainBtn'}):'';
-  const pointer=pin===id||pin==='road-'+id?set('Clear route',''):'';
+  const hall=!m.trade&&!w.trial&&(id==='mine'||id==='ruins');
+  const road=route&&pin!=='road-'+id?button('pin',hall?'By road':'Set route',{value:'road-'+id,icon:'compass',css:m.load||hall?'':'mainBtn'}):'';
+  const door='door-'+(id==='camp'?'inn':id);
+  const pointer=pin===id||pin==='road-'+id||pin===door?set('Clear route',''):'';
   const stall=m.here===id&&markets.has(id)?nav('market','Open stall'):'';
   const straight=route&&!m.trade&&pin!==id?set('Direct · '+Math.ceil(distance(p,PLACES[id]))+' m '+direction(p,PLACES[id]),id):'';
   const extras=!m.trade&&!w.trial?surveyButton(w,m)+
-    (['mine','ruins'].includes(id)||id==='camp'&&w.built.house?
-      button('pin',esc(id==='camp'?'Longhouse door':HALLS[id].name),{value:'door-'+(id==='camp'?'inn':id),icon:'gate'}):''):'';
-  const all=(leg?legButtons(leg,p,id)+stall:road+pointer+stall+fast+straight)+extras;
+    (pin!==door&&(['mine','ruins'].includes(id)||id==='camp'&&w.built.house)?
+      button('pin',hall?'To entrance':'Longhouse door',{value:door,icon:'gate',title:hall?entranceRoute(id):'',css:hall?'mainBtn':''}):''):'';
+  const ways=road+pointer+stall+fast+straight;
+  const all=leg?legButtons(leg,p,id)+stall:hall?extras+ways:ways+extras;
   return all?'<div class="mapWays">'+all+'</div>':'';
 }
 
-function goodsDetail(w,p,m,seenPrices){
+function goodsDetail(app,m){
+  const {w,p,seenPrices}=app;
   const {load,good,quote:q,slip,selected}=m;
   const outstanding=slip?.key===good;
   const destination=outstanding&&slip.to===selected;
@@ -146,8 +151,12 @@ function goodsDetail(w,p,m,seenPrices){
   if(q?.unknown){
     content='<p class="small">'+(destination?'No board copied.':'No price noted.')+' Visit '+esc(PLACES[selected].name)+' and open Trade to copy its board.</p>';
   }else if(q){
-    const open=q.open?cash(q.buy):'Sold out';
-    const bid=q.bidding?cash(q.sell):'No funds';
+    const amount=side=>{
+      const grade=quoteGrade(app,good,q,side);
+      return cash(q[side])+(grade?' <b class="grade'+grade+'">'+grade+'</b>':'');
+    };
+    const open=q.open?amount('buy'):'Sold out';
+    const bid=q.bidding?amount('sell'):'No funds';
     content='<small>'+(q.here?'Local stall · Live':q.trade?'Day '+q.day+' report · '+esc(dispatchSource(w,q)):'Last seen here · Day '+q.day)+'</small>'+
       '<dl class="mapQuotes"'+(q.here?' data-local-price="'+good+'"':'')+'>'+row('Buy',open)+row('Sell',bid)+row('Stock',q.stock)+'</dl>';
     const paid=p.purchases?.[good];
@@ -161,7 +170,7 @@ function goodsDetail(w,p,m,seenPrices){
       const left=slip.amount-slip.sold;
       const sell=lotQuote(w,p,selected,good,'sell',left);
       content+='<p class="mapReceipt">'+left+' '+esc(GOODS[good].name)+' packed · '+
-        (sell?'Bid '+cash(sell.price):'No full bid')+'</p>';
+        (sell?'Bid '+cash(sell.price)+lotLabel(app,sell):'No full bid')+'</p>';
     }
   }
   if(destination&&!q?.here){
@@ -170,12 +179,13 @@ function goodsDetail(w,p,m,seenPrices){
   }
   if(load){
     const {bill,to,revenue,profit}=load;
+    const labels=loadLabels(app,bill,to,revenue,load.dispatch);
     content+='<div class="mapDeal">'+
       '<h3><span>'+bill.amount+' '+esc(GOODS[bill.key].name)+'</span><strong>Est. +'+cash(profit)+'</strong></h3>'+
       '<p>'+esc(PLACES[bill.site].name)+' → '+esc(PLACES[to].name)+'</p>'+
-      '<p>Pay '+cash(bill.price)+' · Day '+bill.notedDay+' bid '+cash(revenue)+'</p>'+
+      '<p>Pay '+cash(bill.price)+labels.buy+' · Day '+bill.notedDay+' bid '+cash(revenue)+labels.sell+'</p>'+
       (load.dispatch&&!q?'<small>'+esc(dispatchSource(w,load.dispatch))+'</small>':'')+
-      '<p class="small">Before cart fares. Check the new bid on arrival.</p>'+
+      '<p class="small">Carry the goods yourself. Sell at the new bid on arrival. Estimates exclude fares.</p>'+
       button('loadRoute','Buy & mark · '+cash(bill.price),{value:JSON.stringify({bill,to,revenue}),icon:'basket',css:'mainBtn'})+
       '</div>';
   }else if(!good){
@@ -243,20 +253,23 @@ export function overland(app,m){
   const leg=trialLeg(app),task=!trade&&leg?.site===selected;
   const gate=selected===NEEDLE_GATE.id,site=PLACES[selected];
   const label=trade?(good?'Market':'Destination'):'Place';
+  const expedition=id=>!trade&&!w.trial&&!peaceful(w)&&(id==='mine'||id==='ruins');
   const destination='<label class="mapPlace">'+icon('marker',19)+'<select aria-label="'+label+'" id="destination">'+
-    m.sites.map(s=>option(s.id,s.name,selected)).join('')+(trade?'':option(NEEDLE_GATE.id,NEEDLE_GATE.name,selected))+'</select></label>';
+    m.sites.map(s=>option(s.id,s.name+(expedition(s.id)?' · '+markName('den',s.id):''),selected)).join('')+(trade?'':option(NEEDLE_GATE.id,NEEDLE_GATE.name,selected))+'</select></label>';
   const note=task?leg.label+' · '+(leg.ready?'In reach':Math.ceil(leg.range)+' m'):trade?'':gate?surveyNote(w,m.survey):selected==='marsh'&&m.bell?
-    (m.bell===3?'Marsh Bell · The clinic can order food.':'Marsh Bell · Stage '+m.bell+' of 3.'):placeNote(w,p,site);
+    (m.bell===3?'Marsh Bell · The clinic can order food.':'Marsh Bell · Stage '+m.bell+' of 3.'):
+    expedition(selected)?selected==='mine'?'Enter Cinder Deep on foot. The forge is outside.':
+      'Inside the tower, the captain can strike twice. Enter on foot.':placeNote(w,p,site);
   const lead=note?'<p class="siteNote">'+esc(note)+'</p>':'';
   const footer=trade?button('compare','Price list',{value:good,icon:'list'}):
-    '<details class="mapLegend"><summary>Map key</summary><div>'+
+    '<div class="mapLegend" role="group" aria-label="Map key">'+
     '<span><i class="arrowSelf"></i>You</span><span><i class="diamond"></i>Workshop</span>'+
     '<span><i class="wagon"></i>Caravan</span><span><i class="mapGoal"></i>Goal</span>'+
     (Object.keys(w.players).length>1?'<span><i class="arrowFriend"></i>Companion</span>':'')+
-    '</div>'+nav('workshops')+'</details>';
+    '</div>'+nav('workshops');
   return '<div class="landMap"><div class="mapPlate">'+
     '<canvas id="atlas" aria-label="Alder Valley, north up. Select a place here or from the list."></canvas>'+
     '<div class="mapKey"><span>50 m · '+travelTime(p,50)+' on foot</span>'+scale(p,m)+'</div></div>'+
-    '<article class="mapStop">'+tools(m)+destination+(gate||task&&!m.route?'':journey(w,p,m))+lead+(trade?goodsDetail(w,p,m,seenPrices):'')+
+    '<article class="mapStop">'+tools(m)+destination+(gate||task&&!m.route?'':journey(w,p,m))+lead+(trade?goodsDetail(app,m):'')+
     mapButtons(w,p,pin,m,leg)+unfinished(app,m)+(trade?'':nearbyList(w,p))+footer+'</article></div>';
 }

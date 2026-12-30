@@ -11,7 +11,7 @@ const commit = '6b6501df3fa627c587c89a44dbfa864749742a39';
 const here = import.meta.dirname;
 const root = resolve(here, '../../..');
 const arms = {
-  control: [], lesson: [], forks: [], plots: ['idlecrew'], table: ['home-table'], worth: ['cargo-worth'],
+  control: [], lesson: [], follow: [], forks: [], plots: ['idlecrew'], table: ['home-table'], worth: ['cargo-worth'],
   priority: ['need-priority'], combined: ['idlecrew', 'home-table', 'need-priority'],
   rested: ['nap'], supper: ['bedside'], stalled: ['harvest-work'],
   crew: ['free-crew', 'home-table', 'need-priority'],
@@ -20,9 +20,10 @@ const [arm, seed, dest, prior, days = '16'] = process.argv.slice(2);
 assert(Object.hasOwn(arms, arm) && ['1', '461', '20261229'].includes(seed) && dest,
   'repeat.mjs ARM SEED NEW-DIRECTORY [PREVIOUS-PREFIX|-] [DAYS]');
 assert(/^(?:[1-9]|1[0-6])$/.test(days));
-if (arm === 'lesson') {
+const lesson = arm === 'lesson' || arm === 'follow';
+if (lesson) {
   assert(seed === '20261229' && prior && prior !== '-' && process.argv.length === 6,
-    'repeat.mjs lesson 20261229 NEW-DIRECTORY DAWN-17-OR-81-PREFIX');
+    'repeat.mjs lesson|follow 20261229 NEW-DIRECTORY DAWN-17-OR-81-PREFIX');
 }
 if (arm === 'forks') {
   assert(seed === '20261229' && prior && prior !== '-' && process.argv.length === 6,
@@ -60,14 +61,14 @@ try {
     env.EXILE_MARKET_PREVIOUS = resolve(prior + '.ndjson');
   }
   mkdirSync(dest);
-  const file = arm === 'forks' ? 'forks.json' : arm === 'lesson' ? 'lesson.ndjson' : 'dawn.ndjson';
+  const file = arm === 'forks' ? 'forks.json' : lesson ? arm + '.ndjson' : 'dawn.ndjson';
   const out = openSync(join(dest, file), 'wx');
   try {
     if (arm === 'forks') {
       execFileSync(process.execPath, [join(here, 'forks.mjs'), base, resolve(prior), resolve(dest)],
         { cwd: base, stdio: ['ignore', out, 'inherit'] });
-    } else if (arm === 'lesson') {
-      execFileSync(process.execPath, [join(here, 'lesson.mjs'), base, resolve(prior)],
+    } else if (lesson) {
+      execFileSync(process.execPath, [join(here, 'lesson.mjs'), base, resolve(prior), ...(arm==='follow' ? ['--follow'] : [])],
         { cwd: base, stdio: ['ignore', out, 'inherit'] });
     } else execFileSync(process.execPath, ['--import', join(here, 'overlay.mjs'),
       'scripts/bench-exile-kernel.mjs', days, '6', seed, 'road', 'tick', 'prime'],

@@ -6,6 +6,8 @@ import { newSave, loadSlot, exportFile } from '../experiments/exile/frontier/arc
 import { accountGroup } from '../experiments/kit/account-sync.js';
 import { travels } from '../experiments/kit/move.js';
 import { householdCopy } from '../experiments/exile/frontier/households.js';
+import { tickMs } from '../experiments/exile/frontier/field-notes.js';
+import { DAY_LENGTH } from '../experiments/exile/frontier/mechanics.js';
 
 function start(t){
   const saved=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),local=new Map();
@@ -28,6 +30,70 @@ function start(t){
   };
   return {open,copy,w,p,store,local};
 }
+
+test('Only this traveller records a purchase. Retry a full disk, continue, age it out, or hand on the house.',t=>{
+  const {w,p,store,open}=start(t);
+  Object.assign(w,{seq:0,events:[],tick:5*DAY_LENGTH});
+  Object.assign(p,{id:'p1',purchases:{},story:{generation:1}});
+  const book=open(),write=store.setItem;
+  store.setItem=()=>{throw Error('quota');};
+  p.purchases.wood={units:3,crowns:13};
+  book.observeTrade(w,p);
+  assert.equal(book.acquisitions.get('wood')[0].cash,13);
+  assert.equal(open().acquisitions.size,0);
+  store.setItem=write;
+  book.pricesSaved(1);
+  book.observeTrade(w,p);
+  const [row]=open().acquisitions.get('wood');
+  assert.deepEqual(row,{receipt:'b3',at:w.tick*tickMs,kind:'buy',units:3,cash:13,workMs:0});
+  assert.equal(open(2).acquisitions.size,0);
+  assert.equal(notebook(w,p,'party',true,1).acquisitions.size,0);
+  const stale=open();
+  w.tick+=28*DAY_LENGTH+1;
+  book.observeTrade(w,p);
+  assert.equal(book.acquisitions.size,0);
+  assert.equal(open().acquisitions.size,0);
+  p.story.generation++;
+  book.observeTrade(w,p);
+  p.purchases.wood={units:4,crowns:21};
+  book.observeTrade(w,p);
+  stale.rememberPrices();
+  assert.equal(open().acquisitions.get('wood')?.[0].cash,8);
+});
+
+test('An older observation on a second tab cannot erase a later receipt for the same seat',t=>{
+  const {w,p,copy}=start(t);
+  Object.assign(w,{seq:0,events:[],tick:5*DAY_LENGTH});
+  Object.assign(p,{id:'p1',purchases:{}});
+  const open=()=>notebook(w,p,'party',true,461);
+  const old=open(),live=open();
+  w.tick+=300;
+  p.purchases.grain={units:2,crowns:7};
+  live.observeTrade(w,p);
+  copy(old);
+  assert.equal(old.acquisitions.size,0,'no future knowledge');
+  const next=open();
+  assert.equal(next.acquisitions.get('grain')?.[0].cash,7);
+  assert.equal(next.seenPrices.get('wood').size,2);
+});
+
+test('Pier notes require a landing and a quay good, and survive beside overland quotes',t=>{
+  const {open,copy,p}=start(t);
+  const book=open(1,false);
+  const pier={site:'roads',day:5,buy:15,sell:11,stock:3,bids:[11]};
+  p.coasts=['roads'];
+  book.seenPrices.set('salve',new Map([
+    ['roads',pier],['green',{...pier,site:'green'}],['arch',{...pier,site:'arch',day:9}],
+  ]));
+  book.seenPrices.set('iron',new Map([['roads',pier]]));
+  copy(book);
+  assert.deepEqual(open().seenPrices.get('salve'),new Map([['roads',pier]]));
+  assert.equal(open().seenPrices.get('iron'),undefined);
+  assert.equal(open().seenPrices.get('wood').size,2);
+  p.coasts=[];
+  assert.equal(open().seenPrices.get('salve'),undefined);
+  assert.equal(open(2).seenPrices.size,0);
+});
 
 test('The notebook follows Continue but never another seat, fresh game, import or reused seed',t=>{
   const {open,copy,w,local}=start(t);

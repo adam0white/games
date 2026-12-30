@@ -1,10 +1,8 @@
 // Cast from the actual follow camera through the rendered stair mesh to
 // the traveller. A camera can clear the deck and still look through a rail.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const [renderer='three',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
@@ -99,4 +97,41 @@ try{
   assert(combat.visible&&combat.separation>70,'Wolf hidden behind cloak '+JSON.stringify(combat));
   assert(combat.restored,'Lock changed the chosen pitch');
   console.log(renderer,'PASS portrait melee lock. Body centres '+Math.round(combat.separation)+' px apart.');
+  // A shoulder beside Westlight's square footprint used to retract the lens
+  // into the traveller. Turn past each signal too, with it in the foreground.
+  await page.setViewportSize({width:375,height:812});
+  await page.evaluate(async renderer=>{
+    const {control,p,view}=__exile;
+    const {coastPoint,ISLANDS}=await import('/exile/frontier/tidewater.js');
+    const {bearing,deltaAngle}=await import('/exile/frontier/valley.js');
+    async function check(i,q,yaw,station=true){
+      Object.assign(p,q,{yaw});control.align(yaw);view.reset();
+      const start=performance.now();
+      do{
+        if(performance.now()-start>3000)throw Error('Lost station action at '+i.name);
+        await new Promise(requestAnimationFrame);
+      }while(station&&!__exile.choices.some(a=>a.kind==='sound'&&a.id===i.id));
+      const hero=view.actors.get(p.id),camera=view.camera;
+      const inside=height=>{
+        const v=hero.position.clone();v.y+=height;v.project(camera);
+        return Math.abs(v.x)<.8&&Math.abs(v.y)<.9&&Math.abs(v.z)<1;
+      };
+      if(view.engine!==renderer||!hero.visible||!inside(.1)||!inside(1.75)||
+        Math.abs(deltaAngle(-camera.rotation.y,yaw))>.001)throw Error('Lost framing at '+i.name);
+    }
+    const i=ISLANDS.light;
+    await check(i,coastPoint(i,0,25.8),i.yaw,false); // Steep descent to the pier.
+    await check(i,coastPoint(i,0,-12.85),i.dock.yaw);
+    for(const site of Object.values(ISLANDS)){
+      await check(site,site.goal,bearing(site.signal,site.goal)+.1);
+      const clues=view.actors.get(p.id).parent.getObjectByName(site.name+' · clues');
+      if(clues.material.customProgramCacheKey()!=='exile-cutaway-v1')throw Error('Opaque signal at '+site.name);
+    }
+    // The high camera can see down through the priory roof.
+    Object.assign(p,ISLANDS.green.goal);view.reset();
+    view.frame(__exile.w,p,{mode:'high',yaw:p.yaw+7*Math.PI/6,pitch:.17,zoom:1,dt:1/60});
+    const roof=view.actors.get(p.id).parent.getObjectByName(ISLANDS.green.name+' · harbour');
+    if(roof.material.customProgramCacheKey()!=='exile-cutaway-v1')throw Error('Opaque priory roof');
+  },renderer);
+  console.log(renderer,'PASS portrait framing and actions at all five stations');
 }finally{await browser.close();}

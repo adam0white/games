@@ -8,6 +8,8 @@ import { roadVoice } from '../experiments/exile/frontier/road-voices.js';
 import { carrierSpot } from '../experiments/exile/frontier/wayfarers.js';
 import { HZ, intent, moveHero } from '../experiments/exile/frontier/mechanics.js';
 import { roadBearing } from '../experiments/exile/frontier/bearing.js';
+import { ISLANDS } from '../experiments/exile/frontier/tidewater.js';
+import { dockAt, meetingAt } from '../experiments/exile/frontier/navigation.js';
 import { conversation } from '../experiments/exile/frontier/story/treaty.js';
 import { residentSpot } from '../experiments/exile/frontier/economy.js';
 import { bearing, blocked, distance, DOORS, PLACES, siteAt } from '../experiments/exile/frontier/valley.js';
@@ -15,6 +17,7 @@ import { NEEDLE_BELL, NEEDLE_ROUTE } from '../experiments/exile/frontier/needle.
 import { renderPanel } from '../experiments/exile/frontier/panels.js';
 import { travels } from '../experiments/kit/move.js';
 import * as guide from '../experiments/exile/frontier/wayfinding.js';
+import { crossingTrip } from './exile-timetable.mjs';
 
 const move=(p,{x,z})=>Object.assign(p,{x,z});
 const original=globalThis.document;
@@ -94,6 +97,47 @@ test('A map pin keeps the job visible without changing the bearing',t=>{
   assert.doesNotMatch(nodes.objective.innerHTML,/The last sowing/);
 });
 
+test('arriving on horseback at Long Quay opens the ferry terms without booking',t=>{
+  const {p,nodes,draw}=session(t);
+  p.mounted=true;
+  move(p,PLACES.harbour);
+  assert.equal(draw('road-harbour').label,'Dismount for ferry');
+  assert.match(nodes.objective.innerHTML,/data-value="ferry".*Ferry to South Roads.*30 min.*Dismount/);
+  p.mounted=false;
+  draw();
+  assert.doesNotMatch(nodes.objective.innerHTML,/Open journal|Dismount/);
+  assert.match(nodes.objective.innerHTML,/data-value="ferry"/);
+});
+
+test('Face follows all five island paths from each berth and stops within reach at either end',()=>{
+  const w=createWorld({seed:2419740339,difficulty:'hearth'}),p=addPlayer(w,'p1');
+  const app={w,p};
+  function follow(island,stop){
+    const first=guide.playerGoal(app),road=roadBearing();
+    assert.ok(first.route,island.name+' '+first.text);
+    road.face(first.point,guide.roadReader(app,first));
+    for(let i=0;i<600;i++){
+      const next=road.steer({x:0,z:-1},i*1000/HZ);
+      if(next.stop){
+        assert.equal(stop(p)?.id,island.id);
+        return;
+      }
+      const yaw=bearing(p,next.point);
+      moveHero(w,p,intent({yaw,x:Math.sin(yaw),z:-Math.cos(yaw)}));
+    }
+    assert.fail(island.name+' · '+first.title+' stalled at '+[p.x,p.z]);
+  }
+  for(const island of Object.values(ISLANDS))for(const berth of island.landings){
+    move(p,berth);
+    p.course=island.id;
+    follow(island,meetingAt);
+    // In pre-traveller saves a course to South Roads also means
+    // “follow the main story”. Pick a different island for the return.
+    p.course=island.id==='light'?'arch':'light';
+    follow(island,dockAt);
+  }
+});
+
 test('Barley Mill hands the road to Nell before she comes within speaking distance',t=>{
   const {w,p,draw,nodes}=session(t);
   move(p,{x:49,z:-13});
@@ -159,7 +203,7 @@ test('Mara names what goes into the pack, stays at camp and changes the return f
     assert.ok(command(w,p.id,{kind:'choice',npc:'mara',choice:q.id}).ok);
     const gains=[p.bag.grain-grain,w.market.camp.grain-camp,p.bag.coin-coin,p.bag.wood-wood];
     if(key==='cart'){
-      assert.match(q.detail,/3 crowns and 2 timber\. Travel free to Greywood Camp from any discovered place\./);
+      assert.match(q.detail,/3 crowns and 2 timber\. Ride free to camp on cart routes you’ve found\./);
       assert.deepEqual(gains,[0,0,3,2]);
     }else{
       assert.equal(q.label,'Split the seven sacks');
@@ -476,6 +520,51 @@ test('The compass exposes one heading and one bearing, with east and west on the
   app.control.yaw=Math.PI/4;
   draw('mine');
   assert.match(compass.attributes['aria-label'],/northeast.*northwest/i);
+});
+
+test('Tracking paid work abroad leads to the ferry. The job survives both crossings',t=>{
+  const {w,p,app,act,draw,nodes}=session(t);
+  const npc='mara';
+  move(p,residentSpot(w,npc));
+  act({kind:'contract',npc,action:'read',day:w.day});
+  const id=p.pact.serial,price=p.pact.wage;
+  act({kind:'contract',npc,id,action:'sign',price});
+  const label='Mara · '+price+' crowns';
+  assert.equal(guide.chooseMarker(app,'agreement').label,label);
+  move(p,PLACES.harbour);
+  crossingTrip(w,p,{kind:'passage'});
+  assert.equal(guide.playerGoal(app).id,'straits','going exploring does not immediately point back');
+  const local=guide.chooseMarker(app,'agreement');
+  assert.equal(local.label,label);
+  assert.equal(local.point,ISLANDS.roads.dock);
+  assert.equal(local.here,true);
+  assert.match(guide.playerGoal(app).text,/free ferry/i);
+  assert.equal(draw().kind,'quay');
+  assert.match(nodes.objective.innerHTML,/Mara.*ferry/i);
+  assert.doesNotMatch(nodes.objective.innerHTML,/Maud/);
+  assert.doesNotMatch(nodes.objective.innerHTML,/\b0 m\b/);
+  const position={x:p.x,z:p.z};
+  move(p,ISLANDS.roads.goal);
+  const first=guide.playerGoal(app);
+  assert.equal(first.landing,ISLANDS.roads.dock);
+  assert.equal(first.route,true);
+  const follow=guide.roadReader(app,first);
+  assert.ok(follow().meters>15);
+  move(p,ISLANDS.green.goal);
+  assert.equal(follow(),null,'the change of map must release steering');
+  const other=guide.playerGoal(app);
+  assert.equal(other.landing,ISLANDS.green.dock);
+  assert.match(other.text,/South Roads/);
+  move(p,position);
+  crossingTrip(w,p,{kind:'packet',id:'roads'});
+  const home=guide.playerGoal(app);
+  assert.equal(home.title,label);
+  assert.equal(home.site,'camp');
+  assert.equal(p.pact.serial,id);
+  assert.equal(p.pact.held,price);
+  draw();
+  assert.equal(app.ferryPin,null);
+  assert.ok(app.choices.some(a=>a.kind==='passage'));
 });
 
 test('Continue restores only the chosen household and leaves unknown local data untouched',t=>{

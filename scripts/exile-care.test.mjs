@@ -7,12 +7,13 @@ import { emptyPantry, leaveFood, validPantry } from '../experiments/exile/fronti
 import { marker, purchase, validRoads } from '../experiments/exile/frontier/wayfarers.js';
 import { protectTime } from '../experiments/exile/frontier/workdays.js';
 import { createRun, createPerson, step, inspect, restoreRunCopy, exportRunCopy } from '../experiments/exile/hf/engine.js';
+import { createRun as createSessionRun } from '../experiments/exile/hf/runtime.js';
 import { author, specification, source, time } from '../experiments/exile/hf/people-cast.js';
 import { crew, refreshRoad } from '../experiments/exile/hf/people-roads.js';
 import { before, begin } from '../experiments/exile/hf/people-session.js';
 import { resolve } from '../experiments/exile/hf/people-world.js';
 import { closeDue, endings } from '../experiments/exile/hf/people-care.js';
-import { openValley, snapshot, reopen } from '../experiments/exile/hf/host.js';
+import { openValley, snapshot, reopen, fresh } from '../experiments/exile/hf/host.js';
 import { host, stateRevision } from '../experiments/exile/hf/roles.js';
 import { studyLives } from './exile-kernel-lives.mjs';
 
@@ -20,6 +21,20 @@ function must(result){
   if(!result.ok)throw Error(JSON.stringify(result.error));
   return result.value;
 }
+
+test('The census reads each saved valley with the engine that owns its residents and six travellers.',()=>{
+  const homes=[{lived:true},fresh].map(options=>{
+    const w=openValley({...options,seed:23047,difficulty:'road'});
+    for(let i=1;i<=6;i++)addPlayer(w,'p'+i);
+    return snapshot(w);
+  });
+  for(const image of [homes[1],homes[0],homes[1]]){
+    const w=reopen(image);
+    const rows=studyLives(w,image);
+    assert.deepEqual(['posts','workshops','civilians','road','travellers'].map(k=>rows[k].alive),[8,6,7,6,6]);
+    assert(JSON.stringify(snapshot(w))===JSON.stringify(image),'A census must not change the saved state');
+  }
+});
 
 test('A death in a future HF interval takes effect at its actual tick across a save.',()=>{
   const w=openValley({difficulty:'hearth'}),id='ivo';
@@ -125,7 +140,7 @@ function critical(){
   const w=createWorld({full:true,difficulty:'hearth'}),traders=crew(w);
   const s=begin(w,{workshops:true,live:true});
   const id=traders[0].id;
-  const run=must(createRun(specification(w.seed,traders,true)));
+  const run=must(createSessionRun(w,specification(w.seed,traders,true)));
   for(const c of [...CAST,...traders]){
     const a=author(w.seed,c,false,true);
     if(c.id===id)Object.assign(a.state.body,{satiety:.04,hydration:.08,health:.37});

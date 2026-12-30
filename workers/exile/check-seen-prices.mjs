@@ -1,17 +1,16 @@
 // The loopback fixture places the traveller at each stall. Opening a
 // physical stall copies the full board. Map selections never do.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import pw from './browsers.mjs';
 import { resolve } from 'node:path';
 
 const [engine='webkit',address='http://127.0.0.1:4692']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch();
 try{
-  const page=await browser.newPage({viewport:{width:740,height:360},hasTouch:true,isMobile:engine!=='firefox',serviceWorkers:'block'});
+  const page=await browser.newPage({viewport:{width:740,height:320},hasTouch:true,isMobile:engine!=='firefox',serviceWorkers:'block'});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(8000);
@@ -51,8 +50,12 @@ try{
     return box.top<cut&&box.bottom>cut;
   }));
   await row('wood').locator('.compare').tap();
+  assert.equal(await page.locator('.unknownQuote:visible').count(),0);
+  await page.locator('[data-do=readSection][data-value=unvisited]').tap();
   await page.locator('.marketQuote').filter({hasText:'Toll Fort'}).first().waitFor();
-  assert.equal(await page.locator('.marketQuote').filter({hasText:'No price noted'}).count(),8);
+  assert.match(await page.locator('#panel .scroll').innerText(),/No price noted/);
+  assert.equal(await page.locator('.unknownQuote').count(),8);
+  assert.equal(await page.locator('.unitRates,[data-do=act],[data-do=loadRoute]').count(),0);
   await control('tradeMap').tap();
   await page.locator('#destination').selectOption('fort');
   await page.locator('.mapStop').getByText(/No price noted/).scrollIntoViewIfNeeded();
@@ -96,7 +99,9 @@ try{
   await close();await page.evaluate(()=>Object.assign(__exile.p.bag,{coin:15,wood:0}));
   await visit('fort');assert.doesNotMatch(await title('wood','sell'),/in your notes/);
   await close();await page.evaluate(()=>{__exile.p.bag.wood=4;__exile.w.market.fort.coin=0;});
-  await visit('fort');assert.doesNotMatch(await title('wood','sell'),/in your notes/);
+  await visit('fort');
+  assert.equal(await row('wood').locator('.sell').count(),0,'an empty till offers no price');
+  assert.equal(await row('wood').locator('[aria-label="No buyer"]').count(),1);
 
   await close();await visit('camp');
   assert.match(await title('wood','buy'),/Toll Fort/);
@@ -105,6 +110,8 @@ try{
   await tap();await page.waitForFunction(()=>__exile.p.bag.wood===5);await settle();
   assert.deepEqual(await buy.boundingBox(),box);
   assert.doesNotMatch(await title('wood','buy'),/in your notes/,'the first paid price takes precedence');
+  await tap();await page.waitForTimeout(380);
+  assert.equal(await page.evaluate(()=>__exile.p.bag.wood),5,'one double tap buys one item');
   await tap();await page.waitForFunction(()=>__exile.p.bag.wood===6);
   await close();await close();await control('exit').tap();
   await control('new').tap();await page.locator('[data-do=title][data-value=world]').tap();

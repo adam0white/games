@@ -9,11 +9,13 @@ import { deliveryStock, residentSpot, residentTime, response, encounter } from '
 import { event, pass, fail } from './mechanics.js';
 import { GOODS, skill, gain } from './progress.js';
 import { PLACES } from './valley.js';
+import { learningRules } from './rules.js';
 
 const terms=(q,n)=>[q.serial,q.npc,q.key,q.units,n,q.due].join('/');
 const bundle=q=>q.units+' '+GOODS[q.key].name.toLowerCase();
 const offered=q=>q.log.messages.find(m=>m.act.kind==='offer');
 const signed=q=>!!q.held;
+const deliveryXP=13;
 const closed=(id,day)=>'agreement-'+id+'-'+day;
 
 function record(w,p,q,result){
@@ -21,7 +23,7 @@ function record(w,p,q,result){
   p.pact=null;
   if(result==='kept'){
     encounter(w,p,q.npc,.75,0,.6);
-    p.stats.orders++;p.stats.trade++;gain(p,13,'contracts');
+    p.stats.orders++;p.stats.trade++;gain(p,deliveryXP,'contracts');
     event(w,'coin',p,'Agreement kept · '+q.held+' crowns',p.id);
   }else if(signed(q)){
     w.market[q.site].coin+=q.held;
@@ -55,18 +57,26 @@ export function expirePacts(w){
     record(w,p,q,!signed(q)?'unsigned':unavailable(w,q.npc)?'interrupted':'late');
   }
 }
+// One donated unit goes straight to the stall and can change its next bid.
+export function deliveryTerms(key,stock){
+  const units=stock<4?3:2,base=GOODS[key].price;
+  return {units,wage:Math.ceil(base*units*(stock<4?2.15:1.64))};
+}
 export function openWork(w,p,npc) {
   if(gone(w,npc))return null;
   const r=response(w,p,npc);
   if(!r||p.pact||p.orders.includes(closed(npc,w.day))||w.trial)return null;
   const place=w.market[r.site],stock=place[r.need];
-  const units=stock<4?3:2,base=GOODS[r.need].price;
+  const {units,wage}=deliveryTerms(r.need,stock);
   const due=w.day+2;
-  const wage=Math.ceil(base*units*(stock<4?2.15:1.64));
   const raise=Math.ceil(wage*1.28);
   if(place.coin<wage||w.residents[npc].task==='rest')return null;
   return {site:r.site,key:r.need,units,wage,raise,due,name:r.name,npc};
 }
+// Reading an offer uses this day's opportunity. Bind its displayed terms
+// before issuing the pact, even though signing comes later.
+const reviewTerms=q=>[q.npc,q.name,q.site,q.key,q.units,q.wage,q.raise,q.due].join('/');
+export const reviewAction=(q,day)=>({kind:'contract',npc:q.npc,action:'read',day,terms:reviewTerms(q)});
 export function contractGoal(w,p) {
   const q=p.pact;
   if(!q)return null;
@@ -74,7 +84,7 @@ export function contractGoal(w,p) {
     'Read the terms with '+q.name+' at '+PLACES[q.site].name;
   return {site:q.site,point:residentSpot(w,q.npc),title:q.name+' · '+(q.held||q.wage)+' crowns',text};
 }
-export function negotiate(w,p,a,closeEnough){
+export function negotiate(w,p,a,closeEnough,archived=false){
   if(gone(w,a.npc))return fail('This post has closed.');
   const q=p.pact;
   // Withdrawal may be sent back from the journal. Nothing else is remote.
@@ -90,6 +100,9 @@ export function negotiate(w,p,a,closeEnough){
   if(a.action==='read'){
     const offer=openWork(w,p,a.npc);
     if(!offer||a.day!==w.day)return fail('Ask again when there is work available.');
+    // Accepted older recordings had no terms on the read action.
+    if((a.terms!==undefined||learningRules(w)&&!archived)&&a.terms!==reviewTerms(offer))
+      return fail('The offer changed. Read it again.');
     const issued={...offer,serial:w.serial+1,held:0};
     const until=(issued.due-1)*w.dayLength;
     let log={participants:[issued.npc,p.id],until,messages:[]};
@@ -105,6 +118,7 @@ export function negotiate(w,p,a,closeEnough){
     if(!signed(q))return fail('Agree on a price first.');
     if(!(p.bag[q.key]>=q.units))return fail('Bring the full delivery of '+bundle(q)+'.');
     if(deliveryStock(p,q.site,q.key)<q.units)return fail('Goods bought at this stall today don’t count. Bring supplies from elsewhere.');
+    const willing=response(w,p,q.npc)?.agrees;
     const before=till[q.key],payment=p.bag.coin+q.held;
     if(!Number.isSafeInteger(payment))return fail('Make room for the payment first.');
     till[q.key]+=q.units;
@@ -116,8 +130,12 @@ export function negotiate(w,p,a,closeEnough){
     }
     p.bag[q.key]-=q.units;p.bag.coin=payment;
     record(w,p,q,'kept');
+    // A finished delivery can change what a person is willing to share.
+    // Nothing changes hands again until the traveller asks.
+    const offer=!willing&&response(w,p,q.npc);
     return pass(q.name+' takes '+bundle(q)+'. You receive '+q.held+' crowns.',
-      {receipt:true,title:'Delivery received'});
+      {receipt:true,title:'Delivery received',xp:deliveryXP,
+        ...offer?.agrees&&!offer.retryAt?{giftUnits:offer.units}:{}});
   }
   if(signed(q)||!['sign','raise'].includes(a.action))return fail('Read the current offer.');
   const higher=a.action==='raise',price=higher?q.raise:q.wage;
@@ -137,7 +155,7 @@ export function negotiate(w,p,a,closeEnough){
     log=speak(log,q.npc,w.tick,'verdict',{kind:willPay?'promise':'refuse',offer:'more'});
     if(!willPay){
       record(w,p,q,'declined');
-      return pass(q.name+' folds the offer. “I can’t go that high. I’ll ask again tomorrow.”');
+      return pass(q.name+' withdraws the offer.',{title:'Price refused',speech:'I can’t go that high. I’ll ask again tomorrow.'});
     }
   }else log=speak(log,p.id,w.tick,'sign',{kind:'promise',offer:'bid'});
   const deal=negotiationAt(log,w.tick);

@@ -16,7 +16,7 @@ const diff=(a,b)=>a.map((n,i)=>n-b[i]);
 // accounts. Register only that distinction on the disposable market.
 function accounts(w,before,levee,pantry){
   const draft={
-    day:w.day,season:w.season,weather:w.weather,market:structuredClone(before.market),
+    day:w.day,season:w.season,weather:w.weather,lived:w.lived,hf:w.hf,market:structuredClone(before.market),
     offers:[],consumption:{},built:{...w.built,levee},stores:{...before.stores},
     kitchens:pantry&&before.kitchens?structuredClone(before.kitchens):undefined,
   };

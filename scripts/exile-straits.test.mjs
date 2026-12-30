@@ -217,6 +217,8 @@ test('Maud returns a bond once when the household declines the charter. A signat
       for(const term of ['pilot','commons','charter']){
         const copy=structuredClone(p);
         const bid=ask(w,copy,station,term);
+        assert.ok(bid.detail.includes(term==='charter'?'Customs keeps your deposit of '+price+' crowns.':
+          'Customs returns '+price+' crowns.'));
         const accepted=take(w,copy,station,term);
         assert.deepEqual(accepted.cost,{});
         assert.deepEqual(accepted.reward,term==='charter'?{}:{coin:price});

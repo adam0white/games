@@ -2,7 +2,7 @@
 // ahead to a pending request. Report their lead instead of presenting a
 // projected body as a precise observation at the public dawn tick.
 import assert from 'node:assert/strict';
-import { inspect } from '../experiments/exile/hf/engine.js';
+import { inspect } from '../experiments/exile/hf/runtime.js';
 import { snapshot } from '../experiments/exile/hf/host.js';
 import { time } from '../experiments/exile/hf/people-cast.js';
 import { need } from '../experiments/exile/hf/relief.js';

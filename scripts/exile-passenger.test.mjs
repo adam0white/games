@@ -18,8 +18,8 @@ function visit(t) {
   const original = globalThis.document;
   globalThis.document = { getElementById: () => host };
   t.after(() => { if (original) globalThis.document = original; else delete globalThis.document; });
-  function show(page, reply, fromTalk) {
-    renderPanel({ w, p, panel: { page, npc: 'mara', reply, fromTalk } }, true);
+  function show(page, reply, fromTalk, section) {
+    renderPanel({ w, p, panel: { page, npc: 'mara', reply, fromTalk, section } }, true);
     return host.innerHTML;
   }
   function pick(topic, key, day = 2) {
@@ -64,8 +64,11 @@ test('The free ticket opens Household and records the exact agreement without ch
   assert.match(ticket, /data-value="family"/);
   assert.doesNotMatch(ticket, /data-value="journal"/);
   assert.ok(ticket.includes(free));
+  const recent = show('history');
+  assert.ok(recent.includes(free));
+  assert.match(recent, /data-do="readSection" data-value="story"[^>]*>.*All decisions/);
   for (const page of ['family', 'history']) {
-    const content = show(page);
+    const content = show(page, null, undefined, page === 'history' ? 'story' : undefined);
     assert.ok(content.includes(driver), page);
     assert.ok(content.includes(free), page);
     assert.doesNotMatch(content, /first passenger|paying riders/);
@@ -82,7 +85,7 @@ test('The free ticket opens Household and records the exact agreement without ch
   assert.deepEqual(story, before);
   assert.doesNotMatch(pick('table', 'end'), /data-value="family"|Take a passenger home/);
   assert.doesNotMatch(show('history'), /Take a passenger home|paying riders/);
-  assert.match(show('history'), /sets a blue ticket between you/);
+  assert.match(show('history', null, undefined, 'story'), /sets a blue ticket between you/);
 });
 
 test('History shows an earned memory once when a later reply already records it', t => {

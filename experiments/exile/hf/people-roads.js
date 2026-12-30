@@ -23,9 +23,10 @@ const booking = HOUR / 4;
 const breakFits = (span, duration) => span > duration + 1;
 const beforeDawn = (w, at, duration) => at + duration < toHF(w, w.tick - w.dayTime + w.dayLength);
 
-function leg(t, tick) {
+function leg(w, t) {
+  const tick = w.tick;
   if (t.late) return { action: 'handover', until: t.late };
-  for (const stop of stops(t)) {
+  for (const stop of stops(t, w)) {
     if (tick < stop.from) return { action: 'road', until: stop.from };
     if (tick < stop.until) return { action: 'rest', until: stop.until };
   }
@@ -89,7 +90,7 @@ export function roadBoundary(w, now, end) {
     const t = c.trip;
     if (!t || t.stoppedAt !== undefined) continue;
     const marks = [t.resume, t.depart, t.forage?.at, t.forage?.finish, endOf(t)];
-    for (const { from, until } of stops(t)) marks.push(from, until);
+    for (const { from, until } of stops(t, w)) marks.push(from, until);
     for (const at of marks) {
       if (!at) continue;
       const due = toHF(w, at);
@@ -183,7 +184,7 @@ function choices(w, h, r, c, at) {
     return out;
   }
   if (t && w.tick >= t.depart) {
-    const { action, until } = leg(t, w.tick);
+    const { action, until } = leg(w, t);
     const span = toHF(w, until) - at;
     if (span > 0) {
       const rest = action === 'rest';
@@ -274,7 +275,7 @@ function load(w, c, r, a, actual, h) {
   if (lot && !c.count) purchase(w, c, lot, line.to);
   c.trip = trip ?? { ...line, ...timetable(w, c, line.meters) };
   stateChanged(w);
-  if (h.live && scheduled(c.trip)) c.trip.rests = true;
+  if (h.live && scheduled(c.trip, w)) c.trip.rests = true;
   if (lot?.fee) c.trip.hire = { price: lot.spent, fee: lot.fee, ...(lot.bell ? { bell: true } : {}) };
   actual.material = c.coin - before;
   r.loaded = { id: a.id, to: c.trip.to, depart: c.trip.depart, action: a.action };
@@ -307,7 +308,7 @@ export function roadEligible(w, h, person, a, at) {
   if (['road', 'basket', 'flask', 'handover'].includes(a.action) || w.tick >= c.trip?.depart) {
     const t = c.trip;
     if (!t || w.tick < t.depart) return false;
-    const { action, until } = leg(t, w.tick);
+    const { action, until } = leg(w, t);
     // A stale break must leave time to walk the last leg and receive its
     // outcome. A drink itself earns neither a fare nor field practice.
     if (['flask', 'relief', 'drink'].includes(a.action)) {
@@ -451,7 +452,7 @@ export function roadView(w, h) {
         const crop = GOODS[f.key].name.toLowerCase();
         label = w.tick < f.at ? 'Walking to ' + crop : w.tick < f.finish ? 'Gathering ' + crop :
           f.found ? 'Returning with ' + crop : 'Returning empty';
-      } else if (leg(trip, w.tick).action === 'rest') label = 'Resting on the road';
+      } else if (leg(w, trip).action === 'rest') label = 'Resting on the road';
       else label = 'Walking to ' + PLACES[trip.to].name;
     }
     return { id, name: wayfarer(w.seed, c.trade).name, role: GUILDS[c.trade].role, site: c.site, label };

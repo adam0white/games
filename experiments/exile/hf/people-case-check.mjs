@@ -5,7 +5,7 @@ import { HZ } from '../frontier/mechanics.js';
 import { frame } from './people-posts.js';
 import { carrierSpot, marker, wayfarer } from '../frontier/wayfarers.js';
 import { bearing, findSpace, siteAt, floorAt } from '../frontier/valley.js';
-import { unavailable } from './people-roads.js';
+import { asleep } from './people-roads.js';
 import { open, advance } from './people-run-check.mjs';
 
 const seed = 11, trade = 'tailor';
@@ -44,7 +44,7 @@ export function workshopRecording() {
       for (const c of w.carriers) {
         const p = carrierSpot(w, c);
         const action = p.speed ? 'walk' : p.gathering ? 'gather' :
-          unavailable(session.h, c.trade) ? 'sit' : 'idle';
+          asleep(session.h, c.trade) ? 'sit' : 'idle';
         state.actors.push({
           id: marker(c.trade), name: wayfarer(seed, c.trade).name, home: home[c.trade], spot: siteAt(p),
           x: round(p.x), y: round(floorAt(w, p.x, p.z)), z: round(p.z), yaw: round(p.yaw), speed: round(p.speed),

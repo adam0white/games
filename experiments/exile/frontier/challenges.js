@@ -8,19 +8,62 @@ import { encounter, response } from './economy.js';
 import { gone, unavailable } from './absence.js';
 import { muster } from './attendance.js';
 import { spawnFoe } from './combat.js';
+import { learningRules } from './rules.js';
 
 const CAMP_LOSS=3;
 export const TRIAL_REACH=5.5;
 export const CIRCUIT=['hill','mine','summit','falls','fort','mill','camp'];
 export const TRIALS={
   ferry:{name:'Salvage at Bell Ferry',duration:54,mark:22,colour:'Blue',summary:'The river is rising. Move the landing’s seed grain to camp. Carry two sacks, or three with Horse whisperer or the bridge. Mara and Ivo can help. Only the best load each day goes to market.'},
-  relay:{name:'The signal fires',duration:90,mark:55,colour:'Gold',summary:'Mount before the horn. Follow the red flags from the hill to Greyspine. Cross the north ford along the shallows, then return by the mill. A companion can ride ahead.'},
-  raid:{name:'Hold the road',duration:155,colour:'Red',summary:'Hold the cart for three waves. Face a torch and block with a shield to catch it. Repair with timber. Build a watchtower first or keep the wood for repairs.'},
+  relay:{name:'The signal fires',duration:90,mark:55,colour:'Gold',summary:'Mount before the horn. Light seven beacons in order, from Lambing Hill back to Greywood Camp. A companion can ride ahead.'},
+  raid:{name:'Hold the road',duration:155,colour:'Red',summary:'Defeat all three waves before time runs out. Protect the cart. Face a torch and block with a shield to catch it. Build a watchtower first or save timber for repairs.'},
 };
 export const secondsLeft=(w,t)=>Math.max(0,Math.ceil((t-w.tick)/HZ));
 // Event labels belong to saved journeys. Rename them only on screen.
 export const trialAction=g=>g.label==='Unload 1 sacks'?'Unload 1 sack':g.label==='Take grain'?'Take barley':g.label;
-export const trialNotice=({id,reason})=>TRIALS[id].name+' · '+reason.replace(/ pennant earned\.$/,' flag earned.');
+// The flag is awarded to the tick. Don't round a miss down to a win.
+export const trialTime=n=>Number(n.toFixed(2))+' s';
+const prize={coin:14,glass:1};
+const prizeXP=25;
+export const prizeLabel=prizeXP+' XP, '+prize.coin+' crowns and one river glass';
+export function trialResult(last){
+  if(!last?.finish)return null;
+  const {id,won,contributed,elapsed,finish:f}=last;
+  const {mark,colour}=TRIALS[id];
+  let result;
+  if(!won){
+    result=id==='relay'?f.count+' of '+f.target+' fires lit':id==='ferry'?
+      f.count+' of '+f.target+' sacks saved':f.condition?'Wave '+f.count+' · Cart '+f.condition+'%':'Cart burned in wave '+f.count;
+    if(id!=='raid'||f.condition>0)result='Time up · '+result;
+  }else if(!contributed)result='Party win · No share this run';
+  else{
+    const margin=mark?trialTime(elapsed-mark)+' over the flag time':'Cart took damage';
+    result=trialTime(elapsed)+' · '+(f.flag?colour+' flag'+(f.flag==='new'?' earned':' again'):margin);
+  }
+  const effects=[];
+  if(f.paid)effects.push('Earned '+prizeLabel);
+  if(f.previous&&won&&contributed&&elapsed<f.previous)
+    effects.push('Beat your best by '+trialTime(f.previous-elapsed));
+  if(f.grain)effects.push('Camp '+(f.grain>0?'+':'−')+Math.abs(f.grain)+' barley');
+  return {result,effects:effects.join(' · '),day:f.day};
+}
+export function trialNotice(last){
+  const summary=trialResult(last);
+  const text=summary?summary.result:last.reason.replace(/ pennant earned\.$/,' flag earned.');
+  return TRIALS[last.id].name+' · '+text;
+}
+export function validFinish(w,last){
+  const f=last?.finish;
+  if(f===undefined)return true;
+  if(!f||!learningRules(w)||!Object.hasOwn(TRIALS,last.id))return false;
+  const count=n=>Number.isInteger(n)&&n>=0;
+  const time=n=>Number.isFinite(n)&&n>0&&n<=trialDuration(w,last.id);
+  return count(f.day)&&f.day>0&&f.day<=w.day&&count(last.at)&&last.at<=w.tick&&time(last.elapsed)&&
+    (f.previous===null||time(f.previous))&&typeof f.paid==='boolean'&&['','new','again'].includes(f.flag)&&
+    (!(f.paid||f.flag)||last.won&&last.contributed)&&count(f.count)&&count(f.target)&&f.count<=f.target&&
+    (last.id==='ferry'?f.target>=7&&f.target<=22&&(f.target-7)%3===0:f.target===(last.id==='raid'?3:CIRCUIT.length))&&
+    count(f.condition)&&f.condition<=100&&Number.isInteger(f.grain)&&f.grain>=-CAMP_LOSS&&f.grain<=22;
+}
 const willing=(w,p,id,duration)=> {
   if(gone(w,id)||unavailable(w,id))return false;
   const r=response(w,p,id);
@@ -107,6 +150,7 @@ export function aidTrial(w,p,action){
 function settle(w,won,reason){
   const t=w.trial;
   const elapsed=(w.tick-t.start)/HZ;
+  const before=w.market.camp.grain;
   const {name,mark,colour}=TRIALS[t.id];
   const pennant=won&&(mark?elapsed<=mark:!t.scarred&&t.integrity===100);
   for(const id of t.members){
@@ -114,18 +158,25 @@ function settle(w,won,reason){
     if(!p)continue;
     const contributed=t.points[id]>0;
     const earned=pennant&&contributed&&!p.records[t.id]?.pennant;
+    const record=p.records[t.id];
+    const first=won&&contributed&&(!record||record.day<w.day);
     if(won&&contributed){
-      const record=p.records[t.id];
-      const first=!record||record.day<w.day;
       p.records[t.id]={best:Math.min(record?.best??Infinity,elapsed),day:w.day,wins:(record?.wins||0)+1,pennant:pennant||!!record?.pennant};
       p.stats.wins++;
       if(t.id==='ferry')p.stats.rescue++;
-      if(first){gain(p,25,t.id);give(p.bag,{coin:14,glass:1});}
+      if(first){gain(p,prizeXP,t.id);give(p.bag,prize);}
       if(first&&t.id==='ferry')for(const whom of t.crew)if(!gone(w,whom)&&!unavailable(w,whom))encounter(w,p,whom,.7);
       if(t.id==='relay')p.stamina=100;
     }
     const result=won?(contributed?elapsed.toFixed(1)+' s · '+(earned?colour+' pennant earned.':reason):'Your party finished. Join in next time to earn a share.'):reason;
     p.lastTrial={id:t.id,at:w.tick,won,elapsed,reason:result,contributed};
+    if(learningRules(w))p.lastTrial.finish={
+      day:w.day,paid:first,previous:record?.best??null,
+      flag:earned?'new':pennant&&contributed?'again':'',
+      count:t.id==='relay'?t.step:t.id==='ferry'?t.saved:t.wave,
+      target:t.id==='relay'?t.route.length:t.id==='ferry'?t.need:3,
+      condition:Math.ceil(t.integrity),grain:0,
+    };
   }
   if(t.id==='raid'){
     w.enemies=w.enemies.filter(e=>!e.raid);w.fires=[];
@@ -141,6 +192,10 @@ function settle(w,won,reason){
     if(!won&&!w.relief[t.id]){
       w.market.camp.grain=Math.max(0,w.market.camp.grain-CAMP_LOSS);w.relief[t.id]=true;
     }
+  }
+  if(learningRules(w))for(const id of t.members){
+    const f=w.players[id]?.lastTrial?.finish;
+    if(f)f.grain=w.market.camp.grain-before;
   }
   w.trial=null;
   if(t.id==='raid')muster(w);

@@ -6,19 +6,61 @@ Open **Trade** at a stall to copy its posted prices and stock. The map and price
 list show live prices only where you stand. If you read a local quote there, you
 copy that item alone. A **?** on the map means you have no price for the item.
 Choosing a distant stall can show a dated note or a [dispatch](#a-bid-from-long-quay--2026-12-29).
-**Best** compares a price here with your best recorded price elsewhere. After
-your first purchase, **Above** and **Below** compare it with your average cost per unit.
+
+Select an item’s name to compare it across stalls. **Larger lots** shows
+the full cost or proceeds for two to six units, including the price change
+after each unit. A solo purchase advances no game ticks. The
+[phone check](../../workers/exile/check-repeat-order.mjs) buys three timber
+for 13 crowns when the first timber costs four.
+Opening **Road kitchens** directly from News leaves your price notes unchanged.
+
+When your price notes show no affordable run in either direction, **Trade routes**
+can show what the local stall would pay for one nearby harvest by hand.
+The quote covers the whole harvest. It uses today's till and your field
+practice. No one holds the price or reserves a patch. Other travellers
+and workshops can get there first. **Find materials** adds a bearing and
+a way back to the bid. Opening the bid never sells anything.
+
+**Pack → Prices paid** shows the household’s average cash cost. The traveller
+has a separate [estimate](frontier/appraisal.js). Give one barley away
+and you can see the cost of replacing it. You still give one barley.
+No crowns change hands.
+
+Open **How I judge prices** on a comparison to see the traveller’s evidence.
+Recent purchases and time spent gathering matter for up to four weeks.
+Each hour of field work starts at four crowns in the estimate. Skill
+lowers the perceived cost. Fatigue raises it. A market estimate needs
+enough recent observations. A single quote can still tell you what
+the stall asks for the whole lot or for one item.
+
+| Label | What it means |
+| --- | --- |
+| Bad | At least 10% worse than usual for this side and quantity |
+| Good | At least 10% better than usual |
+| Best | At least 25% better and strictly better than every other comparable quote |
+| None | An ordinary price, weak evidence or a trade the traveller would pass up |
+
+The [HF comparison](hf/KERNEL.md#price-memory) uses your own observations
+at two or more other stalls in the past seven days. Notes are dated to dawn.
+After 168 valley hours a note stops earning a grade. Recent observations
+weigh more. A report can suggest a route. It cannot establish a grade.
+Someone who gathered plenty for little effort can pass up a low ask.
+Selling the last barley promised to a neighbour never earns an endorsement.
+Read the wage or delivery fee separately from the value of the goods.
 
 Open **Trade → Trade routes** at a stall. Up to three estimates use your purse,
 the local asking prices and bids from your visits or a dispatch.
-The route may include a ford. Buying the load transfers goods to your pack, pays the source
+The walking and riding times cover the outward journey. Estimated profit
+excludes cart fares. **Mark only** sets a bearing for free.
+The route may include a ford. **Buy & mark** transfers goods to your pack, pays the source
 stall and sets a bearing. At the destination, open Market to compare the paid cost and
 the current bid. No sale happens until you accept. A route at a loss is possible.
 The goods stay in your pack if you change course. A save keeps your open load, its original estimate,
 partial sales and actual payments. Spending cargo on another action ends the comparison.
 
 A load holds one to six units. The stall reprices each unit in order. Your notes
-keep the total bid for each quantity the buyer could afford then. Buying fails
+keep the total bid for each quantity the buyer could afford then, and
+the total ask for each quantity that was available. Buying fails
 if the local quote changes, the stall sells out, you lack crowns or the day changes.
 The buyer can run out of money before you arrive. A sale
 pays less than the lowest price for buying that unit back after the sale, including
@@ -37,6 +79,34 @@ before the next. Worker decisions precede meetings. Each workshop trades its own
 stock and spends its own money. The first arrival gets the first bid, whether players
 stay up or sleep.
 
+### Island bids
+
+In a new 2.3 valley a pier buys one loose import at a time, up to four in
+stock. It must have enough crowns after reserving freight fees. It never
+bids for its own produce. [Every dawn](frontier/coast.js) households take
+one of each import they have. Local production continues through a storm.
+A bid can reopen tomorrow.
+
+An incoming crate and a spare item in your pack are separate sales.
+The crate can close a bid. If the pier wants both, check the loose
+item first. Your promised goods stay reserved. A sale debits the pier,
+credits the traveller and puts one more item on the shelf. The
+[price checks](../../scripts/exile-imports.test.mjs) include two
+travellers competing for the last sale.
+
+**Try the choice at Westlight.** In a Hearth test, seed 1, we started
+at Long Quay with 15 crowns. On day two we bought rope for 8, sold it
+at Westlight for 9 and handed over a separate crate for 6. We bought
+three charcoal there for 18. The two return trips took different bids.
+
+| Sale at South Roads | Sale at Long Quay | Purse at home |
+| --- | --- | ---: |
+| One charcoal for 7 | Two for 29 | 40 |
+| None | Three for 42 | 46 |
+
+The extra six crowns depended on a local bid surviving the voyage.
+The notebook can tell you what you saw. It cannot reserve that price.
+
 ### When a trader changes course
 
 A trader can spend fifteen minutes arranging a purchase. If the stall
@@ -47,7 +117,7 @@ show the same lesson ending in different towns.
 
 ### Buying on the road
 
-In a new 2.2 valley a workshop quotes from the cost of the lot it
+From 2.2 onward a workshop quotes from the cost of the lot it
 carries. It adds a quarter of the unit cost, rounded up to a whole
 crown. Goods gathered in the field use the usual price as their cost.
 A workshop standing at a stall can see the bid on that board. The
@@ -73,6 +143,13 @@ for your last six party seats. Return from the title, enter a code or open
 an invitation to pick up that seat’s notes. When you open a seventh seat,
 the browser drops the least recently opened notebook. Notes stay on this
 device. If storage is blocked, they last until you close the game.
+
+When your price notes show no affordable run in either direction, **Trade routes**
+can show what the local stall would pay for one nearby harvest by hand.
+The quote covers the whole harvest. It uses today's till and your field
+practice. No one holds the price or reserves a patch. Other travellers
+and workshops can get there first. **Find materials** adds a bearing and
+a way back to the bid. Opening the bid never sells anything.
 
 **Pack → Prices paid** uses crowns spent divided by units bought across
 the household’s recorded purchases. Gathering, gifts and goods already held on upgrade have no

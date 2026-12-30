@@ -7,15 +7,22 @@ import { clockAt, DAY_LENGTH, HZ } from './mechanics.js';
 import { clamp, roll } from './valley.js';
 export { clockAt } from './mechanics.js';
 
-export const hourTicks=DAY_LENGTH/24;
-export const toMs=ticks=>ticks*(86400000/DAY_LENGTH);
-export const handover=Math.ceil(hourTicks/4);
-export const shift=3*hourTicks;
+// Opening times and commitments use local hours. Travel and observation
+// pulses still use real seconds. The same process can host both clocks.
+function calendar(dayLength){
+  const hourTicks=dayLength/24;
+  return Object.freeze({dayLength,hourTicks,handover:Math.ceil(hourTicks/4),shift:3*hourTicks,
+    tickMs:86400000/dayLength,departureStep:HZ*dayLength/DAY_LENGTH});
+}
+const ordinary=calendar(DAY_LENGTH),extended=calendar(2*DAY_LENGTH);
+export const workday=w=>w?.dayLength===extended.dayLength?extended:ordinary;
+export const {hourTicks,handover,shift}=ordinary;
+export const toMs=(ticks,w)=>ticks*workday(w).tickMs;
 export const pulse=HZ/2;
 export const nextPulse=tick=>Math.ceil(tick/pulse)*pulse;
 export function departureTick(w,c){
-  // Keep each workshop's opening routine. From day three the cart can
-  // leave up to four seconds either side, usually close to its usual time.
+  // Keep each workshop's opening routine and its variation in local time.
+  // The original 45–82 seconds are 90–164 seconds on a ten-minute day.
   // Drawing by day avoids the abrupt change when a date gains a digit.
   const varied=w.version>=10&&w.day>2;
   let seconds=45+Math.floor(38*roll(w.seed,c.trade,'dawn',varied?2:w.day));
@@ -23,7 +30,7 @@ export function departureTick(w,c){
     const draw=seeded(w.seed+'|'+c.trade+'|dawn|'+w.day);
     seconds=clamp(seconds+Math.round(4*(draw()-draw())),45,82);
   }
-  return (w.day-1)*w.dayLength+HZ*seconds;
+  return (w.day-1)*w.dayLength+workday(w).departureStep*seconds;
 }
 // Full workshops decide after dawn. A posted departure is a deadline,
 // never a promise that this particular person will choose to walk.
@@ -37,17 +44,17 @@ export const doorstep=trip=>Math.ceil(trip.end/HZ)*HZ;
 export const arrivalTick=trip=>trip.stoppedAt===undefined?trip.late??doorstep(trip):Infinity;
 export const arrivalTime=(w,t)=>t.stoppedAt===undefined?roadTime(w,arrivalTick(t)):undefined;
 export function roadTime(w,tick){
-  const day=1+Math.floor(tick/DAY_LENGTH);
+  const day=1+Math.floor(tick/w.dayLength);
   return (day>w.day?'Day '+day+' · ':'')+clockAt(w,tick);
 }
 const priorities=['care','commitment','rest'];
 const maxHolds=6;
 const free=(a,b,c,d)=>b<=c||d<=a;
 const interval=(w,from,until,priority)=>Number.isSafeInteger(from)&&Number.isSafeInteger(until)&&
-  from>=0&&until>from&&until<=w.tick+2*DAY_LENGTH&&priorities.includes(priority);
+  from>=0&&until>from&&until<=w.tick+2*w.dayLength&&priorities.includes(priority);
 function fits(w,p,id,from,until){
   const v=w.visits[id];
-  if(p.finish&&!free(from,until,p.finish-shift,p.finish))return false;
+  if(p.finish&&!free(from,until,p.finish-workday(w).shift,p.finish))return false;
   if(v&&!free(from,until,v.at-v.duration,v.leave+v.duration))return false;
   if(w.trial?.crew?.includes(id)&&!free(from,until,w.trial.start,w.trial.until))return false;
   if(p.trip&&!free(from,until,p.trip.resume??p.trip.depart,p.trip.late??doorstep(p.trip)))return false;
@@ -81,20 +88,22 @@ export function protectTime(w,id,{from,until,priority='commitment'}={}){
 // Residents close their posts at 22:00. A carrier keeps its announced
 // hours on the road, including journeys that finish in the dark.
 export function workTime(w,p,from,duration,until,home=false){
-  const commitments=(p.holds??[]).map(([a,b,priority])=>({from:toMs(a),until:toMs(b),priority}));
+  const {hourTicks,shift,tickMs}=workday(w);
+  const commitments=(p.holds??[]).map(([a,b,priority])=>({from:a*tickMs,until:b*tickMs,priority}));
   const dawn=w.tick-w.dayTime;
   if(home){
-    commitments.push({from:toMs(dawn+14*hourTicks),until:toMs(dawn+22*hourTicks),priority:'rest'});
-    if(p.finish)commitments.push({from:toMs(p.finish-shift),until:toMs(p.finish),priority:'commitment'});
-    if(p.field)commitments.push({from:toMs(p.field.depart),until:toMs(p.field.end),priority:'commitment'});
+    commitments.push({from:(dawn+14*hourTicks)*tickMs,until:(dawn+22*hourTicks)*tickMs,priority:'rest'});
+    if(p.finish)commitments.push({from:(p.finish-shift)*tickMs,until:p.finish*tickMs,priority:'commitment'});
+    if(p.field)commitments.push({from:p.field.depart*tickMs,until:p.field.end*tickMs,priority:'commitment'});
   }
-  const window=workWindow({now:toMs(from),until:toMs(until),durationMs:toMs(duration),protectedTime:commitments});
-  return {...window,next:window.nextAt===null?null:Math.ceil(window.nextAt/toMs(1))};
+  const window=workWindow({now:from*tickMs,until:until*tickMs,durationMs:duration*tickMs,protectedTime:commitments});
+  return {...window,next:window.nextAt===null?null:Math.ceil(window.nextAt/tickMs)};
 }
 
 export function visitAfter(w,r){
   if(r.callAgain!==undefined&&r.callAgain>w.tick)return r.callAgain;
-  const dawn=w.tick-w.dayTime,until=dawn+DAY_LENGTH;
+  const {hourTicks,handover}=workday(w);
+  const dawn=w.tick-w.dayTime,until=dawn+w.dayLength;
   if(r.task==='rest')return r.restUntil>w.tick?r.restUntil:until;
   if(!r.field&&!r.holds&&!r.finish&&(w.dayTime+handover<=14*hourTicks||
     w.dayTime>=22*hourTicks&&w.tick+handover<=until))return 0;

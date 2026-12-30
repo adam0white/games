@@ -26,7 +26,7 @@ test('After paying 59 crowns for four flatbreads, a 7-crown quote is 7.75 below 
   buy(3);buy(1);go();
   const before=JSON.stringify(w);
   assert.match(stall(),/Buy 1 Flatbread for 7 crowns · 7\.75 below .*14\.75 crowns each/);
-  assert.match(prices(),/14\.75 crowns each.*Buy 7 .*\(7\.75 below\)/);
+  assert.match(prices(),/You pay 7 .*\(7\.75 below\).*14\.75 crowns each/);
   assert.match(map(),/14\.75 crowns each.*Buy 7\.75 below paid average/);
   assert.equal(JSON.stringify(w),before);
   p.bag.coin=0;
@@ -39,7 +39,7 @@ test('A higher barley bid requires stall funds and the local Sell button also re
   const {w,p,buy,go,stall,prices,map}=start('grain','fort');
   buy(1);go();
   assert.match(stall(),/Sell 1 Barley for 5 crowns · 2 above .*3 crowns each/);
-  assert.match(prices(),/Sell 5 .*\(2 above\)/);
+  assert.match(prices(),/Stall pays 5 .*\(2 above\)/);
   assert.match(map(),/Sell 2 above paid average/);
   p.bag.grain=0;
   assert.doesNotMatch(stall(),/paidCue/);

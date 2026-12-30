@@ -57,7 +57,7 @@
           <li data-i18n="stored2">Your device or passkey manager holds your passkey. Your account stores its public key.</li>
           <li data-i18n="stored3">We don’t ask for an email or a name. Saves and settings can include a name you entered.</li>
           <li data-i18n="stored4">The account excludes play records and this browser’s recording ID.</li>
-          <li data-i18n="unityNote">New Alder Valley households stay in this browser. Export them in Exile under Households. Your field album, private party access and original Unity campaign saves also stay here. Accounts can still back up earlier Alder Valley saves.</li>
+          <li data-i18n="unityNote">Exile saves Alder Valley households automatically in this browser. Choose Households → Account copy to back up one household or update its copy. Saves marked “Early edition” can sync automatically. Your field album, private party access and original Unity campaign saves stay in this browser.</li>
           <li data-i18n="ladders">Haul's and Crumbwar's ladders are separate and not part of an account.</li>
           <li data-i18n="lost">Signing out or losing your passkey leaves saves here. An account save replaces local progress only when you choose.</li>
         </ul>
@@ -83,10 +83,11 @@
       <p id="differs" class="quiet" hidden></p>
       <p id="big" class="quiet" hidden></p>
       <p id="full" class="quiet" hidden></p>
-      <p id="unity" class="quiet" hidden data-i18n="unityNote">New Alder Valley households stay in this browser. Export them in Exile under Households. Your field album, private party access and original Unity campaign saves also stay here. Accounts can still back up earlier Alder Valley saves.</p>
+      <p id="unity" class="quiet" hidden data-i18n="unityNote">Exile saves Alder Valley households automatically in this browser. Choose Households → Account copy to back up one household or update its copy. Saves marked “Early edition” can sync automatically. Your field album, private party access and original Unity campaign saves stay in this browser.</p>
       <details class="kept" open>
         <summary data-i18n="gamesHead">Kept in your account</summary>
         <ul id="games" class="games"></ul>
+        <a class="local-jump" href="/exile/?households=1" data-i18n="householdCopy">Manage an Exile household copy</a>
         <details id="otherMore" class="more" hidden><summary data-i18n="otherWhat">What is in "Settings and other saved data"?</summary><p id="otherCount" class="quiet"></p></details>
       </details>
       <h2 data-i18n="keysHead">Your passkeys</h2>

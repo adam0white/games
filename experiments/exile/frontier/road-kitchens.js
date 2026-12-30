@@ -7,20 +7,38 @@ import { CAST } from './story/people.js';
 import { TRADES } from './guilds.js';
 import { GOODS } from './progress.js';
 import { fail, pass } from './mechanics.js';
+import { learningRules } from './rules.js';
 
 export const capacity=18; // Two spare portions for each of the nine kitchens.
 export const emptyPantry=()=>({stock:0,served:0,short:0,fromStalls:0,fromGranary:0,gifts:0});
 export const shortage=w=>!!w.kitchens?.short&&w.kitchens.short>=w.day-1&&!w.kitchens.stock;
 export const giftsOpen=(w,p)=>!!(w.kitchens||w.built.granary||p.stats.charters);
 export const received=w=>w.kitchens?w.kitchens.served+w.kitchens.stock:0;
+export const surplus=(w,take=0)=>Math.max(0,w.stores.grain-take+2*w.built.granary-16);
+
+// The traveller gives up exactly today's claim. Never promise a later
+// withdrawal from another traveller's share, a future harvest or a pack.
+export function shareOffer(w,amount){
+  if(!learningRules(w)||!amount||!w.built.granary||(w.kitchens?.stock??0)+amount>capacity)return;
+  return {kind:'giveShare',day:w.day,amount,received:received(w)};
+}
+
+export function giveShare(w,p,a,amount){
+  const q=shareOffer(w,amount);
+  if(!q||a.day!==q.day||a.amount!==q.amount||a.received!==q.received)
+    return fail('Check your share and the kitchen stock again.');
+  w.stores.grain-=amount;p.collected=w.day;
+  const pantry=w.kitchens??=emptyPantry();
+  pantry.stock+=amount;pantry.gifts+=amount;
+  return pass('Gave your share of '+amount+' barley to the road kitchens.',{portions:amount});
+}
 
 export function stockKitchens(w){
   const q=w.kitchens;
   if(!q||q.stock>=capacity)return;
   // No automatic levy after two clear days. Keep shares at the granary.
   // Divert only the overflow that the store cannot hold this morning.
-  const overflow=Math.max(0,w.stores.grain+2*w.built.granary-16);
-  const grain=Math.min(overflow,capacity-q.stock);
+  const grain=Math.min(surplus(w),capacity-q.stock);
   q.stock+=grain;q.fromGranary+=grain;
   if(Math.max(q.short,q.last?.day??0)<Math.max(1,w.day-2))return;
   // After local breakfast and storm damage, each stall can spare at most

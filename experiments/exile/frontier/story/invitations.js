@@ -22,21 +22,28 @@ const plans = {
       ['door', 'Put one on the door', 'By the time we got back from prayers someone had given it a pond. Blue chalk, right there on the step.'],
       ['nest', 'Keep the clutch together', 'We set them along the beam. One for every child who couldn’t see over the grown-ups. By the last hymn every head was tipped right back.'],
     ],
+    today: ['A boy pulled on the duck’s beak just now. First time he’s opened that door by himself.',
+      'They’re counting the ducks from the very back pew. My apprentice ran down to check they got to twelve.'],
     later: ['Rain took the chalk. Someone drew the pond back in before breakfast.', 'Tam’s apprentice has stopped making ducks. People keep asking him for ducklings.'],
     missed: 'We got the bell up. The boy’s been drawing ducks on my invoices ever since.',
   },
 };
 
-export function invitation(s, id, day) {
+export function invitation(s, id, day, ducks) {
   const mark = s.invitations?.[id];
   if (!mark || !Object.hasOwn(plans, id)) return null;
   const q = plans[id];
   const scene = (stage, text, actions = []) => topic('invitation', stage, id, q.label, q.label, text, actions);
   if (day < mark.day) return scene('expected', q.invitation);
-  if (mark.choice !== undefined) return scene('remember', q.later[mark.choice]);
+  if (mark.choice !== undefined) {
+    const memory = ducks && q.today && day === mark.day ? q.today : q.later;
+    return scene('remember', memory[mark.choice]);
+  }
   if (day > mark.day) return scene('after', q.missed);
+  const drawings = id === 'tam' && ducks && ['Sketch the low duck for the family book.', 'Draw all twelve in the family book.'];
   return scene('visit', q.story, q.options.map(([key, label, line], i) =>
-    option(key, label, '', line, { xp: 0, apply: a => { a.invitations[id].choice = i; } })));
+    option(key, label, drawings ? drawings[i] : '', line,
+      { xp: 0, apply: a => { a.invitations[id].choice = i; } })));
 }
 
 export function makeInvitation(w, s, id, protect) {

@@ -20,7 +20,7 @@ export function reservation(w, id, person, at) {
 export function freeFor(w, id, post, at, duration) {
   if (w.trial?.crew.includes(id) && at < time(w, w.trial.until)) return false;
   if (!post.holds) return true;
-  const from = toTick(w, at), span = Math.ceil(duration / toMs(1));
+  const from = toTick(w, at), span = Math.ceil(duration / toMs(1, w));
   return workTime(w, post, from, span, from + span, false).next === from;
 }
 

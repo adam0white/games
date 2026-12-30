@@ -14,12 +14,12 @@ export const actions = [
 ];
 export const steps = [
   'pin','route','load','delivered','skillHint','skillVisit','claimLesson','finishLesson','leaveLesson',
-  'replayLesson','tradeMap','readNews','followNews','packetInfo','packetBack','saveFailed','saveRecovered','lostSeat','backIn',
+  'replayLesson','tradeMap','readNews','followNews','packetInfo','packetBack','saveFailed','saveRecovered','lostSeat','backIn','partyWaiting','partyMoving','autoLighter','autoSharper',
   'unityReady','unityUnavailable','mapFallback','priceCheck','craftHere','caughtWagon','wagonExpired'
 ];
 export const rideStages = Object.freeze(['start','met','mounted','arrived','traded','direct','shortcut','finished','retry','left','failed','skip','offRoad',
   'view-pause','view-journal','view-map','view-pack','view-market','view-prices','view-outlook','view-skills']);
-export const BUILD = '2.2.0';
+export const BUILD = '2.3.0';
 export const rendererName = view => view?.atlas ? 'map' : view?.engine === 'unity' ? 'unity' : 'three';
 const fixed = (keys,value) => keys.includes(value) ? value : null;
 export const screenKey = name => fixed(screenNames,name);
@@ -40,10 +40,30 @@ export function rideSignals(kit){
   };
 }
 
+// Accepted commands and finished jobs differ. A build can take several
+// parts. A cast can end without a catch. Keep only totals for this seat
+// between entering and leaving a run. Never retain the pattern names.
+const counters={harvests:'harvest',catches:'fish',worksFinished:'build',batches:'craft'};
+export const workKeys=[...Object.keys(counters),'patternsLearned','walksStarted'];
+function work(p){
+  if(!p?.stats)return;
+  const done={patternsLearned:Object.keys(p.patterns??{}).length};
+  for(const [name,stat] of Object.entries(counters))done[name]=p.stats[stat];
+  // Each permanent orb fitting adds one household craft without making a recipe.
+  done.batches-=Object.keys(p.fittings??{}).length;
+  return done;
+}
+export function workReport(values){
+  if(!values||!workKeys.every(k=>Number.isSafeInteger(values[k])&&values[k]>=0)||
+     values.catches>values.harvests)return {};
+  return Object.fromEntries(workKeys.map(k=>[k,values[k]]));
+}
+
 // The screen signal changes only on navigation. Repainting prices, stories or
 // live invitations must not turn a single view into dozens of visits.
 export function playSignals(kit){
   let visible=null,display=null,unavailable=false;
+  let opening,walksStarted=0;
   const sent=new Map();
   const once=(key,type,data)=>{
     const now=performance.now();
@@ -52,13 +72,21 @@ export function playSignals(kit){
     kit.event(type,data);
   };
   return {
-    begin(view){
+    begin(view,p){
+      opening=work(p);walksStarted=0;
       display=view?rendererName(view):null;
       unavailable=false;
       visible='field';
       sent.clear();
     },
-    end(){visible=null;sent.clear();},
+    end(p){
+      visible=null;sent.clear();
+      const before=opening,after=work(p);
+      opening=null;
+      if(!before||!after)return {};
+      for(const k of Object.keys(after))after[k]-=before[k];
+      return workReport({...after,walksStarted});
+    },
     picture(view,chosenMap=false){
       if(!visible)return;
       const next=rendererName(view);
@@ -78,8 +106,9 @@ export function playSignals(kit){
       visible=key;
       kit.event('screen',resumed===true&&key!=='field'?{page:key,resumed:true}:{page:key});
     },
-    took(kind,ok){
+    took(kind,ok,action){
       if(!visible||!actionKey(kind))return;
+      if(ok&&kind==='road'&&action==='learn')walksStarted++;
       if(ok)kit.event('action',{kind});
       else once('!'+kind,'refused',{kind});
     },

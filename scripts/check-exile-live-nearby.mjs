@@ -51,10 +51,12 @@ try{
     }
     function move(data){applyMotion(app.w,data);syncPanelReadings(app,host);}
     const seat=()=>host.querySelector('[data-value=seat-p2]');
-    const count=()=>host.querySelector('.surroundings summary').textContent;
+    const count=()=>host.querySelector('.nearbyOpen').textContent;
     show(camp);
     const atlas=host.querySelector('canvas'),row=seat(),select=host.querySelector('#destination');
     check(stepNearby(host)&&document.activeElement===row,'Q should select the closest companion');
+    const open=()=>host.querySelector('.nearbyDialog:modal');
+    check(open(),'Q should open the list above the map');
     const initial=count();
     let changes=0;
     for(const packet of ride){
@@ -67,7 +69,7 @@ try{
     check(row.textContent.includes('22 m east')&&row.getAttribute('aria-label').includes('22 m east'),'stale companion distance');
     check(changes<=4,'the list changed more than four times in one second');
     move(gone);
-    check(!seat()&&count()!==initial&&document.activeElement.matches('.surroundings summary'),'departure should not target a different person');
+    check(!open()&&!seat()&&count()!==initial&&document.activeElement.matches('.nearbyOpen'),'departure should not target a different person');
     select.focus();
     move(back);
     check(count()===initial&&seat()?.textContent.includes('20 m west'),'missing returning companion');
@@ -77,7 +79,7 @@ try{
     move(arrival);
     check(stepNearby(host)&&seat()===document.activeElement,'first arrival did not open on Q');
     move(departure);
-    check(!stepNearby(host)&&!seat()&&document.activeElement===host.querySelector('#heading'),'last departure should return focus to the map');
+    check(!open()&&!stepNearby(host)&&!seat()&&document.activeElement===host.querySelector('#heading'),'last departure should return focus to the map');
   },{camp,ride,gone,back,empty,arrival,departure});
   console.log('PASS '+engine+' · party movement, Nearby focus, arrivals and departures');
 }finally{await browser.close()}

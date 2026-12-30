@@ -13,7 +13,8 @@ import { give, gain, debit, knows, skill } from './progress.js';
 import { DAY_LENGTH, HZ, crossing, event, pass, fail, intent, endHorseCall } from './mechanics.js';
 
 const piers=Object.values(ISLANDS);
-export const CROSSING_TICKS=DAY_LENGTH/48; // 30 game minutes
+export const CROSSING_TICKS=DAY_LENGTH/48;
+export const crossingTicks=w=>w.dayLength/48; // 30 game minutes
 const historic=(w,a,archived)=>archived&&w.lived!==1&&a.ticks===undefined;
 // A storm gust with rigging and several rowers can exceed the hull's
 // checkpoint limit. Use the same speed range on the water and on restore.
@@ -110,13 +111,13 @@ function launch(w,p,i){
 // A packet runs between separate maps. Keep the traveller on the departure
 // side until the shared clock reaches the landing, including across saves.
 function embark(w,p,a){
-  if(a.ticks!==CROSSING_TICKS)return fail('Check the crossing time and board again.');
+  if(a.ticks!==crossingTicks(w))return fail('Check the crossing time and board again.');
   if(p.duel)return fail('Finish the bout first.');
   const tow=a.kind==='tow';
   // The other passengers keep their boat. A tender under tow has no free seats.
   if(tow)castOff(w,p);
   endHorseCall(p);
-  p.motion=tow?'tow':'ferry';p.since=w.tick;p.until=w.tick+CROSSING_TICKS;
+  p.motion=tow?'tow':'ferry';p.since=w.tick;p.until=w.tick+crossingTicks(w);
   p.speed=0;p.block=p.climb=false;p.sailing=tow;p.sleepUntil=0;
   p.invite=p.ready=p.work=p.attack=null;
   return pass();
@@ -314,7 +315,7 @@ function validCrossing(w,p){
   if(!crossing(p))return p.passagePaused===undefined;
   const t=p.online?w.tick:p.passagePaused;
   if((p.online?p.passagePaused!==undefined:!Number.isSafeInteger(t))||t>w.tick||
-     !Number.isSafeInteger(p.since)||p.since<0||p.since>t||p.until!==p.since+CROSSING_TICKS||t>=p.until||
+     !Number.isSafeInteger(p.since)||p.since<0||p.since>t||p.until!==p.since+crossingTicks(w)||t>=p.until||
      p.health<=0||p.speed!==0||p.block||p.mounted||p.swimming||p.duel||p.work||p.attack||p.horseDue||
      p.cart||p.ready||p.sleepUntil)return false;
   if(p.motion==='tow'){

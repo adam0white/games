@@ -1,14 +1,12 @@
 // A traveller at the last branch must be able to read and act on a new
 // selection without losing the branch. Inspect pixels in both scroll areas.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 
 const [engine='chromium',address='http://127.0.0.1:4692']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch();
 try{
   for(const [width,height,scale] of [[1280,660,1],[844,390,1],[740,360,1.18],[568,320,1],[390,844,1.18],[320,568,1.18],[1440,900,1]]){
@@ -29,6 +27,20 @@ try{
     await page.evaluate(s=>document.documentElement.style.setProperty('--text',s),String(scale));
     await press(page.locator('#quick [data-value=skills]'));
     const panel=page.locator('#panel');
+    // Check whole words even below the scroll boundary. A button can fit
+    // and still put the last letter of Rigging on its own line.
+    const wholeWords=async()=>{
+      const broken=await panel.locator('.studyNode [data-plain]').evaluateAll(labels=>labels.flatMap(label=>{
+        const line=parseFloat(getComputedStyle(label).lineHeight),range=document.createRange();
+        const node=label.firstChild,parts=[];
+        for(const word of node.data.matchAll(/\S+/g)){
+          range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+          if(range.getBoundingClientRect().height>line*1.5)parts.push(word[0]);
+        }
+        return parts;
+      }));
+      assert.deepEqual(broken,[],engine+' '+width+'px · word split in a learning path');
+    };
     const layout=()=>panel.evaluate(panel=>{
       const box=el=>el.getBoundingClientRect();
       const bounds=panel.querySelector('.scroll'),tree=panel.querySelector('.treeMap'),card=panel.querySelector('.studyCard');
@@ -44,6 +56,16 @@ try{
         heights:[bounds,tree,card].map(n=>[n.clientHeight,n.scrollHeight]),
       };
     });
+    await wholeWords();
+    if(width===1280){
+      const stone=panel.locator('.studyNode[data-value=mason]');
+      await stone.press('Enter');
+      assert.equal(await panel.locator('#studyCard:focus h2').count(),1,'Enter should focus the terms');
+      assert.match(await panel.locator('#studyCard').getAttribute('aria-label'),/Stoneworker/);
+      await page.keyboard.press('Shift+Tab');
+      assert(await stone.evaluate(b=>document.activeElement===b),'return to Stoneworker');
+      assert.deepEqual(await page.evaluate(()=>__exile.p.skills),[]);
+    }
     if(width===320||width===844){
       await press(panel.locator('.studyNode[data-value=rider]'));
       const terms=await panel.locator('.studyCard').evaluate(card=>{
@@ -66,8 +88,16 @@ try{
     assert.ok(bottom.widths.every(delta=>delta<=1),'no sideways pan');
     const tab=panel.locator('[data-do=panel][data-value=tech]:visible').first();
     await press(tab);
+    if(width===1280){
+      await panel.locator('.studyNode[data-value=kiln]').press('Space');
+      assert.equal(await panel.locator('#studyCard:focus').count(),1);
+      await page.keyboard.press('Tab');
+      assert.equal(await panel.locator('#studyCard .learnAction:focus').count(),1,'one Tab to confirm');
+      assert.deepEqual(await page.evaluate(()=>__exile.w.tech),[],'inspection never spends materials');
+    }
     await press(panel.locator('.studyNode[data-value=steel]'));
     const start=await layout();
+    await wholeWords();
     await shot('metal');
     assert.match(start.title,/steel/i);
     assert.ok(start.readable&&start.selected,JSON.stringify(start));
@@ -93,7 +123,7 @@ try{
       const left=node.querySelector('.supplies'),right=node.querySelector('.packItem'),title=right.querySelector('h3');
       const pick=left.querySelector('[aria-pressed=true]');
       const see=(n,p)=>rect(n).top>=rect(p).top-1&&rect(n).bottom<=rect(p).bottom+1;
-      return {key:pick.dataset.value,inView:see(pick,holder)&&see(title,holder)&&see(title,right),
+      return {key:pick.dataset.value,inView:see(pick,left)&&see(pick,holder)&&see(title,holder)&&see(title,right),
         columns:[holder,left,right].map(el=>el.scrollWidth-el.clientWidth),
         panel:holder.scrollTop,left:left.scrollTop,right:right.scrollTop};
     });
@@ -107,13 +137,61 @@ try{
     assert.equal(bottomItem.left,slot.left);
     await press(goods.first());
     assert.equal((await itemState()).right,0);
+    if(width===1280){
+      await goods.first().press('Enter');
+      assert.equal(await panel.locator('.packItem:focus').count(),1,'read the selected stack');
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await goods.first().evaluate(b=>document.activeElement===b),true,'return to the same stack');
+    }
+    {
+      await press(goods.last());
+      await press(panel.locator('[data-value="packView|paid"]'));
+      const paid=await itemState();
+      assert.ok(paid.key===lastKey&&paid.inView,JSON.stringify(paid));
+      await press(panel.locator('.supplies [data-value="grain"]'));
+      const stack=panel.locator('.packItem');
+      assert.match(await stack.locator('h3').innerText(),/Barley × 3/);
+      assert.match(await stack.locator('[data-do=compare]').innerText(),/Prices\s+Local bid 1/);
+      assert.equal(await stack.getByRole('button',{name:/Eat 1 barley/}).count(),1);
+      assert.equal(await stack.getByRole('button',{name:/Feed horse/}).count(),1);
+      const clipped=await panel.locator('.packItem .line button,.packTools button,.packTools select').evaluateAll(buttons=>buttons.filter(b=>{
+        const item=b.closest('.packItem,.packTools').getBoundingClientRect(),r=b.getBoundingClientRect();
+        return r.top<item.top-1||r.bottom>item.bottom+1||r.height<44||r.width<44||
+          r.left<item.left-1||r.right>item.right+1||!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }).map(b=>b.id||b.innerText||b.title));
+      assert.deepEqual(clipped,[],'Keep price and use controls visible after selecting barley');
+      const barley=await itemState();
+      assert.ok(barley.inView&&barley.columns.every(d=>d<=1)&&barley.right===0,JSON.stringify(barley));
+      await shot('barley');
+      if(width===390||width===844){
+        const horse=width===390;
+        if(horse)await press(stack.getByRole('button',{name:/Feed horse/}));
+        else await stack.getByRole('button',{name:/Eat 1 barley/}).press('Enter');
+        await page.waitForFunction(()=>__exile.p.bag.grain===2);
+        assert.equal(await page.evaluate(()=>Math.ceil(__exile.p.hunger)),horse?90:100);
+        assert.match(await stack.locator('h3').innerText(),/Barley × 2/);
+        if(!horse)assert.equal(await stack.evaluate(card=>document.activeElement===card),true,'read the changed stack');
+      }else if(width===320){
+        await press(stack.locator('[data-do=recipeLink][data-value=bread]'));
+        await panel.locator('.recipeGrid [data-project=bread]').waitFor();
+        assert.equal(await page.evaluate(()=>__exile.p.bag.grain),3,'inspecting a recipe spends no barley');
+        await press(panel.locator('.subTabs [data-value=pack]'));
+      }else if(width===740){
+        await press(stack.locator('[data-do=compare]'));
+        assert.equal(await panel.locator('#pricedGood').evaluate(b=>b.value),'grain');
+        assert.match(await panel.locator('.localQuote').innerText(),/Sell 1/);
+        assert.equal(await page.evaluate(()=>__exile.p.bag.grain),3,'reading prices spends no barley');
+        await press(panel.locator('.folioNav [data-value=pack]'));
+      }
+    }
     await press(panel.locator('.subTabs [data-value=craft]'));
     await press(panel.locator('[data-do=goods][data-value=supply]'));
-    const recipe=panel.locator('.recipeGrid .entry').filter({hasText:'Make medicine'}).first();
+    await press(panel.locator('.toolRow[data-value=salve]'));
+    const recipe=panel.locator('.recipeGrid .entry[data-project=salve]');
     await recipe.scrollIntoViewIfNeeded();
     assert.match(await recipe.innerText(),/Makes 1 medicine · 1 in pack/);
-    assert.match(await recipe.innerText(),/2 [Yy]arrow · Have 1/);
-    assert.ok(await recipe.locator('.tokens .short').count());
+    assert.deepEqual(await recipe.locator('.materialCost .short td').allInnerTexts(),['1','2']);
+    assert.match(await recipe.locator('.materialCost .short th').innerText(),/Yarrow/);
     await shot('craft');
     if(width===320){
       const skills=panel.locator('.folioNav [data-value=skills]'),card=panel.locator('#studyCard');
@@ -148,8 +226,8 @@ try{
       await press(card.locator('[data-do=recipeLink][data-value=rope]'));
       const rope=panel.locator('.recipeGrid .entry').first();
       assert.match(await rope.innerText(),/Makes 3 rope · 0 in pack/);
-      assert.match(await rope.innerText(),/2 [Bb]arley · Have 0/);
-      assert.match(await rope.innerText(),/1 [Ww]ool · Have 0/);
+      assert.deepEqual(await rope.locator('.materialCost .short td').allInnerTexts(),['0','2','0','1']);
+      assert.deepEqual(await rope.locator('.materialCost tbody th').allInnerTexts(),['Barley','Wool']);
       assert.ok(await rope.locator('[data-do=act]').isDisabled());
       await press(skills);
       assert.match(await learn.innerText(),/Learn Gleaner · 1 point/);

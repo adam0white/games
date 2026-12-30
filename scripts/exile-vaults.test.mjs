@@ -3,7 +3,9 @@ import {addPlayer, command, createWorld, tick, restore} from '../experiments/exi
 import {PLACES, floorAt, DOORS, distance, OFFSETS, blocked, bearing, stationPoint, findSpace, hallAt} from '../experiments/exile/frontier/valley.js';
 import {route} from '../experiments/exile/frontier/passage.js';
 import {plan} from '../experiments/exile/frontier/interior.js';
-import {peal} from '../experiments/exile/frontier/vaults.js';
+import {playerGoal,roadReader} from '../experiments/exile/frontier/wayfinding.js';
+import {roadBearing} from '../experiments/exile/frontier/bearing.js';
+import {peal,nearStation} from '../experiments/exile/frontier/vaults.js';
 import {busy} from '../experiments/exile/frontier/mechanics.js';
 import {context, interactions} from '../experiments/exile/frontier/life.js';
 import {conversation} from '../experiments/exile/frontier/story/treaty.js';
@@ -67,6 +69,48 @@ test('on foot, take both routes to the clock, find the missing worker and walk b
     assert.deepEqual(restore(JSON.stringify(w)),w);
   }
 });
+test('floor-plan routes clear cave walls and stop in reach of the chosen mark',()=>{
+  for(const [seed,site,start,finish] of [
+    [37,'mine','switch2','relic'],[37,'mine','den','relic'],[20,'mine','relic','exit'],
+    [0,'mine','exit','worker'],[2,'mine','switch2','switch1'],[0,'ruins','worker','ore2']
+  ]){
+    const {w,p}=world(seed),layout=plan(seed,site);
+    const find=id=>id==='exit'?layout.exit:layout.stations.find(q=>q.id===id);
+    Object.assign(p,stationPoint(site,find(start)));
+    const app={w,p,roomMark:finish},goal=playerGoal(app),road=roadBearing();
+    const trip=site+' '+seed+' '+start+' to '+finish;
+    assert.ok(goal.trail.length>=2,trip+' has no route');
+    assert.ok(distance(stationPoint(site,goal.trail.at(-1)),stationPoint(site,find(finish)))<.001,trip);
+    // Verify the line shown on the map against the same collider as walking,
+    // with closer samples than a half-metre grid or a single stride.
+    for(let i=1;i<goal.trail.length;i++){
+      const a=stationPoint(site,goal.trail[i-1]),b=stationPoint(site,goal.trail[i]);
+      const n=Math.ceil(distance(a,b)/.04);
+      for(let j=1;j<=n;j++)assert.ok(!blocked(w,a.x+(b.x-a.x)*j/n,a.z+(b.z-a.z)*j/n,.34),trip+' crosses a wall');
+    }
+    road.face(goal.point,roadReader(app,goal));
+    for(let i=0;i<600;i++){
+      const step=road.steer({x:0,z:-1},w.tick*50);
+      if(step.stop)break;
+      const yaw=bearing(p,step.point),speed=step.limit??1;
+      tick(w,{p1:{x:Math.sin(yaw)*speed,z:-Math.cos(yaw)*speed,yaw}});
+    }
+    assert.ok(nearStation(seed,p,finish),trip+' stopped short');
+    assert.ok(!road.active,trip+' did not stop');
+  }
+});
+
+test('an isolated pocket cannot arm steering through rock. Retry from open floor',()=>{
+  const {w,p}=world(37),layout=plan(w.seed,'mine'),app={w,p,roomMark:'relic'};
+  Object.assign(p,stationPoint('mine',{x:17.024,z:-41.86}));
+  assert.ok(!blocked(w,p.x,p.z,.34));
+  const goal=playerGoal(app);
+  assert.deepEqual(goal.trail,[]);
+  assert.equal(roadReader(app,goal),null);
+  Object.assign(p,stationPoint('mine',layout.stations.find(q=>q.id==='ore2')));
+  assert.ok(roadReader(app,playerGoal(app))()?.route);
+});
+
 test('a lever order is shared. A seam pays once, a record once per traveller. Pillars stop blows.',()=>{
   const {w,p,act,finish}=world(4,'road');
   const q=addPlayer(w,'p2');

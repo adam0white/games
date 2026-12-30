@@ -3,7 +3,8 @@
 import { goods } from './progress.js';
 import { TRADE_SITES, LOAD_LIMIT, quote, lotQuote, boardPrice } from './economy.js';
 import { itinerary } from './roadbook.js';
-import { siteAt } from './valley.js';
+import { PLACES, siteAt } from './valley.js';
+import { ISLANDS } from './tidewater.js';
 import { gone } from './absence.js';
 import { localDispatch } from './dispatch.js';
 import { marker } from './wayfarers.js';
@@ -20,6 +21,17 @@ export function incomingGoods(w,to,key){
 export function localPrice(w,p,key){
   const site=siteAt(p);
   return TRADE_SITES.includes(site)&&goods.includes(key)?boardPrice(w,p,site,key):null;
+}
+
+// A unit price does not predict the next one. Only remember cumulative
+// asks for lots the local stall actually had on the board at this reading.
+export function localBoard(w,p,key){
+  const q=localPrice(w,p,key);
+  if(!q)return null;
+  const asks=[];
+  for(let i=0;i<Math.min(q.stock,LOAD_LIMIT);i++)
+    asks.push((asks.at(-1)||0)+(i?quote(w,p,q.site,key,-i).buy:q.buy));
+  return {...q,asks};
 }
 
 // A carrier's report stays at the receiving stall. The household's own
@@ -41,6 +53,54 @@ export function priceBook(w,p,key,seenPrices){
     return {site,here:site===here,...rates,open:rates.buy>0,bidding:rates.sell>0};
   }).sort((a,b)=>Number(!!b.here)-Number(!!a.here)||Number(!!a.unknown)-Number(!!b.unknown)||
     (b.sell||0)-(a.sell||0)||(a.buy||0)-(b.buy||0));
+}
+
+export const marketName=site=>(PLACES[site]||ISLANDS[site]).name;
+const piers=Object.keys(ISLANDS);
+export function pierNotes(seenPrices,key){
+  const book=seenPrices?.get(key);
+  if(!book)return [];
+  return piers.filter(id=>book.has(id)).map(id=>{
+    const row=book.get(id);
+    return {...row,pier:true,open:row.buy>0,bidding:row.sell>0};
+  });
+}
+const markets=[...TRADE_SITES,...piers];
+// No remote stock reads. Compare one item at a time because the next
+// bid can change after a delivery. A household average is not a lot cost.
+export function packBids(p,seenPrices){
+  const offers=[];
+  for(const key of goods){
+    if(!p.bag[key])continue;
+    const book=seenPrices?.get(key);
+    if(!book)continue;
+    let best;
+    for(const site of markets){
+      const q=book.get(site);
+      if(q?.sell>0&&(!best||q.sell>best.sell||q.sell===best.sell&&q.day>best.day))best=q;
+    }
+    if(!best)continue;
+    const paid=p.purchases?.[key];
+    const margin=paid?best.sell-paid.crowns/paid.units:0;
+    offers.push({key,site:best.site,day:best.day,bid:best.sell,paid,margin});
+  }
+  return offers.sort((a,b)=>b.margin-a.margin||b.bid-a.bid||b.day-a.day);
+}
+
+// The stall's first unit can be taken home or sold elsewhere. Compare
+// that unit to the recorded bid, never to another shop's sticker price.
+export function sellingElsewhere(w,p,seenPrices,here=siteAt(p)){
+  const read=notes(w,p,seenPrices);
+  return (key,ask)=>{
+    if(!ask||ask>p.bag.coin)return null;
+    let buyer=null;
+    for(const site of markets){
+      if(site===here)continue;
+      const q=read(site,key);
+      if(q?.sell>ask&&(!buyer||q.sell>buyer.sell||q.sell===buyer.sell&&q.day>buyer.day))buyer=q;
+    }
+    return buyer;
+  };
 }
 
 // Each unit lowers the buyer's next bid and increases the next asking price.

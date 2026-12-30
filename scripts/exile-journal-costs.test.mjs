@@ -170,7 +170,7 @@ test('The Coat respects the debt and split unlock without reading distant stock'
   goods(maybe,read('coat').find(o=>o.key==='bundle').cost);
   p.coasts=['light'];
   const splice=seaVisit(w,p,'light').coat;
-  assert.match(splice.detail,/free/);
+  assert.match(splice.detail,/^Free lesson\./);
   goods(splice.detail,{rope:1});
   assert.deepEqual(seaChoose(w,p,'light',splice.id).cost,{});
 });

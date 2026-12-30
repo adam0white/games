@@ -1,6 +1,6 @@
 // The residents' jobs come from the same plans that change market stock.
 // Their tools are bound to the palms, including the two ends of Ivo's net.
-import { Vector3 } from '../../../kitchen/vendor/r187/three.module.js';
+import { Quaternion, Vector3 } from '../../../kitchen/vendor/r187/three.module.js';
 import { TAU, sat, weight, tint } from './forms.js';
 import { brass, cord, dark, leather, linen, iron, steel, wood } from './cloth.js';
 import { hand } from './gear.js';
@@ -261,12 +261,23 @@ function relaxedGrip(b,s,x,y,z,px,py,pz){
   reach(b,s,x,y,z,.334*px,py-.421,pz-.31);
 }
 
+// Lift the free hand from its current work. Both the wave and the
+// return to the tool need a continuous path for the elbow as well.
+const arm=new Quaternion(),forearm=new Quaternion(),wrist=new Quaternion();
+function liftHand(b,amount,x,y,z,px,py,pz){
+  if(!amount)return;
+  const upper=b['arm-1'].quaternion,lower=b['elbow-1'].quaternion,palm=b['hand-1'].quaternion;
+  arm.copy(upper);forearm.copy(lower);wrist.copy(palm);
+  reach(b,-1,x,y,z,px,py,pz);
+  upper.slerp(arm,1-amount);lower.slerp(forearm,1-amount);palm.slerp(wrist,1-amount);
+}
+
 function greeting(a,state,t) {
   const {b,p}=a,d=state.distance??20;
   const companion=state.tie==='friend'||state.tie==='courting'||state.tie==='married';
   const cool=state.tie==='parted';
   if(d>7)a.greets=false;
-  if(d<=5.2&&!a.greets){
+  if(d<=5.2&&!a.greets&&(a.attention?.focus??1)>.15){
     a.greets=true;
     a.welcomed=t;
   }
@@ -276,8 +287,9 @@ function greeting(a,state,t) {
   b.head.rotation.x+=nod*(cool?.066:.126);
   if(cool)b.head.rotation.y+=.16*Math.cos(t*.91);
   if(companion)b.head.rotation.z+=.082*Math.cos(t*.83);
-  if(wave>.04&&p.role!=='shepherd'&&!b['job-1'].scale.x){
-    reach(b,-1,-.461,.41+.317*wave,.194+.091*Math.cos(beat*10.6),-1,-.199,-.289);
+  if(wave&&p.role!=='shepherd'&&!b['job-1'].scale.x){
+    const u=sat(wave/.76);
+    liftHand(b,u*u*(3-2*u),-.461,.41+.317*wave,.194+.091*Math.cos(beat*10.6),-1,-.199,-.289);
   }
 }
 
@@ -307,7 +319,8 @@ export function occupation(a,state,act,t) {
   if(!trade||!job||act!=='idle'&&act!=='talk')return;
   const speaking=act==='talk';
   const hold=speaking?relaxedGrip:reach;
-  const distant=sat(((state.distance??10)-2.21)/3.71);
+  const attention=a.attention?.focus;
+  const distant=attention==null?sat(((state.distance??10)-2.21)/3.71):1-attention;
   const busy=speaking?0:distant*(.65+.35*Math.sin(t*.833));
   // Hold the net, spindle or fletching low while listening. A speaker
   // can lift it on a phrase without resuming the whole work cycle.
@@ -334,8 +347,10 @@ export function occupation(a,state,act,t) {
             .199+.209*gesture,-.28,-1,-.08);
           b['hand-1'].rotation.y=-.22-.269*gesture;
         }
-        else if(busy>.23)reach(b,-1,.154,.186+work*.054,.331,-1,-.496,-.213);
-        else arms(b,-1,-.216-.111*breath,-.926,.164,.114);
+        else{
+          arms(b,-1,-.216-.111*breath,-.926,.164,.114);
+          liftHand(b,distant,.154,.186+work*.054,.331,-1,-.496,-.213);
+        }
         break;
       case 'fish':
         for(const s of [-1,1]){
@@ -409,8 +424,15 @@ export function occupation(a,state,act,t) {
         break;
       }
       case 'shear':
-        hold(b,1,.339,.298+.087*work,.371,1,-.71,-.014);
-        carryTool(b,1,.06,-.079,.126*breath);
+        if(speaking&&a.voice?.phrase&&p.identity==='oda'){
+          // Support the skein by the ribs. The thread hangs below it.
+          const stroke=a.voice.gesture;
+          hold(b,1,.259-.033*stroke,.158+.008*breath+.031*stroke,.33+.028*stroke,1,-.71,-.014);
+          carryTool(b,1,.016,-.079,.021*breath);
+        }else{
+          hold(b,1,.339,.298+.087*work,.371,1,-.71,-.014);
+          carryTool(b,1,.06,-.079,.126*breath);
+        }
         break;
       case 'gather':
         hold(b,1,.17,.161,.346,1,-.716,-.115);

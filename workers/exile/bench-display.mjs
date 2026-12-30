@@ -3,15 +3,13 @@
 // not GPU scan-out. Durations include stalls and exclude transitions between phases.
 // The first GPU label comes from the initial WebGL context, before a possible switch.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 const [backend='chromium',address='http://127.0.0.1:4564',choice='auto',quality='auto']=process.argv.slice(2);
 const {hostname,origin}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(backend));
 assert(['auto','unity','three'].includes(choice));
 assert(['auto','high','full','light'].includes(quality));
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const browser=await pw[backend].launch(backend==='chromium'?{channel:'chromium',args:['--enable-gpu','--enable-webgl']}:{});
 try {
  const page=await browser.newPage({viewport:{width:1280,height:800},deviceScaleFactor:1,serviceWorkers:'block'});

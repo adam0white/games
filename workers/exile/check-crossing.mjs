@@ -2,8 +2,7 @@
 // stranded each player, then use only forward. No fixtures or teleports.
 // PLAYWRIGHT=$PWD/lab node workers/exile/check-crossing.mjs chromium http://127.0.0.1:4563 unity touch
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 
 const [engine='chromium',address='http://127.0.0.1:4563',renderer='map',device='keyboard',world]=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
@@ -13,7 +12,6 @@ assert(['unity','three','map'].includes(renderer));
 assert(['touch','keyboard'].includes(device));
 const touch=device==='touch',seed=Number(world||(touch?3170027960:3104153668));
 const npc=touch?'nell':'sefa',name=touch?'Nell':'Safiye';
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium',args:['--enable-gpu','--enable-webgl']}:{});
 try{
   const page=await browser.newPage({viewport:touch?{width:390,height:844}:{width:1440,height:808},

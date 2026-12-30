@@ -1,9 +1,7 @@
 // A single traveller backgrounds the browser during a real local party
 // request. Keep the response and cookie. Delay the socket until visibility.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
+import pw from './browsers.mjs';
 const [engine='chromium',base='http://127.0.0.1:4564']=process.argv.slice(2);
 const {origin,hostname}=new URL(base);
 assert(['localhost','127.0.0.1'].includes(hostname));

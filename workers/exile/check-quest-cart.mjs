@@ -1,8 +1,7 @@
 // Stage only the party races. The paid ride uses an independently walked
 // household, a file import, the browser worker and ordinary journal controls.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 import {choose,move,settle} from '../../experiments/exile/hf/playback.js';
 import {context} from '../../experiments/exile/frontier/life.js';
 import {conversation} from '../../experiments/exile/frontier/story/treaty.js';
@@ -15,7 +14,6 @@ const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 
 async function household(){
   const game=settle({seed:87201,difficulty:'hearth'}),{w}=game,p=w.players.p1;

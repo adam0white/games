@@ -1,14 +1,12 @@
 // Call changes to Mount as a horse approaches. Moving a held finger after
 // that redraw must not lower the shield or activate a button on release.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium'}:{});
 try{
   const page=await browser.newPage({viewport:{width:390,height:780},isMobile:true,hasTouch:true,serviceWorkers:'block'});

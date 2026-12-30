@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeSync } from 'node:fs';
+import { readSync, writeSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { deserialize, serialize } from 'node:v8';
 import { store } from '../workers/exile/src/store.mjs';
@@ -26,8 +26,21 @@ function memory(rows) {
   };
 }
 
+// One snapshot per process. EOF can arrive late while the parent waits
+// for this process to finish. A short read must never count as a restore.
+function readSnapshot(size) {
+  assert(Number.isSafeInteger(size) && size > 0, 'Expected snapshot length');
+  const bytes = Buffer.alloc(size);
+  for (let at = 0; at < size;) {
+    const read = readSync(0, bytes, at, size - at, null);
+    assert(read > 0, 'Incomplete room snapshot');
+    at += read;
+  }
+  return deserialize(bytes);
+}
+
 function wake() {
-  const rows = deserialize(readFileSync(0));
+  const rows = readSnapshot(Number(process.argv[3]));
   const db = memory(rows);
   global.gc();
   const before = process.memoryUsage();
@@ -68,8 +81,9 @@ export function roomWake(w, expectedDigest) {
     for (let i = 0; i < n; i++) size += db.kv.get('people/' + slot + '/' + i).byteLength;
     return size;
   });
-  const child = spawnSync(process.execPath, ['--trace-gc-nvp', '--expose-gc', self, '--wake'], {
-    input: serialize(rows), encoding: 'utf8', maxBuffer: 4 * 1024 * 1024,
+  const input = serialize(rows);
+  const child = spawnSync(process.execPath, ['--trace-gc-nvp', '--expose-gc', self, '--wake', String(input.length)], {
+    input, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024, timeout: 30_000,
   });
   if (child.error) throw child.error;
   assert.equal(child.status, 0, child.stderr.slice(-1400));

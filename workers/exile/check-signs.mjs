@@ -1,10 +1,8 @@
 // Turn past Mara, take the sealed case, then look for Safiye at Toll Fort.
 // Keep the contact and distance on the objective even when a pin won't fit.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
@@ -18,7 +16,7 @@ try{
   await page.goto(origin+'/exile/?debug=1&labRunSource=agent&renderer=three');
   const press=text=>page.getByText(text,{exact:true}).filter({visible:true}).first().tap();
   await press('Begin your exile');
-  await press('Choose a valley');
+  await press('Choose difficulty');
   await page.fill('#seed','87201');
   await press('Enter Greywood');
   const talk=page.locator('#hud [data-do=use]').filter({hasText:'Mara'});

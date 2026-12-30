@@ -1,10 +1,8 @@
 // Exercise the whole renderer. A flat swatch never sees the point light
 // in front of the fitting camera or the shadow cast by the nose.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
@@ -31,8 +29,8 @@ try{
     let drift;
     const glare=[];
     try{
-      // The first HF shift can arrive just after Talk. The speaker is
-      // already standing while the last visible assignment is still rest.
+      // Reduced motion can show the seated then standing poses on
+      // consecutive frames. The lens must keep up with that change.
       function eyeLine(task){
         w.residents.mara.task=task;
         view.frame(w,p,{speaker:'mara',line:'Seven sacks.',talkFrame:'medium',
@@ -78,10 +76,78 @@ try{
     }finally{view.dispose();}
     return {rows,drift,glare};
   });
+  const observe=async wide=>{
+    const {createWorld,addPlayer}=await import('/exile/frontier/simulation.js');
+    const {makeView}=await import('/exile/frontier/view.js');
+    const {residentSpot}=await import('/exile/frontier/economy.js');
+    const {bearing}=await import('/exile/frontier/valley.js');
+    const w=createWorld({seed:87201}),p=addPlayer(w,'p1'),spot=residentSpot(w,'mara');
+    const view=makeView(document.querySelector('canvas'),w.seed,{quality:'light'});
+    const gaps=[.034,.033,.066,.017,.05,.029,.041,.083,.022,.025];
+    const front=bearing(spot,p);
+    function approach(angle){
+      const yaw=front+angle;
+      p.x=spot.x+Math.sin(yaw)*2.5;p.z=spot.z-Math.cos(yaw)*2.5;
+      p.yaw=bearing(p,spot);
+      view.reset();
+    }
+    const talk={speaker:'mara',paused:true,line:'Did anyone get through?',talkFrame:'medium'};
+    const close={...talk,talkFrame:'close'};
+    let frame=0;
+    function draw(count,opts={}){
+      const samples=[];
+      for(let i=0;i<count;i++){
+        view.frame(w,p,{dt:gaps[frame++%gaps.length],yaw:p.yaw,pitch:.17,quality:'light',...opts});
+        const npc=view.actors.get('mara'),at=name=>npc.getObjectByName(name).getWorldPosition(npc.position.clone());
+        const eye=at('socket'),{x,y,visible}=view.project(eye.x,eye.y,eye.z);
+        const hero=view.actors.get(p.id);
+        const head=hero.getObjectByName('head').getWorldPosition(hero.position.clone()).project(view.camera);
+        samples.push({x,y,visible,hero:hero.visible,margin:Math.abs(head.x),hips:at('root').y-npc.position.y,
+          voice:view.talking,jaw:npc.getObjectByName('jaw').rotation.x,
+          depth:-eye.applyMatrix4(view.camera.matrixWorldInverse).z});
+      }
+      return samples;
+    }
+    try{
+      // Mara can turn towards us while the camera is passing the
+      // shield. With the words to one side try the opposite bearing.
+      approach(wide?-3:-.86);
+      const pass=[...draw(8),...draw(36,close),...draw(36)];
+      if(wide)return {pass};
+      // Both endpoint views include Mara. The straight line between
+      // them passes through her face on the way in and on the way out.
+      approach(Math.PI);
+      const turn=[...draw(8),...draw(36,talk),...draw(14,close),...draw(36)];
+      approach(.63);
+      draw(8);draw(36,close);
+      // An unquoted receipt can remain open throughout a shift.
+      w.residents.mara.task='rest';
+      const seated=draw(44,{...close,line:''});
+      w.residents.mara.task='haul';
+      const standing=draw(44,{...close,line:'Yes. Meet me at the mill.'});
+      return {pass,turn,seated,standing};
+    }finally{view.dispose();}
+  };
+  await page.setViewportSize({width:390,height:844});
+  const {pass,turn,seated,standing}=await page.evaluate(observe,false);
+  await page.setViewportSize({width:844,height:390});
+  const wide=await page.evaluate(observe,true);
   assert.deepEqual(errors,[]);
+  const step=rows=>Math.max(...rows.slice(1).map(({x,y},i)=>Math.hypot(x-rows[i].x,y-rows[i].y)));
+  for(const rows of [pass,wide.pass]){
+    const edges=rows.flatMap((q,i)=>i&&q.hero!==rows[i-1].hero?[q.hero?q.margin:rows[i-1].margin]:[]);
+    assert(edges.length===2&&edges.every(m=>m>1.35),'hid the traveller in frame · '+edges.join(', '));
+  }
+  assert(turn.every(q=>q.visible&&q.depth>1.5),'lost Mara while circling the speaker');
+  assert(step(turn)<45&&Math.abs(turn[0].y-turn.at(-1).y)<10,'did not return smoothly to the road');
+  assert(seated.every(q=>!q.voice&&q.jaw===0),'the receipt was spoken');
+  assert(seated.at(-1).hips<.25&&standing.at(-1).hips>.84,'did not complete both changes of stance');
+  const shift=[...seated,...standing];
+  assert(shift.every(q=>Math.abs(q.x-195)<52&&q.y>95&&q.y<160)&&step(shift)<25,'lost the seated speaker');
+  console.log(engine,'largest eye step on approach / return and rest / haul',step(turn).toFixed(1),step(shift).toFixed(1),'px');
   const {rows,drift,glare}=results;
   assert.ok(Math.max(...glare)<=4,'a catchlight obscured the iris · '+glare.join(', '));
-  assert.ok(drift<5,'a new shift displaced the standing speaker by '+drift.toFixed(1)+' px');
+  assert.ok(drift<5,'a new shift displaced the speaker by '+drift.toFixed(1)+' px');
   console.log(engine,'shift change moved the eye line by',drift.toFixed(2),'px');
   console.table(rows);
   for(const [i,row] of rows.entries()){

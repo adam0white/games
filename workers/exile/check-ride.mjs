@@ -2,8 +2,7 @@
 // three-slot storage boundary separately. Local static server only.
 // PLAYWRIGHT=$PWD/lab node workers/exile/check-ride.mjs chromium http://127.0.0.1:4563 unity keyboard
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 
 const [engine='chromium',address='http://127.0.0.1:4563',renderer='map',device='keyboard']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
@@ -11,7 +10,6 @@ assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
 assert(['unity','three','map'].includes(renderer));
 assert(['touch','keyboard'].includes(device));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium',args:['--enable-gpu','--enable-webgl']}:{});
 const touch=device==='touch',small={width:360,height:660},wide={width:660,height:360};
 try{
@@ -103,6 +101,9 @@ try{
   assert.equal(await page.locator('#hud:visible,#panel:visible,#opening:visible').count(),0);
   await travel('talk');
   await use('e','talk','mara');await fit();
+  const replay=control('listen');
+  assert.equal(await replay.getAttribute('aria-label'),'Replay voice');
+  await press('listen');await at('mara');await fit();
   await use('1','accept','call');
   if(!touch){await key('e');await at('call');} // E cannot substitute for a whistle.
   await use('h','whistle','mount');
@@ -161,7 +162,7 @@ try{
   await use('2','five','choice');
   await page.waitForTimeout(350); // two separate taps on overlapping rows
   await use('1','sell','result');
-  assert.match(await body(),/sack you sold back/i);
+  assert.match(await body(),/bundle you sold back/i);
   assert.match(await body(),/3 rope/);assert.match(await body(),/Last try/);await fit();
   if(touch){await page.setViewportSize(small);await fit();}
   await key('Escape');await at('parts');await fit();

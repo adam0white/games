@@ -3,6 +3,7 @@
 import { canSpare, caravanAt, freightQuote } from './economy.js';
 import { button, esc, symbol } from './icons.js';
 import { makeHere } from './make-here.js';
+import { exchangeText } from './appraisal.js';
 import { GOODS } from './progress.js';
 import { PLACES } from './valley.js';
 import { byWorker } from './life.js';
@@ -41,14 +42,16 @@ export function visitEnded({w,p,panel},dt){
   }else return '';
   if(panel.seconds!=null){
     panel.seconds=Math.max(0,panel.seconds-dt);
-    if(panel.seconds===0)return panel.wagon?'The wagon drove on. Nothing sent.':'They’ve gone on ahead.';
+    if(panel.seconds===0)return panel.wagon?'Offer expired. Nothing sent.':'Conversation ended.';
   }
   return '';
 }
 
+// Walking out of reach can end the conversation before this limit.
+export const timeLabel=panel=>(panel.wagon?'Offer':'Talk')+' · '+Math.ceil(panel.seconds)+'s max';
 export function timeLeft(panel){
   return '<span class="roadTime" role="timer"'+(panel.seconds==null?' hidden':'')+'>'+
-    (panel.seconds==null?'':'Leaving in '+Math.ceil(panel.seconds)+'s')+'</span>';
+    (panel.seconds==null?'':timeLabel(panel))+'</span>';
 }
 
 function unavailable(w,p,job){
@@ -66,7 +69,8 @@ export function wagonOrder({w,p,panel}){
   return method==='rig'?{kind:'freight',id,method}:{kind:'freight',id,method,key,price};
 }
 
-export function driverTalk({w,p,panel}){
+export function driverTalk(app){
+  const {w,p,panel}=app;
   const job=panel.wagon,rig=job.method==='rig',key=item(job);
   const dest=PLACES[w.caravan.route.at(-1)].name;
   const speech=rig?'The wheels are stuck. Can you spare a rope to pull us out?':
@@ -74,11 +78,13 @@ export function driverTalk({w,p,panel}){
   const detail=rig?'The driver keeps the rope.':(job.extra?'Includes 1 extra crown for checked lashings. ':'')+
     'If the wagon turns back, you get your '+name(job)+' back.';
   const block=changed(w,p,job)||unavailable(w,p,job);
+  const value=exchangeText(app,key,{side:rig?'give':'sell',total:job.price,available:!block&&panel.seconds!==0,here:true});
   return '<div class="dialogTop"><div class="kicker">Wagon driver</div>'+timeLeft(panel)+symbol('close','x','Leave the driver')+'</div>'+
     '<p class="speech" id="heading">'+esc(speech)+'</p>'+
     '<p class="small">'+esc(detail)+'</p>'+
     '<div class="cargoTerms"><b>'+esc(GOODS[key].name)+' · '+(p.bag[key]||0)+' in pack</b>'+
-    (block?'<span>'+esc(block)+'</span>':'')+'</div>'+
+    (block?'<span>'+esc(block)+'</span>':'')+
+    '<small class="itemWorth">'+esc(value)+(rig?' · 14 XP for the rescue':' · 6 XP on delivery')+'</small></div>'+
     (rig&&!p.bag.rope?makeHere(w,p,{rope:1}):'')+
     '<div class="line wagonOffer">'+button('sendWagon',esc(rig?'Use 1 rope':'Send 1 '+name(job)),{css:'mainBtn',disabled:!!block})+
     button('close','Leave')+'</div>';

@@ -48,6 +48,11 @@ async function read({sum,data,gzipSum}){
   return rows;
 }
 
+// The cutoff counts the complete history, including sealed sections.
+function history({look,legacyRows},moves){
+  return legacyRows===undefined?{look,moves}:{look,moves,legacyRows};
+}
+
 export async function fold(header,record){
   const past=record.past?.slice()||[];
   let from=0;
@@ -60,7 +65,7 @@ export async function fold(header,record){
     record.past=past;
     record.moves=record.moves.slice(from);
   }
-  const now=JSON.stringify({look:record.look,moves:record.moves});
+  const now=JSON.stringify(history(record,record.moves));
   const moves={past,now};
   return {moves,sum:stamp(header,moves)};
 }
@@ -76,11 +81,11 @@ export async function unfold(header,{moves,sum}){
 
 // Only the explicit file transfer reconstructs the full input array.
 export async function allMoves(record){
-  if(!record.past?.length)return {look:record.look,moves:record.moves};
+  if(!record.past?.length)return history(record,record.moves);
   const moves=[];
   for(const part of record.past)moves.push(...await read(part));
   for(const row of record.moves)moves.push(row);
-  return {look:record.look,moves};
+  return history(record,moves);
 }
 
 export const rowCount=record=>(record.past?.length||0)*size+record.moves.length;

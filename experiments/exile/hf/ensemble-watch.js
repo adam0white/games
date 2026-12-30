@@ -3,8 +3,11 @@
 // mailbox to one dose of movement, strokes and injury per observation.
 import { interval,source,witness } from './ensemble-cast.js';
 
+// Like a blow or a wind-up, combat observations use elapsed play ticks.
+export const watchTicks=interval;
+
 export function effort(w,r,kind,n){
-  if(kind==='stride')r.strides=Math.min(interval,(r.strides??0)+n);
+  if(kind==='stride')r.strides=Math.min(watchTicks,(r.strides??0)+n);
   if(kind==='strike')r.blows=(r.blows??0)+1;
   if(kind==='hit')r.harm=Math.min(1,(r.harm??0)+n);
   if(kind!=='stride'){
@@ -12,7 +15,7 @@ export function effort(w,r,kind,n){
       r.alarm=true;
       if(r.active?.action==='sleep'||r.asleep)r.rising=w.tick+9;
     }
-    r.alertUntil=w.tick+2*interval;
+    r.alertUntil=w.tick+2*watchTicks;
   }
 }
 

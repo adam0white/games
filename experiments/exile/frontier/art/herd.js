@@ -366,7 +366,10 @@ function moveHerd(actor,state) {
     Math.min(4.38,Math.max(1.42,speed*duty/.559))*(actor.young?1.263:1):rate*Math.sqrt(.79/data.step);
   const span=Math.min(data.step*1.32,speed/pace*duty*(actor.young?1.73:1));
   const dt=frameStep(actor,state),rider=horse&&state.rider?motion(state.rider):null;
-  const cycle=horse?(rider?.horseStride??mountCycle(actor,state,speed,dt)):null;
+  // A rider halfway down can still hold the reins after the horse
+  // resumes advancing its own stride.
+  const shared=state.advanceStride?null:rider?.horseStride;
+  const cycle=horse?(shared??mountCycle(actor,state,speed,dt)):null;
   const phase=cycle?.phase??stridePhase(actor,time,dt,pace,move);
   const y=cycle?.y??Math.cos(phase*TAU*2)*move*.059*data.origin;
   const rest=kind==='boar'?transition(actor,'rest',action==='sleep'||action==='wallow',dt,.536):0;

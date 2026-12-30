@@ -7,6 +7,7 @@ export const disciplines = {
   works: 'Building', trade: 'Trade', defence: 'Guard', sea: 'Sailing', care: 'Care',
 };
 export const novice = 180; // competence in thousandths
+export const benchTicks = 36;
 export function training(generation) {
   return { generation, skills: {}, feeling: 'steady' };
 }

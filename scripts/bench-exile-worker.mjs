@@ -45,7 +45,7 @@ const server = createServer(async (req, res) => {
   }
   if (req.url === '/') return respond('text/html', '<!DOCTYPE html><title>Local household</title>');
   if (req.url === '/probe.js') return respond('text/javascript', instrument);
-  if (/^\/(exile\/(hf|frontier)|kit)\/[a-zA-Z0-9_/-]+\.js$/.test(req.url)) {
+  if (req.url === '/exile/hf/engine-5.2.js' || /^\/(exile\/(hf|frontier)|kit)\/[a-zA-Z0-9_/-]+\.js$/.test(req.url)) {
     try { return respond('text/javascript', await readFile(new URL(req.url.slice(1), root))); } catch {}
   }
   res.writeHead(404);

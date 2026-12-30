@@ -6,7 +6,7 @@ import { person, animate, dispose } from './art/index.js';
 function pose(profile,mood,tie,sleeping){
   const actor=person(profile);
   try{
-    animate(actor,{action:sleeping?'doze':mood?'talk':'idle',dialogue:!sleeping&&!!mood,mood,tie,time:.6,reduced:true});
+    animate(actor,{action:sleeping?'doze':mood?'talk':'idle',dialogue:!sleeping&&!!mood,mood,tie,time:.6,reduced:true,fitting:profile.role==='hero'?'body':null});
     actor.updateMatrixWorld(true);
     const mesh=actor.children[0];
     mesh.skeleton.update();
@@ -39,8 +39,8 @@ function project(model,yaw,n,face){
   const {xyz,pigment,normal,screen,lit}=model;
   const bust=face==='bust';
   // Frame the seated figure, including a lowered hat brim, even in close view.
-  const high=model.sleeping?(face?394:309):bust?n/.405:face?768:309;
-  const centre=model.sleeping?.53:bust?model.eye-.028:face?model.eye-.184:.92;
+  const high=model.sleeping?(face?394:309):bust?n/.405:309+459*face;
+  const centre=model.sleeping?.53:bust?model.eye-.028:.92+(model.eye-1.104)*face;
   const cos=Math.cos(yaw),sin=Math.sin(yaw);
   const offset=bust?model.x*cos+model.z*sin:0;
   if(!levels)levels=Uint8Array.from({length:4096},(_,i)=>{

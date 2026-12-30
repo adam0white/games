@@ -22,6 +22,23 @@ function no(w,p,kind,opts={}){
   assert.equal(command(w,p.id,{kind,...opts}).ok,false,kind);
   assert.equal(JSON.stringify(w),before,kind+' mutated world');
 }
+test('Riders can find the ferry without boarding or remounting by accident',()=>{
+  const w=createWorld({seed:7,difficulty:'hearth'}),p=addPlayer(w,'p1');
+  Object.assign(p,findSpace(w,PLACES.harbour.x,PLACES.harbour.z));
+  p.mounted=true;
+  const [first]=interactions(w,p);
+  assert.equal(first.kind,'mount');
+  assert.match(first.label,/Dismount for ferry/);
+  no(w,p,'passage',{ticks:CROSSING_TICKS});
+  yes(w,p,'mount');
+  for(let i=0;i<24;i++)tick(w);
+  assert.equal(p.mounted,false);
+  assert.equal(siteAt(p),'harbour');
+  const choices=interactions(w,p);
+  assert.equal(choices[0].kind,'passage');
+  assert.ok(choices.some(a=>a.kind==='mount'));
+  assert.ok(choices.some(a=>a.page==='market'));
+});
 function trip(count=1,seed=7,difficulty='hearth'){
   const w=createWorld({seed,difficulty});
   const crew=Array.from({length:count},(_,n)=>addPlayer(w,'p'+(n+1)));

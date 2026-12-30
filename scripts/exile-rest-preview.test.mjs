@@ -17,8 +17,8 @@ test('A first Longhouse tells a winter traveller what the night will cost before
   globalThis.document = {getElementById:()=>node};
   t.after(() => { if(prior) globalThis.document=prior; else delete globalThis.document; });
 
-  const town = () => {
-    renderPanel({w,p,panel:{page:'camp'},room:null});
+  const town = detail => {
+    renderPanel({w,p,panel:{page:'camp',detail},room:null});
     return node.innerHTML;
   };
   const act = async action => {
@@ -42,7 +42,8 @@ test('A first Longhouse tells a winter traveller what the night will cost before
   assert.match(before,/Up to 8 h of sleep/);
   assert.doesNotMatch(before,/Shelter broth/);
   const visibleBefore=/At dawn 08:00 · Food 90 → 72 · Health 100 → 100/.test(before);
-  const saving=/Rest uses up to 10 Food instead of 18/.test(before);
+  assert.match(before,/data-do="siteWork" data-value="house"/);
+  const saving=/Rest uses up to 10 Food instead of 18/.test(town('house'));
   const offer=conversation(w,p,'mara',context(w,p)).choices.find(c=>c.key==='grain');
   await act({kind:'choice',npc:'mara',choice:offer.id});
   await gather(1);
@@ -56,7 +57,7 @@ test('A first Longhouse tells a winter traveller what the night will cost before
   await act({kind:'craft',id:'meal'});
   const displayed=Math.ceil(p.hunger), health=Math.ceil(p.health);
   const preview=town();
-  assert.equal((preview.match(/Rest uses up to 10 Food instead of 18/g)||[]).length,1);
+  assert.equal((town('house').match(/Rest uses up to 10 Food instead of 18/g)||[]).length,1);
   assert.match(preview,new RegExp('At dawn 08:00 · Food '+displayed+' → '+(displayed-10)+' · Health '+health+' → 100'));
   await act({kind:'rest'});
   assert.equal(Math.ceil(p.hunger),displayed-10);

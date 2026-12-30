@@ -1,7 +1,7 @@
 // All travel, mounting and decisions use the visible controls. The browser
 // worker runs the same seeded HF household as a solo game.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
+import pw from './browsers.mjs';
 import {resolve} from 'node:path';
 
 const [engine='chromium',address='http://127.0.0.1:4563',id='relay',device='desktop',view='map']=process.argv.slice(2);
@@ -10,7 +10,6 @@ assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
 assert(['relay','ferry'].includes(id));
 assert(['map','three'].includes(view));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const phone=device==='phone',viewport=phone?{width:320,height:568}:{width:1100,height:736};
 const browser=await pw[engine].launch(engine==='chromium'&&view==='three'?
   {channel:'chromium',args:['--enable-gpu','--enable-webgl']}:{});
@@ -65,14 +64,22 @@ try{
   await page.waitForFunction(()=>__exile.p.mounted);
   await touch(page.locator('#quick [data-value=map]'));
   await touch(panel.locator('.subTabs [data-value=trials]'));
-  const cards=panel.locator('article.entry');
-  const rescue=cards.filter({hasText:'Salvage at Bell Ferry'});
+  const rescue=panel.locator('article').filter({hasText:'Salvage at Bell Ferry'});
   await rescue.getByText(/first failed rescue each day/).waitFor();
   assert.match(await rescue.innerText(),/up to 3 barley/);
   assert.equal(await rescue.locator('.itemLabel').filter({hasText:'barley'}).count(),1);
-  assert.doesNotMatch(await cards.filter({hasText:'The signal fires'}).innerText(),/costs the camp stall/);
-  assert.equal(await cards.filter({hasText:'Hold the road'}).count(),0,'Hearth keeps the armed defense out of the list');
-  await touch(panel.locator('[data-do=act]').filter({hasText:'Start'}).nth(id==='relay'?1:0));
+  assert.equal(await panel.getByText('Hold the road').count(),0,'Hearth keeps the armed defense out of the list');
+  const pick=value=>panel.locator('[data-do=briefing][data-value='+value+']');
+  await touch(pick('relay'));
+  assert.match(await panel.innerText(),/The signal fires/);
+  assert.doesNotMatch(await panel.innerText(),/costs the camp stall/);
+  if(id==='ferry')await touch(pick(id));
+  assert.equal(await page.evaluate(()=>!!(__exile.w.trial||__exile.p.ready)),false,'browsing never opts in');
+  assert.equal(await pick(id).getAttribute('aria-pressed'),'true');
+  const begin=panel.locator('[data-do=act]').filter({hasText:'Start'});
+  assert.equal(await begin.count(),1);
+  assert.deepEqual(JSON.parse(await begin.getAttribute('data-value')),{kind:'trial',id});
+  await touch(begin);
   await page.waitForFunction(id=>__exile.w.trial?.id===id,id);
   const initial=await state();
   assert(initial.hf);

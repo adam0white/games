@@ -1,10 +1,8 @@
 // Local desktop check. Use a clean Playwright context for each run so
 // an old preference or household cannot set the opening camera or campaign.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 assert(['chromium','firefox','webkit'].includes(engine));
 const {origin,hostname}=new URL(address);
@@ -82,7 +80,10 @@ try {
   assert.equal(await page.evaluate(()=>__exile.p.yaw),before.bearing,'turning the preview leaves the player facing camp');
   for(const label of ['High trail','First person','Third person'])await view(label);
   await page.keyboard.press('e');
-  await notice('#panel .speech','king’s seal');
+  await page.locator('#panel[data-page=talk]').waitFor();
+  // The heading, line and choices arrive together. A different line is a failure.
+  const line=await page.locator('#panel').evaluate(box=>box.querySelector('.speech')?.innerText);
+  assert.match(line??'',/king’s seal/);
   const claims=await page.locator('#panel .choices button').allInnerTexts();
   assert.match(claims[0],/seven sacks/i);
   assert.match(claims[1],/Mara’s cart/i);

@@ -8,7 +8,38 @@ import { caravanAt } from '../experiments/exile/frontier/economy.js';
 import { hillWagon, clearance, trailDistance, treeShift } from '../experiments/exile/frontier/view.js';
 import { sightline } from '../experiments/exile/frontier/art/sightline.js';
 import { cameraDistance, limitZoom, mapDistance } from '../experiments/exile/frontier/camera-motion.js';
+import { frameChange } from '../experiments/exile/frontier/frame-change.js';
 import { NEEDLE_CHIME, needleView } from '../experiments/exile/frontier/needle.js';
+
+test('a speaker stays in frame across a reverse angle, an interruption and a drag on return',()=>{
+  const camera=new PerspectiveCamera(63,390/844,.075,510),move=frameChange(camera);
+  const eye=new Vector3(13,1.56,-4),gaps=[.034,.016,.067,.033,.083,.02];
+  let last,frame=0;
+  function draw(talk,yaw,dt=gaps[frame++%gaps.length]){
+    const radius=talk?2.1:5;
+    camera.position.set(Math.sin(yaw)*radius,0,Math.cos(yaw)*radius).add(eye);
+    camera.rotation.set(0,yaw,0,'YXZ');
+    camera.fov=talk?42:63;
+    if(talk)camera.setViewOffset(390,844,0,248,390,844);
+    else camera.clearViewOffset();
+    move.apply(talk?'speaker':'follow',dt,390,844,false,talk?eye:null);
+    camera.updateMatrixWorld();
+    const at=eye.clone().project(camera);
+    assert(Math.abs(at.x)<.01&&Math.abs(at.y)<.6,'lost the centre of the shot on frame '+frame);
+    assert(-eye.clone().applyMatrix4(camera.matrixWorldInverse).z>2,'crossed the speaker');
+    if(last)assert(at.distanceTo(last)<(dt?.17:1e-8),'jumped on frame '+frame);
+    last=at;
+  }
+  draw(false,0);
+  for(let i=0;i<8;i++)draw(true,Math.PI-.01);
+  draw(false,0,0);
+  for(let i=0;i<5;i++)draw(false,0);
+  // Let a moving target cross the signed yaw boundary during the orbit.
+  for(let i=0;i<48;i++)draw(true,i<5?Math.PI-.01:-Math.PI+.01);
+  assert(!move.moving&&last.y>.58);
+  for(let i=0;i<42;i++)draw(false,-Math.PI+Math.min(Math.PI,.23*i));
+  assert(!move.moving&&Math.abs(last.y)<.001);
+});
 
 test('the live map settles at the same scale after a pinch, preset change or stalled draw',()=>{
   for(const mode of ['high','follow','eyes'])for(const zoom of [.57,1.95]){
@@ -266,4 +297,23 @@ test('the freight wagon clears a mounted rider on the Lambing Hill road without 
     assert(!blocked(world,rig.x+2.85*s,rig.z+2.85*c,.5));
   }
   assert(closest>1.5&&closest<2,'passing clearance '+closest);
+});
+
+test('A turn at maximum High trail zoom keeps the traveller centred without speeding up zoom',()=>{
+  const camera=new PerspectiveCamera(49,390/844,.075,510),move=frameChange(camera);
+  const rider=new Vector3(-39,3,27),pitch=.96,dt=1/60;
+  let last=30;
+  for(let i=0;i<=60;i++){
+    const distance=i<42?30:15,yaw=i*Math.PI*dt,arm=distance*Math.cos(pitch);
+    camera.position.set(-arm*Math.sin(yaw),distance*Math.sin(pitch),arm*Math.cos(yaw)).add(rider);
+    camera.rotation.set(-pitch,-yaw,0,'YXZ');
+    move.apply('high',dt,390,844,false,null,false,rider);
+    camera.updateMatrixWorld();
+    const projected=rider.clone().project(camera);
+    assert(Math.abs(projected.x)<.001&&Math.abs(projected.y)<.001,'lost the rider at frame '+i);
+    const r=camera.position.distanceTo(rider);
+    assert(Math.abs(last-r)<=39*dt+1e-9);
+    last=r;
+  }
+  assert(last<30);
 });

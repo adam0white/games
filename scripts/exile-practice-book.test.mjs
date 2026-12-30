@@ -8,6 +8,7 @@ import {commission,fulfil} from '../experiments/exile/frontier/economy.js';
 import {available,xpAt,level,MAX_LEVEL,gain,study,skillMilestone} from '../experiments/exile/frontier/progress.js';
 import {tree} from '../experiments/exile/frontier/learning-view.js';
 import {panelStateKey} from '../experiments/exile/frontier/live-panel.js';
+import {impression} from '../experiments/exile/frontier/appraisal.js';
 import {practiceBook} from '../experiments/exile/frontier/practice-book.js';
 
 function beginner(){
@@ -36,7 +37,7 @@ test('The personal tree, spend button, banner and status agree at every threshol
     assert.equal(level(p),22);
     const app={w,p,panel:{page:'skills'},settings:{get:()=> 'tree'}};
     const html=tree(app);
-    assert.match(html,/>21 unspent points</);
+    assert.match(html,fresh?/>21 unspent points · 13 usable now</:/>21 unspent points</);
     assert.equal(study(p,app.panel.detail),undefined);
     assert.equal(available(p),20);
   }
@@ -52,7 +53,7 @@ test('Practice is private and optional. The note names changes, not guessed feel
   assert.match(html,/Practice <span>12 h/);
   for(const name of Object.values(disciplines))assert.ok(html.includes(name));
   assert.doesNotMatch(html,/\bundefined\b|NaN|practicedMs|[0-9]e-[0-9]+/);
-  assert.doesNotMatch(html,/<details[^>]+open/);
+  assert.doesNotMatch(html,/<details/);
   assert.match(html,/less stamina to block/);
   assert.match(html,/faster/);
   assert.match(html,/Better odds/);
@@ -103,10 +104,19 @@ test('Open party panels follow a practice update without waiting for an unrelate
   assert.notEqual(key('skills'),before);
   assert.equal(key('market'),posted);
   const minutes=key('skills');
+  // The stall's price is unchanged. The traveller remembers spending
+  // an hour gathering this timber and now finds it harder to replace.
+  const acquisitions=new Map([['wood',[{receipt:'w2',kind:'work',at:0,units:1,cash:0,workMs:3600000}]]]);
+  const offer=()=>impression({w,p,acquisitions},'wood',{side:'buy',site:'camp',total:4}).personal.value;
+  const initial=offer();
+  assert.equal(initial,4);
   p.training.feeling='hungry';
   assert.notEqual(key('skills'),minutes);
-  assert.equal(key('market'),posted);
+  assert.ok(offer()>initial);
+  assert.equal(commission(w,p,'camp').reward,q);
+  const hungry=key('market');
+  assert.notEqual(hungry,posted);
   p.training.skills.trade.ability=300;
   assert.ok(commission(w,p,'camp').reward>q);
-  assert.notEqual(key('market'),posted);
+  assert.notEqual(key('market'),hungry);
 });

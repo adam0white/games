@@ -1627,6 +1627,22 @@ test('a turn that keeps moving is never taken over, however long others wait', a
   assert.deepEqual(order, ['long', 1, 2]);
 });
 
+test('cancelling a queued review immediately releases that page without affecting the holder', async () => {
+  const store = new Store(), entered = gate(), leave = gate(), controller = new AbortController();
+  const holder = turn(store, async step => { entered.open(); await leave.opened; step(); }, turns);
+  await entered.opened;
+  let ran = 0;
+  const review = () => turn(store, () => ran++, { ...turns, signal: controller.signal });
+  try {
+    const waiting = review();
+    controller.abort();
+    await assert.rejects(waiting, { name: 'AbortError' });
+    await assert.rejects(review(), { name: 'AbortError' });
+  } finally { leave.open(); await holder; }
+  await turn(store, () => {}, turns);
+  assert.equal(ran, 0);
+});
+
 test('without Web Locks the last turn to start goes on and the earlier one stops', async () => {
   const srv = server(), store = signedIn({ 'lantern-night': '3' });
   const slow = held(srv, r => r === 'GET state', 'answer');

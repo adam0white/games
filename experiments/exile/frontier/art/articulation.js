@@ -28,12 +28,15 @@ function sounds(word){
   const plain=word.replace(/['’]/g,'');
   const text=readings.get(plain)??plain.replace(/ph/g,'f').replace(/igh/g,'ai')
     .replace(/mb$/,'m').replace(/([aeiouy][^aeiouy])ed$/,'$1d')
+    // Horse, change, bridge and twelve end on consonants. Keep the last
+    // vowel in little and the extra syllable in horses and changes.
+    .replace(/([^aeiouy][cgvsz])e$/,'$1')
     .replace(/i([^aeiouy])e(s?)$/,'ai$1$2').replace(/([aeouy][^aeiouy])e(s?)$/,'$1$2');
   return text.replace(/^y(?=[aeiou])/,'').match(/[bmp]+|[fv]+|[aeiouy]+|w|[^bmpfvaeiouyw]+/g)||[];
 }
 function phrasing(line,p,v){
   const rand=random(p.seed+'/'+line);
-  const keys=[],accents=[];
+  const keys=[],accents=[],questions=[];
   let time=0,next=0;
   function key(duration,open=0,lip=0,seal=0,bite=0,tongue=0){
     time+=duration*v.pace;
@@ -41,8 +44,10 @@ function phrasing(line,p,v){
   }
   key(0);
   key(.065+.037*rand());
-  for(const word of line.toLowerCase().match(/[a-z]+(?:['’][a-z]+)*|\d+|[.?!,;:—–…]+/g)||[]){
+  const words=line.toLowerCase().match(/[a-z]+(?:['’][a-z]+)*|\d+|[.?!,;:—–…]+/g)||[];
+  for(const [i,word] of words.entries()){
     if(/^[.?!,;:—–…]/.test(word)){
+      if(word.includes('?'))questions.push({time});
       key(.102);
       key((/[.?!…]/.test(word)?.319:.147)+.067*rand());
       next=time;
@@ -78,13 +83,17 @@ function phrasing(line,p,v){
         key(.057*pace,.26,-.22,0,0,1);
       }else key(.064*pace,.213,-.108,0,0,/[lntd]/.test(unit)?.45:0);
     }
-    key(.043*pace,/^[bmp]/.test(units.at(-1))?0:.136);
+    // Move straight to the next sound. Separate adjacent vowels and
+    // release the last consonant before a pause.
+    const following=words[i+1]??'';
+    if(!/^[a-z0-9]/.test(following)||(/^[aeiouy]/.test(units.at(-1))&&/^[aeiouy]/.test(following)))
+      key(.043*pace,/^[bmp]/.test(units.at(-1))?0:.136);
   }
   key(.104);
-  return score(keys,accents);
+  return score(keys,accents,questions);
 }
 
-function score(keys,accents){
+function score(keys,accents,questions=[]){
   // A nod can accompany each stressed vowel. A reach needs a longer
   // preparation and return. Leave brief replies to the face alone.
   const gestures=[];
@@ -94,7 +103,7 @@ function score(keys,accents){
     gestures.push(beat);
     last=beat.time;
   }
-  return {keys,accents,gestures};
+  return {keys,accents,gestures,questions};
 }
 
 // Sample absolute times so a skipped frame or a preview scrub cannot move
@@ -150,7 +159,15 @@ function recorded(track){
     last=time;
   }
   keys.push({time:duration,...quiet});
-  return score(keys,accents);
+  // Optional clip times in seconds, one per question on its final word.
+  // Ignore invalid gaze cues without losing a valid mouth performance.
+  const questions=[];
+  if(Array.isArray(track.questions))for(const time of track.questions){
+    if(!Number.isFinite(time)||time<=(questions.at(-1)?.time??0)||time>=duration)
+      return score(keys,accents);
+    questions.push({time});
+  }
+  return score(keys,accents,questions);
 }
 
 // Sample the three keys at t-40 ms, t and t+40 ms on the dialogue
@@ -183,16 +200,23 @@ export function delivery(a,state){
   const {time=0,start=0,line,track}=state.utterance??state;
   if(line!==v.line||track!==v.track){
     v.release=v.gesture||0;
+    v.held=v.ask||0;
     v.line=line;
     v.track=track;
     v.phrase=typeof line==='string'?(track&&recorded(track))||phrasing(line,p,v):null;
   }
-  v.jaw=v.tongue=v.open=v.lip=v.seal=v.bite=v.accent=v.nod=v.gesture=v.blink=v.x=v.y=v.turn=0;
+  v.jaw=v.tongue=v.open=v.lip=v.seal=v.bite=v.accent=v.nod=v.gesture=v.blink=v.x=v.y=v.turn=v.ask=0;
   v.active=false;
   if(state.reduced)return v;
   if(v.phrase){
-    const {keys,accents,gestures}=v.phrase,t=time-start;
-    if(sample(keys,t,v.force,v)){
+    const {keys,accents,gestures,questions}=v.phrase,t=time-start;
+    // Meet the listener's gaze on the last word and wait for the answer.
+    // Two short questions can share the same look. Release it gradually
+    // when a reply interrupts the first one.
+    const i=after(questions,t),last=questions[i-1],next=questions[i];
+    v.ask=Math.max(v.held*ease(1-t/.36),ease(t/.28)*Math.max(
+      last?ease((last.time+1.06-t)/.917):0,next?ease((t+.529-next.time)/.428):0));
+    if(line&&sample(keys,t,v.force,v)){
       v.active=true;
       sample(keys,t-.04,v.force,v.before??={});
       sample(keys,t+.04,v.force,v.after??={});
@@ -226,8 +250,9 @@ export function delivery(a,state){
   const fix=ease(shift/.083)*ease((.94-shift)/.106);
   const glance=blink+.212,hold=.42+.14*Math.sin(phase*1.937);
   const away=ease(glance/.087)*ease((hold-glance)/.108);
-  v.turn=side*ease((glance-.077)/.18)*ease((hold+.098-glance)/.21);
-  v.x=side*(.00107*away-.000345*fix);
-  v.y=(state.mood==='concern'?-.000764:-.00041)*away+.000132*fix;
+  const glanceWeight=1-.86*v.ask;
+  v.turn=side*ease((glance-.077)/.18)*ease((hold+.098-glance)/.21)*glanceWeight;
+  v.x=side*(.00107*away-.000345*fix)*glanceWeight;
+  v.y=((state.mood==='concern'?-.000764:-.00041)*away+.000132*fix)*glanceWeight;
   return v;
 }

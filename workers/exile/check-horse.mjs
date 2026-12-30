@@ -2,8 +2,7 @@
 // camera turns for the check. The player and horse keep their replayed positions.
 // PLAYWRIGHT=$PWD/lab node workers/exile/check-horse.mjs chromium http://127.0.0.1:4563 three keyboard
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 import { settle, move } from '../../experiments/exile/hf/playback.js';
 import { exported } from '../../experiments/exile/frontier/record.js';
 import { saddleDistance } from '../../experiments/exile/frontier/horse-path.js';
@@ -17,7 +16,6 @@ assert(['keyboard','touch'].includes(device));
 const s=settle({seed:258,difficulty:'hearth'});
 move(s,28,{x:.77301,z:-.63439});
 const file=Buffer.from(exported(s.w,s.record));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium',args:['--enable-gpu','--enable-webgl']}:{});
 try{
   const touch=device==='touch',errors=[];
@@ -93,6 +91,75 @@ try{
   }
   await use('g','button[data-do=fire][data-value=mount]');
   await page.waitForFunction(()=>__exile.p.mounted);
+  if(renderer!=='map'){
+    // Use a separate world. The production view must keep posing both rigs
+    // when a remote rider crosses the shorter range for loose horses.
+    const {rows,steps,alighting}=await page.evaluate(async()=>{
+      const {view,quality}=__exile;
+      const {createWorld,addPlayer,command}=await import('./frontier/simulation.js');
+      const w=createWorld({seed:__exile.w.seed}),p=addPlayer(w,'p1'),q=addPlayer(w,'p2');
+      function frame(range,mounted=true,horse=range){
+        Object.assign(q,{x:p.x,z:p.z-range,mounted,speed:mounted?6.5:0});
+        Object.assign(q.horse,{x:p.x,z:p.z-horse});
+        view.frame(w,p,{quality,dt:.05,mode:'follow',yaw:0,pitch:.1});
+        const rider=view.actors.get(q.id),mount=view.actors.get('horse'+q.id);
+        return {range,mounted,horseRange:horse,rider:!!rider?.visible,horse:!!mount?.visible,
+          seated:mount?.position.equals(rider.position)&&mount.rotation.y===rider.rotation.y,
+          hoof:mount?.getObjectByName('f1p')?.rotation.x};
+      }
+      const rows=[frame(49),frame(50),frame(56),frame(56.3),frame(63.99),frame(64),
+        frame(57),frame(8,true,70),frame(56)];
+      const alighting=Array.from({length:23},()=>frame(56,false));
+      rows.push(frame(56,false),frame(56,false,47));
+      // Watch the actual follow camera and both visible rigs through a
+      // mount, a conversation and a dismount. Measure the posed pelvis
+      // as well as its parent. Only the former moves in a climb.
+      view.reset();
+      q.online=false;
+      p.horse={x:p.x-3.8,z:p.z-1.9};
+      const steps=[];
+      function observe(talking=false){
+        // Switch the exposed face topology partway up and back.
+        const detail=steps.length>=38&&steps.length<44?'high':'light';
+        view.frame(w,p,{quality:detail,scale:.55,dt:1/30,mode:'follow',yaw:1.57,pitch:.202,
+          speaker:talking?'mara':null,line:talking?'Hello.':'',paused:talking});
+        const hero=view.actors.get(p.id),horse=view.actors.get('horse'+p.id);
+        const pelvis=hero.getObjectByName('root').getWorldPosition(hero.position.clone());
+        steps.push({horse:horse.position.toArray(),angle:horse.rotation.y,hips:pelvis.toArray(),
+          camera:view.camera.position.toArray(),pair:hero.visible===horse.visible,visible:hero.visible,talking});
+      }
+      function toggle(){
+        if(!command(w,p.id,{kind:'mount'}).ok)throw Error('Mount command unavailable');
+      }
+      observe();toggle();
+      for(let i=0;i<84;i++)observe();
+      for(let i=0;i<48;i++)observe(true);
+      for(let i=0;i<48;i++)observe();
+      toggle();
+      p.look={...p.look,color:'#405030'};
+      for(let i=0;i<60;i++)observe();
+      view.reset();
+      return {rows,steps,alighting};
+    });
+    for(const row of rows){
+      assert.equal(row.rider,row.range<64,'rider at '+row.range+' m');
+      assert.equal(row.horse,row.mounted?row.rider:row.horseRange<50,'horse at '+row.horseRange+' m');
+      if(row.mounted&&row.rider)assert(row.seated,'saddle at '+row.range+' m');
+    }
+    assert(alighting.every(row=>row.rider&&row.horse),'rider alighted from an invisible horse');
+    assert(Math.abs(rows[2].hoof-rows[3].hoof)>.0001,'distant horse stopped animating');
+    const gap=(a,b)=>Math.hypot(...a.map((x,j)=>x-b[j]));
+    assert(steps.every(q=>q.pair),'an empty saddle appeared in conversation');
+    assert(steps.some(q=>q.talking&&!q.visible)&&steps.at(-1).visible);
+    assert(steps[84].hips[1]>steps[0].hips[1]+.5);
+    assert(gap(steps.at(-1).hips,steps[0].hips)<.1,'back on the ground');
+    for(let i=1;i<steps.length;i++){
+      const a=steps[i-1],b=steps[i];
+      assert(gap(a.horse,b.horse)<.18&&gap(a.hips,b.hips)<.12,'horse or rider jumped');
+      assert(Math.abs(b.angle-a.angle)<.14,'horse spun');
+      if(i<=84||i>180)assert(gap(a.camera,b.camera)<.18,'follow camera cut');
+    }
+  }
   assert.deepEqual(errors,[]);
   console.log(engine,renderer,device,'PASS call, Pack pause, distance, arrival and mount');
 }finally{await browser.close();}

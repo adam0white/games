@@ -1,10 +1,8 @@
 // Exercise real buttons in two independent households. No test route or
 // account access. Keep all browser storage in the disposable profile.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
@@ -60,9 +58,9 @@ try{
     await sample('ren');await sample('ren|1|leave');await line('delivered 2');await fit();
     assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('exile:alder:slot'))),[]);
     await press('title','landing');await press('title','options');
-    await click(visible('[data-fold=advanced] summary'));await press('setting','gain|.65');
+    await press('optionGroup','controls');await press('setting','gain|.65');
     await button('setting','gain|1').waitFor();
-    if(phone)await press('setting','scale|1.18');
+    if(phone){await press('optionGroup','access');await press('setting','scale|1.18');}
     await press('title','landing');await press('new');await press('title','world');
     await page.locator('#seed').fill('11');await press('begin');
     await page.locator('#hud [data-do=use]').filter({hasText:'Mara'}).waitFor();
@@ -104,7 +102,7 @@ try{
       await press('screen');
       await page.waitForFunction(()=>!(document.fullscreenElement||document.webkitFullscreenElement));
     }
-    await click(visible('[data-fold=advanced] summary'));await press('setting','gain|1');
+    await press('optionGroup','controls');await press('setting','gain|1');
     await button('setting','gain|.65').waitFor();await fit();
     await press('close');await page.waitForFunction(()=>!__exile.panel);
     if(!phone)await page.waitForFunction(()=>__exile.view.engine==='unity');

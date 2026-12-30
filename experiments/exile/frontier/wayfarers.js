@@ -7,6 +7,7 @@ import { PLACES, distance, blocked, depth, ground, bank, roll, clamp } from './v
 import { GOODS, goods, RECIPES, gain } from './progress.js';
 import { TRADE_SITES, quote } from './economy.js';
 import { recordPurchase } from './purchases.js';
+import { learningRules } from './rules.js';
 import { HZ, event, pass, fail } from './mechanics.js';
 import { itinerary } from './roadbook.js';
 import { noteMarket } from './story/inquest.js';
@@ -14,7 +15,7 @@ import { advise, applyAdvice, roadWords, validAdvice } from './story/workshops.j
 import { canForage, clearWalk, fieldTrip, pickField, fieldSchedule, validFieldLot, validFieldRoute } from './fieldwork.js';
 import { arrivalTick, clearPast, clockAt, departureTick, doorstep, openDeparture, roadTime, validCalendar, workTime } from './workdays.js';
 import { bookedDay, pauseRoad, roadTick, stopped, validPause } from './road-pauses.js';
-import { stops, validStops } from './road-stops.js';
+import { roadDuration, stops, validStops } from './road-stops.js';
 import { rememberRoad, workshopLife, roadEffort, willing, validRoadMemory } from './workshop-life.js';
 import { DAILY_RECEIPTS } from './market-needs.js';
 import { repairWorkshop, validRepair } from './workshop-costs.js';
@@ -178,10 +179,11 @@ function purchase(w,c,lot,to){
     noteMarket(w,c.site,c.key,-1,'trade');
   }
 }
-function timetable(w,c,meters){
+function timetable(w,c,meters,forage=false){
   const depart=departureTick(w,c);
   const pace=(c.meal?2.22:1.82)+roll(w.seed,c.trade,'pace')*.48;
-  const end=Math.min(daysStart(w)+w.dayLength-HZ*8,depart+Math.ceil(meters*HZ/pace));
+  const ticks=Math.ceil(meters*HZ/pace);
+  const end=Math.min(daysStart(w)+w.dayLength-HZ*8,depart+(forage?ticks:roadDuration(w,ticks)));
   return {depart,end};
 }
 export function openRoads(w){
@@ -236,10 +238,11 @@ function routePoint(points,meters,gathering=false){
 // posted route, so changing water or reopening a save cannot move anyone.
 // Keep both adjoining walks within the lesson's four metres per second.
 const paths=new WeakMap();
-function restPath(seed,t){
+function restPath(w,t){
+  const {seed,dayLength}=w;
   const cached=paths.get(t);
-  if(cached?.seed===seed&&cached.depart===t.depart)return cached.path;
-  const path=stops(t);
+  if(cached?.seed===seed&&cached.dayLength===dayLength&&cached.depart===t.depart)return cached.path;
+  const path=stops(t,w);
   const walking=t.end-t.depart-path.reduce((sum,s)=>sum+s.until-s.from,0);
   let spent=0;
   for(const s of path){
@@ -264,7 +267,7 @@ function restPath(seed,t){
     }
     prior=s;
   }
-  paths.set(t,{seed,path,depart:t.depart});
+  paths.set(t,{seed,dayLength,path,depart:t.depart});
   return path;
 }
 
@@ -278,7 +281,7 @@ function walkSpot(w,trip,now){
   const {points,depart,end,meters}=trip;
   if(trip.rests){
     let from=depart,prior=0;
-    for(const stop of restPath(w.seed,trip)){
+    for(const stop of restPath(w,trip)){
       if(now<stop.from){
         const rate=(stop.meters-prior)/(stop.from-from);
         const progress=prior+rate*Math.max(0,now-from);
@@ -321,7 +324,7 @@ export function holdRoad(w,c,at,paused){
     if(p.trek?.trade===c.trade)p.trek.near=false;
   }
   const ready=!paused&&!t.closed&&t.stoppedAt!==undefined?host(w)?.readyAt?.(c.trade):0;
-  pauseRoad(c,Math.max(at,ready||0),paused||t.closed);
+  pauseRoad(c,Math.max(at,ready||0),paused||t.closed,w);
   if(t.stoppedAt!==stoppedAt||t.closed!==closed)stateChanged(w);
 }
 const retryAt=trip=>doorstep(trip)+4*HZ;
@@ -363,7 +366,7 @@ function settle(w,c){
   if(unavailable)c.receipt.handoff=hire?'collected':'missed';
   else if(trip.late)c.receipt.handoff='late';
   if(hire)c.receipt.hire={from:c.from,price:hire.price};
-  if(hire&&bookedDay(trip)<w.day)c.receipt.hire.ordered=bookedDay(trip);
+  if(hire&&bookedDay(trip,w)<w.day)c.receipt.hire.ordered=bookedDay(trip,w);
   if(hire?.bell){
     c.receipt.hire.bell=true;
     deliverBell(w,c);
@@ -496,14 +499,21 @@ export function joinRoad(w,p,a){
     host(w)?.workshops&&a.sales!==c.sales)
     return fail('That lot changed. Read the offer again.');
   if(p.bag.coin<q.price)return fail('You need '+q.price+' crowns.');
-  const key=c.key;
+  const key=c.key,before=c.coin;
   if(!recordPurchase(p,key,1,q.price))return fail('This trade is too large.');
   p.bag.coin-=q.price;c.coin+=q.price;c.earnings+=q.price;
   p.bag[key]++;c.count--;c.sales++;
   host(w)?.sold?.(c,key,q.price);
   if(!c.count){c.key=null;c.from=null;c.cost=0;c.missed=0;delete c.gathered;}
   p.stats.trade++;gain(p,1,'trade');
-  return pass('Bought one '+GOODS[key].name.toLowerCase()+' from '+q.who.name+'.');
+  const bought='Bought one '+GOODS[key].name.toLowerCase(),r=c.receipt;
+  // A forager can afford a meal now. They still choose and pay for it later.
+  if(learningRules(w)&&!c.trip&&!c.meal&&r?.day===w.day&&r.forage&&!r.forage.ate&&!r.supper){
+    const food=mealQuote(w,c);
+    if(food&&before<food.price&&food.price<=c.coin)
+      return pass(bought+'. '+q.who.name+' can now afford '+GOODS[food.key].name.toLowerCase()+' here.');
+  }
+  return pass(bought+' from '+q.who.name+'.');
 }
 export function roadGoal(w,p,pin){
   const c=find(w,pin?.slice(8));
@@ -518,7 +528,8 @@ export function roadGoal(w,p,pin){
     at.stopped?'Stopped':at.resting?'Resting until '+clockAt(w,at.resting):
     waiting?'Leaves in '+Math.ceil((c.trip.depart-w.tick)/HZ)+' s':
     distance(p,at)>12?'Catch up':'Stay within 12 m';
-  return {...goal,title,place,trek:true};
+  const text=waiting||paused||sleeping||at.resting||c.trip?.closed?'Walk together to '+PLACES[next].name:status;
+  return {...goal,title,place,text,trek:true};
 }
 // Math.hypot can round the last bit differently in JavaScriptCore and V8.
 // Keep the saved course intact. Compare only recomputed lengths with tolerance.
@@ -530,7 +541,7 @@ export function validRoads(w,full=!!host(w)?.workshops){
     if(!c||c.trade!==TRADES[i]||!site(c.site)||c.day!==w.day||!nat(c.coin)||!nat(c.trips)||!nat(c.missed)||
       !nat(c.sales)||!Number.isSafeInteger(c.earnings)||!nat(c.count)||c.count>limit||!nat(c.cost)||
       (c.count?!goods.includes(c.key)||!site(c.from):c.key!==null||c.cost||c.from!==null))return false;
-    if(c.meal!==null&&!((w.day===1||full&&c.trip&&bookedDay(c.trip)===1)&&c.meal==='home')&&!['grain','bread','fish','meal'].includes(c.meal))return false;
+    if(c.meal!==null&&!((w.day===1||full&&c.trip&&bookedDay(c.trip,w)===1)&&c.meal==='home')&&!['grain','bread','fish','meal'].includes(c.meal))return false;
     const r=c.receipt;
     if(r!==null&&(!r||!nat(r.day)||!r.day||r.day>w.day||!site(r.site)||!nat(r.units)||r.units>3||
       !nat(r.earned)||(r.key!==null&&!goods.includes(r.key))||r.units&&(!r.key||!r.earned)))return false;
@@ -560,8 +571,8 @@ export function validRoads(w,full=!!host(w)?.workshops){
     if(!validCalendar(w,c,marker(c.trade))||!validRoadMemory(w,c,full)||!validDelivery(w,settled,booked,full)||!validFieldLot(w,c,full)||!validRepair(w,settled,2*startingPurse))return false;
     if(t===null)continue;
     if(!t||!site(t.to)||!nat(t.depart)||!nat(t.end)||t.end<=t.depart||arrivalTick(t)<=w.tick||
-      !validPause(w,t,full)||t.end-(t.delay??0)>=bookedDay(t)*w.dayLength||!Array.isArray(t.points)||t.points.length<2||t.points.length>128)return false;
-    if(!validStops(t,full)||full&&r&&r.day>=bookedDay(t))return false;
+      !validPause(w,t,full)||t.end-(t.delay??0)>=bookedDay(t,w)*w.dayLength||!Array.isArray(t.points)||t.points.length<2||t.points.length>128)return false;
+    if(!validStops(t,full,w)||full&&r&&r.day>=bookedDay(t,w))return false;
     if(t.late!==undefined&&(!full||!c.count||t.late!==retryAt(t)||t.late>=daysStart(w)+w.dayLength||
       doorstep(t)>w.tick||r?.day===w.day))return false;
     let prev,meters=0;
@@ -572,8 +583,8 @@ export function validRoads(w,full=!!host(w)?.workshops){
       prev=q;
     }
     if(!sameLength(t.meters,meters)||meters<=0||distance(prev,PLACES[t.to])>3||distance(t.points[0],PLACES[c.site])>3)return false;
-    const day=bookedDay(t);
-    const times=timetable(day===w.day?w:{...w,day},c,t.meters);
+    const day=bookedDay(t,w);
+    const times=timetable(day===w.day?w:{...w,day},c,t.meters,t.forage!==undefined);
     if(t.delay){times.depart+=t.delay;times.end+=t.delay;}
     if(t.depart!==times.depart)return false;
     if(t.forage!==undefined){

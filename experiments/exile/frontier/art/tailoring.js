@@ -11,7 +11,7 @@ const dyes={
 export function collar(g,p,j){
   const w=p.build,covered=p.cape||p.armor!=='cloth',cloak=p.cape&&p.armor==='cloth';
   const base=covered?mix(p.color,0x1d2536,.211):linen;
-  const scarf=p.scarf??(p.role==='pilot'?0x26495b:dyes[p.identity]??base);
+  const scarf=p.scarfDye??p.scarf??(p.role==='pilot'?0x26495b:dyes[p.identity]??base);
   const warm=p.identity==='oda'||p.identity==='ren'||p.identity==='ivo'||p.role==='hero';
   const width=cloak?.207:covered?.165:warm?.189:.18;
   const corner=weight(j.chest,j.neck,.29);

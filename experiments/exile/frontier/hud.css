@@ -88,7 +88,7 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
   #hud{--mid:calc(50% + (var(--left) - var(--right))/2)}
   #quick{display:grid;grid-template-columns:repeat(3,minmax(46px,1fr))}
   #quick button{width:clamp(46px,7.6vw,56px)}
-  #compass,#location{max-width:min(34vw,calc(100vw - var(--left) - var(--right) - 348px))}
+  #compass,#location{max-width:min(34vw,calc(100vw - var(--left) - var(--right) - 336px))}
   #instrument{top:calc(var(--top) + 100px)}
   #hud #status{max-width:clamp(164px,26.3vw,176px);padding-inline:.42rem}
   #actions .tips{display:none}
@@ -124,6 +124,7 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
   #objective b{font-size:1.09rem}
   #objective small,#objective em{font-size:.86rem;line-height:1.28}
   #hud:has(.windDial) #objective{width:45vw}
+  #hud:has(.threat) #objective{width:calc(61vw - var(--left) - var(--right) - 6px)}
   .touch #stick{top:calc(100% - var(--bottom) - 57px);left:calc(var(--left) + 60px)}
   #actions,.touch #actions{max-width:94vw;bottom:calc(var(--bottom) + 138px)}
   body.touch:not(.reading,.opening) #alert{bottom:calc(var(--bottom) + 14rem)}
@@ -200,6 +201,12 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
 
 #popup:empty,.promptRow:empty{display:none}
 #actions.holdArrows .promptRow:empty{display:grid}
+/* Keep warning actions out of the previous arrow targets. Once the
+   repeated-tap guard expires, the empty strip belongs to the scene. */
+#actions:not(.holdArrows):has(>#survivalWarning:not([hidden])) .promptRow:empty{
+  display:block;height:var(--row-height);pointer-events:none;
+}
+#actions:not(.holdArrows) .promptRow:empty::before,#actions:not(.holdArrows) .promptRow:empty::after{content:none}
 #popup{
   padding:.42rem .72rem;max-width:min(100%,28rem);border-radius:5px;
   background:#291e19f0;border-left:3px solid #edac68;color:#ffe9be;
@@ -217,6 +224,9 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
 #touchButtons .combatKeys button:last-child{border-radius:50%}
 #touchButtons .combatKeys button:last-child svg{width:24px;height:24px}
 #touchButtons [data-value=orient]{color:#ffda8c}
+#touchButtons [data-value=lock][aria-pressed=true]{border-color:#ffda8c;box-shadow:inset 0 0 0 1px #ffda8c}
+#touchButtons [data-value=lock]:not(.offscreen) svg+svg,#touchButtons .offscreen svg:first-child{display:none}
+#touchButtons .offscreen svg{transform:rotate(var(--bearing));color:#ffb89c;stroke-width:2.5}
 #touchButtons [data-value=salve]{color:#ffb2a1}
 @media(max-width:1000px),(max-height:620px){
   #status .needs svg{display:none}
@@ -249,7 +259,8 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
   .touch #stick i{top:28px;left:28px}
 }
 @media(max-height:490px) and (orientation:landscape),(max-width:610px) and (orientation:landscape){
-  #hud #objective{top:calc(var(--top) + 86px)}
+  /* Reserve 48px for the place, 42px for the compass with its arrow and a 4px gap. */
+  #hud #objective{top:calc(var(--top) + 94px)}
   #hud #status .meter{height:15px}
   #hud #status .needs .meter{height:17px}
   #hud #status .who{line-height:1.2}
@@ -283,6 +294,16 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
   #hud #objective small{display:none}
   #hud #objective b{font-size:1rem}
   #hud #objective em{line-height:1.15;text-wrap:wrap;margin-top:.1rem}
+  /* A harvest prompt can cover an approaching animal. Leave the full
+     button and both arrows in place. Rest its label on the lower edge. */
+  .touch #hud:has(.threat) .promptRow .prompt.gather:not(:focus-visible,:active){
+    align-items:flex-end;padding-block:0;background:none;box-shadow:none;
+    border-color:transparent;
+  }
+  .touch #hud:has(.threat) .prompt.gather:not(:focus-visible,:active)>span{
+    padding:1px 5px;border-radius:4px;background:#0b1c25ee;border:1px solid var(--brass);
+    font-size:.89rem;line-height:1.1;
+  }
   body.touch:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 182px),var(--above-actions,0px))}
 }
 /* On a short phone three lines of speech can cover the whole traveller.
@@ -309,6 +330,8 @@ body:not(.reading,.opening) #alert{top:auto;bottom:max(calc(var(--bottom) + 9rem
     bottom:max(calc(var(--bottom) + 52px),var(--above-actions,0px));
     padding:.38rem .55rem;text-wrap:balance;
   }
+  body.touch:not(.reading,.opening):has(#actions>#survivalWarning:not([hidden])):has(.promptRow:empty)
+    #alert.shortNotice:not(.sighting,.lesson,.battle){bottom:var(--bottom)}
   body.touch:not(.reading,.opening) #alert:not(.sighting){
     left:calc(50% - 37px + (var(--left) - var(--right))/2);
     max-width:calc(100vw - 318px - var(--left) - var(--right));

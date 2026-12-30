@@ -1,5 +1,6 @@
 // No rolls on purchase. Materials, maker, wear and provenance stay with an object.
 // Local gear and shared inventions unlock different ways to live in the valley.
+import { learningRules } from './rules.js';
 import { workmanship, buildTime, practiceLock, riverSafety, safetyName } from './training.js';
 import { GUILDS } from './guilds.js';
 import { levelAt, xpFor, share } from '../../kit/econ.js';
@@ -23,10 +24,8 @@ export function give(bag,reward,sign=1){
   for(const [key,n] of Object.entries(reward))bag[key]=(bag[key]||0)+sign*n;
 }
 export const debit=(bag,cost)=>give(bag,cost,-1);
-export function quantity(key,n){
-  const name=n===1&&key==='coin'?'crown':n===1&&key==='arrow'?'arrow':(GOODS[key]?.name||key).toLowerCase();
-  return n+' '+name;
-}
+export const goodName=(key,n)=>n===1&&key==='coin'?'Crown':n===1&&key==='arrow'?'Arrow':GOODS[key]?.name||key;
+export const quantity=(key,n)=>n+' '+goodName(key,n).toLowerCase();
 export const formatGoods=price=>Object.entries(price||{}).filter(([,n])=>n).map(([key,n])=>quantity(key,n)).join(' · ');
 export const skill=(p,id)=>p.skills.includes(id);
 export const knows=(w,id)=>w.tech.includes(id);
@@ -114,16 +113,27 @@ export const MAX_LEVEL=1+SKILLS.length;
 const talents=new Map(SKILLS.map(s=>[s.id,s]));
 const taught=(p,s)=>!!s&&!skill(p,s.id)&&(!s.parent||skill(p,s.parent));
 export const canStudy=(p,id)=>available(p)>0&&taught(p,talents.get(id))&&!practiceLock(p,id);
-// Points remain banked when the next step needs practice. Show the
-// spend prompt only while an actual choice is possible.
+// Count the points that can be spent without further practice. Each parent
+// precedes its children, so buying a step can open another in this visit.
 export function spendable(p){
   const n=available(p);
   if(!n||!p.training)return n;
-  return SKILLS.some(s=>taught(p,s)&&!practiceLock(p,s.id))?n:0;
+  const learned=new Set(p.skills);
+  let count=0;
+  for(const {id,parent} of SKILLS){
+    if(learned.has(id)||parent&&!learned.has(parent)||practiceLock(p,id))continue;
+    learned.add(id);
+    if(++count===n)break;
+  }
+  return count;
 }
 export function skillSummary(p){
   const n=available(p);
-  if(n)return n+' unspent '+(n===1?'point':'points')+(spendable(p)?'':' · Practice first');
+  if(n){
+    const now=spendable(p);
+    return n+' unspent '+(n===1?'point':'points')+
+      (now===n?'':now?' · '+now+' usable now':' · Practice first');
+  }
   if(p.skills.length===SKILLS.length)return 'All '+SKILLS.length+' skills learned';
   return (xpAt(level(p)+1,p)-p.xp)+' XP to next point';
 }
@@ -208,6 +218,7 @@ export const RECIPES={
   meal:recipe('Cook fish stew',{fish:1,grain:1,herb:1},{meal:2}),
   arrow:recipe('Fletch arrows',{wood:1,stone:1},{arrow:8}),
   axe:recipe('Hewing axe',{wood:2,stone:2},{},null,weapon('axe',22,.73,2.5)),
+  stonePick:recipe('Stone pick',{wood:1,stone:1},{},null,{...weapon('pick',8,.85,2),rough:true}),
   spear:recipe('Ash spear',{wood:3,iron:1},{},null,weapon('spear',17,.52,3.5)),
   dagger:recipe('Belt knife',{wood:1,iron:1},{},null,weapon('dagger',14,.32,1.95)),
   bow:recipe('Hunting bow',{wood:3,wool:1},{},null,weapon('bow',23,.77,33)),
@@ -255,10 +266,11 @@ export function makeGear(w,p,type,site,grade=0){
   const item={id:w.seed.toString(36)+'-'+serial.toString(36),type,name,grade,maker:p.title,site,day:w.day,wear:100};
   p.gear.push(item);return item;
 }
-export function equip(p,id){
+export function equip(p,id,ready=false){
   const item=p.gear.find(x=>x.id===id);
   if(!item)return 'Choose a piece from your pack.';
   const spec=itemSpec(item);
+  if(ready&&p.worn[spec.slot]===id)return 'Already equipped.';
   if(p.worn[spec.slot]===id)delete p.worn[spec.slot];
   else if(item.wear<=0)return 'Repair it before equipping.';
   else p.worn[spec.slot]=id;
@@ -273,8 +285,9 @@ export function wear(p,slot,amount=1){
 }
 // A listed item still needs its slot in case the listing expires.
 export const packSize=(w,p)=>p.gear.length+Number(w.offers.some(o=>o.piece&&o.owner===p.id));
+export const hasRecipe=(w,key)=>Object.hasOwn(RECIPES,key)&&(key!=='stonePick'||learningRules(w));
 export function recipeQuote(w,p,key) {
-  if(!Object.hasOwn(RECIPES,key))return null;
+  if(!hasRecipe(w,key))return null;
   const r=RECIPES[key];
   // A household can help with a complex piece. It cannot multiply raw goods in a loop.
   const savings = r.slot ? benefits(p.story).craft : 0;
@@ -304,7 +317,7 @@ export function craft(w,p,key,site){
     if(r.master)item.teacher=p.patterns[r.master].name;
     p.worn[r.slot]=item.id;
   } else give(p.bag,r.yield);
-  p.stats.craft++;gain(p,r.slot?9:3,key);
+  p.stats.craft++;gain(p,r.slot&&!r.rough?9:3,key);
 }
 export const skillTreeText=p=>level(p)+' · '+p.xp+(level(p)===MAX_LEVEL?'':' / '+xpAt(level(p)+1,p))+' XP';
 export const originOf=item=>(PLACES[item.site]?.name||'On the road')+' · Day '+item.day+' · '+item.maker+(item.teacher?' · Taught by '+item.teacher:'');

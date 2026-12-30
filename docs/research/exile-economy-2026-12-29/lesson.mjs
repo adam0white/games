@@ -6,8 +6,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [root, prefix, arm] = process.argv.slice(2);
-assert(process.argv.length === 4 || (process.argv.length === 5 && arm));
+const [root, prefix, mode] = process.argv.slice(2);
+assert(process.argv.length === 4 || (process.argv.length === 5 && mode));
+// Keep 'lesson' and the five historical forks reproducible. Only
+// 'follow' gives Merryn the current location of the travelling workshop.
+const follow = mode === '--follow', arm = follow ? null : mode;
 const study = import.meta.dirname;
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const manifest = readFileSync(resolve(study, 'modules.sha256'), 'utf8');
@@ -23,7 +26,7 @@ const { reopen, snapshot, forSeat } = await game('hf/host');
 const { command, tick } = await game('frontier/simulation');
 const { distance, siteAt, PLACES } = await game('frontier/valley');
 const { itinerary, roadStep } = await game('frontier/roadbook');
-const { schedule } = await game('frontier/wayfarers');
+const { schedule, carrierSpot } = await game('frontier/wayfarers');
 const { gone } = await game('frontier/absence');
 const { busy } = await game('frontier/mechanics');
 const { lotQuote } = await game('frontier/economy');
@@ -42,6 +45,7 @@ for (const seat of Object.values(w.players)) {
 }
 const log = (event, data={}) => console.log(JSON.stringify({event, day:w.day, tick:w.tick, ...data}));
 const fork = arm && (await import('./forks.mjs')).observe(arm,w,c,log);
+if (follow) log('following',{trade:c.trade});
 const act = (seat, action) => {
   const result = command(w, seat.id, action);
   log('command',{seat:seat.title, action, result, coin:seat.bag.coin, site:siteAt(seat)});
@@ -87,8 +91,9 @@ function control() {
   }
   if (earned) return steer('camp',PLACES.camp);
   const q = schedule(w,c,p);
-  if (c.trip && c.trip !== lastTrip) {
-    lastTrip=c.trip;
+  const trip = follow ? c.trips : c.trip;
+  if (c.trip && trip !== lastTrip) {
+    lastTrip=trip;
     log('trip',{from:c.site,to:q.next,remaining:q.meters,status:q.status,gap:distance(p,q.at)});
   }
   if (q.close && p.mounted) act(p,{kind:'mount'});
@@ -129,7 +134,7 @@ function exchange() {
   assert(gone(restored,teacher.id));
   log('sold-and-reopened',{axe,holder:holder.title,earned,death,returnDay,lessons,falls:p.stats.falls-falls,
     coins:[made.bag.coin,holder.bag.coin],world:sha(copy.world)});
-  assert(first,'The late lesson changed.');
+  if (!follow) assert(first,'The late lesson changed.');
   completed=true;
 }
 const dawn = () => log('dawn',{site:siteAt(p),food:p.hunger,hp:p.health,teacher:schedule(w,c,p).status,falls:p.stats.falls-falls});
@@ -142,6 +147,7 @@ while (w.tick < end) {
   }
   const before={x:p.x,z:p.z}, riding=p.mounted, lesson=p.trek;
   tick(w,input?{[p.id]:input}:{});
+  if (follow) c=w.carriers.find(row=>row.trade==='joiner');
   if (input) {
     const d=distance(before,p);
     if (riding) rode+=d;
@@ -158,7 +164,10 @@ while (w.tick < end) {
     if (!fork && !earned) break;
   }
   if (fork) {
-    fork.tick(c,!!death,() => ({to:schedule(w,c,p).next,hp:p.health,busy:!!busy(w,p)}));
+    // Preserve the historical controller, including its original reference
+    // for steering. Observe the actual joiner independently at every tick.
+    fork.tick(w,!!death,current => ({to:current.trip.to,depart:current.trip.depart,
+      meters:carrierSpot(w,current).meters,hp:p.health,busy:!!busy(w,p)}));
     if (w.dayTime===0) {
       const copy=fork.checkpoint(w,snapshot(w));
       if (copy) {
@@ -179,7 +188,7 @@ if (fork) {
     !earned?'no successful lesson':!death?'teacher alive at horizon':'sale not reached';
   log('stop',{reason,lessons,earned,death,returnDay,site:siteAt(p),rode,walked,gap:distance(p,schedule(w,c,p).at)});
   // A missed lesson is a result. Reject a drift from the recorded late case.
-  if (!first) {
+  if (!first && !follow) {
     assert.deepEqual([reason,lessons,death],['teacher died before lesson',0,{day:104,tick:619791}]);
     assert(!p.patterns.joiner && !buyer.patterns.joiner);
   }

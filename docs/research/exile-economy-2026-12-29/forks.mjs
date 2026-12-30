@@ -35,16 +35,22 @@ export function observe(arm,w,c,log) {
   assert.deepEqual([w.version,w.seed,w.difficulty],[10,20261229,'road']);
   assert.deepEqual([w.day,w.tick,w.dayLength,c.site,c.trips,c.sales,c.coin,!!c.trip],
     [81,480000,6000,'mine',61,98,223,false]);
-  let last, departures=0, next=82;
+  let last, moving=false, bookings=0, departures=0, next=82;
   const state = c => ({site:c.site,active:!!c.trip,trips:c.trips,units:c.sales,coin:c.coin,earned:c.earnings});
-  function tick(c,dead,detail) {
+  function tick(w,dead,detail) {
+    // An accepted HF transaction may replace the entire carrier list.
+    // A booking can sit at the stall before the first metre of the trip.
+    const c=w.carriers.find(row=>row.trade==='joiner');
     const now=state(c);
-    if (last && dead===last.dead && Object.keys(now).every(k=>last[k]===now[k])) return;
-    const departure=now.active && (!last?.active || last.trips!==now.trips);
+    const booking=now.active && (!last?.active || last.trips!==now.trips);
+    if (booking) { bookings++; moving=false; }
+    const road=now.active && !moving ? detail(c) : null;
+    const departure=road && road.meters>0;
+    if (departure) { departures++; moving=true; }
+    if (!departure && last && dead===last.dead && Object.keys(now).every(k=>last[k]===now[k])) return;
     const receipt=last && now.trips>last.trips ? c.receipt : undefined;
-    if (departure) departures++;
-    last={...now,departures,dead};
-    log('carrier',{...last,departure:departure?detail():undefined,receipt});
+    last={...now,bookings,departures,dead};
+    log('carrier',{...last,booking:booking?road:undefined,departure:departure?road:undefined,receipt});
   }
   function verify(w,c) {
     assert.deepEqual([w.day,w.tick,w.dayTime],[next-1,(next-2)*6000,0]);
@@ -55,6 +61,10 @@ export function observe(arm,w,c,log) {
   }
   function checkpoint(w,copy) {
     assert.deepEqual([w.day,w.tick,w.dayTime],[next,(next-1)*6000,0]);
+    // Check the sparse observation against the saved row on every arm,
+    // including those that continue without reopening at dawn.
+    const stored=JSON.parse(copy.world).carriers.find(row=>row.trade==='joiner');
+    for (const [k,v] of Object.entries(state(stored))) assert.equal(last[k],v,k+' at dawn '+next);
     const json=JSON.stringify(copy), paired=hash(json);
     const post=copy.post.h.posts['carrier-joiner'];
     log('checkpoint',{paired,unavailable:!!post.unavailable,deceased:!!post.deceased,activity:post.active?.action});
@@ -63,7 +73,7 @@ export function observe(arm,w,c,log) {
     if (arm==='reload') return JSON.parse(json);
   }
   log('fork',{arm});
-  tick(c,false);
+  tick(w,false);
   verify(w,c);
   return {buy:arm==='iron'||arm==='both',pursue:arm==='ride'||arm==='both',tick,checkpoint,verify};
 }
@@ -121,7 +131,10 @@ function read(dir,arm) {
     assert.equal(hash(JSON.stringify(old)),original,'The original late lesson trace changed');
   }
   const death=events('death-confirmed')[0];
-  const summary={departures:b.departures,trips:b.trips-a.trips,units:b.units-a.units,
+  assert.equal(carrier.filter(r=>r.booking).length,b.bookings);
+  assert.equal(carrier.filter(r=>r.departure?.meters>0).length,b.departures);
+  assert(b.bookings>=b.departures);
+  const summary={bookings:b.bookings,departures:b.departures,trips:b.trips-a.trips,units:b.units-a.units,
     earned:b.earned-a.earned,coin:b.coin,site:b.site,inTransit:b.active,alive:!b.dead,
     unavailable:daily.at(-1).unavailable,death:death?{day:death.day,tick:death.tick}:null,
     attempts:commands.filter(r=>r.action.action==='learn').length,lessons:end.lessons,pattern:end.earned};
@@ -133,7 +146,7 @@ export function report(dir) {
   const contrasts=[['reload','neither'],['neither','iron'],['ride','both'],['neither','ride'],['iron','both']];
   const differences=contrasts.map(([left,right])=>{
     const l=runs[left],r=runs[right],first={};
-    for (const k of ['departures','trips','units','coin','site','dead']) first[k]=firstDifference(l.carrier,r.carrier,k);
+    for (const k of ['bookings','departures','trips','units','coin','site','dead']) first[k]=firstDifference(l.carrier,r.carrier,k);
     for (const k of ['paired','activity','unavailable']) first[k]=firstDifference(l.daily,r.daily,k);
     return {left,right,first,trips:r.summary.trips-l.summary.trips,units:r.summary.units-l.summary.units};
   });

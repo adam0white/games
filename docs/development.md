@@ -51,7 +51,7 @@ Nightly CI (09:17 UTC) and manual CI dispatch run all game and phone checks. The
 
 ## Local phone checks
 
-Use the pinned Node version. Set `PLAYWRIGHT` to a directory with Playwright installed, such as the installed `lab` workspace. `--list` needs no browser.
+Use the pinned Node version. Phone and account checks use the installed `lab` workspace by default. Run `pnpm --dir lab install --frozen-lockfile` once and `pnpm --dir lab exec playwright install chromium webkit` if the browsers are missing. Set `PLAYWRIGHT` to use a different installation. `--list` needs no browser.
 
 ```sh
 phone=experiments/kit/check/phone.mjs

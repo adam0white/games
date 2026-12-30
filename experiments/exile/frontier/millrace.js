@@ -1,6 +1,7 @@
 // The west spring feeds an overshot wheel and the mill paddocks. Water is
 // counted in whole m³ over a game day. Nobody owns the pond. Only the traveller
 // who left a sack can pick up its contents. All effects settle together at dawn.
+import { capacity as pantrySize, emptyPantry, received } from './road-kitchens.js';
 import { siteAt } from './valley.js';
 import { event, fail, pass } from './mechanics.js';
 import { knows, give, gain } from './progress.js';
@@ -15,7 +16,7 @@ export const SLUICES={
 export const newRace=()=>({mode:'share',pond:230,snow:0,soil:34,silt:0,turn:0,queued:0,revision:0,last:null});
 const gates=w=>1+Math.min(2,w.built.levee);
 export const capacity=w=>480+120*(gates(w)-1);
-const perSack=80;
+export const perSack=80,perLayer=60;
 const limit=3;
 
 export function millPlan(w,mode=w.race.mode){
@@ -31,9 +32,9 @@ export function millPlan(w,mode=w.race.mode){
   const bypass=Math.min(water,32);
   water-=bypass;
   const dirty=Math.min(4,r.silt+Number(weather==='storm'));
-  const scour=mode==='scour'||(mode==='share'&&dirty>=2)?Math.min(water,dirty*60):0;
+  const scour=mode==='scour'||(mode==='share'&&dirty>=2)?Math.min(water,dirty*perLayer):0;
   water-=scour;
-  const silt=dirty-Math.floor(scour/60);
+  const silt=dirty-Math.floor(scour/perLayer);
   // Count rainfall directly on the paddocks separately from spring runoff.
   const fieldRain=Math.floor(rain/4);
   const transpired=Math.min(r.soil+fieldRain,winter?8:season==='summer'?40:22);
@@ -81,11 +82,26 @@ export function millDusk(w){
   r.pond=t.pond;r.snow=t.snow;r.soil=t.soil;r.silt=t.silt;r.last=t;r.revision++;
 }
 
+// A sack produces two loaves. A household can collect a baked lot only
+// once per day. The next one has to wait for millDusk. Quote both the
+// available space and the cumulative deposits to catch a stale pickup.
+export function collections(w,p){
+  const s=p.story,r=s.secondKey,lot=p.milling;
+  if(!r?.deed||!lot?.bread)return [{}];
+  const stock=w.kitchens?.stock||0,all=received(w);
+  const deed=[s.seed,s.household,s.generation,s.turn,r.deed.keeper,stock,all,lot.bread].join('.');
+  const room=stock<pantrySize&&Number.isSafeInteger(all+1);
+  const choices=[];
+  if(!room||r.deed.keeper==='house')choices.push({deed,give:false});
+  if(room)choices.push({deed,give:true});
+  return choices;
+}
+
 export function millOrder(w,p,a){
   if(!knows(w,'waterwheel')||siteAt(p)!=='mill')return fail('Visit the working mill.');
   const r=w.race;
   if(a.day!==w.day||a.revision!==r.revision)return fail('The milling order has changed. Check the sluice.');
-  let result;
+  let result,portions=0;
   if(a.action==='gate'){
     if(typeof a.mode!=='string'||!Object.hasOwn(SLUICES,a.mode)||r.mode===a.mode)return fail('Choose a different gate setting.');
     r.mode=a.mode;
@@ -101,16 +117,29 @@ export function millOrder(w,p,a){
   }else if(a.action==='take'){
     if(!p.milling)return fail('No sacks or bread to collect.');
     const {grain,bread}=p.milling;
-    give(p.bag,p.milling);r.queued-=grain;p.milling=null;
+    const choice=collections(w,p).find(q=>q.deed===a.deed&&q.give===a.give);
+    if(!choice)return fail('The bread share changed. Check the mill again.');
+    if(choice.deed){
+      const key=p.story.secondKey;
+      const stock=w.kitchens?.stock||0;
+      portions=Number(choice.give);
+      if(portions){
+        const pantry=w.kitchens??=emptyPantry();
+        pantry.stock++;pantry.gifts++;
+      }
+      key.last={day:w.day,bread,stock,gave:choice.give,total:(key.last?.total||0)+portions,served:w.kitchens?.served||0};
+    }
+    give(p.bag,{grain,bread:bread-portions});r.queued-=grain;p.milling=null;
     if(bread)gain(p,bread,'milling');
-    result='Collected '+bread+' flatbread and '+grain+' barley.';
+    result='Collected '+(bread-portions)+' flatbread'+(grain||!choice.deed?' and '+grain+' barley':'')+'.'+
+      (portions?' Gave 1 flatbread to the road kitchens.':'');
   }else if(a.action==='fuel'){
     if(!p.bag.wood||w.market.mill.wood>=6)return fail('Bring timber when the ovens need it.');
     p.bag.wood--;w.market.mill.wood++;
     result='One timber for the ovens.';
   }else return fail('Choose a milling order.');
   r.revision++;
-  return pass(result);
+  return portions?pass(result,{portions}):pass(result);
 }
 
 // Forecast the present shift only. The almanac is still the source of tomorrow's weather.

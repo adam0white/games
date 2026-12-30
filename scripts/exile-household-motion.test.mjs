@@ -22,16 +22,16 @@ function client(t) {
 
 async function ready(session, queue) {
   assert.deepEqual(queue.map(q => q.type), ['ready']);
-  session.worker.onmessage({ data: { id: queue.shift().id, ready: true, householdReplay: 3 } });
+  session.worker.onmessage({ data: { id: queue.shift().id, ready: true, householdReplay: 4 } });
   await new Promise(resolve => setImmediate(resolve));
 }
 
-test('a cached worker without purchase and horse replay support gets no household or save request', async t => {
+for (const householdReplay of [undefined, 3]) test('a cached worker ('+householdReplay+') gets no household or save request', async t => {
   const { session, queue } = client(t);
   const opening = assert.rejects(session.open({ slot: 1, load: true }), /reload/i);
   const saving = session.save();
   assert.deepEqual(queue.map(q => q.type), ['ready']);
-  session.worker.onmessage({ data: { id: queue.shift().id, ready: true } });
+  session.worker.onmessage({ data: { id: queue.shift().id, ready: true, householdReplay } });
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(queue, []);
   await opening;
@@ -116,6 +116,14 @@ async function setup(t) {
 const right = intent({ x: 1, sprint: true });
 const dt = 1 / HZ;
 const close = (a, b) => assert(Math.abs(a - b) < 1e-9);
+
+test('the preview uses the recorded direction even when a reverse step rounds to zero on one axis', async t => {
+  const { w, p, session } = await setup(t);
+  p.yaw = 0;
+  session.step({ x: -1e-6, z: 1 }, dt);
+  close(session.local(w, p).yaw, Math.PI * .48);
+  assert.equal(p.yaw, 0);
+});
 
 test('the picture follows a partial step and one late batch without moving the actual player', async t => {
   const { w, p, session, queue } = await setup(t);

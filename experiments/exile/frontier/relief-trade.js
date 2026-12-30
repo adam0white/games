@@ -77,6 +77,6 @@ export function validDelivery(w,c,booked,full=false){
   }
   if(t?.hire===undefined)return true;
   return !!t.hire&&c.site===c.from&&c.count<=(c.meal?3:2)&&!c.missed&&r?.day!==w.day&&
-    lot(bookedDay(t),c.from,t.to,c.key,c.count,t.hire.price,t.hire.fee,t.hire.bell,true)&&
+    lot(bookedDay(t,w),c.from,t.to,c.key,c.count,t.hire.price,t.hire.fee,t.hire.bell,true)&&
     c.cost===Math.ceil(t.hire.price/c.count);
 }

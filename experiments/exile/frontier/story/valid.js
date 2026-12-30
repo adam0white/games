@@ -2,6 +2,9 @@
 // not evidence of a relationship. Check the two decisions and the family line.
 import { legacyRank } from './letters.js';
 import { validInvitations } from './invitations.js';
+import { validKey } from './second-key.js';
+import { validShelf } from './shelf.js';
+import { validDucks } from './ducks.js';
 import { validFieldwork } from './legacy.js';
 import { CAST, person } from './people.js';
 import { kin, visitFor } from './friends.js';
@@ -129,7 +132,7 @@ function validNotch(s) {
     nat(r.ask) && nat(r.after) && r.ask <= 9 && r.after >= 2 && r.after <= r.ask;
 }
 
-export function validHousehold(s, holder) {
+export function validHousehold(s, holder, world) {
   if (s?.memorial !== undefined && (!record(s.memorial) || Object.entries(s.memorial).some(([id, last]) =>
     !posts.has(id) || !nat(last) || !last || last >= s.generation || s.ties?.[id]))) return false;
   if (!record(s) || !nat(s.household) || s.household > 5 || !text(s.name) || !nat(s.day) || !nat(s.turn) ||
@@ -137,7 +140,8 @@ export function validHousehold(s, holder) {
       !nat(s.age) || s.age < 18 || !record(s.decisions) || !validFieldwork(s,holder?.stats) || !charters(s.endings) || !bool(s.handover) ||
       !Array.isArray(s.history) || s.history.length > 24 || !transfers(s, holder) || !ties(s) || !validInvitations(s)) return false;
   if (![null,'grain','case','cart'].includes(s.opening) || !validAssembly(s,holder?.stats,holder?.story?!!holder.training:undefined) || !validTrail(s,holder?.finds)) return false;
-  if (!validTable(s, holder?.stats) || !validBowl(s, holder) || !validNotch(s) || !validCoat(s) || !validWork(s, holder)) return false;
+  if (!validTable(s, holder?.stats) || !validBowl(s, holder) || !validNotch(s) || !validCoat(s) || !validWork(s, holder) ||
+      !validDucks(s, world) || !validShelf(s, holder, world) || !validKey(s, holder, world)) return false;
   if (s.heir?.parent !== undefined && (!s.heir.family || s.partner || !posts.has(s.heir.parent) ||
       s.ties[s.heir.parent]?.state !== 'widowed')) return false;
   if (s.heir !== null && (!record(s.heir) || ![...candidates(s), ...candidates(s, true)].some(q =>

@@ -31,10 +31,10 @@ test('a closed workshop leads to a different recipe without charging the learner
   for(const html of [show('workshops'),first(show('craft',{item:'hingeAxe'})),show('talk',{trade:'joiner'})]){
     assert.match(html,/Hinge axe.*Workshop closed.*Cora died/);
     assert.match(html,/View Hewing axe recipe/);
-    assert.doesNotMatch(html,/Make &amp; equip|Make & equip|data-do="act"|Have 1|Find teacher|Meet a craftsperson|Use pattern/);
+    assert.doesNotMatch(html,/Make &amp; equip|Make & equip|data-do="act"|materialCost|Find teacher|Meet a craftsperson|Use pattern/);
     assert.equal(recipe(html),'axe');
     const other=first(show('craft',{item:recipe(html)}));
-    assert.match(other,/Hewing axe.*2 Timber · Have 4.*2 Stone · Have 2.*Make & equip/);
+    assert.match(other,/Hewing axe.*Timber<\/span><\/th><td>4<\/td><td>2<\/td>.*Stone<\/span><\/th><td>2<\/td><td>2<\/td>.*Make & equip/);
     assert.doesNotMatch(other,/Hinge axe|Iron|disabled/);
   }
   assert.ok(recipeQuote(w,p,'hingeAxe').lock);

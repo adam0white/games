@@ -1,0 +1,208 @@
+{
+  "seed": 20261229,
+  "from": 81,
+  "until": 97,
+  "results": {
+    "reload": {
+      "bookings": 8,
+      "departures": 8,
+      "trips": 8,
+      "units": 14,
+      "earned": 63,
+      "coin": 260,
+      "site": "camp",
+      "inTransit": false,
+      "alive": true,
+      "unavailable": true,
+      "death": null,
+      "attempts": 0,
+      "lessons": 0,
+      "pattern": false
+    },
+    "neither": {
+      "bookings": 8,
+      "departures": 8,
+      "trips": 8,
+      "units": 14,
+      "earned": 63,
+      "coin": 260,
+      "site": "camp",
+      "inTransit": false,
+      "alive": true,
+      "unavailable": true,
+      "death": null,
+      "attempts": 0,
+      "lessons": 0,
+      "pattern": false
+    },
+    "iron": {
+      "bookings": 8,
+      "departures": 8,
+      "trips": 8,
+      "units": 14,
+      "earned": 63,
+      "coin": 260,
+      "site": "camp",
+      "inTransit": false,
+      "alive": true,
+      "unavailable": true,
+      "death": null,
+      "attempts": 0,
+      "lessons": 0,
+      "pattern": false
+    },
+    "ride": {
+      "bookings": 8,
+      "departures": 8,
+      "trips": 8,
+      "units": 14,
+      "earned": 63,
+      "coin": 260,
+      "site": "camp",
+      "inTransit": false,
+      "alive": true,
+      "unavailable": true,
+      "death": null,
+      "attempts": 0,
+      "lessons": 0,
+      "pattern": false
+    },
+    "both": {
+      "bookings": 8,
+      "departures": 8,
+      "trips": 8,
+      "units": 14,
+      "earned": 63,
+      "coin": 260,
+      "site": "camp",
+      "inTransit": false,
+      "alive": true,
+      "unavailable": true,
+      "death": null,
+      "attempts": 0,
+      "lessons": 0,
+      "pattern": false
+    }
+  },
+  "differences": [
+    {
+      "left": "reload",
+      "right": "neither",
+      "first": {
+        "bookings": null,
+        "departures": null,
+        "trips": null,
+        "units": null,
+        "coin": null,
+        "site": null,
+        "dead": null,
+        "paired": {
+          "day": 87,
+          "tick": 516000,
+          "left": "9c2890914e2f4ef712215a501f5771096c3225e521330243ee041ef00eedd930",
+          "right": "85534fe80b6beb84b56eecb18ee4a75b8499ed62c1e073597cc6a64325ac244e"
+        },
+        "activity": null,
+        "unavailable": null
+      },
+      "trips": 0,
+      "units": 0
+    },
+    {
+      "left": "neither",
+      "right": "iron",
+      "first": {
+        "bookings": null,
+        "departures": null,
+        "trips": null,
+        "units": null,
+        "coin": null,
+        "site": null,
+        "dead": null,
+        "paired": {
+          "day": 82,
+          "tick": 486000,
+          "left": "ab95cbd6bf42d65fec124c8a750c0586c4b02486f14f4174daacd6cd6d912fd7",
+          "right": "cca3a22010353be34ef4cfd1d0129c859ebffc3d5e63ed3d79bf7cf61e8ea108"
+        },
+        "activity": null,
+        "unavailable": null
+      },
+      "trips": 0,
+      "units": 0
+    },
+    {
+      "left": "ride",
+      "right": "both",
+      "first": {
+        "bookings": null,
+        "departures": null,
+        "trips": null,
+        "units": null,
+        "coin": null,
+        "site": null,
+        "dead": null,
+        "paired": {
+          "day": 82,
+          "tick": 486000,
+          "left": "64fcd61f625cbfd6fbe5859c6249b276f2a194893334bf1fc83ba231a0447c7d",
+          "right": "84bbdf96cbbf2a8d7a4e6c436ed51c2dd2c691f3a704480737fac326f60b623a"
+        },
+        "activity": null,
+        "unavailable": null
+      },
+      "trips": 0,
+      "units": 0
+    },
+    {
+      "left": "neither",
+      "right": "ride",
+      "first": {
+        "bookings": null,
+        "departures": null,
+        "trips": null,
+        "units": null,
+        "coin": null,
+        "site": null,
+        "dead": null,
+        "paired": {
+          "day": 82,
+          "tick": 486000,
+          "left": "ab95cbd6bf42d65fec124c8a750c0586c4b02486f14f4174daacd6cd6d912fd7",
+          "right": "64fcd61f625cbfd6fbe5859c6249b276f2a194893334bf1fc83ba231a0447c7d"
+        },
+        "activity": null,
+        "unavailable": null
+      },
+      "trips": 0,
+      "units": 0
+    },
+    {
+      "left": "iron",
+      "right": "both",
+      "first": {
+        "bookings": null,
+        "departures": null,
+        "trips": null,
+        "units": null,
+        "coin": null,
+        "site": null,
+        "dead": null,
+        "paired": {
+          "day": 82,
+          "tick": 486000,
+          "left": "cca3a22010353be34ef4cfd1d0129c859ebffc3d5e63ed3d79bf7cf61e8ea108",
+          "right": "84bbdf96cbbf2a8d7a4e6c436ed51c2dd2c691f3a704480737fac326f60b623a"
+        },
+        "activity": null,
+        "unavailable": null
+      },
+      "trips": 0,
+      "units": 0
+    }
+  ],
+  "interaction": {
+    "trips": 0,
+    "units": 0
+  }
+}

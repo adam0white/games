@@ -141,7 +141,7 @@ export function atmosphere(scene,seed){
   const cloudMap=new T.Vector4(),shadeDirection=new T.Vector3(),east=new T.Vector3(),north=new T.Vector3();
   const result={sun:sun.color,dir:uniforms.sunDir.value,fog:fog.color,zenith:uniforms.zenith.value,
     clouds,cloudMap,shadeDirection,look:'river',power:1};
-  function update(w,p,camera,time,look,quality,byFire,portrait,reduced=false){
+  function update(w,p,camera,time,look,quality,byFire,portrait,reduced=false,movement){
     const detailed=quality==='high';
     sun.castShadow=quality!=='light';
     const resolution=detailed?2048:1024;
@@ -209,15 +209,17 @@ export function atmosphere(scene,seed){
       // Soft reflected light keeps eyes visible underneath a hood or hat.
       torch.position.copy(camera.position);
       const distance=camera.userData.speakerDistance;
-      torch.position.y+=distance?.279:.43;
+      const close=movement?.closeup??Number(!!distance);
+      torch.position.y+=.43-.151*close;
       if(portrait!=='talk'){
         // Broad daylight from one side retains the form of a turned face.
         const axis=camera.matrixWorld.elements;
         torch.position.x-=.47*axis[0];torch.position.z-=.47*axis[2];
       }
       // Keep the reflected exposure stable as a wall brings the camera in.
-      const fill=distance?clamp((distance-.11)/2.14,.171,1.13)**2*(.944-.247*day):1;
-      torch.color.set(0xffecd7);torch.intensity=portrait==='talk'?15.5*fill:5.8-.32*day;
+      const fill=close?1-close+close*clamp((distance-.11)/2.14,.171,1.13)**2*(.944-.247*day):1;
+      torch.color.set(0xffecd7);
+      torch.intensity=(portrait==='talk'?15.5*fill:5.8-.32*day)*(movement?.portrait??1);
     }else{
       torch.position.set(p.x,(p.y||0)+1.62,p.z);torch.color.set(0xffbc70);torch.intensity=nightFactor*6.35;
     }

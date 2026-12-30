@@ -4,7 +4,7 @@ import { RECIPES } from '../frontier/progress.js';
 import { blockedSupply } from '../frontier/shifts.js';
 import { speaker } from '../frontier/story/treaty.js';
 import { caravanAt,climate } from '../frontier/economy.js';
-import { HOUR,DAY,actions,source,witness,interval,at } from './ensemble-cast.js';
+import { HOUR,DAY,actions,source,witness,at } from './ensemble-cast.js';
 
 const wares={splice:'rope',bake:'bread'};
 export const worker=c=>c.job==='ore'||c.job==='line';
@@ -105,7 +105,7 @@ function choices(w,c,r,time){
     if(pos.stranded||pos.halt?.now){
       // Leave time for supper. At the ford the return trip starts at 01:00.
       // An accepted sleep keeps its duration until completion or a rescue.
-      const left=at(w.tick-w.dayTime+(pos.recall??pos.halt.until))-time;
+      const left=at(w.tick-w.dayTime+(pos.recall??pos.halt.until),w)-time;
       if(r.active?.action==='sleep')add('sleep',r.active.duration/HOUR,{sleep:.8});
       else if((hour>=(pos.stranded?17.5:19.5)||hour<3||r.meals>=2&&left<=8.5*HOUR)&&left>=HOUR/2)
         add('sleep',Math.min(8.5,left/HOUR),{sleep:.8});
@@ -125,7 +125,7 @@ function choices(w,c,r,time){
     else if(hour>=6&&hour<22)add('watch',2,{safety:.27,competence:.16,meaning:.26});
   }else if(driving)add('drive',1,{meaning:.41,safety:.28,competence:.23});
   else if(c.job==='check'){
-    if(w.dayTime<w.dayLength*.065-interval||r.active?.action==='check')add('check',.5,{safety:.46,meaning:.45,competence:.24});
+    if(w.dayTime<w.dayLength*.065-w.dayLength/48||r.active?.action==='check')add('check',.5,{safety:.46,meaning:.45,competence:.24});
   }else if(hour>=8&&hour<19&&!r.work){
     const key=trapped(w,c)?'call':c.job;
     add(key,key==='call'?.5:seaman(c)?1.5:2,{competence:.29,meaning:.43,...(key==='call'?{safety:.42}:{})});

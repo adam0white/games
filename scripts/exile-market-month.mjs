@@ -131,7 +131,9 @@ export function marketMonth(w,people){
       const needs=Object.entries(world.consumption);
       assert.equal(needs.length,Object.keys(world.market).length);
       const gain=sum(needs,([,q])=>Math.max(0,q.local??0));
-      const wages=sum(needs,([,q])=>Math.max(0,-(q.local??0)));
+      // Camp pays the road crew separately from the household settlement.
+      const roadWages=4*(world.consumption.camp?.road?.used??0);
+      const wages=sum(needs,([,q])=>Math.max(0,-(q.local??0)))+roadWages;
       const crowns=cash(world);
       const gap=crowns-opening-gain+wages;
       assert.equal(gap,0,'Unexplained crowns on day '+day);

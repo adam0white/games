@@ -1,9 +1,11 @@
 import test from 'node:test';
+import { newsPage } from '../experiments/exile/frontier/valley-news.js';
+import { renderPanel } from '../experiments/exile/frontier/panels.js';
 import assert from 'node:assert/strict';
 import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
 import { dawnLetter } from '../experiments/exile/frontier/dawn-letter.js';
 import { addPlayer, command, createWorld, restore, tick } from '../experiments/exile/frontier/simulation.js';
-import { context } from '../experiments/exile/frontier/life.js';
+import { context, travelCost } from '../experiments/exile/frontier/life.js';
 import { residentSpot } from '../experiments/exile/frontier/economy.js';
 import { project } from '../experiments/exile/frontier/protocol.js';
 import { conversation, entries } from '../experiments/exile/frontier/story/treaty.js';
@@ -58,6 +60,7 @@ test('Mara writes once after a real dawn. Rereading or reloading changes nothing
     const before = JSON.stringify(w), note = dawnLetter(w, p);
     assert.deepEqual([note.npc, note.name, note.site, note.day], ['mara', 'Mara', 'camp', 2]);
     assert.match(note.body, detail);
+    if (choice === 'grain') assert.doesNotMatch(note.body, /by the cart/);
     assert.deepEqual(dawnLetter(w, p), note);
     assert.equal(JSON.stringify(w), before);
     const loaded = restore(before);
@@ -70,16 +73,39 @@ test('Mara writes once after a real dawn. Rereading or reloading changes nothing
 });
 
 test('Nell remembers the mill decision. Answering never reveals a second letter from yesterday', () => {
-  for (const [choice, detail] of [['seed', /red thread/], ['pot', /fish/], ['loan', /loan/]]) {
+  for (const [choice, detail] of [['seed', /red thread/], ['pot', /fish/], ['loan', /sack of barley.*yours to keep/i]]) {
     const { w, p } = start();
     choose(w, p, 'nell', 'bread', choice);
     rest(w);
     const note = dawnLetter(w, p);
     assert.equal(note.site, 'mill');
     assert.match(note.body, detail);
+    if (choice === 'loan') assert.doesNotMatch(note.body, /loan|repay|owe/i);
     choose(w, p, note.npc, 'personal', '1');
     assert.equal(dawnLetter(w, p), null);
   }
+});
+
+test('The free delivery carries Nell’s barley. The traveller keeps the sack and the free ride home', () => {
+  const { w, p } = start();
+  const quest = () => entries(w, p, context(w, p)).find(q => q.id === 'bread');
+  assert.match(quest().text, /cart.*delivery.*free/i);
+  place(p, PLACES.mill);
+  tick(w);
+  assert.equal(travelCost(w, p, 'camp').coin, 0);
+  const before = { ...p.bag };
+  const result = choose(w, p, 'nell', 'bread', 'loan');
+  assert.match(result.message, /sack of barley.*yours/i);
+  assert.equal(p.pact, null);
+  assert.match(quest().text, /deliver.*barley.*free/i);
+  place(p, SPAWN);
+  const offer = conversation(w, p, 'mara', context(w, p), 'bread').choices.find(c => c.key === 'owed');
+  assert.match(offer.label, /free delivery/i);
+  assert.match(offer.detail, /still ride.*free/i);
+  choose(w, p, 'mara', 'bread', 'owed');
+  assert.deepEqual(p.bag, { ...before, grain: before.grain + 1 });
+  place(p, PLACES.mill);
+  assert.equal(travelCost(w, p, 'camp').coin, 0);
 });
 
 test('talking to Nell before dividing the grain still leads to her second visit', () => {
@@ -202,4 +228,54 @@ test('only an earned forecast from before dawn reaches the letter, and the weath
     rest(w);
     assert.equal(w.weather, 'storm');
   }
+});
+
+function history(w, id, section) {
+  const view = project(w, id), host = { dataset: {}, querySelectorAll: () => [], querySelector: () => null };
+  const original = globalThis.document;
+  globalThis.document = { getElementById: () => host };
+  try { renderPanel({ w: view, p: view.players[id], panel: { page: 'history', section } }); }
+  finally { if (original) globalThis.document = original; else delete globalThis.document; }
+  return host.innerHTML;
+}
+
+test('News dates the last choice for its owner and leaves the older public record in History', () => {
+  const { w, p } = start('case');
+  const peer = addPlayer(w, 'p2');
+  const news = id => {
+    const v = project(w, id);
+    return newsPage({ w: v, p: v.players[id] });
+  };
+  assert.match(news(p.id), /Your choice.*king’s order.*data-value="history"/);
+  assert.doesNotMatch(news(peer.id), /king’s order/);
+  Object.assign(p.bag, { wood: 12, stone: 8 });
+  act(w, p, { kind: 'research', id: 'kiln' });
+  assert.match(news(p.id), /Charcoal kiln learned/);
+  rest(w);
+  assert.match(news(p.id), /king’s order/);
+  rest(w);
+  assert.doesNotMatch(news(p.id), /king’s order|Charcoal kiln learned/);
+  assert.match(history(w, p.id), /data-do="readSection" data-value="valley"[^>]*>.*Valley records/);
+  assert.match(history(w, p.id, 'valley'), /Charcoal kiln learned/);
+  assert.match(history(w, peer.id, 'valley'), /Charcoal kiln learned/);
+});
+
+test('the next household can find its letter without inheriting the founder’s news', () => {
+  const { w, p } = start();
+  const peer = addPlayer(w, 'p2');
+  charters(w, p);
+  const before = JSON.stringify(w);
+  assert.match(newsPage({ w, p }), /Your charter.*Thirteen chairs.*Each displaced family/);
+  assert.doesNotMatch(newsPage({ w, p: peer }), /Thirteen chairs/);
+  assert.equal(JSON.stringify(w), before);
+  for (const key of ['apprentice', 'plan', 'sign']) choose(w, p, 'home', 'home', key);
+  assert.doesNotMatch(newsPage({ w, p }), /Thirteen chairs|Your choice/);
+  assert.match(newsPage({ w, p }), /Generation 2.*keys from .*left a letter/);
+  assert.match(history(w, p.id), /22 years.*calendar.*letter from.*data-do="talk" data-value="home"/);
+  assert.doesNotMatch(history(w, peer.id), /22 years|letter from/);
+  place(p, PLACES.mill);
+  assert.match(history(w, p.id), /letter from.*data-do="place" data-value="camp"/);
+  choose(w, p, 'home', 'home', 'letter');
+  choose(w, p, 'home', 'home', 'reply');
+  assert.doesNotMatch(history(w, p.id), /waits in the chest/);
 });

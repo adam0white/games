@@ -5,7 +5,8 @@ import { worldHistory } from '../experiments/exile/frontier/valley-news.js';
 import { project } from '../experiments/exile/frontier/protocol.js';
 import { downlink, receiver } from '../experiments/exile/frontier/stream.js';
 import assert from 'node:assert/strict';
-import { CAST, createStory, family, journal, validHousehold } from '../experiments/exile/frontier/story/index.js';
+import { storyText } from '../experiments/exile/frontier/story/flood.js';
+import { CAST, createStory, family, journal, timeline, validHousehold } from '../experiments/exile/frontier/story/index.js';
 import { conversation, decide, entries, settlement, speaker, treatyDawn, validTreaty } from '../experiments/exile/frontier/story/treaty.js';
 import { command, connect, createWorld, addPlayer, restore, tick } from '../experiments/exile/frontier/simulation.js';
 import { openWork } from '../experiments/exile/frontier/contracts.js';
@@ -93,6 +94,91 @@ function completeCrews() {
   dawn(w);
   return w;
 }
+
+test('Thirteen Keys still points to a surviving sibling, then keeps that household’s account',()=>{
+  const start=completeCrews();
+  for(const [choice,host,other,site] of [
+    ['farm','lev','dena','hill'],['quay','dena','lev','harbour'],
+    ['both','lev','dena','harbour'],['road','dena','lev','camp']
+  ]){
+    const w=structuredClone(start),p=w.players.p2;
+    act(w,p,'oda',choice);
+    dawn(w);
+    const row=(q=p)=>entries(w,q,here(w,q,'mara')).find(a=>a.id==='treaty');
+    assert.equal(row().npc,host);
+    const letter=offer(w,p,other,'letter'),stale=offer(w,p,host,'letter');
+    w.ensemble={[host]:{unavailable:true}};
+    assert.equal(row().npc,host);
+    w.ensemble[host]={deceased:true};
+    const before=structuredClone(w),q=row();
+    assert.equal(q?.npc,other,choice);
+    assert.equal(q.site,site);
+    assert.equal(q.done,false);
+    assert.ok(q.text.includes(speaker(w,other).name));
+    assert.ok(!q.text.includes(speaker(w,host).name));
+    if(choice==='road')assert.doesNotMatch(conversation(w,p,'oda',here(w,p,'oda'),'treaty').text,/Dena and Lev return/);
+    assert.deepEqual(w,before);
+    refused(w,p,stale);
+    const current=offer(w,p,other,'letter');
+    assert.equal(current.id,letter.id);
+    assert.equal(current.xp,28);
+    assert.doesNotMatch(current.detail,/Both siblings/);
+    const receipt=commit(w,p,current);
+    refused(w,p,current);
+    assert.equal(row().done,true);
+    assert.equal(row(w.players.p1).done,false);
+    p.story.history=[]; // The 24 most recent replies no longer include the letter.
+    w.ensemble[other]={deceased:true};
+    assert.ok(row().text.includes(receipt.message));
+    assert.ok(row().text.includes(speaker(w,other).name+'’s account'));
+    const peer=row(w.players.p1);
+    assert.ok(peer.done&&!peer.npc);
+    assert.ok(!peer.text.includes(receipt.message));
+    assert.equal(w.treaty.members.p1.letter,null);
+    assert.ok(validTreaty(w));
+  }
+});
+
+test('The first morning on two shores remembers a sibling lost before the vote took effect',()=>{
+  for(const [writer,lost] of [['dena','lev'],['lev','dena']]){
+    const w=completeCrews(),p=w.players.p2;
+    act(w,p,'oda','both');
+    w.ensemble={[lost]:{deceased:true}};
+    dawn(w);
+    const heard=conversation(w,p,writer,here(w,p,writer),'treaty').text;
+    const {message}=act(w,p,writer,'letter');
+    assert.ok(heard.includes(message));
+    assert.match(message,writer==='dena'?/Lev used to/ : /I used to.*Dena/);
+    assert.doesNotMatch(message,/Every seventh morning I put|Dena signs/);
+    assert.equal(timeline(p.story)[0].text,message);
+    p.story.history=[];
+    w.ensemble[writer]={deceased:true};
+    const row=entries(w,p,here(w,p,'mara')).find(q=>q.id==='treaty');
+    assert.ok(row.text.includes(message));
+  }
+});
+
+test('The road notice and the surviving writer’s account agree after a loss on the last night',()=>{
+  const start=completeCrews();
+  for(const [lost,writer] of [['dena','lev'],['lev','dena']]){
+    const w=structuredClone(start),p=w.players.p2;
+    act(w,p,'oda','road');
+    w.ensemble={[lost]:{deceased:true}};
+    const notice=dawn(w);
+    assert.equal(notice.text,'The families take paid work downriver. Dena and Lev return with the carts.');
+    assert.doesNotMatch(storyText(notice.text),/Dena|Lev/);
+    const row=()=>entries(w,p,here(w,p,'mara')).find(q=>q.id==='treaty');
+    assert.equal(row().npc,writer);
+    const heard=conversation(w,p,writer,here(w,p,writer),'treaty').text;
+    const reply=act(w,p,writer,'letter');
+    assert.ok(heard.includes(reply.message));
+    if(writer==='dena')assert.match(reply.message,/Lev taught me/);
+    assert.equal(timeline(JSON.parse(JSON.stringify(p.story)))[0].text,reply.message);
+    p.story.history=[];
+    w.ensemble[writer]={deceased:true};
+    assert.ok(row().text.includes(reply.message));
+  }
+});
 
 test('the opening stays personal. The four-day clock starts with an explicit household commitment',()=>{
   const w=valley(),p=w.players.p1;
@@ -227,6 +313,13 @@ test('a storm can erase the surveyed mark. A repair restores the choice, and ano
   assert.equal(w.market.harbour.fish,fish+2);
 });
 
+const denaRecords={
+  farm:'Lev gave me a door with a lock on it. First evening I just sat inside and listened to the rain stay out.',
+  quay:'My old bench came up in the net. I cut it into thirteen doorsteps. Lev says I should have made fourteen and kept one.',
+  both:'Every seventh morning I put a new edge on Lev’s sickle. He doesn’t need it done that often. I like to see him.',
+  road:'The southern yard pays a fair wage. I asked for a bench by the door. When Lev comes through with the team I can hear the bells.',
+};
+
 test('the same work enables four different decisions, stock changes and family accounts',()=>{
   const before=completeCrews();
   for(const [choice,hill,harbour,grain,fish,rope] of [
@@ -246,7 +339,9 @@ test('the same work enables four different decisions, stock changes and family a
     const letter=offer(w,p,'dena','letter');
     const out=commit(w,p,letter);
     refused(w,p,letter);
-    assert.equal(p.story.history[0].text,out.message);
+    assert.equal(p.story.history[0].text,denaRecords[choice]);
+    assert.notEqual(out.message,denaRecords[choice]);
+    assert.equal(timeline(p.story)[0].text,out.message);
     assert.equal(p.story.history[0].speaker,'Dena');
     assert.equal(offers(w,p,'lev').length,0);
     assert.equal(w.treaty.members.p1.letter,null);
@@ -444,7 +539,12 @@ test('one traveller walks the whole season from a fresh pack, sleeps four times 
     assert.equal(p.stats.duels,0);
     const note=sign('dena','letter');
     assert.equal(note.xp,28);
-    assert.equal(restore(JSON.stringify(w)).players.p1.story.history[0].text,note.message);
+    const restored=restore(JSON.stringify(w)).players.p1.story;
+    assert.equal(restored.history[0].text,p.story.history[0].text);
+    assert.equal(timeline(restored)[0].text,note.message);
+    assert.equal(restored.history[0].text,denaRecords[route]);
+    assert.equal(note.message,storyText(denaRecords[route]));
+    if(route==='road')assert.match(note.message,/Lev taught me/);
   }
 });
 
@@ -917,4 +1017,55 @@ test('staking dry plots gives the families a choice of land, not a settled tenan
   act(w,p,'oda','farm');
   assert.equal(w.treaty.start,w.day);
   assert.match(row('treaty').text,/Feed/);
+});
+
+test('An unfinished post closes, but the household still has its ballot',()=>{
+  const w=valley(),p=w.players.p1;
+  const row=()=>entries(w,p,here(w,p,'mara')).find(q=>q.id==='treaty');
+  act(w,p,'oda','farm');
+  act(w,p,'oda','bread');
+  const lost=structuredClone(w);
+  lost.ensemble={dena:{deceased:true}};
+  const visit=()=>entries(lost,lost.players.p1,here(lost,lost.players.p1,'mara')).find(q=>q.id==='treaty');
+  assert.equal(visit()?.npc,'lev');
+  act(lost,lost.players.p1,'lev','key');
+  assert.doesNotMatch(visit().text,/offered to run a ferry/);
+  dawn(w);
+  act(w,p,'nell','rent');
+  w.ensemble={dena:{unavailable:true}};
+  assert.equal(row().npc,'dena');
+  w.ensemble.dena={deceased:true};
+  assert.equal(row()?.npc,'oda');
+  assert.match(row().text,/Workshop.*closed/);
+  assert.ok(offer(w,p,'oda','crew-quay'));
+  act(w,p,'ivo','rope');
+  act(w,p,'lev','tray');
+  dawn(w);dawn(w);
+  assert.equal(row()?.npc,'oda');
+  assert.match(row().text,/before dawn/);
+  assert.match(offer(w,p,'oda','farm').disabled,/Workshop.*closed/);
+  act(w,p,'oda','quay');
+  dawn(w);
+  assert.equal(w.treaty.outcome,'quay');
+  assert.equal(row().npc,'lev');
+});
+
+test('A ferry offer can outlive its signer, but the clerk cannot send you for a missing one',()=>{
+  const w=valley(),{p1,p2}=w.players;
+  act(w,p1,'oda','both');
+  act(w,p2,'oda','both');
+  act(w,p1,'oda','bread');
+  act(w,p1,'dena','key');
+  w.ensemble={dena:{deceased:true}};
+  dawn(w);
+  assert.equal(offer(w,p1,'sefa','oars').disabled,'Ask Lev about the other key.');
+  for(const p of [p1,p2])act(w,p,'lev','key');
+  const missing=offer(w,p2,'sefa','oars');
+  assert.match(missing.disabled,/missing offer/);
+  refused(w,p2,missing);
+  const before={...p1.bag};
+  const grant=act(w,p1,'sefa','oars');
+  assert.deepEqual(p1.bag,before);
+  assert.doesNotMatch(grant.message,/Dena will/);
+  assert.equal(w.treaty.jobs.passage.method,'oars');
 });

@@ -28,15 +28,20 @@ test('Player trade shows the price before accepting and uses the same currency o
   const offer = action => {
     const result = command(w, a.id, action);
     assert.ok(result.ok, result.message);
-    const text = render(project(w, b.id), b.id, 'offers').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const html = render(project(w, b.id), b.id, 'offers');
+    const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').split('Post an exchange')[0];
     assert.ok(command(w, a.id, { kind: 'withdraw', id: w.offers[0].id }).ok);
     return text;
   };
-  assert.match(offer({ kind: 'post', key: 'wood', count: 2, want: 'coin', amount: 1 }), /2 timber for 1 crown\b/);
-  assert.match(offer({ kind: 'post', key: 'arrow', count: 1, want: 'coin', amount: 11 }), /1 arrow for 11 crowns\b/);
+  assert.match(offer({ kind: 'post', key: 'wood', count: 2, want: 'coin', amount: 1 }),
+    /You give 1 crown You get 2 timber\b.*Buy · 1 crown\b/);
+  assert.match(offer({ kind: 'post', key: 'arrow', count: 1, want: 'coin', amount: 11 }),
+    /You give 11 crowns You get 1 arrow\b.*Buy · 11 crowns\b/);
+  assert.match(offer({ kind: 'post', key: 'wood', count: 2, want: 'grain', amount: 3 }),
+    /You give 3 barley\b.*You get 2 timber\b.*Pay · 3 barley\b/);
   const id = a.gear.find(g => g.type === 'bow').id;
   const price = offer({ kind: 'list', id, amount: 1 });
-  assert.match(price, /for 1 crown\b/);
+  assert.match(price, /You give 1 crown You get Hunting bow\b/);
   assert.match(price, /Buy · 1 crown\b/);
 });
 

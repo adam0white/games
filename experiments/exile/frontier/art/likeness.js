@@ -28,9 +28,9 @@ const originals={
   varric:{lips:{span:.95,upper:.91,lower:.96,curve:.69,corner:-1.64,edge:-.24,warm:.51},
     open:.862,tilt:.00148,fold:-.00115,ridge:4.4,turn:-3.3,wing:1.3,chin:3.3,angle:.82,malar:-1.7,
     arch:-.4,slope:2.3,brow:1.19,mouth:.94,cupid:.49,slant:.7,mark:'cleft',iris:0x566979},
-  oda:{lips:{span:.88,upper:.95,lower:.96,curve:.34,corner:-.22,edge:-.54,warm:.76},
-    open:.893,tilt:-.00147,fold:-.00058,ridge:3.8,turn:-3.7,wing:.4,chin:3.8,angle:-.58,malar:-3.2,
-    arch:1.76,slope:-2.9,brow:.91,mouth:1.12,cupid:.41,slant:-.58,mark:'mole',iris:0x655427},
+  oda:{lips:{span:.61,upper:.96,lower:.93,curve:.76,corner:.72,edge:-.87,warm:1.03},
+    open:.84,tilt:-.00112,fold:-.00068,ridge:3.8,turn:-3.7,wing:.4,chin:4.5,angle:-.58,malar:-2,
+    arch:.72,slope:-1.9,brow:.91,mouth:1.12,cupid:.81,slant:-.46,mark:'mole',iris:0x655427},
   ren:{lips:{span:1.91,upper:.98,lower:.89,curve:.72,corner:-1.06,edge:.14,warm:.87},
     open:.981,tilt:.00064,fold:.00087,ridge:-1.6,turn:1.5,wing:2,chin:-1.3,angle:-.64,malar:1.4,
     arch:.23,slope:.77,brow:.74,mouth:1.03,cupid:1.21,slant:1.3,mark:'cleft',iris:0x704b24}
@@ -77,6 +77,7 @@ export function likeness(p){
   const age=Math.min(1,Math.max(0,(p.age-30)/40));
   p.eyeHeight=(shape.open??p.profile?.open??1)*.01154*
     ((p.female?1:.945)-age*.105+.008*shape.arch);
+  p.eyeHeight+=.287*Math.max(0,.0112-p.eyeHeight);
 }
 
 // The head and its fitted parts are constructed from the same landmarks.

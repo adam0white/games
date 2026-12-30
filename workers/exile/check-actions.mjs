@@ -1,10 +1,8 @@
 // A loopback fixture can position the traveller. Every selection and
 // activation goes through the game's normal touch or keyboard handlers.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const [engine='webkit',address='http://127.0.0.1:4692']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['localhost','127.0.0.1'].includes(hostname));
@@ -139,6 +137,71 @@ async function twoThumbs(){
   assert.deepEqual(errors,[]);
   await page.close();
 }
+// Looking up a delivery recipe must leave the offer and pack untouched.
+async function deliveryRecipe(){
+  const {page,errors,control}=await startGame(true,360,660);
+  await page.evaluate(async()=>{
+    const {residentSpot}=await import('/exile/frontier/economy.js');
+    const {x,z}=residentSpot(__exile.w,'oda');
+    Object.assign(__exile.p,{x,z});
+  });
+  await control('use').filter({hasText:'Talk to Oda'}).tap();
+  await page.locator('#panel [data-do=topic][data-value=assistance]').tap();
+  const state=()=>page.evaluate(()=>{const {bag,pact,orders}=__exile.p;return {bag,pact,orders};});
+  const before=await state(),link=control('recipeLink');
+  assert.deepEqual(await link.locator('use').evaluateAll(a=>a.map(u=>u.getAttribute('href'))),['#item-herb','#item-salve']);
+  await link.tap();
+  const card=page.locator('#panel[data-page=craft] .recipeGrid>[data-project]').first();
+  assert.equal(await card.getAttribute('data-project'),'salve');
+  assert.match(await card.locator('.materialCost tbody th').innerText(),/Yarrow/);
+  assert.deepEqual(await card.locator('.materialCost .short td').allInnerTexts(),['1','2']);
+  assert(await card.locator('[data-do=act]').isDisabled());
+  await card.locator('[data-do=jobReturn]').tap();
+  await page.locator('#panel[data-page=talk] [data-value=assistance][aria-pressed=true]').waitFor();
+  assert(await link.isVisible());
+  assert.deepEqual(await state(),before);
+  // Other hands can deliver medicine between the visible offer and the tap.
+  // The stale review must leave today's opportunity open.
+  const review=page.getByRole('button',{name:/Review job/});
+  const old=await review.getAttribute('data-value');
+  await page.evaluate(()=>{
+    const m=__exile.w.market.hill;
+    m.salve=m.salve<4?4:3;
+  });
+  await review.tap();
+  await page.locator('#alert').filter({hasText:'The offer changed'}).waitFor();
+  assert.deepEqual(await state(),before);
+  assert.notEqual(await review.getAttribute('data-value'),old);
+  await page.waitForTimeout(380); // A deliberate new tap after the stale tap guard.
+  await review.tap();
+  await page.waitForFunction(()=>__exile.p.pact?.npc==='oda');
+  assert.equal((await state()).pact.held,0);
+  await page.getByRole('button',{name:'Pass',exact:true}).tap();
+  // Giving one yarrow earns an offer, never an automatic transfer.
+  // On the gold button both the terms and the value need the dark ink.
+  await page.locator('#panel [data-do=close]').first().tap();
+  await page.evaluate(async()=>{
+    const {residentSpot}=await import('/exile/frontier/economy.js');
+    const {x,z}=residentSpot(__exile.w,'nell');
+    Object.assign(__exile.p,{x,z});
+  });
+  await control('use').filter({hasText:'Talk to Nell'}).tap();
+  const work=page.locator('#panel [data-do=topic][data-value=assistance]');
+  await work.tap();
+  const gifts=page.locator('#panel .giftActions');
+  await gifts.getByRole('button',{name:/Give 1 yarrow/}).tap();
+  await page.getByRole('button',{name:'Keep talking'}).tap();
+  if(!await gifts.isVisible())await work.tap();
+  const take=gifts.locator('button.mainBtn');
+  assert.match(await take.innerText(),/Take 2 barley.*no debt.*Stall price/is);
+  assert(await take.evaluate(b=>Array.from(b.querySelectorAll('small')).every(
+    line=>getComputedStyle(line).color===getComputedStyle(b).color)));
+  assert.equal((await state()).bag.grain,before.bag.grain);
+  await take.tap();
+  await page.waitForFunction(count=>__exile.p.bag.grain===count,before.bag.grain+2);
+  assert.deepEqual(errors,[]);
+  await page.close();
+}
 async function stationary(touch){
   const {page,errors}=await startGame(touch,1024,768);
   const use=page.locator('.promptRow [data-do=use]');
@@ -192,7 +255,7 @@ async function stationary(touch){
           document.documentElement.style.setProperty('--text','1.18');
           Object.assign(__exile.p,{hunger:17,warmth:5});
         });
-        await page.locator('#popup').filter({hasText:'Hungry'}).waitFor();
+        await page.locator('#survivalWarning').filter({hasText:'Hungry'}).waitFor();
       }
       const zoom=await page.evaluate(()=>__exile.control.zoom);
       if(touch){
@@ -296,6 +359,20 @@ try{
   assert(await nearby.last().evaluate(el=>document.activeElement===el));
   await key('q');
   assert(await nearby.first().evaluate(el=>document.activeElement===el));
+  const picker=page.locator('.nearbyDialog');
+  assert(await picker.isVisible());
+  await key('ArrowRight');
+  assert(await nearby.nth(1).evaluate(el=>document.activeElement===el));
+  await key('Home');
+  const rows=await nearby.evaluateAll(list=>list.map(b=>b.getBoundingClientRect().top));
+  const below=rows.findIndex(top=>top>rows[0]);
+  if(below>=0){
+    await key('ArrowDown');
+    assert(await nearby.nth(below).evaluate(el=>document.activeElement===el));
+  }
+  await key('Escape');
+  assert(!await picker.isVisible());
+  assert(await page.locator('.nearbyOpen').evaluate(el=>document.activeElement===el));
   await key('Escape');
 
   await resize(1024,768);
@@ -322,7 +399,7 @@ try{
         const r=b.getBoundingClientRect();
         if(r.width<44||r.height<44||b.scrollWidth>b.clientWidth+1||b.scrollHeight>b.clientHeight+1||
           !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))errors.push(b.outerHTML);
-        for(const other of document.querySelectorAll('#stick,#touchButtons,#objective,#popup')){
+        for(const other of document.querySelectorAll('#stick,#touchButtons,#objective,#popup,#survivalWarning')){
           const q=other.getBoundingClientRect();
           if(q.width&&q.height&&q.left<r.right&&q.right>r.left&&q.top<r.bottom&&q.bottom>r.top)errors.push(other.id);
         }
@@ -339,6 +416,7 @@ try{
   assert.deepEqual(errors,[]);
   await page.close();
   if(engine==='chromium')await twoThumbs();
+  await deliveryRecipe();
   await stationary(true);
   await stationary(false);
   console.log(engine+' · fixed arrows, repeated taps and clicks, disappearing actions, Nearby and explicit sowing passed');

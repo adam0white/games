@@ -840,11 +840,11 @@ test('Exile rising from the ground keeps a stowed blade above the floor',()=>{
   let time=0;
   update(actor,{action:'sit',time,drawn:false});
   let prior=at(actor,'root');
-  for(let i=0;i<13;i++){
+  for(let i=0;i<50;i++){
     time+=.033;
     update(actor,{action:'idle',time,dt:.033,drawn:false});
     const joint=at(actor,'root');
-    assert.ok(Math.abs(joint.y-prior.y)<.172);
+    assert.ok(Math.abs(joint.y-prior.y)<.064);
     assert.ok(vertexBounds(actor).min.y>-.076);
     prior=joint;
   }
@@ -1786,6 +1786,20 @@ test('Exile Tidewater terrain, dock planks and the gap below Crown Arch agree wi
       assert.ok(station.getObjectByName('Sounder').visible);
       assert.ok(beam.visible);
     }
+    // The active lantern used to float over the actor after its post was cut.
+    const {goal,h}=ISLANDS.green,target=new Vector3(goal.x,h,goal.z);
+    const post=scene.getObjectByName('Signal · green');
+    const lamp=post.getObjectByName('Signal lamp');
+    for(const [side,visible] of [[1,false],[-1,true],[1,false]]){
+      camera.position.copy(lamp.getWorldPosition(new Vector3())).sub(target).multiplyScalar(4*side).add(target);
+      camera.position.y=h+12;
+      stage.update(w,goal,camera,2,.02,'full',{signals,cutaway:target});
+      assert.equal(lamp.visible,visible);
+      assert.ok(post.getObjectByName('Sounder').visible);
+      assert.ok(beam.visible);
+    }
+    stage.update(w,goal,camera,2,.02,'full',{signals});
+    assert.ok(lamp.visible);
     const reef=scene.getObjectByName('Crown Arch and outer skerries');
     for(let k=-3;k<=3;k++){
       const p=coastPoint(ISLANDS.arch,k,74);

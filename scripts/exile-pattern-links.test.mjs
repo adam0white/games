@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderPanel } from '../experiments/exile/frontier/panels.js';
-import { craft, hand } from '../experiments/exile/frontier/progress.js';
+import { craft, hand, makeGear } from '../experiments/exile/frontier/progress.js';
 import { panelStateKey } from '../experiments/exile/frontier/live-panel.js';
 import { actionFeedback } from '../experiments/exile/frontier/field-notices.js';
-import { createWorld, addPlayer, command } from '../experiments/exile/frontier/simulation.js';
+import { createWorld, addPlayer, command, tick } from '../experiments/exile/frontier/simulation.js';
 import { carrierSpot, wayfarer } from '../experiments/exile/frontier/wayfarers.js';
+import { geography } from '../experiments/exile/frontier/valley.js';
 
 function household(t){
   const w=createWorld({seed:87201,difficulty:'hearth'}),p=addPlayer(w,'p1');
@@ -48,8 +49,10 @@ test('the workshop and its teacher lead to the same pattern after a lesson',t=>{
   // The ready axe must not displace the cloak the traveller asked about.
   const craft=view('craft',{item});
   assert.match(craft,/data-value="master" aria-pressed="true"/);
-  assert.match(first(craft),/One-arm storm cloak.*3 Wool · Have 0.*disabled.*Make & equip/);
-  assert.match(first(view('craft',{category:'master'})),/Hinge axe/);
+  assert.match(first(craft),/One-arm storm cloak.*Wool<\/span><\/th><td>0<\/td><td>3<\/td>.*disabled.*Make & equip/);
+  const index=view('craft',{category:'master'});
+  assert.match(index,/data-do="item" data-value="hingeAxe"/);
+  assert.doesNotMatch(index,/data-do="act"/);
   assert.deepEqual(p,known);
 });
 
@@ -62,7 +65,7 @@ test('a household sees the same discounted costs in Workshops and Craft',t=>{
   const expected=/1 Timber · Have 1.*1 Stone · Have 1.*1 Iron · Have 0/;
   assert.match(workshop,expected);
   const craft=view('craft',{item:'hingeAxe'});
-  assert.match(first(craft),expected);
+  assert.match(first(craft),/Timber<\/span><\/th><td>1<\/td><td>1<\/td>.*Stone<\/span><\/th><td>1<\/td><td>1<\/td>.*Iron<\/span><\/th><td>0<\/td><td>1<\/td>/);
   assert.match(first(craft),/disabled.*Make & equip/);
   p.bag.iron++;
   const ready=first(view('craft',{item:'hingeAxe'}));
@@ -136,4 +139,52 @@ test('the receipt describes the piece equipped, even when the next craft will be
   assert.ok(result.ok,result.message);
   assert.equal(hand(p).damage,25);
   assert.match(actionFeedback(order,result,p),/Equipped .*Hewing axe · 25 damage/);
+});
+
+test('Before the lesson, show what an equipped axe adds. Show the pick’s use only at seams.',t=>{
+  const {w,p,view}=household(t);
+  const joiner=w.carriers.find(c=>c.trade==='joiner'),{x,z}=carrierSpot(w,joiner);
+  Object.assign(p,{x,z});
+  const axe=/either axe equipped.*faster.*2 more timber per tree/;
+  const pick=/pick equipped.*faster.*2 more iron or stone per seam/;
+  assert.match(view('workshops',{trade:'joiner'}),axe);
+  assert.match(view('talk',{trade:'joiner',topic:'learn'}),axe);
+  for(const id of ['axe','hingeAxe','pick']){
+    const effect=id==='pick'?pick:axe;
+    assert.match(first(view('craft',{item:id})),effect);
+    const gear=makeGear(w,p,id,'camp');
+    const card=()=>view('gear',{item:gear.id}).split('<article class="kitPiece">')[1].split('</article>')[0];
+    assert.match(card(),effect);
+    gear.wear=0;
+    assert.match(card(),/Broken · After repair/);
+    assert.doesNotMatch(card(),effect);
+  }
+  assert.doesNotMatch(first(view('craft',{item:'hammer'})),/per tree|per seam/);
+});
+
+test('The equipped tool adds two to the same harvest, shortens work and wears down',()=>{
+  function collect(difficulty,kind,type,state='equipped'){
+    const w=createWorld({seed:87201,difficulty}),p=addPlayer(w,'p1');
+    const n=geography(w.seed).nodes.find(q=>q.kind===kind);
+    Object.assign(p,{x:n.x,z:n.z});
+    const gear=makeGear(w,p,type,'camp');
+    if(state!=='in pack')assert.ok(command(w,p.id,{kind:'equip',id:gear.id}).ok);
+    if(state==='broken')gear.wear=0;
+    const start=p.bag[kind];
+    const result=command(w,p.id,{kind:'gather',key:n.key});
+    assert.ok(result.ok,result.message);
+    const time=p.until-w.tick;
+    for(let i=0;i<time;i++)tick(w);
+    return {yield:p.bag[kind]-start,time,wear:gear.wear};
+  }
+  for(const [difficulty,kind,tool] of [['hearth','wood','hingeAxe'],['winter','wood','axe'],['road','iron','pick'],['iron','stone','pick']]){
+    const ordinary=collect(difficulty,kind,'sword'),equipped=collect(difficulty,kind,tool);
+    assert.ok(ordinary.yield>0);
+    assert.equal(equipped.yield,ordinary.yield+2);
+    assert.ok(equipped.time<ordinary.time);
+    assert.equal(equipped.wear,99);
+    assert.deepEqual(collect(difficulty,kind,tool,'in pack'),ordinary);
+    assert.deepEqual(collect(difficulty,kind,tool,'broken'),{...ordinary,wear:0});
+    assert.deepEqual(collect(difficulty,kind,tool==='pick'?'axe':'pick'),ordinary);
+  }
 });

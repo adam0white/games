@@ -2,9 +2,9 @@
 // sample across a precipice or into water. The opposite sample still provides
 // a usable slope at a bridge rail. None of these offsets move the game body.
 import { Vector3, Quaternion, Euler } from '../../../kitchen/vendor/r187/three.module.js';
-import { clamp, floorAt, hallAt, waterLevel } from '../valley.js';
+import { clamp, floorAt, hallAt, waterLevel, ramp } from '../valley.js';
 import { atSea, seaFloor, tideLevel } from '../tidewater.js';
-import { sat } from './forms.js';
+import { sat, lerp } from './forms.js';
 
 const up=new Vector3(0,1,0),normal=new Vector3();
 const coast=(w,x,z)=>seaFloor(w.seed,x,z);
@@ -98,12 +98,12 @@ function step(b,leg,side,plane,scale,climb,phase,move,run,duty,span){
   return (start.y-reach-target.y)*(1-lift);
 }
 
-function solve(b,s,leg){
+function solve(b,s,leg,squat=0){
   const hip=b['hip'+s],knee=b['knee'+s],ankle=b['foot'+s];
   axis.copy(leg.target).sub(b.root.position).applyQuaternion(reverse).sub(hip.position);
   const reach=clamp(axis.length(),.086,maxReach);
   axis.normalize();
-  pull.set(s*.106,0,1);
+  pull.set(s*(.106+.22*squat),squat,1);
   pull.addScaledVector(axis,-pull.dot(axis)).normalize();
   const along=.5*(reach+(thighLength**2-shinLength**2)/reach);
   joint.copy(axis).multiplyScalar(along).addScaledVector(pull,Math.sqrt(Math.max(0,thighLength**2-along**2)));
@@ -125,15 +125,44 @@ export function deckStance(b){
   }
 }
 
-// The unloaded foot lies further forward and turns out. Resolve the
-// bend after the actor puts their weight onto the opposite hip.
-export function restFeet(b,width,side){
+const thigh=new Quaternion(),shin=new Quaternion(),boot=new Quaternion();
+// Keep both boots planted while bearing weight. Once the hips touch
+// down, reach one foot out first, rolling back onto the heels.
+export function restFeet(a,side,state){
+  const {b,p}=a,seat=state?a.seat:0;
+  const plane=seat&&seatPlane(a,state);
+  const stride=seat&&a.striding?ramp(.24,0,seat):0;
   reverse.copy(b.root.quaternion).invert();
   for(const s of [-1,1]){
-    deckFoot.target.set(s*width*.5,.08,-.019+s*side*.078);
-    deckFoot.tilt.setFromEuler(rotation.set(0,s*(s===side?.091:.223),0));
-    solve(b,s,deckFoot);
+    const extend=seat?ramp(s===side?.65:.70,1,seat):0;
+    const {target,tilt}=deckFoot;
+    const turn=lerp(s===side?.091:.223,.25,extend);
+    const roll=1.09*extend;
+    tilt.setFromEuler(rotation.set(-roll,s*turn,0));
+    target.set(s*lerp(p.figure.stance*.5,.308,extend),.08*Math.cos(roll)+.084*Math.sin(roll),
+      lerp(-.019+s*side*.078,.42,extend));
+    if(plane){
+      tilt.premultiply(plane.tilt);
+      target.y+=plane.delta/p.height+plane.front*target.z+plane.side*target.x;
+    }
+    // Ease out of the last step and into the first, including a
+    // departure from a roadside stop in the middle of a stride.
+    if(stride){
+      thigh.copy(b['hip'+s].quaternion);
+      shin.copy(b['knee'+s].quaternion);
+      boot.copy(b['foot'+s].quaternion);
+    }
+    solve(b,s,deckFoot,ramp(0,.62,seat));
+    if(stride){
+      b['hip'+s].quaternion.slerp(thigh,stride);
+      b['knee'+s].quaternion.slerp(shin,stride);
+      b['foot'+s].quaternion.slerp(boot,stride);
+    }
   }
+}
+
+export function seatPlane(a,state){
+  return support(a,a.mesh.parent,state,false);
 }
 
 const planted=new Set(['idle','walk','run','carry','block','talk','feed','climb','fish','work','strike','bow','parry']);
@@ -164,4 +193,25 @@ export function stance(actor,state,act,u,move,run,duty,span,dt){
     const lean=plane.front*(climb?.306:.134)*move;
     b.spine.rotation.x+=lean;b.neck.rotation.x-=lean*.72;
   }
+}
+
+// A moving stirrup and the free boot use the same thigh and shin lengths
+// as a planted stance. Ease into the exact walking and riding poses at the ends.
+export function stirrup(actor,state,s,x,y,z,weight){
+  if(!weight)return;
+  const {b,p}=actor;
+  thigh.copy(b['hip'+s].quaternion);shin.copy(b['knee'+s].quaternion);boot.copy(b['foot'+s].quaternion);
+  reverse.copy(b.root.quaternion).invert();
+  deckFoot.target.set(x,y,z).multiplyScalar(1/p.height);
+  deckFoot.tilt.identity();
+  const plane=y<.5&&seatPlane(actor,state);
+  if(plane){
+    const planted=ramp(.5,.1,y);
+    deckFoot.target.y+=planted*(plane.delta+plane.side*x+plane.front*z)/p.height;
+    deckFoot.tilt.slerp(plane.tilt,planted);
+  }
+  solve(b,s,deckFoot,1);
+  b['hip'+s].quaternion.slerp(thigh,1-weight);
+  b['knee'+s].quaternion.slerp(shin,1-weight);
+  b['foot'+s].quaternion.slerp(boot,1-weight);
 }

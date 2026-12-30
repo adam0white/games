@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { handleBoard, LIMITS, BOARD, DAILY, BOT_NAMES } from '../src/board.mjs';
+import { CLUB } from '../src/club.mjs';
 import { slingBots, slingBuild, slingGarden, slingProof, slingSeed, slingBotScore, SLING_AIM, seederFor, proverFor, SEEDERS } from '../src/bots.mjs';
 import { DT, daily, dailyRoute, solve, guide, create, select, choose, launch, resolve, step, score } from '../../../experiments/sling/sim.js';
 import { PROOF, readProof, replay, judge } from '../../../experiments/sling/proof.mjs';
@@ -283,16 +284,18 @@ test('a seeder that throws never fails the board: reads and posts are answered',
 
 // The Board class has one alarm for two kinds of object (2026-11-30, with friends' clubs): a club's expiry and a public
 // board's bot seeding. Neither may do the other's work.
-test('one alarm, two kinds of object: a board alarm never deletes, a club alarm never seeds', async () => {
-  const env = fakeEnv({ alarms: true }), deps = { now: () => T0 };
+test('one alarm, two kinds of object: a board alarm never deletes, a club alarm never seeds', async t => {
+  let now = T0;
+  const env = fakeEnv({ alarms: true }), deps = { now: () => now };
+  // Both alarms read the platform clock. Keep it on the same timeline as the requests.
+  t.mock.method(Date, 'now', deps.now);
   daily('2026-12-01');
   // A public board with a person on it and its bots pending: the alarm seeds and deletes nothing.
   await handleBoard(get('sling-daily'), env, ctx(), deps);
   const board = env.objects.get('sling-daily');
   board.sql.exec("INSERT INTO scores (id, n, s, t, b) VALUES ('p', 'Ada', 5, 1, 0)");
   // On the board's own day: an older day's people go at midnight (retention, 2026-12-02).
-  const realNow = Date.now; Date.now = () => T0;
-  try { await board.alarm(); } finally { Date.now = realNow; }
+  await board.alarm();
   assert.equal(board.storage.deleted, undefined, 'a board alarm never deletes');
   assert.equal(board.sql.db.prepare('SELECT COUNT(*) AS c FROM scores WHERE b = 0').get().c, 1, 'the person stays');
   assert.ok(board.sql.db.prepare('SELECT COUNT(*) AS c FROM scores WHERE b = 1').get().c > 0, 'the bots are written');
@@ -304,10 +307,15 @@ test('one alarm, two kinds of object: a board alarm never deletes, a club alarm 
   club.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
   club.sql.exec("INSERT INTO meta (k, v) VALUES ('later', ?), ('day', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", JSON.stringify(['sling-daily', DAY]), DAY);
   club.storage.alarm = null;
+  now = T0 + CLUB.idleMs - 1;
   await club.alarm();
-  assert.ok(club.storage.alarm > T0, 'the club looks again at its expiry');
+  assert.equal(club.storage.deleted, undefined, 'the club survives until its expiry');
+  assert.equal(club.storage.alarm, T0 + CLUB.idleMs, 'the club looks again at its expiry');
   assert.equal(club.sql.db.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE name = 'scores'").get().c, 0, 'no board tables, no bot rows');
   assert.equal(club.sql.db.prepare("SELECT COUNT(*) AS c FROM meta WHERE k = 'garden'").get().c, 0, 'no garden built');
+  now = T0 + CLUB.idleMs;
+  await club.alarm();
+  assert.equal(club.storage.deleted, true, 'the club expires on time');
 });
 
 // Review 2026-12-01: a ticket too young for the run's last throw is refused before the garden is built or replayed.

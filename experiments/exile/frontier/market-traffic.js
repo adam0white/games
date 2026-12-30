@@ -2,10 +2,11 @@
 // visible only to its sender, even on a host with the other seats present.
 import { caravanAt } from './economy.js';
 import { clockAt } from './mechanics.js';
-import { PLACES } from './valley.js';
+import { PLACES, siteAt } from './valley.js';
 import { GOODS } from './progress.js';
 import { cast } from './story/people.js';
-import { gone } from './absence.js';
+import { gone, unavailable } from './absence.js';
+import { wakeAt } from './attendance.js';
 
 const place=site=>PLACES[site].name;
 const good=key=>GOODS[key].name.toLowerCase();
@@ -64,6 +65,15 @@ export function wagonReport(w,p){
     title:'A wagon for '+place(to),site:to,weight:sent?79:33,
     text:(pay||cargo)+(halt?.site===pos.to?plan:'Next stop · '+place(pos.to)+'.'+(plan?' '+plan:'')),
   };
+}
+
+// Only the camp can report whether the cart claim has to wait. A worker
+// can stop to sleep or rest on the road without returning to the post.
+export function openingWait(w,p){
+  if(p.story.opening||siteAt(p)!=='camp'||gone(w,'mara'))return '';
+  if(unavailable(w,'mara'))return 'Mara is resting. Visit the campfire later.';
+  if(w.postTraffic?.mara?.point)return 'Ask Mara about the wreck when she returns.';
+  return wakeAt(w,'mara')?'Mara is asleep. Visit the campfire later.':'';
 }
 
 export function localErrand(w,p,site){

@@ -2,8 +2,8 @@
 // is present. A household handover starts a different adult with their own
 // body. The family keeps its known recipes, buildings and written record.
 import { fnv1a } from '../../kit/seed.js';
-import { createRun, createPerson, inspect } from './engine.js';
-import { author, specification, actions, at, DAY, unit } from './ensemble-cast.js';
+import { createRun, createPerson, inspect, restart } from './runtime.js';
+import { author, specification, actions, DAY, ORIGIN } from './ensemble-cast.js';
 import { disciplines, novice } from '../frontier/training.js';
 
 export const read = r => {
@@ -28,25 +28,25 @@ export function newTraveller(w, p) {
   // draws, even when a later generation uses the same name again.
   const generation = p.story.generation;
   const origin = generation === 1 ? w : {
-    tick:w.tick, seed:fnv1a([w.seed,p.id,generation,c.name,c.age].join('|')),
+    tick:w.tick, dayLength:w.dayLength, seed:fnv1a([w.seed,p.id,generation,c.name,c.age].join('|')),
   };
-  return start(origin, c, generation, p.hunger);
+  return start(spec => createRun(w, spec), origin, c, generation, p.hunger);
 }
 
 // A seat can return to play after a fall. An HF death is final for that
 // run. Continue the role in a new run at the same private instant. Keep
 // the raw skill anchors, not the decayed estimates shown to the player.
-export function returnTraveller(run, h) {
+export function returnTraveller(run, h, {dayLength, unit}) {
   const current = read(inspect(run, {perspective:{kind:'host'}, people:[h.id], select:['current']})).current;
   const prior = current.people[h.id];
   if (current.at !== h.at || prior.body.alive) throw Error('Invalid traveller return.');
   const age = (h.at-prior.life.bornAt)/(365.25*DAY);
   const c = {id:h.id, name:prior.name, sex:prior.life.sex, age, job:'line'};
   const seed = fnv1a([prior.randomIdentity.origin.runSeed,h.id,h.generation,h.at,'return'].join('|'));
-  return start({seed, tick:(h.at-at(0))/unit}, c, h.generation, h.food, prior, h.revision);
+  return start(spec => restart(run, spec), {seed, dayLength, tick:(h.at-ORIGIN)/unit}, c, h.generation, h.food, prior, h.revision);
 }
 
-function start(origin, c, generation, food, prior, revision=0) {
+function start(create, origin, c, generation, food, prior, revision=0) {
   const spec = specification(origin, [c], 'traveller-'+c.id+'-'+generation);
   spec.world.revision = revision;
   spec.host.edition = 'traveller';
@@ -67,13 +67,13 @@ function start(origin, c, generation, food, prior, revision=0) {
       s.body[k] = prior.body[k];
     s.body.health = .63; // Same recovery fraction as the cart. No change to RPG meters or stock.
   } else {
-    s.skills = d.skills.map(({id}) => ({id, level:novice/1000, practicedMs:0, lastPracticed:at(origin.tick)}));
+    s.skills = d.skills.map(({id}) => ({id, level:novice/1000, practicedMs:0, lastPracticed:spec.start}));
     s.body.satiety = Math.max(.1,Math.min(.91,food/100));
     s.body.hydration = .8;
     s.body.exertion = 0;
     s.body.sleepPressure = .16;
   }
-  const run = read(createRun(spec));
+  const run = read(create(spec));
   read(createPerson(run, entry));
   return run;
 }

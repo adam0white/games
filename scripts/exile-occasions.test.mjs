@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, addPlayer } from '../experiments/exile/frontier/simulation.js';
+import { renderPanel, rememberHandoff } from '../experiments/exile/frontier/panels.js';
+import { project } from '../experiments/exile/frontier/protocol.js';
+import { createWorld, addPlayer, command } from '../experiments/exile/frontier/simulation.js';
 import { context } from '../experiments/exile/frontier/life.js';
 import { visitSpot } from '../experiments/exile/frontier/errands.js';
 import { hourTicks, protectTime } from '../experiments/exile/frontier/workdays.js';
@@ -66,4 +68,59 @@ test('a friend hears the outcome after the hour, apart from stall news and a suc
   assert.equal(after(true),undefined);
   s.ties.sefa.state='friend';w.day=6;
   assert.equal(after(true),undefined);
+});
+
+test('A handoff belongs to the supplier. Only later output earns the conversation.',t=>{
+  const w=createWorld({difficulty:'hearth',seed:23047}),p=addPlayer(w,'p1'),peer=addPlayer(w,'p2');
+  const host={dataset:{},querySelectorAll:()=>[],querySelector:key=>key==='.scroll'?{scrollTop:0}:null},original=globalThis.document;
+  globalThis.document={getElementById:()=>host};
+  t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
+  const handoffs={};
+  function show(id,npc,notes=handoffs){
+    const v=project(w,id);
+    renderPanel({w:v,p:v.players[id],handoffs:notes,panel:{page:'talk',npc,topic:'workday'}});
+    return host.innerHTML;
+  }
+  function approach(p,npc){
+    const {x,z}=visitSpot(w,npc);Object.assign(p,{x,z});
+  }
+  function act(p,a){
+    const result=command(w,p.id,a);assert(result.ok,result.message);
+    rememberHandoff({w,p,handoffs},a);
+  }
+  approach(p,'mara');
+  const gift={kind:'help',npc:'mara',method:'help'};
+  act(p,gift);
+  assert.doesNotMatch(show(p.id,'mara'),/data-value="workday"/);
+  approach(p,'nell');
+  p.bag.herb=2;
+  for(const action of ['read','sign','deliver'])act(p,{kind:'contract',npc:'nell',action,
+    id:p.pact?.serial||0,price:p.pact?.wage||0,day:w.day});
+  assert.doesNotMatch(show(p.id,'nell'),/data-value="workday"/);
+  for(const seat of [p,peer])assert(command(w,seat.id,{kind:'rest'}).ok);
+  assert.equal(w.day,2);
+  approach(p,'nell');approach(peer,'nell');
+  assert.match(show(p.id,'nell',{}),/two sacks of barley through the mill/);
+  assert.doesNotMatch(show(peer.id,'nell'),/data-value="workday"/);
+  approach(p,'mara');approach(peer,'mara');
+  assert.match(show(p.id,'mara'),/two lengths of timber/);
+  assert.doesNotMatch(show(p.id,'mara',{}),/data-value="workday"/);
+  assert.doesNotMatch(show(peer.id,'mara'),/data-value="workday"/);
+  act(peer,gift);
+  assert.doesNotMatch(show(peer.id,'mara'),/data-value="workday"/);
+  // A live room can advance overnight while Nell's story stays open.
+  approach(p,'nell');
+  const v=project(w,p.id),app={w:v,p:v.players[p.id],handoffs,panel:{page:'talk',npc:'nell',topic:'workday'}};
+  renderPanel(app);
+  assert.match(host.innerHTML,/through the mill today/);
+  v.unavailable=['nell'];renderPanel(app,true);
+  delete v.unavailable;renderPanel(app,true);
+  assert.match(host.innerHTML,/Conversation ended/);
+  app.panel={page:'talk',npc:'nell',topic:'workday'};
+  renderPanel(app);
+  assert.match(host.innerHTML,/through the mill today/);
+  v.day++;
+  renderPanel(app,true);
+  assert.match(host.innerHTML,/Conversation ended/);
+  assert.doesNotMatch(host.innerHTML,/data-do="act"|data-value="workday"/);
 });

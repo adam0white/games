@@ -4,12 +4,15 @@ import { project } from '../frontier/protocol.js';
 import { GOODS } from '../frontier/progress.js';
 import { roster } from '../frontier/economy.js';
 import { CAST } from '../frontier/story/people.js';
-import { roadView, unavailable, departure } from './people-roads.js';
+import { roadView, asleep, departure } from './people-roads.js';
 import { workshop, outset } from './people-case-check.mjs';
 import { wayfarer } from '../frontier/wayfarers.js';
 import { start, race } from './people-events-check.mjs';
 import { advance, act, trimRun } from './people-run-check.mjs';
 import { checkpoint, recover } from './people-store-check.mjs';
+import { prepareEarlier } from './runtime.js';
+
+await prepareEarlier();
 
 const now = () => performance.now();
 let session, info, active = false, issued = false, failed = false;
@@ -122,7 +125,7 @@ async function dispatch({ op, branch, ticks, input, action }) {
   const { w, h } = session;
   if (save) info = await checkpoint(session);
   const world = { ...project(w, 'p1'), postTraffic: w.postTraffic };
-  if (h.crew) world.sleeping = w.carriers.filter(c => unavailable(h, c.trade)).map(c => c.trade);
+  if (h.crew) world.sleeping = w.carriers.filter(c => asleep(h, c.trade)).map(c => c.trade);
   return { world, answer, info, counts, roads: roadView(w, h), branch: h.branch, recent: h.recent ?? [],
     cost: { simulatedMs, totalMs: now() - startMs, op, from: op === 'new' ? w.dayLength : begin, to: w.tick } };
 }

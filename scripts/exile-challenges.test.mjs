@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, addPlayer, command, tick, restore } from '../experiments/exile/frontier/simulation.js';
 import { PLACES, findSpace, distance, bearing } from '../experiments/exile/frontier/valley.js';
-import { stepTrials, trialGoal, trialNotice, trialQuote } from '../experiments/exile/frontier/challenges.js';
+import { stepTrials, trialGoal, trialNotice, trialQuote, trialResult, validFinish } from '../experiments/exile/frontier/challenges.js';
+import { fresh, forSeat, openValley, reopen, snapshot } from '../experiments/exile/hf/host.js';
 import { HZ } from '../experiments/exile/frontier/mechanics.js';
 import { exported, readJourney } from '../experiments/exile/frontier/record.js';
 import { settle, move, choose, replay } from '../experiments/exile/hf/playback.js';
@@ -21,6 +22,64 @@ function next(w,p){
   act(w,p,'aid',{action:g.action});
 }
 const pause=w=>restore(JSON.stringify(w));
+
+test('The nearest possible miss stays one tick off. A win pays once and a later flag records the improvement.',()=>{
+  const w=openValley({seed:7,difficulty:'hearth',...fresh}),p=addPlayer(w,'p1');
+  const {coin,glass}=p.bag;
+  function relay(ticks){
+    act(w,p,'trial',{id:'relay'});
+    while(w.trial.step<w.trial.route.length)next(w,p);
+    w.tick+=ticks;
+    stepTrials(w);
+    assert.ok(validFinish(w,p.lastTrial));
+    return trialResult(p.lastTrial);
+  }
+  const first=relay(55*HZ+1);
+  assert.equal(first.result,'55.05 s · 0.05 s over the flag time');
+  assert.equal(first.effects,'Earned 25 XP, 14 crowns and one river glass');
+  assert.equal(p.bag.coin,coin+14);
+  assert.equal(p.bag.glass,glass+1);
+  assert.equal(p.records.relay.pennant,false);
+  const faster=relay(55*HZ);
+  assert.equal(faster.result,'55 s · Gold flag earned');
+  assert.equal(faster.effects,'Beat your best by 0.05 s');
+  assert.equal(p.records.relay.pennant,true);
+  assert.equal(relay(55*HZ).result,'55 s · Gold flag again');
+  assert.equal(p.bag.coin,coin+14);
+  assert.equal(p.bag.glass,glass+1);
+  assert.equal(p.xp,25);
+});
+
+test('Ferry reports describe the real camp balance even after a partial rescue and a retry',()=>{
+  const w=openValley({seed:31,difficulty:'hearth',...fresh});
+  const p=addPlayer(w,'p1'),other=addPlayer(w,'p2');
+  const grain=w.market.camp.grain;
+  for(const attempt of [1,2]){
+    for(const q of [p,other])act(w,q,'trial',{id:'ferry'});
+    next(w,p);next(w,p);
+    w.tick=w.trial.until;
+    stepTrials(w);
+    assert.equal(w.market.camp.grain,grain-1);
+    assert.equal(trialNotice(p.lastTrial),'Salvage at Bell Ferry · Time up · 2 of 10 sacks saved');
+    assert.equal(trialResult(p.lastTrial).effects,attempt===1?'Camp −1 barley':'');
+    assert.ok(validFinish(w,p.lastTrial));
+    assert.equal(forSeat(w,'p2').players.p1.lastTrial,undefined);
+  }
+});
+
+test('An ordinary timeout can reopen with a private, validated count. The next attempt is available.',()=>{
+  const w=openValley({seed:31,difficulty:'iron',...fresh}),p=addPlayer(w,'p1');
+  act(w,p,'trial',{id:'ferry'});
+  const end=w.trial.until;
+  while(w.tick<end)tick(w);
+  assert.equal(w.trial,null);
+  const back=reopen(snapshot(w)),q=back.players.p1;
+  assert.deepEqual(q.lastTrial,p.lastTrial);
+  assert.equal(q.lastTrial.finish.paid,false);
+  assert.equal(q.lastTrial.finish.target,7);
+  assert.equal(validFinish(back,{...q.lastTrial,finish:{...q.lastTrial.finish,paid:true}}),false);
+  act(back,q,'trial',{id:'ferry'});
+});
 
 test('A 2.0 ferry award replays exactly and shows the blue flag',async()=>{
   const s=settle({seed:17,difficulty:'hearth'}),p=s.w.players.p1;
@@ -81,6 +140,24 @@ test('replaying a rescue improves the record without creating another shipment',
   run(HZ*20);
   assert.equal(w.market.camp.grain,morning+7);
   assert.equal(p.xp,first+25);
+});
+
+test('A raid can time out with an undamaged cart. The last run and live notice agree.',()=>{
+  const w=openValley({seed:17,difficulty:'road',...fresh}),p=addPlayer(w,'p1');
+  for(const condition of [100,0]){
+    act(w,p,'trial',{id:'raid'});
+    w.tick=w.trial.next;
+    stepTrials(w);
+    assert(w.enemies.some(e=>e.raid&&e.health>0));
+    w.trial.integrity=condition;
+    w.tick=w.trial.until;
+    stepTrials(w);
+    const expected=condition?'Time up · Wave 1 · Cart 100%':'Cart burned in wave 1';
+    assert.equal(trialResult(p.lastTrial).result,expected);
+    assert.equal(trialNotice(p.lastTrial),'Hold the road · '+expected);
+    assert.equal(p.lastTrial.won,false);
+  }
+  assert.match(trialQuote(w,p,'raid').summary,/Defeat all three waves before time runs out/);
 });
 
 test('the stake shown before a challenge matches the first loss at the stall, even after a win',()=>{

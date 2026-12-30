@@ -1,14 +1,12 @@
 // Open a real household. Wait for the day-one wagon, catch it from camp,
 // let an offer expire, then send a single item. No position or clock edits.
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 import assert from 'node:assert/strict';
 const [engine='chromium',url='http://127.0.0.1:4563',view='map',device='touch']=process.argv.slice(2);
 const {hostname,origin}=new URL(url);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
 assert(['map','three','unity'].includes(view));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium'}:{});
 const touch=device==='touch',shots=process.env.SHOTS;
 try{
@@ -59,7 +57,8 @@ try{
     assert.equal(caught.purse,before.purse);
     const panel=page.locator('#panel');
     const offer=(await panel.innerText()).replace(/\s+/g,' ');console.log('offer',offer.replaceAll('\n',' '));
-    assert.match(offer,/Leaving in \d+s/);
+    assert.match(offer,/Offer · \d+s/);
+    assert.match(offer,/World paused/);
     assert.match(offer,/Send 1 wool/i);
     assert.match(offer,/1 in pack/);
     const rate=Number(offer.match(/(\d+) crowns on delivery/)[1]);
@@ -68,6 +67,25 @@ try{
     if(view!=='map')await page.waitForFunction(()=>__exile.view.talking);
     await page.waitForTimeout(350);
     await shot('quote');
+    if(view!=='map'){
+      const together=button('walkAlong');
+      assert.equal((await state()).t,caught.t,'solo does not advance just for reading');
+      await press(together);
+      assert.equal(await together.getAttribute('aria-pressed'),'true');
+      const began=performance.now();
+      await page.waitForFunction(t=>__exile.w.tick>=t+20,caught.t);
+      const walking=await state();
+      assert.ok(performance.now()-began>1500,'half speed while reading');
+      assert.ok(walking.distance<5&&Math.hypot(walking.x-caught.x,walking.z-caught.z)>.2);
+      assert.equal(walking.wool,before.wool);
+      assert.deepEqual(walking.sent,[]);
+      await press(together);
+      assert.equal(await together.getAttribute('aria-pressed'),'false');
+      await page.waitForTimeout(350);
+      const held=await state();
+      await page.waitForTimeout(300);
+      assert.equal((await state()).t,held.t,'stop walking pauses again');
+    }
     assert.ok(await order.evaluate(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));
     if(view==='map'){
       await panel.waitFor({state:'hidden',timeout:27000});

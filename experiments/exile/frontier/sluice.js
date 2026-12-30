@@ -1,10 +1,13 @@
 // Forecast only the present day's shift. The drawing and the command use
 // the same gate names, reservoir capacity, unit counts and party revision.
 import { button, icon, esc } from './icons.js';
+import { exchangeText, giftText } from './appraisal.js';
 import { PLACES, siteAt } from './valley.js';
 import { formatGoods, knows } from './progress.js';
 import { millWatch, bellCost } from './sounder.js';
-import { capacity, millPlan, SLUICES } from './millrace.js';
+import { keyRule, keyTitle, millNotice } from './story/second-key.js';
+import { sectionLink } from './folio.js';
+import { capacity, collections, millPlan, perSack, perLayer, SLUICES } from './millrace.js';
 
 function millSection(w,q){
   const r=w.race,size=capacity(w),water=108-63*r.pond/size,future=108-63*q.pond/size;
@@ -32,18 +35,46 @@ function millSection(w,q){
     </g></svg>`;
 }
 
+function waterAccount(w,t){
+  const row=(label,n)=>'<tr><th scope="row">'+label+'</th><td>'+n+' m³</td></tr>';
+  const total=t.initial+t.incoming;
+  return '<article class="waterAccount"><h3>Water at dawn · '+esc(SLUICES[t.mode][0])+'</h3>'+
+    '<table><caption>Today’s supply</caption><tbody>'+row('Already stored',t.initial)+row('Spring, rain and snow',t.incoming)+
+    '</tbody><tfoot>'+row('Available',total)+'</tfoot></table>'+
+    '<table><caption>Where it goes</caption><tbody>'+row('Pond',t.pond)+row('Snow',t.snow)+row('Soil',t.soil)+
+    row('Fields and evaporation',t.lost)+row('Downstream',t.outlet)+'</tbody><tfoot>'+
+    row('Total',t.pond+t.snow+t.soil+t.lost+t.outlet)+'</tfoot></table>'+
+    '<p>Pond capacity · '+capacity(w)+' m³. The first two levee upgrades enlarge the pond and the channel.</p>'+
+    '<p>Silt at dawn · '+t.silt+' of 4 layers. Storms add silt. Each layer costs one shift. Flush uses '+perLayer+
+    ' m³ per layer. The wheel needs '+perSack+' m³ per sack.</p>'+(w.season==='winter'?'<p>The fields close in winter.</p>':'')+'</article>';
+}
+
 export function sluicePage(app){
   const {w,p,panel}=app;
   if(!knows(w,'waterwheel'))return '<p>Learn the waterwheel in Inventions to open the west spring.</p>'+
     button('panel','Inventions',{value:'tech',icon:'star'});
   const r=w.race,here=siteAt(p)==='mill',mode=panel.gate||r.mode;
   const t=millPlan(w,mode),h=r.last,m=w.market.mill;
-  const controls=(action,label,fields={},disabled=false,css='')=>button('act',esc(label),{css,disabled:!here||disabled,
-    value:JSON.stringify({kind:'mill',day:w.day,revision:r.revision,action,...fields})});
+  if(panel.section==='water')return waterAccount(w,t);
+  const controls=(action,label,fields={},disabled=false,css='',worth='')=>button('act',
+    worth?'<span>'+esc(label)+'<small>'+esc(worth)+'</small></span>':esc(label),
+    {css,disabled:!here||disabled,value:JSON.stringify({kind:'mill',day:w.day,revision:r.revision,action,...fields})});
   const pair=(name,value)=>'<div><small>'+esc(name)+'</small><b>'+esc(value)+'</b></div>';
   const bread=n=>n+' flatbread';
   const loaves=q=>2*(q.privateSacks+q.publicSacks);
   const shelf=p.milling,field=millWatch(w);
+  const key=p.story.secondKey,pickups=collections(w,p);
+  const notice=key?.deed?'<h3>'+keyTitle+'</h3><p>'+esc(keyRule(key.deed.keeper))+'</p>'+
+    (key.last?'<p class="small">'+esc(millNotice(w,key))+'</p>':'')+
+    (shelf?.bread&&!pickups.some(q=>q.give)?'<p>The road kitchens are full. You keep all the bread.</p>':''):'';
+  const collect=({deed,give})=>{
+    const keep=shelf.bread-Number(!!give);
+    const returns=['grain','bread'].filter(k=>shelf[k]).map(k=>
+      (shelf.grain&&shelf.bread?(k==='grain'?'Barley':'Flatbread')+' · ':'')+
+      exchangeText(app,k,{side:'receive',units:k==='bread'?keep:shelf.grain,here:true})).join(' · ');
+    const label=deed?'Keep '+keep+' flatbread'+(give?' · Give 1 to road kitchens':'')+(shelf.grain?' · Take '+shelf.grain+' barley':''):'Collect all';
+    return controls('take',label,{deed,give},false,deed?'':'mainBtn',returns);
+  };
   const ownShelf=shelf?'Here for you · '+shelf.grain+' barley and '+shelf.bread+' flatbread.':
     'Leave up to three sacks. Each sack makes two flatbreads. Take everything back at any time.';
   const note=mode!=='mill'&&mode!=='share'?'The gate is shut to the wheel.':
@@ -68,16 +99,13 @@ export function sluicePage(app){
     (field?'<div class="line"><span>'+esc(field.text)+'</span>'+
        (field.point?button('pin','Find the field · '+esc(formatGoods(bellCost(w,p))),{value:'paddock',icon:'marker'}):'')+'</div>':'')+
     '<h3>Your sacks</h3>'+(note?'<b class="millPause">'+esc(note)+'</b>':'')+'<p>'+esc(ownShelf)+'</p>'+
-    (here?'<div class="line">'+(shelf?controls('take','Collect all',{},false,'mainBtn'):[1,2,3].map(n=>
-      controls('leave','Leave '+n+' barley',{count:n},n>p.bag.grain)).join(''))+button('panel','Market',{icon:'basket',value:'market'})+'</div>':'')+
+    notice+(here?'<div class="line">'+(shelf?pickups.map(collect).join(''):[1,2,3].map(n=>
+      controls('leave','Leave '+n+' barley',{count:n},n>p.bag.grain,'',giftText(app,'grain',n))).join(''))+
+      button('panel','Market',{icon:'basket',value:'market'})+'</div>':'')+
     '<p class="small">You carry '+p.bag.grain+' barley. The mill has '+m.grain+' barley and '+m.wood+
     ' timber. The ovens burn one timber for up to three sacks. Your turn comes before the stall. Every household gets a turn before any gets a second.</p>'+
-    (here&&m.wood<6?'<div class="line">'+controls('fuel','Give 1 timber',{},!p.bag.wood)+'</div>':'')+
+    (here&&m.wood<6?'<div class="line">'+controls('fuel','Give 1 timber',{},!p.bag.wood,'',giftText(app,'wood'))+'</div>':'')+
     (h?'<h3>Yesterday · '+SLUICES[h.mode][0]+'</h3><p>'+loaves(h)+' flatbread, '+h.harvest+' barley harvested, '+h.wood+
       ' timber burned. '+(h.grazed?'The sow took one barley before the shift. ':'')+h.spill+' m³ spilled over the lip.</p>':'')+
-    '<details class="millDetails"><summary>Water account · '+esc(SLUICES[mode][0])+'</summary>'+
-    '<p>Stored now '+t.initial+' m³ + spring and precipitation '+t.incoming+' m³ = pond '+t.pond+' m³ + snow '+t.snow+
-    ' m³ + soil '+t.soil+' m³ + field use and evaporation '+t.lost+' m³ + downstream '+t.outlet+' m³.</p>'+
-    '<p>Pond capacity '+capacity(w)+' m³. Every sack needs 80 m³ through the wheel. Each storm leaves silt and costs one shift. Flush clears one layer per 60 m³. '+
-    'At dawn expect '+t.silt+' of four layers. Winter closes the fields. The first two levee upgrades enlarge the pond and the race.</p></details>';
+    sectionLink('water','Water at dawn','book',SLUICES[mode][0]+' · '+t.silt+' of 4 silt layers');
 }

@@ -2,9 +2,7 @@
 // One moving hour at 20 Hz with a new direction every tick. This is a
 // stress test of the input history, independent of world simulation.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
+import pw from './browsers.mjs';
 const [engine='chromium',base='http://127.0.0.1:4563']=process.argv.slice(2);
 const site=new URL(base);
 assert(['127.0.0.1','localhost'].includes(site.hostname));

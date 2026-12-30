@@ -1,4 +1,7 @@
 import { reading, readWork, reviewWork } from './keepsake.js';
+import { keyNotice } from './second-key.js';
+import { passDucks } from './ducks.js';
+import { upcoming } from './invitations.js';
 import { coatNotice } from './coat.js';
 import { passNote, reviewNote } from './mill-note.js';
 import { leaveLetter, legacyRank, letterOption, readLetter } from './letters.js';
@@ -74,6 +77,7 @@ function inherit(s, c) {
   const years = heir.parent ? 0 : YEARS;
   passBowl(s);
   passNote(s);
+  if (s.secondKey) delete s.secondKey.draft;
   s.legacy = {
     rank: heir.rank, text: heir.text, endings: s.endings, from: s.name, letter: leaveLetter(s, years, parent, c.deceased),
     partner: person(s, parent)?.name || '', family: heir.family,
@@ -85,7 +89,7 @@ function inherit(s, c) {
     partner: s.legacy.partner, partnerAge: parent ? person(s, parent).age + years : null,
     ...(heir.parent ? { late: true } : {}),
     ...(heir.keepsake ? { keepsake: heir.keepsake } : {}),
-    heir: heir.name, family: heir.family, ...passTable(s, c) });
+    heir: heir.name, family: heir.family, ...passTable(s, c), ...passDucks(s, c) });
   if (s.lineage.length > 6) s.lineage.length = 6;
   // A closed post has no new holder. Remember the generation which
   // actually knew the person, even after the six-row family book turns.
@@ -113,6 +117,17 @@ export function candidates(s, nominated = false) {
   return [first, second, ...(s.partner || s.heir?.parent ? [child] : [])];
 }
 
+function visitNotice(s, c) {
+  if (!s.invitations) return '';
+  const pending = upcoming(s, c.day).filter(q => !c.deceased.includes(q.npc))
+    .map(q => 'your visit with ' + q.name + ' ' + q.when.toLowerCase()).join(' and ');
+  const visits = pending ? ' Sign now and you’ll miss ' + pending + '.' : '';
+  const sketch = passDucks(s, c).ducks;
+  if (!sketch) return visits;
+  const subject = sketch === 'door' ? 'the duck on the door' : 'all twelve ducks on the beam';
+  return visits + ' ' + s.heir.name + ' inherits your sketch of ' + subject + '.';
+}
+
 export function home(s, c) {
   const scene = (stage, title, text, choices = []) => topic('home', stage, 'home', 'Household', title, text, choices);
   if (!s.opening && c.deceased.includes('mara')) return scene('start', 'The campfire', 'Read the cart ledger by the fire and choose what to keep.');
@@ -129,16 +144,25 @@ export function home(s, c) {
     done === CAMPAIGNS.length ? '' : 'Finish all three campaigns.';
   if (s.handover && heir) {
     const page = reviewNote(s, blocked), work = reviewWork(s, c, blocked);
-    return scene('confirm', 'The household transfer',
-      'The next generation takes over 22 years later. The shared day and valley do not advance. You keep your goods and unfinished investigations. ' +
-        (c.lived === 1 ? 'Your successor keeps your XP, points and learned talents. Personal practice starts over. ' : '') +
-        (c.deceased.length ? 'Closed posts stay closed. ' : 'New people take office. ') + 'Three new charters await you. ' +
-        (s.partner ? s.name + ' and ' + person(s, s.partner).name + ' hand over the keys together. ' : '') +
-        (heir.parent ? 'You and the late ' + person(s, heir.parent).name + ' chose ' + heir.name + ' together. ' : '') +
-        (s.council?.post ? 'Your adviser leaves. ' : '') +
-        (s.court ? 'Your courtship with ' + person(s, s.court).name + ' ends here. ' : '') +
-        'Your charter bonuses end. The successor receives ' +
-        legacyText(heir, c) + '.' + (s.relic ? ' You keep the marked tools.' : '') + tableNotice(s, c) + bowlNotice(s) + page.line + coatNotice(s) + work.line,
+    const lived = c.lived === 1;
+    const family =
+      (s.partner ? s.name + ' and ' + person(s, s.partner).name + ' hand over the keys together. ' : '') +
+      (heir.parent ? 'You and the late ' + person(s, heir.parent).name + ' chose ' + heir.name + ' together. ' : '') +
+      (s.court ? 'Your courtship with ' + person(s, s.court).name + ' ends here. ' : '') +
+      (s.council?.post ? 'Your adviser leaves. ' : '');
+    const transfer = [
+      ['', '22 years pass for your family. The valley stays on day ' + c.day + '.'],
+      ['', visitNotice(s, c).trim()],
+      ['Inherits', legacyText(heir, c) + '.'],
+      ['Keeps', (lived ? 'Goods, open cases, XP, points, talents and your standing with traders.' : 'Goods, open cases and your standing with traders.') + (s.relic ? ' You keep the marked tools.' : '')],
+      ['Fresh start', (lived ? 'Practice and friendships reset.' : 'Friendships reset.') +
+        ' Charter bonuses end. ' + (c.deceased.length ? 'Three new charters. Closed posts stay closed.' : 'New neighbours offer three charters.')],
+      ['', family.trim()],
+      ['', (tableNotice(s, c) + bowlNotice(s) + coatNotice(s) + keyNotice(s)).trim()],
+      ['', (page.line + work.line).trim()],
+    ].filter(([, text]) => text);
+    const form = scene('confirm', 'The household transfer',
+      transfer.map(([label, text]) => [label, text].filter(Boolean).join(' ')).join(' '),
       [
         option('sign', 'Play as ' + heir.name + ', ' + heir.age, 'Sign the transfer. You cannot undo this.',
           'Twenty-two years later, ' + heir.name + ' chooses to take the keys. The flood line is still carved into the door. A letter waits in the household book.' +
@@ -151,6 +175,7 @@ export function home(s, c) {
           'You put the papers back in the drawer.', { xp: 0, apply: a => review(a, false) }),
         ...work.choices, ...page.choices,
       ]);
+    return { ...form, transfer };
   }
   if (heir) return scene('transfer', 'A name in the book',
     (heir.parent ? 'You and ' + person(s, heir.parent).name + ' made this nomination together. ' : '') +

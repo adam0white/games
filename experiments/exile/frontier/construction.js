@@ -3,7 +3,7 @@
 import { host } from '../hf/roles.js';
 import { buildPrice, buildQuote, buildSeconds, gain, WORKS } from './progress.js';
 import { canSpare } from './economy.js';
-import { BUILDINGS, bearing, depth, findSpace, inFootprint, siteAt } from './valley.js';
+import { activeBuildings, bearing, depth, findSpace, inFootprint, siteAt } from './valley.js';
 import { HZ, event, fail, pass, perform, players } from './mechanics.js';
 import { recordChange } from './annals.js';
 
@@ -48,7 +48,7 @@ export function finishPart(w,p){
   if(w.tick<p.until)return;
   const {build:id,rank,material,amount}=p.work;
   p.work=null;
-  const area=BUILDINGS.find(b=>b.build===id),q=buildQuote(w,p,id);
+  const area=activeBuildings(w).find(b=>b.build===id),q=buildQuote(w,p,id);
   const reason=obstruction(w,area);
   if(reason||siteAt(p)!==q.site||!dry(w,p)||q.rank!==rank||q.cost[material]!==amount||
       !canSpare(p,material,amount)){

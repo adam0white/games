@@ -1,14 +1,12 @@
 // The solo worker owns the bag and rejects stale quotes. Run against
 // a local server rooted at experiments.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 
 const [engine='chromium',address='http://127.0.0.1:4692']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch();
 try{
   const page=await browser.newPage({viewport:{width:1240,height:768},serviceWorkers:'block'});
@@ -103,7 +101,9 @@ try{
     assert(await focused(n===4?panel.locator('[data-do=close]'):buy));
   }
   await keyboard.press('v');
-  const bake=panel.locator('.entry').filter({hasText:'Bake flatbread'}).locator('[data-do=act]');
+  const recipe=panel.locator('.toolRow[data-value=bread]');
+  await tabTo(recipe);await enter();
+  const bake=panel.locator('[data-project=bread] .recipeActions [data-do=act]');
   await tabTo(bake);
   await enter();
   await have('grain',2);
@@ -119,14 +119,24 @@ try{
   // Copy the actual posted board at Bell Ferry. Walk home to plan a load
   // of timber without injecting a price or moving the worker by script.
   async function visit(site,name){
-    await panel.locator('[data-do=pin][data-value=road-'+site+']').first().click();
+    const pin=panel.locator('[data-do=pin][data-value=road-'+site+']').first();
+    if(!await pin.isVisible())await panel.locator('[data-do=readSection][data-value=unvisited]').click();
+    await pin.click();
     await keyboard.down('Shift');await keyboard.down('w');
     try{await page.locator('#location').filter({hasText:name}).waitFor({timeout:22000});}
     finally{await keyboard.up('w');await keyboard.up('Shift');}
     await page.locator('#quick [data-value=market]').click();
     await panel.locator('.locationTitle').filter({hasText:name}).first().waitFor();
   }
-  await panel.locator('[data-do=compare][data-value=grain]').click();
+  // The local gathering suggestion depends on the nearby stock. Choose
+  // barley explicitly instead of following a different suggested crop.
+  const goods=panel.locator('#pricedGood');
+  await tabTo(goods);await enter();
+  await keyboard.press('Home');await keyboard.press('b');
+  assert.equal(await panel.locator('.goodsDialog :focus').getAttribute('value'),'grain');
+  await enter();
+  assert.equal(await goods.evaluate(b=>b.value),'grain');
+  assert(await focused(goods));
   await visit('crossing','Bell Ferry');
   await panel.locator('.stall [data-value=wood]').click();
   await visit('camp','Greywood Camp');

@@ -3,8 +3,7 @@
 //   node experiments/kit/check/phone.mjs lantern      include Lantern's help and scenarios
 //   node experiments/kit/check/phone.mjs all          every registered check on both browsers
 // It serves this checkout the way production does (/<slug>/, the 301 from /proto/<slug>/, /notes/button.js), seeds saves in the
-// formats players already have, and fails on any page error. Playwright is not a dependency of this repository:
-// set PLAYWRIGHT to a directory that has it installed, or install it anywhere Node can resolve it.
+// formats players already have, and fails on any page error. Use Lab's Playwright unless PLAYWRIGHT selects another.
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -87,7 +86,7 @@ if (local && !LIST) console.log(`Changed pages (quick, both browsers): ${onlyGam
 if (!LIST) await new Promise(done => server.listen(0, '127.0.0.1', done));
 const base = LIST ? '' : `http://127.0.0.1:${server.address().port}`;
 
-const require = createRequire(process.env.PLAYWRIGHT ? join(resolve(process.env.PLAYWRIGHT), 'x.js') : import.meta.url);
+const require = createRequire(resolve(process.env.PLAYWRIGHT || join(root, 'lab'), 'package.json'));
 // --list resolves selectors without a test server or Playwright (the CI changes job runs it).
 const { webkit, chromium, devices } = LIST ? { devices: {} } : require('playwright');
 const PHONES = { webkit: [webkit, devices['iPhone 13']], chromium: [chromium, devices['Pixel 7']] };
@@ -5893,6 +5892,25 @@ GAMES.exile = async page => {
   assert.equal(await page.locator('[data-hold=strike]').count(), 0, 'combat stays out of Hearth');
   await touch('#actions [data-do=use]');
   assert.match(await page.locator('#panel .speech').innerText(), /your brother Varric says you killed your father, the king.*king’s seal/i);
+  // Safari could keep the landscape row heights after returning to portrait.
+  // The first tap then grew the button instead of accepting the offer.
+  if (page.context().browser().browserType().name() === 'webkit') {
+    const portrait = page.viewportSize();
+    const offers = page.locator('#panel .choices button');
+    const checkOffers = async () => {
+      assert.equal(await offers.count(), 3);
+      assert.ok(await offers.evaluateAll(rows => rows.every(button => {
+        const detail = button.lastElementChild.getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        return detail.height > 0 && detail.bottom <= box.bottom - parseFloat(getComputedStyle(button).paddingBottom) + 1;
+      })), 'each offer keeps its terms inside the button');
+    };
+    await checkOffers();
+    await page.setViewportSize({ width: portrait.height, height: portrait.width });
+    await checkOffers();
+    await page.setViewportSize(portrait);
+    await checkOffers();
+  }
   await touch('#panel .choices button:first-child');
   await until(page, () => document.querySelector('#panel [data-do=reply]'), 'accepted claim', 10000);
   assert.equal(await chapter(), 'choice', 'the accepted claim earns Story credit');
@@ -5917,10 +5935,18 @@ GAMES.exile = async page => {
   const grain=page.locator('#panel .supplies [data-value="grain"]');
   assert.match(await grain.innerText(), /[Bb]arley/);
   assert.equal(await grain.locator('b').innerText(), '× 7');
+  const filter=page.locator('#panel #packFilter');
+  await filter.selectOption('work');
+  assert.equal(await grain.count(),0,'barley is not a material in the supplies filter');
+  await filter.selectOption('food');
+  await grain.tap();
+  assert.match(await page.locator('#panel .packItem h3').innerText(), /Barley × 7/);
   await touch('#panel [data-value="packView|paid"]');
   assert.equal(await page.locator('#panel [data-value="packView|paid"]').getAttribute('aria-pressed'), 'true');
   await touch('#panel [data-value="packView|icons"]');
   assert.equal(await grain.locator('b').innerText(), '× 7', 'comparing prices leaves the same barley in the pack');
+  assert.equal(await filter.inputValue(),'food');
+  await filter.selectOption('all');
   await touch('#panel [data-do=close]');
   await touch('#quick [data-value=map]');
   await touch('#panel .subTabs [data-value=trials]');

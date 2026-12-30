@@ -9,6 +9,7 @@ import { NEEDLE_BEACON, needleFloor, needleBlocked, needleReserved } from './nee
 import { plan, inside, height } from './interior.js';
 import { sizes } from './art/sizes.js';
 import { SITES, CAST } from './story/people.js';
+import { learningRules } from './rules.js';
 import { gone } from './absence.js';
 
 // Each interior has its own coordinate range. The same distance tests,
@@ -174,6 +175,10 @@ function row(site,kind,x,z,angle=0,props={}){
 }
 for(const [build,[site,x,z,angle]] of Object.entries(PLOTS))row(site,build,x,z,angle,{build});
 export const BARLEY_FIELD=BUILDINGS.find(b=>b.build==='field');
+// Behind the south tent, wholly inside the camp clearing. Keep the old
+// reservation in geography so no seeded resource or node id changes.
+export const WEST_FIELD={...BARLEY_FIELD,x:-34.75,z:36.8,angle:-.05};
+export const barleyField=w=>w&&learningRules(w)?WEST_FIELD:BARLEY_FIELD;
 row('camp','campfire',-34,23);
 row('camp','cart',-31.8,20,-.58);
 export const GRAIN_CART=BUILDINGS.at(-1);
@@ -347,21 +352,49 @@ export function geography(seed) {
   return data;
 }
 // Every observer sees the same structures after a settlement.
-export const activeBuildings=w=>w.treaty?.outcome?geography(w.seed).full[w.treaty.outcome]:BUILDINGS;
-export function blocked(w,x,z,r=.35){
+const westPlots=new WeakMap();
+export function activeBuildings(w){
+  const plots=w.treaty?.outcome?geography(w.seed).full[w.treaty.outcome]:BUILDINGS;
+  if(barleyField(w)===BARLEY_FIELD)return plots;
+  if(!westPlots.has(plots))westPlots.set(plots,plots.map(q=>q===BARLEY_FIELD?WEST_FIELD:q));
+  return westPlots.get(plots);
+}
+export function blocked(w,x,z,r=.35){return occupied(w,x,z,r);}
+function occupied(w,x,z,r,except){
   if(atSea(x))return !seaWalkable(w,x,z,r);
   const site=hallAt(x);
   if(site)return !inside(plan(w.seed,site),x-OFFSETS[site],z,r);
   if(!Number.isFinite(x)||!Number.isFinite(z)||Math.max(Math.abs(x),Math.abs(z))>LIMIT-r)return true;
   if(needleBlocked(x,z,r)||jayBlocked(x,z,r))return true;
   if(w.treaty?.outcome)for(const b of geography(w.seed).keys[w.treaty.outcome])if(inFootprint(x,z,b,r))return true;
-  for(const b of structures(x,z,13))if((present(w,b)||w.lived===1&&w.sites?.[b.build])&&inFootprint(x,z,b,r))return true;
+  for(const b of structures(x,z,13))if(b!==except&&(present(w,b)||w.lived===1&&w.sites?.[b.build])&&inFootprint(x,z,b,r))return true;
   for(const n of geography(w.seed).near(x,z,r+1.3)){
     if((w.regrow[n.key]??0)>w.tick)continue;
     const radius=n.kind==='wood'?.24:n.kind==='stone'||n.kind==='iron'?.58:0;
     if(radius && (n.x-x)**2+(n.z-z)**2<(r+radius*n.scale)**2)return true;
   }
   return false;
+}
+// A rotated wall can stop both world axes even on a glancing approach.
+// Keep only the requested component parallel to that face.
+const campTents=BUILDINGS.filter(b=>b.site==='camp'&&b.kind==='tent');
+export function slideAtTent(w,p,dx,dz,r){
+  const {x,z}=p;
+  const b=campTents.find(b=>inFootprint(x+dx,z+dz,b,r));
+  if(!b||(dx&&!inFootprint(x+dx,z,b,r))||(dz&&!inFootprint(x,z+dz,b,r)))return;
+  const c=Math.cos(b.angle),s=Math.sin(b.angle);
+  const outsideX=Math.abs((x-b.x)*c-(z-b.z)*s)>=b.width/2+r;
+  const outsideZ=Math.abs((x-b.x)*s+(z-b.z)*c)>=b.depth/2+r;
+  if(outsideX===outsideZ)return; // inside or beyond a corner
+  const tx=outsideX?s:c,tz=outsideX?c:-s,d=dx*tx+dz*tz;
+  // Recorded controls round to five decimals. Discard that much error
+  // even for a light head-on stick press. A step is under one metre.
+  if(Math.abs(d)<=1e-5)return;
+  const sx=d*tx,sz=d*tz;
+  // The segment stays parallel to this tent. Cover every other obstacle
+  // with the midpoint and half the step added to the walker's radius.
+  if(occupied(w,x+sx/2,z+sz/2,r+Math.abs(d)/2,b)||blocked(w,x+sx,z+sz,r))return;
+  p.x+=sx;p.z+=sz;
 }
 export function findSpace(w,x,z,r=.4){
   for(let i=0;i<270;i++){

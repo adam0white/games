@@ -1,0 +1,364 @@
+{
+  "20261229": {
+    "cancel": {
+      "trace": "ce7ec088921a26af78dc14acdcf4e671537de9fa707a7aaf33593096fc5bcb24",
+      "seed": 20261229,
+      "firstDeposit": null,
+      "firstLoss": 105,
+      "atDawn": [
+        {
+          "dawn": 97,
+          "alive": 27,
+          "standing": 22,
+          "owners": 5
+        },
+        {
+          "dawn": 113,
+          "alive": 19,
+          "standing": 16,
+          "owners": 0
+        },
+        {
+          "dawn": 129,
+          "alive": 18,
+          "standing": 16,
+          "owners": 0
+        }
+      ],
+      "granary": {
+        "rank": 0,
+        "grain": 0,
+        "sent": 0
+      },
+      "kitchens": {
+        "stock": 4,
+        "served": 305,
+        "short": 128,
+        "fromStalls": 309,
+        "fromGranary": 0,
+        "gifts": 0
+      },
+      "shortDates": 36,
+      "missedBreakfasts": 322,
+      "deliveries": 329,
+      "finalYearDeliveries": 0,
+      "varricByYear": [
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "down",
+        "dead",
+        "dead"
+      ],
+      "lastServed": {
+        "name": "Gwynn",
+        "day": 124,
+        "site": "crossing"
+      }
+    },
+    "built": {
+      "trace": "7d53dad9d959055145758f15e052dfc161749c14df00d964804df6b5b3aea2a9",
+      "seed": 20261229,
+      "firstDeposit": 25,
+      "firstLoss": null,
+      "atDawn": [
+        {
+          "dawn": 97,
+          "alive": 27,
+          "standing": 27,
+          "owners": 6
+        },
+        {
+          "dawn": 113,
+          "alive": 27,
+          "standing": 27,
+          "owners": 6
+        },
+        {
+          "dawn": 129,
+          "alive": 27,
+          "standing": 22,
+          "owners": 3
+        }
+      ],
+      "granary": {
+        "rank": 1,
+        "grain": 16,
+        "sent": 188
+      },
+      "kitchens": {
+        "stock": 6,
+        "served": 430,
+        "short": 128,
+        "fromStalls": 248,
+        "fromGranary": 188,
+        "gifts": 0
+      },
+      "shortDates": 18,
+      "missedBreakfasts": 308,
+      "deliveries": 346,
+      "finalYearDeliveries": 24,
+      "varricByYear": [
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "down"
+      ],
+      "lastServed": {
+        "name": "Jori",
+        "day": 128,
+        "site": "camp"
+      }
+    }
+  },
+  "23047": {
+    "cancel": {
+      "trace": "47b4a678bd8bb86ba5f694cb018f9c8447f20889498c8c7872f8681d456be2dd",
+      "seed": 23047,
+      "firstDeposit": null,
+      "firstLoss": 95,
+      "atDawn": [
+        {
+          "dawn": 97,
+          "alive": 25,
+          "standing": 21,
+          "owners": 5
+        },
+        {
+          "dawn": 113,
+          "alive": 22,
+          "standing": 20,
+          "owners": 4
+        },
+        {
+          "dawn": 129,
+          "alive": 22,
+          "standing": 22,
+          "owners": 5
+        }
+      ],
+      "granary": {
+        "rank": 0,
+        "grain": 0,
+        "sent": 0
+      },
+      "kitchens": {
+        "stock": 18,
+        "served": 253,
+        "short": 116,
+        "fromStalls": 271,
+        "fromGranary": 0,
+        "gifts": 0
+      },
+      "shortDates": 35,
+      "missedBreakfasts": 276,
+      "deliveries": 398,
+      "finalYearDeliveries": 33,
+      "varricByYear": [
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "down",
+        "dead",
+        "dead"
+      ],
+      "lastServed": {
+        "name": "Keir",
+        "day": 128,
+        "site": "marsh"
+      },
+      "cedric": {
+        "delivered": 75,
+        "purse": 242
+      }
+    },
+    "built": {
+      "trace": "badc75242519f155aa0bbb24b1164422725f30c7d32583a8155f30a7182da0dc",
+      "seed": 23047,
+      "firstDeposit": 26,
+      "firstLoss": null,
+      "atDawn": [
+        {
+          "dawn": 97,
+          "alive": 27,
+          "standing": 27,
+          "owners": 6
+        },
+        {
+          "dawn": 113,
+          "alive": 27,
+          "standing": 27,
+          "owners": 6
+        },
+        {
+          "dawn": 129,
+          "alive": 27,
+          "standing": 27,
+          "owners": 6
+        }
+      ],
+      "granary": {
+        "rank": 1,
+        "grain": 16,
+        "sent": 186
+      },
+      "kitchens": {
+        "stock": 18,
+        "served": 357,
+        "short": 25,
+        "fromStalls": 189,
+        "fromGranary": 186,
+        "gifts": 0
+      },
+      "shortDates": 1,
+      "missedBreakfasts": 261,
+      "deliveries": 413,
+      "finalYearDeliveries": 39,
+      "varricByYear": [
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing"
+      ],
+      "lastServed": {
+        "name": "Tobias",
+        "day": 128,
+        "site": "camp"
+      },
+      "cedric": {
+        "delivered": 64,
+        "purse": 154
+      }
+    }
+  },
+  "81283": {
+    "cancel": {
+      "trace": "6ef4632791043b6fbb4ce0b072da65922a530b719aeda5fb3d6be87774714dd1",
+      "seed": 81283,
+      "firstDeposit": null,
+      "firstLoss": 95,
+      "atDawn": [
+        {
+          "dawn": 97,
+          "alive": 25,
+          "standing": 20,
+          "owners": 3
+        },
+        {
+          "dawn": 113,
+          "alive": 23,
+          "standing": 19,
+          "owners": 2
+        },
+        {
+          "dawn": 129,
+          "alive": 18,
+          "standing": 18,
+          "owners": 1
+        }
+      ],
+      "granary": {
+        "rank": 0,
+        "grain": 0,
+        "sent": 0
+      },
+      "kitchens": {
+        "stock": 4,
+        "served": 309,
+        "short": 128,
+        "fromStalls": 313,
+        "fromGranary": 0,
+        "gifts": 0
+      },
+      "shortDates": 42,
+      "missedBreakfasts": 330,
+      "deliveries": 344,
+      "finalYearDeliveries": 13,
+      "varricByYear": [
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "down",
+        "down",
+        "dead"
+      ],
+      "lastServed": {
+        "name": "Tamsin",
+        "day": 124,
+        "site": "keep"
+      }
+    },
+    "built": {
+      "trace": "fd7f53c9acf2238075791fd90e8b757146d56117f85f6368f0d8f494857065d3",
+      "seed": 81283,
+      "firstDeposit": 19,
+      "firstLoss": null,
+      "atDawn": [
+        {
+          "dawn": 97,
+          "alive": 27,
+          "standing": 27,
+          "owners": 6
+        },
+        {
+          "dawn": 113,
+          "alive": 27,
+          "standing": 27,
+          "owners": 6
+        },
+        {
+          "dawn": 129,
+          "alive": 27,
+          "standing": 27,
+          "owners": 6
+        }
+      ],
+      "granary": {
+        "rank": 1,
+        "grain": 16,
+        "sent": 187
+      },
+      "kitchens": {
+        "stock": 6,
+        "served": 340,
+        "short": 128,
+        "fromStalls": 159,
+        "fromGranary": 187,
+        "gifts": 0
+      },
+      "shortDates": 4,
+      "missedBreakfasts": 286,
+      "deliveries": 408,
+      "finalYearDeliveries": 30,
+      "varricByYear": [
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing",
+        "standing"
+      ],
+      "lastServed": {
+        "name": "Varric",
+        "day": 128,
+        "site": "keep"
+      }
+    }
+  }
+}

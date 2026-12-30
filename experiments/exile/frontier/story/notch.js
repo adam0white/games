@@ -1,6 +1,9 @@
 // One gift per household. The donor signs for stock they can spare. Only
 // the change in supply reaches another seat, never the door or the letter.
+import { keyChoice, keyEntry, keyVisit } from './key-scenes.js';
+import { shelfChoice, shelfEntry, shelfVisit } from './shelf.js';
 import { FULL_REVISION } from '../simulation.js';
+import { learningRules } from '../rules.js';
 import { gone, unavailable } from '../absence.js';
 import { conversation as visit, decide as answer, entries as missions } from './treaty.js';
 import { canSpare, quote } from '../economy.js';
@@ -49,6 +52,10 @@ function page(w, p, r) {
 
 export function entries(w, p, ctx) {
   const list = missions(w, p, local(w, p, 'oda', ctx));
+  const shelf = shelfEntry(w, p);
+  if (shelf) list.push(shelf);
+  const key = keyEntry(w, p);
+  if (key) list.push(key);
   if (!eligible(w, p)) return list;
   const r = p.story.notch;
   if (returnDue(w, p, r)) {
@@ -124,9 +131,31 @@ function returnVisit(w, p, npc) {
     ] };
 }
 
+// Keep personal offers out of earlier households. Do not ask about a
+// worker or a marked load until this step actually needs them.
+function duckTerms(w, p) {
+  if (!learningRules(w)) return;
+  const { generation, lineage, invitations, decisions } = p.story;
+  if (generation === 1) return invitations?.tam ? {} : undefined;
+  const drawing = lineage[0]?.ducks;
+  if (!drawing || generation > 3) return;
+  if (generation === 2 ? decisions.safety || !decisions.pass : decisions.pass) return {};
+  const contact = generation === 2 ? 'tam' : decisions.fleet ? 'ren' : 'ivo';
+  const item = generation === 3 ? 'bread' : drawing === 'door' ? 'rope' : 'wood';
+  const promised = p.story.pledge?.goods?.[item] || 0;
+  return {
+    ready: !closed(w, p, 'ren') && (contact === 'ren' || !closed(w, p, 'ivo')) &&
+      !w.postTraffic?.[contact]?.point && !unavailable(w, contact),
+    reserved: !p.bag[item] || canSpare(p, item, 1 + promised) ? '' :
+      promised ? 'Keep what you promised the Assembly.' : 'Keep what you promised for work or trade.',
+  };
+}
+
 // The hill kitchen has its usual two choices even when the new one
 // cannot be witnessed. It cannot spend a promised load from the pack.
 function local(w, p, npc, ctx) {
+  const ducks = duckTerms(w, p);
+  if (ducks) ctx = { ...ctx, ducks };
   if (npc !== 'oda' || !fromHome(p.story) || closed(w, p, npc) || w.postTraffic?.[npc]?.point || unavailable(w, npc)) return ctx;
   const [key, n] = p.story.notch.note === 'words' ? ['bread', 2] : ['wood', 1];
   return { ...ctx, doorFree: p.bag[key] < n || canSpare(p, key, n) };
@@ -141,7 +170,8 @@ function atPost(w, p, npc, ctx) {
 }
 
 export function conversation(w, p, npc, ctx, topic) {
-  const scene = visit(w, p, npc, local(w, p, npc, ctx), topic);
+  const ordinary = visit(w, p, npc, local(w, p, npc, ctx), topic);
+  const scene = keyVisit(w, p, npc, ctx, topic, shelfVisit(w, p, npc, ctx, topic, ordinary, canSpare));
   if (!scene || !atPost(w, p, npc, ctx)) return scene;
   const topics = [...scene.topics, { id: 'notch', label: 'Mill door' }];
   if (topic !== 'notch') return { ...scene, topics };
@@ -197,6 +227,8 @@ function practice(w, p, npc, offer) {
 }
 
 export function decide(w, p, npc, choice, ctx) {
+  if (typeof choice === 'string' && choice.startsWith('secondKey.')) return keyChoice(w, p, npc, choice, ctx);
+  if (typeof choice === 'string' && choice.startsWith('shelf.')) return shelfChoice(w, p, npc, choice, ctx, canSpare);
   if (typeof choice !== 'string' || !choice.startsWith('notch.')) return answer(w, p, npc, choice, local(w, p, npc, ctx));
   const s = p.story, site = ctx.site;
   const choices = !atPost(w, p, npc, ctx) ? [] : !s.notch ? offers(w, p, npc, site) :
@@ -227,6 +259,13 @@ export function decide(w, p, npc, choice, ctx) {
 export function validGifts(w) {
   let kitchen = 0, stall = 0;
   for (const p of Object.values(w.players)) {
+    const key = p.story.secondKey, last = key?.last;
+    if (last) {
+      const room = last.stock < capacity && Number.isSafeInteger(last.stock + last.served + 1);
+      if (last.stock > capacity || last.stock + last.served + Number(last.gave) > received(w) ||
+          last.gave && !room || key.deed.keeper === 'ferry' && last.gave !== room) return false;
+      kitchen += last.total;
+    }
     const r = p.story.notch;
     if (!r) continue;
     if (!eligible(w, p)) return false;

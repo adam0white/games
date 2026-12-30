@@ -121,7 +121,7 @@ test('A paid player offer is private on first sync and deltas. Barter and equipm
   exchange({kind:'post',key:'grain',count:2,want:'stone',amount:1});
   exchange({kind:'list',id:seller.gear.find(g=>g.type==='bow').id,amount:5});
   assert.deepEqual(p.purchases,{wood:{units:3,crowns:1}});
-  assert.match(pack('wood'),/Paid 1 crown for 3 · 0\.33 crowns each/);
+  assert.match(pack('wood'),/Avg\. paid · 0\.33 crowns each<small>Household · 1 crown for 3<\/small>/);
   assert.equal(seller.purchases,undefined);
   assert.doesNotMatch(JSON.stringify(peer.state(w,true)),/purchases/);
   assert.deepEqual(restore(JSON.stringify(w)).players.p1.purchases,p.purchases);

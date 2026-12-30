@@ -8,7 +8,7 @@ import { roadStep } from './road-step.js';
 import { atSea } from './tidewater.js';
 import { blocked, depth, distance, hallAt } from './valley.js';
 
-const movable=(w,p)=>p.health>0&&!p.aboard&&!p.swimming&&!p.duel&&!w.trial&&
+export const movable=(w,p)=>p.health>0&&!p.aboard&&!p.swimming&&!p.duel&&!w.trial&&
   !p.work&&!p.recovering&&!p.attack&&!p.block&&p.motion!=='warm'&&!busy(w,p)&&!atSea(p.x)&&!hallAt(p.x);
 const manual=m=>m.x||m.z||m.aim||m.attack||m.block;
 const available=(w,p)=>!w.caravan.arrived&&!gone(w,'drover')&&!unavailable(w,'drover')&&

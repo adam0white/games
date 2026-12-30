@@ -1,8 +1,7 @@
 // Serve experiments on loopback. Generate a file through ordinary decisions,
 // then use the browser's file picker, worker, controls and save slot.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 import {choose,move,settle} from '../../experiments/exile/hf/playback.js';
 import {context,interactions} from '../../experiments/exile/frontier/life.js';
 import {conversation} from '../../experiments/exile/frontier/story/treaty.js';
@@ -15,7 +14,6 @@ const {origin,hostname,protocol}=new URL(address);
 assert.equal(protocol,'http:');
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit'].includes(engine));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 
 async function household(){
   const game=settle({seed:258,difficulty:'hearth',lived:true}),{w}=game,p=w.players.p1;

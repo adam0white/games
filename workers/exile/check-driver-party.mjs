@@ -1,13 +1,11 @@
 // Two ordinary travellers see a single checked load. The wagon keeps time
 // while they read. Only one can take the premium. Run on a fresh local Worker.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 const [address='http://127.0.0.1:4564',mode='map']=process.argv.slice(2);
 const {hostname,origin}=new URL(address);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['map','unity','three'].includes(mode));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw.chromium.launch({channel:'chromium'});
 const errors=[],shots=process.env.SHOTS;
 const control=(page,doId,v)=>page.locator('button[data-do="'+doId+'"]'+(v?'[data-value="'+v+'"]':'')+':visible').first();

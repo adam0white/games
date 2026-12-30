@@ -23,6 +23,7 @@ Only `pocketpicnic.party/account-api/*`: a passkey belongs to one site, its RP I
 | `POST signout` | yes | ends the session, clears the cookie |
 | `GET state` | yes | each group's version, time and size; each passkey's creation time and a reference (not its id); a short account tag |
 | `GET group/<slug>`, `PUT group/<slug>` `{ base, body }` | yes | one body; a PUT with an old `base` gets 409 and the current version |
+| `GET household`, `PUT household` `{ base, body }`, `DELETE household` `{ base }` | yes | one manual Exile solo copy. All three require `X-Account` to match the signed-in account tag. A changed account or stale version returns 409. |
 | `POST reset` `{ slugs }` | yes | moves each named group's version on and keeps its body, so an upload built before gets 409; `/you/` sends it when the player resets games in a browser |
 | `POST delete` | confirmed | every row of the account in every table, and the cookie |
 
@@ -30,9 +31,26 @@ Only `pocketpicnic.party/account-api/*`: a passkey belongs to one site, its RP I
 otherwise the answer is 428 and the page asks for the passkey once and tries again. Registration counts: the passkey was
 just made on this device.
 
-Limits:
+### Exile household copy
+
+[Exile](../exile/README.md#solo-households) sends a validated solo replay only
+after the player chooses **Account copy** and confirms the upload. The body holds
+the character, valley, movement and choices. No private HF checkpoint, field
+album, price notebook, party access, Lab recording or account identifier goes
+in the body. This server stores the compressed file without executing it.
+
+The reserved `@exile` row shares the existing version, quota, backup and
+write limits. Ordinary group URLs and reset lists cannot name it. `GET state`
+lists its version separately as `householdVersion`. Removing the copy clears
+both bodies and their timestamp. One empty row counts against the group cap
+until account deletion so a late upload cannot revive an old copy. An
+interrupted upload can have succeeded. Check the account again before retrying.
+Deploy the account Worker before the static page. To roll back the UI, leave
+the compatible Worker in place while any account holds this row.
+
+## Limits
 - A body is at most 400,000 characters (D1 holds 2,000,000 bytes in a row, and a row keeps the body and the one it
-  replaced; the heaviest group measured is about 7 KB). An account holds at most 120 groups and 2,000,000 bytes,
+  replaced). An account holds at most 120 groups and 2,000,000 bytes,
   previous copies included (413 `account full`). An update that would pass the account's cap only because of the copy
   it keeps is written without that copy (`prev_body` NULL), so a player at the cap can keep saving.
 - Ceremonies expire in 5 minutes and are single use; sessions last 90 days. Expired rows, and a past UTC day's
@@ -67,7 +85,12 @@ The cookie is `__Host-acct` (HttpOnly, Secure, SameSite=Strict, Path=/), a rando
   with a software passkey (`test/authenticator.mjs`).
 - `node --test scripts/account-sync.test.mjs` (`npm test`): the sync rule and the client against a server stand-in.
 - `experiments/kit/check/account.mjs`: the page with passkeys in Chromium (CDP virtual authenticator) and WebKit
-  (Playwright's `context.credentials`), against `wrangler dev`. Its header has the commands.
+  (Playwright's `context.credentials`), against `wrangler dev`. Run `node experiments/kit/check/account.mjs` from the root with Lab installed. It starts its own local Worker, applies migrations and discards the test database on exit.
+  Add `--households` for a focused Exile review on a disposable loopback database.
+  It checks cancellation, a quota refusal and retry, a second device changing the copy,
+  an early household surviving the import, sign-out during review, removal and deletion.
+- `node --test scripts/exile-account.test.mjs` checks the compressed replay, the
+  account turn, identity changes, failed writes and bounded decoding.
 - `experiments/kit/check/account-live.mjs`: by hand only, against the live site and Worker in Chromium. It makes one
   account (the live limit is three per address per UTC day) and deletes it in a finally block, then reads D1 and,
   given a `wrangler tail` log, says whether any token, credential id, account id or body reached it. Its header has
@@ -105,7 +128,11 @@ meets an older Worker gets 404, and its reset goes on without the server's part.
 
 ## Roll back
 
-- Code: `npx wrangler rollback` to the previous version.
+- Keep a Worker that understands `@exile` after the first manual copy, even
+  after the player removes it. An empty row still protects the version.
+  Earlier Workers list it among ordinary groups and lack the household route.
+  Revert the UI separately. For a server regression, retain the household
+  handlers and state filter while reverting the faulty change.
 - Off entirely: deploy with `"routes": []` (or `npx wrangler delete games-account`). `/account-api/*` then reaches the
   site Worker and gets a 404; signed-in pages fail quietly on the root page and say so on `/you/`; every save in every
   browser stays. The footer link goes with a revert of the site change.

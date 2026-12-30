@@ -1,12 +1,11 @@
 // Real controls, renders and downloads. The pressure case fills the unused
 // shelves through the storage API in a throwaway context, never the game save.
-import { createRequire } from 'node:module';
-import { resolve, join } from 'node:path';
+import pw from './browsers.mjs';
+import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));

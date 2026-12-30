@@ -16,6 +16,13 @@ function valley(difficulty='road'){
 }
 const idle={x:0,z:0},forward={x:0,z:-1};
 
+test('Reading an island account cannot turn a held walk back toward the pier',()=>{
+  const {p}=valley(),station={x:18,z:10},pier={x:3,z:40};
+  const trip=landing=>roadBookmark({p,pin:'straits'},{site:'roads',route:true,landing});
+  assert(sameRoad(trip(station),trip(station)));
+  assert(!sameRoad(trip(station),trip(pier)));
+});
+
 test('A town visit keeps the intended road through reading only while the destination is still reachable',()=>{
   const {w,p}=valley(),pin='road-marsh',target={site:'marsh',route:true};
   const before=roadBookmark({p,pin},target);

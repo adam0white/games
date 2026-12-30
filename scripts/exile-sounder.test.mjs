@@ -1,4 +1,8 @@
 import { test } from 'node:test';
+import { openValley, fresh, forSeat } from '../experiments/exile/hf/host.js';
+import { prime } from '../experiments/exile/hf/kernel.js';
+import { warning } from '../experiments/exile/frontier/defence.js';
+import { windups } from '../experiments/exile/frontier/cues.js';
 import assert from 'node:assert/strict';
 import { addPlayer, createWorld, restore, tick, command } from '../experiments/exile/frontier/simulation.js';
 import { bearing, PLACES, depth, distance, blocked } from '../experiments/exile/frontier/valley.js';
@@ -20,6 +24,67 @@ function advance(w,steps,input){
 }
 function copy(w){return restore(JSON.stringify(w));}
 function ok(result){assert.ok(result.ok,result.message);}
+
+function closeCall(current=true){
+  const w=openValley({seed:87201,difficulty:'road',...current?fresh:{lived:true}});
+  const p=addPlayer(w,'p1'),other=addPlayer(w,'p2');
+  prime(w);
+  const site=boarSites(w.seed,w).find(a=>a.id==='sow0');
+  const q=w.herds.find(e=>e.id===site.id);
+  const yaw=bearing(q,site.wallow),front=yaw+Math.PI;
+  const right={x:Math.cos(front),z:Math.sin(front),yaw:front};
+  Object.assign(p,{x:q.x+1.2*Math.sin(yaw),z:q.z-1.2*Math.cos(yaw),yaw:front});
+  Object.assign(other,{x:p.x+right.x*2,z:p.z+right.z*2});
+  advance(w,3);
+  assert.equal(q.motion,'warn');
+  return {w,p,other,q,front,right};
+}
+
+test('A sow warns only the player in her path. Sidestepping ends the cue and the same warning stays quiet.',()=>{
+  const {w,p,q,other,right}=closeCall();
+  const incoming=windups(),screen=()=>{
+    const projected=forSeat(w,p.id);
+    return warning(projected,projected.players[p.id]);
+  };
+  assert.equal(screen()?.actor,q.id);
+  assert.equal(screen().at-w.tick,28);
+  assert.equal(warning(w,other),null);
+  assert.equal(incoming.take(w,p)?.actor,q.id);
+  advance(w,1);assert.equal(incoming.take(w,p),null);
+  advance(w,6,right);assert.equal(screen(),null);
+  advance(w,6,{...right,x:-right.x,z:-right.z});
+  assert.equal(screen()?.actor,q.id);
+  assert.equal(incoming.take(w,p),null);
+  advance(w,17,right);
+  assert.equal(screen(),null);
+  assert.equal(p.health,100);
+});
+
+test('The boar cue uses the same facing and fifteen stamina as the block',()=>{
+  const {w,p,front}=closeCall();
+  p.block=true;
+  p.stamina=14.95;
+  assert.equal(warning(w,p)?.lowStamina,true);
+  p.stamina=15;
+  assert.equal(warning(w,p)?.covered,true);
+  p.yaw=front+1.16;
+  assert.equal(warning(w,p)?.covered,false);
+});
+
+test('Running straight through a charging sow is not a dodge. Previous households keep their path.',()=>{
+  for(const fresh of [true,false]){
+    const {w,p,q,front}=closeCall(fresh);
+    const run={x:Math.sin(front),z:-Math.cos(front),yaw:front,sprint:true};
+    let nearest=Infinity;
+    for(let i=0;i<27;i++){
+      tick(w,{p1:run});
+      nearest=Math.min(nearest,distance(q,p));
+    }
+    assert.equal(nearest>=.85,fresh);
+    advance(w,8,run);
+    assert.equal(p.health<100,fresh);
+  }
+});
 
 test('One warning fixes the direction. Restoring the warning, charge and retreat preserves the result exactly.',()=>{
   const {w,p,q,approach}=valley();

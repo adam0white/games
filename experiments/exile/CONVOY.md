@@ -75,14 +75,34 @@ while the build loads, on the title screen and after an ending.
 
 Run `node experiments/exile/telemetry.mjs .exile-records --html=report.html --csv=report.csv` from the games root.
 The report reads the local `linked/` folder. Adding `--fetch=7` downloads the last seven days through Wrangler with
-the lab’s Cloudflare login. Keep the inbox and both exports private. Use `--agents` to include agent and autoplay
+the lab’s Cloudflare login. The reader uses the same [Lab fetcher](../../scripts/lab-mine.mjs)
+as the other games. A missing daily index is reported separately. An incomplete
+download stops the refresh and leaves the previous reports intact. Fix the
+connection and retry the same command. Keep the inbox and both exports private.
+Use `--agents` to include agent and autoplay
 runs. A missing source label means unattributed activity.
+The separate `notes` column says `known` if any part of that run carried
+`env.known: true`. The browser had a private Notes marker. This does not
+identify a person or establish current access. A blank cannot establish a
+first visit. The report keeps this flag local to each run, even if another
+run has the same player ID. Tutorial totals still combine both groups.
 
 Both editions use the slug `exile`. The report uses the kit version in `build.a` and falls back to the start,
 summary and events for older exports. Convoy 0.x keeps its campaign stages, map, falls, choices and combat metrics.
 For Alder Valley 1.0.0, the counters in [main.js](frontier/main.js) describe the household at the end of a run or
 at its last recorded milestone. A resumed household can already have charters and wins. The two event columns
 count milestones in the current run. Blank cells mean unavailable data.
+
+Alder Valley 2.3 also compares the traveller’s totals on entry and exit.
+The final summary adds harvests, catches, completed works, crafting batches,
+patterns learned and teaching walks started. Each recipe counts once,
+including gear. Orb fittings count only in household crafts. Harvests
+include successful catches, each counted once per cast. A walk
+can end in a later visit. Works count each completed building rank and
+each Marsh Bell stage. Only the builder who fits the last part of a rank
+gets that credit. The report leaves the whole group blank for earlier,
+incomplete or truncated runs, or when a counter moves backwards. These
+counts add no names, inventory contents, destinations or extra requests.
 
 Filter the CSV by `edition` and `record`. Each `run` row joins the available parts. Each `between-runs` row holds
 one event, so settings and load failures remain visible even when nobody started a run. Check with synthetic

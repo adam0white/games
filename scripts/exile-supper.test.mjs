@@ -4,7 +4,7 @@ import { createWorld, addPlayer, restore, REVISION } from '../experiments/exile/
 import { fieldTrip, pickField, validFieldRoute } from '../experiments/exile/frontier/fieldwork.js';
 import { cargoLine } from '../experiments/exile/frontier/road-talk.js';
 import { bind } from '../experiments/exile/hf/roles.js';
-import { marker, moveCarriers, validRoads, standing, timetable, stallLimit } from '../experiments/exile/frontier/wayfarers.js';
+import { joinRoad, schedule, marker, moveCarriers, validRoads, standing, timetable, stallLimit } from '../experiments/exile/frontier/wayfarers.js';
 import { quote } from '../experiments/exile/frontier/economy.js';
 import { kitchenFee } from '../experiments/exile/frontier/marsh-bell.js';
 import { attach, checkpoint } from '../experiments/exile/hf/kernel.js';
@@ -275,8 +275,9 @@ test('a paid supper stays available after midnight and must finish before the 08
   assert(!r.recipes.some(a => a.action === 'eat'));
 });
 
-function atMarsh(coin = 4, meal = null, live = true) {
-  const w = createWorld({ seed: 87201, difficulty: 'hearth', full: true });
+function atMarsh(coin = 4, meal = null, live = true, rules = {}) {
+  const w = createWorld({ seed: 87201, difficulty: 'hearth', full: true, lived: rules.lived });
+  if (rules.hf) w.hf = rules.hf;
   addPlayer(w, 'p1');
   w.day = 2;
   for (const c of w.carriers) c.day = w.day;
@@ -364,4 +365,39 @@ test('a meal shortfall cannot take a patch out from under a player', () => {
   assert(!w.regrow[f.node]);
   assert.equal(c.count, 0);
   assert.equal(c.coin, 4);
+});
+
+test('buying yarrow puts supper within reach and leaves the choice to the forager', () => {
+  const { w, c, book, at, shop, h, row, id } = atMarsh(4, null, true, { lived: true, hf: '5.2.0' });
+  assert(book());
+  const t = c.trip, p = w.players.p1;
+  at(t.forage.finish);
+  moveCarriers(w);
+  w.market.camp.coin += shop.coin;
+  shop.coin = 0;
+  at(t.end);
+  moveCarriers(w);
+  Object.assign(p, standing(w, c, c.site));
+  at(w.dayLength + w.dayLength / 3);
+  const supper = () => {
+    refreshRoad(w, h, id, time(w));
+    return row.recipes.find(q => q.action === 'eat');
+  };
+  assert(!supper());
+  const { price } = schedule(w, c, p), before = shop.grain;
+  const sale = { action: 'buy', id: c.trade, day: w.day, key: c.key, price, left: c.count, sales: c.sales };
+  const earlier = structuredClone(w), restocked = structuredClone(w);
+  delete earlier.hf;
+  restocked.market.marsh.grain = 26;
+  for (const copy of [earlier, restocked])
+    assert.equal(joinRoad(copy, copy.players.p1, sale).message, 'Bought one yarrow from Jori.');
+
+  assert.equal(joinRoad(w, p, sale).message, 'Bought one yarrow. Jori can now afford barley here.');
+  assert(!joinRoad(w, p, sale).ok);
+  assert.deepEqual([c.coin, c.count, shop.grain, shop.coin, c.receipt.supper], [8, 1, before, 0, undefined]);
+  const meal = supper();
+  assert(meal.supper);
+  assert(applyRoad(w, h, id, meal, {}));
+  assert.deepEqual([c.coin, shop.grain, shop.coin], [1, before - 1, 7]);
+  assert(validRoads(w));
 });

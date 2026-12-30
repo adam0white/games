@@ -10,11 +10,10 @@ import {createReadStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
 import {once} from 'node:events';
 import {resolve,extname,sep} from 'node:path';
-import {createRequire} from 'node:module';
+import pw from './browsers.mjs';
 import {buffer} from 'node:stream/consumers';
 
 const root=resolve(import.meta.dirname,'../..');
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(root,'lab'),'package.json'))('playwright');
 const [engine='chromium',address]=process.argv.slice(2);
 assert(['chromium','webkit'].includes(engine));
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css',
@@ -97,11 +96,12 @@ const same=async(page,before,message)=>assert.deepEqual(await snapshot(page),bef
 const landing=page=>button(page,'title','slots').waitFor();
 const pause=async page=>{
   await press(page,'panel','pause');
-  await visible(page,'#panel[data-page=pause] details.gameFile').waitFor();
+  await visible(page,'#panel[data-page=pause] :is(.fileLink,section.gameFile)').waitFor();
 };
 async function files(page){
-  const details=visible(page,'#panel[data-page=pause] details.gameFile');
-  if(!await details.evaluate(n=>n.open))await details.locator('summary').click();
+  const files=visible(page,'#panel[data-page=pause] section.gameFile');
+  if(!await files.isVisible())await press(page,'files','open');
+  await files.waitFor();
 }
 async function save(page){
   await files(page);await press(page,'save');
@@ -281,7 +281,9 @@ async function recovery(page,link){
   assert.equal(repeats,0,'opening Pack also spent the last sack');
   await page.waitForTimeout(350);
   await ride(page,'feed');
-  await page.locator('#ride .rideNarrative').filter({hasText:/You kept the barley\./}).waitFor();
+  await page.locator('#ride[data-stage=home] .errandCard:not(:has(.errandFeed))').waitFor();
+  assert(await page.locator('#ride .rideNarrative').filter({hasText:/You kept the barley\./}).isVisible(),
+    'A failed feed must leave the player with the barley and explain that in the narration');
   assert.equal(await page.locator('#ride .speech').count(),0,'do not give Mara the narrator’s line');
   assert.equal(await page.evaluate(()=>window.feedAttempts),1);
   assert.equal(await page.locator('.errandFeed').count(),0);

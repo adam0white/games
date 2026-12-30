@@ -1,14 +1,12 @@
 // Stage the last hit in an isolated world. Use the real controls, clock,
 // inventory and renderer. A level-up on the same tick must not hide the drop.
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 import assert from 'node:assert/strict';
 const [engine='chromium',url='http://127.0.0.1:4563',view='map',device='touch']=process.argv.slice(2);
 const {hostname,origin}=new URL(url);
 assert(['localhost','127.0.0.1'].includes(hostname));
 assert(['chromium','webkit','firefox'].includes(engine));
 assert(['map','three','unity'].includes(view));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||resolve(import.meta.dirname,'../../lab'),'package.json'))('playwright');
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium'}:{});
 const touch=device==='touch',shots=process.env.SHOTS;
 try{

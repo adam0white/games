@@ -150,7 +150,7 @@ export function fieldTrip(w,c,start,proposal,timetable,stallLimit,life,all=false
     if(!spare)continue;
     const turn=n.via&&corner(start,n,n.via),a=turn||start;
     const first=distance(start,a),point=fieldEdge(a,n),d=first+distance(a,point),meters=2*d;
-    const times=timetable(w,c,meters),{at,finish,end}=fieldTimes(times);
+    const times=timetable(w,c,meters,true),{at,finish,end}=fieldTimes(times);
     if(c.holds&&workTime(w,c,times.depart,end-times.depart,(w.day)*w.dayLength).next!==times.depart)continue;
     const trip={to:c.site,meters,points:[{...start,at:0},{...point,at:d},{...start,at:meters}],
       depart:times.depart,end,forage:{node:n.key,key,at,finish}};
@@ -245,7 +245,7 @@ export function validFieldRoute(w,c,times,claimed,full=false){
   const eligible=ask===undefined?c.coin<workingPurse||f?.forFood:full&&c.coin>=workingPurse&&!c.meal&&ask&&
     ['grain','fish','bread','meal'].includes(ask.key)&&Number.isSafeInteger(ask.price)&&
     ask.price>c.coin&&ask.price<=GOODS[ask.key].price*3;
-  if(!f||!foodTrip(full,f,f.key)||f.forFood&&c.meal||!local(n,c.site,f.key,f.forFood)||bookedDay(t)<2||!eligible||c.missed||c.receipt?.day===w.day||
+  if(!f||!foodTrip(full,f,f.key)||f.forFood&&c.meal||!local(n,c.site,f.key,f.forFood)||bookedDay(t,w)<2||!eligible||c.missed||c.receipt?.day===w.day||
     t.hire||t.to!==c.site||f.at!==at||f.finish!==finish||t.end!==end||claimed.has(n.key))return false;
   const first=t.points[0],turn=f.via!==undefined&&corner(first,n,f.via);
   if(f.forFood&&distance(first,n)>outer)return false;

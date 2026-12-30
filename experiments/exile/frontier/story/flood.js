@@ -63,14 +63,19 @@ export function earlyVisit(s, c, npc) {
 export function opening() {
   return mission('opening', 'rope', 'mara', 'Seven sacks',
     'Ask Mara by the fire what to keep from the wreck.',
-    'I’m sorry. Your brother Varric says you killed your father, the king. I got three things out of the flood. My cart, seven sacks of barley, and a case with the king’s seal. Pick one of the three. The guild takes the rest.',
+    'Your brother Varric says you killed your father, the king. Now he wears the crown. I pulled three things from the flood. My cart, seven sacks of barley and a case with the king’s seal. We can keep one. The guild takes the rest.',
     [
-      option('grain', 'Split the seven sacks', 'Keep 4 barley to eat, sow or sell. Give 3 to the camp stall. The guild takes the cart and case.',
-        'The guild takes the wheels and the case. You spread the barley on the cart bed. Mara turns it by hand until it dries.', { reward: { grain: 4 }, xp: 8 }),
-      option('cart', 'Save Mara’s cart', 'Get 3 crowns and 2 timber. Travel free to Greywood Camp from any discovered place. The guild takes the barley and case.',
-        'The guild takes the load. You fix the broken wheel. Mara taps the seat beside her. “Going home? That’s yours.”', { reward: { coin: 3, wood: 2 }, xp: 8 }),
-      option('case', 'Keep the sealed case', 'Take your father’s papers as evidence to Safiye at Toll Fort. The guild takes the cart and barley.',
-        'You lay the papers on the cart bed. One line in your father’s hand reads “Open the mill gate. Let the low fields take the water.”', { xp: 8 }),
+      option('grain', 'Split the seven sacks', 'Keep 4 barley to eat, sow or sell. Give 3 to the camp stall.',
+        'The guild takes the wheels and the case. You spread the barley on the cart bed. Mara turns it by hand until it dries.', {
+          lead: 'You dry the barley on the cart bed. The guild takes the cart and the case.', refers: 'nell',
+          speech: 'Four sacks for you. Three for the stall. If you want to plant some, ask Nell at the mill.', reward: { grain: 4 }, xp: 8 }),
+      option('cart', 'Save Mara’s cart', 'Get 3 crowns and 2 timber. Ride free to camp on cart routes you’ve found.',
+        'The guild takes the load. You fix the broken wheel. Mara taps the seat beside her. “Going home? That’s yours.”', {
+          lead: 'The guild takes the barley and the case. You mend the wheel. Mara taps the seat beside her.', refers: 'nell',
+          speech: 'You saved my cart. See that seat? You ride home for free. Nell might have work for us at the mill.', reward: { coin: 3, wood: 2 }, xp: 8 }),
+      option('case', 'Keep the sealed case', 'Show your father’s papers as evidence to Safiye at Toll Fort.',
+        'You lay the papers on the cart bed. One line in your father’s hand reads “Open the mill gate. Let the low fields take the water.”', {
+          refers: 'sefa', speech: 'That’s your father’s hand. Keep it dry. Show it to Safiye at Toll Fort.', xp: 8 }),
     ]);
 }
 
@@ -79,11 +84,11 @@ export function bread(s, c) {
   const credit = s.opening === 'cart', town = settled[c.settlement];
   const story = (...args) => mission('bread', ...args);
   if (!d.measure) return story('measure', 'nell', 'The last sowing',
-    credit ? 'Ask Nell at the mill how to use the barley. Mara owes you a cart journey.' : 'Help Nell divide the barley between food and seed at the mill.',
+    credit ? 'Ask Nell how to use the barley. If she needs a cart, delivery is free.' : 'Help Nell divide the barley between food and seed at the mill.',
     (s.opening === 'grain' ? 'Three sacks for Greywood. That helps. ' : 'Guild took all seven sacks, then. ') +
-    'We can grind this barley for food or save it to plant. I’ve counted six times and there isn’t enough to do both. How should we manage it?',
+    'I’ve counted the sacks for the families six times. We can grind the barley for food or save it to plant. There isn’t enough for both. Can you help?',
     [
-      option('seed', 'Set aside seed', 'Use barley for seed. Ask Oda for dry storage on Lambing Hill.',
+      option('seed', 'Set aside seed', 'Give barley for seed. Ask Oda for dry storage on Lambing Hill.',
         'Nell ties a red thread around the seed. “Oda has a barn up there. Ask her first.”', { cost: { grain: a } }),
       option('pot', 'Stretch the flour with fish', 'Add trout to the meal. Ask Ren who needs it most.',
         'Nell picks out the hard grains one by one. “Ren knows which doors won’t open for us.”', { cost: { fish: a } }),
@@ -98,7 +103,7 @@ export function bread(s, c) {
       `Bring Oda ${b} timber for a loft or ${a} barley for bread.` +
         (stores ? ' You can also store the seed for free.' : ''),
       town ? town.barn + ' I’ve got my lambing pen back. How do we keep the lambs out of the seed?' :
-        'Thirteen families sleep in my barn. The sacks won’t all fit on the high shelf. Where do I put the seed?',
+        'Thirteen families sleep in my barn. Nell’s seed won’t all fit on the high shelf. We could build a loft. Or bake some of it tonight.',
       [
         option('loft', 'Raise a loft', town ? 'Store the seed above the lambing pen.' : 'Store the seed above the families’ sleeping space.',
           town ? 'Oda hoists the last sack. A lamb tugs the rope until a few grains fall.' :
@@ -127,13 +132,13 @@ export function bread(s, c) {
       ]);
     const backhaul = c.stats.trade >= 2;
     return story('supper', 'mara', 'The freight bill',
-      credit ? 'Call in the journey Mara owes you.' :
+      credit ? 'Ask Mara to deliver Nell’s barley to Lambing Hill for free.' :
         `Settle Nell’s bill with Mara for ${b} timber or ${n} crowns.` +
         (backhaul ? ' A return load can cover the fee.' : ''),
-      credit ? 'You mended my cart. I owe you a journey, and I can use it to carry Nell’s grain.' :
+      credit ? 'You mended my wheel. I can take Nell’s barley up the hill for free.' :
         'The guild wants a fee to carry Nell’s grain. You can pay them, mend a wheel for them, or arrange a return load. What suits you?',
       [
-        ...(credit ? [option('owed', 'Ask for the promised lift', 'Mara carries the grain to the hill without a fee.',
+        ...(credit ? [option('owed', 'Ask for the promised lift', 'The carters take the barley to Lambing Hill. You still ride home free.',
           'Mara drives up the hill herself. She knows which way to lean on the bends.')] : []),
         option('wood', 'Fit a wheel to a grain cart', 'The guild takes the repair as payment.',
           'For the first time since the flood, you hear a loaded cart on the road.', { cost: { wood: b } }),
@@ -340,12 +345,14 @@ const toll = {
 // The words in a stored story are part of a verified journey. Refresh what
 // people read in the conversation and journal without rewriting the record.
 const displayed = new Map([
+  ['The team makes three trips. By dusk the last cart is on dry ground.',
+    'The team makes three trips. By dusk everyone is safe and the last load is on dry ground.'],
   ['Every boat on the water can see the way back. The healer tucks a little salve into your bag.',
     'Every boat on the water can see the way back. The healer tucks a little medicine into your bag.'],
   ['The guild takes the wheels and the case. You spread the barley on the cart bed. Mara turns it by hand until it dries.',
     'You keep four sacks of barley and leave three at the camp stall. Mara dries the grain on the cart bed. The guild takes the cart and the case.'],
   ['The guild takes the load. You fix the broken wheel. Mara taps the seat beside her. “Going home? That’s yours.”',
-    'The guild takes the barley and the case. You mend the wheel. Mara taps the seat beside her. “Ride free back to camp from any place you’ve discovered. You’ve earned it.”'],
+    'The guild takes the barley and the case. You mend the wheel. Mara taps the seat beside her. “You ride free back to camp. Every time.”'],
   ['You lay the papers on the cart bed. One line in your father’s hand reads “Open the mill gate. Let the low fields take the water.”',
     'You unfold the letter on the cart bed. Your father wrote, “Open the mill gate. Let the low fields take the water.” You keep his order as evidence. The guild takes the cart and the barley.'],
   ['“And you got the blame. I needed the grain to stay in the keep. I thought I had the whole winter to bring you home.”',
@@ -354,13 +361,16 @@ const displayed = new Map([
     'You set barley aside for seed. Nell ties a red thread around it. “Oda has a barn on Lambing Hill. Ask her about storage.”'],
   ['Nell picks out the hard grains one by one. “Ren knows which doors won’t open for us.”',
     'Nell adds your trout to the pot. “Ren knows who needs food. Take the first pot to him at Reed Marsh.”'],
+  ['Ask for the promised lift', 'Ask for free delivery'],
+  ['You enter “Ask for the promised lift” in the grain roll. The seal goes beside your name.',
+    'You enter “Ask for free delivery” in the grain roll. The seal goes beside your name.'],
   ['Borrow from the carters', 'Order barley by cart'],
   ['You enter “Borrow from the carters” in the grain roll. The seal goes beside your name.',
     'You enter “Order barley by cart” in the grain roll. The seal goes beside your name.'],
   ['Oda puts the sacks under cover. She slips you a little sack of early barley.',
     'Oda puts the seed under cover. She gives you two sacks of early barley.'],
   ['Nell drops a little sack in your palm. “Mara wants a word before we open the rest.”',
-    'Nell gives you one sack of barley. “Mara can carry the rest. Ask her about the delivery at camp.”'],
+    'Nell hands you one sack of barley. “That one’s yours. Ask at camp about sending the rest up the hill.”'],
   ['Mara drives up the hill herself. She knows which way to lean on the bends.',
     'Mara loads the barley and carries it up the hill. She waves you on ahead at the first bend.'],
   ['For the first time since the flood, you hear a loaded cart on the road.',
@@ -377,6 +387,24 @@ const displayed = new Map([
     'She has that look about her. The magistrate it is. I’ll tie the blue wool a little tighter before she loses it.'],
   ['You’ll hear me shout it at all hours. Stand still by the cottage and she’ll come for your sleeve. Horses scare her.',
     'You’ll hear me shout your name at all hours. I hope you answer when I mean you.'],
+  // The first account can be signed at dawn, even if one sibling died
+  // before the vote closed. Keep the old words in verified journeys.
+  ['Lev gave me a door with a lock on it. First evening I just sat inside and listened to the rain stay out.',
+    'I turned the key in my own workshop door. Then I turned it back. I’ve waited a long time to hear that little click.'],
+  ['Yesterday the lambs got into the barley. I was halfway through shouting before I realised I had a field to shout about.',
+    'The lambs got into the barley. I was halfway through shouting before I realised I had a field to shout about.'],
+  ['My old bench came up in the net. I cut it into thirteen doorsteps. Lev says I should have made fourteen and kept one.',
+    'My old bench came up in the net. I cut it into thirteen doorsteps. I could almost hear Lev telling me to keep one for myself.'],
+  ['The first green shoot came up this morning. My sister knelt on the cold boards to get a better look. She stayed till breakfast.',
+    'Dena used to say I’d never set foot on a boat. Here I am on my knees on the boards, looking at one green shoot.'],
+  ['Every seventh morning I put a new edge on Lev’s sickle. He doesn’t need it done that often. I like to see him.',
+    'I’ve put up a hook for sickles. Lev used to bring his in sharp as a razor. That meant put the kettle on.'],
+  ['I row down with a tool that needs fixing. Dena signs it in and puts a second cup on the table. We’ve got very careful about mending things.',
+    'We’ve got a ferry for the tools now. I used to take my sickle to Dena every week. There was always a second cup.'],
+  ['The families take paid work downriver. Dena and Lev return with the carts.',
+    'The families take paid work downriver. The carts return to Greywood.'],
+  ['The southern yard pays a fair wage. I asked for a bench by the door. When Lev comes through with the team I can hear the bells.',
+    'The southern yard pays a fair wage. I asked for a bench by the door. Lev taught me to tell the teams apart by their bells.'],
   ['Offer to carry a reply', 'Offer to seal the reply'],
   ['He writes you into the rota. He’ll come to the assembly if you need help.',
     'The healer finds someone to cover the rounds. “I can help at the assembly when you need me.”'],
@@ -451,7 +479,7 @@ export function crown(s, c) {
       option('crews', 'Ask the crews to stand witness', 'Bring the ferry crews to the hearing.',
         'Six crews sign the sheet. They name the thirteen families the king called out.', {
           disabled: s.endings.river || d.drill === 'three' || c.stats.rescue ? '' : 'Pass the ferry drill, finish Bell Ferry or make a rescue.' }),
-      option('rescue', 'Ask who pulled him out', 'Visit the healer for a second account.',
+      option('rescue', 'Ask who pulled him out', 'Ren’s testimony can free Safiye without a bond.',
         'Ivo twists the wet end of his sleeve. “Ren tried until morning.”'),
     ]);
   if (d.midnight === 'rescue' && !d.patient) return story('patient', 'ren', 'What the healer kept',

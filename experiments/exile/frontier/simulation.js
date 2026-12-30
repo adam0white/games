@@ -1,6 +1,9 @@
 // The local game, tests and Durable Object all run this same authority. No DOM,
 // wall clock, sockets or private login data in the save. All inputs are intents.
+import { learningRules } from './rules.js';
 import { raiseBell, ringBell } from './marsh-bell.js';
+import { TRAVELLERS, CLOTH, STYLES, FRAMES, SCARVES, travellerName } from './traveller.js';
+import { reservedName } from './story/people.js';
 import { featuresOf, featureKeys, shapes } from './faces.js';
 import { newRace, millDusk, millOrder } from './millrace.js';
 import { openRoads, travellingWorkshops, moveCarriers, joinRoad } from './wayfarers.js';
@@ -21,13 +24,13 @@ import { parseWorld } from './checkpoint.js';
 import { speaker, treatyDawn } from './story/treaty.js';
 import { host } from '../hf/roles.js';
 import { newSounders, overnightWatch, soundersAtRest, sounderStep, trailWork } from './sounder.js';
-import { leaveFood } from './road-kitchens.js';
+import { leaveFood, giveShare } from './road-kitchens.js';
 import { recordDay } from './annals.js';
 import { noteWagon } from './story/inquest.js';
 import { createStory } from './story/index.js';
 import { newHalls, nearStation, enter, leave, workStation } from './vaults.js';
 import { hallAt, geography, inFootprint, PLACES, SPAWN, blocked, clamp, distance, findSpace, siteAt } from './valley.js';
-import { DIFFICULTIES, DAY_LENGTH, HZ, busy, crossing, event, fail, intent, maintain, moveHero, mount, whistle, pass, passenger, perform, players, playing, rise, restRecovery } from './mechanics.js';
+import { DIFFICULTIES, DAY_LENGTH, PARTY_DAY, HZ, busy, crossing, event, fail, intent, maintain, moveHero, mount, whistle, pass, passenger, perform, players, playing, rise, restRecovery } from './mechanics.js';
 import { populate, combatStep, requestDuel, rollAway, strike } from './combat.js';
 import { aidTrial, propose, stepTrials, trialFlood } from './challenges.js';
 import { WORKS, GOODS, equip, gain, makeGear, study, knows, give } from './progress.js';
@@ -39,16 +42,18 @@ export const REVISION=9;
 export const FULL_REVISION=10;
 export const MAX_PARTY=6;
 export { SEASONS } from './survey.js';
-export const TRAVELLERS=['Rowan','Merryn','Corin','Laurel','Kestrel','Arden','Robin','Ash','Linden','Marin','Finch','Kit'];
-export const CLOTH=['#33536b','#9c4131','#4e6a54','#a9732e','#65537e','#76513c'];
-export const STYLES=['crop','braid','curls','long','bun','shaved'];
+export { TRAVELLERS, CLOTH, STYLES };
 const index=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<max?n:0;
 export function appearance(raw,slot=0){
   const look=raw&&typeof raw==='object'?raw:{};
   // The first valley receipts predate the optional fitting controls.
   // If any are selected, normalize the complete set before sharing it.
   const face=featureKeys.some(k=>Object.hasOwn(look,k))?featuresOf(look):{};
-  return {...face,name:index(look.name??slot,TRAVELLERS.length),sex:look.sex==='female'?'female':'male',
+  const alias=travellerName(look.alias);
+  return {...face,...(alias?{alias}:{}),
+    ...(Object.hasOwn(look,'frame')?{frame:index(look.frame,FRAMES.length)}:{}),
+    ...(SCARVES.includes(look.scarfDye)?{scarfDye:look.scarfDye}:{}),
+    name:index(look.name??slot,TRAVELLERS.length),sex:look.sex==='female'?'female':'male',
     face:index(look.face,shapes.length),skin:index(look.skin??2,6),hair:index(look.hair??1,7),style:STYLES.includes(look.style)?look.style:'crop',
     color:CLOTH.includes(look.color)?look.color:CLOTH[slot%CLOTH.length],beard:look.beard===true};
 }
@@ -56,16 +61,20 @@ function climate(w){
   Object.assign(w,weatherFor(w,w.day));
   w.flood=w.naturalFlood/(1+w.built.levee*.62);
 }
-export function createWorld({seed=1,difficulty='road',full=false,lived=false}={}){
+export function createWorld({seed=1,difficulty='road',full=false,lived=false,hf,dayLength=DAY_LENGTH}={}){
   if(!Object.hasOwn(DIFFICULTIES,difficulty)||typeof difficulty!=='string')throw new Error('Unknown difficulty.');
   if(!Number.isInteger(seed)||seed<0||seed>0xffffffff)throw new Error('Choose a 32-bit valley seed.');
-  const w={version:full?FULL_REVISION:REVISION,seed,difficulty,tick:0,day:1,dayTime:0,dayLength:DAY_LENGTH,
+  if(dayLength!==DAY_LENGTH&&!(dayLength===PARTY_DAY&&full&&lived&&learningRules({lived:1,hf})))
+    throw new Error('Unknown valley calendar.');
+  const w={version:full?FULL_REVISION:REVISION,seed,difficulty,tick:0,day:1,dayTime:0,dayLength,
     players:{},race:newRace(),visits:{},consumption:{},carriers:travellingWorkshops(),orchard:createOrchard(seed),ships:{},ports:newPorts(),signals:[],serial:0,seq:0,events:[],regrow:{},market:newMarkets(seed),tech:[],
     built:Object.fromEntries(Object.keys(WORKS).map(k=>[k,0])),crop:null,stores:{grain:0},
     marks:{falls:null,summit:null},bellAt:-1,offers:[],trial:null,halls:newHalls()};
   if(lived&&full)w.lived=1;
   climate(w);
-  w.residents=newResidents(w);w.caravan=newCaravan(w);noteWagon(w);populate(w);newSounders(w);
+  w.residents=newResidents(w);w.caravan=newCaravan(w);noteWagon(w);populate(w);
+  if(learningRules({lived:w.lived,hf}))w.hf=hf;
+  newSounders(w);
   // Full hosts attach before the first decision. Do not charge a stall
   // for an opening trade that no traveller has accepted.
   if(!full)openRoads(w);
@@ -86,8 +95,11 @@ const campPlaces=[
 export function addPlayer(w,id,raw={}){
   if(typeof id!=='string'||!/^p[1-6]$/.test(id)||Object.hasOwn(w.players,id))throw new Error('Unavailable party slot.');
   const slot=Number(id.slice(1))-1,look=appearance(raw,slot);
-  const names=new Set(Object.values(w.players).map(p=>p.title));
-  const base=TRAVELLERS[look.name],title=names.has(base)?base+' '+(slot+1):base;
+  // Keep a traveller distinct from all six households' future heirs.
+  // A seat suffix cannot be typed or reassigned by another seat.
+  const base=look.alias||TRAVELLERS[look.name],key=base.toLowerCase();
+  const taken=reservedName(key)||Object.values(w.players).some(p=>p.title.toLowerCase()===key);
+  const title=taken?base+' '+(slot+1):base;
   const [x,z,hx,hz,yaw]=campPlaces[slot];
   const origin=findSpace(w,x,z);
   const bag=Object.fromEntries(Object.keys(GOODS).map(key=>[key,0]));
@@ -228,7 +240,8 @@ export function sheltered(w,p){
 export function restStatus(w,p){
   const party=players(w),votes=party.filter(q=>q.sleepUntil>w.tick);
   if(!votes.length)return null;
-  const first=Math.min(...votes.map(q=>q.sleepUntil));
+  // Natural dawn clears all votes, even when their 30 seconds are not up.
+  const first=Math.min(w.tick+w.dayLength-w.dayTime,...votes.map(q=>q.sleepUntil));
   return {ids:votes.map(q=>q.id),total:party.length,mine:p.sleepUntil>w.tick,seconds:Math.ceil((first-w.tick)/HZ)};
 }
 function sleep(w,p,pending){
@@ -243,7 +256,7 @@ function sleep(w,p,pending){
   const party=players(w);
   if(!party.every(q=>valid(q)&&q.sleepUntil>w.tick)){
     event(w,'request',p,p.title+' wants to sleep until dawn. Rest at a shelter to agree.');
-    return pass('Waiting up to 30 seconds for companions at shelter.');
+    return pass('Rest requested · '+restStatus(w,p).seconds+'s to agree at shelter.');
   }
   const night=overnightTrade(w,party);
   if(pending){pending.night=night;return null;}
@@ -328,7 +341,10 @@ function dispatch(w,p,a,pending,archived=false){
   }
   if(a.kind==='coat')return handleCoat(w,p,a);
   if(a.kind==='repair')return repair(w,p,a.id,siteAt(p),a);
-  if(atSea(p.x)&&!['study','equip','use','craft','salvage','tend','withdraw','rest'].includes(a.kind))return navigate(w,p,a,archived);
+  // 2.2 recorded refusals at sea. Only the new Workshops action can
+  // end a walk from the islands. The original replay still sees a refusal.
+  const parting=a.kind==='road'&&a.action==='leave'&&a.fromSea===true;
+  if(atSea(p.x)&&!parting&&!['study','equip','use','craft','salvage','tend','withdraw','rest'].includes(a.kind))return navigate(w,p,a,archived);
   const site=siteAt(p);
   switch(a.kind){
     case 'enter':return enter(w,p,a.id);
@@ -356,19 +372,20 @@ function dispatch(w,p,a,pending,archived=false){
       if(asleep&&!urgent(w,p,a.npc,a))
         return fail(post.retryAt?'They’re asleep. Try again around '+clockAt(w,post.retryAt)+'.':'They’re asleep.');
       const result=a.kind==='choice'?storyChoice(w,p,a):a.kind==='help'?askResident(w,p,a):
-        negotiate(w,p,a,typeof a.npc==='string'&&nearby(w,p,a.npc));
+        negotiate(w,p,a,typeof a.npc==='string'&&nearby(w,p,a.npc),archived);
       if(asleep&&result.ok)actors?.wake?.(a.npc);
       return result;
     }
     case 'gather':return gather(w,p,a.key);
     case 'feed':return feedHorse(w,p,a.grain);
-    case 'use':return use(w,p,a.key);
+    case 'use':return use(w,p,a.key,a);
     case 'warm':return warm(w,p,a.id);
     case 'shear':return shear(w,p,a.id);
     case 'cache':return findCache(w,p,a.id);
     case 'travel':return journey(w,p,a.id,a.fare,a,archived);
     case 'rest':return sleep(w,p,pending);
     case 'claim':return claim(w,p,a);
+    case 'giveShare':return giveShare(w,p,a,granaryShare(w,p));
     case 'provision':return actors?leaveFood(w,p,site,a):fail('This valley has no road kitchens.');
     case 'build':return build(w,p,a.id,a.rank,a);
     case 'marshBell':return raiseBell(w,p,a);
@@ -384,10 +401,10 @@ function dispatch(w,p,a,pending,archived=false){
     }
     case 'research':return research(w,p,a.id);
     case 'mill':return millOrder(w,p,a);
-    case 'craft':return make(w,p,a.id);
+    case 'craft':return make(w,p,a.id,a.smithAt);
     case 'salvage':return salvage(w,p,a.id);
     case 'study':return transaction(w,p,'idea',study(p,a.id),'Talent learned.');
-    case 'equip':return transaction(w,p,'equip',equip(p,a.id),'');
+    case 'equip':return transaction(w,p,'equip',equip(p,a.id,a.method==='ready'&&learningRules(w)),'');
     case 'freight':return transaction(w,p,'cargo',freight(w,p,a),a.method==='rig'?'The wagon is moving.':'Loaded. Payment on arrival. If the ford closes, you get your goods back.');
     case 'order':case 'deal':{
       const pending=p.tradeSlip&&!p.tradeSlip.finished,before=p.bag.coin;

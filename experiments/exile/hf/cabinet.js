@@ -1,8 +1,9 @@
-import { snapshot, reopen, recentCopies } from './host.js';
+import { snapshot, reopen, recentCopies, learningFormat } from './host.js';
+import { EarlierEngineUnavailable, prepareEarlier } from './runtime.js';
 import { getHousehold, keepHousehold, householdCopy } from '../frontier/households.js';
 import { customs } from '../frontier/story/coat.js';
 import { level } from '../frontier/progress.js';
-import { DamagedCopy, fold, unfold, packText, unpackText } from './sections.js';
+import { DamagedCopy, fold, unfold, packText, unpackText, rowCount } from './sections.js';
 
 const generation=()=>crypto.randomUUID();
 async function pack({body,...fields}){
@@ -21,8 +22,12 @@ async function decode(body){
   const {header,runs}=body;
   const record=await unfold(header,body);
   const copies=await Promise.all(runs.map(async({body,gzipSum,...fields})=>({...fields,body:await unpackText(body,gzipSum)})));
-  const w=reopen(JSON.parse(header),slot=>copies[slot]);
+  const saved=JSON.parse(header);
+  if(saved.format!==learningFormat)await prepareEarlier();
+  const w=reopen(saved,slot=>copies[slot]);
   if(!w.players.p1?.online||Object.keys(w.players).length!==1)throw Error('This is not a solo household.');
+  // A pre-2.3 local save has never passed through the file replayer.
+  if(!w.hf)record.legacyRows??=rowCount(record);
   return {w,record};
 }
 
@@ -33,7 +38,10 @@ async function readCopy(body){
   if(!body)return null;
   for(let attempt=0;attempt<2;attempt++){
     try{return await decode(body);}
-    catch(error){if(error instanceof DamagedCopy)return null;}
+    catch(error){
+      if(error instanceof DamagedCopy)return null;
+      if(attempt===1&&error instanceof EarlierEngineUnavailable)throw error;
+    }
   }
   throw Error('Could not read the household. No save was changed. Try again.');
 }
@@ -62,6 +70,8 @@ export async function cabinet(slot,revision,load){
     const head={slot,when,revision:generation(),full:true,name:p.title,level:level(p),
       difficulty:w.difficulty,day:w.day,seed:w.seed,generation:p.story.generation};
     if(w.lived===1)head.lived=1;
+    // A title hint for offline caching only. The checked body decides the rules.
+    if(w.hf)head.hf=w.hf;
     const choices=customs(w,p);
     if(choices.length)head.customs=choices;
     if(w.custom)head.custom=w.custom;

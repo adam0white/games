@@ -1,15 +1,18 @@
 // All gameplay times are ticks. Only clients read performance.now().
-import { stateChanged } from '../hf/roles.js';
+import { host, stateChanged } from '../hf/roles.js';
+import { learningRules } from './rules.js';
+import { passSow } from './boar-charge.js';
 import { stride, riverSafety, rainRate } from './training.js';
 import { approachHorse, saddleDistance } from './horse-path.js';
 import { atSea, seaAt } from './tidewater.js';
 import { grade, toward } from '../../kit/curve.js';
-import { hallAt, OFFSETS, clamp, floorAt, depth, blocked, distance, deltaAngle, SPAWN, PLACES, findSpace } from './valley.js';
+import { hallAt, OFFSETS, clamp, floorAt, depth, blocked, slideAtTent, distance, deltaAngle, SPAWN, PLACES, findSpace } from './valley.js';
 import { gain, armorOf, skill } from './progress.js';
 import { benefits } from './story/index.js';
 export const HZ=20;
 export const CART_PACE=24; // metres per second on the surveyed road
 export const DAY_LENGTH=HZ*300;
+export const PARTY_DAY=DAY_LENGTH*2;
 export const DIFFICULTIES={
   hearth:{name:'Hearth',peace:true,needs:.28,damage:0,days:'No combat. Rest by a fire to warm up and eat.'},
   winter:{name:'Long winter',peace:true,needs:1.42,damage:1,days:'No combat. Winter opens the year. Food, shelter and floods matter.'},
@@ -24,7 +27,10 @@ export const crossing=p=>p.motion==='ferry'||p.motion==='tow';
 export const passenger=p=>p.motion==='cart'||crossing(p);
 // A fall ends a trip and starts a recovery on the same tick. Hosts need
 // to commit the first fare even while a second pickup is pending.
-export const pendingWork=p=>p.health<=0?'pickup':passenger(p)?p.motion:p.work?.build?'building':'';
+// Only the host can see a lesson. A tool stays paid when the lesson
+// ends early, but a return must preserve who actually worked together.
+export const pendingWork=(p,w)=>p.health<=0?'pickup':passenger(p)?p.motion:p.work?.build?'building':
+  w?.hf&&host(w)?.travellers?.inLesson(p.id)?'lesson':'';
 // Passengers cannot fight, attract a pursuit or catch a bystander’s arrow.
 export const playing=w=>players(w).filter(p=>p.health>0&&!passenger(p));
 export const hour=w=>(8+24*w.dayTime/w.dayLength)%24;
@@ -48,13 +54,13 @@ export function restRecovery(w,p){
 }
 // A night offers at most eight hours for sleep. In the party preview,
 // round the upper bound to half hours so a vote stays readable.
-export const sleepTicks=ticks=>Math.min(ticks,DAY_LENGTH/3);
+export const sleepTicks=(ticks,length=DAY_LENGTH)=>Math.min(ticks,length/3);
 export function restReading(w,p){
   const after=restRecovery(w,p);
   const reading={food:[Math.ceil(p.hunger),Math.ceil(after.hunger)],
     health:[Math.ceil(p.health),Math.ceil(after.health)]};
   if(w.lived===1){
-    const ticks=sleepTicks(w.dayLength-w.dayTime),halfHour=DAY_LENGTH/48;
+    const ticks=sleepTicks(w.dayLength-w.dayTime,w.dayLength),halfHour=w.dayLength/48;
     reading.sleep=ticks<halfHour?0:30*Math.ceil(ticks/halfHour);
   }
   return reading;
@@ -88,6 +94,15 @@ export function intent(input={}){
     sprint:input?.sprint===true,block:input?.block===true,aim:input?.aim===true};
 }
 export const travelPace=(p,riding)=>(riding?(skill(p,'rider')?12.5:10):4.75)*stride(p,riding);
+const TAU=2*Math.PI, TURN_EPSILON=1e-12;
+// A recorded direction can lose the sign of zero in JSON. At a reversal
+// atan2 then switches between ±π. Choose one side, including roundoff,
+// so a guard still faces the same attack after the journey is replayed.
+function heroTurn(from,to){
+  const d=(to-from)%TAU;
+  if(Math.abs(Math.abs(d)-Math.PI)<=TURN_EPSILON)return Math.PI;
+  return Math.abs(d)>Math.PI?d-Math.sign(d)*TAU:d;
+}
 export function moveHero(w,p,input){
   const m=input||intent({yaw:p.yaw});
   const inAction=busy(w,p);
@@ -122,15 +137,21 @@ export function moveHero(w,p,input){
     const slope=up/Math.max(.001,Math.hypot(dx,dz));
     climb=slope>.7&&!swimming&&up<.8&&!rider?1:0;
     const factor=climb&&p.stamina<2&&!skill(p,'guide')?.16:clamp(1-.4*Math.max(0,slope),.42,1);
-    move(w,p,dx*factor,dz*factor,rider?.57:.34);
+    const r=rider?.57:.34,stepped=move(w,p,dx*factor,dz*factor,r);
+    if(learningRules(w)){
+      if(!stepped&&p.health>0&&!inAction&&!rider&&!swimming&&!p.duel&&!p.attack&&!m.block&&!m.aim)
+        slideAtTent(w,p,dx*factor,dz*factor,r);
+      passSow(w,p,x,z,rider);
+    }
   }
   p.speed=Math.hypot(p.x-x,p.z-z)*HZ;
   p.climb=!!climb;
   if(!inAction){
     const target=(m.aim||m.block||!dir)?m.yaw:Math.atan2(m.x,-m.z);
-    if(dir||m.aim||m.block)p.yaw+=deltaAngle(p.yaw,target)*.48;
+    const fresh=learningRules(w);
+    if(dir||m.aim||m.block)p.yaw+=(fresh?heroTurn(p.yaw,target):deltaAngle(p.yaw,target))*.48;
     if(!Number.isFinite(p.yaw))p.yaw=0;
-    if(Math.abs(p.yaw)>Math.PI*2)p.yaw=deltaAngle(0,p.yaw);
+    if(Math.abs(p.yaw)>TAU-(fresh?TURN_EPSILON:0))p.yaw=fresh?heroTurn(0,p.yaw):deltaAngle(0,p.yaw);
   }
   if(rider){p.horse.x=p.x;p.horse.z=p.z;}
   const wind=skill(p,'wind')?.65:1;
@@ -247,7 +268,10 @@ export function maintain(w,p){
   }
   if(w.tick%HZ)return;
   const sheltered=p.recovering&&!p.speed&&!p.mounted&&!p.aboard&&distance(p,SPAWN)<2;
-  const needs=sheltered?0:difficulty(w).needs*(skill(p,'hearth')?.7:1);
+  // Exposure and food use follow local time. A current, a fight, a
+  // warm fire and a horse coming to the whistle run at physical speed.
+  const rate=DAY_LENGTH/w.dayLength;
+  const needs=sheltered?0:difficulty(w).needs*(skill(p,'hearth')?.7:1)*rate;
   const site=hallAt(p.x);
   const y=floorAt(w,p.x,p.z),cold=site?(site==='inn'?0:.51):(w.season==='winter'?1.2:.1)+(w.weather==='storm'?.76:0)+(light(w)<.14?.48:0)+Math.max(0,y-12)*.025;
   const warm=armorOf(p).warmth;
@@ -255,20 +279,20 @@ export function maintain(w,p){
   const byFire=island?distance(p,island.goal)<5:site?site==='inn'||(Math.abs(p.x-OFFSETS[site])<5.9&&Math.abs(p.z)<4):['camp','woods','hollow','summit'].some(id=>distance(p,PLACES[id])<=5.6);
   // Wet clothes retain the cost of a crossing after leaving the river.
   // A cloak sheds rain. Fire and shelter dry faster than open air.
-  const rain=site||sheltered?0:(w.weather==='rain'?.035:w.weather==='storm'?.062:0)*rainRate(p);
+  const rain=site||sheltered?0:(w.weather==='rain'?.035:w.weather==='storm'?.062:0)*rainRate(p)*rate;
   // A seated guest gets heat and drying only. Meals, healing and the
   // vote to advance the clock have their own rules.
   const heating=byFire||p.motion==='warm';
   const dry=((heating||sheltered)?.17:site?.065:w.season==='summer'?.04:.022)*(riverSafety(p)&&skill(p,'parry')?1.25:1);
   const wet=p.wetness;
-  p.wetness=p.swimming&&!p.sailing?1:clamp(wet+(rain&&!heating?rain*(p.worn.back?.32:1):-dry),0,1);
+  p.wetness=p.swimming&&!p.sailing?1:clamp(wet+(rain&&!heating?rain*(p.worn.back?.32:1):-dry*(heating?1:rate)),0,1);
   if(wet<.65&&p.wetness>=.65)event(w,'rain',p,'Wet clothes draw heat. Find shelter or sit near a fire.',p.id);
   const rest=byFire&&!p.speed&&w.tick-p.hitAt>HZ*5;
   const fire=heating&&w.lived?4+benefits(p.story).rest:4;
   p.warmth=clamp(p.warmth+(heating?fire:((.72+warm*.027)*(1-.46*p.wetness)-cold-(p.swimming&&!p.sailing?3:0))*needs),0,100);
   p.hunger=clamp(p.hunger-needs*(.135+Math.min(p.speed,8)*.011)+(rest&&w.difficulty==='hearth'?2:0),0,100);
   if(w.difficulty!=='hearth'&&(!p.warmth||!p.hunger)){
-    suffer(w,p,(!p.hunger?1:0)+(!p.warmth?1.6:0),p.hunger?'the cold':'hunger');
+    suffer(w,p,((!p.hunger?1:0)+(!p.warmth?1.6:0))*rate,p.hunger?'the cold':'hunger');
   } else if(rest&&p.health<100)p.health=Math.min(100,p.health+2+benefits(p.story).rest);
   if(p.swimming&&!p.sailing&&p.stamina<=1&&w.difficulty!=='hearth')suffer(w,p,3,'the current');
   if(p.duel){

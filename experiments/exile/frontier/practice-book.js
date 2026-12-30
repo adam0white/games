@@ -2,7 +2,7 @@
 // underlying run, beliefs, health and absolute skill levels on the host.
 import { disciplines, stride, harvestTime, buildTime, guardCost, orderRate, workmanship, duration, oarCost, healing,
   riverSafety, safetyName, rainRate } from './training.js';
-import { esc, icon } from './icons.js';
+import { button, esc, icon } from './icons.js';
 
 const symbols={trail:'compass',saddle:'horse',bench:'craft',works:'hammer',field:'grain',trade:'coin',defence:'shield',sea:'sail',care:'health'};
 const first={training:{skills:{}}};
@@ -31,23 +31,42 @@ function result(p,key){
 export function feelingLine(p){
   return {hungry:'I need a meal.',spent:'I’m worn out. I need sleep.',tired:'I could use some sleep.'}[p.training?.feeling];
 }
-export function practiceBook(p,party=false){
+function progress(p){
   const log=p.training;
   if(!log)return '';
   const done=Object.keys(disciplines).filter(k=>log.skills[k]);
   const pending=p.pendingPractice||[];
   if(!done.length&&!pending.length)return '';
-  const names=pending.map(k=>k==='defence'&&riverSafety(p)?safetyName:disciplines[k]);
+  const minutes=done.reduce((sum,k)=>sum+log.skills[k].minutes,0);
+  const title='Practice <span>'+duration(minutes)+'</span>';
+  return {log,done,pending,title,cue:feelingLine(p)};
+}
+export function practiceLink(p,selected){
+  const report=progress(p);
+  if(!report)return '';
+  const {title,cue,pending}=report;
+  const line=cue||(pending.length?'In progress':'');
+  return button(selected===undefined?'readSection':'inspect',
+    '<span>'+title+(line?'<em>'+esc(line)+'</em>':'')+'</span>'+icon('next',15),
+    {css:'practiceLink',value:'practice',icon:'clock',size:18,active:selected});
+}
+export function practiceBook(p,party=false){
+  const report=progress(p);
+  if(!report)return '';
+  const {log,done,pending,title,cue}=report;
+  const name=k=>k==='defence'&&riverSafety(p)?safetyName:disciplines[k];
+  const names=pending.map(name);
   const waiting=pending.length?'<p>In progress · '+esc(names.join(', '))+
     (party?'.':'. Close the menu to resume time.')+' Updates every 30 in-game minutes.</p>':'';
+  // Keep the latest credit on the skill row. The first lesson would just repeat the totals.
+  const different=p.lastPractice&&done.some(k=>p.lastPractice[k]!==log.skills[k].minutes);
   const rows=done.map(key=>{
     const river=key==='defence'&&riverSafety(p);
-    return '<li>'+icon(river?'anchor':symbols[key],20)+'<b>'+(river?safetyName:disciplines[key])+'</b><span>'+
-      duration(log.skills[key].minutes)+'</span><small>'+result(p,key)+'</small></li>';
+    const last=p.lastPractice?.[key];
+    const gain=different&&last!==undefined?'<span class="lastPractice"> · last gain '+(last?duration(last):'under 1 min')+'</span>':'';
+    return '<li>'+icon(river?'anchor':symbols[key],20)+'<b>'+name(key)+'</b><span>'+
+      duration(log.skills[key].minutes)+gain+'</span><small>'+result(p,key)+'</small></li>';
   }).join('');
-  const n=done.reduce((sum,k)=>sum+log.skills[k].minutes,0);
-  const cue=feelingLine(p);
-  return '<details class="practiceBook" data-fold="personalPractice"><summary>Practice <span>'+
-    duration(n)+'</span>'+(cue?'<em>'+esc(cue)+'</em>':waiting?'<em class="progressCue">In progress</em>':'')+'</summary>'+
-    waiting+(rows?'<ul>'+rows+'</ul>':'')+(cue?'<p>Food and rest help me learn.</p>':'')+'</details>';
+  return '<section class="practiceBook"><h2>'+title+'</h2>'+waiting+
+    (rows?'<ul>'+rows+'</ul>':'')+(cue?'<p>'+esc(cue)+' Food and rest help me learn.</p>':'')+'</section>';
 }

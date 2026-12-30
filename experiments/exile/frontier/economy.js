@@ -1,16 +1,18 @@
 import { gone, unavailable } from './absence.js';
+import { shelterBarley } from './story/shelf.js';
 import { stockKitchens } from './road-kitchens.js';
 // A hamlet spends only its own stock and crowns. A caravan physically transfers
 // goods. Price differences follow shortages, production and the state of the road.
 import { orderRate } from './training.js';
+import { learningRules } from './rules.js';
 import { host } from '../hf/roles.js';
 import { bellWord } from './marsh-bell.js';
 import { hasEnsemble, driverPremium, bookDriver, settleDriver } from './attendance.js';
-import { householdDemand } from './market-needs.js';
+import { dailyMaterial, householdDemand } from './market-needs.js';
 import { shifts } from './shifts.js';
 import { visitSpot, resolveVisit, appeal } from './errands.js';
 import { advanceField, fieldWords } from './village-fields.js';
-import { clearPast, protectTime, visitAfter, handover, shift, toMs, workTime, hourTicks, pulse, nextPulse, clockAt } from './workdays.js';
+import { clearPast, protectTime, visitAfter, workday, toMs, workTime, pulse, nextPulse, clockAt } from './workdays.js';
 import { considerWork, matchAppointments, comparePlans, practiceConsensus, experienceTerms, newExperience, readExperience, rememberExperience } from '../hf/residents.js';
 import { noteMarket, noteWagon } from './story/inquest.js';
 import { CAST, benefits, cast } from './story/index.js';
@@ -45,7 +47,7 @@ export function newMarkets(seed) {
     return [k,k==='glass'||k==='coal'?Math.floor(count*3):3+Math.floor(count*8)];
   }))]));
 }
-export function quote(w,p,site,k,delta=0) {
+export function quote(w,p,site,k,delta=0,cheapest=false) {
   if(!Object.hasOwn(supply,site)||!goods.includes(k))return null;
   const stock=w.market[site][k]+delta,base=startingPrice(k);
   const abundance=0.72+7.5/(5+stock);
@@ -53,7 +55,7 @@ export function quote(w,p,site,k,delta=0) {
   const road=w.built.bridge||site==='camp'||supply[site].includes(k)?1:1.1;
   const value=base*scarcity(site,k)*abundance*road*shortage;
   const asking=(v,discount)=>Math.min(Math.ceil(base*3),Math.max(2,Math.ceil(v*1.19)-(base>=6&&discount?1:0)));
-  const ask=asking(value,p&&skill(p,'bargain'));
+  const ask=asking(value,cheapest||p&&skill(p,'bargain'));
   // A sale increases the stock by one. Even a household with every trade
   // bonus must pay more to buy that very piece back on the next quote.
   const after=base*scarcity(site,k)*(.72+7.5/(6+stock))*road*shortage;
@@ -105,8 +107,10 @@ export function validSlip(w,p){
     s.price>0&&s.price<s.estimate&&s.estimate<=s.amount*startingPrice(s.key)*3&&
     (s.fares===undefined||Number.isSafeInteger(s.fares)&&s.fares>0&&s.fares<=w.tick)&&
     (s.notedDay===undefined||Number.isSafeInteger(s.notedDay)&&s.notedDay>=1&&s.notedDay<=s.day)&&
-    (s.ordered===undefined||Number.isSafeInteger(s.ordered)&&s.ordered>=2&&s.ordered<=s.sold&&wants[s.to]===s.key)&&
-    s.earned>=s.sold&&s.earned<=s.sold*startingPrice(s.key)*3+(s.ordered||0)*Math.ceil(startingPrice(s.key)/5)&&
+    (s.ordered===undefined||Number.isSafeInteger(s.ordered)&&s.ordered>=2&&s.ordered<=s.sold&&
+      (wants[s.to]===s.key||learningRules(w)&&(s.finished??w.day)>1&&dailyMaterial(s.to)===s.key))&&
+    s.earned>=s.sold&&s.earned<=s.sold*startingPrice(s.key)*3+
+      (s.ordered&&wants[s.to]===s.key?s.ordered*Math.ceil(startingPrice(s.key)/5):0)&&
     (s.finished===undefined?s.sold<s.amount:s.sold===s.amount&&Number.isSafeInteger(s.finished)&&s.finished>=s.day&&s.finished<=w.day)&&
     (s.split===undefined||s.split===true);
 }
@@ -133,19 +137,19 @@ export function reconcileSlip(p){
 }
 // Protect the marked load as well as eligible stock for an agreement.
 // A gift has no buying stall. It cannot count against either commitment.
-export function canSpare(p,key,amount,site){
+export function keepFor(p,key,amount=0,site){
   const slip=openSlip(p),job=p.pact;
-  const left=p.bag[key]-amount;
   // Count a sale at the load's destination toward its remaining units.
   // The signed job must still have its own eligible stock after this sale.
   const load=slip?.key===key?Math.max(0,slip.amount-slip.sold-(slip.to===site?amount:0)):0;
   const promised=job?.held&&job.key===key?job.units:0;
-  if(left<load+promised)return false;
-  if(promised){
-    const local=localPurchases(p,job.site,key,site===job.site?-amount:0);
-    if(left-local<promised)return false;
-  }
-  return true;
+  const local=promised?localPurchases(p,job.site,key,site===job.site?-amount:0):0;
+  // A unit bought at the job site cannot be delivered there, but can
+  // travel in a marked load. Hold it back once.
+  return promised+Math.max(load,local);
+}
+export function canSpare(p,key,amount,site){
+  return p.bag[key]-amount>=keepFor(p,key,amount,site);
 }
 function spareLot(w,p,site,key,amount){
   if(!canSpare(p,key,amount,site))return;
@@ -162,6 +166,8 @@ export function restockQuote(w,p,site,work=shifts(w,site)){
   const first=early&&spareLot(w,p,site,key,early);
   if(first)return {...first,shift:at,later};
 }
+export const orderXP=11;
+export const tradeXP=(p,site,key)=>p.tradeToday.includes(site+key)?0:2;
 export function deal(w,p,site,{key,side,price,amount=1,site:expected,day,to,estimate,notedDay,shift:deadline,later}) {
   if((amount!==1||expected!==undefined||day!==undefined)&&(site!==expected||day!==w.day))
     return 'This quote is for a different stall or day.';
@@ -206,34 +212,62 @@ export function deal(w,p,site,{key,side,price,amount=1,site:expected,day,to,esti
     noteMarket(w,site,key,buy?-1:1,'trade');
   }
   p.stats.trade+=amount;
-  if(!p.tradeToday.includes(site+key)){
+  const xp=tradeXP(p,site,key);
+  if(xp){
     p.tradeToday.push(site+key);
-    gain(p,2,'trade');
+    gain(p,xp,'trade');
   }
 }
 export function commission(w,p,site) {
   if(!Object.hasOwn(supply,site))return null;
-  const k=wants[site],n=2+(w.day%3===0?1:0);
-  const id=site+'-'+w.day;
-  const reward=Math.ceil(startingPrice(k)*n*(skill(p,'caravan')?3.2:2.2)*orderRate(p));
-  return {id,key:k,amount:n,reward,done:p.orders.includes(id),site};
+  const n=2+(w.day%3===0?1:0),day=site+'-'+w.day,done=p.orders.includes(day);
+  const current=learningRules(w);
+  let k=wants[site],purpose;
+  // A premium lot must fit within two full loads. Normal counter sales stay open.
+  if(current&&w.market[site][k]+n>2*LOAD_LIMIT){
+    // Once the usual reserve is full, offer the local crew's material only if
+    // this lot fits within four days of demand at the last dawn's rate.
+    const q=w.consumption[site];
+    if(!q||w.market[site][q.key]+n>Math.min(2*LOAD_LIMIT,4*q.wanted))return {site,key:k,done,paused:true};
+    k=q.key;purpose=q.purpose;
+  }
+  const master=skill(p,'caravan');
+  let reward=Math.ceil(startingPrice(k)*n*(master?3.2:2.2)*orderRate(p));
+  if(purpose){
+    // Local materials can be cheap to buy here. The bid for each item
+    // leaves at least one crown below even the cheapest repurchase.
+    reward=master?n:1;
+    for(let i=0;i<n;i++)reward+=quote(w,p,site,k,i).sell;
+  }else if(current){
+    // Even a different buyer with Bargain must pay at least this much
+    // to buy back the same lot after it reaches the counter.
+    let buyback=0;
+    for(let i=1;i<=n;i++)buyback+=quote(w,null,site,k,i,true).buy;
+    reward=Math.min(reward,buyback);
+  }
+  // Bind a tap to the whole quote. The one-payment limit stays per traveller, stall and day.
+  const id=current?[day,k,n,reward].join('-'):day;
+  return {id,key:k,amount:n,reward,done,site,...purpose?{purpose}:{}};
 }
 // The same stall can post an order for part of a marked load. Count
 // whole orders only. Never assign a fraction of one payment to a load.
 export function orderLoad(p,order){
   const s=openSlip(p);
-  if(!s||s.to!==order.site||s.key!==order.key||order.done)return;
+  if(!s||s.to!==order.site||s.key!==order.key||order.done||order.paused)return;
   if(s.amount-s.sold>=order.amount)return s.amount-s.sold;
 }
 export function fulfil(w,p,site,id,load){
   const order=commission(w,p,site);
+  if(order?.paused)return 'The stall has enough. Check the regular bid.';
+  if(order&&learningRules(w)&&order.id!==id)return 'The order changed. Read the board again.';
   if(!order||order.id!==id||order.done)return 'This order is closed.';
   // Older records have no load quote. They still split when goods leave the pack.
-  if(load!==undefined&&orderLoad(p,order)!==load)return 'The load changed. Check the order again.';
+  if((learningRules(w)||load!==undefined)&&orderLoad(p,order)!==load)return 'The load changed. Check the order again.';
   if((p.bag[order.key]||0)<order.amount)return 'Bring the full order.';
   if(deliveryStock(p,site,order.key)<order.amount)return 'Goods bought at this stall today don’t count. Bring supplies from elsewhere.';
   const m=w.market[site];
   if(m.coin<order.reward)return 'The order needs more backing from the market.';
+  if(learningRules(w)&&!Number.isSafeInteger(p.bag.coin+order.reward))return 'Make room for the payment first.';
   p.bag[order.key]-=order.amount;m[order.key]+=order.amount;
   m.coin-=order.reward;p.bag.coin+=order.reward;
   noteMarket(w,site,order.key,order.amount,'order');
@@ -244,7 +278,7 @@ export function fulfil(w,p,site,id,load){
     s.earned+=order.reward;
     if(s.sold===s.amount)s.finished=w.day;
   }
-  p.orders.push(id);p.stats.trade++;p.stats.orders++;gain(p,11,'contracts');
+  p.orders.push(site+'-'+w.day);p.stats.trade++;p.stats.orders++;gain(p,orderXP,'contracts');
 }
 
 // A posted exchange is a standing offer at one stall, not a free-form message.
@@ -354,11 +388,12 @@ function postReading(w,p,id) {
   const retryAt=w.postTraffic?.[id]?.retryAt??visitAfter(w,r);
   // One quarter-hour to check a request and hand over goods. The job
   // supplies the person's skill. Sharing has its own purpose and history.
+  const durationMs=toMs(workday(w).handover,w);
   const ask=yard=>considerWork(state,{
     requester:p.id,actionId:'share',place,effort:yard?.1:.65,focus:yard?.08:.42,risk:yard?0:w.flood,
     benefit:clamp(.25+(yard?.04:.13)*custom.support+terms.skill,0,1),outsideOption:.275,
     cost:(yard?.08:.24)*state.strain+(!yard&&w.market[place][need]<4?.1:0),
-    durationMs:toMs(handover),availableMs:retryAt?0:toMs(handover)
+    durationMs,availableMs:retryAt?0:durationMs
   });
   const full=ask(false);
   // A regular helper can collect a single spare unit from the yard. Nobody
@@ -381,7 +416,7 @@ function postReading(w,p,id) {
     agrees&&units===1&&regular?'You’ve helped here before. Take one '+GOODS[product].name.toLowerCase()+' from the yard.':
     agrees?'I can spare '+units+' '+GOODS[product].name.toLowerCase()+'. It’s yours to keep.':
     p.helped.includes(id)?'You’ve helped us today. Thank you. I still need what’s left for my own people.':
-    'Help me with the '+GOODS[need].name.toLowerCase()+' first. I have my own people to feed.';
+    'I need '+GOODS[need].name.toLowerCase()+'. I can’t spare '+GOODS[product].name.toLowerCase()+'.';
   return {name:voice.name,id,site:place,need,product,label,word,agrees,units,met,available,reason,task:r.field&&w.tick>=r.field.depart?'Gathering barley':actionLabel[r.task],margin,retryAt,
     favoured:(grievance?.goodwill||0)>.05,asked:r.pressed.includes(p.id),
     strain:state.strain>.48?'Spent':state.strain>.21?'Tired':'Steady',
@@ -436,13 +471,15 @@ export function requestHelp(w,p,id,method,expected){
     encounter(w,p,id,1,0,skill(p,'host')?1:.78);
     // The missing input has arrived. Ask for a fresh decision at the next
     // pulse, once the conversation ends. Nobody has promised this shift.
+    const {hourTicks,shift}=workday(w);
     const visit=w.visits[id],start=nextPulse(visit?visit.leave+visit.duration:w.tick+1);
     if(!host(w)&&r.task==='seek'&&!(r.field?.end>w.tick)&&!r.pickup&&!r.contribution&&start+shift<=w.tick-w.dayTime+14*hourTicks)
       r.restUntil=start;
     gain(p,4,'care');p.stats.rescue++;
-    const next=response(w,p,id);
+    const next=response(w,p,id),offer=next.agrees&&!next.retryAt;
     return {title:'Gift given',message:'You gave '+q.name+' 1 '+GOODS[q.need].name.toLowerCase()+'.',
-      speech:thanks[id]+(next.agrees&&!next.retryAt?' '+next.reason:'')};
+      speech:thanks[id]+(offer?' '+next.reason:''),
+      ...offer?{giftUnits:next.units,giftThanks:thanks[id]}:{}};
   }
   if(method!=='ask')return {error:'Choose how to help.'};
   if(!q.available)return {error:'The last lot has gone to market.'};
@@ -478,6 +515,7 @@ function settleShift(w,c) {
 }
 
 function planWork(w,c,later=false) {
+  const {hourTicks,shift}=workday(w);
   const r=w.residents[c.id],m=w.market[c.site];
   const [product,need,job]=roster[c.id];
   const state=readExperience(r.life,residentTime(w));
@@ -544,6 +582,7 @@ export function stepPosts(w){
 export function collectSupplies(w,candidates=CAST){
   const seeking=candidates.filter(c=>w.residents[c.id].task==='seek'&&!w.residents[c.id].pickup&&!w.market[c.site][roster[c.id][1]]);
   if(!seeking.length)return [];
+  const {hourTicks}=workday(w);
   const taken=CAST.map(c=>w.residents[c.id].pickup);
   const hosts=TRADE_SITES.filter(site=>!taken.includes(site)).map(site=>({site,worker:CAST.find(c=>c.site===site)}))
     .filter(h=>{
@@ -590,7 +629,8 @@ export function dawnMarkets(w){
     const m=w.market[site];
     householdDemand(w,site,supply[site]);
     if(w.weather==='storm' && !w.built.levee && ['crossing','mill','marsh'].includes(site)){
-      const grain=Math.min(m.grain,2),wood=Math.min(m.wood,1);
+      const exposed=Math.min(m.grain,2),wood=Math.min(m.wood,1);
+      const grain=shelterBarley(w,site,exposed)?0:exposed;
       m.grain-=grain;m.wood-=wood;
       noteMarket(w,site,'grain',-grain,'storm');noteMarket(w,site,'wood',-wood,'storm');
     }

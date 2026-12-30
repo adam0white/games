@@ -18,7 +18,6 @@ export function leadMission(p, rows, pin) {
   if (keys && s.handover) return keys;
   if (coat) return coat;
   if (keys && !s.heir && !s.coat?.end) return keys;
-  // An unpaid house may continue forever. A debt is a destination only
-  // when its holder explicitly follows it.
-  return rows.find(q => !q.done && q.id !== 'coatReturn');
+  // Leave debts, the barn and the toll book for a deliberate choice.
+  return rows.find(q => !q.done && !['coatReturn','shelf','secondKey'].includes(q.id));
 }

@@ -2,14 +2,12 @@
 // Use only visible information and the public controls, with a fresh household
 // for each choice. Map rendering keeps this independent of the graphics tier.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from './browsers.mjs';
 
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const {origin,hostname}=new URL(address);
 assert(['127.0.0.1','localhost'].includes(hostname));
 assert(['chromium','webkit'].includes(engine));
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const browser=await pw[engine].launch(engine==='chromium'?{channel:'chromium'}:{});
 
 async function play(sell){
@@ -57,7 +55,7 @@ async function play(sell){
   await click('panel','market');
   assert.match(await location.textContent(),/08:.*Lambing Hill/s);
   await deal('sell','Medicine');
-  for(let i=0;i<5;i++)await deal('buy','Barley');
+  for(let i=0;i<5;i++){if(i)await page.waitForTimeout(380);await deal('buy','Barley');}
   assert.match(await report(),/Paused 18 crowns/);await close();
   const warning=await news(/09:0[1-9]/);
   assert.match(warning,/Dena and Lev need 1 more barley/);

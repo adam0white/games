@@ -7,7 +7,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 
 const mark='Alder synthetic market study 1\n';
 const digest=text=>createHash('sha256').update(text).digest('hex');
-const settings=['seed','seats','difficulty','mode','opening','weatherFronts'];
+const settings=['seed','seats','difficulty','mode','opening','weatherFronts','edition'];
 const same=(a,b)=>{
   assert.equal(a.project,b.project,'Different first morning for a continued world');
   assert.equal(!!a.lived,!!b.lived,'Different traveller rules for a continued world');
@@ -30,6 +30,8 @@ function report(file){
     r.market.gap===0&&Number.isInteger(r.market.stock)&&/^[0-9a-f]{64}$/.test(r.paired)),
     'Missing market observations');
   assert(rows.every(r=>r.build===rows[0].build&&r.hf===rows[0].hf),'Mixed engine builds');
+  if(setup.edition!==undefined)
+    assert(setup.lived&&rows[0].hf==='@adam0white/human-framework@'+setup.edition,'Wrong engine for this edition');
   return {setup,rows};
 }
 

@@ -2,10 +2,8 @@
 // then use visible buttons for every choice, pin, vote and challenge.
 // Travelling between the sites is measured by bench-exile-trials and check-room.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from './browsers.mjs';
 
-const pw=createRequire(process.env.PLAYWRIGHT?resolve(process.env.PLAYWRIGHT,'package.json'):import.meta.url)('playwright');
 const [engine='chromium',address='http://127.0.0.1:4563']=process.argv.slice(2);
 const site=new URL(address);
 assert(['127.0.0.1','localhost'].includes(site.hostname));
@@ -78,10 +76,10 @@ try{
   for(const [width,height] of [...short,[568,320]]){
     await page.setViewportSize({width,height});
     await body.evaluate(n=>{n.scrollTop=0;});
-    await inReach(routeButton,'Outfit · Choose a valley');
+    await inReach(routeButton,'Outfit · Choose difficulty');
     await body.evaluate(n=>{n.scrollTop=n.scrollHeight;});
     await inReach(page.locator('#startPanel [data-value^="color|"]').last(),'Last cloth swatch');
-    await inReach(routeButton,'Outfit · Choose a valley after scrolling');
+    await inReach(routeButton,'Outfit · Choose difficulty after scrolling');
   }
   await body.evaluate(n=>{n.scrollTop=0;});
   await page.setViewportSize(original);
@@ -92,10 +90,13 @@ try{
   await text('#startPanel h2','Your face');
   for(const [width,height] of [[360,756],...short]){
     await page.setViewportSize({width,height});
-    await inReach(routeButton,'Face · Choose a valley');
+    await inReach(routeButton,'Face · Choose difficulty');
     if(height===756)assert.ok(await page.locator('.faceFields').evaluate(n=>n.scrollHeight<=n.clientHeight+1),
       'all nine rows fit on the 360 × 756 phone');
   }
+  // A new traveller is randomized. Start from the actual Reset control
+  // before stepping in opposite directions around the feature lists.
+  if(await page.locator('[data-do=resetFace]').isEnabled())await button('resetFace');
   if(touch){
     const rows=page.locator('.faceFields');
     await rows.evaluate(n=>{n.scrollTop=n.scrollHeight;});

@@ -8,7 +8,7 @@ import { ROOM_PATTERN, wireVersion } from '../../experiments/exile/frontier/prot
 import { context } from '../../experiments/exile/frontier/life.js';
 import { pathToQuay } from './path-to-quay.mjs';
 import { distance, siteAt } from '../../experiments/exile/frontier/valley.js';
-import { CROSSING_TICKS, dockAt } from '../../experiments/exile/frontier/navigation.js';
+import { dockAt } from '../../experiments/exile/frontier/navigation.js';
 import { HZ } from '../../experiments/exile/frontier/mechanics.js';
 import { dialogue } from '../../experiments/exile/frontier/story/index.js';
 
@@ -37,7 +37,8 @@ export async function checkRooms(url,{restart,sail=false,party=false,roadNights=
     throw Error('No '+why);
   }
   async function ride(all){
-    const start=performance.now(),initial=all.map(c=>({x:c.self.x,z:c.self.z,tick:c.w.tick,bytes:c.bytes}));
+    const walked=c=>c.self.training.skills.trail?.minutes??0;
+    const start=performance.now(),initial=all.map(c=>({x:c.self.x,z:c.self.z,tick:c.w.tick,bytes:c.bytes,minutes:walked(c)}));
     for(const c of all){c.dist=0;c.intervals=[];c.lastFrame=start;}
     // Each traveller follows a different loop around camp. All stay within
     // a shelter so the party can vote immediately afterwards.
@@ -59,10 +60,13 @@ export async function checkRooms(url,{restart,sail=false,party=false,roadNights=
     for(const [i,c] of all.entries()){
       assert.ok(!c.error&&c.self.online&&c.dist>1&&c.intervals.length>=52,'active stream for every seat');
       assert.ok(c.w.tick-initial[i].tick>=beats*.8,'room clock remains near real time');
-      assert.ok(c.self.training.skills.trail?.minutes>0,'a walk taught the traveller');
       c.send({type:'move',input:{}});
     }
     await delay(350);
+    // The movement sample lasts eight seconds. A half-hour practice window
+    // can take 12.5 seconds. A prior trip's credit cannot pay for this walk.
+    await until(()=>all.every((c,i)=>walked(c)>initial[i].minutes),
+      'new walking practice for every traveller before the vote',450);
   }
   async function night(all,buyer){
     const lead=all[0],total=roadNights||1,cast=roadNights?13:7;
@@ -376,14 +380,16 @@ export async function checkRooms(url,{restart,sail=false,party=false,roadNights=
     // traveller's own receipt, with one crossing added to the usual wait.
     async function cross(c,kind){
       const tow=kind==='tow',mode=tow?'tow':'ferry',start=c.w.tick;
-      await act(c,kind,tow?'roads':null,{ticks:CROSSING_TICKS});
+      assert([6000,12000].includes(c.w.dayLength));
+      const ticks=c.w.dayLength/48;
+      await act(c,kind,tow?'roads':null,{ticks});
       let due;
       await until(()=>{
         const p=c.self;
         if(due===undefined){
           if(p.motion!==mode)return false;
           assert.ok(p.since>=start&&p.since<=c.w.tick);
-          assert.equal(p.until-p.since,125);
+          assert.equal(p.until-p.since,ticks);
           due=p.until;
         }
         if(c.w.tick<due){
@@ -393,7 +399,7 @@ export async function checkRooms(url,{restart,sail=false,party=false,roadNights=
         }
         return p.motion!==mode&&!p.aboard&&dockAt(p)?.id==='roads'&&
           c.w.events.some(e=>e.kind==='travel'&&e.actor===p.id&&e.t===due);
-      },mode+' landing for '+c.id,usual+Math.ceil(1000*CROSSING_TICKS/HZ/interval));
+      },mode+' landing for '+c.id,usual+Math.ceil(1000*ticks/HZ/interval));
     }
     await Promise.all([hike(a),hike(b)]);
     await Promise.all([cross(a,'passage'),cross(b,'passage')]);

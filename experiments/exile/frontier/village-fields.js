@@ -6,7 +6,7 @@ import { GOODS } from './progress.js';
 import { HZ, players } from './mechanics.js';
 import { mealRequests } from './relief-trade.js';
 import { clearWalk, reachable, regrowAt, fieldEdge } from './fieldwork.js';
-import { clockAt, hourTicks, shift, pulse, nextPulse, toMs, workTime } from './workdays.js';
+import { clockAt, workday, pulse, nextPulse, toMs, workTime } from './workdays.js';
 
 const kind='grain',radius=110,units=GOODS[kind].amount;
 const known=(worker,n)=>n?.kind===kind&&n.key>=12&&distance(worker,n)>1&&distance(worker,n)<=radius;
@@ -79,6 +79,7 @@ export function openFields(w){
   if(w.day===1||w.dayTime!==0)return;
   const missing=mealRequests(w);
   if(!missing.length)return;
+  const {hourTicks,shift}=workday(w);
   for(let i=0;i<WORKERS.length;i++){
     const person=WORKERS[(i+w.day-1)%WORKERS.length],r=w.residents[person.id];
     if(!missing.includes(person.site)||r.field||r.finish||r.restUntil||w.visits[person.id]||
@@ -93,12 +94,12 @@ export function openFields(w){
     if(next===null)continue;
     const depart=nextPulse(next);
     if(depart+span>until||workTime(w,r,depart,span,until,true).next!==depart)continue;
-    const state=readExperience(r.life,toMs(w.tick));
+    const state=readExperience(r.life,toMs(w.tick,w));
     const terms=experienceTerms(state,{actionId:'glean',effort:.76,focus:.4,risk:w.flood});
     const plan=comparePlans({
       now:state.at,goal:'meal',facts:[],reward:1.25,costPerHour:.064,
       outsideOption:.15+state.sleepLoss*.4,
-      steps:[{id:'glean',requires:[],grants:['meal'],durationMs:toMs(span),
+      steps:[{id:'glean',requires:[],grants:['meal'],durationMs:toMs(span,w),
         chance:clamp(.93+terms.skill+terms.caution,.2,.98),cost:.09-terms.load+state.strain*.22}]
     });
     if(plan.selected){
@@ -167,6 +168,7 @@ export function fieldWords(w,r){
 }
 
 export function validFields(w){
+  const {hourTicks}=workday(w);
   const taken=new Set(w.carriers.map(c=>c.trip?.forage?.node));
   for(const worker of WORKERS){
     const r=w.residents[worker.id],f=r.field,h=r.harvest;
