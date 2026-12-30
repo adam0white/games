@@ -4,6 +4,8 @@
 
 **Returning with a household?** Continue from the title. A **2.2 rules** label means you keep the building projects and practice you already had. Start a separate household or host a new party for the smith’s lesson and the new market at the piers.
 
+**Playing together?** New parties get ten minutes per day. Solo households and older parties keep five. Everyone shares the same clock, even in conversation. The valley waits when the last player leaves.
+
 **Look for Tam at Cinder Mine.** Learn the Bloomery, bring the materials for a sledgehammer and catch the smith working at the furnace. You can work alone or together at the same cost. Finish together to improve your chances on later gear. If Tam leaves for breakfast, you still keep the hammer.
 
 **Check the pier before handing over a crate.** Five island markets now pay for scarce imports. A paid delivery can fill the last opening for a loose bundle. The bid you saw on a previous visit is a memory. Someone else can get there first.
@@ -17,6 +19,9 @@
 
 **For every traveller**
 
+- Hear Mara and Oda on the first ride, at camp and in the barn. The speaker button replays a line without repeating your choice. Turn voices off under **Options → Sound → Voiced dialogue**.
+- **How I judge prices** shows what shaped a [trade estimate](TRADE.md). Recent purchases, prices you saw and the work of gathering all matter. You can see what a gift would cost to replace.
+- Press **Alt** or **Y** to turn with the mouse in 3D. Press **Escape** to release it. For help finding ingredients, turn on **Options → Access → Guide to gathering spots**.
 - **Options → Picture → Auto** lets the valley settle, then checks frame times before you play. Fast devices try High. Pick a manual detail level for 65–100% resolution in 5% steps. Standard and High also let you adjust scenery and shadows. On a phone, adjust the picture with your traveller in view. **Preview** opens the full scene with one setting at a time.
 - **Trade → Cart puzzle** offers five turns at local prices. It uses its own supplies. Play solo.
 - **Map → Nearby** lists people, doors and landmarks. Press Q or Shift+Q to cycle through them. Enter turns you toward the selection.
@@ -113,7 +118,7 @@ The [2.0 guide](GREYWOOD.md) covers the three charters, the field album, trade, 
 
 ### Saves and authority
 
-The browser keeps three solo households with their HF histories. Move one with **Household files → Export file**. The account page links back to export because a full save can exceed the sync limit. See [recovery and transfers](../../workers/exile/README.md#solo-households).
+The browser keeps up to three solo households with their HF histories. Use **Households → Export** for a file or **Households → Account copy** for a manual transfer when signed in. Use a file if the journey exceeds the account limit. See [recovery and transfers](../../workers/exile/README.md#solo-households).
 
 One SQLite Durable Object owns each private party. The host creates a ten-character invitation. The URL fragment carries that invitation. A host-only HTTP cookie restores the seat. The server admits actions and movement, advances a shared simulation and sends each player a projection. Parties share works, markets, trial outcomes and inventions. Each traveller keeps a journal, skills, relationships and a pack. The last occupied world persists for 30 days after the last visit. See [the room runbook](../../workers/exile/README.md). Room storage is separate from the optional game lab recording.
 

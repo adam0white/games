@@ -10,7 +10,7 @@ import {HZ, moveHero, intent} from '../experiments/exile/frontier/mechanics.js';
 import {farmState, interactions} from '../experiments/exile/frontier/life.js';
 import {activeBuildings, blocked, inFootprint, distance, roadDistance, bearing, geography, siteAt} from '../experiments/exile/frontier/valley.js';
 import {boarSites, rootingSpot} from '../experiments/exile/frontier/boar-sites.js';
-import {sounderStep, validSounders} from '../experiments/exile/frontier/sounder.js';
+import {sounderStep, soundersAtRest, validSounders} from '../experiments/exile/frontier/sounder.js';
 import {terrainMap} from '../experiments/exile/frontier/art/terrain-map.js';
 import {prop} from '../experiments/exile/frontier/art/places.js';
 import {dispose} from '../experiments/exile/frontier/art/rig.js';
@@ -112,6 +112,48 @@ function at(w,decimal,length=w.dayLength){
 function advance(w,n,party=[]){
   for(let i=0;i<n;i++){w.tick++;w.dayTime++;sounderStep(w,party);}
 }
+// Valley 81283 on day 129. The two hosts rounded atan2 one ULP apart.
+// Rejoining a party cannot turn an animal that stayed asleep.
+test('resting sows retain their saved heading across a host change',()=>{
+  for(const current of [true,false]){
+    const {w,q,site}=camp(81283,'road',current);
+    const normal=bearing(site.home,site.wallow)+Math.PI/2;
+    const stored=normal===2.45072751887208?2.4507275188720796:2.45072751887208;
+    if(current)assert(Math.abs(stored-normal)<1e-15);
+    q.yaw=stored;
+    const resumed=reopen(snapshot(w)),resting=sow(resumed);
+    advance(resumed,5,[]);
+    assert.equal(resting.motion,'sleep');
+    assert.equal(resting.yaw,current?stored:normal);
+    soundersAtRest(resumed);
+    assert.equal(resting.yaw,current?stored:normal);
+    // Entering a new pose still turns the animal. Holding it cannot.
+    place(resting,site.wallow);
+    at(resumed,17,6000);advance(resumed,1,[]);
+    const wallow=bearing(site.wallow,site.field);
+    assert.equal(resting.motion,'wallow');assert.equal(resting.yaw,wallow);
+    const adjacent=wallow+Number.EPSILON*2;
+    assert.notEqual(wallow,adjacent);
+    resting.yaw=adjacent;advance(resumed,1,[]);
+    assert.equal(resting.yaw,current?adjacent:wallow);
+    soundersAtRest(resumed);
+    assert.equal(resting.motion,'sleep');assert.equal(resting.yaw,normal);
+  }
+});
+
+test('a blocked warning keeps the resting heading until a charge can start',()=>{
+  const {w,p,q}=camp(81283,'road');
+  const asleep=q.yaw;
+  place(p,{x:q.x+.018,z:q.z});
+  w.tick=w.dayTime=3;
+  w.flood=100; // Force an obstructed run even at point-blank range.
+  sounderStep(w,[p]);
+  assert.equal(q.motion,'sleep');assert.equal(q.yaw,asleep);assert.equal(q.attack,null);
+  w.flood=.16;
+  advance(w,3,[p]);
+  assert.equal(q.motion,'warn');
+  assert.equal(q.yaw,bearing(q,p));assert.equal(q.yaw,q.attack.yaw);
+});
 function threat(ctx,length){
   const {w,p,q,site,plot}=ctx;
   place(q,site.wallow);q.motion='wallow';place(p,plot);

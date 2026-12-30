@@ -5892,6 +5892,25 @@ GAMES.exile = async page => {
   assert.equal(await page.locator('[data-hold=strike]').count(), 0, 'combat stays out of Hearth');
   await touch('#actions [data-do=use]');
   assert.match(await page.locator('#panel .speech').innerText(), /your brother Varric says you killed your father, the king.*king’s seal/i);
+  // Safari could keep the landscape row heights after returning to portrait.
+  // The first tap then grew the button instead of accepting the offer.
+  if (page.context().browser().browserType().name() === 'webkit') {
+    const portrait = page.viewportSize();
+    const offers = page.locator('#panel .choices button');
+    const checkOffers = async () => {
+      assert.equal(await offers.count(), 3);
+      assert.ok(await offers.evaluateAll(rows => rows.every(button => {
+        const detail = button.lastElementChild.getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        return detail.height > 0 && detail.bottom <= box.bottom - parseFloat(getComputedStyle(button).paddingBottom) + 1;
+      })), 'each offer keeps its terms inside the button');
+    };
+    await checkOffers();
+    await page.setViewportSize({ width: portrait.height, height: portrait.width });
+    await checkOffers();
+    await page.setViewportSize(portrait);
+    await checkOffers();
+  }
   await touch('#panel .choices button:first-child');
   await until(page, () => document.querySelector('#panel [data-do=reply]'), 'accepted claim', 10000);
   assert.equal(await chapter(), 'choice', 'the accepted claim earns Story credit');

@@ -434,9 +434,13 @@ canvas[data-person].painted{opacity:1}
 .transferTerms{display:grid;gap:.45rem}
 .transferTerms p{margin:0}
 .transferTerms b{color:var(--gold);margin-right:.2rem}
-.choices{display:grid;gap:.56rem;margin-top:.48rem}
-.choices button{align-items:baseline;justify-content:flex-start;text-align:left;padding:.78rem .96rem;gap:.85rem;background:#182f3b}
-.choices button:enabled:hover{background:#294753}
+/* Each offer determines its own height when a phone turns. Give the price
+   the full width beside its number, including after the text wraps again. */
+.choices{display:flex;flex-direction:column;gap:.56rem;margin-top:.48rem}
+.choices button{flex:none;align-items:baseline;justify-content:flex-start;text-align:left;padding:.78rem .96rem;gap:.85rem;background:#182f3b}
+.choices button:has(>.ordinal){display:grid;grid-template-columns:max-content minmax(0,1fr)}
+.choices button.makeHere{align-self:flex-start}
+@media (hover:hover){.choices button:enabled:hover{background:#294753}}
 .giftTitle{display:flex;flex-wrap:wrap;gap:.2rem .8rem;align-items:baseline;margin-top:.6rem}
 .giftTitle h2,.giftTitle p{margin:0}
 .giftActions{gap:.45rem;align-items:stretch}

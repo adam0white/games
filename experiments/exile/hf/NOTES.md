@@ -1,8 +1,10 @@
 # Alder Valley · Human Framework 5
 
 The [solo worker](solo.js) and [party Worker](../../../workers/exile/README.md)
-start new valleys on [HF 5.2.0](engine-5.2.js). Every resident and occupied
-seat uses the edition stored on the world. Older households keep [HF 5.1.3](engine.js).
+start new valleys on [HF 5.2.0](engine-5.2.js). Residents use the engine
+recorded in their valley. In households and parties created since 2.2,
+each traveller also has a private run on that engine. The opening lessons
+keep no traveller history. Older households keep [HF 5.1.3](engine.js).
 The display uses the shared [experience module](residents.js). A fresh solo
 game downloads only the current engine. A replay or a local save can request
 the older engine. If it cannot load, both local copies remain intact.

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { appearance, addPlayer, createWorld, restore } from '../experiments/exile/frontier/simulation.js';
-import { randomTraveller, travellerName, SCARVES } from '../experiments/exile/frontier/traveller.js';
+import { randomTraveller, travellerName, CLOTH, SCARVES } from '../experiments/exile/frontier/traveller.js';
 import { newFitting, preview, shuffle } from '../experiments/exile/frontier/fitting.js';
+import { front } from '../experiments/exile/frontier/front.js';
 import { travellerModel } from '../experiments/exile/frontier/faces.js';
 import { project, wireVersion } from '../experiments/exile/frontier/protocol.js';
 import { exported, readJourney } from '../experiments/exile/frontier/record.js';
@@ -49,6 +50,23 @@ test('a new fitting rolls a complete appearance once and a face roll leaves the 
   newFitting(t,6);
   assert.equal(t.detail,false);assert.equal(t.look.alias,undefined);
   assert.deepEqual(appearance(),{name:0,sex:'male',face:0,skin:2,hair:1,style:'crop',color:'#33536b',beard:false});
+});
+
+test('every dye names its garment and colour without announcing the palette buttons',t=>{
+  const original=globalThis.document, panel={};
+  globalThis.document={getElementById:id=>id==='startPanel'?panel:{dataset:{}}};
+  t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
+  const look=randomTraveller(4);
+  for(const [dye,garment,colours,fourth] of [['color','Cloth',CLOTH,'ochre'],['scarfDye','Scarf',SCARVES,'gold']]){
+    front({saves:[],title:{step:'origin',look,dye}});
+    const html=panel.innerHTML.split('class="fitDyes"')[1];
+    assert.ok(html.includes('role="group" aria-label="'+garment+'"'));
+    assert.doesNotMatch(html,/&lt;button/);
+    const labels=[...html.matchAll(/data-do="style"[^>]*aria-label="([^"]+)"/g)].map(m=>m[1]);
+    assert.equal(labels.length,colours.length);
+    for(const [i,label] of labels.entries())assert.match(label,new RegExp('^'+garment+' '+(i+1)+', [a-z ]+$'));
+    assert.equal(labels[3],garment+' 4, '+fourth);
+  }
 });
 
 test('six seats keep distinct names and fitted bodies across projections and restore',()=>{

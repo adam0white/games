@@ -25,7 +25,7 @@ import { screenButton } from './screen.js';
 import { musicOn } from '../../kit/audio.js';
 import { BUILD, rendererName } from './signals.js';
 export const opt=(value,name,extra={})=>btn('setting',esc(name),{...extra,value});
-export const pair=(label,control)=>'<div class="pair" role="group" aria-label="'+esc(label)+'"><b>'+label+'</b><div class="line">'+control+'</div></div>';
+export const pair=(label,control,heading=esc(label))=>'<div class="pair" role="group" aria-label="'+esc(label)+'"><b>'+heading+'</b><div class="line">'+control+'</div></div>';
 export const join=(...a)=>a.filter(Boolean).join('');
 const screens={three:'Three.js',unity:'Unity',map:'Live map'};
 export const edition=(view,detail)=>'Exile '+BUILD+' · '+screens[rendererName(view)]+(detail?' · '+detail:'');
@@ -38,9 +38,11 @@ export function previewPicture(trigger,app){
   sheet.className='pictureTry';
   sheet.setAttribute('aria-label','Picture preview');
   const live=host.id==='panel'&&app.room;
+  // Focusing the select on entry opens the iOS picker over the lighting
+  // controls. Put focus on the way back and let the player open the picker.
   sheet.innerHTML=(live?'<div class="pictureClock"><span>Live · <time data-clock></time></span>'+vitals(app.p)+'</div>':'')+
     '<header><select aria-label="Picture setting"></select>'+
-    '<button type="button">'+icon('back')+'Options</button></header><div class="choicesNow" role="group"></div>';
+    '<button type="button" autofocus>'+icon('back')+'Options</button></header><div class="choicesNow" role="group"></div>';
   const list=sheet.querySelector('select'),back=sheet.querySelector('button');
   const area=sheet.querySelector('.choicesNow');
   function draw(){
@@ -209,10 +211,18 @@ function slotLine(q){
 }
 const deck=(label,text,iconName)=>'<div class="outlook">'+icon(iconName,24)+'<div><b>'+label+'</b><span>'+text+'</span></div></div>';
 const swatch=n=>typeof n==='number'?'#'+n.toString(16).padStart(6,'0'):n;
-function grouping(card,id,label,items){
-  return pair(label,items.map(([v,text],i)=>btn('style',text.startsWith('#')?'<i class="swatch" style="background:'+text+'"></i>':esc(text),
-    {value:id+'|'+v,active:card[id]===v,title:text.startsWith('#')?label+' '+(i+1):text,css:text.startsWith('#')?'sample':''})).join(''));
+function grouping(card,id,label,items,heading){
+  return pair(label,items.map(([v,text,name],i)=>{
+    const sample=text.startsWith('#');
+    const title=sample?label+' '+(i+1)+(name?', '+name:''):text;
+    return btn('style',sample?'<i class="swatch" style="background:'+text+'"></i>':esc(text),
+      {value:id+'|'+v,active:card[id]===v,title,css:sample?'sample':''});
+  }).join(''),heading);
 }
+const dyes={
+  color:{label:'Cloth',colours:CLOTH,names:['blue','brick red','green','ochre','purple','brown']},
+  scarfDye:{label:'Scarf',colours:SCARVES,names:['cream','red','teal','gold','violet','charcoal']},
+};
 function routeChoice(t){
   return choice('title',t.mode==='join'?'Enter a code':'Choose difficulty','go',t.mode==='join'?'join':'world',true);
 }
@@ -243,7 +253,8 @@ function origin(t){
   const hint=t.mode==='solo'?'Fictional name · Up to '+nameLimit+' characters':'Visible to your party · Up to '+nameLimit+' characters';
   const name=t.draft??x.alias??TRAVELLERS[x.name];
   const selected=t.dye||'color';
-  const dye=key=>btn('dye',key==='color'?'Cloth':'Scarf',{value:key,active:key===selected});
+  const dye=key=>btn('dye',dyes[key].label,{value:key,active:key===selected});
+  const {label,colours,names}=dyes[selected];
   return '<div class="subHead fitHeading">'+symbol('title','back','Back',t.back)+
     '<h2>Your traveller</h2>'+btn('shuffle','Randomize',{icon:'shuffle',size:17})+'</div>'+
     '<div class="nameField">'+symbol('style','back','Previous name','name|'+((x.name+TRAVELLERS.length-1)%TRAVELLERS.length))+
@@ -259,7 +270,7 @@ function origin(t){
     '</div><div class="fitSkin">'+options('skin','Skin',skins.map((n,i)=>[i,swatch(n)]))+
     btn('style','Beard',{active:x.beard,value:'beard|'+!x.beard,css:'beard',icon:x.beard?'check':'',size:15})+'</div>'+
     options('hair','Hair',hairs.map((n,i)=>[i,swatch(n)]))+
-    '<div class="fitDyes">'+options(selected,dye('color')+dye('scarfDye'),(selected==='color'?CLOTH:SCARVES).map(c=>[c,c]))+'</div>'+
+    '<div class="fitDyes">'+grouping(x,selected,label,colours.map((c,i)=>[c,c,names[i]]),dye('color')+dye('scarfDye'))+'</div>'+
     routeChoice(t);
 }
 export const offerFirstBlock=t=>t.step==='world'&&t.mode==='solo'&&!peaceful(t);

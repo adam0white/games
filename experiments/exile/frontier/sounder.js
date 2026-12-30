@@ -29,6 +29,13 @@ function transition(w,q,motion,ticks=0){
   if(q.motion!==motion){q.motion=motion;q.since=w.tick;q.until=w.tick+ticks;}
   q.speed=0;
 }
+function settle(w,q,site,motion){
+  // An idle pose belongs to the saved world. Two hosts can round the
+  // same bearing differently. Turn on arrival, not on every replay tick.
+  if(q.motion!==motion||!learningRules(w))
+    q.yaw=motion==='sleep'?bearing(site.home,site.wallow)+Math.PI/2:bearing(site.wallow,site.field);
+  transition(w,q,motion);
+}
 function walk(w,q,p,speed){
   const d=distance(q,p),step=Math.min(d,speed/HZ);
   if(!d){q.speed=0;return true;}
@@ -86,7 +93,7 @@ export function soundersAtRest(w){
     if(!q)continue;
     q.attack=null;
     Object.assign(q,site.home);
-    transition(w,q,'sleep');q.yaw=bearing(site.home,site.wallow)+Math.PI/2;
+    settle(w,q,site,'sleep');
   }
 }
 function retreat(w,q){
@@ -115,9 +122,13 @@ function warn(w,q,party){
     focus=p;near=d;
   }
   if(!focus)return false;
-  q.yaw=bearing(q,focus);
-  const reach=boarRun(w,q,q.yaw);
-  if(reach<.7)return false;
+  const yaw=bearing(q,focus),reach=boarRun(w,q,yaw);
+  if(reach<.7){
+    // Earlier worlds wrote the attempted turn even without a clear run.
+    if(!learningRules(w))q.yaw=yaw;
+    return false;
+  }
+  q.yaw=yaw;
   transition(w,q,'warn',warning);
   q.attack={x:q.x,z:q.z,yaw:q.yaw,reach,at:w.tick+warning};
   event(w,'windup',q,'Sow guarding her young · Step sideways or back away.',q.id);
@@ -180,11 +191,7 @@ export function sounderStep(w,party){
     if(key==='field'){
       transition(w,q,'root');
       if(w.tick-q.since>=4*HZ||warded(w,q))visit(w,q,site);
-    }else if(key==='wallow'){
-      transition(w,q,'wallow');q.yaw=bearing(site.wallow,site.field);
-    }else{
-      transition(w,q,'sleep');q.yaw=bearing(site.home,site.wallow)+Math.PI/2;
-    }
+    }else settle(w,q,site,key==='wallow'?'wallow':'sleep');
   }
 }
 export function chargeNear(w,p){

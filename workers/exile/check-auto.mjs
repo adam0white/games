@@ -175,6 +175,12 @@ try{for(const mode of modes){
     const sheet=p.getByRole('dialog',{name:'Picture preview'});
     const aspect=sheet.getByRole('combobox');
     await p.waitForFunction(()=>!__exile.view.camera.view?.enabled);
+    assert(await sheet.getByRole('button',{name:'Options'}).evaluate(b=>b===document.activeElement),
+      'Preview opens without activating the native picker');
+    const copper=sheet.getByRole('button',{name:'Copper sky'});
+    await copper.tap();
+    assert.equal(await copper.getAttribute('aria-pressed'),'true','the first tap changes the lighting');
+    await sheet.getByRole('button',{name:'River light'}).tap();
     await aspect.selectOption('resolution');
     await sheet.getByRole('button',{name:'Raise resolution'}).click();
     await p.waitForFunction(()=>__exile.scale===.95&&document.querySelector('#scene').width===684);
