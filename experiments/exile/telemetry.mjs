@@ -115,13 +115,17 @@ function common(r) {
 // The Alder report is an allow-list. Even a damaged record must never copy
 // a room code, account, player name, message or private choice into an export.
 const toggle = ['0', '1'];
-const options = {
+const sharedOptions = {
   talkFrame: ['close', 'medium'], learning: ['tree', 'list'], camera: ['follow', 'high', 'eyes'], look: ['river', 'north', 'ember'],
   display: ['auto', 'map'], mapScale: ['follow', 'high', 'eyes'], quality: ['auto', 'full', 'light', 'high'], packView: ['icons', 'list', 'paid'], motion: ['full', 'reduced'], scale: ['1', '1.18'], touch: ['auto', 'on', 'off'],
   sound: toggle, stereo: toggle, music: toggle, gain: ['.65', '1', '1.55'], invert: toggle, follow: toggle, hints: toggle, warnings: toggle,
   keyboardRun: ['hold', 'toggle'],
 };
-const convoyOptions = { ...options, camera: ['follow', 'mouse', 'fixed'], look: ['a', 'b', 'c', 'd'] };
+const options = {
+  ...sharedOptions,
+  resolution: ['65', '70', '75', '80', '85', '90', '95', '100'], dynamic: toggle, distant: toggle,
+};
+const convoyOptions = { ...sharedOptions, camera: ['follow', 'mouse', 'fixed'], look: ['a', 'b', 'c', 'd'] };
 const allowed = (values, value) => values.includes(value) ? value : '';
 const option = (key, value, choices = options) => allowed(choices[key], typeof value === 'number' ? String(value) : value);
 function change(data, edition) {

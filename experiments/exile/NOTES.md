@@ -123,6 +123,8 @@ The browser keeps up to three solo households with their HF histories. Use **Hou
 
 One SQLite Durable Object owns each private party. The host creates a ten-character invitation. The URL fragment carries that invitation. A host-only HTTP cookie restores the seat. The server admits actions and movement, advances a shared simulation and sends each player a projection. Parties share works, markets, trial outcomes and inventions. Each traveller keeps a journal, skills, relationships and a pack. The last occupied world persists for 30 days after the last visit. See [the room runbook](../../workers/exile/README.md). Room storage is separate from the optional game lab recording.
 
+With **Recording** on, Lab records your manual resolution, shadows and scenery choices when you change them and when you start in manual 3D. It skips the adjustments Auto makes while you play. The gathering guide and voiced dialogue switches stay on your device.
+
 ## Reproducing the checks
 
 Run from the games root with the pinned Node version and Lab dependencies installed. The browser check uses the local same-origin host in front of the static files and Worker. The [HF module instructions](hf/NOTES.md) pin the package and compiler.

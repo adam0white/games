@@ -430,3 +430,27 @@ test('renderer timings keep complete, stable, visible field intervals separate f
   ]})]);
   assert.doesNotMatch(bad.all,/SECRET|Stable field intervals/);
 });
+
+test('Alder reports fixed picture settings separately from the detail preset and drops unknown values', () => {
+  const expected = { resolution: '65', dynamic: '0', distant: '1' };
+  const good = record('fine', '2.3.0', {
+    start: { quality: 'full', ...expected },
+    events: [setting('resolution', 100, 95), setting('dynamic', 1, 0), setting('distant', '0', '1')],
+  });
+  const bad = record('other', '2.3.0', {
+    start: { quality: 'high', resolution: '67', dynamic: '2', distant: 'SECRET' },
+    events: [setting('resolution', 'SECRET', '64'), setting('dynamic', 'SECRET', 'SECRET')],
+  });
+  const r = report([good, bad]);
+  assert.doesNotMatch(r.all, /SECRET/);
+  const full = r.rows.find(row => row.quality === 'full');
+  const high = r.rows.find(row => row.quality === 'high');
+  for (const [key, value] of Object.entries(expected)) {
+    assert.equal(full[key], value);
+    assert.equal(high[key], '');
+  }
+  assert.match(full.settings, /resolution 100 → 95/);
+  assert.match(full.settings, /dynamic 1 → 0/);
+  assert.match(full.settings, /distant 0 → 1/);
+  assert.doesNotMatch(high.settings, /64/);
+});

@@ -111,10 +111,11 @@ const prefs=settings('exile',{
   invert:toggle('0'),follow:toggle('1'),hints:toggle('1'),warnings:toggle('1'),touch:choice(['auto','on','off'],'auto'),
   findMaterials:toggle('0'),keyboardRun:choice(['hold','toggle'],'hold')
 },{rec});
-// Keep manual picture settings out of the play records.
+// Only explicit preferences use the settings recorder. Adaptive frames
+// never change a preference or send a stream of resolution changes.
 const fine=settings('exile',{
   resolution:choice(resolutions,'100'),dynamic:toggle('1'),distant:toggle('1')
-});
+},{rec});
 const audio=cues(prefs);
 const lastKey='exile:alder:lastParty';
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
@@ -569,6 +570,7 @@ function play(w,id,slot,localSlot=slot,resume=false,priceCopy){
     homePlay('exile');
     if(p.stats.charters||p.story.opening)storyBadge(p.stats.charters>0);
     const choices=prefs.snapshot();
+    if(choices.quality!=='auto'&&!app.view.atlas)Object.assign(choices,fine.snapshot());
     delete choices.voices;
     delete choices.findMaterials; // The local gathering aid stays off the play record.
     rec.start({...choices,music:musicOn()?'1':'0',mode:app.room?'party':'solo',difficulty:w.difficulty,screens:1,renderer:rendererName(app.view)});
