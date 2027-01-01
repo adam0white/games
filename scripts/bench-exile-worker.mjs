@@ -6,14 +6,10 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from '../workers/exile/browsers.mjs';
 
 const [engine = 'webkit'] = process.argv.slice(2);
 assert(['webkit', 'chromium'].includes(engine));
-const modulePath = process.env.PLAYWRIGHT ?
-  resolve(process.env.PLAYWRIGHT, 'package.json') : new URL('../lab/package.json', import.meta.url);
-const pw = createRequire(modulePath)('playwright');
 
 // The instrumentation measures from receipt of a message through creation
 // of its reply. The browser's clone and event dispatch are outside that span.

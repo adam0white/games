@@ -1,18 +1,16 @@
 // Browser acceptance check for the local-only eight-resident trial.
 // All tests run in disposable Playwright contexts on a random loopback port.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import pw from '../workers/exile/browsers.mjs';
 import { parseArgs } from 'node:util';
 import { writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import { serve } from './serve-exile-people.mjs';
 
 const { values } = parseArgs({ options: {
   frames: { type: 'string' }, workshops: { type: 'boolean' }, webkit: { type: 'boolean' }, webgl: { type: 'boolean' },
 } });
-const installation = resolve(process.env.PLAYWRIGHT ?? 'lab', 'package.json');
 const engine = values.webkit ? 'webkit' : 'chromium';
-const driver = createRequire(installation)('playwright')[engine];
+const driver = pw[engine];
 const { server, url, workerBytes } = await serve(0, !!values.workshops);
 const report = row => console.log(JSON.stringify({ engine, ...row }));
 
@@ -192,6 +190,18 @@ async function demo(page) {
   report({ mode: 'public-frames', frames: leave.frames.length + buy.frames.length, wallMs: Math.round(performance.now() - start) });
 }
 
+async function checkClock(page) {
+  const overlaps = await page.evaluate(() => {
+    const p = document.getElementById('post-clock').getBoundingClientRect();
+    return ['status', 'objective', 'compass', 'location', 'quick', 'actions', 'touchButtons'].filter(id => {
+      const q = document.getElementById(id).getBoundingClientRect();
+      return p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top;
+    });
+  });
+  const { width, height } = page.viewportSize();
+  assert.deepEqual(overlaps, [], `Clock overlaps ${overlaps.join(', ')} at ${width}×${height}`);
+}
+
 async function ui(page) {
   const click = selector => page.locator(selector).click();
   const tick = () => page.evaluate(() => window.__exile.w.tick);
@@ -199,19 +209,25 @@ async function ui(page) {
   const t = performance.now();
   await click('#post-leave');
   await page.locator('#post-clock').waitFor();
+  assert.equal(await page.evaluate(() => !!window.__exile.view.atlas), !values.webgl, 'requested renderer');
   const opened = performance.now();
-  const overlaps = await page.evaluate(() => {
-    const p = document.getElementById('post-clock').getBoundingClientRect();
-    return ['status', 'objective', 'compass', 'quick', 'actions', 'touchButtons'].filter(id => {
-      const q = document.getElementById(id).getBoundingClientRect();
-      return p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top;
-    });
-  });
-  assert.deepEqual(overlaps, []);
+  await checkClock(page);
+  if (!values.webgl) {
+    const original = page.viewportSize();
+    for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }, original]) {
+      await page.setViewportSize(size);
+      await page.waitForFunction(({ width, height }) => innerWidth === width && innerHeight === height, size);
+      await checkClock(page);
+    }
+  }
   const old = await position();
   await page.keyboard.down('w');
   await page.waitForFunction(([x, z]) => Math.hypot(window.__exile.p.x - x, window.__exile.p.z - z) > .15, old);
   await page.keyboard.up('w');
+  await page.keyboard.press('b');
+  await page.locator('.packItem').first().waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !window.__exile.panel);
   await click('#post-clock');
   await page.locator('#post-wait').waitFor();
   const paused = await tick();
@@ -243,6 +259,12 @@ try {
     try {
       const page = await context.newPage(), errors = [];
       page.on('pageerror', e => errors.push(e.message.slice(0, 160)));
+      page.on('console', message => {
+        if (message.type() === 'error') errors.push(message.text().slice(0, 160));
+      });
+      page.on('response', r => {
+        if (r.status() >= 400) errors.push(r.status() + ' ' + r.url());
+      });
       page.on('request', r => {
         if (new URL(r.url()).origin !== new URL(url).origin || r.method() !== 'GET') errors.push(r.url());
       });

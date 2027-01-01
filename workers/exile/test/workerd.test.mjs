@@ -99,7 +99,10 @@ test('SQLite retains both sides of the trade through an unclean room restart',{t
 // Optional rehearsal with an actual previous checkout. Use only this
 // launcher's fresh local SQLite store and a disposable browser profile.
 const prior=process.env.EXILE_UPGRADE_FROM;
-if(prior)test('A saved room crosses an upgrade without changing its household rules',{timeout},async t=>{
+test('A saved room crosses an upgrade without changing its household rules',{
+  timeout,skip:prior===undefined&&'Set EXILE_UPGRADE_FROM to exercise an older checkout.'
+},async t=>{
+  assert(prior.trim(),'Set EXILE_UPGRADE_FROM to a previous Games checkout.');
   const {origin,start,stop,trace}=await localRoom(t);
   const {upgrade}=await import('../check-upgrade.mjs');
   try{

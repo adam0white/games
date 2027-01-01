@@ -19,6 +19,8 @@ allowBuilds:
 overrides:
   vite: 8.4.5
   miniflare>undici: 8.13.1
+  # The Cloudflare Vite plugin and Miniflare currently pin an older ws 8 release.
+  "ws@>=8.0.0 <8.23.4": 8.23.4
   "@cloudflare/config>zod": 4.6.7
 
   "@adam0white/human-framework": "4.17.0"

@@ -1,6 +1,6 @@
 import { CAST } from '../frontier/story/people.js';
 import { PLACES } from '../frontier/valley.js';
-import { clockText } from '../frontier/mechanics.js';
+import { clockText, HZ } from '../frontier/mechanics.js';
 
 const morning = TRIAL_CREW ? 'One crown' : 'Eight lives';
 const worker = new Worker('/people/session.js', { type: 'module' });
@@ -249,4 +249,28 @@ function connect(host) {
   };
   run({ op: 'inspect' }, 'Reading the local checkpoint').then(data => { if (data) title(data.info); });
 }
-export const trial = { connect, act, move, save, quit, get hold() { return opening || held || stop || stepping; } };
+// Use the trial Worker's last accepted position. Opening a panel drops
+// unsent movement and waits for any in-flight tick before drawing it.
+let elapsed = 0;
+const solo = {
+  act, save, close() { worker.terminate(); },
+  local(_w, p) { return p; },
+  clearMotion() { elapsed = 0; queued = 0; latest = undefined; },
+  afterUpdate(draw) {
+    if (pending) waiting.then(draw, () => {}); // The sender reports errors.
+    else draw();
+  },
+  ask(op, { n, controls }) {
+    if (op !== 'advance') throw Error('Unsupported trial request: ' + op);
+    return run({ op: 'tick', ticks: n, input: controls });
+  },
+  step(packet, dt) {
+    elapsed += dt;
+    const ticks = Math.floor(elapsed * HZ);
+    if (ticks) {
+      move(Math.min(5, ticks), packet);
+      elapsed -= ticks / HZ;
+    }
+  },
+};
+export const trial = { connect, solo, quit, get hold() { return opening || held || stop || stepping; } };

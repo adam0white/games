@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { arch, cpus, platform } from 'node:os';
+import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
 
+const { values } = parseArgs({ options: {
+  output: { type: 'string' }, 'mutate-determinism': { type: 'boolean' },
+} });
 const bundleUrl = new URL('./exile-hf.js', import.meta.url);
 const bundle = await readFile(bundleUrl);
-globalThis.window = {};
 await import(bundleUrl.href);
 
-const hf = window.exileHF;
+const hf = globalThis.exileHF;
 const call = (method, input) => {
   const wire = hf[method](JSON.stringify(input));
   assert.equal(typeof wire, 'string', method);
@@ -166,7 +169,7 @@ function verifyArrival() {
 verifyArrival();
 const runs = [];
 const aggregates = [];
-if (process.argv.includes('--mutate-determinism')) {
+if (values['mutate-determinism']) {
   const actual = run(sizes[0], seeds[0]).trace;
   const repeat = run(sizes[0], seeds[0]).trace;
   assertDeterministic(actual, repeat);
@@ -198,6 +201,7 @@ const measures = {
   bundleBytes: { raw: bundle.length, gzip: gzipSync(bundle).length },
   sampleSeconds, durationSeconds, minutesPerSecond: 2, aggregates, runs,
 };
+// Keep the historical hf-measures.json intact when reproducing the trial.
 const json = JSON.stringify(measures, null, 2) + '\n';
-await writeFile(new URL('./hf-measures.json', import.meta.url), json);
-process.stdout.write(json);
+if (values.output !== undefined) await writeFile(values.output, json, { flag: 'wx' });
+else process.stdout.write(json);

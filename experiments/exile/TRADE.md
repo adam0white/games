@@ -21,8 +21,10 @@ practice. No one holds the price or reserves a patch. Other travellers
 and workshops can get there first. **Find materials** adds a bearing and
 a way back to the bid. Opening the bid never sells anything.
 
-**Pack → Prices paid** shows the household’s average cash cost. The traveller
-has a separate [estimate](frontier/appraisal.js). Give one barley away
+**Pack → Prices paid** divides the crowns your household spent by the
+number of units it bought. It excludes gifts, gathered goods and stock
+held before the upgrade. Your traveller also has a separate
+[estimate](frontier/appraisal.js). Give one barley away
 and you can see the cost of replacing it. **Stall asks** is the cost of
 buying. **Stall pays** is the income from selling. A gift transfers only
 the barley. If Nell offers you food, **Review gift** shows what she can
@@ -160,16 +162,7 @@ an invitation to pick up that seat’s notes. When you open a seventh seat,
 the browser drops the least recently opened notebook. Notes stay on this
 device. If storage is blocked, they last until you close the game.
 
-When your price notes show no affordable run in either direction, **Trade routes**
-can show what the local stall would pay for one nearby harvest by hand.
-The quote covers the whole harvest. It uses today's till and your field
-practice. No one holds the price or reserves a patch. Other travellers
-and workshops can get there first. **Find materials** adds a bearing and
-a way back to the bid. Opening the bid never sells anything.
-
-**Pack → Prices paid** uses crowns spent divided by units bought across
-the household’s recorded purchases. Gathering, gifts and goods already held on upgrade have no
-assumed price. An open load still carries its original estimate and date. The game checks the
+An open load still carries its original estimate and date. The game checks the
 dated bid against your note or the local dispatch before you buy. The simulation
 checks your purchase and pays the actual bid when you sell. Older recordings still check
 the destination bid at departure. See the [map and replay checks](../../scripts/exile-trade-map.test.mjs)
