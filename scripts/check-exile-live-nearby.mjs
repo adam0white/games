@@ -1,15 +1,13 @@
 // Use the party motion stream without a server. Focus and keyboard behaviour
 // here require a browser, even when the player has only the map renderer.
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
-import {resolve} from 'node:path';
+import pw from '../workers/exile/browsers.mjs';
 import {fileURLToPath} from 'node:url';
 import {addPlayer, createWorld} from '../experiments/exile/frontier/simulation.js';
 import {HZ} from '../experiments/exile/frontier/mechanics.js';
 import {project, motion} from '../experiments/exile/frontier/protocol.js';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||root+'lab','package.json'))('playwright');
 const engine=process.argv[2]||'chromium';
 assert(['chromium','webkit'].includes(engine));
 const w=createWorld({seed:7,difficulty:'road'}),p=addPlayer(w,'p1'),q=addPlayer(w,'p2');

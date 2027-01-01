@@ -4,6 +4,8 @@
 
 Explore Alder Valley, trade, learn skills and make a home. Play alone or share a valley with up to five friends.
 
+[Controls](#first-morning) · [Saves and parties](#returning-to-a-valley) · [Trading](TRADE.md#a-day-of-trade) · [Combat](FEEL.md#reading-a-fight) · [Release notes](NOTES.md) · [Roadmap](#roadmap)
+
 ## Tutorial
 
 Ride to market for Mara. This lesson uses a separate valley and leaves your household untouched. Open **Menu** to replay a chapter.
@@ -31,7 +33,7 @@ For toggle-to-run, choose **Options → Controls → Keyboard run → Tap Shift*
 
 ## Returning to a valley
 
-Solo households save in this browser. On the title screen, choose **Households → Export** to take a file to another device. If signed in, **Households → Account copy** can also copy one household. Copy it again after playing to update it.
+This browser keeps up to three solo households. On the title screen, choose **Households → Export** to take a file to another device. If signed in, **Households → Account copy** can also copy one household. Copy it again after playing to update it. Use a file if the household exceeds the [account limit](../../workers/exile/README.md#solo-households).
 
 Parties from 2.3 onward take ten minutes of play per day. Solo households and 2.2 parties take five. Party time runs while you read. A private party pauses when its last traveller leaves and retires after 30 days without a visit.
 
@@ -53,6 +55,14 @@ python3 -m http.server --bind 127.0.0.1 --directory experiments 8000
 
 Open [Exile](http://127.0.0.1:8000/exile/) or [Mara’s errand](http://127.0.0.1:8000/exile/?lesson=ride). For multiplayer, run the [local party Worker](../../workers/exile/README.md#local-checks).
 
-New 2.4 valleys use Human Framework 5.3.1 for residents and travellers. The host keeps 2.3 valleys on HF 5.2.0 and earlier full valleys on HF 5.1.3. Price appraisal uses the read-only Human Framework 5.3.0 experience module. Exile defines the people and their opportunities. See the [actor host](hf/KERNEL.md) and [engine notes](hf/NOTES.md) for the details.
+New valleys use Human Framework 5.3.1 for residents and travellers. Exile defines their opportunities. Existing valleys keep their own rules. See the [actor host](hf/KERNEL.md) for what people can know and the [engine notes](hf/NOTES.md) for version pins and build checks.
 
-[Controls and progression](NOTES.md) · [Display modes](NOTES.md#display) · [Save and restore](../../workers/exile/README.md#solo-households)
+[Display modes](NOTES.md#display) · [Local checks](NOTES.md#reproducing-the-checks) · [Party operations and recovery](../../workers/exile/README.md)
+
+## Roadmap
+
+These are proposals after 2.4. The [Lab tracker](../../docs/todo.md) holds the work and acceptance decisions.
+
+1. **Return to a job.** Can a returning player tell whom they promised to help, find the next step and turn comfortably? Check this on a physical phone and a multiplayer host. Measure input delay separately from frame time and network delay.
+2. **Follow one winter shortage.** Try letting a neighbour give up sleep to tend a crop, or a trader save enough for two meals. Compare the same [valley](ALMANAC.md#where-food-gets-stuck) with and without the change. Look for a difference in meals, wages or supplies that someone in town can explain.
+3. **Carry a decision forward.** Let a later household discover who received help and what it cost. Check which [witnesses](frontier/story/README.md#when-a-witness-is-unavailable) would know. Keep family history distinct from elapsed time. [Eight valley years](ALMANAC.md#what-runs) give a resident 128 days of experience.

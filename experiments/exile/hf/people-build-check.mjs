@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 
 const setup = createRequire(resolve(process.env.EXILE_HF_BUILD ?? '.', 'package.json'));
 const driver = setup('esbuild'), sdk = '@adam0white/human-framework';
+const engine = setup.resolve(sdk);
 const version = setup(sdk + '/package.json').version;
 assert.equal(version, '5.1.3', 'Install the exact HF package in EXILE_HF_BUILD');
 assert.equal(driver.version, '0.28.2');
@@ -24,7 +25,7 @@ export async function build(entry, presentation, workshops = false) {
   const { outputFiles } = await driver.build({
     define: { TRIAL_CREW: String(workshops) },
     write: false, bundle: true, format: 'esm', target: 'es2022', platform: 'browser', minify: true,
-    stdin: { resolveDir: import.meta.dirname, contents: entry }, alias: { [sdk]: setup.resolve(sdk) },
+    stdin: { resolveDir: import.meta.dirname, contents: entry }, alias: { [sdk]: engine },
     banner: { js: '/* Human Framework ' + version + '\n' + license.trim() + '\n*/\n' + notice },
     plugins: [{
       name: 'post-trial',
@@ -35,8 +36,12 @@ export async function build(entry, presentation, workshops = false) {
         if (presentation) {
           load(/frontier\/main\.js$/, presentation.main);
           load(/frontier\/folio\.js$/, presentation.folio);
+          load(/frontier\/cues\.js$/, presentation.cues);
         }
-        load(/hf\/engine(?:-5\.2)?\.js$/, () => `export * from '${sdk}';`);
+        // Both trials use one 5.1.3 clock. Resolve the host's static and
+        // dynamic imports to the same package as replay, including new pins.
+        build.onResolve({ filter: /^\.\/engine(?:-\d+(?:\.\d+)*)?\.js$/ }, ({ resolveDir }) =>
+          resolveDir === import.meta.dirname ? { path: engine } : undefined);
       },
     }],
   });

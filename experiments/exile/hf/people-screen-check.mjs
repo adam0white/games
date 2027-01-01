@@ -16,7 +16,7 @@ export const sheet = `
 .postChoices { margin-top:.5rem; display:grid; gap:.55rem }
 .postChoices button { justify-content:space-between; padding:.84rem 1.2rem; min-height:50px; font-size:1.05rem }
 #post-clock {
-  position:fixed; z-index:6; right:var(--right); bottom:var(--bottom); background:#0a1d26ec;
+  position:fixed; z-index:6; right:var(--right); top:calc(var(--top) + 116px); background:#0a1d26ec;
   border:1px solid var(--rule); display:grid; text-align:left; gap:.25rem; justify-items:start;
   padding:.62rem .95rem; box-shadow:0 4px 22px #0002; min-width:12rem; max-width:25vw
 }
@@ -66,17 +66,21 @@ body.reading #post-clock { display:none }
   .postChoices button { font-size:.95rem; min-height:44px }
 }
 .touch #post-clock {
-  left:auto; top:calc(var(--top) + 116px); bottom:auto; right:var(--right);
   padding:.45rem .6rem; max-width:10rem; min-width:0; gap:.15rem
 }
 .touch #post-clock strong { font-size:.92rem }
 @media (max-width:773px), (max-height:490px) {
-  #post-clock { top:calc(var(--top) + 110px); right:var(--right); bottom:auto; min-width:0 }
+  #post-clock { min-width:0 }
   #post-clock strong { display:none }
 }
 @media (max-width:610px) and (min-height:491px), (max-width:480px) {
+  #hud #objective { max-width:60vw }
   #post-clock,.touch #post-clock { top:calc(var(--top) + 156px); max-width:calc(40vw - var(--left) - var(--right) - 4px); padding:.45rem }
   #post-clock small { font-size:clamp(.62rem,2.65vw,.75rem); letter-spacing:.095em }
+}
+@media (max-height:350px) and (orientation:landscape) {
+  #post-clock,.touch #post-clock { right:calc(var(--right) + 152px); top:calc(var(--top) + 89px); padding:.45rem }
+  #post-clock small { font-size:.74rem; letter-spacing:.095em }
 }
 body:has(#instrument .windDial,#instrument .threat) #post-clock { display:none }
 `;

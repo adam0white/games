@@ -4,7 +4,13 @@ The [Alder Valley notes](NOTES.md) cover the new game. The notes below preserve 
 
 ## Original campaign · convoy.html
 
-On 2026-12-28, the hosted campaign moved out of the game menus. Its only catalogue entry is in the earlier editions in public Notes → Experiments. [Removal date and scope](NOTES.md#original-campaign--convoyhtml) apply to the hosted copy.
+The hosted campaign moved out of the game menus on December 28, 2026.
+Its only catalogue link is in **Notes → Experiments** under earlier editions.
+The direct page uses `noindex`. Saves stay in this browser.
+Review the hosted copy with Adam on **2027-03-28** before any removal.
+Keep the Unity source, Git history and saves intact.
+
+[Play records](#play-records) · [HF 4.17.0 experiment](#hf-4170-villager-experiment) · [Store hold](../../docs/store/exile.md)
 
 A third-person prototype made in Unity, to decide whether the idea is worth more work. The heir is framed by his brother for their father's death. He does not take the old throne back. He founds his own kingdom in a forest camp, holds it against one raid, then marches on his brother's keep.
 
@@ -108,16 +114,100 @@ Filter the CSV by `edition` and `record`. Each `run` row joins the available par
 one event, so settings and load failures remain visible even when nobody started a run. Check with synthetic
 records using `node --test scripts/exile-telemetry.test.mjs`.
 
-## Resumed (2026-11-26)
+## HF 4.17.0 villager experiment
 
-Build 0.6 is live: regions (Greyspine, cave, Darkwood), barred gate, `hf=1|2` villager arms, and `look=a|b|c|d` /
-`fx=a|b|c` variants for the owner's pick. The source repository's README "Resumed" section has the details and results.
+Only the archived campaign uses this bridge. See [Alder Valley's engine notes](hf/NOTES.md)
+for the current game. In Convoy, [page.js](page.js) sends snapshots to a
+[module worker](hf/worker.mjs) through `window.exileHFAsync.send` and collects
+answers with `poll`. Unity can render the next frame while HF works.
 
-## On hold (2026-11-25)
+| Query | Villager decisions | Recorded version |
+| --- | --- | --- |
+| None | Scripted | `0.6` |
+| `?hf=1` | HF chooses every action | `0.6-hf` |
+| `?hf=2` | HF chooses, except that idle resumes the camp routine | `0.6-hf2` |
 
-The owner put Exile on hold on 2026-11-25. The page stays up on build 0.4. The source repository's `main` holds an
-undeployed build 0.5 (difficulty levels, and a reign after the crown); its README has an "On hold" section with the
-second owner's full list and the steps to resume. `telemetry.mjs` already reads the 0.5 events.
+These strings identify the experiment in play records. The campaign build
+is [0.9.5](#095--crew-and-sound--2026-12-27).
+
+### Reproduce the original benchmark
+
+Run from the games root. The check reads the committed bundle. Use a new
+output path to keep the [November measurements](hf/hf-measures.json) intact.
+Omit `--output` to print the results.
+
+```sh
+out=$(mktemp -d)
+node lab/scripts/suite-lock.ts -- node experiments/exile/hf/check-hf.mjs --output "$out/results.json"
+```
+
+Add `--mutate-determinism` to the check for a negative control. It should
+report a mismatch at game second 15 and exit nonzero. Only rebuild the
+bundle when maintaining the archive. The build includes the MIT and Sun
+fdlibm notices.
+
+```sh
+scratch=$(mktemp -d)
+npm install --prefix "$scratch" --no-audit --no-fund esbuild@0.28.2 @adam0white/human-framework@4.17.0
+EXILE_HF_BUILD="$scratch" node experiments/exile/hf/build-hf.mjs
+```
+
+### Host choices
+
+- The run uses an empty norms catalog for secular medieval fiction. HF's exported `DEFAULT_NORMS` is available for a setting that calls for its authored rules and terminology.
+- Unity owns stores, the roster, night and building counts. HF sees an offer book derived from that snapshot. Game-side wood, stone and food production stays outside the bridge. A completed meal spends one ration and reports its physiological intake to HF. An interrupted meal spends nothing. Simultaneous completions draw from the same remaining stock. A villager absent from the snapshot receives no offers and cannot start work or consume food. HF retains their person state.
+- Profiles use seed and game ID for deterministic traits, values, starting condition, trust and work preferences. The bridge preserves the external ID type and uses separate HF IDs. Work choices respond to low stores and night watch demand. Homes change how much rest an offer promises. With no work history, the return-to-work suggestion uses the villager's seeded work preference.
+- A rally edge closes current activities and opens a fresh HF choice with one ordinary suggestion per present villager. This applies to both edges and can cut a meal or rest short. Follow is offered while rallied. The bridge forwards HF's verdict and narration on the edge, then reports the actual action on each tick. Outside edges it forwards a new HF intention when food or rest is the strongest positive motive of an eat or rest decision. The renderer cannot supply a standalone hunger complaint when eat is unavailable and no HF event gives hunger as a reason.
+- The host keeps one fine-fidelity run. Offer revisions are sent on a change in availability or incentive bands. Input changes enter one simulated millisecond before the target to allow same-tick scheduled reconsideration. Arrivals enter one millisecond earlier. Equal or very closely spaced game timestamps may advance by two to three simulated milliseconds to respect closed ingress. Input validation leaves the run available for retry. An HF failure during tick advancement requires reinitialization.
+
+### HF 4.17.0 API findings
+
+- `createPerson` closes after the first step. `person.arrived` accepts the actual newcomer when first present. Arrival and the first offers use separate steps because HF admits input recipients before consuming the batch. [Admission](https://github.com/adam0white/human-framework/blob/v4.17.0/packages/human/src/run-admission.ts#L75-L86) · [Closed ingress and recipient validation](https://github.com/adam0white/human-framework/blob/v4.17.0/packages/human/src/run-admission.ts#L255-L271) · [Arrival dispatch](https://github.com/adam0white/human-framework/blob/v4.17.0/packages/human/src/run-dispatch.ts#L1994-L1996)
+- Reproduced a rally assent that never started the chosen action. During an activity review HF emits the verdict and clears the queued suggestion, interrupts the current activity, then schedules a new decision one millisecond after settlement. Ending activities explicitly at rally edges preserved the suggestion until the fresh choice. The benchmark checks that every rally-on assent starts follow by the end of that tick. [Suggestion clearance and active review](https://github.com/adam0white/human-framework/blob/v4.17.0/packages/human/src/run-dispatch.ts#L1092-L1139) · [Decision scheduling](https://github.com/adam0white/human-framework/blob/v4.17.0/packages/human/src/run-dispatch.ts#L1213-L1227) · [Settlement](https://github.com/adam0white/human-framework/blob/v4.17.0/packages/human/src/run-dispatch.ts#L1552-L1560)
+- HF requires at least 31 days of chronicle retention. Its decision renderer describes the strongest positive motive. The bridge uses that same motive to select food and rest lines. [Retention validation](https://github.com/adam0white/human-framework/blob/v4.17.0/packages/human/src/run-admission.ts#L77-L86) · [Decision narration](https://github.com/adam0white/human-framework/blob/v4.17.0/packages/human/src/narrate/literal.ts#L262-L275)
+
+### Results from November 26, 2026
+
+Measured on Apple M4 (darwin arm64, Node v26.12.0). The measured bundle was 808,527 bytes raw and 192,470 bytes gzip.
+Five seeds per cast size ran 20 game minutes, sampled every 5 game seconds including both endpoints. The table pools ticks across the five seeds. Init and tick times are in milliseconds.
+
+| Villagers | Init p50 / p95 / max | Host tick p50 / p95 / max | End-to-end tick p50 / p95 / max | Rally-edge host tick p95 |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 3.522 / 5.085 / 5.085 | 27.835 / 53.188 / 104.763 | 27.845 / 53.200 / 104.790 | 66.839 |
+| 16 | 5.239 / 6.269 / 6.269 | 84.878 / 331.803 / 914.208 | 84.892 / 331.839 / 914.229 | 440.250 |
+
+Host timing includes HF stepping, settlement, narration and response assembly. End-to-end timing adds JSON encoding and decoding on both sides. The 16-villager host p95 exceeded the 4 ms target.
+
+The [original data](hf/hf-measures.json) includes action counts and
+rally verdicts for each cast and seed. A December 31 rerun matched all
+ten runs on every field except timing. The committed bundle exposes
+`globalThis.exileHF` and measures 808,531 bytes raw and 192,474 bytes gzip.
+
+The fixture loses its rations at second 480 and withholds farm output until second 750. The second rally starts at second 600 during that shortage. Work includes wood, stone, farm and guard. The two intervals also differ in simulation time, night and rally state, so this comparison is descriptive.
+
+| Villagers | Stocked work share | Zero-food work share | Rallied with zero food (assented / deferred / modified / refused) |
+| ---: | ---: | ---: | ---: |
+| 8 | 43.5% | 5.1% | 56 / 0 / 0 / 0 |
+| 16 | 44.1% | 3.5% | 111 / 1 / 0 / 0 |
+
+Food first reached zero between seconds 195 and 310. The 8- and 16-villager runs spent 855–970 and 880–935 seconds respectively with no food at tick ingress. They consumed 123 and 243 rations in total without overdrawing stock. Work fell sharply and persisted in some intervals. At the depleted rally onset, the only non-assent was a deferral. HF narrated it as “This time, I put off acting on the advice. I need to rest first.” Sampled refusals cited physical capacity. The fixture supplies no water outcome and HF still models thirst, so the work shares do not identify a hunger effect in isolation.
+
+Seed 5 repeated exactly at both cast sizes for actions, verdicts, lines and food debits. See `hf-measures.json` for per-seed init and tick times, follow counts at each edge, sampled food levels, depleted durations and HF narration.
+
+A separate 25-minute, 16-villager replay of seed 43 completed under the Node CPU profiler. HF step was on stack for 90.0% of samples and its advance functions for 68.3%. The largest self-time source files were memory validation and bookkeeping (20.1%), body span integration (11.4%) and canonical JSON work (10.8%). Garbage collection was 8.4%. Scope and timings come from the unprofiled runs above. [Step probes](https://github.com/adam0white/human-framework/blob/v4.17.0/packages/human/src/run-step.ts#L247-L293) · [Per-person physiology](https://github.com/adam0white/human-framework/blob/v4.17.0/packages/human/src/run-advance.ts#L310-L355)
+
+The Unity bot trials used Knight at speed 4, one run per mode. Scripted
+villagers reached the Reign at game second 280. Hybrid villagers reached
+it at 296. HF alone had yet to reach it at 1170. The worker averaged 8 ms
+per step and reached 36 ms. Replies took 85–124 ms. Both HF modes recorded
+six assents and no refusals. These single runs cannot estimate win rates.
+
+## Earlier releases
+
+Development paused at 0.4 on November 25, 2026. The source project had
+an unreleased 0.5 with difficulty levels and a reign after the crown.
+The November 26 release (0.6) added Greyspine, the cave, Darkwood, the
+barred gate, villager decisions and the `look` and `fx` comparisons.
 
 ## Tester t1's notes after the hold (2026-11-25, notes #262 and #263)
 

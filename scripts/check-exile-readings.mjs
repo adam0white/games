@@ -2,8 +2,7 @@
 // local player files or external requests. Live-network timing is separate.
 import { crossingTrip } from './exile-timetable.mjs';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import pw from '../workers/exile/browsers.mjs';
 import { fileURLToPath } from 'node:url';
 import { addPlayer, command, createWorld, tick } from '../experiments/exile/frontier/simulation.js';
 import { project } from '../experiments/exile/frontier/protocol.js';
@@ -15,7 +14,6 @@ import { merchantRoutes } from '../experiments/exile/frontier/price-book.js';
 import { carrierSpot } from '../experiments/exile/frontier/wayfarers.js';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const pw=createRequire(resolve(process.env.PLAYWRIGHT||root+'lab','package.json'))('playwright');
 const engine=process.argv[2]??'chromium';
 assert.ok(['chromium','webkit'].includes(engine));
 const w=createWorld({seed:87201,difficulty:'hearth'});

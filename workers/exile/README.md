@@ -2,8 +2,10 @@
 
 `games-exile` owns `pocketpicnic.party/exile-api/*`. The static game is still part of
 the complete games deploy. The [Worker configuration](wrangler.jsonc) declares one SQLite
-Durable Object class, `Valley`, and the `JOIN_LIMIT` binding. There is no room browser or
-account. Solo play makes no request to this service.
+Durable Object class, `Valley`, and the `JOIN_LIMIT` binding. There is no room browser. Parties do
+not require an account. Solo play makes no request to this service.
+
+[Party privacy and behavior](#what-a-party-shares) · [World compatibility](#full-households-and-rooms) · [Solo saves](#solo-households) · [Offline cache](#cached-pages) · [Checks](#local-checks) · [Delivery and recovery](#delivery-and-recovery)
 
 ## What a party shares
 
@@ -310,9 +312,35 @@ needs a connection. Parties always need the server.
 
 ## Local checks
 
-Use the root Node and pnpm versions. From the games root run `pnpm install --frozen-lockfile`.
-The two browser contexts also require the `lab/` installation and its Playwright Chromium.
-Keep simulations under the machine lock.
+[Room recovery](#room-recovery) · [Dawn](#six-seats-through-natural-dawn) · [Browser checks](#browser-checks) · [Display](#display-timing) · [Tutorial and trade](#tutorial-stalls-and-the-road) · [Households](#household-checks)
+
+From the games root, use the pinned Node and pnpm versions. Install once per checkout.
+The [browser helpers](browsers.mjs) resolve Lab's Playwright from any working directory.
+Set `PLAYWRIGHT` only when selecting a different installation.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --dir lab install --frozen-lockfile
+pnpm --dir lab exec playwright install chromium webkit firefox
+```
+
+### Local party server
+
+Start the Worker and the game together. Keep this terminal open.
+
+```sh
+pnpm exec wrangler dev --local --config workers/exile/wrangler.jsonc --assets experiments --ip 127.0.0.1 --port 4564
+```
+
+Open [the local game](http://127.0.0.1:4564/exile/) or run the
+[browser checks](#browser-checks) in another terminal.
+
+### Room recovery
+
+The workerd tests launch their own temporary server. Run the first command
+for ordinary restarts. The remaining commands exercise longer journeys,
+older editions and timing.
+
 
 ```sh
 node lab/scripts/suite-lock.ts -- node --test workers/exile/test/
@@ -324,18 +352,19 @@ node lab/scripts/suite-lock.ts -- node workers/exile/check-occasions.mjs --lived
 node lab/scripts/suite-lock.ts -- node workers/exile/bench-room.mjs
 ```
 
-For the two-way upgrade, set `EXILE_UPGRADE_FROM` to a local 2.1, 2.2 or 2.3 games
-checkout with its dependencies installed. Run the inheritance check
-against the local server in a fresh temporary directory. Replace the
-origin if your port differs. Generate a 2.2 parent by default. Add `--learning`
-for a 2.3 parent or `--current` for a 2.4 parent. Use fresh paths each time.
+For the two-way upgrade, set `EXILE_UPGRADE_FROM` to the absolute path of a local 2.1, 2.2 or 2.3
+games checkout with its dependencies installed. Run once per prior version and confirm the results
+include “A saved room crosses an upgrade without changing its household rules”. The inheritance
+check uses the [local party server](#local-party-server) and fresh temporary paths.
+It generates a 2.2 parent by default. Add `--learning` for 2.3 or `--current` for 2.4.
 
 ```sh
-node --test --test-name-pattern='revision 10 room crosses' workers/exile/test/workerd.test.mjs
+EXILE_UPGRADE_FROM=/absolute/path/to/prior-games node lab/scripts/suite-lock.ts -- node --test workers/exile/test/workerd.test.mjs
 out=$(mktemp -d)
 node scripts/exile-new-game-journey.mjs "$out/parent.json" "$out/child.json"
-node workers/exile/check-inheritance.mjs chromium http://127.0.0.1:4698 "$out/parent.json" 320 568
+node workers/exile/check-inheritance.mjs chromium http://127.0.0.1:4564 "$out/parent.json" 320 568
 ```
+
 
 For a second ending, run `node scripts/exile-second-key-journey.mjs` from the
 root. The traveller follows the journal through six charters and two changes
@@ -349,7 +378,8 @@ interrupted passage to sea. See `test/client.test.mjs`. The six-household story 
 in `scripts/exile-crossroads.test.mjs` checks the room commands and projected updates.
 
 The workerd test launches a local server in temporary storage, accepts a trade, kills the process,
-then rejoins both seats. It fills all six seats and races five buyers for one bow. With `EXILE_ROAD=1` the six seats move at once and vote through three dawns.
+then rejoins both seats. It fills all six seats and races five buyers for one bow. With
+`EXILE_ROAD=1` the six seats move at once and vote through three dawns.
 The `EXILE_SAIL=1` check drives a pair to Long Quay, sails, transfers the helm
 and interrupts both sockets at sea. With both flags the same buyer and
 seller ride to the quay after three dawns in Road. This uses 28 entries
@@ -470,19 +500,11 @@ node workers/exile/bench-save-repeat.mjs
 node workers/exile/bench-save-repeat.mjs --earlier
 ```
 
-For a manual browser run, install Lab's pinned Playwright once per checkout.
-The [browser checks](browsers.mjs) use it from any working directory.
-Set `PLAYWRIGHT` only to select a different installation.
+### Browser checks
+
+Run these against the [local party server](#local-party-server) in a second terminal.
 
 ```sh
-pnpm --dir lab install --frozen-lockfile
-pnpm --dir lab exec playwright install chromium webkit firefox
-```
-
-Keep one local server open while testing from another terminal.
-
-```sh
-pnpm exec wrangler dev --local --config workers/exile/wrangler.jsonc --assets experiments --ip 127.0.0.1 --port 4564
 node workers/exile/check-room.mjs http://127.0.0.1:4564 --sail
 node lab/scripts/suite-lock.ts -- node workers/exile/check-six.mjs http://127.0.0.1:4564
 node workers/exile/check-browser.mjs http://127.0.0.1:4564
@@ -492,9 +514,8 @@ The six-seat check is local only. Two browsers use Unity, two use Three.js and
 two start on the map. It tests the seats through two graphics failures, a rest
 vote, a period with no active players and a returning guest.
 
-For local browser checks, serve the same experiments directory on loopback. The
-Wrangler command above works. A static server suffices for these solo controls.
-Use the same address in each process.
+Keep the Worker running for this block. The reentry check uses the party
+API and WebSocket on the same origin as the game.
 
 ```sh
 for engine in chromium webkit firefox
@@ -507,6 +528,7 @@ done
 for engine in chromium webkit
 do
   node scripts/check-exile-live-nearby.mjs "$engine"
+  node scripts/check-exile-readings.mjs "$engine"
   node workers/exile/check-unity.mjs "$engine" http://127.0.0.1:4564
   node workers/exile/check-unity-contacts.mjs "$engine" http://127.0.0.1:4564
   node workers/exile/check-unity-actors.mjs "$engine" http://127.0.0.1:4564
@@ -587,7 +609,7 @@ The graphics choices stay on the device.
 ### Tutorial, stalls and the road
 
 The following browser checks use disposable contexts. Run them in sequence.
-For the last two checks use the local Worker. Its assets and socket route must
+For the last three checks use the local Worker. Its assets and socket route must
 share an origin. Never point the fixtures at a live household.
 
 ```sh
@@ -607,79 +629,48 @@ node workers/exile/check-party-prices.mjs chromium "$site"
 node workers/exile/check-party-retry.mjs chromium "$site"
 ```
 
-The [construction check](check-work-reload.mjs) stops the household
-worker as soon as the player sees the result, then opens the slot from
-IndexedDB in a fresh worker. A fitted part must remain paid. Walking away
-and choosing **Stop** must both keep the materials in the pack.
+The [construction check](check-work-reload.mjs) reopens IndexedDB after the result and checks paid
+parts, walking away and stopping. The [small phone check](check-fitting.mjs) checks the fitting
+layout, 44 px targets and pause/resume. The [learner check](check-learner.mjs) checks menu-only
+purchases, baking and practice progress. The tutorial fills all three slots. The party checks cover
+a changed wagon price, two-seat price notes and a socket failure followed by cancellation, reload
+and reentry. See [combat checks](../../experiments/exile/FEEL.md#local-checks) for input, health,
+drops and interrupted guards.
 
-The [small phone check](check-fitting.mjs) uses Large text in landscape.
-It fits the longhouse footings, checks the remaining timber and time,
-then pauses and resumes work on the field. The heading and both parts
-must fit at once. The navigation and Close need 44 px touch targets.
+Run the [tool check](check-tools.mjs) with Chromium and WebKit against the local site. It covers
+starter tools, gathering and hand mining in a synthetic 2.2 household. Run the [mouse
+check](check-look.mjs) the same way; append `unity` for Chromium Unity. It covers capture, refusal
+and a late grant after opening Pack.
 
-The [learner check](check-learner.mjs) takes four of Mara’s seven sacks,
-buys three more, then bakes five batches before closing the menu. On a
-390 × 844 phone, **Skills → Practice** must leave several complete branches
-in view. The book shows both disciplines in progress, then 43 minutes
-of Craft and nine of Trade. This check uses only the menu controls.
-
-The [tool check](check-tools.mjs) walks to barley for Mara, makes both starter tools,
-mines iron and turns off the gathering guide. It imports a synthetic 2.2 household
-to check hand mining. Run `node workers/exile/check-tools.mjs chromium http://127.0.0.1:4692`
-against the local site. Replace `chromium` with `webkit` for the second pass.
-
-The [mouse check](check-look.mjs) exercises both native capture and refusal.
-Use the same two commands with `check-look.mjs`. Append `unity` for the
-Chromium Unity pass. It waits for the renderer to present frames before
-testing Alt, Y and Escape. A grant that arrives after opening Pack must
-release the cursor without closing the page.
-
-The [tutorial check](check-tutorial.mjs) fills all three slots before practice.
-The [driver check](check-driver-party.mjs) puts two travellers beside the
-same wagon. The second player has to accept a changed price. The
-[notebook check](check-party-prices.mjs) alternates two seats on the same seed.
-The [retry check](check-party-retry.mjs) uses a real admission and a simulated
-socket failure, then cancels, reloads and rejoins with a real socket.
-See [combat checks](../../experiments/exile/FEEL.md#local-checks) for input,
-health, drops and interrupted guards.
+```sh
+node workers/exile/check-tools.mjs chromium http://127.0.0.1:4564
+node workers/exile/check-look.mjs chromium http://127.0.0.1:4564
+```
 
 ### Household checks
 
-The reentry check requires the local Worker above. It hides the tab while the
-new or returning seat waits for admission. It also backgrounds a real socket
-before the browser emits `open`. It checks that the unfinished connection
-closes and that the seat and opening inventory survive both interruptions. The household checks interrupt a write, replace a primary with unreadable bytes,
-hold a stale tab open and cancel a file replay. The sections check uses an hour
-of synthetic changes in direction. The renderer checks run the actual Web
-player. Startup checks include a lost WebAssembly download, changed player bytes
-and a server which already decoded the player files. The contact check
-inspects the rendered ground and the skinned boot vertices. The actor check
-reads the mouth opening and spear from actual Unity frames. It tests shield
-clearance against the skinned mesh while riding, guarding, striking and rolling.
+The reentry check interrupts admission and a real socket before `open`; the seat and inventory must
+survive. Household checks interrupt a write, corrupt the primary, retain a stale tab and cancel a
+replay. Sections uses an hour of synthetic direction changes. Renderer checks use the actual Web
+player and cover lost downloads, changed bytes and predecoded files. Contacts inspects ground and
+skinned boots. Actors checks mouth, spear and shield clearance during riding, guarding, striking and
+rolling.
 
-Each fresh desktop context must open in third person, move the actor, cycle through
-the other two cameras, return to third person, make an opening decision and
-recover it after reload. The transfer control buys four barley at Greywood and
-downloads the save. A second engine rejects a truncated file, offers recovery
-for a stale checksum and admits the original after the player cancels recovery.
-It repeats in both directions between Chromium and WebKit and checks the
-inventory, market, story and course. A WebKit run does not certify iPhone Safari.
+Desktop checks cover all three cameras, an opening decision and reload. Transfer buys four barley,
+exports the save, rejects truncation, offers checksum recovery, cancels it and imports the original
+in both directions between Chromium and WebKit. It checks inventory, market, story and course.
+WebKit does not certify iPhone Safari. Actions cycles choices without spending. Price checks cover
+posted and visible quotes, replacement and household isolation. Repeat-order tests a second press
+without pointer movement. Panel-focus checks changed and accepted loads after copying Bell Ferry
+prices. The [map and replay checks](../../scripts/exile-trade-map.test.mjs) replay a purchase with a
+dated bid.
 
-The actions check cycles nearby choices without spending anything. The price
-checks cover copying a posted board, reading a visible local quote, replacing
-old prices and keeping new households separate. Repeat-order checks a second
-press without moving the pointer. Panel-focus walks to Bell Ferry, copies its
-prices, walks back and checks both changed and accepted loads. The
-[map and replay checks](../../scripts/exile-trade-map.test.mjs) also export
-and replay a first purchase carrying a dated bid.
+The party browser check intercepts optional Lab requests on loopback, decodes gzip bodies and
+requires an agent summary for each visitor without the invitation. A developer-mode crossing sends
+no end summary. Run `node workers/exile/check-browser.mjs http://127.0.0.1:4564 --mixed`
+to put the second visitor on the map with WebGL unavailable.
 
-The ordinary party browser check intercepts the two test guests’ optional Lab requests.
-On loopback it uses the kit’s local test switch. It decodes the gzip bodies and requires
-an agent summary for each visitor before checking that the invitation stayed out. A
-steered crossing uses developer mode and sends no end summary. Add `--mixed` to either
-local browser check to put the second visitor on the live map with WebGL unavailable.
-
-For the additional checks beneath, point `site` at the running local server.
+Run these against the local server. Startup launches its own loopback server.
 
 ```sh
 site=http://127.0.0.1:4564
@@ -693,20 +684,12 @@ do
 done
 ```
 
-The map check forces a null context in Chromium and a thrown error in touch WebKit.
-It uses the opening controls, changes scale, moves, inspects eleven scenes on a copy
-and reopens the household in 3D. The paths check covers a phone held both ways, an
-opening decision, two errands with one resident and an overnight stay on an island.
-The field album check uses 12 overnight stays and two concurrent writes. The sound
-check reads both output channels of Web Audio in a new context. It needs no microphone.
-The portrait check renders the fitting room with six complexions under three skies.
-It reads the same patch over the nose and cheeks every time. On 2026-12-27 the old
-camera light and shader put 3,323 of 4,810 samples above 250 on the red channel
-for the lightest face in River light. The revised render gave zero in Chromium
-and WebKit, with distinct medians across all six faces. The check compares
-relative exposure and tolerates small device differences.
-The startup comparison runs its own loopback server. Every arm must present the same
-world and offer the same three choices to the browser.
+Atlas tests null and thrown WebGL contexts, controls, eleven scenes and reopening in 3D. Paths
+covers both phone orientations, errands and an island stay. Album covers 12 overnight stays and
+concurrent writes. Cues reads both Web Audio channels without a microphone. Portraits compares six
+complexions under three skies. On 2026-12-27, the old render put 3,323 of 4,810 lightest-face
+samples above 250 on the red channel in River light; the revised render gave zero in Chromium and
+WebKit, with distinct medians. Startup requires the same world and three choices in each arm.
 
 ## Delivery and recovery
 

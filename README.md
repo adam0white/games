@@ -9,18 +9,16 @@
   <a href="https://pocketpicnic.party/small/"><img src="docs/screenshots/small.webp" width="45%" alt="Browse Pocket. Grapevine challenges you to pass news between villagers."></a>
 </p>
 
-## Exile 2.3 · Alder Valley
+## Exile · Alder Valley
 
-[**Play Exile**](https://pocketpicnic.party/exile/) alone or with up to five friends. Explore Alder Valley, trade, learn skills and make a home. [Mara’s errand](https://pocketpicnic.party/exile/?lesson=ride) is a separate tutorial valley.
+[**Play Exile**](https://pocketpicnic.party/exile/) alone or with up to five friends. Give Mara barley or deliver it for pay. Come back tomorrow to see how her haul went. Learn the controls in [Mara’s errand](https://pocketpicnic.party/exile/?lesson=ride), a separate tutorial valley.
 
 <a href="https://pocketpicnic.party/exile/?lesson=ride"><picture>
   <source media="(max-width: 575px)" srcset="docs/screenshots/exile-opening-phone.webp">
   <img src="docs/screenshots/game-exile.webp" alt="A traveller faces Mara’s camp in the riding tutorial.">
 </picture></a>
 
-Solo households save in your browser. From the title screen, use **Households → Export** to take a file with you. For a shared valley, choose **Play with friends → Host a party**.
-
-[Controls and local setup](experiments/exile/README.md) · [Residents and travellers](experiments/exile/hf/KERNEL.md)
+[Controls and local setup](experiments/exile/README.md) · [Saves and parties](experiments/exile/README.md#returning-to-a-valley) · [What changed](experiments/exile/NOTES.md) · [Residents and travellers](experiments/exile/hf/KERNEL.md)
 
 ## Pick a game
 

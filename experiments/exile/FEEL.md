@@ -165,7 +165,8 @@ and [repair](../../scripts/exile-controls.test.mjs) checks.
 
 ## Challenges at Greywood
 
-The following results describe the December 27 game, before live HF residents.
+See the [2.0 guide](GREYWOOD.md#challenges-at-greywood) for the objectives
+and rewards. These benchmarks describe the December 27 game, before live HF residents.
 
 [The trial runner](../../scripts/bench-exile-trials.mjs) drives a new
 character using ordinary inputs every 150 ms. It restores a checkpoint at

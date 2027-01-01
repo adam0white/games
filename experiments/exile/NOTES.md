@@ -1,4 +1,6 @@
-# Exile · The Medieval Hunt
+# Exile · Alder Valley release notes
+
+[Play and controls](README.md) · [Saves and parties](README.md#returning-to-a-valley) · [Display](#display) · [Developer checks](#reproducing-the-checks) · [Roadmap](README.md#roadmap)
 
 ## Alder Valley 2.4.0 · 2026-12-30
 
@@ -91,60 +93,56 @@ Choose **New household** or **Host a party** for personal practice, building in 
 
 ## Alder Valley 2.0 · 2026-12-28
 
-Every non-player human on the map uses the [HF 5.1.3 actor host](hf/KERNEL.md).
-The count is 21 in peaceful play, 27 on the road and up to 36 during a raid.
-The six seats share those people. Each run tracks needs, experience, skills,
-work and rest. Exile owns the terrain, scripted dialogue, markets, combat and
-household history. A player controls their own traveller. Succession changes
-who that household sees at a post. Offstage relatives and reported households
-do not have separate bodies.
+The first Alder Valley release gave each human NPC on the map a
+[full HF 5.1.3 run](hf/KERNEL.md). The six seats shared those people.
+Offstage relatives and reported households had no separate bodies.
+Traveller practice arrived in 2.2.
 
-Start with Mara or open **How to play**. Its four short practice lessons use
-real food, prices and work. After the first choice, Help can show a route
-to the next stop without booking a cart. In the journal, **News** covers recent changes, local
-opportunities and one field note each day. **History** shows public works,
-the fate of the thirteen families and three years of kitchen shortages,
-storm days and wagon returns. The night map compares routes, bids and stock. The pack
-has a list and an icon view. The journal keeps navigation at the side on desktop
-and along the bottom on narrow screens. Level and crowns stay visible across pages.
-The family page waits for a charter or a longhouse before offering a successor.
-Naming one and handing over the household are separate actions.
+The [2.0 guide](GREYWOOD.md) covers the three charters, field album, trade,
+mill and challenges. The family page required a charter or longhouse.
+Choosing a successor left the current traveller in control until handover.
 
-### Display
+## Display
 
-The separate `exile-unity/Alder` project uses Unity 6000.7.1f1 with Web Build Support. Three.js presents the first playable
-frame and builds the scene and poses throughout play. The local [bridge](frontier/unity/bridge.js)
-gives the Universal Render Pipeline the latest camera, geometry, poses, lights and
-materials. It receives no resident histories, controls or seat tickets.
+Three.js builds the scene and renders the first frame. On supported
+devices, the [Unity bridge](frontier/unity/bridge.js) sends the camera,
+geometry, poses, lights and materials to the Universal Render Pipeline.
+The simulation and seat credentials stay outside Unity. The separate
+`exile-unity/Alder` project uses Unity 6000.7.1f1 with Web Build Support.
 
-High adds SMAA and ambient occlusion. Auto skips the 5.97 MB Unity player on Light, slow displays, constrained connections and devices that report too little CPU or memory.
-If Unity fails, Three.js keeps the scene. If 3D stays slow, the live map offers **Try light 3D** in Options.
-For comparisons use `?renderer=three`, `?renderer=unity` or `?atlas=1`.
-A renderer change never opens a second game. See the [browser checks](../../workers/exile/README.md#local-checks).
+Auto measures frame time after warmup. At Light it skips starting Unity.
+An active Unity renderer can keep drawing at Light. If Unity fails,
+Three.js keeps the scene. If 3D stays slow, the map offers
+**Try light 3D** in Options. Switching renderer keeps the same household.
+Compare `?renderer=three`, `?renderer=unity` and `?atlas=1` with the
+[display checks](../../workers/exile/README.md#display-timing).
 
-### Playing the original valley
+## Saves and authority
 
-The [2.0 guide](GREYWOOD.md) covers the three charters, the field album, trade, the mill and the challenges. See [current controls](README.md#first-morning) and [what changes when you return](#alder-valley-230--2026-12-30).
-
-### Saves and authority
-
-The browser keeps up to three solo households with their HF histories. Use **Households → Export** for a file or **Households → Account copy** for a manual transfer when signed in. Use a file if the journey exceeds the account limit. See [recovery and transfers](../../workers/exile/README.md#solo-households).
-
-One SQLite Durable Object owns each private party. The host creates a ten-character invitation. The URL fragment carries that invitation. A host-only HTTP cookie restores the seat. The server admits actions and movement, advances a shared simulation and sends each player a projection. Parties share works, markets, trial outcomes and inventions. Each traveller keeps a journal, skills, relationships and a pack. The last occupied world persists for 30 days after the last visit. See [the room runbook](../../workers/exile/README.md). Room storage is separate from the optional game lab recording.
+See [household transfers](README.md#returning-to-a-valley) and
+[party privacy](../../workers/exile/README.md#what-a-party-shares).
+A party shares markets, inventions, public works and challenge outcomes.
+Each traveller keeps a journal, skills, relationships and a pack.
 
 With **Recording** on, Lab records your manual resolution, shadows and scenery choices when you change them and when you start in manual 3D. It skips the adjustments Auto makes while you play. The gathering guide and voiced dialogue switches stay on your device.
 
 ## Reproducing the checks
 
-Run from the games root with the pinned Node version and Lab dependencies installed. The browser check uses the local same-origin host in front of the static files and Worker. The [HF module instructions](hf/NOTES.md) pin the package and compiler.
+Start with the [pinned installation](../../workers/exile/README.md#local-checks).
+Run these from the games root.
 
-- `node lab/scripts/suite-lock.ts -- node --test scripts/exile-*.test.mjs` covers save recovery, inventory, caravan receipts, consent, peaceful winters, the three campaigns, family succession, rig motion and indoor routes.
-- `node lab/scripts/suite-lock.ts -- node --test workers/exile/test/` runs a workerd restart, six seats and competing payments. Set `EXILE_ROAD=1 EXILE_SAIL=1` to include three nights on the road and the at-sea restart.
-- `node workers/exile/check-browser.mjs` joins through the UI in two browser contexts on the [local server](../../workers/exile/README.md#local-checks).
-- `node experiments/kit/check/phone.mjs exile chromium` checks the touch layout. Substitute `webkit` for the second engine.
-- `node workers/exile/check-rider.mjs chromium http://127.0.0.1:4564` checks mobile controls, the survey descent, a fall and the first letter. Use the same arguments with `check-atlas-art.mjs` for terrain and animal checks. Both support WebKit.
-- The [desktop and save transfer checks](../../workers/exile/README.md#local-checks) exercise real controls, downloads and imports in fresh browser contexts.
+```sh
+node lab/scripts/suite-lock.ts -- node --test scripts/exile-*.test.mjs
+node experiments/kit/check/phone.mjs exile
+```
+
+The first command checks the simulation, replay and controls. The second
+checks touch layouts in Chromium and WebKit. For more specific cases see
+[room restarts and upgrades](../../workers/exile/README.md#room-recovery),
+[browser play](../../workers/exile/README.md#browser-checks) and
+[engine verification](hf/NOTES.md#check-the-engine-builds).
 
 ## Original campaign · convoy.html
 
-On 2026-12-28 Adam asked us to remove all in-game links to [Convoy 0.9.5](CONVOY.md). The one archive link is in public Notes → Experiments, as requested later that day. The direct address remains playable with `noindex`. The Unity save stays in this browser. The target for removing the hosted campaign is **2027-03-28**. Check whether Adam wants it kept before removal. Keep the source repository, Git history and saves intact. Its source is in the private Unity project. A farm or tower command made while a crew is busy shows its progress and remaining time. The audio mixer reserves two voices for the horn and the victory signal. On the touch layout the More games link now leaves the play area when a run starts.
+See [Convoy’s archive and review date](CONVOY.md#original-campaign--convoyhtml)
+for the original Unity build, controls and release history.

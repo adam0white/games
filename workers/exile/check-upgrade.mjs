@@ -93,14 +93,14 @@ export async function upgrade(origin,restart,prior=10) {
       await page.close();await delay(800);
       return result;
     };
-    await mismatch(prior===wireVersion?10:wireVersion);
+    await mismatch(wireVersion);
     const page=await open(),old=await make(page,87201);
     checkEarlier(old,prior>=11);
     if(prior>=11)await hide(page,true);
     else await page.close();
     await delay(950);
     await restart();
-    await mismatch(prior===wireVersion?10:prior);
+    await mismatch(prior);
     const updated=await resume(old,prior>=11?page:null);
     // A pre-upgrade room must retain its original clock and header
     // after being served and saved by the new code.
@@ -116,8 +116,8 @@ export async function upgrade(origin,restart,prior=10) {
     await other.close();await delay(950);
     await restart();
     const saved=await resume(modern);
-    // Even the 2.3 Worker with the same HF cannot decode a 2.4 header. The browser
-    // stays at the title. A subsequent compatible restart must recover
+    // Older Workers cannot decode a 2.4 header. The browser stays at the
+    // title. A subsequent compatible restart must recover
     // the same seat, opening, inventory, private training and clock.
     await restart(false);
     const older=await open();

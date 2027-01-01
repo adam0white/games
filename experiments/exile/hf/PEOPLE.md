@@ -7,8 +7,8 @@ or recordings with public play.
 
 ## Local use
 
-From the games checkout, install the same published dependencies used by
-the Exile HF projection into a disposable directory.
+From the games root, install the historical engine and compiler in a
+disposable directory. The [current game](NOTES.md) uses newer builds.
 
 ```sh
 export EXILE_HF_BUILD="$(mktemp -d)"
@@ -29,8 +29,9 @@ Close the local server with Ctrl+C and remove the disposable directory after use
 The server binds only to loopback. It serves the game and the trial Worker
 from memory. All eight people run inside that Worker. It sends only Exile's
 player projection, visible activity, recent stall news and timings to the
-renderer. The graphics, player, movement, inventory, markets and native
-command checks come from the current Exile checkout.
+renderer. Movement, inventory, markets and command checks come from the
+current Exile checkout. The trial uses Three.js or the map and procedural
+sound. It never downloads Unity, voices or animal calls.
 
 The private local checkpoint lives in IndexedDB on this origin. It keeps one
 gzip image and the last readable one. A transaction refuses a stale tab's
@@ -57,7 +58,7 @@ The file contains no HF checkpoint or player profile.
 * A bounded browser Worker runs the trial off the UI thread. Measure the cost
   to play, wait and recover before choosing any public save format.
 
-## Current evidence, December 28, 2026
+## Results from December 28, 2026
 
 A headless test world starts after one normal cycle, at the first dawn with
 a household breakfast receipt. The test bundle suppresses only the ordinary
@@ -77,8 +78,9 @@ input log reconstructed the same final state.
 
 ## Verification and observed costs
 
-The following focused checks also need the checkout's Wrangler and Lab
-Playwright installations and the selected Playwright browsers.
+Install [Wrangler and Lab's browsers](../../../workers/exile/README.md#local-checks)
+first. Run the checks in the same shell as the [local setup](#local-use).
+The browser check starts its own server on a temporary port.
 
 ```sh
 node lab/scripts/suite-lock.ts -- node scripts/bench-exile-people.mjs --worker
